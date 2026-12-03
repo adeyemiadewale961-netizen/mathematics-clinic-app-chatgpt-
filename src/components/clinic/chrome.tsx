@@ -1,0 +1,914 @@
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type ButtonHTMLAttributes,
+  type InputHTMLAttributes,
+  type ReactNode,
+  type TextareaHTMLAttributes,
+} from "react";
+import {
+  Bell,
+  BookOpen,
+  Check,
+  ChevronLeft,
+  ClipboardCheck,
+  Coins,
+  Copy,
+  Fingerprint,
+  Flag,
+  Forward,
+  HeartHandshake,
+  Home,
+  Lock,
+  Megaphone,
+  MessagesSquare,
+  Pin,
+  Share2,
+  Smile,
+  Trophy,
+  Volume2,
+  VolumeX,
+  X,
+} from "lucide-react";
+import { audioContext, playLock } from "@/lib/clinic/audio";
+import { compactId } from "@/lib/clinic/cloud";
+import { screenBrief, screenTitle, useClinic } from "@/lib/clinic/store";
+import type { FeatureId, Screen, TabId } from "@/lib/clinic/types";
+import { TABS } from "@/lib/clinic/types";
+
+export function ThemeSwitch() {
+  const theme = useClinic((s) => s.theme);
+  const setLook = useClinic((s) => s.setLook);
+  return (
+    <div className="flex gap-1 rounded-full bg-card p-1" role="group" aria-label="Theme">
+      <button
+        className={`min-h-9 rounded-full px-3 text-xs font-semibold ${theme === "soft" ? "bg-navy text-paper" : "text-muted"}`}
+        onClick={() => setLook({ theme: "soft", themeChosen: true })}
+      >
+        Dark
+      </button>
+      <button
+        className={`min-h-9 rounded-full px-3 text-xs font-semibold ${theme === "light" ? "bg-navy text-paper" : "text-muted"}`}
+        onClick={() => setLook({ theme: "light", themeChosen: true })}
+      >
+        Day
+      </button>
+    </div>
+  );
+}
+
+export function Btn({
+  tone = "navy",
+  className = "",
+  ...props
+}: ButtonHTMLAttributes<HTMLButtonElement> & { tone?: "navy" | "clinic" | "ghost" | "miss" | "paper" }) {
+  const tones = {
+    navy: "bg-navy text-paper",
+    clinic: "bg-clinic text-paper",
+    ghost: "bg-transparent text-navy border border-line",
+    miss: "bg-miss text-paper",
+    paper: "bg-card text-navy border border-line",
+  };
+  return (
+    <button
+      className={`inline-flex min-h-11 items-center justify-center gap-2 rounded-2xl px-4 py-2 text-sm font-semibold disabled:opacity-50 ${tones[tone]} ${className}`}
+      {...props}
+    />
+  );
+}
+
+export function Field(props: InputHTMLAttributes<HTMLInputElement>) {
+  return (
+    <input
+      {...props}
+      className={`min-h-11 w-full rounded-2xl border border-line bg-card px-3 text-sm text-ink outline-none ${props.className ?? ""}`}
+    />
+  );
+}
+
+export function Area(props: TextareaHTMLAttributes<HTMLTextAreaElement>) {
+  return (
+    <textarea
+      {...props}
+      className={`w-full rounded-2xl border border-line bg-card px-3 py-3 text-sm text-ink outline-none ${props.className ?? ""}`}
+    />
+  );
+}
+
+const ChargeCtx = createContext<(req: ChargeRequest) => void>(() => {});
+const SensitiveCtx = createContext<(reason: string) => Promise<boolean>>(async () => false);
+
+export function useChargeMenu() {
+  return useContext(ChargeCtx);
+}
+export function useSensitive() {
+  return useContext(SensitiveCtx);
+}
+
+type ChargeRequest = {
+  text: string;
+  label: string;
+  screen?: Screen;
+};
+
+export function Charge({
+  text,
+  label,
+  screen,
+  className = "",
+  onOpen,
+  children,
+}: {
+  text: string;
+  label: string;
+  screen?: Screen;
+  className?: string;
+  onOpen?: () => void;
+  children: ReactNode;
+}) {
+  const openMenu = useChargeMenu();
+  const timer = useRef<number>(0);
+  const long = useRef(false);
+  const [hot, setHot] = useState(false);
+
+  const clear = () => {
+    window.clearTimeout(timer.current);
+    setHot(false);
+  };
+
+  return (
+    <div
+      className={`relative ${className}`}
+      onContextMenu={(event) => event.preventDefault()}
+      onPointerDown={() => {
+        long.current = false;
+        setHot(true);
+        timer.current = window.setTimeout(() => {
+          long.current = true;
+          setHot(false);
+          openMenu({ text, label, screen });
+        }, 460);
+      }}
+      onPointerUp={() => {
+        clear();
+      }}
+      onPointerLeave={clear}
+      onPointerCancel={clear}
+      onClick={() => {
+        if (long.current) {
+          long.current = false;
+          return;
+        }
+        onOpen?.();
+      }}
+    >
+      {children}
+      {hot ? <span className="pointer-events-none absolute inset-0 rounded-card border-2 border-clinic" /> : null}
+    </div>
+  );
+}
+
+const ICONS: Record<TabId, typeof Home> = {
+  home: Home,
+  competitions: Trophy,
+  assignments: ClipboardCheck,
+  chat: MessagesSquare,
+  counselor: HeartHandshake,
+  sponsor: Megaphone,
+  guide: BookOpen,
+};
+
+export function Shell({ children, onReplay }: { children: ReactNode; onReplay: () => void }) {
+  const me = useClinic((s) => s.me());
+  const shown = useClinic((s) => s.shown);
+  const activeTab = useClinic((s) => s.activeTab);
+  const stacks = useClinic((s) => s.stacks);
+  const setTab = useClinic((s) => s.setTab);
+  const pop = useClinic((s) => s.pop);
+  const toast = useClinic((s) => s.toast);
+  const flash = useClinic((s) => s.flash);
+  const alert = useClinic((s) => s.alert);
+  const people = useClinic((s) => s.people);
+  const switchTo = useClinic((s) => s.switchTo);
+  const push = useClinic((s) => s.push);
+  const coachSeen = useClinic((s) => s.coachSeen);
+  const setFlag = useClinic((s) => s.setFlag);
+  const graduationForce = useClinic((s) => s.graduationForce);
+  const graduate = useClinic((s) => s.graduate);
+  const [switcher, setSwitcher] = useState(false);
+  const [charge, setCharge] = useState<ChargeRequest | null>(null);
+  const [drag, setDrag] = useState(0);
+  const [sensitive, setSensitive] = useState<{ reason: string; resolve: (ok: boolean) => void } | null>(null);
+  const [noticesOpen, setNoticesOpen] = useState(false);
+  const [noticeOff, setNoticeOff] = useState<Record<string, boolean>>({});
+  const noticeHold = useRef<number | null>(null);
+  const [staffHint, setStaffHint] = useState(false);
+  const start = useRef<{ x: number; y: number; lock: "x" | "y" | null } | null>(null);
+  const hold = useRef<number | null>(null);
+  const theme = useClinic((s) => s.theme);
+  const logo = theme === "soft" ? "/brand/logo-dark.jpg" : "/brand/logo.jpg";
+  const textSize = useClinic((s) => s.textSize);
+  const tts = useClinic((s) => s.tts);
+  const setLook = useClinic((s) => s.setLook);
+  const lockDesk = useClinic((s) => s.lockDesk);
+  const verifyPin = useClinic((s) => s.verifyPin);
+  const coinNeed = useClinic((s) => s.coinNeed);
+  const clearCoinNeed = useClinic((s) => s.clearCoinNeed);
+  const [switchPin, setSwitchPin] = useState("");
+  const [switchTarget, setSwitchTarget] = useState<string | null>(null);
+
+  const tabs = TABS.filter((tab) => shown(tab.feature));
+  const stack = stacks[activeTab];
+  const screen = stack[stack.length - 1] ?? { name: "home" as const };
+  const atRoot = stack.length < 2;
+  const title = screenTitle(screen);
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    document.documentElement.dataset.size = textSize;
+  }, [theme, textSize]);
+
+  useEffect(() => {
+    if (!tts || typeof window === "undefined" || !window.speechSynthesis) return;
+    const day = new Date().toISOString().slice(0, 10);
+    const key = `mats-greet-${activeTab}-${day}`;
+    if (localStorage.getItem(key)) return;
+    localStorage.setItem(key, "1");
+    const utter = new SpeechSynthesisUtterance(screenBrief(screen));
+    utter.rate = 0.9;
+    window.speechSynthesis.cancel();
+    window.speechSynthesis.speak(utter);
+    return () => window.speechSynthesis.cancel();
+  }, [screen, tts, activeTab]);
+
+  const leaveOrBack = () => {
+    pop();
+  };
+
+  useEffect(() => {
+    const pushState = () => history.pushState({ matsHub: true }, "");
+    pushState();
+    const onPop = () => {
+      leaveOrBack();
+      pushState();
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+    // The listener should stay with the latest stack.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [atRoot, activeTab, stack.length]);
+
+  const liveId = useClinic((s) => s.liveId);
+  const sessions = useClinic((s) => s.sessions);
+  const lessonHold = useClinic((s) => s.lessonHold);
+  const tickPaper = useClinic((s) => s.tickPaper);
+  const live = sessions.find((item) => item.id === liveId);
+  const paperLive = Boolean(live && !live.finished);
+  const onPaper = screen.name === "session";
+  const onLesson = Boolean(
+    lessonHold && activeTab === lessonHold.tab && screen.name === "video" && screen.youtubeId === lessonHold.screen.youtubeId,
+  );
+  const backNeeded = paperLive || Boolean(lessonHold) || !atRoot;
+
+  useEffect(() => {
+    const timer = window.setInterval(() => tickPaper(), 1000);
+    return () => window.clearInterval(timer);
+  }, [tickPaper]);
+
+  const goTab = (dir: number) => {
+    const index = tabs.findIndex((tab) => tab.id === activeTab);
+    const next = tabs[index + dir];
+    if (next) setTab(next.id);
+  };
+
+  const august = new Date().getMonth() === 7 || graduationForce;
+
+  return (
+    <ChargeCtx.Provider value={setCharge}>
+      <SensitiveCtx.Provider
+        value={(reason) =>
+          new Promise((resolve) => {
+            setSensitive({ reason, resolve });
+          })
+        }
+      >
+        <div className="mx-auto flex min-h-dvh max-w-3xl flex-col bg-paper">
+          <header className="sticky top-0 z-20 border-b border-line bg-bar px-3 pt-3 pb-2 text-white">
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <p className="text-xs font-semibold tracking-wide text-paper/80 uppercase">Theme</p>
+              <ThemeSwitch />
+            </div>
+            <div className="flex items-center gap-3">
+              <button
+                aria-label="Clinic mark"
+                className="size-11 overflow-hidden rounded-2xl bg-card"
+                onPointerDown={() => {
+                  hold.current = window.setTimeout(() => setStaffHint(true), 2000);
+                }}
+                onPointerUp={() => {
+                  if (hold.current) window.clearTimeout(hold.current);
+                }}
+                onPointerLeave={() => {
+                  if (hold.current) window.clearTimeout(hold.current);
+                }}
+              >
+                <img src={logo} alt="" className="size-11 bg-black object-cover" />
+              </button>
+              <div className="min-w-0 flex-1">
+                <button className="block max-w-full truncate text-left text-sm font-semibold" onClick={() => push({ name: "profile" })}>
+                  {me?.fullName}
+                </button>
+                <p className="text-xs text-paper/70">{me ? compactId(me.id) : ""}</p>
+              </div>
+              {shown("header.points") ? (
+                <span className="text-right text-xs font-semibold tabular-nums">{me?.points ?? 0} pts</span>
+              ) : null}
+              {shown("header.coins") ? (
+                <button className="inline-flex items-center gap-1 text-xs font-semibold text-clinic tabular-nums" onClick={() => push({ name: "coins" })}>
+                  <Coins className="size-4" />
+                  {me?.coins ?? 0}
+                </button>
+              ) : null}
+            </div>
+            <div className="mt-2 flex items-center gap-2">
+              <button
+                className="inline-flex min-h-11 items-center gap-1 rounded-full bg-white/15 px-3 text-sm font-semibold text-white disabled:opacity-40"
+                onClick={leaveOrBack}
+                disabled={!backNeeded}
+                aria-label="Back"
+              >
+                <ChevronLeft className="size-4" />
+                Back
+              </button>
+              <p className="min-w-0 flex-1 truncate text-sm font-semibold">{title}</p>
+              <button
+                className="inline-flex size-11 items-center justify-center rounded-full bg-white/15 text-white"
+                aria-label={tts ? "Mute reading" : "Read screens aloud"}
+                onClick={() => setLook({ tts: !tts })}
+              >
+                {tts ? <VolumeX className="size-5" /> : <Volume2 className="size-5" />}
+              </button>
+              <button
+                className="inline-flex size-11 items-center justify-center rounded-full bg-white/15 text-sm font-bold text-white"
+                aria-label="Text size"
+                onClick={() => {
+                  const order = ["sm", "md", "lg", "xl"] as const;
+                  const next = order[(order.indexOf(textSize) + 1) % order.length];
+                  setLook({ textSize: next });
+                }}
+              >
+                {textSize.toUpperCase()}
+              </button>
+              <button
+                className="inline-flex size-11 items-center justify-center rounded-full bg-white/15 text-white"
+                aria-label="Lock this phone"
+                onClick={() => {
+                  playLock();
+                  lockDesk();
+                }}
+              >
+                <Lock className="size-5" />
+              </button>
+              <button
+                className="inline-flex size-11 items-center justify-center rounded-full bg-white/15 text-white"
+                aria-label="Notices"
+                onClick={() => push({ name: "notifications" })}
+                onPointerDown={() => {
+                  noticeHold.current = window.setTimeout(() => setNoticesOpen(true), 500);
+                }}
+                onPointerUp={() => {
+                  if (noticeHold.current) window.clearTimeout(noticeHold.current);
+                }}
+                onPointerLeave={() => {
+                  if (noticeHold.current) window.clearTimeout(noticeHold.current);
+                }}
+              >
+                <Bell className="size-5" />
+              </button>
+            </div>
+            {noticesOpen ? (
+              <div className="mt-2 space-y-2 rounded-2xl bg-white/10 p-3 text-sm">
+                <p className="font-bold">Hold the bell to choose alerts. Tap a row to turn it off or on.</p>
+                {[
+                  ["alerts", "Alerts — competitions and deadlines"],
+                  ["readme", "Read-me — explains each section once a day"],
+                  ["research", "Research questions"],
+                  ["care", "Customer Care"],
+                  ["adverts", "Adverts"],
+                ].map(([id, label]) => (
+                  <button
+                    key={id}
+                    className="flex min-h-11 w-full items-center justify-between rounded-xl bg-white/10 px-3 text-left font-semibold"
+                    onClick={() => setNoticeOff((current) => ({ ...current, [id]: !current[id] }))}
+                  >
+                    {label}
+                    <span>{noticeOff[id] ? "Off" : "On"}</span>
+                  </button>
+                ))}
+                <button className="text-xs font-bold underline" onClick={() => setNoticesOpen(false)}>
+                  Close
+                </button>
+              </div>
+            ) : null}
+          </header>
+
+          <main
+            key={`${activeTab}-${stack.length}-${screen.name}`}
+            className="screen-zoom flex-1 px-3 py-4"
+            style={{ transform: `translateX(${drag}px)` }}
+            onPointerDown={(event) => {
+              start.current = { x: event.clientX, y: event.clientY, lock: null };
+            }}
+            onPointerMove={(event) => {
+              if (!start.current || !atRoot) return;
+              const dx = event.clientX - start.current.x;
+              const dy = event.clientY - start.current.y;
+              if (!start.current.lock) {
+                if (Math.abs(dx) < 12 && Math.abs(dy) < 12) return;
+                start.current.lock = Math.abs(dx) > Math.abs(dy) ? "x" : "y";
+              }
+              if (start.current.lock === "x") setDrag(Math.max(-80, Math.min(80, dx)));
+            }}
+            onPointerUp={() => {
+              if (start.current?.lock === "x") {
+                if (drag > 56) goTab(-1);
+                else if (drag < -56) goTab(1);
+              }
+              start.current = null;
+              setDrag(0);
+            }}
+            onPointerCancel={() => {
+              start.current = null;
+              setDrag(0);
+            }}
+          >
+            {paperLive && !onPaper ? (
+              <div className="mb-4 rounded-card border border-clinic bg-card p-4">
+                <p className="text-sm font-bold text-navy">Competition is still running</p>
+                <p className="mt-1 text-sm text-muted">The clock did not stop. Press Back to return to the paper.</p>
+                <Btn className="mt-3" onClick={() => pop()}>
+                  Return to competition
+                </Btn>
+              </div>
+            ) : null}
+            {!paperLive && lessonHold && !onLesson ? (
+              <div className="mb-4 rounded-card border border-line bg-card p-4">
+                <p className="text-sm font-bold text-navy">Lesson is still open</p>
+                <p className="mt-1 text-sm text-muted">Press Back to continue {lessonHold.screen.title}.</p>
+                <Btn className="mt-3" tone="navy" onClick={() => pop()}>
+                  Return to lesson
+                </Btn>
+              </div>
+            ) : null}
+            {!coachSeen ? (
+              <div className="mb-4 rounded-card border border-line bg-card p-4">
+                <p className="text-sm font-semibold">Three gestures run this hub</p>
+                <p className="mt-1 text-sm text-muted">
+                  Swipe left or right to change wings. Back only steps to the previous screen. Hold any card to pin, forward, copy, share, or protest.
+                </p>
+                <Btn className="mt-3" tone="navy" onClick={() => setFlag("coachSeen", true)}>
+                  I have it
+                </Btn>
+              </div>
+            ) : null}
+            {coinNeed ? (
+              <div className="mb-4 rounded-card border border-clinic bg-card p-4">
+                <p className="text-base font-bold text-navy">You need coins</p>
+                <p className="mt-2 text-sm font-semibold">{coinNeed}</p>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <Btn tone="clinic" onClick={() => { clearCoinNeed(); push({ name: "lessons" }); }}>
+                    Watch lessons
+                  </Btn>
+                  <Btn onClick={() => { clearCoinNeed(); push({ name: "coins" }); }}>Purchase coins</Btn>
+                  <Btn tone="ghost" onClick={clearCoinNeed}>Close</Btn>
+                </div>
+              </div>
+            ) : null}
+            {staffHint ? (
+              <div className="mb-4 rounded-card border border-line bg-card p-4">
+                <p className="text-sm font-semibold">Staff gate</p>
+                <p className="mt-1 text-sm text-muted">Fingerprint, monthly key, and the secret question stay with the people who were briefed. Choose a desk only if you were assigned one.</p>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <Btn onClick={() => { setStaffHint(false); push({ name: "staff" }); }}>Open staff desk</Btn>
+                  <Btn tone="ghost" onClick={() => setStaffHint(false)}>Close</Btn>
+                </div>
+              </div>
+            ) : null}
+            {children}
+            <button className="mt-8 text-xs text-muted underline" onClick={onReplay}>
+              Replay the opening drawing
+            </button>
+          </main>
+
+          <nav className="sticky bottom-0 z-20 flex gap-1 overflow-x-auto border-t border-line bg-card px-2 py-2">
+            {tabs.map((tab) => {
+              const Icon = ICONS[tab.id];
+              const on = tab.id === activeTab;
+              return (
+                <button
+                  key={tab.id}
+                  className={`flex min-h-11 min-w-16 flex-1 flex-col items-center justify-center rounded-2xl px-2 text-xs font-bold ${on ? "bg-navy text-paper" : "text-ink"}`}
+                  onClick={() => setTab(tab.id)}
+                  aria-label={tab.label}
+                >
+                  <Icon className="size-6" strokeWidth={2.4} />
+                  {tab.label}
+                </button>
+              );
+            })}
+          </nav>
+          {toast ? (
+            <div className="fixed bottom-24 left-1/2 z-30 max-w-xs -translate-x-1/2 rounded-full bg-navy px-4 py-2 text-center text-sm text-paper">
+              {toast}
+            </div>
+          ) : null}
+        </div>
+
+        {switcher ? (
+          <Sheet title="Switch account" onClose={() => { setSwitcher(false); setSwitchTarget(null); setSwitchPin(""); }}>
+            <p className="mb-3 text-sm text-muted">Switching always asks for that account's 4-digit PIN. Students do not use fingerprint.</p>
+            <ul className="space-y-2">
+              {people.map((person) => (
+                <li key={person.id}>
+                  <button
+                    className="flex min-h-11 w-full items-center gap-3 rounded-2xl border border-line px-3 py-2 text-left"
+                    onClick={() => setSwitchTarget(person.id)}
+                  >
+                    <img src={person.photo} alt="" className="size-10 rounded-full object-cover" />
+                    <span>
+                      <span className="block text-sm font-semibold">{person.fullName}</span>
+                      <span className="text-xs text-muted">{compactId(person.id)}</span>
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+            {switchTarget ? (
+              <form
+                className="mt-3 space-y-2"
+                onSubmit={async (event) => {
+                  event.preventDefault();
+                  const ok = await verifyPin(switchTarget, switchPin);
+                  if (!ok) {
+                    flash("That PIN does not match.");
+                    return;
+                  }
+                  switchTo(switchTarget);
+                  setSwitcher(false);
+                  setSwitchPin("");
+                  setSwitchTarget(null);
+                }}
+              >
+                <Field value={switchPin} onChange={(event) => setSwitchPin(event.target.value.replace(/\D/g, "").slice(0, 4))} inputMode="numeric" maxLength={4} type="password" aria-label="Account PIN" placeholder="4-digit PIN" />
+                <Btn type="submit" className="w-full">Switch</Btn>
+              </form>
+            ) : null}
+          </Sheet>
+        ) : null}
+
+        {charge ? (
+          <ChargeSheet
+            request={charge}
+            onClose={() => setCharge(null)}
+            canPoll={Boolean(me && (me.role === "lead" || me.subAdmin === "counselor" || me.subAdmin === "creator"))}
+          />
+        ) : null}
+
+        {alert ? <CriticalAlertCard /> : null}
+        {sensitive ? (
+          <Biometric
+            reason={sensitive.reason}
+            onResult={(ok) => {
+              sensitive.resolve(ok);
+              setSensitive(null);
+            }}
+          />
+        ) : null}
+        {august && me && me.graduatedYear !== new Date().getFullYear() ? <Graduation /> : null}
+      </SensitiveCtx.Provider>
+    </ChargeCtx.Provider>
+  );
+}
+
+function Graduation() {
+  const me = useClinic((s) => s.me());
+  const graduate = useClinic((s) => s.graduate);
+  if (!me) return null;
+  const next = Math.min(3, me.level + 1) as 1 | 2 | 3;
+  return (
+    <Sheet title="August graduation" onClose={() => graduate(me.level)}>
+      <p className="text-sm text-muted">
+        Confirm the academic level for this year. You can stay on Level {me.level} or step to Level {next}. The window runs through 31 August.
+      </p>
+      <div className="mt-4 flex gap-2">
+        <Btn tone="ghost" onClick={() => graduate(me.level)}>
+          Stay on {me.level}
+        </Btn>
+        <Btn tone="clinic" onClick={() => graduate(next)}>
+          Advance to {next}
+        </Btn>
+      </div>
+    </Sheet>
+  );
+}
+
+function CriticalAlertCard() {
+  const alert = useClinic((s) => s.alert);
+  const dismiss = useClinic((s) => s.dismissAlert);
+  const [left, setLeft] = useState(2);
+  useEffect(() => {
+    const started = performance.now();
+    const timer = window.setInterval(() => {
+      const remain = Math.max(0, 2 - (performance.now() - started) / 1000);
+      setLeft(remain);
+      if (remain <= 0) window.clearInterval(timer);
+    }, 100);
+    return () => window.clearInterval(timer);
+  }, [alert?.id]);
+  if (!alert) return null;
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/60 p-4">
+      <section className="flex min-h-[50vh] w-full max-w-lg flex-col justify-between rounded-card bg-card p-6">
+        <div>
+          <p className="text-xs font-semibold tracking-wide text-clinic uppercase">Clinic lead</p>
+          <h2 className="mt-2 font-display text-3xl text-navy">{alert.title}</h2>
+          <p className="mt-3 text-sm">{alert.body}</p>
+        </div>
+        <Btn tone="navy" disabled={left > 0} onClick={() => dismiss()}>
+          {left > 0 ? `Dismiss in ${left.toFixed(1)}s` : "Dismiss"}
+        </Btn>
+      </section>
+    </div>
+  );
+}
+
+function Biometric({ reason, onResult }: { reason: string; onResult: (ok: boolean) => void }) {
+  const [pin, setPin] = useState("");
+  const [note, setNote] = useState("Hold the mark, or use your PIN.");
+  const holding = useRef<number>(0);
+
+  const tryNative = async () => {
+    if (!window.PublicKeyCredential) {
+      setNote("This browser has no platform authenticator. Use the PIN.");
+      return;
+    }
+    try {
+      const available = await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable();
+      if (!available) {
+        setNote("No fingerprint sensor is exposed. Use the PIN.");
+        return;
+      }
+      const challenge = crypto.getRandomValues(new Uint8Array(32));
+      await navigator.credentials.create({
+        publicKey: {
+          challenge,
+          rp: { name: "Mathematics Clinic" },
+          user: { id: crypto.getRandomValues(new Uint8Array(16)), name: "clinic", displayName: "Clinic" },
+          pubKeyCredParams: [{ type: "public-key", alg: -7 }],
+          authenticatorSelection: { userVerification: "required", authenticatorAttachment: "platform" },
+          timeout: 20000,
+        },
+      });
+      onResult(true);
+    } catch {
+      setNote("Biometric was cancelled. The PIN still opens the desk.");
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-ink/50 p-4 sm:items-center">
+      <section className="w-full max-w-md rounded-card bg-card p-5">
+        <div className="flex items-start justify-between gap-3">
+          <h2 className="font-display text-2xl text-navy">Confirm it is you</h2>
+          <button aria-label="Close" onClick={() => onResult(false)}>
+            <X className="size-5" />
+          </button>
+        </div>
+        <p className="mt-1 text-sm text-muted">{reason}</p>
+        <button
+          className="mx-auto mt-4 flex size-24 items-center justify-center rounded-full bg-navy text-paper"
+          onPointerDown={() => {
+            holding.current = window.setTimeout(() => onResult(true), 700);
+          }}
+          onPointerUp={() => window.clearTimeout(holding.current)}
+          onPointerLeave={() => window.clearTimeout(holding.current)}
+          onClick={() => void tryNative()}
+        >
+          <Fingerprint className="size-10" />
+        </button>
+        <p className="mt-2 text-center text-xs text-muted">{note}</p>
+        <form
+          className="mt-4 flex gap-2"
+          onSubmit={async (event) => {
+            event.preventDefault();
+            const { digestPin } = await import("@/lib/clinic/cloud");
+            const me = useClinic.getState().me();
+            if (!me) return onResult(false);
+            const hash = await digestPin(pin);
+            onResult(hash === me.pinHash);
+          }}
+        >
+          <Field value={pin} onChange={(event) => setPin(event.target.value)} inputMode="numeric" placeholder="4-digit PIN" maxLength={4} aria-label="Security PIN" />
+          <Btn type="submit">PIN</Btn>
+        </form>
+      </section>
+    </div>
+  );
+}
+
+function ChargeSheet({
+  request,
+  onClose,
+  canPoll,
+}: {
+  request: ChargeRequest;
+  onClose: () => void;
+  canPoll: boolean;
+}) {
+  const flash = useClinic((s) => s.flash);
+  const pinScreen = useClinic((s) => s.pinScreen);
+  const protest = useClinic((s) => s.protest);
+  const postMessage = useClinic((s) => s.postMessage);
+  const createPoll = useClinic((s) => s.createPoll);
+  const [mode, setMode] = useState<"menu" | "rooms" | "protest" | "poll">("menu");
+  const [reason, setReason] = useState("");
+  const [question, setQuestion] = useState("What's your opinion?");
+  const [options, setOptions] = useState(["Clear enough", "Needs another example", "Too hard for this level", "Just right"]);
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(request.text);
+      flash("Copied.");
+    } catch {
+      flash("Copy was blocked. Select the text instead.");
+    }
+    onClose();
+  };
+
+  const share = async () => {
+    try {
+      if (navigator.share) await navigator.share({ title: "Mathematics Clinic", text: request.text });
+      else await navigator.clipboard.writeText(request.text);
+      flash("Share sheet opened.");
+    } catch {
+      flash("Share closed.");
+    }
+    onClose();
+  };
+
+  return (
+    <Sheet title="Hold actions" onClose={onClose}>
+      {mode === "menu" ? (
+        <div className="grid grid-cols-2 gap-2">
+          <Btn
+            tone="paper"
+            onClick={() => {
+              if (request.screen) pinScreen(request.label, request.screen);
+              flash("Pinned to the floor.");
+              onClose();
+            }}
+          >
+            <Pin className="size-4" /> Pin
+          </Btn>
+          <Btn tone="paper" onClick={() => setMode("rooms")}>
+            <Forward className="size-4" /> Forward
+          </Btn>
+          <Btn tone="paper" onClick={() => void copy()}>
+            <Copy className="size-4" /> Copy
+          </Btn>
+          <Btn tone="paper" onClick={() => void share()}>
+            <Share2 className="size-4" /> Share
+          </Btn>
+          <Btn tone="paper" onClick={() => setMode("protest")}>
+            <Flag className="size-4" /> Protest
+          </Btn>
+          {canPoll && useClinic.getState().shown("chat.polls") ? (
+            <Btn tone="clinic" onClick={() => setMode("poll")}>
+              Opinion
+            </Btn>
+          ) : null}
+        </div>
+      ) : null}
+      {mode === "rooms" ? (
+        <div className="space-y-2">
+          {["room-1", "room-2", "room-3", "room-all"].map((roomId) => (
+            <Btn
+              key={roomId}
+              tone="paper"
+              className="w-full"
+              onClick={() => {
+                const error = postMessage(roomId, `Forwarded: ${request.text}`);
+                flash(error ?? "Forwarded into the room.");
+                onClose();
+              }}
+            >
+              {roomId}
+            </Btn>
+          ))}
+        </div>
+      ) : null}
+      {mode === "protest" ? (
+        <form
+          className="space-y-3"
+          onSubmit={(event) => {
+            event.preventDefault();
+            protest(`${request.label}: ${reason || "No detail given."}`);
+            onClose();
+          }}
+        >
+          <Area value={reason} onChange={(event) => setReason(event.target.value)} placeholder="What should the lead see?" />
+          <Btn type="submit" className="w-full">
+            File protest
+          </Btn>
+        </form>
+      ) : null}
+      {mode === "poll" ? (
+        <form
+          className="space-y-3"
+          onSubmit={(event) => {
+            event.preventDefault();
+            createPoll("room-all", question, options);
+            flash("Opinion is on the whole-clinic board.");
+            onClose();
+          }}
+        >
+          <Field value={question} onChange={(event) => setQuestion(event.target.value)} aria-label="Opinion question" />
+          {options.map((option, index) => (
+            <Field
+              key={index}
+              value={option}
+              aria-label={`Option ${index + 1}`}
+              onChange={(event) => setOptions(options.map((item, i) => (i === index ? event.target.value : item)))}
+            />
+          ))}
+          <button
+            type="button"
+            className="text-sm font-semibold text-navy"
+            onClick={() => setOptions([...options, `Option ${options.length + 1}`])}
+          >
+            Add an option
+          </button>
+          <Btn type="submit" tone="clinic" className="w-full">
+            Publish opinion
+          </Btn>
+        </form>
+      ) : null}
+    </Sheet>
+  );
+}
+
+export function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+  return (
+    <div className="fixed inset-0 z-40 flex items-end justify-center bg-ink/40 p-3 sm:items-center">
+      <section className="max-h-[85vh] w-full max-w-lg overflow-y-auto rounded-card bg-card p-4">
+        <div className="mb-3 flex items-center justify-between gap-3">
+          <h2 className="font-display text-2xl text-navy">{title}</h2>
+          <button aria-label="Close" className="inline-flex size-11 items-center justify-center" onClick={onClose}>
+            <X className="size-5" />
+          </button>
+        </div>
+        {children}
+      </section>
+    </div>
+  );
+}
+
+export function Card({ children, className = "" }: { children: ReactNode; className?: string }) {
+  return <section className={`rounded-card border border-line bg-card p-4 ${className}`}>{children}</section>;
+}
+
+export function SmilePop({ show }: { show: boolean }) {
+  if (!show) return null;
+  return (
+    <span className="inline-flex items-center gap-1 rounded-full bg-clinic px-2 py-1 text-xs font-semibold text-paper">
+      <Smile className="size-4" /> Well held
+    </span>
+  );
+}
+
+export function Shown({ id, children }: { id: FeatureId; children: ReactNode }) {
+  const shown = useClinic((s) => s.shown);
+  if (!shown(id)) return null;
+  return <>{children}</>;
+}
+
+export function Killed({ on, children, label }: { on: boolean; children: ReactNode; label: string }) {
+  if (!on) return <>{children}</>;
+  return (
+    <Card>
+      <p className="text-sm font-semibold">{label}</p>
+      <p className="mt-1 text-sm text-muted">The lead paused this wing. Nothing was deleted.</p>
+    </Card>
+  );
+}
+
+export function primeAudio() {
+  audioContext();
+}
+
+export function Mark({ ok }: { ok?: boolean }) {
+  return ok ? <Check className="size-4 text-clinic" /> : null;
+}

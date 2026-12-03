@@ -1,0 +1,16 @@
+# Local environment files and secrets
+.env
+.env.*
+!.env.*.example
+!.env.supabase.example
+
+# Dependencies and build outputs
+node_modules/
+dist/
+.output/
+coverage/
+
+# Local databases / logs
+*.db
+*.sqlite
+*.log

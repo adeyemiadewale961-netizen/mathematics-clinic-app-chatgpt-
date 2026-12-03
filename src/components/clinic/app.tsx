@@ -1,0 +1,153 @@
+import { useEffect, useState } from "react";
+import { AdminScreen } from "@/components/clinic/admin";
+import { Shell } from "@/components/clinic/chrome";
+import { AssignmentScreens, CompDetail, CompeteHome, VideoVoteScreen } from "@/components/clinic/compete";
+import { Away, Gate, LockGate } from "@/components/clinic/gate";
+import { CoinDesk, HomeScreen, LiveScreen, PracticeSetup, ReviewScreen, SessionScreen, VideoScreen } from "@/components/clinic/learn";
+import { Splash } from "@/components/clinic/splash";
+import {
+  AssocScreen,
+  AssociationsScreen,
+  CallScreen,
+  ChatHome,
+  CounselorScreen,
+  DirectoryScreen,
+  GuideScreen,
+  InspectorScreen,
+  NoticeScreen,
+  ParentScreen,
+  ProfileScreen,
+  RoomScreen,
+  SponsorScreen,
+  TeacherScreen,
+} from "@/components/clinic/social";
+import { BankDesk, LeaderboardScreen, LessonsScreen, ProgressScreen, ResearchScreen, SettingsScreen, StaffScreen } from "@/components/clinic/more";
+import { useClinic } from "@/lib/clinic/store";
+
+export function ClinicRoot() {
+  const [splashDone, setSplashDone] = useState(false);
+  const [booted, setBooted] = useState(false);
+  const [nonce, setNonce] = useState(0);
+
+  useEffect(() => {
+    let live = true;
+    void Promise.resolve(useClinic.persist.rehydrate()).finally(() => {
+      if (!live) return;
+      const state = useClinic.getState();
+      if (!state.themeChosen) state.setLook({ theme: "soft", themeChosen: true });
+      document.documentElement.dataset.theme = useClinic.getState().theme;
+      setBooted(true);
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
+
+  if (!splashDone || !booted) {
+    return <Splash key={nonce} onDone={() => setSplashDone(true)} />;
+  }
+
+  return (
+    <ClinicApp
+      onReplay={() => {
+        setSplashDone(false);
+        setNonce((value) => value + 1);
+      }}
+    />
+  );
+}
+
+function ClinicApp({ onReplay }: { onReplay: () => void }) {
+  const userId = useClinic((s) => s.sessionUserId);
+  const hub = useClinic((s) => s.hubOpen);
+  const locked = useClinic((s) => s.locked);
+  if (!userId) return <Gate />;
+  if (locked) return <LockGate />;
+  if (!hub) return <Away />;
+  return (
+    <Shell onReplay={onReplay}>
+      <Screens onReplay={onReplay} />
+    </Shell>
+  );
+}
+
+function Screens({ onReplay }: { onReplay: () => void }) {
+  const active = useClinic((s) => s.activeTab);
+  const stacks = useClinic((s) => s.stacks);
+  const screen = stacks[active][stacks[active].length - 1] ?? { name: "home" as const };
+
+  switch (screen.name) {
+    case "home":
+      return <HomeScreen />;
+    case "practice":
+      return <PracticeSetup />;
+    case "session":
+      return <SessionScreen />;
+    case "review":
+      return <ReviewScreen sessionId={screen.sessionId} />;
+    case "video":
+      return <VideoScreen youtubeId={screen.youtubeId} title={screen.title} />;
+    case "competitions":
+      return <CompeteHome />;
+    case "comp":
+      return <CompDetail kind={screen.kind} />;
+    case "assignments":
+      return <AssignmentScreens />;
+    case "assignment":
+      return <AssignmentScreens id={screen.id} />;
+    case "chat":
+      return <ChatHome />;
+    case "room":
+      return <RoomScreen id={screen.id} />;
+    case "call":
+      return <CallScreen id={screen.id} />;
+    case "counselor":
+      return <CounselorScreen />;
+    case "sponsor":
+      return <SponsorScreen />;
+    case "guide":
+      return <GuideScreen onReplay={onReplay} />;
+    case "admin":
+      return <AdminScreen />;
+    case "profile":
+      return <ProfileScreen />;
+    case "coins":
+      return <CoinDesk />;
+    case "notifications":
+      return <NoticeScreen />;
+    case "directory":
+      return <DirectoryScreen />;
+    case "inspector":
+      return <InspectorScreen userId={screen.userId} />;
+    case "associations":
+      return <AssociationsScreen />;
+    case "assoc":
+      return <AssocScreen id={screen.id} />;
+    case "teacher":
+      return <TeacherScreen />;
+    case "parent":
+      return <ParentScreen />;
+    case "bank":
+      return <BankDesk />;
+    case "lessons":
+      return <LessonsScreen />;
+    case "live":
+      return <LiveScreen />;
+    case "research":
+      return <ResearchScreen />;
+    case "progress":
+      return <ProgressScreen />;
+    case "leaderboard":
+      return <LeaderboardScreen />;
+    case "settings":
+      return <SettingsScreen />;
+    case "bankdesk":
+      return <BankDesk />;
+    case "staff":
+      return <StaffScreen />;
+    case "videos":
+      return <VideoVoteScreen />;
+    default:
+      return <HomeScreen />;
+  }
+}

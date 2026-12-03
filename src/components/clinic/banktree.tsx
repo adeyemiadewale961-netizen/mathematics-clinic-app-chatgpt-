@@ -1,0 +1,323 @@
+import { useMemo, useState } from "react";
+import { Btn, Card, Field, Area } from "@/components/clinic/chrome";
+import { MultiScan } from "@/components/clinic/scan";
+import { useClinic } from "@/lib/clinic/store";
+import { CHOICES, LEVELS, type Choice, type Level, type Question, type StaffTag } from "@/lib/clinic/types";
+
+const TAGS: { id: StaffTag; label: string }[] = [
+  { id: "?", label: "Investigate" },
+  { id: "X", label: "Cancel" },
+  { id: "--", label: "Very easy" },
+  { id: "-", label: "Easy" },
+  { id: "+", label: "Hard" },
+  { id: "++", label: "Very hard" },
+];
+
+const BAND: Record<Level, string> = {
+  1: "Level 1 · Basic 3 to Basic 6",
+  2: "Level 2 · JSS 1 to JSS 3",
+  3: "Level 3 · SSS 1 to SSS 3",
+};
+
+function ytOf(id: string) {
+  return id ? `https://www.youtube.com/embed/${id}` : "";
+}
+
+export function LessonsScreen() {
+  const me = useClinic((s) => s.me());
+  const topics = useClinic((s) => s.lessonTopics);
+  const questions = useClinic((s) => s.questions);
+  const hidden = useClinic((s) => s.hiddenLevels);
+  const watched = useClinic((s) => s.watched);
+  const markWatched = useClinic((s) => s.markWatched);
+  const setIntro = useClinic((s) => s.setIntro);
+  const post = useClinic((s) => s.postMessage);
+  const push = useClinic((s) => s.push);
+  const [level, setLevel] = useState<Level | null>(null);
+  const [topicId, setTopicId] = useState<string | null>(null);
+  const [subId, setSubId] = useState<string | null>(null);
+  const [note, setNote] = useState("I don’t agree with this. How about you?");
+  if (!me) return null;
+  const staff = me.role === "lead" || Boolean(me.subAdmin);
+  const allowed = LEVELS.filter((item) => staff || item.id <= me.level);
+  const topic = topics.find((item) => item.id === topicId) ?? null;
+  const sub = topic?.subs.find((item) => item.id === subId) ?? null;
+  const films = questions.filter(
+    (q) => topic && sub && q.topic === topic.name && q.subtopic === sub.name && q.tag !== "X" && q.bankStatus !== "draft" && !hidden.includes(q.level),
+  );
+
+  const share = (title: string, youtubeId: string) => {
+    const url = youtubeId ? `https://youtu.be/${youtubeId}` : title;
+    const text = `${note} ${url}`.trim();
+    void navigator.clipboard?.writeText(text);
+    post(`room-${me.level}`, text);
+  };
+
+  return (
+    <div className="space-y-3">
+      <h2 className="font-display text-3xl text-navy">Lessons</h2>
+      <p className="text-sm text-muted">
+        Level 3 can open Level 2 and Level 1. Level 2 can open Level 1. Level 1 stays on Level 1. Your own level is marked. Green means watched. Red means not yet. Introduction has no bank question. The films under it are solutions from the question bank.
+      </p>
+      {!level ? (
+        <div className="space-y-2">
+          {allowed.map((item) => (
+            <button
+              key={item.id}
+              className={`w-full rounded-2xl border px-4 py-3 text-left ${item.id === me.level ? "border-clinic bg-clinic text-paper" : "border-line bg-card"}`}
+              onClick={() => setLevel(item.id)}
+            >
+              <span className="block font-semibold">{item.id === me.level ? "Your level · " : ""}{BAND[item.id]}</span>
+            </button>
+          ))}
+        </div>
+      ) : null}
+      {level && !topic ? (
+        <div className="space-y-2">
+          <Btn tone="ghost" onClick={() => setLevel(null)}>All levels</Btn>
+          {topics.filter((item) => item.level === level && !hidden.includes(item.level)).map((item) => (
+            <button key={item.id} className="w-full rounded-2xl border border-line bg-card px-4 py-3 text-left" onClick={() => setTopicId(item.id)}>
+              <span className="font-semibold">{item.name}</span>
+              <span className="mt-1 block text-sm text-muted">{item.subs.length} subtopics</span>
+            </button>
+          ))}
+          {!topics.some((item) => item.level === level) ? <p className="text-sm text-muted">No topics yet. Staff add them on the Question Bank desk.</p> : null}
+        </div>
+      ) : null}
+      {topic && !sub ? (
+        <div className="space-y-2">
+          <Btn tone="ghost" onClick={() => setTopicId(null)}>Topics</Btn>
+          <p className="font-semibold">{topic.name}</p>
+          {topic.subs.map((item) => (
+            <button key={item.id} className="w-full rounded-2xl border border-line bg-card px-4 py-3 text-left" onClick={() => setSubId(item.id)}>
+              <span className="font-semibold">{item.name}</span>
+            </button>
+          ))}
+        </div>
+      ) : null}
+      {topic && sub ? (
+        <div className="space-y-3">
+          <Btn tone="ghost" onClick={() => setSubId(null)}>{topic.name}</Btn>
+          <FilmRow
+            title="Introduction"
+            youtubeId={sub.introYoutube}
+            seen={watched.includes(`intro:${sub.id}`)}
+            onWatch={() => {
+              markWatched(`intro:${sub.id}`);
+              if (sub.introYoutube) push({ name: "video", youtubeId: sub.introYoutube, title: `${topic.name} introduction` });
+            }}
+            onShare={() => share(`${topic.name} introduction`, sub.introYoutube)}
+          />
+          {staff ? (
+            <IntroLink topicId={topic.id} subId={sub.id} onSave={setIntro} />
+          ) : null}
+          <p className="text-sm text-muted">Introduction has no question. Each film below is a solution to a bank question.</p>
+          {films.map((q) => (
+            <Card key={q.id}>
+              <p className={`text-sm font-semibold ${watched.includes(q.id) ? "text-clinic" : "text-miss"}`}>{watched.includes(q.id) ? "Watched" : "Not watched"}</p>
+              <p className="mt-1 font-semibold">{q.prompt}</p>
+              <ul className="mt-2 space-y-1 text-sm">
+                {q.options.map((option, index) => (
+                  <li key={option}>{CHOICES[index]}. {option}</li>
+                ))}
+              </ul>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <Btn
+                  onClick={() => {
+                    markWatched(q.id);
+                    if (q.youtubeId) push({ name: "video", youtubeId: q.youtubeId, title: q.prompt });
+                  }}
+                >
+                  Watch solution
+                </Btn>
+                <Btn tone="ghost" onClick={() => share(q.prompt, q.youtubeId)}>Share</Btn>
+              </div>
+              {q.youtubeId ? <iframe className="mt-3 aspect-video w-full rounded-xl" title="Solution" src={ytOf(q.youtubeId)} /> : <p className="mt-2 text-sm text-muted">No solution film linked yet.</p>}
+            </Card>
+          ))}
+          <Field value={note} onChange={(e) => setNote(e.target.value)} aria-label="Share comment" />
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function FilmRow({ title, youtubeId, seen, onWatch, onShare }: { title: string; youtubeId: string; seen: boolean; onWatch: () => void; onShare: () => void }) {
+  return (
+    <Card>
+      <p className={`text-sm font-semibold ${seen ? "text-clinic" : "text-miss"}`}>{seen ? "Watched" : "Not watched"}</p>
+      <p className="font-semibold">{title}</p>
+      <div className="mt-2 flex gap-2">
+        <Btn onClick={onWatch} disabled={!youtubeId}>Play introduction</Btn>
+        <Btn tone="ghost" onClick={onShare}>Share</Btn>
+      </div>
+      {youtubeId ? <iframe className="mt-3 aspect-video w-full rounded-xl" title={title} src={ytOf(youtubeId)} /> : <p className="mt-2 text-sm text-muted">Staff have not linked the introduction yet.</p>}
+    </Card>
+  );
+}
+
+function IntroLink({ topicId, subId, onSave }: { topicId: string; subId: string; onSave: (topicId: string, subId: string, youtube: string) => void }) {
+  const [value, setValue] = useState("");
+  return (
+    <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); onSave(topicId, subId, value); setValue(""); }}>
+      <Field value={value} onChange={(e) => setValue(e.target.value)} placeholder="Introduction YouTube link" aria-label="Introduction link" />
+      <Btn type="submit">Link</Btn>
+    </form>
+  );
+}
+
+const emptyQ = {
+  level: 3 as Level,
+  topic: "Simultaneous equations",
+  subtopic: "Substitution method",
+  prompt: "",
+  options: ["", "", "", "", ""],
+  correct: "A" as Choice,
+  explanation: "",
+  youtubeId: "",
+  notes: "",
+  tag: "" as StaffTag | "",
+};
+
+export function BankDesk() {
+  const me = useClinic((s) => s.me());
+  const topics = useClinic((s) => s.lessonTopics);
+  const questions = useClinic((s) => s.questions);
+  const hidden = useClinic((s) => s.hiddenLevels);
+  const addTopic = useClinic((s) => s.addTopic);
+  const addSub = useClinic((s) => s.addSub);
+  const save = useClinic((s) => s.saveBankQuestion);
+  const setTag = useClinic((s) => s.setQuestionTag);
+  const setLevelHidden = useClinic((s) => s.setLevelHidden);
+  const [search, setSearch] = useState("");
+  const [hasSubs, setHasSubs] = useState(true);
+  const [topicName, setTopicName] = useState("");
+  const [topicA, setTopicA] = useState("");
+  const [topicLevel, setTopicLevel] = useState<Level>(3);
+  const [subName, setSubName] = useState("");
+  const [subA, setSubA] = useState("");
+  const [topicId, setTopicId] = useState("t-se");
+  const [draft, setDraft] = useState(emptyQ);
+  const [editId, setEditId] = useState<string | undefined>();
+
+  const rows = useMemo(() => {
+    const needle = search.trim().toLowerCase();
+    return questions.filter((q) => {
+      const code = (q.code || "").toLowerCase();
+      const blob = `${code} ${q.topic} ${q.subtopic || ""} ${q.prompt}`.toLowerCase();
+      return !needle || blob.includes(needle);
+    });
+  }, [questions, search]);
+
+  if (!me || (me.role !== "lead" && me.subAdmin !== "creator" && !me.subAdmin)) {
+    return <Card><p className="text-sm">The Question Bank is a staff desk. Open it from Staff.</p></Card>;
+  }
+
+  const chosen = topics.find((t) => t.id === topicId);
+
+  return (
+    <div className="space-y-3">
+      <h2 className="font-display text-3xl text-navy">Question Bank</h2>
+      <MultiScan level={chosen?.level ?? topicLevel} topic={chosen?.name || "Scanned"} />
+      <p className="text-sm text-muted">Codes such as QB-SE-SM-01 stay with staff. Learners never see them. Cancelled questions stay on record but leave practice and lessons.</p>
+      <Card>
+        <p className="font-semibold">Show or hide a level</p>
+        <div className="mt-2 flex flex-wrap gap-2">
+          {LEVELS.map((item) => (
+            <Btn key={item.id} tone={hidden.includes(item.id) ? "paper" : "ghost"} onClick={() => setLevelHidden(item.id, !hidden.includes(item.id))}>
+              L{item.id} {hidden.includes(item.id) ? "hidden" : "shown"}
+            </Btn>
+          ))}
+        </div>
+      </Card>
+      <Card>
+        <p className="font-semibold">New topic</p>
+        <p className="mt-1 text-sm text-muted">Does this topic have subtopics or methods?</p>
+        <label className="mt-2 flex items-center gap-2 text-sm font-semibold">
+          <input type="checkbox" checked={hasSubs} onChange={(e) => setHasSubs(e.target.checked)} />
+          Yes — I will add an acronym for each method
+        </label>
+        <Field className="mt-2" value={topicName} onChange={(e) => setTopicName(e.target.value)} placeholder="Topic name" aria-label="Topic name" />
+        <Field className="mt-2" value={topicA} onChange={(e) => setTopicA(e.target.value)} placeholder="Topic acronym, e.g. SE" aria-label="Topic acronym" />
+        <select className="mt-2 min-h-11 w-full rounded-2xl border border-line bg-card px-3" value={topicLevel} onChange={(e) => setTopicLevel(Number(e.target.value) as Level)} aria-label="Topic level">
+          {LEVELS.map((item) => <option key={item.id} value={item.id}>{BAND[item.id]}</option>)}
+        </select>
+        <Btn className="mt-3" onClick={() => { addTopic(topicLevel, topicName, topicA); setTopicName(""); setTopicA(""); }}>Save topic</Btn>
+        {hasSubs && chosen ? (
+          <div className="mt-3 space-y-2">
+            <p className="text-sm font-semibold">Add a subtopic to {chosen.name}</p>
+            <Field value={subName} onChange={(e) => setSubName(e.target.value)} placeholder="Method name" aria-label="Subtopic name" />
+            <Field value={subA} onChange={(e) => setSubA(e.target.value)} placeholder="Acronym, e.g. SM" aria-label="Subtopic acronym" />
+            <Btn tone="paper" onClick={() => { addSub(chosen.id, subName, subA); setSubName(""); setSubA(""); }}>Add subtopic</Btn>
+          </div>
+        ) : null}
+        <label className="mt-3 block text-sm font-semibold">Working topic
+          <select className="mt-1 min-h-11 w-full rounded-2xl border border-line bg-card px-3" value={topicId} onChange={(e) => setTopicId(e.target.value)}>
+            {topics.map((t) => <option key={t.id} value={t.id}>{BAND[t.level].slice(0, 8)} · {t.name} ({t.acronym})</option>)}
+          </select>
+        </label>
+      </Card>
+      <Card>
+        <p className="font-semibold">{editId ? "Edit question" : "New question"}</p>
+        <Area className="mt-2" value={draft.prompt} onChange={(e) => setDraft({ ...draft, prompt: e.target.value })} placeholder="Question stem" aria-label="Stem" />
+        {draft.options.map((option, index) => (
+          <Field key={CHOICES[index]} className="mt-2" value={option} onChange={(e) => {
+            const options = [...draft.options];
+            options[index] = e.target.value;
+            setDraft({ ...draft, options });
+          }} placeholder={`Option ${CHOICES[index]}`} aria-label={`Option ${CHOICES[index]}`} />
+        ))}
+        <select className="mt-2 min-h-11 w-full rounded-2xl border border-line bg-card px-3" value={draft.correct} onChange={(e) => setDraft({ ...draft, correct: e.target.value as Choice })} aria-label="Correct option">
+          {CHOICES.map((c) => <option key={c} value={c}>Correct: {c}</option>)}
+        </select>
+        <select className="mt-2 min-h-11 w-full rounded-2xl border border-line bg-card px-3" value={draft.subtopic} onChange={(e) => setDraft({ ...draft, subtopic: e.target.value, topic: chosen?.name || draft.topic, level: chosen?.level || draft.level })} aria-label="Subtopic">
+          {(chosen?.subs.length ? chosen.subs : [{ id: "x", name: draft.subtopic || "General", acronym: "GEN", introYoutube: "" }]).map((s) => (
+            <option key={s.id} value={s.name}>{s.name} ({s.acronym})</option>
+          ))}
+        </select>
+        <Field className="mt-2" value={draft.youtubeId} onChange={(e) => setDraft({ ...draft, youtubeId: e.target.value })} placeholder="Solution YouTube link" aria-label="Solution link" />
+        <Area className="mt-2" value={draft.notes || ""} onChange={(e) => setDraft({ ...draft, notes: e.target.value })} placeholder="Solution notes (optional)" aria-label="Notes" />
+        <Btn className="mt-3" onClick={() => {
+          if (!draft.prompt.trim() || draft.options.some((o) => !o.trim())) return;
+          save({ ...draft, topic: chosen?.name || draft.topic, level: chosen?.level || draft.level, id: editId });
+          setEditId(undefined);
+          setDraft({ ...emptyQ, topic: chosen?.name || emptyQ.topic, level: chosen?.level || emptyQ.level, subtopic: chosen?.subs[0]?.name || emptyQ.subtopic });
+        }}>Save question</Btn>
+      </Card>
+      <Field value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search code, topic, or stem" aria-label="Search bank" />
+      {rows.slice(0, 30).map((q) => (
+        <QuestionCard key={q.id} q={q} onTag={(tag) => setTag(q.id, tag)} onEdit={() => {
+          setEditId(q.id);
+          setDraft({
+            level: q.level,
+            topic: q.topic,
+            subtopic: q.subtopic || "",
+            prompt: q.prompt,
+            options: [...q.options, "", "", "", "", ""].slice(0, 5),
+            correct: q.correct,
+            explanation: q.explanation,
+            youtubeId: q.youtubeId,
+            notes: q.notes || "",
+            tag: q.tag || "",
+          });
+        }} />
+      ))}
+    </div>
+  );
+}
+
+function QuestionCard({ q, onTag, onEdit }: { q: Question; onTag: (tag: StaffTag) => void; onEdit: () => void }) {
+  return (
+    <Card>
+      <p className="text-xs font-semibold text-clinic">L{q.level} · {q.code || "No code yet"} {q.tag ? `· ${q.tag}` : ""}</p>
+      <p className="mt-1 font-semibold">{q.prompt}</p>
+      <p className="text-sm text-muted">{q.topic}{q.subtopic ? ` · ${q.subtopic}` : ""}</p>
+      <div className="mt-2 flex flex-wrap gap-2">
+        {TAGS.map((tag) => (
+          <Btn key={tag.id} tone={q.tag === tag.id ? "navy" : "ghost"} onClick={() => onTag(tag.id)}>{tag.id}</Btn>
+        ))}
+        <Btn tone="paper" onClick={onEdit}>Edit</Btn>
+      </div>
+    </Card>
+  );
+}

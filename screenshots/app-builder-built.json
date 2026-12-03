@@ -1,0 +1,38 @@
+{
+  "url": "http://127.0.0.1:8081",
+  "viewports": {
+    "desktop": {
+      "width": 1280,
+      "height": 800,
+      "status": 200,
+      "title": "Mathematics Clinic",
+      "hasCanvas": false,
+      "bodyTextLen": 47,
+      "bodyTextHash": "d3479f764fc80b268c5cc016588c8336ea5a8e2ae601eb5366139ca14bfda045",
+      "bodyTextPrefix": "MATHEMATICS CLINIC A pen is opening the clinic.",
+      "horizontalOverflow": false,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/app-builder-built.png"
+    },
+    "mobile": {
+      "width": 390,
+      "height": 844,
+      "status": 200,
+      "title": "Mathematics Clinic",
+      "hasCanvas": false,
+      "bodyTextLen": 47,
+      "bodyTextHash": "d3479f764fc80b268c5cc016588c8336ea5a8e2ae601eb5366139ca14bfda045",
+      "bodyTextPrefix": "MATHEMATICS CLINIC A pen is opening the clinic.",
+      "horizontalOverflow": false,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/app-builder-built-mobile.png"
+    }
+  },
+  "brandWarnings": [],
+  "authWarnings": [],
+  "verdictFile": "/workspace/screenshots/app-builder-built.json",
+  "divergesFromBaseline": false,
+  "baselineReasons": []
+}

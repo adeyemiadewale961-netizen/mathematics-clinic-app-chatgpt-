@@ -1,0 +1,1036 @@
+import { useEffect, useRef, useState } from "react";
+import { Mic, MicOff, Phone, PhoneOff, Circle, Download } from "lucide-react";
+import { Area, Btn, Card, Charge, Field, Killed, Shown, useSensitive } from "@/components/clinic/chrome";
+import { audioContext } from "@/lib/clinic/audio";
+import { P2PRoom, type PeerInfo } from "@/lib/multiplayer/p2p";
+import { getCallIdentity } from "@/lib/multiplayer/call";
+import { careRoomId } from "@/lib/multiplayer/care-room";
+import { compactId } from "@/lib/clinic/cloud";
+import { ASSOCS, ROOMS, canAccessAssociation } from "@/lib/clinic/seed";
+import { useClinic } from "@/lib/clinic/store";
+
+function youtubeOf(text: string) {
+  const match = text.match(/(?:v=|youtu\.be\/|embed\/|live\/)([A-Za-z0-9_-]{6,11})/);
+  return match?.[1] ?? "";
+}
+
+function ShareLive({ roomId }: { roomId: string }) {
+  const live = useClinic((s) => s.liveYoutube);
+  const post = useClinic((s) => s.postMessage);
+  const [draft, setDraft] = useState("");
+  return (
+    <form
+      className="flex gap-2"
+      onSubmit={(event) => {
+        event.preventDefault();
+        const raw = draft.trim() || (live ? `https://youtu.be/${live}` : "");
+        if (!raw) return;
+        post(roomId, `Live programme: ${raw}`);
+        setDraft("");
+      }}
+    >
+      <Field value={draft} onChange={(event) => setDraft(event.target.value)} placeholder="Paste a live link for this chat" aria-label="Chat live link" />
+      <Btn type="submit">Share live</Btn>
+    </form>
+  );
+}
+
+export function ChatHome() {
+  const me = useClinic((s) => s.me());
+  const kill = useClinic((s) => s.killChat);
+  const [staffLevel, setStaffLevel] = useState<1 | 2 | 3>(1);
+  if (!me) return null;
+  const level = me.role === "student" ? me.level : staffLevel;
+  return (
+    <Killed on={kill} label="Chat is paused">
+      {me.role === "student" ? null : (
+        <div className="mb-3 flex gap-2">
+          {([1, 2, 3] as const).map((item) => (
+            <button
+              key={item}
+              className={`min-h-11 flex-1 rounded-2xl text-sm font-bold ${level === item ? "bg-clinic text-paper" : "bg-mist text-ink"}`}
+              onClick={() => setStaffLevel(item)}
+            >
+              Level {item}
+            </button>
+          ))}
+        </div>
+      )}
+      <RoomScreen id={`room-${level}`} />
+    </Killed>
+  );
+}
+
+export function RoomScreen({ id }: { id: string }) {
+  const me = useClinic((s) => s.me());
+  const messages = useClinic((s) => s.messages);
+  const polls = useClinic((s) => s.polls);
+  const people = useClinic((s) => s.people);
+  const post = useClinic((s) => s.postMessage);
+  const vote = useClinic((s) => s.votePoll);
+  const archive = useClinic((s) => s.archiveMessage);
+  const suspended = useClinic((s) => s.chatSuspended);
+  const uploads = useClinic((s) => s.uploadsSuspended);
+  const shown = useClinic((s) => s.shown);
+  const [text, setText] = useState("");
+  const [error, setError] = useState("");
+  const room = ROOMS.find((item) => item.id === id);
+  if (!me || !room) return <Card>That room is not open to you.</Card>;
+  const rows = messages.filter((m) => m.roomId === id && !m.archived);
+  return (
+    <div className="space-y-3">
+      <h2 className="font-display text-3xl text-navy">{room.title}</h2>
+      {suspended ? <p className="text-sm text-miss">Messaging is suspended. The history is still here.</p> : null}
+      <Shown id="chat.polls">
+        {polls
+          .filter((poll) => poll.roomId === id || poll.roomId === "room-all")
+          .map((poll) => (
+            <Card key={poll.id}>
+              <p className="text-sm font-semibold">{poll.question}</p>
+              <div className="mt-2 space-y-2">
+                {poll.options.map((option, index) => {
+                  const count = Object.values(poll.votes).filter((voteIndex) => voteIndex === index).length;
+                  const mine = poll.votes[me.id] === index;
+                  return (
+                    <button
+                      key={option}
+                      className={`flex min-h-11 w-full items-center justify-between rounded-2xl px-3 text-sm ${mine ? "bg-navy text-paper" : "bg-mist text-navy"}`}
+                      onClick={() => vote(poll.id, index)}
+                    >
+                      {option}
+                      <span className="tabular-nums">{count}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </Card>
+          ))}
+      </Shown>
+      <ul className="space-y-2">
+        {rows.map((message) => {
+          const author = people.find((p) => p.id === message.userId);
+          return (
+            <li key={message.id} className={`flex ${message.userId === me.id ? "justify-end" : "justify-start"}`}>
+              <Charge text={message.text} label={message.text}>
+                <div className={`max-w-[85%] rounded-2xl px-3 py-2 ${message.userId === me.id ? "bg-clinic text-paper" : "border border-line bg-card"}`}>
+                  {message.userId === me.id ? null : (
+                    <p className="text-xs font-semibold text-clinic">{author?.fullName}</p>
+                  )}
+                  <p className="text-sm font-semibold">{message.text}</p>
+                  {youtubeOf(message.text) ? (
+                    <iframe className="mt-2 aspect-video w-full rounded-xl" title="Shared video" src={`https://www.youtube.com/embed/${youtubeOf(message.text)}`} allow="encrypted-media" />
+                  ) : null}
+                  {message.voice ? (
+                    <audio
+                      controls
+                      src={message.voice}
+                      className="mt-2 w-full"
+                    />
+                  ) : null}
+                  {me.role === "lead" ? (
+                    <button className="mt-1 text-xs text-miss" onClick={() => archive(message.id)}>
+                      Archive
+                    </button>
+                  ) : null}
+                </div>
+              </Charge>
+            </li>
+          );
+        })}
+      </ul>
+      <form
+        className="flex items-center gap-2 rounded-2xl border border-line bg-card p-2"
+        onSubmit={(event) => {
+          event.preventDefault();
+          const message = post(id, text);
+          setError(message ?? "");
+          if (!message) setText("");
+        }}
+      >
+        <Field className="min-w-0 flex-1 border-0 bg-transparent" value={text} onChange={(event) => setText(event.target.value)} placeholder={suspended ? "Messaging paused" : "Message"} aria-label="Message" disabled={suspended} />
+        {shown("chat.voice") ? <VoiceNote compact disabled={suspended || uploads} onSave={(voice) => { const message = post(id, "", voice); setError(message ?? ""); }} /> : null}
+        <Btn type="submit" className="shrink-0 px-3" disabled={suspended || !text.trim()}>Send</Btn>
+      </form>
+      {error ? <p className="text-sm text-miss">{error}</p> : null}
+      {me.role === "lead" || me.subAdmin ? <ShareLive roomId={id} /> : null}
+    </div>
+  );
+}
+
+export function VoiceNote({ disabled, onSave, compact = false }: { disabled: boolean; onSave: (voice: string) => void; compact?: boolean }) {
+  const [on, setOn] = useState(false);
+  const rec = useRef<MediaRecorder | null>(null);
+  const chunks = useRef<Blob[]>([]);
+  const pressTimer = useRef<number | null>(null);
+  const holdStarted = useRef(false);
+  const holdReleased = useRef(false);
+
+  const stopRecording = () => {
+    if (rec.current?.state === "recording") rec.current.stop();
+    setOn(false);
+  };
+
+  const startRecording = async () => {
+    if (rec.current?.state === "recording") return;
+    const stream = await navigator.mediaDevices?.getUserMedia({ audio: true }).catch(() => null);
+    if (!stream || typeof MediaRecorder === "undefined") return;
+    if (holdReleased.current && holdStarted.current) {
+      stream.getTracks().forEach((track) => track.stop());
+      return;
+    }
+    const recorder = new MediaRecorder(stream);
+    chunks.current = [];
+    recorder.ondataavailable = (event) => {
+      if (event.data.size) chunks.current.push(event.data);
+    };
+    recorder.onstop = () => {
+      stream.getTracks().forEach((track) => track.stop());
+      setOn(false);
+      const blob = new Blob(chunks.current, { type: recorder.mimeType || "audio/webm" });
+      if (blob.size > 1_400_000 || blob.size === 0) return;
+      const reader = new FileReader();
+      reader.onload = () => onSave(String(reader.result));
+      reader.readAsDataURL(blob);
+    };
+    recorder.start();
+    rec.current = recorder;
+    setOn(true);
+    window.setTimeout(() => {
+      if (recorder.state === "recording") recorder.stop();
+    }, 60000);
+  };
+
+  useEffect(() => () => {
+    if (pressTimer.current !== null) window.clearTimeout(pressTimer.current);
+    if (rec.current?.state === "recording") rec.current.stop();
+  }, []);
+
+  if (disabled) return <p className="text-xs text-muted">Voice notes are closed.</p>;
+  return (
+    <Btn
+      type="button"
+      aria-label={on ? "Stop voice recording" : "Record voice note"}
+      title="Tap to start or stop. Hold to record until you release."
+      className={compact ? "size-11 shrink-0 px-0" : ""}
+      tone={on ? "miss" : "ghost"}
+      onPointerDown={() => {
+        holdStarted.current = false;
+        holdReleased.current = false;
+        pressTimer.current = window.setTimeout(() => {
+          holdStarted.current = true;
+          void startRecording();
+        }, 400);
+      }}
+      onPointerUp={() => {
+        if (pressTimer.current !== null) window.clearTimeout(pressTimer.current);
+        pressTimer.current = null;
+        holdReleased.current = true;
+        if (holdStarted.current) stopRecording();
+      }}
+      onPointerLeave={() => {
+        if (pressTimer.current !== null) window.clearTimeout(pressTimer.current);
+        pressTimer.current = null;
+        holdReleased.current = true;
+        if (holdStarted.current) stopRecording();
+      }}
+      onClick={() => {
+        if (holdStarted.current) {
+          holdStarted.current = false;
+          return;
+        }
+        holdReleased.current = false;
+        if (on) stopRecording();
+        else void startRecording();
+      }}
+    >
+      {on ? <MicOff className="size-4" /> : <Mic className="size-4" />}
+      {compact ? null : on ? "Stop note" : "Voice note · 5 coins / min"}
+    </Btn>
+  );
+}
+
+function RemoteCallAudio({ stream }: { stream: MediaStream }) {
+  const audio = useRef<HTMLAudioElement | null>(null);
+  useEffect(() => {
+    if (audio.current) {
+      audio.current.srcObject = stream;
+      void audio.current.play().catch(() => {});
+    }
+  }, [stream]);
+  return <audio ref={audio} autoPlay playsInline className="hidden" />;
+}
+
+export function CallScreen({ id = "class", requestId, autoJoin = false }: { id?: string; requestId?: string; autoJoin?: boolean }) {
+  const me = useClinic((s) => s.me());
+  const [level, setLevel] = useState(0);
+  const [muted, setMuted] = useState(false);
+  const [joined, setJoined] = useState(false);
+  const [connecting, setConnecting] = useState(false);
+  const [error, setError] = useState("");
+  const [recording, setRecording] = useState(false);
+  const [recordSeconds, setRecordSeconds] = useState(0);
+  const [recordedUrl, setRecordedUrl] = useState("");
+  const recorder = useRef<MediaRecorder | null>(null);
+  const recordChunks = useRef<Blob[]>([]);
+  const recordStartedAt = useRef(0);
+  const [peers, setPeers] = useState<PeerInfo[]>([]);
+  const [remoteStreams, setRemoteStreams] = useState<Record<string, MediaStream>>({});
+  const stream = useRef<MediaStream | null>(null);
+  const room = useRef<P2PRoom | null>(null);
+  const animation = useRef<number | null>(null);
+  const autoJoinAttempted = useRef("");
+
+  const stopRecording = () => {
+    if (recorder.current && recorder.current.state !== "inactive") recorder.current.stop();
+    setRecording(false);
+  };
+
+  const startRecording = () => {
+    if (!joined || recording) return;
+    if (typeof MediaRecorder === "undefined") { setError("Call recording is not supported by this browser."); return; }
+    try {
+      const AudioCtor = window.AudioContext;
+      const context = new AudioCtor();
+      const destination = context.createMediaStreamDestination();
+      if (stream.current) context.createMediaStreamSource(stream.current).connect(destination);
+      Object.values(remoteStreams).forEach((remote) => context.createMediaStreamSource(remote).connect(destination));
+      const mime = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4"].find((type) => MediaRecorder.isTypeSupported(type));
+      const mediaRecorder = new MediaRecorder(destination.stream, mime ? { mimeType: mime } : undefined);
+      recordChunks.current = [];
+      mediaRecorder.ondataavailable = (event) => { if (event.data.size) recordChunks.current.push(event.data); };
+      mediaRecorder.onstop = () => {
+        const blob = new Blob(recordChunks.current, { type: mediaRecorder.mimeType || "audio/webm" });
+        if (blob.size) {
+          const url = URL.createObjectURL(blob);
+          setRecordedUrl((old) => { if (old) URL.revokeObjectURL(old); return url; });
+        }
+        void context.close();
+      };
+      recorder.current = mediaRecorder;
+      recordStartedAt.current = Date.now();
+      setRecordSeconds(0);
+      mediaRecorder.start(1000);
+      setRecording(true);
+      setError("");
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not start call recording."); }
+  };
+
+  useEffect(() => {
+    if (!recording) return;
+    const timer = window.setInterval(() => setRecordSeconds(Math.floor((Date.now() - recordStartedAt.current) / 1000)), 250);
+    return () => window.clearInterval(timer);
+  }, [recording]);
+
+  const leave = () => {
+    stopRecording();
+    if (animation.current !== null) cancelAnimationFrame(animation.current);
+    animation.current = null;
+    room.current?.close();
+    room.current = null;
+    stream.current?.getTracks().forEach((track) => track.stop());
+    stream.current = null;
+    setRemoteStreams({});
+    setPeers([]);
+    setJoined(false);
+    setConnecting(false);
+    setLevel(0);
+    setMuted(false);
+  };
+
+  useEffect(() => () => {
+    if (animation.current !== null) cancelAnimationFrame(animation.current);
+    if (recorder.current && recorder.current.state !== "inactive") recorder.current.stop();
+    room.current?.close();
+    stream.current?.getTracks().forEach((track) => track.stop());
+  }, []);
+
+  const join = async () => {
+    if (!me || connecting || joined) return;
+    setError("");
+    setConnecting(true);
+    try {
+      if (!navigator.mediaDevices?.getUserMedia) throw new Error("This device or browser does not support microphone calls.");
+      const media = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false });
+      stream.current = media;
+      const identity = await getCallIdentity();
+      const call = new P2PRoom({
+        room: requestId ? careRoomId(requestId) : "math-clinic-audio-class",
+        selfId: identity.userId,
+        name: me.fullName || "Participant",
+        onPeersChanged: setPeers,
+        onRemoteStream: (peerId, remote) => setRemoteStreams((current) => ({ ...current, [peerId]: remote })),
+      });
+      room.current = call;
+      call.setLocalStream(media);
+      const context = audioContext();
+      if (context) {
+        const source = context.createMediaStreamSource(media);
+        const analyser = context.createAnalyser();
+        source.connect(analyser);
+        const data = new Uint8Array(analyser.fftSize);
+        const meter = () => {
+          if (!stream.current) return;
+          analyser.getByteTimeDomainData(data);
+          let sum = 0;
+          for (const value of data) sum += Math.abs(value - 128);
+          setLevel(Math.min(100, sum / 8));
+          animation.current = requestAnimationFrame(meter);
+        };
+        meter();
+      }
+      await call.join();
+      setJoined(true);
+    } catch (cause) {
+      stream.current?.getTracks().forEach((track) => track.stop());
+      stream.current = null;
+      room.current?.close();
+      room.current = null;
+      setError(cause instanceof Error ? cause.message : "Could not join the audio class. Check microphone permission and try again.");
+    } finally {
+      setConnecting(false);
+    }
+  };
+
+  useEffect(() => {
+    if (autoJoin && requestId && !joined && !connecting && autoJoinAttempted.current !== requestId) {
+      autoJoinAttempted.current = requestId;
+      void join();
+    }
+  }, [autoJoin, requestId, joined, connecting]);
+
+  return (
+    <Card>
+      <h2 className="font-display text-3xl text-navy">{requestId ? "Private Customer Care call" : "Audio class"}</h2>
+      <p className="mt-1 text-sm text-muted">{requestId ? "This is a private internet audio call between the assigned learner and Customer Care staff. It uses mobile data or Wi-Fi, not normal airtime." : "Join the live audio room to speak with other signed-in participants. Allow microphone access when prompted."}</p>
+      <div className="mt-4 h-2 overflow-hidden rounded-full bg-mist" aria-label="Microphone level">
+        <div className="h-full bg-clinic transition-[width]" style={{ width: `${muted ? 0 : Math.min(100, level)}%` }} />
+      </div>
+      <div className="mt-3 flex flex-wrap gap-2">
+        {!joined ? <Btn onClick={() => void join()} disabled={connecting}>{connecting ? "Connecting…" : requestId ? "Join private call" : "Join audio class"}</Btn> : (
+          <>
+            <Btn tone="ghost" onClick={() => {
+              const next = !muted;
+              setMuted(next);
+              stream.current?.getAudioTracks().forEach((track) => { track.enabled = !next; });
+            }}><span className="inline-flex items-center gap-2">{muted ? <MicOff className="size-4" /> : <Mic className="size-4" />}{muted ? "Unmute" : "Mute"}</span></Btn>
+            {requestId ? <Btn tone="ghost" disabled={recording} onClick={startRecording}><span className="inline-flex items-center gap-2"><Circle className="size-4 text-miss" />Record</span></Btn> : null}
+            {recording ? <Btn tone="miss" onClick={stopRecording}><span className="inline-flex items-center gap-2"><Circle className="size-4" />Stop recording · {recordSeconds}s</span></Btn> : null}
+            <Btn tone="miss" onClick={leave}><span className="inline-flex items-center gap-2"><PhoneOff className="size-4" />End call</span></Btn>
+          </>
+        )}
+      </div>
+      {requestId && joined ? <p className="mt-2 text-xs text-muted">Recording rate: {me?.role === "student" ? "1 coin per second for students" : "Free for Customer Care staff"}. Student coin deduction is not activated until secure wallet billing is connected.</p> : null}
+      {recording ? <p className="mt-2 text-xs font-semibold text-miss">Recording · {recordSeconds} seconds</p> : null}
+      {recordedUrl ? <a className="mt-2 inline-flex items-center gap-2 text-sm font-semibold text-clinic underline" href={recordedUrl} download={`mathematics-clinic-call-${Date.now()}.webm`}><Download className="size-4" />Download call recording</a> : null}
+      {requestId ? <p className="mt-2 text-xs text-muted">Recording is optional. Obtain the other participant's consent before recording.</p> : null}
+      {error ? <p role="alert" className="mt-3 text-sm text-miss">{error}</p> : null}
+      {joined ? <div className="mt-4 rounded-2xl bg-mist p-3">
+        <p className="text-sm font-semibold">{peers.length + 1} participant{peers.length === 0 ? "" : "s"} in this call</p>
+        <p className="mt-1 text-xs text-muted">You · {muted ? "Microphone muted" : "Microphone on"}</p>
+        {peers.map((peer) => <div key={peer.id} className="mt-2 flex items-center justify-between text-sm">
+          <span>{peer.name}</span>
+          <span className="text-xs text-muted">{peer.connectionState === "connected" ? "Connected" : peer.connectionState}</span>
+        </div>)}
+        {Object.entries(remoteStreams).map(([id, remote]) => <RemoteCallAudio key={id} stream={remote} />)}
+        {peers.length === 0 ? <p className="mt-2 text-xs text-muted">Waiting for another participant to join…</p> : null}
+      </div> : null}
+    </Card>
+  );
+}
+
+function SwipeCallButton({ action, label, tone, disabled = false }: { action: () => void; label: string; tone: "answer" | "reject"; disabled?: boolean }) {
+  const startY = useRef<number | null>(null);
+  const suppressClick = useRef(false);
+  const color = tone === "answer" ? "bg-green-600" : "bg-red-600";
+  const Icon = tone === "answer" ? Phone : PhoneOff;
+  return <button type="button" disabled={disabled} aria-label={`${label}; swipe up to activate`}
+    onClick={() => { if (suppressClick.current) { suppressClick.current = false; return; } action(); }}
+    onPointerDown={(event) => { startY.current = event.clientY; }}
+    onPointerUp={(event) => { if (startY.current !== null && startY.current - event.clientY > 32) { suppressClick.current = true; action(); } startY.current = null; }}
+    onPointerCancel={() => { startY.current = null; }}
+    className={`flex size-16 touch-pan-y items-center justify-center rounded-full ${color} text-white shadow-lg active:scale-95 disabled:opacity-50`}>
+    <Icon className="size-7" />
+  </button>;
+}
+
+export function CounselorScreen() {
+  const films = useClinic((s) => s.films);
+  const me = useClinic((s) => s.me());
+  const [careStaff, setCareStaff] = useState(false);
+  const [incoming, setIncoming] = useState<Array<{ id: string; callerUserId: string; status: string; createdAt: string }>>([]);
+  const [activeCall, setActiveCall] = useState<{ id: string; status: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [silenced, setSilenced] = useState(false);
+  const [ringEnabled, setRingEnabled] = useState(false);
+  const ringAudio = useRef<AudioContext | null>(null);
+  const [error, setError] = useState("");
+  const lastRing = useRef("");
+  const video = films.length ? films[Math.floor(Date.now() / 60000) % films.length] : null;
+
+  const act = async (op: "dial" | "answer" | "decline" | "end", id?: string) => {
+    setBusy(true); setError("");
+    try {
+      const response = await fetch("/api/care-live", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ op, ...(id ? { id } : {}) }) });
+      const data = await response.json() as { id?: string; status?: string; error?: string };
+      if (!response.ok) throw new Error(data.error || "Call action failed");
+      if (op === "dial" && data.id) setActiveCall({ id: data.id, status: "ringing" });
+      if (op === "answer" && id) setActiveCall({ id, status: "answered" });
+      if (op === "end" || op === "decline") setActiveCall(null);
+    } catch (e) { setError(e instanceof Error ? e.message : "Customer Care call failed"); }
+    finally { setBusy(false); }
+  };
+
+  useEffect(() => {
+    let stopped = false;
+    const poll = async () => {
+      try {
+        const response = await fetch("/api/care-live", { cache: "no-store" });
+        if (!response.ok) return;
+        const data = await response.json() as { staff?: boolean; calls?: typeof incoming; call?: { id: string; status: string } | null };
+        if (stopped) return;
+        setCareStaff(Boolean(data.staff));
+        if (data.staff) {
+          const calls = data.calls ?? []; setIncoming(calls);
+          const ringing = calls.find((c) => c.status === "ringing");
+          if (ringing && lastRing.current !== ringing.id) {
+            lastRing.current = ringing.id;
+            if (!silenced && "Notification" in window && Notification.permission === "granted") new Notification("Incoming Customer Care call", { body: `Learner ${ringing.callerUserId} is calling.` });
+            if (!silenced && navigator.vibrate) navigator.vibrate([500, 250, 500, 250, 800]);
+          }
+          const answered = calls.find((c) => c.status === "answered");
+          if (answered && !activeCall) setActiveCall({ id: answered.id, status: "answered" });
+        } else {
+          const call = data.call ?? null;
+          setActiveCall((current) => {
+            if (!call) return null;
+            return current?.id === call.id ? { id: call.id, status: call.status } : call;
+          });
+        }
+      } catch { /* retry on next poll */ }
+    };
+    void poll(); const timer = window.setInterval(() => void poll(), 2000);
+    return () => { stopped = true; window.clearInterval(timer); };
+  }, [silenced, activeCall]);
+
+  const ringingCalls = incoming.filter((call) => call.status === "ringing");
+  const answeredCalls = incoming.filter((call) => call.status === "answered");
+  useEffect(() => {
+    if (!careStaff || !ringEnabled || silenced || ringingCalls.length === 0 || !ringAudio.current) return;
+    const context = ringAudio.current;
+    const ring = () => {
+      if (context.state !== "running") return;
+      const oscillator = context.createOscillator(); const gain = context.createGain();
+      oscillator.type = "sine"; oscillator.frequency.value = 740; gain.gain.value = 0.045;
+      oscillator.connect(gain); gain.connect(context.destination); oscillator.start(); oscillator.stop(context.currentTime + 0.32);
+      oscillator.onended = () => { oscillator.disconnect(); gain.disconnect(); };
+    };
+    ring(); const timer = window.setInterval(ring, 1100);
+    return () => window.clearInterval(timer);
+  }, [careStaff, ringEnabled, silenced, ringingCalls.length]);
+  return (
+    <div className="space-y-4">
+      <h2 className="font-display text-3xl text-navy">Customer Care</h2>
+      {careStaff ? (
+        <Card>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div><h3 className="font-semibold">Incoming Customer Care calls</h3><p className="mt-1 text-xs text-muted">Calls appear here as soon as a learner dials.</p></div>
+            <div className="flex gap-2"><Btn tone="ghost" onClick={() => { setRingEnabled(true); setSilenced(false); const AudioCtor = window.AudioContext; if (AudioCtor) { ringAudio.current ??= new AudioCtor(); void ringAudio.current.resume(); } }}>{ringEnabled ? "Ringing enabled" : "Enable ringtone"}</Btn><Btn tone="ghost" onClick={() => setSilenced((v) => !v)}>{silenced ? "Unmute alerts" : "Silence ringing"}</Btn></div>
+          </div>
+          {ringingCalls.length === 0 ? <p className="mt-3 rounded-xl bg-mist p-3 text-sm text-muted">No incoming calls right now.</p> : ringingCalls.map((call) => (
+            <div key={call.id} className="mt-3 rounded-2xl border border-line p-4" aria-live="assertive">
+              <p className="font-semibold">Incoming call · {call.callerUserId}</p><p className="mt-1 text-xs text-muted">Ringing since {new Date(call.createdAt).toLocaleTimeString()}</p>
+              <p className="mt-3 text-center text-xs text-muted">Swipe a call control upward, or tap to answer/reject</p>
+              <div className="mt-3 flex items-center justify-around gap-4">
+                <SwipeCallButton tone="reject" label="Reject call" disabled={busy} action={() => void act("decline", call.id)} />
+                <SwipeCallButton tone="answer" label="Answer call" disabled={busy} action={() => void act("answer", call.id)} />
+              </div>
+              <div className="mt-2 flex justify-around text-xs font-semibold"><span className="text-red-600">Reject</span><span className="text-green-700">Answer</span></div>
+            </div>
+          ))}
+          {answeredCalls.map((call) => <div key={call.id} className="mt-3 rounded-xl bg-mist p-3"><p className="text-sm font-semibold">Connected call · {call.callerUserId}</p><Btn className="mt-2" onClick={() => setActiveCall({ id: call.id, status: "answered" })}>Open call</Btn></div>)}
+          <p className="mt-3 text-xs text-muted">Keep this screen open to receive live ringing alerts. Background/closed-app ringing requires production push-notification setup.</p>
+        </Card>
+      ) : (
+        <Card>
+          <h3 className="font-semibold">Call the clinic</h3>
+          <p className="mt-1 text-sm text-muted">Tap once to dial Customer Care. The administrator's device is alerted immediately. If Customer Care is busy, you will hear a waiting message and a counselling or motivational video will play while you wait.</p>
+          {!activeCall ? <Btn className="mt-3" tone="clinic" disabled={busy || !me} onClick={() => void act("dial")}>{busy ? "Calling…" : "Call Customer Care"}</Btn> : (
+            <div className="mt-3 rounded-xl bg-mist p-3" aria-live="polite">
+              <p className="font-semibold">{activeCall.status === "answered" ? "Customer Care answered. Connecting your call…" : "Calling Customer Care…"}</p>
+              {activeCall.status === "ringing" ? <><p className="mt-1 text-sm">Kindly wait. Customer Care is busy.</p>{video ? <div className="mt-3"><p className="mb-2 text-sm font-semibold">While you wait: {video.title}</p><div className="aspect-video overflow-hidden rounded-xl bg-black"><iframe className="h-full w-full" src={`https://www.youtube-nocookie.com/embed/${video.id}?autoplay=1&mute=1&rel=0`} title={video.title} allow="autoplay; encrypted-media; picture-in-picture" allowFullScreen /></div></div> : <p className="mt-2 text-sm text-muted">Please stay on the line. A video will play when the approved video library is available.</p>}</> : null}
+              <Btn className="mt-3" tone="miss" disabled={busy} onClick={() => void act("end", activeCall.id)}>End call</Btn>
+            </div>
+          )}
+        </Card>
+      )}
+      {activeCall?.status === "answered" ? <Card><div className="flex items-center justify-between"><p className="font-semibold">Live Customer Care call</p><Btn tone="miss" onClick={() => void act("end", activeCall.id)}><span className="inline-flex items-center gap-2"><PhoneOff className="size-4" />End call</span></Btn></div><CallScreen id="care" requestId={activeCall.id} autoJoin /></Card> : null}
+      {error ? <p role="alert" className="text-sm text-miss">{error}</p> : null}
+      {!careStaff && <p className="text-xs text-muted">Calls use Wi-Fi or mobile data, not normal telephone airtime. Your network may charge for data usage.</p>}
+    </div>
+  );
+}
+
+export function SponsorScreen() {
+  const adverts = useClinic((s) => s.adverts);
+  const book = useClinic((s) => s.bookAdvert);
+  const me = useClinic((s) => s.me());
+  const sensitive = useSensitive();
+  const [sponsor, setSponsor] = useState("");
+  const [message, setMessage] = useState("");
+  const [days, setDays] = useState(7);
+  const [agreed, setAgreed] = useState(false);
+  const [audience, setAudience] = useState<"teachers" | "students" | "parents" | "ts" | "sp" | "tp" | "all">("all");
+  const [error, setError] = useState("");
+  const visible = adverts.filter((ad) => {
+    const who = ad.audience ?? "all";
+    if (!me || who === "all") return true;
+    const role = me.role === "lead" ? "teachers" : me.role;
+    if (who === "teachers") return role === "teachers" || role === "teacher";
+    if (who === "students") return role === "student";
+    if (who === "parents") return role === "parent";
+    if (who === "ts") return role === "teacher" || role === "student" || role === "teachers";
+    if (who === "sp") return role === "student" || role === "parent";
+    if (who === "tp") return role === "teacher" || role === "parent" || role === "teachers";
+    return true;
+  });
+  return (
+    <div className="space-y-4">
+      <h2 className="font-display text-3xl text-navy">Advert & sponsorship</h2>
+      <ul className="space-y-2">
+        {visible
+          .slice()
+          .sort((a, b) => b.priority - a.priority)
+          .map((ad) => (
+            <li key={ad.id} className="rounded-card border border-line bg-card p-4">
+              <p className="text-xs text-clinic">
+                {ad.status} · {ad.days} days · priority {ad.priority}
+              </p>
+              <p className="font-semibold">{ad.sponsor}</p>
+              <p className="text-sm text-muted">{ad.message}</p>
+            </li>
+          ))}
+      </ul>
+      <Shown id="ads.book">
+        <Card>
+          <h3 className="font-semibold">Call to book</h3>
+          <form
+            className="mt-3 space-y-2"
+            onSubmit={async (event) => {
+              event.preventDefault();
+              const paid = (event.nativeEvent as SubmitEvent).submitter?.getAttribute("data-pay") === "1";
+              if (paid) {
+                const ok = await sensitive("Pay 30 coins to schedule this advert");
+                if (!ok) return;
+              }
+              if (!agreed) {
+                setError("Read the academic-only terms and tick I agree. Declined adverts are not refunded.");
+                return;
+              }
+              const result = book({ sponsor, message, days, priority: paid ? 3 : 1, pay: paid, audience });
+              setError(result ?? "");
+              if (!result) {
+                setSponsor("");
+                setMessage("");
+              }
+            }}
+          >
+            <Field value={sponsor} onChange={(event) => setSponsor(event.target.value)} placeholder="Name or house" aria-label="Sponsor" />
+            <Area value={message} onChange={(event) => setMessage(event.target.value)} placeholder="What should the clinic carry?" />
+            <Field type="number" value={days} onChange={(event) => setDays(Number(event.target.value))} aria-label="Days" />
+            <label className="block text-sm">
+              Who sees it
+              <select className="mt-1 min-h-11 w-full rounded-2xl border border-line bg-card px-3" value={audience} onChange={(e) => setAudience(e.target.value as typeof audience)}>
+                <option value="all">All</option>
+                <option value="teachers">Teachers only</option>
+                <option value="students">Students only</option>
+                <option value="parents">Parents only</option>
+                <option value="ts">Teachers and students</option>
+                <option value="sp">Students and parents</option>
+                <option value="tp">Teachers and parents</option>
+              </select>
+            </label>
+            <p className="text-xs text-muted">Base fee ₦1,000 before approval. Academic content only. Each live advert holds about 15 seconds. No refund if declined.</p>
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} />
+              I agree
+            </label>
+            <div className="flex gap-2">
+              <Btn type="submit" tone="ghost">
+                Request a call
+              </Btn>
+              <Shown id="ads.pay">
+                <Btn type="submit" data-pay="1" tone="clinic">
+                  Pay 30 coins
+                </Btn>
+              </Shown>
+            </div>
+            {error ? <p className="text-sm text-miss">{error}</p> : null}
+          </form>
+        </Card>
+      </Shown>
+      <Shown id="ads.sponsor">
+        <Card>
+          <h3 className="font-semibold">Sponsor us</h3>
+          <p className="mt-1 text-sm text-muted">
+            {me?.fullName}, a gift keeps the national stage free of outside noise. Use the coin desk, then book a placement above.
+          </p>
+        </Card>
+      </Shown>
+    </div>
+  );
+}
+
+export function GuideScreen({ onReplay }: { onReplay: () => void }) {
+  const push = useClinic((s) => s.push);
+  const setTab = useClinic((s) => s.setTab);
+  const steps = [
+    { title: "Opening", body: "The clinic draws itself for two seconds, with a thinking tone, while a hand writes the name.", action: "Replay", run: onReplay },
+    { title: "Register", body: "Portrait, phone, email, gender, age, and level. Your id is MCS, MCT, or MCP and it never changes.", action: "Record", run: () => push({ name: "profile" }) },
+    { title: "Drills", body: "Choose A to E. A correct letter sounds within half a second. The review holds a film for every question.", action: "Practice", run: () => push({ name: "practice" }) },
+    { title: "Hub gestures", body: "Swipe between wings. One back steps up. The double arrow leaves the hub only if you press it again.", action: "Arena", run: () => setTab("competitions") },
+    { title: "Hold", body: "Press and hold a card to pin, forward, copy, share, or protest. A lead can also publish an opinion.", action: "Chat", run: () => setTab("chat") },
+    { title: "August", body: "From 1 to 31 August the clinic asks you to stay or advance a level.", action: "Notices", run: () => push({ name: "notifications" }) },
+  ];
+  return (
+    <div className="space-y-3">
+      <h2 className="font-display text-3xl text-navy">How to use the clinic</h2>
+      {steps.map((step) => (
+        <Card key={step.title}>
+          <h3 className="font-semibold">{step.title}</h3>
+          <p className="mt-1 text-sm text-muted">{step.body}</p>
+          <Btn className="mt-3" tone="ghost" onClick={step.run}>
+            {step.action}
+          </Btn>
+        </Card>
+      ))}
+    </div>
+  );
+}
+
+export function ProfileScreen() {
+  const me = useClinic((s) => s.me());
+  const logout = useClinic((s) => s.logout);
+  const logoutOthers = useClinic((s) => s.logoutOthers);
+  const ingest = useClinic((s) => s.ingestPhoto);
+  const people = useClinic((s) => s.people);
+  if (!me) return null;
+  const ward = people.find((p) => p.id === me.wardId);
+  return (
+    <div className="space-y-3">
+      <Card>
+        <img src={me.photo} alt="" className="size-20 rounded-full object-cover" />
+        <h2 className="mt-3 font-display text-3xl text-navy">{me.fullName}</h2>
+        <p className="text-sm text-muted">
+          {compactId(me.id)} · Level {me.level} · {me.role}
+          {me.subAdmin ? ` · ${me.subAdmin}` : ""}
+        </p>
+        <p className="mt-2 text-sm">Phone stays off the public header. It is {me.phone} on this record only.</p>
+        <p className="mt-2 text-sm text-muted">{me.photoNote}</p>
+        {ward ? <p className="mt-2 text-sm">Ward: {ward.fullName} · {ward.id}</p> : null}
+        <label className="mt-3 block text-sm font-semibold">
+          Replace portrait
+          <input
+            className="mt-1 block w-full text-sm"
+            type="file"
+            accept="image/*"
+            onChange={async (event) => {
+              const file = event.target.files?.[0];
+              if (!file) return;
+              const data = await fileToData(file);
+              await ingest(data);
+            }}
+          />
+        </label>
+        <Btn className="mt-4" tone="ghost" onClick={() => logoutOthers()}>
+          Log out of other phones
+        </Btn>
+        <Btn className="mt-2" tone="paper" onClick={() => logout()}>
+          Sign out
+        </Btn>
+      </Card>
+    </div>
+  );
+}
+
+function fileToData(file: File) {
+  return new Promise<string>((resolve) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.readAsDataURL(file);
+  });
+}
+
+export function NoticeScreen() {
+  const notices = useClinic((s) => s.notices);
+  return (
+    <div className="space-y-2">
+      <h2 className="font-display text-3xl text-navy">Audit</h2>
+      {notices.map((notice) => (
+        <Card key={notice.id}>
+          <p className="text-xs text-muted">{notice.kind}</p>
+          <p className="text-sm">{notice.text}</p>
+        </Card>
+      ))}
+    </div>
+  );
+}
+
+export function DirectoryScreen() {
+  const people = useClinic((s) => s.people);
+  const me = useClinic((s) => s.me());
+  const visits = useClinic((s) => s.visits);
+  const setTab = useClinic((s) => s.setTab);
+  const inviteRival = useClinic((s) => s.inviteRival);
+  const [query, setQuery] = useState("");
+  const today = Date.now();
+  const active = people.filter((person) => {
+    const last = visits[person.id]?.last;
+    if (!last) return false;
+    return today - new Date(last).getTime() < 7 * 86_400_000;
+  }).length;
+  const needle = query.trim().toLowerCase();
+  const compactNeedle = needle.replace(/\s+/g, "");
+  const rows = needle
+    ? people
+        .map((person) => {
+          const code = compactId(person.id).toLowerCase();
+          const byId = compactNeedle.length > 1 && code.includes(compactNeedle);
+          const byPhone = compactNeedle.length > 3 && person.phone.replace(/\s+/g, "").includes(compactNeedle);
+          const byName = needle.length > 1 && person.fullName.toLowerCase().includes(needle);
+          if (!byId && !byPhone && !byName) return null;
+          const nameOnly = byName && !byId && !byPhone;
+          return { person, nameOnly };
+        })
+        .filter((row): row is { person: (typeof people)[number]; nameOnly: boolean } => Boolean(row))
+    : [];
+  return (
+    <div className="space-y-2">
+      <h2 className="font-display text-3xl text-navy">Find a person</h2>
+      <p className="text-sm text-muted">
+        {people.length} on the register. {active} active in the last 7 days. Search Clinic ID, phone, or name. A name match shows the photo only — never the phone — so you can compete with them.
+      </p>
+      <Field value={query} onChange={(event) => setQuery(event.target.value)} placeholder="MCS01, name, or phone" aria-label="Search people" />
+      {needle && rows.length === 0 ? <p className="text-sm text-muted">No one matches that.</p> : null}
+      {rows.map(({ person, nameOnly }) => (
+        <div key={person.id} className="flex items-center gap-3 rounded-2xl border border-line bg-card px-3 py-2">
+          <img src={person.photo} alt="" className="size-14 rounded-full object-cover" />
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-sm font-semibold">{person.fullName}</p>
+            <p className="text-xs text-muted">
+              {compactId(person.id)} · Level {person.level}
+              {nameOnly || !person.phone ? "" : ` · ${person.phone}`}
+            </p>
+          </div>
+          {person.id !== me?.id ? (
+            <Btn
+              onClick={() => {
+                inviteRival(person.id);
+                setTab("competitions");
+              }}
+            >
+              Compete
+            </Btn>
+          ) : null}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export function InspectorScreen({ userId }: { userId: string }) {
+  const people = useClinic((s) => s.people);
+  const attempts = useClinic((s) => s.attempts);
+  const sessions = useClinic((s) => s.sessions);
+  const person = people.find((p) => p.id === userId);
+  if (!person) return <Card>No such record.</Card>;
+  const mine = attempts.filter((a) => a.userId === person.id);
+  const ratio = mine.length ? Math.round((mine.filter((a) => a.correct).length / mine.length) * 100) : 0;
+  const rank =
+    people
+      .filter((p) => p.level === person.level && p.role === "student")
+      .sort((a, b) => b.points - a.points)
+      .findIndex((p) => p.id === person.id) + 1;
+  return (
+    <div className="space-y-3">
+      <h2 className="font-display text-3xl text-navy">{person.fullName}</h2>
+      <Card>
+        <p className="text-sm">Level {person.level} standing {rank || "—"}</p>
+        <p className="text-sm">Attempt-to-accuracy {ratio}% across {mine.length} letters.</p>
+        <p className="text-sm tabular-nums">
+          {person.points} pts · {person.coins} coins
+        </p>
+      </Card>
+      <h3 className="text-sm font-semibold">Lesson log</h3>
+      {sessions
+        .filter((s) => s.userId === person.id)
+        .slice(0, 8)
+        .map((session) => (
+          <Card key={session.id}>
+            <p className="text-sm">
+              {session.mode} · Level {session.level} · {session.finished ? "closed" : "open"} · {session.questionIds.length} questions
+            </p>
+          </Card>
+        ))}
+    </div>
+  );
+}
+
+export function AssociationsScreen() {
+  const push = useClinic((s) => s.push);
+  const me = useClinic((s) => s.me());
+  const visibleAssociations = ASSOCS.filter((assoc) => me && canAccessAssociation(me.role, assoc.id, Boolean(me.subAdmin)));
+  return (
+    <div className="space-y-3">
+      <h2 className="font-display text-3xl text-navy">Associations</h2>
+      {visibleAssociations.map((assoc) => (
+        <button key={assoc.id} className="w-full rounded-card border border-line bg-card p-4 text-left shadow-sm" onClick={() => push({ name: "assoc", id: assoc.id })}>
+          <span className="font-semibold">{assoc.title}</span>
+          <span className="mt-1 block text-sm text-muted">{assoc.line}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export function AssocScreen({ id }: { id: string }) {
+  const me = useClinic((s) => s.me());
+  const assoc = ASSOCS.find((item) => item.id === id);
+  const posts = useClinic((s) => s.posts);
+  const postAssoc = useClinic((s) => s.postAssoc);
+  const people = useClinic((s) => s.people);
+  const [text, setText] = useState("");
+  if (!me || !canAccessAssociation(me.role, id, Boolean(me.subAdmin))) return <Card>That association is not available to your account.</Card>;
+  if (!assoc) return <Card>Missing association.</Card>;
+  return (
+    <div className="space-y-3">
+      <h2 className="font-display text-3xl text-navy">{assoc.title}</h2>
+      <p className="text-sm text-muted">{assoc.line}</p>
+      {posts
+        .filter((post) => post.assocId === id && !post.archived)
+        .map((post) => (
+          <Card key={post.id}>
+            <p className="text-xs text-muted">{people.find((p) => p.id === post.userId)?.fullName}</p>
+            <p className="text-sm">{post.text}</p>
+          </Card>
+        ))}
+      <form
+        className="flex gap-2"
+        onSubmit={(event) => {
+          event.preventDefault();
+          postAssoc(id, text);
+          setText("");
+        }}
+      >
+        <Field value={text} onChange={(event) => setText(event.target.value)} placeholder="A note for the board" aria-label="Association note" />
+        <Btn type="submit">Post</Btn>
+      </form>
+    </div>
+  );
+}
+
+export function TeacherScreen() {
+  const submissions = useClinic((s) => s.submissions);
+  const push = useClinic((s) => s.push);
+  return (
+    <div className="space-y-3">
+      <p className="text-xs font-semibold tracking-wide text-clinic uppercase">Under development</p>
+      <h2 className="font-display text-3xl text-navy">Teacher studio</h2>
+      <Card>
+        <h3 className="font-semibold">Peer interaction</h3>
+        <p className="text-sm text-muted">The level floors are the peer hub for now.</p>
+        <Btn className="mt-2" tone="ghost" onClick={() => push({ name: "chat" })}>
+          Open floors
+        </Btn>
+      </Card>
+      <Card>
+        <h3 className="font-semibold">Treatment forum</h3>
+        <p className="text-sm text-muted">How a topic should be handled before it reaches a paper.</p>
+        <Btn className="mt-2" tone="ghost" onClick={() => push({ name: "assoc", id: "teacher" })}>
+          Teacher association
+        </Btn>
+      </Card>
+      <Card>
+        <h3 className="font-semibold">Self-improvement</h3>
+        <ul className="mt-2 list-disc pl-5 text-sm">
+          <li>One worked solution a week</li>
+          <li>Mark attempt-to-accuracy, not only the score</li>
+          <li>Film first, then the letters</li>
+        </ul>
+      </Card>
+      <Card>
+        <h3 className="font-semibold">Sunday papers and invites</h3>
+        <p className="text-sm text-muted">Default Sunday 3pm state, 4pm interstate, 5pm national. ++ stays in the finals. Invite pays 10 coins after 3 lessons.</p>
+        <InviteBox />
+      </Card>
+      <Card>
+        <h3 className="font-semibold">Pending queue · {submissions.filter((s) => s.verdict === "pending").length}</h3>
+        <Btn className="mt-2" onClick={() => push({ name: "assignments" })}>
+          Open queue
+        </Btn>
+      </Card>
+    </div>
+  );
+}
+
+function InviteBox() {
+  const inviteFriend = useClinic((s) => s.inviteFriend);
+  const invites = useClinic((s) => s.invites);
+  const me = useClinic((s) => s.me());
+  const [id, setId] = useState("");
+  const [error, setError] = useState("");
+  const mine = invites.filter((row) => row.by === me?.id);
+  return (
+    <form
+      className="mt-2 space-y-2"
+      onSubmit={(e) => {
+        e.preventDefault();
+        setError(inviteFriend(id) ?? "");
+      }}
+    >
+      <Field value={id} onChange={(e) => setId(e.target.value)} placeholder="Their clinic number" aria-label="Clinic number" />
+      <Btn type="submit" tone="ghost">Invite</Btn>
+      {mine.map((row) => (
+        <p key={row.id} className="text-xs text-muted">{row.clinicId} · {row.lessons}/3 lessons · {row.paid ? "10 coins paid" : "waiting"}</p>
+      ))}
+      {error ? <p className="text-sm text-miss">{error}</p> : null}
+    </form>
+  );
+}
+
+export function ParentScreen() {
+  const me = useClinic((s) => s.me());
+  const people = useClinic((s) => s.people);
+  const link = useClinic((s) => s.linkWard);
+  const push = useClinic((s) => s.push);
+  const [id, setId] = useState(me?.wardId ?? "");
+  const [error, setError] = useState("");
+  const ward = people.find((p) => p.id === me?.wardId);
+  return (
+    <div className="space-y-3">
+      <p className="text-xs font-semibold tracking-wide text-clinic uppercase">Under development</p>
+      <h2 className="font-display text-3xl text-navy">Parent desk</h2>
+      <Card>
+        <p className="text-sm text-muted">Linking a child is free. There is no child limit and no monthly child fee. You see progress, not their PIN. Coin requests from a child wait for your accept.</p>
+        <form
+          className="mt-3 flex gap-2"
+          onSubmit={(event) => {
+            event.preventDefault();
+            setError(link(id) ?? "");
+          }}
+        >
+          <Field value={id} onChange={(event) => setId(event.target.value)} placeholder="MCS 01" aria-label="Ward id" />
+          <Btn type="submit">Link</Btn>
+        </form>
+        {error ? <p className="mt-2 text-sm text-miss">{error}</p> : null}
+        {ward ? (
+          <Btn className="mt-3" tone="ghost" onClick={() => push({ name: "inspector", userId: ward.id })}>
+            {ward.fullName} · {ward.points} pts
+          </Btn>
+        ) : null}
+      </Card>
+      <Btn tone="paper" onClick={() => push({ name: "assoc", id: "pta" })}>
+        PTA board
+      </Btn>
+    </div>
+  );
+}

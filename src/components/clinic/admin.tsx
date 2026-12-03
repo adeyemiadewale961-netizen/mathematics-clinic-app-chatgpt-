@@ -1,0 +1,468 @@
+import { useState } from "react";
+import { useServerFn } from "@tanstack/react-start";
+import { Btn, Card, Field, Area } from "@/components/clinic/chrome";
+import { useClinic } from "@/lib/clinic/store";
+import { FEATURES, LEVELS, type Choice, type DriveVault, type Level, type SubAdmin } from "@/lib/clinic/types";
+import { pullYoutube } from "@/lib/clinic/youtube";
+
+function DeskRules({ lead }: { lead: boolean }) {
+  const fees = useClinic((s) => s.fees);
+  const setFees = useClinic((s) => s.setFees);
+  const people = useClinic((s) => s.people);
+  const suspensions = useClinic((s) => s.suspensions);
+  const suspendUser = useClinic((s) => s.suspendUser);
+  const clearSuspend = useClinic((s) => s.clearSuspend);
+  const teacherComp = useClinic((s) => s.teacherComp);
+  const setTeacherComp = useClinic((s) => s.setTeacherComp);
+  const [who, setWho] = useState(people[0]?.id ?? "");
+  const [span, setSpan] = useState("7 days");
+  const active = (role: string) =>
+    suspensions.filter((row) => people.find((p) => p.id === row.userId)?.role === role);
+  return (
+    <>
+      {lead ? (
+        <Card>
+          <h3 className="font-semibold">Fees and tax</h3>
+          <p className="mt-1 text-xs text-muted">Fixed until you change them. Tax comes off teacher pay at month end. Only Director and Lead see the salary list.</p>
+          <div className="mt-2 grid grid-cols-2 gap-2 text-sm">
+            {(["naira", "coins", "usd", "taxPct"] as const).map((key) => (
+              <label key={key}>
+                {key}
+                <input className="mt-1 min-h-11 w-full rounded-2xl border border-line px-3" type="number" value={fees[key]} onChange={(e) => setFees({ [key]: Number(e.target.value) || 0 })} />
+              </label>
+            ))}
+          </div>
+          <p className="mt-3 text-sm">Lead actions return to the Director unless double-approved.</p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            <Btn onClick={() => useClinic.getState().doubleApprove("salary")}>Double-approve Pay Salary</Btn>
+            <Btn tone="paper" onClick={() => {
+              const message = useClinic.getState().paySalaries();
+              if (message) useClinic.getState().flash(message);
+            }}>Pay Salary</Btn>
+          </div>
+        </Card>
+      ) : null}
+      <Card>
+        <h3 className="font-semibold">Suspensions</h3>
+        <p className="text-xs text-muted">Hours, days, weeks, months, years, or permanent. Lists stay split by role.</p>
+        <select className="mt-2 min-h-11 w-full rounded-2xl border border-line bg-card px-3" value={who} onChange={(e) => setWho(e.target.value)}>
+          {people.map((p) => (
+            <option key={p.id} value={p.id}>{p.fullName} · {p.role}</option>
+          ))}
+        </select>
+        <select className="mt-2 min-h-11 w-full rounded-2xl border border-line bg-card px-3" value={span} onChange={(e) => setSpan(e.target.value)}>
+          {["6 hours", "7 days", "2 weeks", "1 month", "1 year", "permanent"].map((item) => (
+            <option key={item}>{item}</option>
+          ))}
+        </select>
+        <Btn className="mt-2" onClick={() => {
+          const hours = span === "6 hours" ? 6 : span === "7 days" ? 24 * 7 : span === "2 weeks" ? 24 * 14 : span === "1 month" ? 24 * 30 : span === "1 year" ? 24 * 365 : 0;
+          suspendUser(who, hours ? Date.now() + hours * 3600_000 : null, span);
+        }}>Suspend</Btn>
+        {(["teacher", "student", "parent"] as const).map((role) => (
+          <div key={role} className="mt-3">
+            <p className="text-xs font-semibold uppercase">{role}s</p>
+            {active(role).length === 0 ? <p className="text-sm text-muted">None</p> : active(role).map((row) => (
+              <button key={row.userId} className="mt-1 block text-sm underline" onClick={() => clearSuspend(row.userId)}>
+                {row.userId} · {row.note} · lift
+              </button>
+            ))}
+          </div>
+        ))}
+      </Card>
+      {lead ? (
+        <Card>
+          <h3 className="font-semibold">Teacher Sunday papers</h3>
+          <p className="text-xs text-muted">Default 3pm, 4pm, 5pm. ++ questions stay in the finals.</p>
+          {(["state", "interstate", "national"] as const).map((key) => (
+            <label key={key} className="mt-2 block text-sm">
+              {key}
+              <input className="mt-1 min-h-11 w-full rounded-2xl border border-line px-3" value={teacherComp[key]} onChange={(e) => setTeacherComp({ [key]: e.target.value })} />
+            </label>
+          ))}
+        </Card>
+      ) : null}
+    </>
+  );
+}
+
+export function AdminScreen() {
+  const me = useClinic((s) => s.me());
+  const hidden = useClinic((s) => s.hidden);
+  const setHidden = useClinic((s) => s.setHidden);
+  const killChat = useClinic((s) => s.killChat);
+  const killAssignments = useClinic((s) => s.killAssignments);
+  const killDrills = useClinic((s) => s.killDrills);
+  const setKill = useClinic((s) => s.setKill);
+  const uploadsSuspended = useClinic((s) => s.uploadsSuspended);
+  const chatSuspended = useClinic((s) => s.chatSuspended);
+  const setFlag = useClinic((s) => s.setFlag);
+  const vaults = useClinic((s) => s.vaults);
+  const saveVault = useClinic((s) => s.saveVault);
+  const removeVault = useClinic((s) => s.removeVault);
+  const simulateUpload = useClinic((s) => s.simulateUpload);
+  const people = useClinic((s) => s.people);
+  const setSubAdmin = useClinic((s) => s.setSubAdmin);
+  const messages = useClinic((s) => s.messages);
+  const restore = useClinic((s) => s.restoreMessage);
+  const cleaner = useClinic((s) => s.cleaner);
+  const broadcast = useClinic((s) => s.broadcast);
+  const banners = useClinic((s) => s.banners);
+  const setBanners = useClinic((s) => s.setBanners);
+  const channel = useClinic((s) => s.channelSource);
+  const setChannel = useClinic((s) => s.setChannel);
+  const setFilms = useClinic((s) => s.setFilms);
+  const addQuestion = useClinic((s) => s.addQuestion);
+  const graduationForce = useClinic((s) => s.graduationForce);
+  const adverts = useClinic((s) => s.adverts);
+  const setAdvert = useClinic((s) => s.setAdvert);
+  const push = useClinic((s) => s.push);
+  const pull = useServerFn(pullYoutube);
+  const [title, setTitle] = useState("Clinic notice");
+  const [body, setBody] = useState("Read this before you continue.");
+  const [source, setSource] = useState(channel);
+  const [pullNote, setPullNote] = useState("");
+  const [size, setSize] = useState(50);
+  const [sim, setSim] = useState("");
+  const [prompt, setPrompt] = useState("");
+  const [options, setOptions] = useState("10,20,30,40,50");
+  const [correct, setCorrect] = useState<Choice>("C");
+  const [level, setLevel] = useState<Level>(2);
+
+  if (!me || (me.role !== "lead" && !me.subAdmin)) {
+    return <Card>The lead desk is closed to this record.</Card>;
+  }
+  const lead = me.role === "lead";
+
+  return (
+    <div className="space-y-4">
+      <h2 className="font-display text-3xl text-navy">Lead desk</h2>
+      <p className="text-sm text-muted">
+        Hide any wing at once. Google Drive vault details are configured below. Until the secure Supabase backend is configured, the clinic keeps its register on this device.
+      </p>
+      <DeskRules lead={lead} />
+
+      {lead ? (
+        <Card>
+          <h3 className="font-semibold">Hide a feature</h3>
+          <ul className="mt-3 space-y-2">
+            {FEATURES.map((feature) => {
+              const off = hidden.includes(feature.id);
+              return (
+                <li key={feature.id} className="flex items-center justify-between gap-3 text-sm">
+                  <span>
+                    <span className="block font-semibold">{feature.label}</span>
+                    <span className="text-xs text-muted">{feature.group}</span>
+                  </span>
+                  <button
+                    className={`min-h-11 rounded-full px-3 text-xs font-semibold ${off ? "bg-miss text-paper" : "bg-clinic text-paper"}`}
+                    onClick={() => setHidden(feature.id, !off)}
+                  >
+                    {off ? "Hidden" : "Showing"}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </Card>
+      ) : null}
+
+      {lead ? (
+        <Card>
+          <h3 className="font-semibold">Kill switch</h3>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <Btn tone={killChat ? "miss" : "ghost"} onClick={() => setKill("killChat", !killChat)}>
+              Chat {killChat ? "killed" : "live"}
+            </Btn>
+            <Btn tone={killAssignments ? "miss" : "ghost"} onClick={() => setKill("killAssignments", !killAssignments)}>
+              Tasks {killAssignments ? "killed" : "live"}
+            </Btn>
+            <Btn tone={killDrills ? "miss" : "ghost"} onClick={() => setKill("killDrills", !killDrills)}>
+              Drills {killDrills ? "killed" : "live"}
+            </Btn>
+            <Btn tone={uploadsSuspended ? "miss" : "ghost"} onClick={() => setFlag("uploadsSuspended", !uploadsSuspended)}>
+              Uploads {uploadsSuspended ? "suspended" : "open"}
+            </Btn>
+            <Btn tone={chatSuspended ? "miss" : "ghost"} onClick={() => setFlag("chatSuspended", !chatSuspended)}>
+              Messages {chatSuspended ? "suspended" : "open"}
+            </Btn>
+          </div>
+        </Card>
+      ) : null}
+
+      {lead ? (
+        <Card>
+          <h3 className="font-semibold">Critical overlay</h3>
+          <form
+            className="mt-3 space-y-2"
+            onSubmit={(event) => {
+              event.preventDefault();
+              broadcast(title, body);
+            }}
+          >
+            <Field value={title} onChange={(event) => setTitle(event.target.value)} aria-label="Notice title" />
+            <Area value={body} onChange={(event) => setBody(event.target.value)} />
+            <Btn type="submit">Broadcast · locks 2 seconds</Btn>
+          </form>
+          <Btn className="mt-3" tone="ghost" onClick={() => setFlag("graduationForce", !graduationForce)}>
+            {graduationForce ? "Hide graduation prompt" : "Preview August graduation"}
+          </Btn>
+        </Card>
+      ) : null}
+
+      <Card>
+        <h3 className="font-semibold">YouTube auto-pick</h3>
+        <p className="mt-1 text-sm text-muted">Paste a channel id, @name, or playlist. The app reads the public film list and attaches films to questions that do not have one yet.</p>
+        <form
+          className="mt-3 space-y-2"
+          onSubmit={async (event) => {
+            event.preventDefault();
+            setPullNote("Pulling…");
+            try {
+              const result = await pull({ data: { source } });
+              setFilms(result.films.map((film, index) => ({ ...film, level: ((index % 3) + 1) as Level })));
+              setChannel(source);
+              const slides = result.films.slice(0, 3).map((film, index) => ({
+                id: `b-${film.id}`,
+                title: film.title,
+                subtitle: "Pulled from the channel feed.",
+                youtubeId: film.id,
+                seconds: banners[index]?.seconds ?? 6,
+              }));
+              if (slides.length) setBanners(slides);
+              setPullNote(`Pulled ${result.films.length} films.`);
+            } catch (error) {
+              setPullNote(error instanceof Error ? error.message : "Could not pull films.");
+            }
+          }}
+        >
+          <Field value={source} onChange={(event) => setSource(event.target.value)} aria-label="YouTube source" />
+          <Btn type="submit" tone="clinic">
+            Pull films
+          </Btn>
+        </form>
+        {pullNote ? <p className="mt-2 text-sm">{pullNote}</p> : null}
+        <div className="mt-3 space-y-2">
+          {banners.map((banner) => (
+            <label key={banner.id} className="flex items-center justify-between gap-2 text-sm">
+              <span className="truncate">{banner.title}</span>
+              <input
+                className="w-16 rounded-xl border border-line px-2 py-2 tabular-nums"
+                type="number"
+                min={5}
+                max={6}
+                value={Math.max(5, Math.min(6, banner.seconds || 6))}
+                aria-label={`${banner.title} seconds`}
+                onChange={(event) =>
+                  setBanners(banners.map((item) => (item.id === banner.id ? { ...item, seconds: Math.max(5, Math.min(6, Number(event.target.value) || 6)) } : item)))
+                }
+              />
+            </label>
+          ))}
+        </div>
+      </Card>
+
+      {lead || me.subAdmin === "creator" ? (
+        <Card>
+          <h3 className="font-semibold">Question bank</h3>
+          <form
+            className="mt-3 space-y-2"
+            onSubmit={(event) => {
+              event.preventDefault();
+              const opts = options.split(",").map((item) => item.trim());
+              if (opts.length !== 5 || !prompt.trim()) return;
+              addQuestion({
+                level,
+                topic: "Bank",
+                prompt,
+                options: [opts[0]!, opts[1]!, opts[2]!, opts[3]!, opts[4]!],
+                correct,
+                explanation: "Added by the content desk.",
+                youtubeId: "",
+              });
+              setPrompt("");
+            }}
+          >
+            <select className="min-h-11 w-full rounded-2xl border border-line px-3 text-sm" value={level} onChange={(event) => setLevel(Number(event.target.value) as Level)}>
+              {LEVELS.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.name}
+                </option>
+              ))}
+            </select>
+            <Field value={prompt} onChange={(event) => setPrompt(event.target.value)} placeholder="Question" aria-label="Question" />
+            <Field value={options} onChange={(event) => setOptions(event.target.value)} placeholder="A, B, C, D, E separated by commas" aria-label="Options" />
+            <select className="min-h-11 w-full rounded-2xl border border-line px-3 text-sm" value={correct} onChange={(event) => setCorrect(event.target.value as Choice)}>
+              {(["A", "B", "C", "D", "E"] as Choice[]).map((letter) => (
+                <option key={letter}>{letter}</option>
+              ))}
+            </select>
+            <Btn type="submit">Add to the bank</Btn>
+          </form>
+        </Card>
+      ) : null}
+
+      {lead ? (
+        <Card>
+          <h3 className="font-semibold">Supabase PostgreSQL — application backend</h3>
+          <p className="mt-1 text-sm text-muted">Supabase PostgreSQL is the selected production database for Mathematics Clinic. The server connects through the private DATABASE_URL environment variable; the Project URL and publishable key are public client settings and are not database passwords.</p>
+          <p className="mt-2 text-sm text-muted">The configured Supabase project is mqykebttvxfwrtcyfpdf (West EU, Ireland). Google Drive remains the media store for profile pictures, documents, audio, video, and other files. Approved Question Bank cloud sync, account migration, and server-enforced role/coin permissions still require implementation and testing; this panel does not claim those services are live.</p>
+          <p className="mt-2 text-xs text-muted">Never enter a Supabase secret key, database password, Paystack secret key, or service-account private key in this app or commit them to the source repository. Configure private credentials only in the trusted server deployment environment.</p>
+        </Card>
+      ) : null}
+
+      {lead ? (
+        <Card>
+          <h3 className="font-semibold">Google Drive vaults</h3>
+          <p className="mt-1 text-sm text-muted">
+            Google Drive is the intended storage for profile pictures and all other image, document, audio, video, and media files. Approved Question Bank records are intended for Supabase PostgreSQL. When one vault is full the next available vault can be selected. The current upload route is only partially implemented; a configured folder and upload endpoint do not by themselves prove that every file type is connected.
+          </p>
+          <p className="mt-1 text-xs text-muted">Paste only the deployment URL of the approved upload service here. Never paste your Google password, OAuth client secret, refresh token, or service-account private key. The upload service must keep private credentials on its server, not in the app.</p>
+          <div className="mt-3 space-y-3">
+            {vaults.map((vault) => (
+              <VaultForm key={vault.id} vault={vault} onSave={saveVault} onRemove={() => removeVault(vault.id)} />
+            ))}
+            <Btn
+              tone="ghost"
+              onClick={() =>
+                saveVault({
+                  id: `vault-${Date.now()}`,
+                  label: `Drive vault ${vaults.length + 1}`,
+                  folderId: "",
+                  uploadUrl: "",
+                  quotaMb: 500,
+                  usedMb: 0,
+                })
+              }
+            >
+              Add another Drive
+            </Btn>
+            <div className="flex gap-2">
+              <Field type="number" value={size} onChange={(event) => setSize(Number(event.target.value))} aria-label="Megabytes" />
+              <Btn
+                onClick={() => setSim(simulateUpload(size))}
+              >
+                Send a file
+              </Btn>
+            </div>
+            {sim ? <p className="text-sm">{sim}</p> : null}
+          </div>
+        </Card>
+      ) : null}
+
+      {lead ? (
+        <Card>
+          <h3 className="font-semibold">Sub-admins</h3>
+          <ul className="mt-2 space-y-2">
+            {people
+              .filter((person) => person.role !== "lead")
+              .map((person) => (
+                <li key={person.id} className="flex items-center justify-between gap-2 text-sm">
+                  <button className="text-left" onClick={() => push({ name: "inspector", userId: person.id })}>
+                    <span className="font-semibold">{person.fullName}</span>
+                    <span className="block text-xs text-muted">{person.id}</span>
+                  </button>
+                  <select
+                    className="rounded-xl border border-line bg-card px-2 py-2"
+                    value={person.subAdmin ?? ""}
+                    onChange={(event) => setSubAdmin(person.id, (event.target.value || null) as SubAdmin | null)}
+                  >
+                    <option value="">None</option>
+                    <option value="counselor">Counselor</option>
+                    <option value="evaluator">Evaluator</option>
+                    <option value="creator">Question bank</option>
+                  </select>
+                </li>
+              ))}
+          </ul>
+          <Btn className="mt-3" tone="paper" onClick={() => push({ name: "directory" })}>
+            Open directory
+          </Btn>
+        </Card>
+      ) : null}
+
+      {lead ? (
+        <Card>
+          <h3 className="font-semibold">Advert schedule</h3>
+          {adverts.map((ad) => (
+            <div key={ad.id} className="mt-2 flex items-center justify-between gap-2 text-sm">
+              <span>{ad.sponsor}</span>
+              <select
+                className="rounded-xl border border-line px-2 py-2"
+                value={ad.status}
+                onChange={(event) => {
+                  const status = event.target.value as typeof ad.status;
+                  if (status === "readjust") {
+                    const note = window.prompt("Why is this advert declined for readjustment?") ?? "";
+                    setAdvert(ad.id, { status, declineNote: note });
+                    return;
+                  }
+                  setAdvert(ad.id, { status });
+                }}
+              >
+                <option value="requested">requested</option>
+                <option value="scheduled">scheduled</option>
+                <option value="live">live</option>
+                <option value="readjust">decline for readjustment</option>
+              </select>
+            </div>
+          ))}
+        </Card>
+      ) : null}
+
+      {lead ? (
+        <Card>
+          <h3 className="font-semibold">Soft archive</h3>
+          <ul className="mt-2 space-y-2 text-sm">
+            {messages
+              .filter((m) => m.archived)
+              .map((m) => (
+                <li key={m.id} className="flex items-center justify-between gap-2">
+                  <span className="truncate">{m.text}</span>
+                  <button className="font-semibold text-navy" onClick={() => restore(m.id)}>
+                    Restore
+                  </button>
+                </li>
+              ))}
+          </ul>
+          <Btn className="mt-3" tone="ghost" onClick={() => cleaner()}>
+            Monthly cleaner
+          </Btn>
+          <p className="mt-2 text-xs text-muted">Drops old notices and archived chat. Profiles, scores, and the coin ledger stay.</p>
+        </Card>
+      ) : null}
+    </div>
+  );
+}
+
+function VaultForm({ vault, onSave, onRemove }: { vault: DriveVault; onSave: (vault: DriveVault) => void; onRemove: () => void }) {
+  const [row, setRow] = useState(vault);
+  return (
+    <form
+      className="space-y-2 rounded-2xl bg-mist p-3"
+      onSubmit={(event) => {
+        event.preventDefault();
+        onSave(row);
+      }}
+    >
+      <Field value={row.label} onChange={(event) => setRow({ ...row, label: event.target.value })} aria-label="Vault label" />
+      <Field value={row.folderId} onChange={(event) => setRow({ ...row, folderId: event.target.value })} placeholder="Folder id" aria-label="Folder id" />
+      <Field value={row.uploadUrl} onChange={(event) => setRow({ ...row, uploadUrl: event.target.value })} placeholder="Approved Drive upload service URL" aria-label="Approved Drive upload service URL" />
+      <div className="grid grid-cols-2 gap-2">
+        <Field type="number" value={row.quotaMb} onChange={(event) => setRow({ ...row, quotaMb: Number(event.target.value) })} aria-label="Quota MB" />
+        <Field type="number" value={row.usedMb} onChange={(event) => setRow({ ...row, usedMb: Number(event.target.value) })} aria-label="Used MB" />
+      </div>
+      <p className="text-xs text-muted tabular-nums">
+        {Math.max(0, row.quotaMb - row.usedMb)} MB free
+      </p>
+      <div className="flex gap-2">
+        <Btn type="submit" tone="paper">
+          Save vault
+        </Btn>
+        <Btn type="button" tone="ghost" onClick={onRemove}>
+          Remove
+        </Btn>
+      </div>
+    </form>
+  );
+}
