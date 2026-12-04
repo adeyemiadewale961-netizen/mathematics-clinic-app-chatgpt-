@@ -1,0 +1,46 @@
+name: Validate application
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main, supabase-only-no-grok-no-vercel]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: validate-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install locked dependencies
+        run: npm ci
+
+      # TanStack Start generates src/routeTree.gen.ts during the Vite build.
+      # Generate it before TypeScript checks the file-route types.
+      # build:dev deliberately avoids the db:migrate script.
+      - name: Generate routes and build without database migrations
+        run: npm run build:dev
+
+      - name: Type-check
+        run: npm run typecheck
+
+      - name: Run automated tests
+        run: npm test
+
+      - name: Lint
+        run: npm run lint

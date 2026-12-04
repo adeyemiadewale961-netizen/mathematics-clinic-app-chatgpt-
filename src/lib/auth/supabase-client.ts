@@ -1,0 +1,31 @@
+import { createClient } from "@supabase/supabase-js";
+
+const supabaseUrl = import.meta.env.VITE_SUPABASE_URL?.trim() ?? "";
+const supabasePublishableKey =
+  import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY?.trim() ?? "";
+
+export const supabaseAuthConfigured = Boolean(
+  supabaseUrl && supabasePublishableKey,
+);
+
+/**
+ * Browser Supabase client. The publishable key is designed for client use;
+ * authorization is enforced by Supabase Auth and database RLS, never by this key.
+ */
+export const supabase = supabaseAuthConfigured
+  ? createClient(supabaseUrl, supabasePublishableKey, {
+      auth: {
+        autoRefreshToken: true,
+        detectSessionInUrl: true,
+        flowType: "pkce",
+        persistSession: true,
+      },
+    })
+  : null;
+
+export async function getAccessToken(): Promise<string | null> {
+  if (!supabase) return null;
+  const { data, error } = await supabase.auth.getSession();
+  if (error) throw error;
+  return data.session?.access_token ?? null;
+}

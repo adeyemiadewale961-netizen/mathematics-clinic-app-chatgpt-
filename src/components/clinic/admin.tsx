@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { useServerFn } from "@tanstack/react-start";
 import { Btn, Card, Field, Area } from "@/components/clinic/chrome";
 import { useClinic } from "@/lib/clinic/store";
 import { FEATURES, LEVELS, type Choice, type DriveVault, type Level, type SubAdmin } from "@/lib/clinic/types";
@@ -117,7 +116,6 @@ export function AdminScreen() {
   const adverts = useClinic((s) => s.adverts);
   const setAdvert = useClinic((s) => s.setAdvert);
   const push = useClinic((s) => s.push);
-  const pull = useServerFn(pullYoutube);
   const [title, setTitle] = useState("Clinic notice");
   const [body, setBody] = useState("Read this before you continue.");
   const [source, setSource] = useState(channel);
@@ -219,7 +217,7 @@ export function AdminScreen() {
             event.preventDefault();
             setPullNote("Pulling…");
             try {
-              const result = await pull({ data: { source } });
+              const result = await pullYoutube(source);
               setFilms(result.films.map((film, index) => ({ ...film, level: ((index % 3) + 1) as Level })));
               setChannel(source);
               const slides = result.films.slice(0, 3).map((film, index) => ({

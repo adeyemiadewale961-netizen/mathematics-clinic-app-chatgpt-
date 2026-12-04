@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Btn, Card, Field, Area } from "@/components/clinic/chrome";
-import { detectQuestions } from "@/lib/clinic/scan.fn";
+import { detectQuestions } from "@/lib/clinic/scan";
 import { SAMPLE_PAGE, splitPageText, type SplitQuestion } from "@/lib/clinic/split-page";
 import { useClinic } from "@/lib/clinic/store";
 import { CHOICES, LEVELS, type Choice, type Level, type ScanBox } from "@/lib/clinic/types";

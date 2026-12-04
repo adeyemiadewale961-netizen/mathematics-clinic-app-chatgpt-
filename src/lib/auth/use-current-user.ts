@@ -1,5 +1,7 @@
-import { useMemo } from "react";
-import { authClient, authEnabled } from "./client";
+import { useEffect, useMemo, useState } from "react";
+import type { Session } from "@supabase/supabase-js";
+import { authEnabled } from "./client";
+import { supabase } from "./supabase-client";
 
 /** Normalized user shape used across the app, auth on or off. */
 export type AppUser = {
@@ -7,17 +9,9 @@ export type AppUser = {
   displayName: string | null;
   primaryEmail: string | null;
   profileImageUrl: string | null;
-  /** True when this is the sandbox/dev fallback (auth not configured). */
   isDevFallback: boolean;
 };
 
-/**
- * Stable fallback user, used ONLY when auth is disabled
- * (`VITE_AUTH_ENABLED=false`, the shipped default). With auth on, the sandbox
- * live preview does real sign-in via the baked preview client. Its id is
- * `"dev-user"` — the SAME id `verify.server.ts` returns server-side — so per-user
- * rows written in that mode belong to one consistent owner.
- */
 export const DEV_USER: AppUser = {
   id: "dev-user",
   displayName: "Dev User",
@@ -26,61 +20,74 @@ export const DEV_USER: AppUser = {
   isDevFallback: true,
 };
 
-/** `useCurrentUserState()` result: the user plus the session-loading flag. */
 export type CurrentUserState = {
-  /** The user — `null` BOTH while the session loads and when signed out. */
   user: AppUser | null;
-  /** True while the session is still resolving — don't treat `user: null` as signed out yet. */
   isPending: boolean;
 };
 
 const DEV_STATE: CurrentUserState = { user: DEV_USER, isPending: false };
 
-/**
- * Current user + loading state. Same behavior in live preview and when deployed:
- *   - Auth enabled -> the real signed-in user; `user` is `null` while
- *                            the session resolves (`isPending: true`) and when
- *                            signed out (`isPending: false`). Session comes from
- *                            Better Auth `useSession()` → `/api/auth/get-session`
- *                            (cookie when deployed; bearer in live preview).
- *   - Auth disabled (`VITE_AUTH_ENABLED=false`) -> `DEV_USER`, never pending.
- *
- * Protect a route by waiting out `isPending` before acting on `user` —
- * redirecting on `user: null` alone bounces signed-in visitors to sign-in on
- * every hard reload:
- *
- *   import { RedirectToSignIn } from "@/lib/auth/gates";
- *   const { user, isPending } = useCurrentUserState();
- *   if (isPending) return null;              // still resolving — don't redirect yet
- *   if (!user) return <RedirectToSignIn />;  // definitely signed out
- *
- * `authEnabled` is a module-level constant fixed at load, so the guarded hook
- * call keeps a stable hook order across every render of a given component.
- */
 export function useCurrentUserState(): CurrentUserState {
   if (!authEnabled) return DEV_STATE;
   // eslint-disable-next-line react-hooks/rules-of-hooks -- authEnabled is constant for the app's lifetime
-  return useSessionUserState();
+  return useSupabaseSessionUserState();
 }
 
-function useSessionUserState(): CurrentUserState {
-  const { data, isPending } = authClient.useSession();
-  const id = data?.user.id;
-  const displayName = data?.user.name ?? null;
-  const primaryEmail = data?.user.email ?? null;
-  const profileImageUrl = data?.user.image ?? null;
-  const user = useMemo<AppUser | null>(
-    () => (id ? { id, displayName, primaryEmail, profileImageUrl, isDevFallback: false } : null),
-    [id, displayName, primaryEmail, profileImageUrl],
-  );
+function toAppUser(session: Session | null): AppUser | null {
+  const user = session?.user;
+  if (!user) return null;
+  const metadata = user.user_metadata ?? {};
+  const displayName =
+    typeof metadata.full_name === "string"
+      ? metadata.full_name
+      : typeof metadata.name === "string"
+        ? metadata.name
+        : null;
+  const profileImageUrl =
+    typeof metadata.avatar_url === "string" ? metadata.avatar_url : null;
+
+  return {
+    id: user.id,
+    displayName,
+    primaryEmail: user.email ?? null,
+    profileImageUrl,
+    isDevFallback: false,
+  };
+}
+
+function useSupabaseSessionUserState(): CurrentUserState {
+  const [session, setSession] = useState<Session | null>(null);
+  const [isPending, setIsPending] = useState(true);
+
+  useEffect(() => {
+    if (!supabase) {
+      setIsPending(false);
+      return;
+    }
+
+    let active = true;
+    const { data } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+      if (!active) return;
+      setSession(nextSession);
+      setIsPending(false);
+    });
+
+    void supabase.auth.getSession().then(({ data: result, error }) => {
+      if (!active) return;
+      setSession(error ? null : result.session);
+      setIsPending(false);
+    });
+
+    return () => {
+      active = false;
+      data.subscription.unsubscribe();
+    };
+  }, []);
+
+  const user = useMemo(() => toAppUser(session), [session]);
   return useMemo(() => ({ user, isPending }), [user, isPending]);
 }
 
-/**
- * Convenience view of `useCurrentUserState().user` for display (e.g.
- * `user?.displayName ?? "Guest"`). NOTE: `null` means *loading OR signed out* —
- * for redirects/guards use `useCurrentUserState()` and check `isPending`.
- */
 export function useCurrentUser(): AppUser | null {
   return useCurrentUserState().user;
 }

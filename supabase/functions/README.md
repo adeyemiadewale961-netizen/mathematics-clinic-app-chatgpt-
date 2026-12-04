@@ -1,0 +1,143 @@
+# Supabase Edge Functions
+
+## assign-role
+
+A privileged role assignment endpoint. It:
+- validates the caller's Supabase access token with Auth;
+- derives the actor identity from the verified token, never from request JSON;
+- refuses to assign the Director role through the public endpoint;
+- delegates the Director authorization check to a restricted database function;
+- writes the role assignment and audit record in one PostgreSQL transaction;
+- returns a conflict if the role is already assigned.
+
+The database function `public.assign_user_role_with_audit` is created by migration
+`20261204000300_atomic_role_assignment.sql`. EXECUTE permission is revoked from
+`public`, `anon`, and `authenticated`, and granted only to `service_role`.
+The Edge Function must therefore remain the only public entry point to this
+privileged operation. It verifies the user's JWT before calling the function.
+
+The service-role key is read only from the Supabase Edge Function environment.
+It must never be placed in the Android app, browser bundle, or Git.
+
+Deploy after applying the reviewed profile/role, audit, and atomic-assignment
+migrations:
+
+```sh
+supabase functions deploy assign-role
+```
+
+The initial Director must be established separately through a trusted, one-time
+administrative bootstrap. Do not make the first account to sign up the Director
+automatically.
+
+## care-live
+
+The direct-dial Customer Care function preserves the intended calling flow:
+the learner taps **Call Customer Care**, the call is created immediately with
+status `ringing`, and the staff dashboard receives the incoming call. Staff
+can answer, decline, or end the call. There is no learner request form, queue,
+assignment step, or waiting-list workflow.
+
+The function verifies the Supabase access token, derives the caller ID from
+the verified identity, and checks the server-only `CARE_STAFF_USER_IDS`
+allowlist before allowing staff actions. It uses the service-role key only
+inside the Edge Function; browser clients cannot read or write call records.
+
+Required Edge Function secrets:
+- `CARE_STAFF_USER_IDS`: comma-separated Supabase Auth user UUIDs for approved
+  Customer Care staff.
+- Supabase-provided `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and
+  `SUPABASE_SERVICE_ROLE_KEY`.
+
+Deploy only after the direct-call table and reviewed RLS migration are ready,
+and after testing in a non-production Supabase project:
+
+```sh
+supabase functions deploy care-live
+```
+
+The existing legacy migration `migrations/0003_customer_care_queue.sql` is
+retained as historical schema history only. The app no longer exposes or uses
+the request-queue route/function. Do not drop any previously created legacy
+table without a separately reviewed data-preservation plan.
+
+## rtc
+
+The RTC signaling function provides authenticated WebRTC room polling,
+membership registration/refresh, participant departure, and offer/answer/ICE
+signal delivery. It derives the participant ID from the verified Supabase
+Auth token; it never trusts a client-supplied sender ID.
+
+For Customer Care rooms, it checks the matching `care_live_calls` record and
+allows only the learner who dialled and the staff account that answered that
+specific call. General audio-class rooms remain restricted to signed-in users.
+The service-role key is used only inside the Edge Function after token
+verification and explicit room/member authorization.
+
+Deploy after the owner approves the reviewed schema migration and after
+staging tests:
+
+```sh
+supabase functions deploy rtc
+```
+
+## youtube-feed
+
+The authenticated `youtube-feed` function retrieves a public YouTube channel,
+handle, or playlist RSS feed and returns up to twelve video IDs and titles.
+The app uses these records to populate the lesson/video selection interface.
+It does not upload, copy, or store lesson videos in Supabase.
+
+Deploy after testing the function:
+
+```sh
+supabase functions deploy youtube-feed
+```
+
+## scan-exam-page
+
+The authenticated `scan-exam-page` function reads a photographed exam page
+using Google Gemini 2.5 Flash-Lite on Google's free API tier. It returns structured question boxes while
+excluding solution steps. It verifies the Supabase access token and checks
+that the caller has a Director, Lead, or Admin role in `public.user_roles`.
+The Gemini key and Supabase service-role key remain in Edge Function secrets;
+neither is sent to the Android app.
+
+Required secret:
+- `GEMINI_API_KEY`: Google AI Studio / Gemini API key created under a project that has no billing account attached. The function uses the free-tier Flash-Lite model only and does not enable paid features or grounding.
+
+Google's free-tier terms currently state that submitted content may be used to improve Google products. Do not scan confidential or sensitive material unless the owner accepts those terms. Free-tier rate limits apply; when exhausted, scanning must wait rather than switch to a paid tier.
+
+Add the secret through the Supabase Dashboard's Edge Function secrets
+interface. Do not put it in Git, the Android app, or chat, and do not paste it
+into a terminal command that may be saved in shell history. Deploy the function
+only after non-production testing and the owner's separate deployment approval. No paid billing is authorised or required for the intended free-tier setup.
+This repository change does not set the secret or deploy the function.
+
+## question-bank
+
+The authenticated `question-bank` function manages staff-side question drafts,
+question review, private written-solution drafts/review, video-solution
+metadata, and the global written-solution release switch. It verifies the
+Supabase Auth token and checks the caller's staff role. Only a global Director
+(role `director` with `branch_id IS NULL`) can change the global written
+solution release switch.
+
+Supported actions:
+- `create_question`, `update_question`, `submit_question`,
+  `review_question`
+- `save_written_solution`, `submit_written_solution`,
+  `review_written_solution`
+- `save_video_solution`
+- `set_written_release` (global Director only)
+
+The function uses the service-role key only server-side. It does not yet
+implement coin debits or issue student access grants; those must be added as
+a separate transactional payment/access workflow before students can purchase
+solutions. The app UI is not yet connected to this function.
+
+Deploy only after the owner separately approves the migration and function
+deployment, and after non-production tests:
+```sh
+supabase functions deploy question-bank
+```

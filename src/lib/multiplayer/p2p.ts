@@ -1,6 +1,6 @@
 /**
  * Full-mesh WebRTC rooms: one RTCPeerConnection per remote peer, signaled
- * through /api/rtc (see signaling.server.ts), game data flowing directly
+ * through Supabase RTC Edge Function (see the Supabase function), game data flowing directly
  * browser-to-browser afterwards. Client-authoritative by construction — see
  * the multiplayer-p2p skill for when NOT to use this.
  *
@@ -9,11 +9,13 @@
  * rolls back and accepts, so pairs converge without wedging.
  */
 
+import { supabase } from "@/lib/auth/supabase-client";
+
 export type SignalKind = "offer" | "answer" | "ice";
 
 /**
  * Wire contract between this client and the signaling relay the app provides
- * at /api/rtc (see the multiplayer-p2p skill for a reference implementation).
+ * at Supabase RTC Edge Function (see the multiplayer-p2p skill for a reference implementation).
  * The client only needs these shapes — the relay's storage is the app's choice.
  */
 export interface PeerRow {
@@ -154,12 +156,11 @@ export class P2PRoom {
     this.peers.clear();
     // Leaving the roster is the teardown broadcast: everyone's next poll
     // drops this peer and closes their side of the pair.
-    void fetch("/api/rtc", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ op: "leave", room: this.opts.room, peer: this.opts.selfId }),
-      keepalive: true,
-    }).catch(() => {});
+    if (supabase) {
+      void supabase.functions.invoke("rtc", {
+        body: { op: "leave", room: this.opts.room },
+      }).catch(() => {});
+    }
   }
 
   /** Send on the unreliable game-state channel (drops stale packets). */
@@ -202,16 +203,18 @@ export class P2PRoom {
   }
 
   private async pollOnce(): Promise<void> {
-    const params = new URLSearchParams({
-      room: this.opts.room,
-      peer: this.opts.selfId,
-      name: this.opts.name ?? "",
-      since: String(this.cursor),
+    if (!supabase) throw new Error("Secure sign-in is not configured for calls");
+    const { data, error } = await supabase.functions.invoke("rtc", {
+      body: {
+        op: "poll",
+        room: this.opts.room,
+        name: this.opts.name ?? "",
+        since: this.cursor,
+      },
     });
-    const res = await fetch(`/api/rtc?${params}`);
     if (this.closed) return;
-    if (!res.ok) throw new Error(`signaling poll failed: ${res.status}`);
-    const body = (await res.json()) as RtcPollResponse;
+    if (error) throw new Error(`signaling poll failed: ${error.message}`);
+    const body = data as RtcPollResponse;
     if (this.closed) return;
     if (!this.everPolled) {
       this.everPolled = true;
@@ -471,20 +474,18 @@ export class P2PRoom {
     for (let attempt = 0; ; attempt++) {
       if (this.closed) return;
       try {
-        const res = await fetch("/api/rtc", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({
+        if (!supabase) throw new Error("Secure sign-in is not configured for calls");
+        const { error } = await supabase.functions.invoke("rtc", {
+          body: {
             op: "signal",
             room: this.opts.room,
-            from: this.opts.selfId,
             to,
             kind,
             payload,
-          }),
+          },
         });
-        if (res.ok) return;
-        throw new Error(`signal POST failed: ${res.status}`);
+        if (!error) return;
+        throw new Error(`signal POST failed: ${error.message}`);
       } catch (err) {
         if (attempt >= SIGNAL_RETRY_DELAYS_MS.length) {
           // Delivery gave up; the pair converges on the next offer cycle (or

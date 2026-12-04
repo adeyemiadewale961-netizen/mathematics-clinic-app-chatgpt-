@@ -151,3 +151,61 @@ Not yet production-ready: no live minute billing or coin deduction; no immediate
 - Added `.env.supabase.example` with the owner's public Project URL and placeholders for the publishable key and private database connection string. No secret credentials are included.
 - Updated the storage architecture: Supabase PostgreSQL for structured data; Google Drive remains the media store.
 - This does not complete the production backend. The Supabase database connection string is not configured here, Question Bank sync and application data schemas are not yet implemented, and authorization/RLS policies still require design and testing.
+
+
+## Customer Care direct-dial correction and Supabase cutover (2026-12-04)
+
+This section supersedes the historical queue notes above. The owner confirmed
+that learners must **call directly from the Customer Care menu**. A learner
+must never submit a request or enter a waiting queue.
+
+- The learner taps **Call Customer Care** and the app immediately creates a
+  ringing call. The staff dashboard receives the incoming ring and can answer
+  or decline. Either participant can end the call.
+- The app's obsolete `/api/care-calls` request-queue route and
+  `supabase/functions/care-calls` queue function have been removed.
+- The client now invokes `supabase/functions/care-live` for direct call
+  creation, staff ringing, answering, declining, ending, and call-state polling.
+- The new `care-live` Edge Function verifies the Supabase access token and
+  uses the server-only `CARE_STAFF_USER_IDS` allowlist for staff actions.
+- Added a Supabase schema migration for `care_live_calls`,
+  `rtc_room_members`, and `rtc_signals`, with RLS enabled and browser-role
+  table privileges revoked. The separate RLS hardening migration no longer
+  refers to the obsolete request queue.
+- The historical `migrations/0003_customer_care_queue.sql` file is retained
+  for migration-history/data-preservation reasons only. It is not an active
+  workflow. No live database table has been dropped or changed.
+
+Not yet complete: the direct-call and RTC Edge Functions have not been deployed
+or tested against a staging Supabase project; no live Supabase migration has
+been applied; background push ringing, TURN provisioning,
+connected-minute billing, recording, and production device tests remain
+outstanding. The Vercel/Nitro runtime must remain until the remaining server
+routes have been migrated safely.
+
+
+## RTC Edge Function migration (2026-12-04)
+
+- Added `supabase/functions/rtc/index.ts` for authenticated WebRTC room polling,
+  membership, leave, and offer/answer/ICE signal delivery.
+- Preserved the private Customer Care room check: only the caller and the staff
+  member who answered that specific `care_live_calls` record can join or send
+  signals in its `care-<call UUID>` room.
+- Connected the WebRTC client to the Supabase Edge Function and obtain the
+  participant ID from the verified Supabase Auth user rather than a TanStack
+  server function.
+- Removed the old `/api/rtc`, `/api/care-live`, and server-side call identity
+  helper after switching their client call sites to Supabase Edge Functions.
+- No live Edge Function deployment or database migration has been performed.
+  Staging tests, Android/device tests, TURN configuration, and a complete
+  remaining-server-route audit are still required.
+
+
+## YouTube feed migration (2026-12-04)
+
+- Added the authenticated `youtube-feed` Supabase Edge Function to read public
+  YouTube channel/handle/playlist RSS feeds.
+- The Lead Desk now invokes the Edge Function directly through the Supabase
+  client. The old TanStack server function was replaced.
+- YouTube remains the lesson-video host; videos are not copied into Supabase.
+- The function is in source only and has not been deployed or staging-tested.
