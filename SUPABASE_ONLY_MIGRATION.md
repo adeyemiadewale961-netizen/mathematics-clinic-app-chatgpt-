@@ -47,3 +47,10 @@
 ## Credential incident
 
 A legacy Grok preview OAuth client secret appeared in earlier Git history. Removing it from current source does not erase old commits or forks. Treat it as compromised and revoke/rotate it with its issuer. This migration work has not revoked it.
+
+## Question Bank work added to the migration branch
+
+- Added a reviewed-but-not-applied SQL foundation for secure question records, independent written-solution approval, separately controlled video solutions, the Director's global written-release switch (default OFF), server-issued coin-access grants, and review audit records.
+- Student RLS reads only approved questions. Written-solution reads require an approved question, approved written solution, global release ON, and a server-issued written grant. Video-solution reads require a separate server-issued video grant and do not depend on written-solution approval/release.
+- The browser cannot create access grants. Trusted Edge Functions still need to implement payment/coin verification and transactional grant creation.
+- This is not yet a completed Question Bank feature: existing question and scan state is still local to the browser, Gemini currently discards scanned solution steps, and the staff/student screens are not yet connected to the new schema. See `supabase/QUESTION_BANK_SECURITY.md`.
