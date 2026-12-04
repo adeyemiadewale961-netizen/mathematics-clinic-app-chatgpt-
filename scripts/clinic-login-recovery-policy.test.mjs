@@ -10,6 +10,7 @@ async function source(path) {
 const store = await source("../src/lib/clinic/store.ts");
 const gate = await source("../src/components/clinic/gate.tsx");
 const supabaseClient = await source("../src/lib/auth/supabase-client.ts");
+const authClient = await source("../src/lib/auth/client.ts");
 const app = await source("../src/components/clinic/app.tsx");
 
 test("registration allows email-only, phone-only, or both contact methods", () => {
@@ -42,6 +43,13 @@ test("PIN recovery preview never generates or displays a local OTP", () => {
   assert.ok(gate.includes("not connected in this preview yet"));
   assert.ok(!gate.includes("Math.random"));
   assert.ok(!gate.includes("Demo inbox code"));
+});
+
+test("the shared social sign-in helper supports Google only, not X or Facebook", () => {
+  assert.ok(authClient.includes('new Set<Provider>(["google"])'));
+  assert.ok(authClient.includes('providerId: "google", label: "Google"'));
+  assert.ok(!authClient.includes('providerId: "twitter"'));
+  assert.ok(!authClient.includes('label: "X"'));
 });
 
 test("Supabase browser client is configured to persist and refresh the Google session", () => {
