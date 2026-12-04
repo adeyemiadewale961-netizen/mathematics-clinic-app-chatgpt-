@@ -20,6 +20,24 @@ $$;
 revoke all on function public.mc_is_bank_staff() from public, anon;
 grant execute on function public.mc_is_bank_staff() to authenticated;
 
+create or replace function public.mc_is_global_director()
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $
+  select exists (
+    select 1
+    from public.user_roles r
+    where r.user_id = (select auth.uid())
+      and r.role = 'director'
+      and r.branch_id is null
+  );
+$;
+revoke all on function public.mc_is_global_director() from public, anon;
+grant execute on function public.mc_is_global_director() to authenticated;
+
 create table if not exists public.mc_question_bank (
   id uuid primary key default gen_random_uuid(),
   question_code text unique,
@@ -245,8 +263,8 @@ for select to authenticated using (public.mc_is_bank_staff());
 drop policy if exists mc_bank_settings_staff_update on public.mc_question_bank_settings;
 create policy mc_bank_settings_staff_update on public.mc_question_bank_settings
 for update to authenticated
-using (public.mc_is_bank_staff())
-with check (public.mc_is_bank_staff());
+using (public.mc_is_global_director())
+with check (public.mc_is_global_director());
 
 drop policy if exists mc_bank_audit_staff_read on public.mc_question_review_audit;
 create policy mc_bank_audit_staff_read on public.mc_question_review_audit
