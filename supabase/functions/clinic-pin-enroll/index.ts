@@ -12,17 +12,6 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 });
 const validClinicId = /^(MCS|MCT|MCP|MCA)[0-9]{2,8}$/;
 const validPin = /^[0-9]{4}$/;
-const maskPhone = (value: string | null | undefined) => {
-  if (!value) return null;
-  const digits = value.replace(/\D/g, "");
-  if (digits.length < 7) return "***";
-  return digits.slice(0, 3) + "•••" + digits.slice(-3);
-};
-const maskEmail = (value: string | null | undefined) => {
-  if (!value || !value.includes("@")) return null;
-  const [local, domain] = value.split("@");
-  return local.slice(0, 1) + "•••@" + domain;
-};
 const genericDenied = "We could not verify this Clinic account. Check your details or contact the Clinic.";
 
 Deno.serve(async (request: Request) => {
@@ -77,8 +66,7 @@ Deno.serve(async (request: Request) => {
     const { data: failure, error: failureError } = await admin.rpc("mc_clinic_record_pin_failure_with_alert", {
       p_clinic_id: clinicId,
       p_actor_user_id: auth.user.id,
-      p_attempted_phone_masked: maskPhone(auth.user.phone_confirmed_at ? auth.user.phone : null),
-      p_attempted_email_masked: maskEmail(auth.user.email),
+      p_attempted_phone: auth.user.phone_confirmed_at ? auth.user.phone : null,
     });
     if (failureError) return json({ error: "Clinic account verification is temporarily unavailable." }, 503);
     return json({ error: genericDenied }, failure?.locked_until ? 429 : 403);
@@ -144,8 +132,7 @@ Deno.serve(async (request: Request) => {
       const { data: failure, error: failureError } = await admin.rpc("mc_clinic_record_pin_failure_with_alert", {
         p_clinic_id: clinicId,
         p_actor_user_id: auth.user.id,
-        p_attempted_phone_masked: maskPhone(auth.user.phone_confirmed_at ? auth.user.phone : null),
-        p_attempted_email_masked: maskEmail(auth.user.email),
+        p_attempted_phone: auth.user.phone_confirmed_at ? auth.user.phone : null,
       });
       if (failureError) return json({ error: "PIN verification is temporarily unavailable." }, 503);
       const lockedUntil = failure?.locked_until ?? null;
