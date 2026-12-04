@@ -6,7 +6,7 @@ import { P2PRoom, type PeerInfo } from "@/lib/multiplayer/p2p";
 import { careRoomId } from "@/lib/multiplayer/care-room";
 import { compactId } from "@/lib/clinic/cloud";
 import { supabase } from "@/lib/auth/supabase-client";
-import { getParentLinkedChildren, getStudentParentPhone, setStudentParentPhone, type ParentLinkedChild } from "@/lib/auth/clinic-auth";
+import { getParentLinkedChildren, getStudentParentPhone, setStudentParentPhone, requestParentCoins, listParentCoinRequests, respondToParentCoinRequest, type ParentLinkedChild, type ParentCoinRequest } from "@/lib/auth/clinic-auth";
 import { ASSOCS, ROOMS, canAccessAssociation } from "@/lib/clinic/seed";
 import { useClinic } from "@/lib/clinic/store";
 
@@ -724,6 +724,10 @@ export function ProfileScreen() {
   const [parentPhone, setParentPhone] = useState("");
   const [parentLinkState, setParentLinkState] = useState<"loading" | "ready" | "saving" | "error">("loading");
   const [parentLinkMessage, setParentLinkMessage] = useState("");
+  const [coinRequestAmount, setCoinRequestAmount] = useState("100");
+  const [coinRequestNote, setCoinRequestNote] = useState("");
+  const [coinRequestMessage, setCoinRequestMessage] = useState("");
+  const [coinRequestBusy, setCoinRequestBusy] = useState(false);
   useEffect(() => {
     if (me?.role !== "student") return;
     let active = true;
@@ -771,6 +775,22 @@ export function ProfileScreen() {
                 setParentLinkMessage(result.error);
               }
             }}>{parentLinkState === "saving" ? "Saving…" : "Save parent's phone"}</Btn>
+          </div>
+        ) : null}
+        {me.role === "student" ? (
+          <div className="mt-4 rounded-2xl border border-line bg-card p-3">
+            <p className="font-semibold">Request coins from your parent</p>
+            <p className="mt-1 text-xs text-muted">Your linked parent will receive this request. Coins are not added until the parent completes a verified purchase for your account.</p>
+            <Field className="mt-3" type="number" min="1" max="100000" value={coinRequestAmount} onChange={(event) => setCoinRequestAmount(event.target.value)} placeholder="Number of coins" aria-label="Number of coins requested" />
+            <Field className="mt-2" value={coinRequestNote} onChange={(event) => setCoinRequestNote(event.target.value)} placeholder="Optional note" aria-label="Note to parent" />
+            <Btn className="mt-3" disabled={coinRequestBusy || !/^\d+$/.test(coinRequestAmount) || Number(coinRequestAmount) < 1 || Number(coinRequestAmount) > 100000} onClick={async () => {
+              setCoinRequestBusy(true);
+              setCoinRequestMessage("");
+              const result = await requestParentCoins(Number(coinRequestAmount), coinRequestNote);
+              setCoinRequestBusy(false);
+              setCoinRequestMessage(result.ok ? "Your coin request has been sent to your parent." : result.error);
+            }}>{coinRequestBusy ? "Sending…" : "Send coin request"}</Btn>
+            {coinRequestMessage ? <p className="mt-2 text-xs text-muted">{coinRequestMessage}</p> : null}
           </div>
         ) : null}
         <label className="mt-3 block text-sm font-semibold">
@@ -1170,6 +1190,8 @@ export function ParentScreen() {
   const [error, setError] = useState("");
   const [secureChildren, setSecureChildren] = useState<ParentLinkedChild[]>([]);
   const [familyMessage, setFamilyMessage] = useState("Loading linked children…");
+  const [coinRequests, setCoinRequests] = useState<ParentCoinRequest[]>([]);
+  const [coinRequestStatus, setCoinRequestStatus] = useState("");
   useEffect(() => {
     if (me?.role !== "parent") return;
     let active = true;
@@ -1181,6 +1203,16 @@ export function ParentScreen() {
       } else {
         setFamilyMessage(result.error);
       }
+    });
+    return () => { active = false; };
+  }, [me?.id, me?.role]);
+  useEffect(() => {
+    if (me?.role !== "parent") return;
+    let active = true;
+    void listParentCoinRequests().then((result) => {
+      if (!active) return;
+      if (result.ok) setCoinRequests(result.data.requests || []);
+      else setCoinRequestStatus(result.error);
     });
     return () => { active = false; };
   }, [me?.id, me?.role]);
@@ -1203,6 +1235,34 @@ export function ParentScreen() {
               <p className="mt-1 text-xs text-clinic">Family link active</p>
             </div>
           ))}
+        </div>
+        <div className="mt-4 border-t border-line pt-3">
+          <p className="font-semibold">Coin requests from your children</p>
+          {coinRequestStatus ? <p className="mt-2 text-xs text-miss">{coinRequestStatus}</p> : null}
+          {coinRequests.length === 0 && !coinRequestStatus ? <p className="mt-2 text-sm text-muted">No coin requests yet.</p> : null}
+          {coinRequests.map((request) => (
+            <div key={request.request_id} className="mt-2 rounded-xl border border-line p-3">
+              <p className="font-semibold">{request.child_name} · {request.requested_coins} coins</p>
+              <p className="text-xs text-muted">{request.child_clinic_id} · {new Date(request.created_at).toLocaleString()}</p>
+              {request.note ? <p className="mt-1 text-sm">{request.note}</p> : null}
+              <p className="mt-1 text-xs font-semibold capitalize">Status: {request.status}</p>
+              {request.status === "pending" ? (
+                <div className="mt-2 flex gap-2">
+                  <Btn onClick={async () => {
+                    const result = await respondToParentCoinRequest(request.request_id, "acknowledged");
+                    if (result.ok) setCoinRequests((rows) => rows.map((row) => row.request_id === request.request_id ? { ...row, status: "acknowledged" } : row));
+                    else setCoinRequestStatus(result.error);
+                  }}>I will buy</Btn>
+                  <Btn tone="paper" onClick={async () => {
+                    const result = await respondToParentCoinRequest(request.request_id, "declined");
+                    if (result.ok) setCoinRequests((rows) => rows.map((row) => row.request_id === request.request_id ? { ...row, status: "declined" } : row));
+                    else setCoinRequestStatus(result.error);
+                  }}>Decline</Btn>
+                </div>
+              ) : null}
+            </div>
+          ))}
+          <p className="mt-2 text-xs text-muted">Acknowledging a request does not charge you or add coins. Secure Paystack payment and direct child-wallet credit are the next step.</p>
         </div>
         <form
           className="mt-3 flex gap-2"
