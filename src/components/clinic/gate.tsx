@@ -21,7 +21,6 @@ export function Gate() {
   const logo = theme === "soft" ? "/brand/logo-dark.jpg" : "/brand/logo.jpg";
   const [mode, setMode] = useState<"enter" | "register" | "reset">("enter");
   const [clinicId, setClinicId] = useState(remembered || "MCS01");
-  const [email, setEmail] = useState("");
   const [pin, setPin] = useState("");
   const [error, setError] = useState("");
   const [form, setForm] = useState<RegisterInput>({
