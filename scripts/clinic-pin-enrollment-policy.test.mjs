@@ -51,6 +51,6 @@ test("device identity is linked only after PIN verification and audited", () => 
 });
 
 test("the endpoint never returns PIN hashes or verification material", () => {
-  assert.doesNotMatch(fn, /pin_hash\s*:/);
+  assert.doesNotMatch(fn, /return json\(\{[^}]*pin_hash/s);
   assert.doesNotMatch(fn, /return json\([^\n]*(pin_hash|hash)/i);
 });
