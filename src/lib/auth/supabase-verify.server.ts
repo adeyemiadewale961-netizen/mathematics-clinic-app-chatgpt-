@@ -64,7 +64,10 @@ export async function verifySupabaseAccessToken(
   }
 
   const user = payload as { id?: unknown; email?: unknown };
-  if (typeof user.id !== "string" || user.id.length === 0) {
+  if (
+    typeof user.id !== "string" ||
+    !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(user.id)
+  ) {
     throw new Error("Supabase Auth response did not contain a valid user ID.");
   }
 
