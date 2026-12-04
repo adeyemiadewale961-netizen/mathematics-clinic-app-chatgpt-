@@ -1,41 +1,48 @@
-# Supabase-only backend migration (owner-approved)
+# Mathematics Clinic — Supabase-only migration
 
-## Non-negotiable architecture
-- Android phone app is the user-facing frontend.
-- Supabase is the only application backend: Supabase Auth, PostgreSQL, Row Level Security, and Supabase Edge Functions.
-- Google Drive remains the media-file store. Google Drive credentials/tokens must be held only by trusted Edge Functions or a secure OAuth flow; never embed service-account private keys or refresh tokens in the APK.
-- YouTube remains the lesson-video host. Store video IDs/URLs and lesson metadata in Supabase; open/embed lessons from the app.
-- Do not deploy to Vercel. Do not add another application-hosting backend.
-- Remove all Grok authentication, broker, preview-client, platform-extension, and Grok-branded PWA/install dependencies.
+## Approved architecture
 
-## Current source findings (verified from main)
-- Authentication is currently Better Auth federated through `https://auth.grok.me`; the Google/X providers are brokered and use a hard-coded preview client credential in `src/lib/auth/preview.ts`. This must be removed and the exposed preview credential must be considered compromised; do not reuse it.
-- The client auth layer, popup flow, session cookie names, gate-session identity, auth tests and PWA plugin are coupled to Grok preview behavior.
-- `vite.config.ts` imports the Grok PWA plugin and configures Nitro with `preset: "vercel"`.
-- The app uses TanStack Start server functions and a server-side `pg` connection. This is not a static Android-only frontend and cannot simply have its server runtime removed without replacing server functions.
-- `src/lib/db.ts` uses private `DATABASE_URL` with node-postgres and falls back to local PGLite. A private database URL must never be put in the APK.
-- The current app has substantial local Zustand state. The approved Question Bank and other structured records are not yet comprehensively synchronized to Supabase.
-- Google Drive integration is partial; YouTube lesson metadata/link handling is not yet confirmed as a complete production integration.
+- Android app: user-facing frontend.
+- Supabase: the only application backend (Auth, PostgreSQL, RLS, and Edge Functions).
+- Google Drive: media-file storage, preserving the owner's three-vault rotation.
+- YouTube: lesson-video hosting.
+- Do not add Grok/xAI, Better Auth, Vercel hosting, or another application backend.
+- Never place service-role keys, database passwords, OAuth secrets, Paystack secrets, or Drive credentials in the app, APK, repository, or chat.
 
-## Required implementation sequence
-1. Replace Better Auth/Grok with Supabase Auth. Use Supabase Google OAuth directly; configure Google as a provider in Supabase Auth. Use Supabase session handling in the phone app. Verify identity server-side in Edge Functions; never trust a client-supplied user ID or role.
-2. Move privileged server operations from TanStack Start server functions into Supabase Edge Functions. Keep PostgreSQL access behind RLS and narrowly scoped RPC/functions. Do not expose service-role keys or database passwords in the APK.
-3. Build the Supabase schema and migrations for accounts, profiles, role assignments, branches, approved Question Bank records, coins/ledger, competitions, payments, notifications, calls/signaling and audit events as required by the actual app. Enable RLS and least-privilege policies before enabling client data access.
-4. Convert the phone frontend to call Supabase Auth/Data API/Edge Functions directly. Produce a static frontend build suitable for Android packaging; remove the need for Nitro/Vercel hosting.
-5. Implement Google Drive upload/download through Edge Functions and a secure Google OAuth/credential strategy. Keep the owner's three configured Drive vaults and rotation requirements. Never ship Drive secrets in the client.
-6. Keep YouTube as a lesson provider: store lesson metadata and video IDs/URLs in Supabase; do not upload lesson media to Supabase or Drive unless the owner changes the storage decision.
-7. Remove Grok PWA middleware/plugin, popup route, Grok extension script, Grok env vars, Grok-only files/tests/docs, and all Vercel-specific preset/configuration. Replace required PWA manifest/install behavior with platform-neutral web/PWA assets only if still needed.
-8. Add tests for authentication, role/branch authorization, RLS, Edge Function authorization, offline behavior, media access, payment/coin integrity and Android release packaging.
+## Implemented in the migration branch
 
-## Safety and release gates
-- Do not run database migrations against the owner's live Supabase project until the schema has been reviewed and the owner explicitly approves the migration.
-- Do not enable real payments, paid calling, recording, or privileged admin actions until server-side authorization and transaction tests pass.
-- Do not claim readiness for 100,000 or 1,000,000 users without load tests and a reviewed capacity plan.
-- No production credentials belong in GitHub, APK assets, client environment variables, or chat.
-- This branch is a migration work branch, not a completed migration or deployable release.
+- Supabase browser authentication for Google and X OAuth using PKCE and persistent sessions.
+- Server-side Supabase token verification and the initial profile, role, and role-audit SQL foundations.
+- Director-authorized `assign-role` Edge Function with an atomic role assignment/audit database function.
+- Direct-dial Customer Care: the learner taps **Call Customer Care**, the call immediately rings on the staff dashboard, and staff can answer or decline. The obsolete student request-queue API and queue Edge Function have been removed.
+- `care-live` Edge Function for direct call creation, staff ringing, answer, decline, end, and call-state polling.
+- `rtc` Edge Function for authenticated WebRTC room membership and offer/answer/ICE signaling. Private Customer Care rooms are restricted to the caller and the staff account that answered that exact call.
+- The app's Customer Care and WebRTC clients call Supabase Edge Functions directly. The old `/api/care-live` and `/api/rtc` routes have been removed.
+- Supabase SQL schema for direct calls and RTC signaling, with RLS enabled and browser-role table privileges revoked.
+- `youtube-feed` Edge Function for public YouTube channel/playlist RSS. The Lead Desk now calls it directly; lesson videos remain on YouTube.
+- Removed the unused Grok preview connector subsystem, Grok-branded PWA injection, and Grok preview host bridge.
+- Kept the old `migrations/0003_customer_care_queue.sql` as historical migration history only. It is not an active app workflow; no live legacy table has been dropped.
 
-## Credential incident note
+## Remaining work before Supabase-only production
 
-- A legacy Grok preview OAuth client secret was present in the repository's source history. The literal has now been removed from the current working-tree version of `src/lib/auth/preview.ts`, and the legacy auth module no longer has a usable baked-in preview client credential.
-- Removing a secret from the current file does **not** erase it from earlier Git commits or forks. Treat the old credential as compromised and revoke/rotate it with the system that issued it. Do not reuse it or copy it into Supabase, GitHub, or the phone app.
-- The old Better Auth/Grok integration is still present pending the full Supabase Auth migration; this security cleanup is not evidence that Grok has been fully removed.
+1. Choose an approved replacement for the remaining xAI-powered exam-page photo scanner in `src/lib/clinic/scan.fn.ts`. Do not silently add another paid AI provider.
+2. Migrate the Google Drive upload path into a secure Supabase Edge Function while preserving the three-vault rotation. Current upload handling still uses the configured vault upload URL from the app.
+3. Complete synchronization of local application data (profiles, question bank, coins, payments, competitions, settings, and other records) to Supabase with reviewed schemas, transactions, and RLS.
+4. Deploy and test the Edge Functions against a non-production Supabase project; test sign-in, role checks, private calls, RTC, and YouTube feed behavior.
+5. Configure TURN and production push notifications for reliable mobile calls. Background/closed-app ringing is not yet implemented.
+6. Remove the remaining Vercel/Nitro server runtime only after every remaining server function has been replaced. The xAI-powered scanner still uses a TanStack server function, so the runtime must not yet be removed.
+7. Complete security review, Android release checks, offline/sync tests, and real-device testing.
+
+## Validation and safety
+
+- The CI workflow runs a frontend build without applying migrations, TypeScript checks, automated tests, and lint.
+- Check the latest GitHub Actions run before claiming the latest changes passed.
+- No live Supabase migration has been applied by this work.
+- Do not apply migrations to the live Supabase project without separate, explicit owner approval.
+- Do not deploy Edge Functions or change production settings without separate, explicit owner approval.
+- Do not merge the draft pull request without explicit owner approval.
+- Do not claim support for 100,000 or 1,000,000 users without load testing and a reviewed capacity plan.
+
+## Credential incident
+
+A legacy Grok preview OAuth client secret appeared in earlier Git history. Removing it from current source does not erase old commits or forks. Treat it as compromised and revoke/rotate it with its issuer. This migration work has not revoked it.
