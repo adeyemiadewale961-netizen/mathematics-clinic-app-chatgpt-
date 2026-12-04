@@ -81,7 +81,7 @@ Deno.serve(async (request: Request) => {
   if (!account.email || account.email.trim().toLowerCase() !== auth.user.email.trim().toLowerCase()) {
     // A valid Clinic ID paired with a different Google identity is also a
     // suspicious access attempt. Notify the account's already-enrolled devices.
-    const { data: failure, error: failureError } = await admin.rpc("mc_clinic_record_identity_mismatch_alert", {
+    const { error: failureError } = await admin.rpc("mc_clinic_record_identity_mismatch_alert", {
       p_clinic_id: clinicId,
       p_actor_user_id: auth.user.id,
       p_attempted_phone: attemptedPhone,
