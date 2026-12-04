@@ -16,7 +16,7 @@ Status: Supabase browser sign-in and server token verification are now wired int
 
 The current application still contains a tightly connected Better Auth/Grok implementation:
 
-1. `src/lib/auth/client.ts` now starts Google/X OAuth through the shared Supabase browser client; legacy Better Auth server modules remain elsewhere.
+1. `src/lib/auth/client.ts` now starts Google OAuth through the shared Supabase browser client; legacy Better Auth server modules remain elsewhere.
 2. `src/lib/auth/providers.ts` defines Google and X as Grok-brokered providers.
 3. `src/lib/auth/gates.tsx` retains the existing UI gates but now renders Supabase provider buttons.
 4. `src/lib/auth/use-current-user.ts` now derives the stable `AppUser` model from the Supabase Auth session.
@@ -37,7 +37,7 @@ The current application still contains a tightly connected Better Auth/Grok impl
 - Add tests for sign-in, callback, refresh, sign-out, expired sessions, and signed-out access.
 
 ### Phase B — replace identity and session verification
-- [x] Replace the shared browser sign-in/session provider with Supabase Auth for Google and X OAuth.
+- [x] Replace the shared browser sign-in/session provider with Supabase Auth for Google OAuth.
 - Preserve the normalized `AppUser` shape so UI components do not need broad rewrites.
 - [x] Verify access tokens server-side against Supabase Auth; never trust a user ID supplied in request JSON.
 - Migrate all TanStack server functions and API routes to the same verified identity source.
@@ -133,14 +133,14 @@ The branch now contains `src/lib/auth/supabase-verify.server.ts`. It validates a
 
 A focused test file covers successful verification, missing configuration, rejected tokens, upstream errors, and HTTPS enforcement. The tests are included in the normal CI test command.
 
-The browser client is now wired to Google/X OAuth using PKCE, automatic token refresh, and persistent Supabase sessions. `use-current-user.ts` maps the Supabase session into the existing `AppUser` contract. `middleware.ts` forwards the access token from the browser session, and `verify.server.ts` calls the authoritative Supabase Auth user endpoint before returning a verified identity. The helper's focused tests remain part of CI. Legacy Better Auth routes/modules and direct PostgreSQL data operations are still present and are not yet considered removed or fully migrated. No live Supabase setting or database has been changed.
+The browser client is now wired to Google OAuth using PKCE, automatic token refresh, and persistent Supabase sessions. `use-current-user.ts` maps the Supabase session into the existing `AppUser` contract. `middleware.ts` forwards the access token from the browser session, and `verify.server.ts` calls the authoritative Supabase Auth user endpoint before returning a verified identity. The helper's focused tests remain part of CI. Legacy Better Auth routes/modules and direct PostgreSQL data operations are still present and are not yet considered removed or fully migrated. No live Supabase setting or database has been changed.
 
 
 ## Supabase browser/session cutover work completed
 
 - Added `@supabase/supabase-js` to the application manifest and generated the matching lockfile with npm in GitHub Actions.
 - Added a shared browser client configured for PKCE, persistent sessions, automatic refresh, and callback URL detection. It uses only the Supabase URL and publishable key.
-- Replaced the active sign-in actions with Google and X OAuth through Supabase Auth. Redirects are constrained to the app's own origin.
+- Replaced the active sign-in actions with Google OAuth through Supabase Auth. Redirects are constrained to the app's own origin.
 - Replaced the Better Auth session hook in the shared user hook with Supabase session state while preserving the existing `AppUser` shape.
 - Updated the server-function middleware to forward the current Supabase access token and updated the shared server verifier to verify it against Supabase Auth.
 
@@ -150,4 +150,4 @@ The browser client is now wired to Google/X OAuth using PKCE, automatic token re
 2. Remove the legacy Better Auth API route, popup handler, server instance, and dependencies after confirming no executable imports remain.
 3. Migrate Customer Care, live-call, RTC, and other direct SQL operations so authorization is enforced by RLS or audited Edge Functions; the current privileged PostgreSQL connection does not automatically carry end-user RLS context.
 4. Replace Grok PWA/plugin and Vercel/Nitro runtime dependencies only after the app's remaining server operations have been moved to supported Supabase Edge Functions or another explicitly approved frontend-safe route.
-5. Configure Google/X providers and redirect URLs in Supabase Dashboard, then complete staging sign-in, refresh, sign-out, and cross-user authorization tests.
+5. Configure Google provider and redirect URLs in Supabase Dashboard, then complete staging sign-in, refresh, sign-out, and cross-user authorization tests.
