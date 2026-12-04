@@ -77,3 +77,10 @@ No migrations were applied, no Edge Functions deployed, no student records impor
 6. Revoking one device does not revoke another device or alter the Clinic account's student data.
 7. The current account resolver returns the correct account for a device enrolled only in `mc_clinic_auth_identities`.
 8. The legacy identity-link table remains intact until the Director approves reconciliation and cutover.
+
+
+## Additional owner-confirmed security alert requirement
+
+When another person or device repeatedly attempts to sign in to a Clinic account, the account owner should be notified so the attempts can be monitored. The alert should identify the affected Clinic ID, the time, the failed-attempt count/lockout status, and any attempted phone/email identity that Supabase has independently verified. Unverified contact details must not be presented as verified identity. Do not send SMS alerts or reveal PINs, hashes, OTPs, or full sensitive credentials.
+
+Implementation now includes a private server-side security-notification table, atomic failed-attempt + audit + notification recording, and an authenticated endpoint that allows only an already PIN-enrolled device for that same Clinic ID to read/mark alerts. Attempted phone/email details are masked. The endpoint is an in-app inbox data source; the Clinic UI must still be connected to display alerts. Native push/email delivery is not yet configured, and no SMS is used.

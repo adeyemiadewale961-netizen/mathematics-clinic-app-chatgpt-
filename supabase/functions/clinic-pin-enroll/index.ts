@@ -133,7 +133,7 @@ Deno.serve(async (request: Request) => {
       const { data: failure, error: failureError } = await admin.rpc("mc_clinic_record_pin_failure_with_alert", {
         p_clinic_id: clinicId,
         p_actor_user_id: auth.user.id,
-        p_attempted_phone_masked: maskPhone(auth.user.phone),
+        p_attempted_phone_masked: maskPhone(auth.user.phone_confirmed_at ? auth.user.phone : null),
         p_attempted_email_masked: maskEmail(auth.user.email),
       });
       if (failureError) return json({ error: "PIN verification is temporarily unavailable." }, 503);
