@@ -170,3 +170,18 @@ Deploy only after the owner separately approves the migration and function deplo
 ```sh
 supabase functions deploy solution-access
 ```
+
+
+## clinic-pin-enroll
+
+The authenticated `clinic-pin-enroll` function is the first server-side Google + Clinic PIN device-enrollment path. It:
+- requires a verified Google identity and a verified Google email matching the email on an active central Clinic account;
+- permits initial PIN setup only when that exact Auth identity already has the Director-approved legacy identity link;
+- hashes a four-digit PIN on the server using bcrypt (cost 12), never in browser code;
+- verifies the PIN before linking an additional Google-authenticated device in the private multi-device identity registry;
+- uses the database's atomic five-failure / 15-minute lockout functions and clears failed attempts after successful verification;
+- records non-secret enrollment and failed-verification audit events;
+- never returns PIN hashes or accepts a client-supplied user ID.
+
+This first path deliberately does not enable phone-only accounts, PIN recovery, or unapproved first-device registration. Those require their own verified flows. Existing SHA-256 local preview PINs are not imported or accepted. The function is source-only until migration `20261204001900_clinic_pin_google_device_enrollment.sql` and the PIN foundation migration are separately reviewed/applied, and the function is separately approved for deployment and staging-tested.
+
