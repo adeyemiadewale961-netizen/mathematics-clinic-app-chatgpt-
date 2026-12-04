@@ -68,7 +68,7 @@ test("practice answers are graded and stored only by the server", async () => {
     await db.exec("reset role");
     await db.query("set role service_role");
     const graded = await db.query(
-      "select public.mc_submit_practice_answer($1,$2,$3,$4,$5) as result",
+      "select public.mc_submit_practice_answer($1,$2,$3,$4) as result",
       [attemptId, learner, questionId, "C"],
     );
     assert.equal(graded.rows[0].result.is_correct, true);
@@ -76,7 +76,7 @@ test("practice answers are graded and stored only by the server", async () => {
     assert.equal(graded.rows[0].result.completed, true);
 
     const duplicate = await db.query(
-      "select public.mc_submit_practice_answer($1,$2,$3,$4,$5) as result",
+      "select public.mc_submit_practice_answer($1,$2,$3,$4) as result",
       [attemptId, learner, questionId, "A"],
     );
     assert.equal(duplicate.rows[0].result.duplicate, true);
