@@ -6,7 +6,7 @@ create table if not exists public.mc_clinic_accounts (
   clinic_id text primary key
     check (
       length(clinic_id) between 5 and 11
-      and clinic_id ~ '^(MCS|MCT|MCP)[0-9]{2,8}$'
+      and clinic_id ~ '^(MCS|MCT|MCP|MCA)[0-9]{2,8}$'
     ),
   account_role text not null check (account_role in ('student', 'teacher', 'parent', 'lead')),
   full_name text not null check (length(btrim(full_name)) between 1 and 160),
