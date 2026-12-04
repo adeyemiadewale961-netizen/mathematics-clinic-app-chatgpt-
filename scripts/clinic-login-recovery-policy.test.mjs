@@ -11,6 +11,8 @@ const gate = await source("../src/components/clinic/gate.tsx");
 const supabaseClient = await source("../src/lib/auth/supabase-client.ts");
 const authClient = await source("../src/lib/auth/client.ts");
 const clinicAuth = await source("../src/lib/auth/clinic-auth.ts");
+const registerFunction = await source("../supabase/functions/clinic-phone-register/index.ts");
+const registerMigration = await source("../supabase/migrations/20261204002500_phone_pin_self_registration.sql");
 const app = await source("../src/components/clinic/app.tsx");
 
 test("registration uses the secure Supabase phone-and-PIN service; email remains optional", () => {
@@ -20,6 +22,11 @@ test("registration uses the secure Supabase phone-and-PIN service; email remains
   assert.ok(gate.includes("form.pin !== confirmPin"));
   assert.ok(gate.includes("exactly 4 digits"));
   assert.ok(clinicAuth.includes('"clinic-phone-register"'));
+  assert.ok(gate.includes('placeholder="Country"'));
+  assert.ok(gate.includes('country: "Nigeria"'));
+  assert.ok(registerFunction.includes("p_country: country"));
+  assert.ok(registerMigration.includes("country, account_status, pin_hash"));
+  assert.ok(registerMigration.includes("btrim(p_country)"));
 });
 
 test("phone and PIN login is verified by the Supabase Edge Function, not the local demo register", () => {
