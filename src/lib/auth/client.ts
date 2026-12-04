@@ -39,7 +39,7 @@ export async function signOut(redirectTo = "/"): Promise<void> {
 }
 
 /** Compatibility name retained while sign-in screens are updated. */
-export const GROK_PROVIDERS = [
+export const AUTH_PROVIDERS = [
   { providerId: "google", label: "Google" },
   { providerId: "twitter", label: "X" },
 ] as const;
