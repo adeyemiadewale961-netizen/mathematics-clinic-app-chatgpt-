@@ -22,6 +22,7 @@ export function Gate() {
   const [mode, setMode] = useState<"enter" | "register" | "reset">("enter");
   const [clinicId, setClinicId] = useState(remembered || "MCS01");
   const [pin, setPin] = useState("");
+  const [confirmPin, setConfirmPin] = useState("");
   const [error, setError] = useState("");
   const [form, setForm] = useState<RegisterInput>({
     fullName: "",
@@ -49,7 +50,7 @@ export function Gate() {
       <img src={logo} alt="Mathematics Clinic" className="mx-auto h-28 w-auto bg-black object-contain" />
       <h1 className="mt-4 text-center font-display text-4xl text-navy">Mathematics Clinic</h1>
       <p className="mt-2 text-center text-sm text-muted">
-        Use your Clinic ID or phone number with your 4-digit PIN in this preview. The planned account flow uses Google plus PIN for email accounts, and phone number plus PIN for accounts without email.
+        Use your phone number and 4-digit PIN to access your Mathematics Clinic account.
       </p>
 
 
@@ -91,6 +92,14 @@ export function Gate() {
           onSubmit={async (event) => {
             event.preventDefault();
             primeAudio();
+            if (form.pin !== confirmPin) {
+              setError("The two PIN entries do not match. Please enter the same PIN twice.");
+              return;
+            }
+            if (!/^\d{4}$/.test(form.pin)) {
+              setError("Your PIN must contain exactly 4 digits.");
+              return;
+            }
             const message = await register(form);
             setError(message ?? "");
           }}
@@ -156,7 +165,14 @@ export function Gate() {
               <option value="parent">Parent</option>
             </select>
           </label>
-          <SecretField placeholder="4-digit PIN" value={form.pin} onChange={(event) => setForm({ ...form, pin: event.target.value.replace(/\D/g, "").slice(0, 4) })} inputMode="numeric" maxLength={4} aria-label="PIN" />
+          <label className="block text-sm font-semibold">
+            Create 4-digit PIN
+            <SecretField className="mt-1" placeholder="Enter PIN" value={form.pin} onChange={(event) => setForm({ ...form, pin: event.target.value.replace(/\D/g, "").slice(0, 4) })} inputMode="numeric" maxLength={4} aria-label="Create 4-digit PIN" />
+          </label>
+          <label className="block text-sm font-semibold">
+            Confirm 4-digit PIN
+            <SecretField className="mt-1" placeholder="Enter the same PIN again" value={confirmPin} onChange={(event) => setConfirmPin(event.target.value.replace(/\D/g, "").slice(0, 4))} inputMode="numeric" maxLength={4} aria-label="Confirm 4-digit PIN" />
+          </label>
           <label className="block text-sm font-semibold">
             Profile portrait
             <input
@@ -195,7 +211,7 @@ export function Gate() {
         <button className="text-navy" onClick={() => { setMode("enter"); setError(""); }}>
           Sign in
         </button>
-        <button className="text-navy" onClick={() => { setMode("register"); setError(""); }}>
+        <button className="text-navy" onClick={() => { setMode("register"); setError(""); setConfirmPin(""); }}>
           Register
         </button>
         <button className="text-navy" onClick={() => { setMode("reset"); setError(""); }}>
