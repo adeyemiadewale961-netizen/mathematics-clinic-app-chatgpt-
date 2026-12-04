@@ -15,10 +15,10 @@ test("Clinic account endpoint verifies Supabase Auth before processing account r
   assert.ok(source.includes("Bearer"));
 });
 
-test("account lookup is scoped to the verified user's own Director-approved link", () => {
+test("account lookup is scoped to the verified user's own PIN-verified device identity", () => {
   assert.ok(source.includes('.from("mc_clinic_auth_identities")'));
   assert.ok(source.includes('.eq("user_id", auth.user.id)'));
-  assert.ok(source.includes('.from("mc_clinic_identity_links")'), "legacy Director links remain a cutover fallback");
+  assert.ok(!source.includes('.from("mc_clinic_identity_links")'), "legacy Director links must not bypass PIN verification");
   assert.ok(source.includes('.from("mc_clinic_accounts")'));
   assert.ok(source.includes('.eq("clinic_id", clinicId)'));
   assert.ok(source.includes('account.account_status !== "active"'));

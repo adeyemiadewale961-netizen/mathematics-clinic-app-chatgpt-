@@ -47,10 +47,10 @@ test("multi-device identities allow several devices per Clinic ID but one Clinic
   assert.match(table, /identity_kind in \('google_pin', 'phone_pin'\)/);
 });
 
-test("account resolver prefers verified device identities and retains legacy compatibility", () => {
+test("account resolver requires PIN-verified device identity without legacy PIN bypass", () => {
   assert.match(account, /from\("mc_clinic_auth_identities"\)/);
-  assert.match(account, /from\("mc_clinic_identity_links"\)/);
-  assert.match(account, /deviceIdentityError\.code !== "42P01"/);
+  assert.doesNotMatch(account, /from\("mc_clinic_identity_links"\)/);
+  assert.match(account, /if \(deviceIdentityError\)/);
   assert.match(account, /if \(!clinicId\)/);
   assert.match(account, /\.eq\("clinic_id", clinicId\)/);
 });
