@@ -16,7 +16,6 @@ export function Gate() {
   const login = useClinic((s) => s.login);
   const enterDesk = useClinic((s) => s.enterDesk);
   const register = useClinic((s) => s.register);
-  const resetPin = useClinic((s) => s.resetPin);
   const remembered = useClinic((s) => s.rememberedId);
   const theme = useClinic((s) => s.theme);
   const logo = theme === "soft" ? "/brand/logo-dark.jpg" : "/brand/logo.jpg";
@@ -25,8 +24,6 @@ export function Gate() {
   const [email, setEmail] = useState("");
   const [pin, setPin] = useState("");
   const [error, setError] = useState("");
-  const [otp, setOtp] = useState("");
-  const [sent, setSent] = useState("");
   const [whose, setWhose] = useState<null | "google" | "id">(null);
   const [form, setForm] = useState<RegisterInput>({
     fullName: "",
@@ -62,7 +59,7 @@ export function Gate() {
       <img src={logo} alt="Mathematics Clinic" className="mx-auto h-28 w-auto bg-black object-contain" />
       <h1 className="mt-4 text-center font-display text-4xl text-navy">Mathematics Clinic</h1>
       <p className="mt-2 text-center text-sm text-muted">
-        Sign in with Google, or with your Clinic ID (MCS01, MCS100, MCS1000) and a 4-digit PIN. The phone does not lock by itself.
+        Use your Clinic ID or phone number with your 4-digit PIN in this preview. The planned account flow uses Google plus PIN for email accounts, and phone number plus PIN for accounts without email.
       </p>
 
       {whose ? (
@@ -130,8 +127,8 @@ export function Gate() {
           </Btn>
           <p className="text-center text-xs text-muted">Google or Facebook is first. Phone is optional. PIN reset is email only — never SMS.</p>
           <label className="block text-sm font-semibold">
-            Clinic ID
-            <Field className="mt-1" value={clinicId} onChange={(event) => setClinicId(event.target.value.toUpperCase())} placeholder="MCS01" aria-label="Clinic ID" />
+            Clinic ID or phone number
+            <Field className="mt-1" value={clinicId} onChange={(event) => setClinicId(event.target.value.toUpperCase())} placeholder="MCS01 or phone number" aria-label="Clinic ID or phone number" />
           </label>
           <label className="block text-sm font-semibold">
             4-digit PIN
@@ -155,8 +152,8 @@ export function Gate() {
           }}
         >
           <Field placeholder="Full name" value={form.fullName} onChange={(event) => setForm({ ...form, fullName: event.target.value })} aria-label="Full name" />
-          <Field placeholder="Email" value={form.email} onChange={(event) => setForm({ ...form, email: event.target.value })} aria-label="Email" />
-          <Field placeholder="Phone (optional)" value={form.phone} onChange={(event) => setForm({ ...form, phone: event.target.value })} aria-label="Phone" />
+          <Field type="email" placeholder="Email (optional if you provide a phone number)" value={form.email} onChange={(event) => setForm({ ...form, email: event.target.value })} aria-label="Email (optional if phone is provided)" required={!form.phone.trim()} />
+          <Field type="tel" placeholder="Phone number (required if you have no email)" value={form.phone} onChange={(event) => setForm({ ...form, phone: event.target.value })} aria-label="Phone number (required if no email)" required={!form.email.trim()} />
           <Field placeholder="State" value={form.state ?? ""} onChange={(event) => setForm({ ...form, state: event.target.value })} aria-label="State" />
           <Field placeholder="Year of birth" type="number" value={form.birthYear ?? 2012} onChange={(event) => setForm({ ...form, birthYear: Number(event.target.value) })} aria-label="Year of birth" />
           <div className="grid grid-cols-2 gap-2">
@@ -239,45 +236,15 @@ export function Gate() {
       ) : null}
 
       {mode === "reset" ? (
-        <form
-          className="mt-6 space-y-3"
-          onSubmit={async (event) => {
-            event.preventDefault();
-            if (!sent || otp.trim() !== sent) {
-              setError("The email code does not match.");
-              return;
-            }
-            const message = await resetPin(email, pin);
-            setError(message ?? "");
-            if (!message) setMode("enter");
-          }}
-        >
-          <p className="text-sm text-muted">If this record has an email, the code goes there at once. There is no SMS. If there is no email, an admin is told — the clinic does not pay for texts.</p>
-          <Field value={email} onChange={(event) => setEmail(event.target.value)} placeholder="Email on the record" aria-label="Email" />
-          <Btn
-            type="button"
-            tone="ghost"
-            className="w-full"
-            onClick={() => {
-              const code = String(Math.floor(100000 + Math.random() * 900000));
-              setSent(code);
-              setError("");
-            }}
-          >
-            Send code to email
-          </Btn>
-          {sent ? (
-            <p className="rounded-2xl bg-mist p-3 text-sm">
-              Demo inbox code <span className="font-semibold tabular-nums">{sent}</span>. On the live clinic this arrives in email, not as a paid text.
-            </p>
-          ) : null}
-          <Field value={otp} onChange={(event) => setOtp(event.target.value)} placeholder="Email code" aria-label="Email code" />
-          <SecretField value={pin} onChange={(event) => setPin(event.target.value.replace(/\D/g, "").slice(0, 4))} placeholder="New 4-digit PIN" aria-label="New PIN" maxLength={4} inputMode="numeric" />
-          {error ? <p className="text-sm text-miss">{error}</p> : null}
-          <Btn type="submit" className="w-full">
-            Replace PIN
-          </Btn>
-        </form>
+        <div className="mt-6 space-y-3 rounded-2xl border border-line bg-card p-4">
+          <p className="font-semibold">Free PIN recovery</p>
+          <p className="text-sm text-muted">
+            Accounts with an email address will receive a one-time code by email. We will not send SMS messages. If the account has no email address, an administrator will handle the request and verify the account manually.
+          </p>
+          <p className="text-sm text-muted">
+            Email OTP delivery and administrator recovery are not connected in this preview yet. No code is generated or displayed by this app, and no PIN is changed here.
+          </p>
+        </div>
       ) : null}
 
       <div className="mt-4 flex flex-wrap gap-2 text-sm font-semibold">
