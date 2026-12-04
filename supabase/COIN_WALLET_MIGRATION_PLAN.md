@@ -27,6 +27,10 @@ Status: design and audit only. No live migration, deployment, payment, or coin g
 - Define the canonical ledger event types and idempotency strategy.
 - Added a reviewed, not-applied wallet foundation migration: `20261204000700_coin_wallet_foundation.sql`. It creates server-owned wallet balances, an append-only idempotent ledger, own-balance/history read policies, Director-controlled package/promotion settings, and a service-role-only atomic posting function. It does not verify Paystack by itself and does not import balances from local browser state.
 - Added `20261204000800_points_wallet_foundation.sql`: server-owned points accounts and append-only points ledger, owner-only reads, service-role-only points posting, and an atomic points-to-coins conversion that reads the approved default conversion of 1,000 points to 50 coins from server-controlled settings. Existing browser points are not imported. This is still review-only and is not connected to the app.
+
+- Added a Director-verified identity bridge foundation: `20261204000900_clinic_identity_links.sql` and `supabase/functions/link-clinic-identity/index.ts`. A global Director can link a verified legacy Clinic ID to an existing Supabase Auth UUID; the database enforces uniqueness and records an audit entry. This is a prerequisite for safely associating old Clinic accounts with server-owned wallets. It deliberately does not import local coins or points, and it is not deployed.
+- The identity bridge must be followed by a one-time Director-led account reconciliation. Do not let users claim a Clinic ID from the browser or infer a link from matching names, phone numbers, or email addresses.
+
 - Add trusted Edge Functions for Paystack verification and wallet operations.
 - Migrate every app coin action to those functions and remove client-side balance mutation.
 - Add tests for duplicate callbacks, concurrent purchases, insufficient balance, unauthorized changes, refunds/reversals, and solution-grant atomicity.
