@@ -200,6 +200,13 @@ test("solution purchases debit coins and create the matching access grant atomic
     );
     assert.equal(purchases.rows[0].count, 2);
 
+    // Director can later close the written-solution release switch.
+    await db.query(`
+      update public.mc_question_bank_settings
+      set written_solutions_released = false
+      where id = true
+    `);
+
     await assert.rejects(
       db.query(
         "select public.mc_purchase_solution_access($1, $2, 'written', 'written-purchase-002', null)",
