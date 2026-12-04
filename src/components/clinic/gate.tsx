@@ -351,6 +351,7 @@ export function LockGate() {
           setError(message ?? "");
         }}
       >
+        <Field type="tel" value={phone} onChange={(event) => setPhone(event.target.value)} aria-label="Phone number" placeholder="Registered phone number" />
         <SecretField value={pin} onChange={(event) => setPin(event.target.value.replace(/\D/g, "").slice(0, 4))} inputMode="numeric" maxLength={4} aria-label="PIN" placeholder="4-digit PIN" />
         {error ? <p className="text-sm text-miss">{error}</p> : null}
         <Btn type="submit" className="w-full">Unlock</Btn>
