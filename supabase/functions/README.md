@@ -226,6 +226,36 @@ The existing app gate and local data store still need a controlled integration
 step before these endpoints can replace the preview sign-in flow. Do not deploy
 or apply migrations as part of this repository change.
 
+
+## Shared household phone numbers and parent/child links
+
+A phone number is a contact detail, not a unique account key. A parent and one
+or more children may register separate Clinic accounts with the same household
+phone number. Each person receives a distinct Clinic ID, PIN hash, Supabase Auth
+identity and wallet. The phone/PIN sign-in endpoint checks the PIN against all
+active accounts sharing that phone. If the same PIN matches more than one
+account, the sign-in request asks for the person's Clinic ID to disambiguate.
+The Auth identity uses a unique internal alias per registration, not an alias
+derived solely from the shared phone number.
+
+Students can add or change a parent's phone number later in their profile.
+The server links the student to one active parent account whose registered
+phone matches the supplied number. If no parent account exists, the student is
+told to ask the parent to register first. If multiple parent accounts use the
+same number, the system refuses an ambiguous link rather than exposing a
+different family's records. The student may clear the parent phone to remove
+the link. Parents can list children who have linked to their account; the
+private relationship table is accessible only through authenticated server
+functions. Neither person's PIN or wallet is shared.
+
+The parent-child migration is
+`20261204002600_parent_child_links.sql`. The family endpoint supports
+`set_parent_phone`, `get_my_parent_phone`, and `list_children`. This is the
+secure relationship foundation. Detailed parent views of practice, TTT,
+lessons, competition participation/results, and child coin requests/purchases
+must be connected to authoritative server records and payment workflows before
+those capabilities can be described as complete.
+
 ## clinic-security-notifications
 
 The authenticated `clinic-security-notifications` function provides the enrolled account owner's private in-app security inbox and one-tap reporting. The owner sees only the affected Clinic ID, failed-attempt count, lockout status, and timestamp. The owner never receives or sees the attempted person's phone number or email address. Tapping **Report to Admin** sends the selected alert directly to the private administrator report queue without requiring a message or form.
