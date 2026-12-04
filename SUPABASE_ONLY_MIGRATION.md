@@ -33,3 +33,9 @@
 - Do not claim readiness for 100,000 or 1,000,000 users without load tests and a reviewed capacity plan.
 - No production credentials belong in GitHub, APK assets, client environment variables, or chat.
 - This branch is a migration work branch, not a completed migration or deployable release.
+
+## Credential incident note
+
+- A legacy Grok preview OAuth client secret was present in the repository's source history. The literal has now been removed from the current working-tree version of `src/lib/auth/preview.ts`, and the legacy auth module no longer has a usable baked-in preview client credential.
+- Removing a secret from the current file does **not** erase it from earlier Git commits or forks. Treat the old credential as compromised and revoke/rotate it with the system that issued it. Do not reuse it or copy it into Supabase, GitHub, or the phone app.
+- The old Better Auth/Grok integration is still present pending the full Supabase Auth migration; this security cleanup is not evidence that Grok has been fully removed.
