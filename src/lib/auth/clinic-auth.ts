@@ -1,0 +1,98 @@
+import { supabase } from "@/lib/auth/supabase-client";
+
+export type SecureClinicAccount = {
+  clinic_id: string;
+  role: string;
+  full_name: string;
+  email: string | null;
+  phone: string | null;
+  gender: string | null;
+  salutation: string | null;
+  age: number | null;
+  academic_level: number | null;
+  state: string | null;
+  country: string | null;
+  profile_photo_url: string | null;
+};
+
+export type SecureClinicAccountResult =
+  | { status: "active"; account: SecureClinicAccount }
+  | { status: "not_linked" | "awaiting_account_review" | "inactive" | "suspended"; account: null };
+
+export type ClinicAuthResult =
+  | { ok: true; clinic_id?: string }
+  | { ok: false; error: string };
+
+/**
+ * Starts Google OAuth only. A Google session alone does not grant Clinic access;
+ * the user must still pass verifyClinicPinAndEnroll before loading the account.
+ */
+export async function beginClinicGoogleSignIn(): Promise<ClinicAuthResult> {
+  if (!supabase) return { ok: false, error: "Secure sign-in is not configured." };
+
+  const { error } = await supabase.auth.signInWithOAuth({
+    provider: "google",
+    options: { redirectTo: window.location.origin },
+  });
+  if (error) return { ok: false, error: "Google sign-in could not be started. Please try again." };
+  return { ok: true };
+}
+
+/** Verifies the four-digit PIN on the server and enrolls this authenticated device. */
+export async function verifyClinicPinAndEnroll(
+  clinicId: string,
+  pin: string,
+): Promise<ClinicAuthResult> {
+  if (!supabase) return { ok: false, error: "Secure sign-in is not configured." };
+  const normalizedClinicId = clinicId.trim().toUpperCase().replace(/\s+/g, "");
+  if (!/^(MCS|MCT|MCP|MCA)[0-9]{2,8}$/.test(normalizedClinicId)) {
+    return { ok: false, error: "Enter a valid Clinic ID." };
+  }
+  if (!/^\d{4}$/.test(pin)) return { ok: false, error: "The Clinic PIN must contain four digits." };
+
+  const { data, error } = await supabase.functions.invoke("clinic-pin-enroll", {
+    body: { clinic_id: normalizedClinicId, pin },
+  });
+  if (error || data?.ok !== true) {
+    return {
+      ok: false,
+      error: typeof data?.error === "string"
+        ? data.error
+        : "Clinic sign-in could not be completed. Please try again.",
+    };
+  }
+  return { ok: true, clinic_id: normalizedClinicId };
+}
+
+/** Loads only the account associated with the PIN-verified Supabase identity. */
+export async function loadVerifiedClinicAccount(): Promise<
+  | { ok: true; result: SecureClinicAccountResult }
+  | { ok: false; error: string }
+> {
+  if (!supabase) return { ok: false, error: "Secure sign-in is not configured." };
+  const { data, error } = await supabase.functions.invoke("clinic-account", {
+    body: { action: "get_my_account" },
+  });
+  if (error) return { ok: false, error: "Your verified Clinic account could not be loaded." };
+
+  if (data?.status === "active" && data.account) {
+    return { ok: true, result: { status: "active", account: data.account as SecureClinicAccount } };
+  }
+  if (
+    data?.status === "not_linked" ||
+    data?.status === "awaiting_account_review" ||
+    data?.status === "inactive" ||
+    data?.status === "suspended"
+  ) {
+    return { ok: true, result: { status: data.status, account: null } };
+  }
+  return { ok: false, error: "The Clinic account service returned an unexpected response." };
+}
+
+export async function signOutClinicIdentity(): Promise<ClinicAuthResult> {
+  if (!supabase) return { ok: false, error: "Secure sign-in is not configured." };
+  const { error } = await supabase.auth.signOut();
+  return error
+    ? { ok: false, error: "Sign-out could not be completed. Please try again." }
+    : { ok: true };
+}
