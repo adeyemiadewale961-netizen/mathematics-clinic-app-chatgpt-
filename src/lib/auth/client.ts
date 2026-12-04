@@ -1,7 +1,7 @@
 import { supabase, supabaseAuthConfigured } from "./supabase-client";
 import type { Provider } from "@supabase/supabase-js";
 
-const allowedProviders = new Set<Provider>(["google", "twitter"]);
+const allowedProviders = new Set<Provider>(["google"]);
 
 export async function signIn(
   providerId: string,
@@ -41,7 +41,6 @@ export async function signOut(redirectTo = "/"): Promise<void> {
 /** Compatibility name retained while sign-in screens are updated. */
 export const AUTH_PROVIDERS = [
   { providerId: "google", label: "Google" },
-  { providerId: "twitter", label: "X" },
 ] as const;
 
 export const authEnabled =
