@@ -350,18 +350,14 @@ export const ROOMS = [
   { id: "room-all", level: "all" as const, title: "Whole clinic" },
 ];
 
-export function canAccessAssociation(role: Role, assocId: string, isSubAdmin = false) {
-  if (role === "lead" || isSubAdmin) return true;
-  const allowed: Record<Exclude<Role, "lead">, string[]> = {
-    student: ["student", "student-teacher"],
-    parent: ["parent", "pta"],
-    teacher: ["teacher", "student-teacher", "pta"],
-  };
-  return allowed[role].includes(assocId);
+export function canAccessAssociation(_role: Role, assocId: string, _isSubAdmin = false) {
+  // One visible, shared community board only. Private/role-specific association
+  // messaging is intentionally disabled until a separately approved workflow exists.
+  return assocId === "student";
 }
 
 export const ASSOCS = [
-  { id: "student", title: "Student Association", line: "A student-only space for learning, participation, and shared concerns." },
+  { id: "student", title: "Student Association", line: "A public community space for learning, participation, and shared concerns. Posts are visible to the community." },
   { id: "parent", title: "Parent Association", line: "Households comparing how the clinic treats their wards." },
   { id: "teacher", title: "Teacher Association", line: "Studio notes, treatment of topics, and job boards." },
   { id: "student-teacher", title: "Student–Teacher Association", line: "Where a class and a teacher share one board." },
