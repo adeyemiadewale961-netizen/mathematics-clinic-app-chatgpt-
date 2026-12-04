@@ -181,3 +181,19 @@ from public.user_roles;
 Run this only after the branch registry table exists, and inspect all non-null branch IDs individually before applying the foreign key. Any missing registry match must be reconciled by an owner-approved mapping; do not invent branches or rewrite grants automatically.
 
 This migration is source code only. It has not been applied to staging or production. It does not yet revoke existing grants when a branch is archived, and it does not replace the need for operational server-side checks that reject writes against archived branches.
+
+
+## Branch-scope enforcement: shared question bank (2026-12-04)
+
+A focused authorization gap was found in the original question-bank migration: `mc_is_bank_staff()` treated any Director, Lead, or Admin grant as staff access, without checking `branch_id`. That meant a branch-scoped Admin could receive access to the shared question bank even though the question-bank tables do not contain a branch identifier.
+
+A follow-on review-only migration now closes that global-access path:
+
+- Migration: `supabase/migrations/20261204002400_scope_question_bank_staff_to_global_grants.sql`.
+- Shared question-bank staff access now requires an explicit global grant (`branch_id IS NULL`) for Director, Lead, or Admin.
+- A branch-scoped Admin/Lead no longer receives access to the shared bank through this helper.
+- This is intentionally fail-closed: branch staff need a separately designed branch-aware question-bank schema and row-level policies before they can manage branch-specific questions.
+- The helper remains callable by authenticated users for RLS evaluation; it does not grant table access by itself.
+- This migration has not been applied to any Supabase environment.
+
+This closes one confirmed cross-branch/global privilege path, not the entire branch isolation project. The remaining work is to audit every security-definer helper, RLS policy, Edge Function, RPC, and data query for role checks that omit branch scope. In particular, wallet, points, practice, calls, reports, and account administration must be reviewed individually. Never assume that changing this question-bank helper secures those other domains.
