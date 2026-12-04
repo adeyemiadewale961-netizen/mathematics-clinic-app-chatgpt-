@@ -1198,6 +1198,8 @@ export function ParentScreen() {
             <div key={child.clinic_id} className="mt-2 rounded-xl border border-line p-3">
               <p className="font-semibold">{child.full_name}</p>
               <p className="text-xs text-muted">{child.clinic_id} · {child.academic_level ? `Level ${child.academic_level}` : "Level not set"}{child.state ? ` · ${child.state}` : ""}</p>
+              <p className="mt-2 text-sm">Practice attempts: {child.practice_attempts} · Completed: {child.completed_practices}</p>
+              <p className="text-sm">Practice score: {child.practice_score} · Points: {child.points_balance} · Coins: {child.coin_balance}</p>
               <p className="mt-1 text-xs text-clinic">Family link active</p>
             </div>
           ))}
