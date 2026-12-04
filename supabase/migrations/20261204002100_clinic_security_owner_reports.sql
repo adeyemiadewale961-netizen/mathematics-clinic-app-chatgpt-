@@ -21,6 +21,7 @@ alter table public.mc_clinic_pin_security_audit
     'pin_login_succeeded',
     'pin_login_locked',
     'pin_verification_failed',
+    'identity_mismatch',
     'device_enrolled',
     'pin_enrollment_completed',
     'email_recovery_requested',
@@ -121,13 +122,13 @@ begin
 
   insert into public.mc_clinic_pin_security_audit
     (clinic_id, actor_user_id, action)
-  values (p_clinic_id, p_actor_user_id, 'pin_verification_failed');
+  values (p_clinic_id, p_actor_user_id, 'identity_mismatch');
 
   insert into public.mc_clinic_security_notifications
     (clinic_id, event_type, attempted_user_id, attempted_phone, attempted_phone_verified, failed_attempt_count)
   values (
     p_clinic_id,
-    'pin_verification_failed',
+    'identity_mismatch',
     p_actor_user_id,
     p_attempted_phone,
     coalesce(p_attempted_phone_verified, false),
