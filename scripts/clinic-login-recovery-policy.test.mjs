@@ -11,20 +11,23 @@ const store = await source("../src/lib/clinic/store.ts");
 const gate = await source("../src/components/clinic/gate.tsx");
 const supabaseClient = await source("../src/lib/auth/supabase-client.ts");
 const authClient = await source("../src/lib/auth/client.ts");
+const clinicAuth = await source("../src/lib/auth/clinic-auth.ts");
 const app = await source("../src/components/clinic/app.tsx");
 
-test("registration allows email-only, phone-only, or both contact methods", () => {
-  assert.ok(store.includes('const email = input.email.trim().toLowerCase();'));
-  assert.ok(store.includes('if (!email && !phone)'));
-  assert.ok(store.includes('const phone = input.phone.trim().replace(/\\s+/g, "");'));
-  assert.ok(store.includes('(email && p.email.toLowerCase() === email)'));
-  assert.ok(gate.includes('required={!form.phone.trim()}'));
-  assert.ok(gate.includes('required={!form.email.trim()}'));
+test("registration uses the secure Supabase phone-and-PIN service; email remains optional", () => {
+  assert.ok(gate.includes("registerClinicWithPhonePin"));
+  assert.ok(gate.includes('placeholder="Email (optional)"'));
+  assert.ok(gate.includes('aria-label="Phone number" required'));
+  assert.ok(gate.includes("form.pin !== confirmPin"));
+  assert.ok(gate.includes("exactly 4 digits"));
+  assert.ok(clinicAuth.includes('"clinic-phone-register"'));
 });
 
-test("phone is the login identifier fallback for accounts without email", () => {
-  assert.ok(gate.includes("Clinic ID or phone number"));
-  assert.ok(store.includes("p.phone.replace(/\\s+/g, \"\") === phoneKey"));
+test("phone and PIN login is verified by the Supabase Edge Function, not the local demo register", () => {
+  assert.ok(gate.includes("signInClinicWithPhonePin(clinicId, pin)"));
+  assert.ok(clinicAuth.includes('"clinic-phone-login"'));
+  assert.ok(gate.includes("activateVerifiedAccount"));
+  assert.ok(!gate.includes("const login = useClinic"));
 });
 
 test("Clinic preview does not pretend Google or Facebook sign-in is live", () => {
