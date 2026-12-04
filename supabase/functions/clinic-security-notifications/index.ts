@@ -55,7 +55,7 @@ Deno.serve(async (request: Request) => {
     const notificationIds = (reports ?? []).map((row) => row.notification_id);
     const { data: alerts, error: alertsError } = notificationIds.length
       ? await db.from("mc_clinic_security_notifications")
-          .select("id, event_type, attempted_phone, failed_attempt_count, locked_until, created_at")
+          .select("id, event_type, attempted_phone, attempted_phone_verified, failed_attempt_count, locked_until, created_at")
           .in("id", notificationIds)
       : { data: [], error: null };
     if (alertsError) return json({ error: "The report details could not be loaded." }, 503);
