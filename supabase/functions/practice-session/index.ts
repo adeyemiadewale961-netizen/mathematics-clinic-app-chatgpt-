@@ -14,7 +14,7 @@ Deno.serve(async (request: Request) => {
   if (request.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   if (request.method !== "POST") return json({ error: "Method not allowed." }, 405);
 
-  const token = request.headers.get("Authorization")?.match(/^Bearer\\s+(.+)$/i)?.[1];
+  const token = request.headers.get("Authorization")?.match(/^Bearer\s+(.+)$/i)?.[1];
   if (!token) return json({ error: "Sign in first." }, 401);
   const url = Deno.env.get("SUPABASE_URL");
   const anon = Deno.env.get("SUPABASE_ANON_KEY");
@@ -94,7 +94,7 @@ Deno.serve(async (request: Request) => {
       .select("id,question_ids,status").eq("id", attemptId).eq("user_id", userId).maybeSingle();
     if (attemptError) return json({ error: "Practice attempt could not be checked." }, 503);
     if (!attempt) return json({ error: "Practice attempt not found." }, 404);
-    if (attempt.status !== "in_progress" || !attempt.question_ids.includes(questionId)) {
+    if (!attempt.question_ids.includes(questionId)) {
       return json({ error: "This question is not available in the active attempt." }, 409);
     }
     const { data: result, error: submitError } = await db.rpc("mc_submit_practice_answer", {
