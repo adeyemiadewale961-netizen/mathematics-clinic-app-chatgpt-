@@ -151,3 +151,35 @@ Not yet production-ready: no live minute billing or coin deduction; no immediate
 - Added `.env.supabase.example` with the owner's public Project URL and placeholders for the publishable key and private database connection string. No secret credentials are included.
 - Updated the storage architecture: Supabase PostgreSQL for structured data; Google Drive remains the media store.
 - This does not complete the production backend. The Supabase database connection string is not configured here, Question Bank sync and application data schemas are not yet implemented, and authorization/RLS policies still require design and testing.
+
+
+## Customer Care direct-dial correction and Supabase cutover (2026-12-04)
+
+This section supersedes the historical queue notes above. The owner confirmed
+that learners must **call directly from the Customer Care menu**. A learner
+must never submit a request or enter a waiting queue.
+
+- The learner taps **Call Customer Care** and the app immediately creates a
+  ringing call. The staff dashboard receives the incoming ring and can answer
+  or decline. Either participant can end the call.
+- The app's obsolete `/api/care-calls` request-queue route and
+  `supabase/functions/care-calls` queue function have been removed.
+- The client now invokes `supabase/functions/care-live` for direct call
+  creation, staff ringing, answering, declining, ending, and call-state polling.
+- The new `care-live` Edge Function verifies the Supabase access token and
+  uses the server-only `CARE_STAFF_USER_IDS` allowlist for staff actions.
+- Added a Supabase schema migration for `care_live_calls`,
+  `rtc_room_members`, and `rtc_signals`, with RLS enabled and browser-role
+  table privileges revoked. The separate RLS hardening migration no longer
+  refers to the obsolete request queue.
+- The historical `migrations/0003_customer_care_queue.sql` file is retained
+  for migration-history/data-preservation reasons only. It is not an active
+  workflow. No live database table has been dropped or changed.
+
+Not yet complete: the direct-call Edge Function has not been deployed or
+tested against a staging Supabase project; RTC signaling still uses the old
+server route and must be migrated to an Edge Function; no live Supabase
+migration has been applied; background push ringing, TURN provisioning,
+connected-minute billing, recording, and production device tests remain
+outstanding. The Vercel/Nitro runtime must remain until the remaining server
+routes have been migrated safely.
