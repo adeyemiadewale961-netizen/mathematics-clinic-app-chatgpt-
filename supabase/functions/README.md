@@ -131,10 +131,7 @@ Supported actions:
 - `save_video_solution`
 - `set_written_release` (global Director only)
 
-The function uses the service-role key only server-side. It does not yet
-implement coin debits or issue student access grants; those must be added as
-a separate transactional payment/access workflow before students can purchase
-solutions. The app UI is not yet connected to this function.
+The function uses the service-role key only server-side. Student purchases are handled separately by the authenticated `solution-access` function and migration `20261204001100_atomic_solution_access_purchase.sql`. The database transaction debits the server-owned wallet and creates the matching written/video access grant atomically. Written-solution pricing remains unset until the Director configures it; the written release switch and independent solution approval are still required. Video purchases use the saved video coin price and do not depend on written-solution release. The app UI is not yet connected to either function.
 
 Deploy only after the owner separately approves the migration and function
 deployment, and after non-production tests:
@@ -161,3 +158,15 @@ The authenticated `coin-wallet` function is deliberately read-only:
 - It rejects all mutation actions. Coin credits/debits must be implemented through event-specific, trusted workflows with source validation and idempotency; never expose the generic posting RPC to the client.
 
 It depends on migration `20261204000700_coin_wallet_foundation.sql`. The function is source-only until that migration is separately reviewed/applied and deployment is separately approved. It does not replace the local client wallet yet, and must not be treated as production-ready until the full coin-mutation inventory is migrated.
+
+
+## solution-access
+
+The authenticated `solution-access` function lets a signed-in learner purchase access to one approved written solution or one available video solution. It derives the learner ID from the verified Supabase Auth token and calls the service-role-only `mc_purchase_solution_access` database function. The database transaction checks question/solution approval and release rules, verifies the current server-side coin price and balance, debits the wallet, appends the immutable coin ledger entry, and creates the matching access grant atomically. A repeated purchase reference cannot debit twice; an already-owned solution is not charged again.
+
+Written-solution price is deliberately unset until the Director configures it. The written route also requires the written-solution global switch to be ON and the written solution independently approved. Video access requires an approved question and an available video; it does not depend on the written-solution approval or release switch. Zero-cost video solutions can be granted without a zero-value ledger entry. This workflow is source-only: the migration and Edge Function are not deployed, and the app UI is not connected.
+
+Deploy only after the owner separately approves the migration and function deployment, and after staging tests:
+```sh
+supabase functions deploy solution-access
+```
