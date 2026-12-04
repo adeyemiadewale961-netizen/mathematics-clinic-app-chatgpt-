@@ -26,8 +26,9 @@ test("failed PIN attempts create private security alerts and audit records trans
 });
 
 test("attempted contact is retained with verification status for authorised admin investigation", () => {
-  assert.match(enroll, /p_attempted_phone: attemptedPhone/);
-  assert.match(enroll, /p_attempted_phone_verified: attemptedPhoneVerified/);
+  assert.match(enroll, /const getAttemptedContact = async/);
+  assert.match(enroll, /p_attempted_phone: attemptedContact\.phone/);
+  assert.match(enroll, /p_attempted_phone_verified: attemptedContact\.verified/);
   assert.match(enroll, /from\("user_profiles"\)/);
   assert.doesNotMatch(enroll, /p_attempted_phone_masked|p_attempted_email_masked/);
   assert.match(reportMigration, /attempted_phone text/);
