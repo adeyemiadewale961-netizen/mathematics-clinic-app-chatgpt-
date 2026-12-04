@@ -26,6 +26,14 @@ test("phone is the login identifier fallback for accounts without email", () => 
   assert.ok(store.includes("p.phone.replace(/\\s+/g, \"\") === phoneKey"));
 });
 
+test("Clinic preview does not pretend Google or Facebook sign-in is live", () => {
+  assert.ok(gate.includes("Google sign-in (not connected in this preview)"));
+  assert.ok(gate.includes("disabled"));
+  assert.ok(!gate.includes("Continue with Facebook"));
+  assert.ok(!gate.includes("finishGoogle"));
+  assert.ok(!gate.includes('enterDesk("MCS 01")'));
+});
+
 test("PIN recovery preview never generates or displays a local OTP", () => {
   assert.ok(gate.includes("Free PIN recovery"));
   assert.ok(gate.includes("one-time code by email"));
