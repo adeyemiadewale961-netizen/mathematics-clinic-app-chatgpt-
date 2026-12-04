@@ -11,6 +11,12 @@ export type AppUser = {
   primaryEmail: string | null;
   profileImageUrl: string | null;
   roles: string[];
+  phone: string | null;
+  country: string | null;
+  state: string | null;
+  gender: string | null;
+  birthYear: number | null;
+  academicLevel: 1 | 2 | 3 | null;
   isDevFallback: boolean;
 };
 
@@ -20,6 +26,12 @@ export const DEV_USER: AppUser = {
   primaryEmail: "dev@example.com",
   profileImageUrl: null,
   roles: [],
+  phone: null,
+  country: null,
+  state: null,
+  gender: null,
+  birthYear: null,
+  academicLevel: null,
   isDevFallback: true,
 };
 
@@ -82,7 +94,7 @@ function useSupabaseSessionUserState(): CurrentUserState {
     void Promise.all([
       supabase
         .from("user_profiles")
-        .select("display_name, avatar_url")
+        .select("display_name, avatar_url, phone, country, state, gender, birth_year, academic_level")
         .eq("user_id", userId)
         .maybeSingle(),
       supabase
