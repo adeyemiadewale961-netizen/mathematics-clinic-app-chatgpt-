@@ -150,3 +150,13 @@ The authenticated `points-wallet` function supports:
 - `redeem_points`: atomically converts the configured points amount into coins through `mc_points_redeem_for_coins`. The user ID is taken from the verified Supabase session, not request data; a caller-supplied idempotency key prevents repeat conversion.
 
 It does not accept arbitrary point/coin credits, perform Paystack top-ups, or enable paid solution access. Those require separately authorized server workflows. The endpoint depends on migrations `20261204000700` and `20261204000800`; it is source-only until those migrations are separately reviewed/applied and the function is separately approved for deployment. Do not deploy against a database missing those objects.
+
+
+## coin-wallet
+
+The authenticated `coin-wallet` function is deliberately read-only:
+- `get_balance`: returns the signed-in user's server-side coin balance.
+- `get_history`: returns up to 100 of that user's recent ledger entries.
+- It rejects all mutation actions. Coin credits/debits must be implemented through event-specific, trusted workflows with source validation and idempotency; never expose the generic posting RPC to the client.
+
+It depends on migration `20261204000700_coin_wallet_foundation.sql`. The function is source-only until that migration is separately reviewed/applied and deployment is separately approved. It does not replace the local client wallet yet, and must not be treated as production-ready until the full coin-mutation inventory is migrated.
