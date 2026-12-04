@@ -1,13 +1,8 @@
 import assert from "node:assert/strict";
 import {
   existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
   readdirSync,
-  writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { isMigrationFile, migrationName, pendingMigrations } from "./migration-plan.mjs";
@@ -51,15 +46,4 @@ test("legacy Better Auth schema is absent and app migrations stay at the root", 
     { name: "0004_care_direct_calls.sql", path: "0004_care_direct_calls.sql" },
   ]);
   assert.equal(existsSync(join(migrationsDir, "auth", "0001_auth.sql")), false);
-});
-  writeFileSync(join(root, "migrations/auth", AUTH_MIGRATION), "create table t ();\n");
-  assert.equal(authSchemaCopy(root), null);
-
-  writeFileSync(join(root, "migrations", AUTH_MIGRATION), "create table t ();\n");
-  const same = authSchemaCopy(root);
-  assert.equal(same.copy, same.source);
-
-  writeFileSync(join(root, "migrations", AUTH_MIGRATION), "create table t (x int);\n");
-  const drifted = authSchemaCopy(root);
-  assert.notEqual(drifted.copy, drifted.source);
 });
