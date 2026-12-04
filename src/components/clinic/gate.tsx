@@ -171,7 +171,6 @@ export function Gate() {
                 <option value="">Select gender</option>
                 <option value="Female">Female</option>
                 <option value="Male">Male</option>
-                <option>Prefer not to say</option>
               </select>
             </label>
             <label className="text-sm font-semibold">
