@@ -550,25 +550,25 @@ export function CoinDesk() {
       <Card>
         <p className="text-xs text-clinic">Coin desk</p>
         <p className="font-display text-4xl text-navy tabular-nums">{me.coins}</p>
-        <p className="text-sm text-muted">Online payments are not enabled yet. Paystack has not been connected, and the OPay fallback has not yet been linked to verified payment reconciliation. Do not send money or expect coins from the payment buttons until the Director announces that payments are live. Dollar assignment questions are planned at $3. Monthly top-up plans are ₦1,000, ₦2,000, or ₦3,000.</p>
+        <p className="text-sm text-muted">This is a local preview balance, not yet connected to the secure Supabase wallet. Coin purchases are not available yet. When payments launch, Paystack will be the only payment provider. The approved packages are 100 coins for ₦100 or 200 coins for ₦190. If the Director enables the Friday promotion, ₦100 will give 120 coins. Do not send money until the Director announces that verified Paystack payments are live. Assignment questions paid in US dollars remain $3.</p>
         <div className="mt-3 grid grid-cols-1 gap-2">
-          {[
-            ["Week", "₦1,000", "7 days of practice + lessons"],
-            ["Month", "₦3,000", "30 days plus extra coins"],
-            ["Term", "₦8,000", "A school term of clinic access"],
-          ].map(([name, price, body]) => (
-            <div key={name} className="rounded-2xl border border-line bg-mist px-3 py-3">
-              <p className="font-bold">{name} · {price}</p>
-              <p className="text-sm">{body}</p>
-            </div>
-          ))}
+          <div className="rounded-2xl border border-line bg-mist px-3 py-3">
+            <p className="font-bold">100 coins · ₦100</p>
+            <p className="text-sm">Standard coin package</p>
+          </div>
+          <div className="rounded-2xl border border-line bg-mist px-3 py-3">
+            <p className="font-bold">200 coins · ₦190</p>
+            <p className="text-sm">Discounted coin package</p>
+          </div>
+          <div className="rounded-2xl border border-line bg-mist px-3 py-3">
+            <p className="font-bold">Friday promotion · 120 coins per ₦100</p>
+            <p className="text-sm">Available only when the Director enables the promotion.</p>
+          </div>
         </div>
         <div className="mt-3 flex flex-wrap gap-2">
-          {["Card", "Bank transfer", "USSD"].map((method) => (
-            <Btn key={method} tone="clinic" disabled title="Payments are not enabled yet">
-              {method} · coming soon
-            </Btn>
-          ))}
+          <Btn tone="clinic" disabled title="Verified Paystack payments are not enabled yet">
+            Paystack · coming soon
+          </Btn>
           <Btn
             tone="ghost"
             onClick={() => {
@@ -580,7 +580,7 @@ export function CoinDesk() {
             Convert 1,000 points
           </Btn>
         </div>
-        <p className="mt-3 text-sm font-semibold text-miss">Payment processing is disabled until secure Paystack verification and OPay transfer reconciliation are implemented.</p>
+        <p className="mt-3 text-sm font-semibold text-miss">Payment processing remains disabled until server-side Paystack verification and wallet crediting are implemented.</p>
         {payNote ? <p className="mt-3 text-sm font-semibold">{payNote}</p> : null}
       </Card>
       <ul className="space-y-2">
