@@ -23,9 +23,9 @@ Status: design and audit only. No live migration, deployment, payment, or coin g
 
 ## Safe implementation order
 
-- Inventory every current coin mutation and its business rule.
+- Completed the source inventory in `supabase/COIN_MUTATION_INVENTORY.md`; use it as the checklist for migrating every credit, debit, refund, payout, and reward.
 - Define the canonical ledger event types and idempotency strategy.
-- Add wallet tables, constraints, RLS, and atomic database functions in a new uniquely versioned migration.
+- Added a reviewed, not-applied wallet foundation migration: `20261204000700_coin_wallet_foundation.sql`. It creates server-owned wallet balances, an append-only idempotent ledger, own-balance/history read policies, Director-controlled package/promotion settings, and a service-role-only atomic posting function. It does not verify Paystack by itself and does not import balances from local browser state.
 - Add trusted Edge Functions for Paystack verification and wallet operations.
 - Migrate every app coin action to those functions and remove client-side balance mutation.
 - Add tests for duplicate callbacks, concurrent purchases, insufficient balance, unauthorized changes, refunds/reversals, and solution-grant atomicity.
