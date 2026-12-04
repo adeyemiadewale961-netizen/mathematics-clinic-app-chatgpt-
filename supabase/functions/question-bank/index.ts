@@ -12,7 +12,7 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 type Action =
   | "create_question" | "update_question" | "submit_question" | "review_question"
   | "save_written_solution" | "submit_written_solution" | "review_written_solution"
-  | "set_written_release";
+  | "set_written_release" | "save_video_solution";
 const staffRoles = ["director", "lead", "admin"];
 
 Deno.serve(async (request: Request) => {
@@ -43,7 +43,7 @@ Deno.serve(async (request: Request) => {
   const validActions: Action[] = [
     "create_question", "update_question", "submit_question", "review_question",
     "save_written_solution", "submit_written_solution", "review_written_solution",
-    "set_written_release",
+    "set_written_release", "save_video_solution",
   ];
   if (!validActions.includes(action)) return json({ error: "Unknown Question Bank action." }, 400);
 
@@ -87,7 +87,7 @@ Deno.serve(async (request: Request) => {
       ...fields, level: Number(fields.level), status: "draft", created_by: userId, updated_by: userId,
     }).select("id,status").single();
     if (error) return json({ error: "The question draft could not be saved." }, 500);
-    const auditError = await audit("question_submitted", data.id, null, "Question draft created.");
+    const auditError = await audit("question_draft_saved", data.id, null, "Question draft created.");
     if (auditError) return json({ error: "Draft saved, but audit logging failed. Contact the Director." }, 500);
     return json({ ok: true, question: data }, 201);
   }
@@ -150,10 +150,36 @@ Deno.serve(async (request: Request) => {
       status, created_by: existing ? undefined : userId, updated_by: userId,
     }, { onConflict: "question_id" }).select("id,status").single();
     if (error) return json({ error: "Written solution draft could not be saved." }, 500);
-    const auditError = await audit(action === "submit_written_solution" ? "solution_submitted" : "solution_submitted", questionId, data.id,
+    const auditError = await audit(action === "submit_written_solution" ? "solution_submitted" : "solution_draft_saved", questionId, data.id,
       action === "submit_written_solution" ? "Written solution submitted for review." : "Written solution draft saved.");
     if (auditError) return json({ error: "Solution saved, but audit logging failed. Contact the Director." }, 500);
     return json({ ok: true, solution: data });
+  }
+
+  if (action === "save_video_solution") {
+    if (question.status !== "approved" && body.is_available === true) {
+      return json({ error: "Approve the question before making its video solution available." }, 409);
+    }
+    const title = typeof body.title === "string" ? body.title.trim() : "";
+    const videoUrl = typeof body.video_url === "string" ? body.video_url.trim() : "";
+    const coinCost = Number(body.coin_cost);
+    if (!title || !/^https:\/\//i.test(videoUrl) || !Number.isInteger(coinCost) || coinCost < 0) {
+      return json({ error: "Enter a title, secure HTTPS video link, and whole-number coin price." }, 400);
+    }
+    const videoId = typeof body.video_solution_id === "string" ? body.video_solution_id : "";
+    const payload = {
+      question_id: questionId, title, video_url: videoUrl, coin_cost: coinCost,
+      is_available: body.is_available === true, updated_by: userId,
+      ...(videoId ? {} : { created_by: userId }),
+    };
+    const query = videoId
+      ? db.from("mc_video_solutions").update(payload).eq("id", videoId).eq("question_id", questionId)
+      : db.from("mc_video_solutions").insert(payload);
+    const { data, error } = await query.select("id,title,coin_cost,is_available").single();
+    if (error) return json({ error: "Video solution could not be saved." }, 500);
+    const auditError = await audit("video_solution_changed", questionId, null, "Video solution metadata updated.");
+    if (auditError) return json({ error: "Video saved, but audit logging failed. Contact the Director." }, 500);
+    return json({ ok: true, video_solution: data });
   }
 
   if (action === "review_written_solution") {
