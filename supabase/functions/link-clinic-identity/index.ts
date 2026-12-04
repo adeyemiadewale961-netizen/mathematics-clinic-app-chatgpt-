@@ -13,7 +13,7 @@ Deno.serve(async (request: Request) => {
   if (request.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   if (request.method !== "POST") return json({ error: "Method not allowed." }, 405);
 
-  const token = request.headers.get("Authorization")?.match(/^Bearer\\s+(.+)$/i)?.[1];
+  const token = request.headers.get("Authorization")?.match(/^Bearer\s+(.+)$/i)?.[1];
   if (!token) return json({ error: "Sign in as the Director first." }, 401);
 
   const url = Deno.env.get("SUPABASE_URL");
@@ -27,7 +27,7 @@ Deno.serve(async (request: Request) => {
 
   let body: Record<string, unknown>;
   try { body = await request.json(); } catch { return json({ error: "Invalid request." }, 400); }
-  const clinicId = typeof body.clinic_id === "string" ? body.clinic_id.trim().toUpperCase().replace(/\\s+/g, "") : "";
+  const clinicId = typeof body.clinic_id === "string" ? body.clinic_id.trim().toUpperCase().replace(/\s+/g, "") : "";
   const userId = typeof body.user_id === "string" ? body.user_id.trim() : "";
   const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
   if (!/^(MCS|MCT|MCP)[0-9]{2,8}$/.test(clinicId) || !uuid.test(userId)) {
