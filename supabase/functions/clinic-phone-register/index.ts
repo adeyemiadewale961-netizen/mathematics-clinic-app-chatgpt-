@@ -47,6 +47,7 @@ Deno.serve(async (request: Request) => {
   const age = Number(body.age);
   const level = Number(body.academic_level);
   const state = typeof body.state === "string" ? body.state.trim() : "";
+  const country = typeof body.country === "string" ? body.country.trim() : "";
   if (phone.length < 8 || phone.length > 15 || !/^\d{4}$/.test(pin)) {
     return json({ error: "Enter a valid phone number and the same four-digit PIN twice." }, 400);
   }
@@ -86,6 +87,7 @@ Deno.serve(async (request: Request) => {
       p_age: age,
       p_academic_level: level,
       p_state: state || null,
+      p_country: country,
       p_pin_hash: pinHash,
     });
     if (accountError || account?.ok !== true) {
