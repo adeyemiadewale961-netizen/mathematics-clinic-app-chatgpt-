@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Phone, PhoneOff, Circle, Download, ShieldAlert, RefreshCw, CheckCheck } from "lucide-react";
+import { Mic, MicOff, Phone, PhoneOff, Circle, Download, ShieldAlert, RefreshCw, CheckCheck } from "lucide-react";
 import { Area, Btn, Card, Field, Shown, useSensitive } from "@/components/clinic/chrome";
 import { audioContext } from "@/lib/clinic/audio";
 import { P2PRoom, type PeerInfo } from "@/lib/multiplayer/p2p";
@@ -20,6 +20,108 @@ export function ChatHome() {
       <p className="mt-2 text-sm text-muted">Private messages and personal chats are not available in Mathematics Clinic. Community discussion takes place publicly under Student Association, where posts are visible to the community. For personal support, call Customer Care.</p>
       <Btn className="mt-3" tone="clinic" onClick={() => push({ name: "assoc", id: "student" })}>Open Student Association</Btn>
     </Card>
+  );
+}
+
+export function RoomScreen({ id }: { id: string }) {
+  void id;
+  return (
+    <Card>
+      <h2 className="font-display text-3xl text-navy">Private room chat is disabled</h2>
+      <p className="mt-2 text-sm text-muted">Private and one-to-one messaging are not available. Use the public Student Association board for community discussion, or call Customer Care.</p>
+    </Card>
+  );
+}
+
+export function VoiceNote({ disabled, onSave, compact = false }: { disabled: boolean; onSave: (voice: string) => void; compact?: boolean }) {
+  const [on, setOn] = useState(false);
+  const rec = useRef<MediaRecorder | null>(null);
+  const chunks = useRef<Blob[]>([]);
+  const pressTimer = useRef<number | null>(null);
+  const holdStarted = useRef(false);
+  const holdReleased = useRef(false);
+
+  const stopRecording = () => {
+    if (rec.current?.state === "recording") rec.current.stop();
+    setOn(false);
+  };
+
+  const startRecording = async () => {
+    if (rec.current?.state === "recording") return;
+    const stream = await navigator.mediaDevices?.getUserMedia({ audio: true }).catch(() => null);
+    if (!stream || typeof MediaRecorder === "undefined") return;
+    if (holdReleased.current && holdStarted.current) {
+      stream.getTracks().forEach((track) => track.stop());
+      return;
+    }
+    const recorder = new MediaRecorder(stream);
+    chunks.current = [];
+    recorder.ondataavailable = (event) => {
+      if (event.data.size) chunks.current.push(event.data);
+    };
+    recorder.onstop = () => {
+      stream.getTracks().forEach((track) => track.stop());
+      setOn(false);
+      const blob = new Blob(chunks.current, { type: recorder.mimeType || "audio/webm" });
+      if (blob.size > 1_400_000 || blob.size === 0) return;
+      const reader = new FileReader();
+      reader.onload = () => onSave(String(reader.result));
+      reader.readAsDataURL(blob);
+    };
+    recorder.start();
+    rec.current = recorder;
+    setOn(true);
+    window.setTimeout(() => {
+      if (recorder.state === "recording") recorder.stop();
+    }, 60000);
+  };
+
+  useEffect(() => () => {
+    if (pressTimer.current !== null) window.clearTimeout(pressTimer.current);
+    if (rec.current?.state === "recording") rec.current.stop();
+  }, []);
+
+  if (disabled) return <p className="text-xs text-muted">Voice notes are closed.</p>;
+  return (
+    <Btn
+      type="button"
+      aria-label={on ? "Stop voice recording" : "Record voice note"}
+      title="Tap to start or stop. Hold to record until you release."
+      className={compact ? "size-11 shrink-0 px-0" : ""}
+      tone={on ? "miss" : "ghost"}
+      onPointerDown={() => {
+        holdStarted.current = false;
+        holdReleased.current = false;
+        pressTimer.current = window.setTimeout(() => {
+          holdStarted.current = true;
+          void startRecording();
+        }, 400);
+      }}
+      onPointerUp={() => {
+        if (pressTimer.current !== null) window.clearTimeout(pressTimer.current);
+        pressTimer.current = null;
+        holdReleased.current = true;
+        if (holdStarted.current) stopRecording();
+      }}
+      onPointerLeave={() => {
+        if (pressTimer.current !== null) window.clearTimeout(pressTimer.current);
+        pressTimer.current = null;
+        holdReleased.current = true;
+        if (holdStarted.current) stopRecording();
+      }}
+      onClick={() => {
+        if (holdStarted.current) {
+          holdStarted.current = false;
+          return;
+        }
+        holdReleased.current = false;
+        if (on) stopRecording();
+        else void startRecording();
+      }}
+    >
+      {on ? <MicOff className="size-4" /> : <Mic className="size-4" />}
+      {compact ? null : on ? "Stop note" : "Voice note · 5 coins / min"}
+    </Btn>
   );
 }
 
