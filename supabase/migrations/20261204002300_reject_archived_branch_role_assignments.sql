@@ -45,7 +45,7 @@ begin
     select b.status into v_branch_status
     from public.mc_branches b
     where b.id = p_branch_id
-    for key share;
+    for share;
 
     if v_branch_status is null then
       raise exception 'The selected branch does not exist'
