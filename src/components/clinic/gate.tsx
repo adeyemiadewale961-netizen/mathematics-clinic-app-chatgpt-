@@ -32,7 +32,8 @@ export function Gate() {
     fullName: "",
     phone: "",
     email: "",
-    gender: "Female",
+    gender: "",
+    salutation: "",
     age: 13,
     level: 1,
     pin: "",
@@ -162,12 +163,14 @@ export function Gate() {
             <label className="text-sm font-semibold">
               Gender
               <select
+                required
                 className="mt-1 min-h-11 w-full rounded-2xl border border-line bg-card px-3 text-sm"
                 value={form.gender}
                 onChange={(event) => setForm({ ...form, gender: event.target.value })}
               >
-                <option>Female</option>
-                <option>Male</option>
+                <option value="">Select gender</option>
+                <option value="Female">Female</option>
+                <option value="Male">Male</option>
                 <option>Prefer not to say</option>
               </select>
             </label>
@@ -190,6 +193,17 @@ export function Gate() {
               ))}
             </select>
           </label>
+          {(form.role === "teacher" || form.role === "parent") ? (
+            <label className="block text-sm font-semibold">
+              Title
+              <select required className="mt-1 min-h-11 w-full rounded-2xl border border-line bg-card px-3 text-sm" value={form.salutation ?? ""} onChange={(event) => setForm({ ...form, salutation: event.target.value })}>
+                <option value="">Select title</option>
+                <option value="Mr">Mr</option>
+                <option value="Miss">Miss</option>
+                <option value="Mrs">Mrs</option>
+              </select>
+            </label>
+          ) : null}
           <label className="block text-sm font-semibold">
             Role
             <select
