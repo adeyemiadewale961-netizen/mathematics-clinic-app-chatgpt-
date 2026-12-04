@@ -33,9 +33,9 @@ assignment step. Do not restore the old `/api/care-calls` workflow.
 - The app uses the existing WebRTC audio-room client with microphone permission,
   echo cancellation, noise suppression, mute/unmute, participant roster, remote
   audio playback, and cleanup on leaving.
-- The current RTC signaling route is still a server route and remains to be
-  migrated to a Supabase Edge Function before the Vercel/Nitro runtime can be
-  removed.
+- RTC signaling now uses `supabase/functions/rtc/index.ts`; the WebRTC client
+  calls it directly through the Supabase client. The old `/api/rtc` server route
+  and its TanStack server identity helper have been removed.
 - Private Customer Care rooms must remain restricted to the caller and the
   staff member who answered that exact call.
 - Production reliability requires HTTPS and a properly provisioned TURN
@@ -43,9 +43,9 @@ assignment step. Do not restore the old `/api/care-calls` workflow.
 
 ## Not yet production complete
 
-- The new `care-live` Edge Function has been added and the app client has been
-  connected to it, but it has not yet been deployed or tested against a
-  non-production Supabase project.
+- The `care-live` and `rtc` Edge Functions are in source and the app clients are
+  connected to them, but neither function has yet been deployed or tested
+  against a non-production Supabase project.
 - The direct-call table and RLS migration have not been applied to the live
   Supabase project. No live migration is authorized by this work.
 - RTC signaling still needs Edge Function migration and client integration.
