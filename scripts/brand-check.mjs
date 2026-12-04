@@ -1,31 +1,13 @@
-#!/usr/bin/env node
 /**
- * Brand-asset gate shared by browser-smoke.mjs (and unit-testable without a
- * browser): a canvas app is almost always a game / visually rich app, and
- * those must ship a custom share card — the default default placeholder is
- * not acceptable for them (see docs/brand-assets.md).
+ * Brand-asset gate shared by browser-smoke.mjs.
  *
- * Games must also set type=x:game in src/lib/og/site.json so the platform
- * injector emits og:type for X game-card unfurls, and public/x-banner.jpg for
- * the 50:11 X feed card. A card file is enough for bake to emit /og.jpg, but
- * brand-check still requires site.json `"card": "custom"` so the agent-facing
- * contract stays explicit.
+ * Visually rich apps should ship a custom 1200x630 social-share card at
+ * public/og.jpg and declare "card": "custom" in src/lib/og/site.json.
+ * Game-like apps may also declare type=x:game and provide a 1200x264
+ * public/x-banner.jpg for wide social feeds.
  *
- * Checked on the filesystem (not the served head) so preview and mid-scaffold
- * workspaces are judged the same way.
- *
- * Also runnable, so the background brand-assets task can check its own work before it
- * reports (the parent answers without waiting for it):
- *
- *   node scripts/brand-check.mjs [--game] [--placeholder-ok] [--root <dir>]
- *
- * That run judges the files on disk even though the task is holding the
- * og-pending marker; the marker only silences what the parent's gates see. It
- * also requires the custom card: its caller is normally the pass that exists to
- * produce one, so the placeholder the parent tolerates for a plain utility is a
- * failed pass here. --placeholder-ok is for the other launch — a pass doing
- * favicon, PWA icons and title for a plain utility that keeps the default social-card placeholder
- * card — where no card is the expected verdict rather than a failure.
+ * The check reads files on disk so preview and mid-scaffold workspaces are
+ * judged consistently. It has no dependency on a hosting platform.
  */
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -70,7 +52,7 @@ export function ogPendingActive(workspaceRoot, now = Date.now()) {
 }
 
 /**
- * What the parent's gates see. The brand pass may still be generating when a
+ * What the browser-smoke check sees. The brand pass may still be generating when a
  * gate runs, and "missing" would send the agent to redo the task's work.
  *
  * In flight is silence, not a note: callers report this array as warnings, so
@@ -126,7 +108,7 @@ function brandWarningsOnDisk({
     warnings.push(
       `BRAND WARNING: this looks like a game/canvas app but ${workspaceRoot}/public/og.jpg `
         + "is missing. Games and visually rich apps must ship a custom 1200x630 share card "
-        + "built from the app's own art — the default default placeholder card is not "
+        + "built from the app's own art — the default placeholder card is not "
         + `acceptable for them. You are not done: open ${skillPath} and finish the `
         + "brand-asset pass.",
     );
