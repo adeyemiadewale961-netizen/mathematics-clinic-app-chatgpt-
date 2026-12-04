@@ -110,6 +110,7 @@ export type Person = {
   phone: string;
   email: string;
   gender: string;
+  salutation?: "Mr" | "Miss" | "Mrs" | "";
   age: number;
   level: Level;
   pinHash: string;
