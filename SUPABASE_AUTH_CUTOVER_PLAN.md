@@ -68,3 +68,31 @@ The current application still contains a tightly connected Better Auth/Grok impl
 ## Completion criteria
 
 The cutover is complete only when Google sign-in and session refresh work through Supabase; every protected server/data operation uses verified Supabase identity and RLS; role assignment is audited; Grok and Better Auth references are removed from executable code; Vercel is no longer a runtime/deployment dependency; and CI plus staging tests pass.
+
+## Protected endpoint and data-access audit (follow-up)
+
+The current route implementations were inspected after the initial inventory. These are migration requirements, not claims that the routes have already been converted.
+
+| Current surface | Current identity / authorization | Required Supabase replacement |
+|---|---|---|
+| `src/routes/api.care-calls.ts` | Uses `authConfigured`, `requireUserId()`, same-site request checks, and a server-only `CARE_STAFF_USER_IDS` allowlist. Directly queries and updates care queue tables through `getSql()`. | Verify the Supabase access token for every request. Enforce caller ownership and staff authorization in RLS or a narrowly scoped Edge Function. Preserve queue state transitions and prevent callers from assigning/completing staff work. |
+| `src/routes/api.care-live.ts` | Uses the Better Auth verifier and the same staff-ID environment allowlist. Directly reads/writes live-call records through `getSql()`. | Move call creation, answer, decline, and end transitions behind RLS-protected operations or Edge Functions. Keep caller/staff identity derived from the verified token, never the request body. |
+| `src/routes/api.rtc.ts` | Uses Better Auth identity and same-site checks; checks Customer Care call membership before signaling. Directly accesses room members and signaling rows. | Preserve private-call membership checks and participant-only signal delivery. Apply RLS to membership/signaling rows or route the operations through an Edge Function that validates both participants and room membership. |
+| `src/lib/multiplayer/call.ts` | TanStack server function uses `authMiddleware` and returns the middleware-verified user ID. | Replace the middleware identity source with verified Supabase Auth claims; retain the same server-verified identity contract for the calling UI. |
+
+### Important database boundary finding
+
+These endpoints use the app's `getSql()` PostgreSQL connection rather than a Supabase client carrying the end-user JWT. A privileged server database connection does not automatically apply the end-user's Supabase RLS context. Therefore, merely replacing the session verifier is not enough: each direct SQL operation must either be moved to a Supabase request that carries the user's JWT (so RLS applies), or be deliberately encapsulated in an Edge Function with explicit authorization checks. Do not assume RLS protects the current direct-`pg` queries.
+
+### Authorization details to preserve and improve
+
+- Customer Care staff are currently identified by the server-only `CARE_STAFF_USER_IDS` list. Migrate this to a managed role/branch assignment model where appropriate; never let a client declare itself staff.
+- Customer Care queue callers may read their own requests; staff may read the queue. Callers may cancel only their own queued request. Staff may assign queued requests and complete only requests assigned to themselves.
+- Live-call callers may see their own active call. Staff may answer or decline ringing calls. Either authenticated participant may end the call.
+- RTC signaling must continue to reject non-members of a private Customer Care call, require the sender to have joined the room, and send signals only to another active participant in that same room.
+- The existing audio-class room behavior is separate from private Customer Care rooms; retain its current access rules unless the product owner approves a change.
+- Keep same-site/origin protections as defense in depth during the transition, but do not treat them as a substitute for JWT verification or RLS.
+
+### Cutover sequencing constraint
+
+Do not switch off Better Auth while any of these routes or server functions still import `verify.server.ts`, `authMiddleware`, or Better Auth server modules. Migrate and test each protected path first, including cross-user denial tests and staff/branch authorization tests.
