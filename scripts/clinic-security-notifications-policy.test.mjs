@@ -25,7 +25,7 @@ test("failed PIN attempts create private security alerts and audit records trans
   assert.match(reportMigration, /grant execute on function public\.mc_clinic_record_pin_failure_with_alert[\s\S]*to service_role/);
 });
 
-test("only a verified attempted phone is retained for authorised admin investigation", () => {
+test("attempted contact is retained with verification status for authorised admin investigation", () => {
   assert.match(enroll, /p_attempted_phone: attemptedPhone/);
   assert.match(enroll, /p_attempted_phone_verified: attemptedPhoneVerified/);
   assert.match(enroll, /from\("user_profiles"\)/);
@@ -66,7 +66,7 @@ test("only global Directors, Leads and Admins can see report queue phone details
   assert.match(inbox, /action === "admin_list_reports"/);
   assert.match(inbox, /\.in\("role", \["director", "lead", "admin"\]\)/);
   assert.match(inbox, /role\.branch_id === null/);
-  assert.match(inbox, /attempted_phone, failed_attempt_count/);
+  assert.match(inbox, /attempted_phone, attempted_phone_verified, failed_attempt_count/);
   assert.match(adminUi, /Reported suspicious sign-ins/);
   assert.match(adminUi, /report\.attempt\?\.attempted_phone/);
   assert.match(adminUi, /attempted_phone_verified/);
