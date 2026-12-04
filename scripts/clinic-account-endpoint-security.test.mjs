@@ -16,16 +16,17 @@ test("Clinic account endpoint verifies Supabase Auth before processing account r
 });
 
 test("account lookup is scoped to the verified user's own Director-approved link", () => {
-  assert.ok(source.includes('.from("mc_clinic_identity_links")'));
+  assert.ok(source.includes('.from("mc_clinic_auth_identities")'));
   assert.ok(source.includes('.eq("user_id", auth.user.id)'));
+  assert.ok(source.includes('.from("mc_clinic_identity_links")'), "legacy Director links remain a cutover fallback");
   assert.ok(source.includes('.from("mc_clinic_accounts")'));
-  assert.ok(source.includes('.eq("clinic_id", link.clinic_id)'));
+  assert.ok(source.includes('.eq("clinic_id", clinicId)'));
   assert.ok(source.includes('account.account_status !== "active"'));
 });
 
 test("active account response is an explicit profile allowlist without secrets or balances", () => {
   const start = source.indexOf('.from("mc_clinic_accounts")');
-  const end = source.indexOf(".eq(\"clinic_id\", link.clinic_id)", start);
+  const end = source.indexOf(".eq(\"clinic_id\", clinicId)", start);
   const query = source.slice(start, end);
   const selectStart = query.indexOf('.select("');
   assert.ok(selectStart >= 0, "account query must explicitly list returned columns");

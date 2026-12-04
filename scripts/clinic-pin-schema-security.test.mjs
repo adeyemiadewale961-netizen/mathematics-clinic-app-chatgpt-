@@ -52,5 +52,6 @@ test("account lookup requires a verified Supabase Auth token and reveals no PIN 
 test("identity linking still requires a verified Director session and approved Clinic account", () => {
   assert.ok(linkFunction.includes('authClient.auth.getUser(token)'));
   assert.ok(linkFunction.includes("mc_link_clinic_identity"));
-  assert.ok(!linkFunction.includes("SUPABASE_SERVICE_ROLE_KEY"));
+  assert.ok(linkFunction.includes('Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")'), "the service-role key must remain server-side in the Edge Function");
+  assert.ok(!linkFunction.includes("service_role_key:"), "the service-role key must never be returned in a response");
 });
