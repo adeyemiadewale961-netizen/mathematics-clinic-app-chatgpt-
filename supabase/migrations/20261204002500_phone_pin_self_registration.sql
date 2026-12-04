@@ -90,7 +90,7 @@ $$;
 
 revoke all on function public.mc_register_phone_pin_account(uuid, text, text, text, text, text, text, smallint, smallint, text, text, text)
   from public, anon, authenticated;
-grant execute on function public.mc_register_phone_pin_account(uuid, text, text, text, text, text, text, smallint, smallint, text, text)
+grant execute on function public.mc_register_phone_pin_account(uuid, text, text, text, text, text, text, smallint, smallint, text, text, text)
   to service_role;
 
 alter table public.mc_clinic_pin_security_audit
@@ -105,5 +105,5 @@ alter table public.mc_clinic_pin_security_audit
     'admin_recovery_requested', 'pin_reset_by_admin'
   ));
 
-comment on function public.mc_register_phone_pin_account(uuid, text, text, text, text, text, text, smallint, smallint, text, text) is
+comment on function public.mc_register_phone_pin_account(uuid, text, text, text, text, text, text, smallint, smallint, text, text, text) is
   'Service-role-only self-registration. Creates an active phone+PIN account and standard user role without email, Google, SMS, or administrator approval. Never grants elevated roles.';
