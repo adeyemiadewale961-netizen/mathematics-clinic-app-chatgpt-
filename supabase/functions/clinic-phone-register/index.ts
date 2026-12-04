@@ -48,6 +48,7 @@ Deno.serve(async (request: Request) => {
   const level = Number(body.academic_level);
   const state = typeof body.state === "string" ? body.state.trim() : "";
   const country = typeof body.country === "string" ? body.country.trim() : "";
+  if (country.length < 2 || country.length > 100) return json({ error: "Enter your country." }, 400);
   if (phone.length < 8 || phone.length > 15 || !/^\d{4}$/.test(pin)) {
     return json({ error: "Enter a valid phone number and the same four-digit PIN twice." }, 400);
   }
