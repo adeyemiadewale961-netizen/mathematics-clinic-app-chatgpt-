@@ -77,17 +77,11 @@ Deno.serve(async (request: Request) => {
     if (attempt.status !== "in_progress" || !attempt.question_ids.includes(questionId)) {
       return json({ error: "This question is not available in the active attempt." }, 409);
     }
-    const { data: answer, error: answerError } = await db.from("mc_question_answers")
-      .select("correct_answer").eq("question_id", questionId).maybeSingle();
-    if (answerError || !answer) return json({ error: "The answer key is unavailable." }, 503);
-    const correctIndex = ["A", "B", "C", "D", "E"].indexOf(answer.correct_answer);
-    const isCorrect = choice === ["A", "B", "C", "D", "E"][correctIndex];
     const { data: result, error: submitError } = await db.rpc("mc_submit_practice_answer", {
       p_attempt_id: attemptId,
       p_user_id: userId,
       p_question_id: questionId,
       p_choice: choice,
-      p_is_correct: isCorrect,
     });
     if (submitError) return json({ error: "Your answer could not be recorded. Please try again." }, 503);
     return json(result);
