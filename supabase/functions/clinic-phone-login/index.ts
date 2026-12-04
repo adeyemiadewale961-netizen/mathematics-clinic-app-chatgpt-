@@ -43,7 +43,7 @@ Deno.serve(async (request: Request) => {
     return json({ error: "Enter your phone number and four-digit PIN." }, 400);
   }
 
-  const clinicId = typeof body.clinic_id === "string" ? body.clinic_id.trim().toUpperCase().replace(/\\s+/g, "") : "";
+  const clinicId = typeof body.clinic_id === "string" ? body.clinic_id.trim().toUpperCase().replace(/\s+/g, "") : "";
   let accountQuery = admin
     .from("mc_clinic_accounts")
     .select("clinic_id, pin_hash, pin_hash_scheme, account_status")
