@@ -43,7 +43,7 @@ create table if not exists public.mc_question_bank (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   constraint mc_question_approved_has_answer check (
-    status <> 'approved' or (correct_answer is not null and jsonb_array_length(options) >= 2)
+    status <> 'approved' or (correct_answer is not null and jsonb_array_length(options) >= 2 and position(correct_answer in 'ABCDE') <= jsonb_array_length(options))
   )
 );
 
@@ -254,6 +254,7 @@ for select to authenticated using (public.mc_is_bank_staff());
 
 -- Audit writes and grants are deliberately server-only.
 revoke all on public.mc_question_review_audit from anon, authenticated;
+grant select on public.mc_question_review_audit to authenticated;
 revoke all on public.mc_solution_access_grants from anon, authenticated;
 grant select on public.mc_solution_access_grants to authenticated;
 revoke all on public.mc_question_bank_settings from anon;
