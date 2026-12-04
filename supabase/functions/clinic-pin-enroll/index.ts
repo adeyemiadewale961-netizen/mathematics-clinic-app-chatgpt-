@@ -12,6 +12,17 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 });
 const validClinicId = /^(MCS|MCT|MCP|MCA)[0-9]{2,8}$/;
 const validPin = /^[0-9]{4}$/;
+const maskPhone = (value: string | null | undefined) => {
+  if (!value) return null;
+  const digits = value.replace(/\\D/g, "");
+  if (digits.length < 7) return "***";
+  return `${digits.slice(0, 3)}•••${digits.slice(-3)}`;
+};
+const maskEmail = (value: string | null | undefined) => {
+  if (!value || !value.includes("@")) return null;
+  const [local, domain] = value.split("@");
+  return `${local.slice(0, 1)}•••@${domain}`;
+};
 const genericDenied = "We could not verify this Clinic account. Check your details or contact the Clinic.";
 
 Deno.serve(async (request: Request) => {
@@ -119,15 +130,14 @@ Deno.serve(async (request: Request) => {
     let matches = false;
     try { matches = await bcrypt.compare(pin, account.pin_hash); } catch { matches = false; }
     if (!matches) {
-      const { data: lockedUntil, error: failureError } = await admin.rpc("mc_clinic_record_pin_failure", {
+      const { data: failure, error: failureError } = await admin.rpc("mc_clinic_record_pin_failure_with_alert", {
         p_clinic_id: clinicId,
+        p_actor_user_id: auth.user.id,
+        p_attempted_phone_masked: maskPhone(auth.user.phone),
+        p_attempted_email_masked: maskEmail(auth.user.email),
       });
       if (failureError) return json({ error: "PIN verification is temporarily unavailable." }, 503);
-      await admin.from("mc_clinic_pin_security_audit").insert({
-        clinic_id: clinicId,
-        actor_user_id: auth.user.id,
-        action: lockedUntil ? "pin_login_locked" : "pin_verification_failed",
-      });
+      const lockedUntil = failure?.locked_until ?? null;
       return json({
         error: lockedUntil
           ? "Too many incorrect PIN attempts. This account is locked for 15 minutes."

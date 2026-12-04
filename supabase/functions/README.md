@@ -185,3 +185,10 @@ The authenticated `clinic-pin-enroll` function is the first server-side Google +
 
 This first path deliberately does not enable phone-only accounts, PIN recovery, or unapproved first-device registration. Those require their own verified flows. Existing SHA-256 local preview PINs are not imported or accepted. The function is source-only until migration `20261204001900_clinic_pin_google_device_enrollment.sql` and the PIN foundation migration are separately reviewed/applied, and the function is separately approved for deployment and staging-tested.
 
+
+
+## clinic-security-notifications
+
+The authenticated `clinic-security-notifications` function provides the enrolled account owner's private in-app security inbox. It returns recent failed-PIN alerts for the Clinic ID associated with the verified Supabase Auth device, and can mark an alert as read. It never accepts a Clinic ID from the caller to select another account. Alert records contain only masked attempted phone/email details, the attempt count, lockout status, and timestamp. It depends on migration `20261204002000_clinic_security_login_alerts.sql`.
+
+This is an authenticated in-app inbox endpoint, not a native push or email delivery service. The Clinic app must call it and display unread alerts; native push/email delivery requires a separately configured delivery provider and approved device-token handling. No SMS is used.
