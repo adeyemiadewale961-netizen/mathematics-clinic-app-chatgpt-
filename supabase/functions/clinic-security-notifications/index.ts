@@ -59,11 +59,10 @@ Deno.serve(async (request: Request) => {
           .in("id", notificationIds)
       : { data: [], error: null };
     if (alertsError) return json({ error: "The report details could not be loaded." }, 503);
-    const alertById = new Map((alerts ?? []).map((row) => [row.id, row]));
     return json({
       reports: (reports ?? []).map((report) => ({
         ...report,
-        attempt: alertById.get(report.notification_id) ?? null,
+        attempt: (alerts ?? []).find((row) => row.id === report.notification_id) ?? null,
       })),
     });
   }
