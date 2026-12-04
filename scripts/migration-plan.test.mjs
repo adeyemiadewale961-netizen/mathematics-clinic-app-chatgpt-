@@ -8,15 +8,13 @@ import { test } from "node:test";
 import { isMigrationFile, migrationName, pendingMigrations } from "./migration-plan.mjs";
 import { projectRoot } from "./with-app-env.mjs";
 
-test("_migrations keys on basename, not path", () => {
+test("migration keys use the basename, not the path", () => {
   assert.equal(migrationName("/migrations/0002_todos.sql"), "0002_todos.sql");
   assert.equal(migrationName("migrations/auth/0001_auth.sql"), "0001_auth.sql");
   assert.equal(migrationName("0001_auth.sql"), "0001_auth.sql");
 });
 
-test("a file already applied from another directory does not re-apply", () => {
-  // The auth-on path copies migrations/auth/0001_auth.sql into the globbed
-  // directory; a database that already has it must not run it twice.
+test("a previously applied migration is not applied twice", () => {
   assert.deepEqual(pendingMigrations(["/migrations/0001_auth.sql"], ["0001_auth.sql"]), []);
 });
 
@@ -33,7 +31,7 @@ test("pending migrations are returned in name order", () => {
   );
 });
 
-test("non-.sql entries are dropped (readdir also yields the auth/ directory)", () => {
+test("non-SQL entries are ignored", () => {
   assert.equal(isMigrationFile("auth"), false);
   assert.deepEqual(pendingMigrations(["auth", "README.md"], []), []);
 });
