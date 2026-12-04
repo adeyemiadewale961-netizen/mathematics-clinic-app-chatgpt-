@@ -59,11 +59,12 @@ test("practice answers are graded and stored only by the server", async () => {
       db.query("select * from public.mc_submit_practice_answer($1,$2,$3,$4,$5)", [attemptId, other, questionId, "C", true]),
       /Practice attempt not found/i,
     );
+    await db.exec("set role authenticated");
     await assert.rejects(
       db.query("select * from public.mc_submit_practice_answer($1,$2,$3,$4,$5)", [attemptId, learner, questionId, "C", true]),
       /permission denied/i,
     );
-
+    await db.exec("reset role");
     await db.query("set role service_role");
     const graded = await db.query(
       "select public.mc_submit_practice_answer($1,$2,$3,$4,$5) as result",
