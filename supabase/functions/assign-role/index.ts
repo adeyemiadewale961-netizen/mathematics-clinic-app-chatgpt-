@@ -45,12 +45,16 @@ Deno.serve(async (request: Request) => {
     return json({ error: "Invalid JSON body" }, 400);
   }
 
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return json({ error: "A JSON object is required" }, 400);
+  }
+
   const userId = body.userId?.trim();
   const role = body.role;
   const branchId = body.branchId ?? null;
   const allowedRoles = ["lead", "admin", "teacher", "student", "parent"];
 
-  if (!userId || !/^[0-9a-f-]{36}$/i.test(userId)) {
+  if (!userId || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(userId)) {
     return json({ error: "A valid userId is required" }, 400);
   }
   if (!role || !allowedRoles.includes(role)) {
