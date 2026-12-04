@@ -125,3 +125,12 @@ This refinement is based on source inspection; it does not represent an implemen
 The legacy `x-grok-identity` integration has now been removed from the active authentication path. The server no longer accepts gate identities as a fallback when Better Auth is unconfigured, the Better Auth plugin no longer materializes sessions from Grok gate headers, and the sign-out UI no longer hides sign-out for those sessions. The gate verifier, session plugin, marker, and their dedicated tests are removed from the working branch.
 
 This deliberately disables Grok-hosted zero-click/gate sign-in. It does not replace it with a custom trusted-header mechanism. Supabase Auth is the intended replacement identity provider. This change does not yet complete the broader Better Auth-to-Supabase Auth cutover.
+
+
+## Supabase token verification helper (implemented, not yet activated)
+
+The branch now contains `src/lib/auth/supabase-verify.server.ts`. It validates a supplied access token by calling the configured Supabase project's authoritative `/auth/v1/user` endpoint over HTTPS and returns only the verified user ID and email. Missing configuration or rejected credentials fail closed; upstream server errors throw rather than silently authenticating a user.
+
+A focused test file covers successful verification, missing configuration, rejected tokens, upstream errors, and HTTPS enforcement. The tests are included in the normal CI test command.
+
+**Important:** this helper is not yet connected to `verify.server.ts`, the browser session client, or protected API routes. Better Auth remains the active app authentication path until those pieces are migrated together. No live Supabase setting or database has been changed.
