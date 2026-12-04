@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Phone, PhoneOff, Circle, Download, ShieldAlert, RefreshCw, CheckCheck } from "lucide-react";
-import { Area, Btn, Card, Charge, Field, Shown, useSensitive } from "@/components/clinic/chrome";
+import { Area, Btn, Card, Field, Shown, useSensitive } from "@/components/clinic/chrome";
 import { audioContext } from "@/lib/clinic/audio";
 import { P2PRoom, type PeerInfo } from "@/lib/multiplayer/p2p";
 import { careRoomId } from "@/lib/multiplayer/care-room";
@@ -900,10 +900,10 @@ export function TeacherScreen() {
         </Btn>
       </Card>
       <Card>
-        <h3 className="font-semibold">Treatment forum</h3>
-        <p className="text-sm text-muted">How a topic should be handled before it reaches a paper.</p>
-        <Btn className="mt-2" tone="ghost" onClick={() => push({ name: "assoc", id: "teacher" })}>
-          Teacher association
+        <h3 className="font-semibold">Public discussion</h3>
+        <p className="text-sm text-muted">Use the shared Student Association board. Private role-based chat is not available.</p>
+        <Btn className="mt-2" tone="ghost" onClick={() => push({ name: "assoc", id: "student" })}>
+          Student Association
         </Btn>
       </Card>
       <Card>
@@ -1043,6 +1043,13 @@ export function ParentScreen() {
         </div>
         <div className="mt-4 border-t border-line pt-3">
           <p className="font-semibold">Coin requests from your children</p>
+          <Btn className="mt-2" tone="ghost" onClick={() => {
+            if ("speechSynthesis" in window) {
+              window.speechSynthesis.cancel();
+              window.speechSynthesis.speak(new SpeechSynthesisUtterance("Mathematics Clinic voice alerts are enabled."));
+            }
+            if ("Notification" in window && Notification.permission === "default") void Notification.requestPermission();
+          }}>Enable voice alerts</Btn>
           {coinRequestStatus ? <p className="mt-2 text-xs text-miss">{coinRequestStatus}</p> : null}
           {coinRequests.length === 0 && !coinRequestStatus ? <p className="mt-2 text-sm text-muted">No coin requests yet.</p> : null}
           {coinRequests.map((request) => (
