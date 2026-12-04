@@ -31,10 +31,9 @@ jobs:
         run: npm ci
 
       # TanStack Start generates src/routeTree.gen.ts during the Vite build.
-      # Generate it before TypeScript checks the file-route types.
-      # build:dev deliberately avoids the db:migrate script.
-      - name: Generate routes and build without database migrations
-        run: npm run build:dev
+      # Build the production web bundle, but never run database migrations in CI.
+      - name: Build production web app without database migrations
+        run: npm run build:web
 
       - name: Type-check
         run: npm run typecheck
