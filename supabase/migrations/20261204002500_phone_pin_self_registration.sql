@@ -47,15 +47,8 @@ begin
     raise exception 'Student accounts do not use a title' using errcode = '22023';
   end if;
 
-  -- Serialize registrations sharing a phone number and reject duplicate numbers.
-  perform pg_advisory_xact_lock(hashtextextended(regexp_replace(v_phone, '[^0-9]', '', 'g'), 0));
-  if exists (
-    select 1 from public.mc_clinic_accounts
-    where regexp_replace(phone, '[^0-9]', '', 'g') = regexp_replace(v_phone, '[^0-9]', '', 'g')
-  ) then
-    raise exception 'This phone number is already registered' using errcode = '23505';
-  end if;
-
+  -- A household phone may be shared by a parent and one or more children.
+  -- Clinic ID + the person's own PIN distinguish separate accounts.
   v_prefix := case p_role when 'teacher' then 'MCT' when 'parent' then 'MCP' else 'MCS' end;
   perform pg_advisory_xact_lock(hashtextextended('clinic-id:' || v_prefix, 0));
   select coalesce(max(substring(clinic_id from 4)::bigint), 0) + 1
