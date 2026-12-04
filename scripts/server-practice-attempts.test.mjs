@@ -81,6 +81,8 @@ test("practice answers are graded and stored only by the server", async () => {
     );
     assert.equal(duplicate.rows[0].result.duplicate, true);
     assert.equal(duplicate.rows[0].result.score, 1);
+    // Inspect persisted rows as the test owner, not under the service-only role.
+    await db.exec("reset role");
     const stored = await db.query("select score, status, responses from public.mc_practice_attempts where id = $1", [attemptId]);
     assert.equal(stored.rows[0].score, 1);
     assert.equal(stored.rows[0].status, "completed");
