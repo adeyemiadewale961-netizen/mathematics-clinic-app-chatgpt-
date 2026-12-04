@@ -59,15 +59,20 @@ Deno.serve(async (request: Request) => {
         .order("created_at", { ascending: true })
         .limit(100);
       if (error) return json({ error: "Customer Care queue is unavailable" }, 500);
-      const queue = (data ?? []).map((row) => ({
-        id: row.id,
-        callerUserId: row.caller_user_id,
-        topic: row.topic,
-        status: row.status,
-        assignedStaffUserId: row.assigned_staff_user_id,
-        createdAt: row.created_at,
-        assignedAt: row.assigned_at,
-      }));
+      const queue = (data ?? [])
+        .sort((a, b) => {
+          const priority = (a.status === "queued" ? 0 : 1) - (b.status === "queued" ? 0 : 1);
+          return priority || a.created_at.localeCompare(b.created_at);
+        })
+        .map((row) => ({
+          id: row.id,
+          callerUserId: row.caller_user_id,
+          topic: row.topic,
+          status: row.status,
+          assignedStaffUserId: row.assigned_staff_user_id,
+          createdAt: row.created_at,
+          assignedAt: row.assigned_at,
+        }));
       return json({ staff: true, queue });
     }
 
