@@ -11,30 +11,31 @@ test("Clinic account endpoint verifies Supabase Auth before processing account r
   const body = source.indexOf("request.json()");
   assert.ok(auth >= 0, "the bearer token must be verified with Supabase Auth");
   assert.ok(body > auth, "request actions must not be processed before authentication");
-  assert.match(source, /Authorization/);
-  assert.match(source, /Bearer\\s\+\\\(\.\+\\\)/);
+  assert.ok(source.includes("match(/^Bearer\\\\s+(.+)$/i)"));
 });
 
 test("account lookup is scoped to the verified user's own Director-approved link", () => {
-  assert.match(source, /\.from\("mc_clinic_identity_links"\)/);
-  assert.match(source, /\.eq\("user_id", auth\.user\.id\)/);
-  assert.match(source, /\.from\("mc_clinic_accounts"\)/);
-  assert.match(source, /\.eq\("clinic_id", link\.clinic_id\)/);
-  assert.match(source, /account\.account_status !== "active"/);
+  assert.ok(source.includes('.from("mc_clinic_identity_links")'));
+  assert.ok(source.includes('.eq("user_id", auth.user.id)'));
+  assert.ok(source.includes('.from("mc_clinic_accounts")'));
+  assert.ok(source.includes('.eq("clinic_id", link.clinic_id)'));
+  assert.ok(source.includes('account.account_status !== "active"'));
 });
 
 test("active account response is an explicit profile allowlist without secrets or balances", () => {
-  const selection = source.match(/\.from\("mc_clinic_accounts"\)[\\s\\S]*?\.select\("([^"]+)"\)/);
-  assert.ok(selection, "account query must explicitly list returned columns");
-  const columns = selection[1].split(",").map((value) => value.trim());
-  assert.ok(columns.includes("clinic_id"));
-  assert.ok(columns.includes("account_role"));
-  assert.ok(columns.includes("full_name"));
-  assert.ok(columns.includes("account_status"));
+  const start = source.indexOf('.from("mc_clinic_accounts")');
+  const end = source.indexOf(".eq(\"clinic_id\", link.clinic_id)", start);
+  const query = source.slice(start, end);
+  const selected = query.match(/\\.select\\("([^"]+)"\\)/);
+  assert.ok(selected, "account query must explicitly list returned columns");
+  const columns = selected[1].split(",").map((value) => value.trim());
+  for (const required of ["clinic_id", "account_role", "full_name", "account_status"]) {
+    assert.ok(columns.includes(required), `required field ${required} must be selected`);
+  }
   for (const forbidden of ["pin_hash", "pin_salt", "lockout_count", "coins", "points", "wallet_balance", "staff_permissions"]) {
     assert.ok(!columns.includes(forbidden), `private field ${forbidden} must not be selected`);
   }
-  const response = source.slice(source.indexOf("return json({\\n    status: \"active\""));
+  const response = source.slice(source.indexOf('status: "active",\\n    account: {'));
   assert.ok(response.includes("clinic_id: account.clinic_id"));
   assert.ok(response.includes("full_name: account.full_name"));
   assert.ok(!response.includes("pin_hash"));
