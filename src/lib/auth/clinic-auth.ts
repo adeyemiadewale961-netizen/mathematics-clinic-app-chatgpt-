@@ -15,8 +15,13 @@ export type SecureClinicAccount = {
   profile_photo_url: string | null;
 };
 
+export type SecureClinicRoleGrant = {
+  role: "director" | "lead" | "admin" | "teacher" | "student" | "parent";
+  branch_id: string | null;
+};
+
 export type SecureClinicAccountResult =
-  | { status: "active"; account: SecureClinicAccount }
+  | { status: "active"; account: SecureClinicAccount; role_grants: SecureClinicRoleGrant[] }
   | { status: "not_linked" | "awaiting_account_review" | "pending_review" | "suspended" | "archived"; account: null };
 
 export type ClinicAuthResult =
@@ -77,8 +82,25 @@ export async function loadVerifiedClinicAccount(): Promise<
   });
   if (error) return { ok: false, error: "Your verified Clinic account could not be loaded." };
 
-  if (data?.status === "active" && data.account) {
-    return { ok: true, result: { status: "active", account: data.account as SecureClinicAccount } };
+  if (data?.status === "active" && data.account && Array.isArray(data.role_grants)) {
+    const allowedRoles = new Set(["director", "lead", "admin", "teacher", "student", "parent"]);
+    const validRoleGrants = data.role_grants.every((grant: unknown) => {
+      if (!grant || typeof grant !== "object") return false;
+      const item = grant as Record<string, unknown>;
+      return allowedRoles.has(String(item.role)) &&
+        (item.branch_id === null || typeof item.branch_id === "string");
+    });
+    if (!validRoleGrants) {
+      return { ok: false, error: "The Clinic permissions response was invalid." };
+    }
+    return {
+      ok: true,
+      result: {
+        status: "active",
+        account: data.account as SecureClinicAccount,
+        role_grants: data.role_grants as SecureClinicRoleGrant[],
+      },
+    };
   }
   if (
     data?.status === "not_linked" ||
