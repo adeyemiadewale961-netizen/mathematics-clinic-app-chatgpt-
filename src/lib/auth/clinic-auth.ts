@@ -17,7 +17,7 @@ export type SecureClinicAccount = {
 
 export type SecureClinicAccountResult =
   | { status: "active"; account: SecureClinicAccount }
-  | { status: "not_linked" | "awaiting_account_review" | "inactive" | "suspended"; account: null };
+  | { status: "not_linked" | "awaiting_account_review" | "pending_review" | "suspended" | "archived"; account: null };
 
 export type ClinicAuthResult =
   | { ok: true; clinic_id?: string }
@@ -81,8 +81,9 @@ export async function loadVerifiedClinicAccount(): Promise<
   if (
     data?.status === "not_linked" ||
     data?.status === "awaiting_account_review" ||
-    data?.status === "inactive" ||
-    data?.status === "suspended"
+    data?.status === "pending_review" ||
+    data?.status === "suspended" ||
+    data?.status === "archived"
   ) {
     return { ok: true, result: { status: data.status, account: null } };
   }
