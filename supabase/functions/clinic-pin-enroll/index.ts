@@ -52,23 +52,24 @@ Deno.serve(async (request: Request) => {
 
   const admin = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } });
 
-  // Prefer a Supabase-confirmed phone. If none exists, retain the phone the
-  // attempted identity registered in its profile, clearly marked unverified
-  // for administrator investigation only.
-  let attemptedPhone = auth.user.phone_confirmed_at && auth.user.phone
-    ? auth.user.phone
-    : null;
-  const attemptedPhoneVerified = Boolean(attemptedPhone);
-  if (!attemptedPhone) {
+  // Contact details are fetched only after a failed sign-in, and are
+  // returned exclusively to the restricted administrator report queue.
+  const getAttemptedContact = async () => {
+    if (auth.user.phone_confirmed_at && auth.user.phone) {
+      return { phone: auth.user.phone, verified: true };
+    }
     const { data: profile } = await admin
       .from("user_profiles")
       .select("phone")
       .eq("user_id", auth.user.id)
       .maybeSingle();
-    attemptedPhone = typeof profile?.phone === "string" && profile.phone.trim()
-      ? profile.phone.trim()
-      : null;
-  }
+    return {
+      phone: typeof profile?.phone === "string" && profile.phone.trim()
+        ? profile.phone.trim()
+        : null,
+      verified: false,
+    };
+  };
   const { data: account, error: accountError } = await admin
     .from("mc_clinic_accounts")
     .select("clinic_id, email, account_status, pin_hash, pin_hash_scheme")
@@ -81,11 +82,12 @@ Deno.serve(async (request: Request) => {
   if (!account.email || account.email.trim().toLowerCase() !== auth.user.email.trim().toLowerCase()) {
     // A valid Clinic ID paired with a different Google identity is also a
     // suspicious access attempt. Notify the account's already-enrolled devices.
+    const attemptedContact = await getAttemptedContact();
     const { error: failureError } = await admin.rpc("mc_clinic_record_identity_mismatch_alert", {
       p_clinic_id: clinicId,
       p_actor_user_id: auth.user.id,
-      p_attempted_phone: attemptedPhone,
-      p_attempted_phone_verified: attemptedPhoneVerified,
+      p_attempted_phone: attemptedContact.phone,
+      p_attempted_phone_verified: attemptedContact.verified,
     });
     if (failureError) return json({ error: "Clinic account verification is temporarily unavailable." }, 503);
     return json({ error: genericDenied }, 403);
@@ -148,11 +150,12 @@ Deno.serve(async (request: Request) => {
     let matches = false;
     try { matches = await bcrypt.compare(pin, account.pin_hash); } catch { matches = false; }
     if (!matches) {
+      const attemptedContact = await getAttemptedContact();
       const { data: failure, error: failureError } = await admin.rpc("mc_clinic_record_pin_failure_with_alert", {
         p_clinic_id: clinicId,
         p_actor_user_id: auth.user.id,
-        p_attempted_phone: attemptedPhone,
-      p_attempted_phone_verified: attemptedPhoneVerified,
+        p_attempted_phone: attemptedContact.phone,
+      p_attempted_phone_verified: attemptedContact.verified,
       });
       if (failureError) return json({ error: "PIN verification is temporarily unavailable." }, 503);
       const lockedUntil = failure?.locked_until ?? null;
