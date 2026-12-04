@@ -15,7 +15,7 @@ async function activateVerifiedAccount(photo = ""): Promise<string | null> {
   }
   const account = loaded.result.account;
   const role: Role = account.role === "teacher" || account.role === "parent" ? account.role : "student";
-  const id = account.clinic_id.replace(/\\s+/g, "").toUpperCase();
+  const id = account.clinic_id.replace(/\s+/g, "").toUpperCase();
   const existing = useClinic.getState().people.find((person) => compactId(person.id) === id);
   const person: Person = {
     id,
@@ -142,7 +142,7 @@ export function Gate() {
             }
             if (!form.phone.trim()) { setError("Enter your phone number."); return; }
             if (!form.fullName.trim()) { setError("Enter your full name."); return; }
-            if (form.email.trim() && !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(form.email.trim())) { setError("Enter a valid email address or leave it blank."); return; }
+            if (form.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) { setError("Enter a valid email address or leave it blank."); return; }
             const result = await registerClinicWithPhonePin({
               phone: form.phone,
               pin: form.pin,
