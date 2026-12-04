@@ -4,7 +4,11 @@
 
 create table if not exists public.mc_clinic_identity_links (
   clinic_id text primary key
-    check (clinic_id ~ '^(MCS|MCT|MCP)[0-9]{2,8}$'),
+    check (
+      length(clinic_id) between 5 and 11
+      and clinic_id ~ '^(MCS|MCT|MCP)[0-9]{2,8}'
+      and substring(clinic_id from 4) !~ '[^0-9]'
+    ),
   user_id uuid not null unique references auth.users(id) on delete restrict,
   linked_by uuid not null references auth.users(id) on delete restrict,
   linked_at timestamptz not null default now()
@@ -54,7 +58,9 @@ begin
   v_clinic_id := upper(regexp_replace(coalesce(p_clinic_id, ''), '[[:space:]]+', '', 'g'));
 
   if p_actor_user_id is null or p_user_id is null
-     or v_clinic_id !~ '^(MCS|MCT|MCP)[0-9]{2,8}$' then
+     or length(v_clinic_id) not between 5 and 11
+     or v_clinic_id !~ '^(MCS|MCT|MCP)[0-9]{2,8}'
+     or substring(v_clinic_id from 4) ~ '[^0-9]' then
     raise exception 'A valid Director, Clinic ID, and Supabase user are required'
       using errcode = '22023';
   end if;
