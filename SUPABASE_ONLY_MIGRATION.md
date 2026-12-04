@@ -6,7 +6,7 @@
 - Supabase: the only application backend (Auth, PostgreSQL, RLS, and Edge Functions).
 - Google Drive: media-file storage, preserving the owner's three-vault rotation.
 - YouTube: lesson-video hosting.
-- Do not add Grok/xAI, Better Auth, Vercel hosting, or another application backend.
+- Do not add Grok/xAI, Better Auth, Vercel hosting, or another application backend. Google Gemini is the approved AI provider for exam-page photo scanning.
 - Never place service-role keys, database passwords, OAuth secrets, Paystack secrets, or Drive credentials in the app, APK, repository, or chat.
 
 ## Implemented in the migration branch
@@ -20,17 +20,18 @@
 - The app's Customer Care and WebRTC clients call Supabase Edge Functions directly. The old `/api/care-live` and `/api/rtc` routes have been removed.
 - Supabase SQL schema for direct calls and RTC signaling, with RLS enabled and browser-role table privileges revoked.
 - `youtube-feed` Edge Function for public YouTube channel/playlist RSS. The Lead Desk now calls it directly; lesson videos remain on YouTube.
+- `scan-exam-page` Edge Function for exam-page image reading with Google Gemini 2.5 Flash. It verifies Supabase Auth and Director/Lead/Admin role, and keeps the Gemini key on the Edge Function server. The scan screen now calls this function directly.
 - Removed the unused Grok preview connector subsystem, Grok-branded PWA injection, and Grok preview host bridge.
 - Kept the old `migrations/0003_customer_care_queue.sql` as historical migration history only. It is not an active app workflow; no live legacy table has been dropped.
 
 ## Remaining work before Supabase-only production
 
-1. Choose an approved replacement for the remaining xAI-powered exam-page photo scanner in `src/lib/clinic/scan.fn.ts`. Do not silently add another paid AI provider.
+1. Add the Gemini API key to Supabase Edge Function secrets and test `scan-exam-page` in a non-production project. The code is present but the secret has not been configured and the function has not been deployed.
 2. Migrate the Google Drive upload path into a secure Supabase Edge Function while preserving the three-vault rotation. Current upload handling still uses the configured vault upload URL from the app.
 3. Complete synchronization of local application data (profiles, question bank, coins, payments, competitions, settings, and other records) to Supabase with reviewed schemas, transactions, and RLS.
 4. Deploy and test the Edge Functions against a non-production Supabase project; test sign-in, role checks, private calls, RTC, and YouTube feed behavior.
 5. Configure TURN and production push notifications for reliable mobile calls. Background/closed-app ringing is not yet implemented.
-6. Remove the remaining Vercel/Nitro server runtime only after every remaining server function has been replaced. The xAI-powered scanner still uses a TanStack server function, so the runtime must not yet be removed.
+6. Remove the remaining Vercel/Nitro server runtime only after every remaining server function has been replaced. The Google Drive upload path and any other remaining server functions must be migrated before removing the runtime.
 7. Complete security review, Android release checks, offline/sync tests, and real-device testing.
 
 ## Validation and safety
