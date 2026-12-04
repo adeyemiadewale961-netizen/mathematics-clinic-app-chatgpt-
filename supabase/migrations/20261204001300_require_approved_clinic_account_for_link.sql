@@ -19,7 +19,7 @@ begin
 
   if p_actor_user_id is null or p_user_id is null
      or length(v_clinic_id) not between 5 and 11
-     or v_clinic_id !~ '^(MCS|MCT|MCP)[0-9]{2,8}$' then
+     or v_clinic_id !~ '^(MCS|MCT|MCP|MCA)[0-9]{2,8}$' then
     raise exception 'A valid Director, Clinic ID, and Supabase user are required'
       using errcode = '22023';
   end if;
