@@ -3,24 +3,63 @@ import { Eye, EyeOff } from "lucide-react";
 import { Btn, Field, ThemeSwitch, primeAudio } from "@/components/clinic/chrome";
 import { compactId } from "@/lib/clinic/cloud";
 import { useClinic, type RegisterInput } from "@/lib/clinic/store";
+import { registerClinicWithPhonePin, signInClinicWithPhonePin, loadVerifiedClinicAccount } from "@/lib/auth/clinic-auth";
+import type { Person, Role } from "@/lib/clinic/types";
 import { LEVELS, type Level } from "@/lib/clinic/types";
 
-const desks = [
-  { id: "MCS 01", name: "Amara · student", pin: "2468" },
-  { id: "MCT 01", name: "Chinedu · teacher", pin: "1357" },
-  { id: "MCP 01", name: "Halima · parent", pin: "9753" },
-  { id: "MCA 01", name: "Ifeoma · lead", pin: "8080" },
-];
+async function activateVerifiedAccount(photo = ""): Promise<string | null> {
+  const loaded = await loadVerifiedClinicAccount();
+  if (!loaded.ok) return loaded.error;
+  if (loaded.result.status !== "active" || !loaded.result.account) {
+    return "This Clinic account is not active yet. Please contact the Clinic administrator.";
+  }
+  const account = loaded.result.account;
+  const role: Role = account.role === "teacher" || account.role === "parent" ? account.role : "student";
+  const id = account.clinic_id.replace(/\\s+/g, "").toUpperCase();
+  const existing = useClinic.getState().people.find((person) => compactId(person.id) === id);
+  const person: Person = {
+    id,
+    role,
+    subAdmin: null,
+    fullName: account.full_name,
+    phone: account.phone ?? "",
+    email: account.email ?? "",
+    gender: account.gender ?? "",
+    salutation: (account.salutation ?? "") as Person["salutation"],
+    age: account.age ?? 0,
+    level: ([1, 2, 3].includes(Number(account.academic_level)) ? Number(account.academic_level) : 1) as Person["level"],
+    pinHash: "",
+    photo: photo || account.profile_photo_url || existing?.photo || "",
+    photoStage: account.profile_photo_url ? "assigned" : "cache",
+    photoNote: account.profile_photo_url ? "Secure profile image" : "",
+    points: existing?.points ?? 0,
+    coins: existing?.coins ?? 0,
+    graduatedYear: existing?.graduatedYear ?? null,
+    wardId: existing?.wardId ?? null,
+    createdAt: existing?.createdAt ?? Date.now(),
+    state: account.state ?? "",
+    country: account.country ?? "Nigeria",
+  };
+  const state = useClinic.getState();
+  useClinic.setState({
+    people: [...state.people.filter((item) => compactId(item.id) !== id), person],
+    sessionUserId: id,
+    hubOpen: true,
+    locked: false,
+    rememberedId: id,
+    activeTab: "home",
+  });
+  return null;
+}
 
 export function Gate() {
-  const login = useClinic((s) => s.login);
-  const enterDesk = useClinic((s) => s.enterDesk);
+  
   const register = useClinic((s) => s.register);
   const remembered = useClinic((s) => s.rememberedId);
   const theme = useClinic((s) => s.theme);
   const logo = theme === "soft" ? "/brand/logo-dark.jpg" : "/brand/logo.jpg";
   const [mode, setMode] = useState<"enter" | "register" | "reset">("enter");
-  const [clinicId, setClinicId] = useState(remembered || "MCS01");
+  const [clinicId, setClinicId] = useState("");
   const [pin, setPin] = useState("");
   const [confirmPin, setConfirmPin] = useState("");
   const [error, setError] = useState("");
@@ -61,7 +100,9 @@ export function Gate() {
           onSubmit={async (event) => {
             event.preventDefault();
             primeAudio();
-            const message = await login(clinicId, pin);
+            const result = await signInClinicWithPhonePin(clinicId, pin);
+            if (!result.ok) { setError(result.error); return; }
+            const message = await activateVerifiedAccount();
             setError(message ?? "");
           }}
         >
@@ -69,11 +110,11 @@ export function Gate() {
             Google sign-in (not connected in this preview)
           </Btn>
           <p className="text-center text-xs text-muted">
-            Email accounts will use Google plus the Clinic PIN. Accounts without email will use their phone number plus PIN. For now, this preview accepts a Clinic ID or phone number and PIN below.
+            Sign in securely with the phone number and 4-digit PIN registered to your Clinic account.
           </p>
           <label className="block text-sm font-semibold">
-            Clinic ID or phone number
-            <Field className="mt-1" value={clinicId} onChange={(event) => setClinicId(event.target.value.toUpperCase())} placeholder="MCS01 or phone number" aria-label="Clinic ID or phone number" />
+            Phone number
+            <Field className="mt-1" type="tel" value={clinicId} onChange={(event) => setClinicId(event.target.value)} placeholder="Enter your registered phone number" aria-label="Phone number" />
           </label>
           <label className="block text-sm font-semibold">
             4-digit PIN
@@ -100,12 +141,28 @@ export function Gate() {
               setError("Your PIN must contain exactly 4 digits.");
               return;
             }
-            const message = await register(form);
+            if (!form.phone.trim()) { setError("Enter your phone number."); return; }
+            if (!form.fullName.trim()) { setError("Enter your full name."); return; }
+            if (form.email.trim() && !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(form.email.trim())) { setError("Enter a valid email address or leave it blank."); return; }
+            const result = await registerClinicWithPhonePin({
+              phone: form.phone,
+              pin: form.pin,
+              role: form.role,
+              full_name: form.fullName,
+              email: form.email,
+              gender: form.gender as "Male" | "Female",
+              salutation: form.salutation,
+              age: form.age,
+              academic_level: form.level,
+              state: form.state,
+            });
+            if (!result.ok) { setError(result.error); return; }
+            const message = await activateVerifiedAccount(form.photo);
             setError(message ?? "");
           }}
         >
           <Field placeholder="Full name" value={form.fullName} onChange={(event) => setForm({ ...form, fullName: event.target.value })} aria-label="Full name" />
-          <Field type="email" placeholder="Email (optional if you provide a phone number)" value={form.email} onChange={(event) => setForm({ ...form, email: event.target.value })} aria-label="Email (optional if phone is provided)" required={!form.phone.trim()} />
+          <Field type="email" placeholder="Email (optional)" value={form.email} onChange={(event) => setForm({ ...form, email: event.target.value })} aria-label="Email (optional)" />
           <Field type="tel" placeholder="Phone number" value={form.phone} onChange={(event) => setForm({ ...form, phone: event.target.value })} aria-label="Phone number" required />
           <Field placeholder="State" value={form.state ?? ""} onChange={(event) => setForm({ ...form, state: event.target.value })} aria-label="State" />
           <Field placeholder="Year of birth" type="number" value={form.birthYear ?? 2012} onChange={(event) => setForm({ ...form, birthYear: Number(event.target.value) })} aria-label="Year of birth" />
@@ -174,7 +231,7 @@ export function Gate() {
             <SecretField className="mt-1" placeholder="Enter the same PIN again" value={confirmPin} onChange={(event) => setConfirmPin(event.target.value.replace(/\D/g, "").slice(0, 4))} inputMode="numeric" maxLength={4} aria-label="Confirm 4-digit PIN" />
           </label>
           <label className="block text-sm font-semibold">
-            Profile portrait
+            Profile portrait (optional)
             <input
               className="mt-1 block w-full text-sm"
               type="file"
@@ -243,21 +300,24 @@ export function Gate() {
 
 export function LockGate() {
   const remembered = useClinic((s) => s.rememberedId);
-  const login = useClinic((s) => s.login);
+  
   const theme = useClinic((s) => s.theme);
   const logo = theme === "soft" ? "/brand/logo-dark.jpg" : "/brand/logo.jpg";
+  const [phone, setPhone] = useState("");
   const [pin, setPin] = useState("");
   const [error, setError] = useState("");
   return (
     <main className="mx-auto flex min-h-dvh max-w-lg flex-col items-center justify-center bg-paper px-6 text-center">
       <img src={logo} alt="" className="h-24 w-auto bg-black object-contain" />
       <h1 className="mt-4 font-display text-4xl text-navy">Locked</h1>
-      <p className="mt-2 text-sm text-muted">{remembered || "Clinic ID"} is still on this phone. Enter the 4-digit PIN. It does not lock by itself.</p>
+      <p className="mt-2 text-sm text-muted">{remembered || "Your Clinic account"} is locked on this phone. Enter your registered phone number and 4-digit PIN.</p>
       <form
         className="mt-4 w-full space-y-3"
         onSubmit={async (event) => {
           event.preventDefault();
-          const message = await login(remembered, pin);
+          const result = await signInClinicWithPhonePin(phone, pin);
+          if (!result.ok) { setError(result.error); return; }
+          const message = await activateVerifiedAccount();
           setError(message ?? "");
         }}
       >
