@@ -28,6 +28,85 @@ export type ClinicAuthResult =
   | { ok: true; clinic_id?: string }
   | { ok: false; error: string };
 
+export type PhonePinRegistration = {
+  phone: string;
+  pin: string;
+  role: "student" | "teacher" | "parent";
+  full_name: string;
+  email?: string;
+  gender: "Male" | "Female";
+  salutation?: "Mr" | "Miss" | "Mrs" | "";
+  age: number;
+  academic_level: number;
+  state?: string;
+};
+
+/**
+ * Exchanges a one-time token returned only after the server has created or
+ * verified a phone+PIN account. The PIN itself is never used as an Auth password.
+ */
+async function establishPhonePinSession(hashedToken: string): Promise<ClinicAuthResult> {
+  if (!supabase) return { ok: false, error: "Secure sign-in is not configured." };
+  const { error } = await supabase.auth.verifyOtp({
+    token_hash: hashedToken,
+    type: "magiclink",
+  });
+  if (error) return { ok: false, error: "Phone sign-in could not be completed. Please try again." };
+  return { ok: true };
+}
+
+/** Creates an active phone+PIN account without Google, SMS, or admin approval. */
+export async function registerClinicWithPhonePin(
+  input: PhonePinRegistration,
+): Promise<ClinicAuthResult> {
+  if (!supabase) return { ok: false, error: "Secure sign-in is not configured." };
+  const { data, error } = await supabase.functions.invoke("clinic-phone-register", {
+    body: {
+      phone: input.phone,
+      pin: input.pin,
+      role: input.role,
+      full_name: input.full_name,
+      email: input.email || null,
+      gender: input.gender,
+      salutation: input.salutation || "",
+      age: input.age,
+      academic_level: input.academic_level,
+      state: input.state || "",
+    },
+  });
+  if (error || data?.ok !== true || typeof data?.hashed_token !== "string") {
+    return {
+      ok: false,
+      error: typeof data?.error === "string"
+        ? data.error
+        : "Your Clinic account could not be created. Please try again.",
+    };
+  }
+  const session = await establishPhonePinSession(data.hashed_token);
+  return session.ok ? { ok: true, clinic_id: data.clinic_id } : session;
+}
+
+/** Verifies a phone+PIN on the server and exchanges a one-time token for a session. */
+export async function signInClinicWithPhonePin(
+  phone: string,
+  pin: string,
+): Promise<ClinicAuthResult> {
+  if (!supabase) return { ok: false, error: "Secure sign-in is not configured." };
+  const { data, error } = await supabase.functions.invoke("clinic-phone-login", {
+    body: { phone, pin },
+  });
+  if (error || data?.ok !== true || typeof data?.hashed_token !== "string") {
+    return {
+      ok: false,
+      error: typeof data?.error === "string"
+        ? data.error
+        : "Phone number or PIN is incorrect.",
+    };
+  }
+  const session = await establishPhonePinSession(data.hashed_token);
+  return session.ok ? { ok: true, clinic_id: data.clinic_id } : session;
+}
+
 /**
  * Starts Google OAuth only. A Google session alone does not grant Clinic access;
  * the user must still pass verifyClinicPinAndEnroll before loading the account.
