@@ -14,14 +14,14 @@ const validClinicId = /^(MCS|MCT|MCP|MCA)[0-9]{2,8}$/;
 const validPin = /^[0-9]{4}$/;
 const maskPhone = (value: string | null | undefined) => {
   if (!value) return null;
-  const digits = value.replace(/\\D/g, "");
+  const digits = value.replace(/\D/g, "");
   if (digits.length < 7) return "***";
-  return `${digits.slice(0, 3)}•••${digits.slice(-3)}`;
+  return digits.slice(0, 3) + "•••" + digits.slice(-3);
 };
 const maskEmail = (value: string | null | undefined) => {
   if (!value || !value.includes("@")) return null;
   const [local, domain] = value.split("@");
-  return `${local.slice(0, 1)}•••@${domain}`;
+  return local.slice(0, 1) + "•••@" + domain;
 };
 const genericDenied = "We could not verify this Clinic account. Check your details or contact the Clinic.";
 
