@@ -8,11 +8,11 @@ const source = await readFile(fileURLToPath(sourceUrl), "utf8");
 
 test("practice endpoint authenticates and verifies an active linked student before reading the action", () => {
   const auth = source.indexOf("authClient.auth.getUser(token)");
-  const identity = source.indexOf('.from("mc_clinic_identity_links")');
+  const identity = source.indexOf('.from("mc_clinic_auth_identities")');
   const account = source.indexOf('.from("mc_clinic_accounts")');
   const body = source.indexOf("request.json()");
   assert.ok(auth >= 0, "verified Supabase bearer authentication is required");
-  assert.ok(identity > auth, "Clinic identity link must be checked after authentication");
+  assert.ok(identity > auth, "PIN-verified Clinic Auth identity must be checked after authentication");
   assert.ok(account > identity, "Clinic account status must be checked after identity link");
   assert.ok(body > account, "action body must not be processed before account verification");
   assert.match(source, /\.eq\("user_id", userId\)/);
