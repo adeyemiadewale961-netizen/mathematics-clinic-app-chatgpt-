@@ -62,14 +62,14 @@ test("practice answers are graded and stored only by the server", async () => {
     );
     await db.exec("set role authenticated");
     await assert.rejects(
-      db.query("select * from public.mc_submit_practice_answer($1,$2,$3,$4,$5)", [attemptId, learner, questionId, "C"]),
+      db.query("select * from public.mc_submit_practice_answer($1,$2,$3,$4)", [attemptId, learner, questionId, "C"]),
       /permission denied/i,
     );
     await db.exec("reset role");
     await db.query("set role service_role");
     const graded = await db.query(
       "select public.mc_submit_practice_answer($1,$2,$3,$4,$5) as result",
-      [attemptId, learner, questionId, "C", true],
+      [attemptId, learner, questionId, "C"],
     );
     assert.equal(graded.rows[0].result.is_correct, true);
     assert.equal(graded.rows[0].result.score, 1);
@@ -81,8 +81,6 @@ test("practice answers are graded and stored only by the server", async () => {
     );
     assert.equal(duplicate.rows[0].result.duplicate, true);
     assert.equal(duplicate.rows[0].result.score, 1);
-    await db.exec("reset role");
-
     const stored = await db.query("select score, status, responses from public.mc_practice_attempts where id = $1", [attemptId]);
     assert.equal(stored.rows[0].score, 1);
     assert.equal(stored.rows[0].status, "completed");
