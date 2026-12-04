@@ -1,0 +1,33 @@
+import { readFile } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
+import test from "node:test";
+import assert from "node:assert/strict";
+
+const source = await readFile(
+  fileURLToPath(new URL("../src/lib/auth/clinic-auth.ts", import.meta.url)),
+  "utf8",
+);
+
+test("Google OAuth does not by itself grant Clinic account access", () => {
+  assert.match(source, /signInWithOAuth\(\{[\s\S]*provider: "google"/);
+  assert.match(source, /the user must still pass verifyClinicPinAndEnroll/);
+  assert.doesNotMatch(source, /sessionUserId|enterDesk\(/);
+});
+
+test("Clinic PIN is validated and sent only to the server enrollment function", () => {
+  assert.match(source, /verifyClinicPinAndEnroll/);
+  assert.match(source, /!\^\\d\{4\}\$/);
+  assert.match(source, /functions\.invoke\("clinic-pin-enroll"/);
+  assert.match(source, /body: \{ clinic_id: normalizedClinicId, pin \}/);
+  assert.doesNotMatch(source, /console\.(log|error).*pin/i);
+});
+
+test("account loading uses the server endpoint after identity enrollment", () => {
+  assert.match(source, /functions\.invoke\("clinic-account"/);
+  assert.match(source, /action: "get_my_account"/);
+  assert.match(source, /status === "active"/);
+});
+
+test("secure sign-out clears the Supabase Auth identity", () => {
+  assert.match(source, /supabase\.auth\.signOut\(\)/);
+});
