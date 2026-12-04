@@ -1,7 +1,7 @@
 -- Mathematics Clinic: private owner reports and admin-only contact details.
 -- SOURCE ONLY. Review and stage-test before any separately approved deployment.
 -- The owner inbox never receives attempted contact details. Only authorised global
--- Directors, Leads, and Admins with a global role can read the verified attempted phone number.
+-- Directors, Leads, and Admins with a global role can read the attempted phone number and its verification status.
 
 alter table public.mc_clinic_security_notifications
   add column if not exists attempted_phone text,
@@ -141,7 +141,7 @@ $$;
 
 revoke all on function public.mc_clinic_record_identity_mismatch_alert(text, uuid, text, boolean)
   from public, anon, authenticated;
-grant execute on function public.mc_clinic_record_identity_mismatch_alert(text, uuid, text)
+grant execute on function public.mc_clinic_record_identity_mismatch_alert(text, uuid, text, boolean)
   to service_role;
 
 create table if not exists public.mc_clinic_security_reports (
