@@ -86,6 +86,7 @@ export function Gate() {
   const logo = theme === "soft" ? "/brand/logo-dark.jpg" : "/brand/logo.jpg";
   const [mode, setMode] = useState<"enter" | "register" | "reset">("enter");
   const [clinicId, setClinicId] = useState("");
+  const [accountId, setAccountId] = useState("");
   const [pin, setPin] = useState("");
   const [confirmPin, setConfirmPin] = useState("");
   const [error, setError] = useState("");
@@ -127,7 +128,7 @@ export function Gate() {
           onSubmit={async (event) => {
             event.preventDefault();
             primeAudio();
-            const result = await signInClinicWithPhonePin(clinicId, pin);
+            const result = await signInClinicWithPhonePin(clinicId, pin, accountId);
             if (!result.ok) { setError(result.error); return; }
             const message = await activateVerifiedAccount();
             setError(message ?? "");
@@ -139,6 +140,10 @@ export function Gate() {
           <label className="block text-sm font-semibold">
             Phone number
             <Field className="mt-1" type="tel" value={clinicId} onChange={(event) => setClinicId(event.target.value)} placeholder="Enter your registered phone number" aria-label="Phone number" />
+          </label>
+          <label className="block text-sm font-semibold">
+            Clinic ID (only if the phone and PIN identify more than one account)
+            <Field className="mt-1" value={accountId} onChange={(event) => setAccountId(event.target.value.toUpperCase())} placeholder="Optional Clinic ID" aria-label="Optional Clinic ID" />
           </label>
           <label className="block text-sm font-semibold">
             4-digit PIN
@@ -341,7 +346,7 @@ export function LockGate() {
         className="mt-4 w-full space-y-3"
         onSubmit={async (event) => {
           event.preventDefault();
-          const result = await signInClinicWithPhonePin(phone, pin);
+          const result = await signInClinicWithPhonePin(phone, pin, remembered);
           if (!result.ok) { setError(result.error); return; }
           const message = await activateVerifiedAccount();
           setError(message ?? "");
