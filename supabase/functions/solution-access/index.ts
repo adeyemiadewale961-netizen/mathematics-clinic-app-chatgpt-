@@ -47,7 +47,7 @@ Deno.serve(async (request: Request) => {
   });
   if (error) {
     if (error.message?.includes("Insufficient coin balance")) return json({ error: "You do not have enough coins for this solution." }, 409);
-    if (error.message?.includes("not configured")) return json({ error: "The written-solution price has not yet been set by the Director." }, 409);
+    if ((error.message?.includes("not configured") || error.message?.includes("pricing has not been configured"))) return json({ error: "The written-solution price has not yet been set by the Director." }, 409);
     if (error.message?.includes("not currently released")) return json({ error: "Written solutions are not currently released." }, 409);
     if (error.message?.includes("not available")) return json({ error: "This solution is not currently available." }, 409);
     return json({ error: "The purchase could not be completed. No access was granted; please try again." }, 503);
