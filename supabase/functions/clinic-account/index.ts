@@ -59,6 +59,19 @@ Deno.serve(async (request: Request) => {
     return json({ account: null, status: account.account_status });
   }
 
+  // Role grants are separate from the account category. Return every grant
+  // with its branch scope so the client never invents Director/Admin access
+  // from a profile label or locally persisted role.
+  const { data: roleGrants, error: roleGrantsError } = await admin
+    .from("user_roles")
+    .select("role, branch_id")
+    .eq("user_id", auth.user.id)
+    .order("role", { ascending: true });
+
+  if (roleGrantsError) {
+    return json({ error: "Your Clinic permissions could not be loaded." }, 503);
+  }
+
   return json({
     status: "active",
     account: {
@@ -75,5 +88,9 @@ Deno.serve(async (request: Request) => {
       country: account.country,
       profile_photo_url: account.profile_photo_url,
     },
+    role_grants: (roleGrants ?? []).map((grant) => ({
+      role: grant.role,
+      branch_id: grant.branch_id,
+    })),
   });
 });
