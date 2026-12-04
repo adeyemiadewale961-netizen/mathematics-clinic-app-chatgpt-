@@ -30,6 +30,12 @@ jobs:
       - name: Install locked dependencies
         run: npm ci
 
+      # TanStack Start generates src/routeTree.gen.ts during the Vite build.
+      # Generate it before TypeScript checks the file-route types.
+      # build:dev deliberately avoids the db:migrate script.
+      - name: Generate routes and build without database migrations
+        run: npm run build:dev
+
       - name: Type-check
         run: npm run typecheck
 
@@ -38,8 +44,3 @@ jobs:
 
       - name: Lint
         run: npm run lint
-
-      # Use the development build so CI does not run the repository's
-      # db:migrate script against any live database.
-      - name: Build without applying database migrations
-        run: npm run build:dev
