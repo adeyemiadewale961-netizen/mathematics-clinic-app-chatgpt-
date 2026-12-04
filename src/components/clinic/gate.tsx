@@ -14,9 +14,13 @@ export async function activateVerifiedAccount(photo = ""): Promise<string | null
     return "This Clinic account is not active yet. Please contact the Clinic administrator.";
   }
   const account = loaded.result.account;
-  const hasGlobalStaffGrant = loaded.result.role_grants.some(
-    (grant) => ["director", "lead", "admin"].includes(grant.role) && grant.branch_id === null,
+  const staffGrants = loaded.result.role_grants.filter(
+    (grant) => ["director", "lead", "admin"].includes(grant.role),
   );
+  const hasGlobalStaffGrant = staffGrants.some((grant) => grant.branch_id === null);
+  if (staffGrants.length > 0 && !hasGlobalStaffGrant) {
+    return "This staff account is limited to a branch. Branch-scoped access will open when branch controls are connected.";
+  }
   const role: Role = hasGlobalStaffGrant
     ? "lead"
     : account.role === "teacher" || account.role === "parent"
