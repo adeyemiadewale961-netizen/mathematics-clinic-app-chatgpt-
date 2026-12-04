@@ -16,7 +16,7 @@ async function setup() {
     create schema auth;
     create table auth.users (id uuid primary key);
     create function auth.uid() returns uuid
-      language sql stable as $$ select null::uuid $$;
+      language sql stable as 'select null::uuid';
     create table public.user_roles (
       id bigint generated always as identity primary key,
       user_id uuid not null,
