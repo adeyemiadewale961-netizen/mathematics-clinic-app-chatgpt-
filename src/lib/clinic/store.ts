@@ -285,6 +285,7 @@ export type RegisterInput = {
   phone: string;
   email: string;
   gender: string;
+  salutation?: "Mr" | "Miss" | "Mrs" | "";
   age: number;
   level: Level;
   pin: string;
@@ -489,6 +490,8 @@ export const useClinic = create<Data & Actions>()(
         if (!input.fullName.trim() || !input.email.includes("@")) {
           return "Name and a valid email are required. Phone is optional.";
         }
+        if (!input.gender) return "Please select your gender.";
+        if ((input.role === "teacher" || input.role === "parent") && !input.salutation) return "Please select Mr, Miss, or Mrs.";
         if (input.age < 5 || input.age > 99) return "Age looks out of range.";
         const phone = input.phone.replace(/\s+/g, "");
         if (phone && phone.replace(/\D/g, "").length < 8) return "That phone number looks too short.";
@@ -504,6 +507,7 @@ export const useClinic = create<Data & Actions>()(
           phone,
           email: input.email.trim(),
           gender: input.gender,
+          salutation: input.salutation || "",
           age: input.age,
           level: input.level,
           pinHash: await digestPin(input.pin),
