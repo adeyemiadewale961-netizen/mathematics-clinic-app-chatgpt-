@@ -118,3 +118,10 @@ The follow-up source review also confirmed these constraints for the implementat
 5. Only after all imports and behavior have moved, remove Better Auth, Grok auth/PWA code, PGlite runtime dependencies where no longer needed, and Vercel/Nitro deployment dependencies.
 
 This refinement is based on source inspection; it does not represent an implementation or live Supabase configuration change.
+
+
+## Legacy Grok gate identity removal
+
+The legacy `x-grok-identity` integration has now been removed from the active authentication path. The server no longer accepts gate identities as a fallback when Better Auth is unconfigured, the Better Auth plugin no longer materializes sessions from Grok gate headers, and the sign-out UI no longer hides sign-out for those sessions. The gate verifier, session plugin, marker, and their dedicated tests are removed from the working branch.
+
+This deliberately disables Grok-hosted zero-click/gate sign-in. It does not replace it with a custom trusted-header mechanism. Supabase Auth is the intended replacement identity provider. This change does not yet complete the broader Better Auth-to-Supabase Auth cutover.
