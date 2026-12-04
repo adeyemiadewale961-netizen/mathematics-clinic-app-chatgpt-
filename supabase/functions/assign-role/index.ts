@@ -60,7 +60,7 @@ Deno.serve(async (request: Request) => {
   if (!role || !allowedRoles.includes(role)) {
     return json({ error: "Role is not assignable through this endpoint" }, 400);
   }
-  if (branchId !== null && !/^[0-9a-f-]{36}$/i.test(branchId)) {
+  if (branchId !== null && !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(branchId)) {
     return json({ error: "branchId must be a UUID or null" }, 400);
   }
 
