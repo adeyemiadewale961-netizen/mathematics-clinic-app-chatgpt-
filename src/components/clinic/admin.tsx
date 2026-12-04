@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Btn, Card, Field, Area } from "@/components/clinic/chrome";
 import { useClinic } from "@/lib/clinic/store";
 import { FEATURES, LEVELS, type Choice, type DriveVault, type Level, type SubAdmin } from "@/lib/clinic/types";
 import { pullYoutube } from "@/lib/clinic/youtube";
+import { supabase } from "@/lib/auth/supabase-client";
 
 function DeskRules({ lead }: { lead: boolean }) {
   const fees = useClinic((s) => s.fees);
@@ -85,6 +86,93 @@ function DeskRules({ lead }: { lead: boolean }) {
   );
 }
 
+
+type ClinicSecurityReport = {
+  id: string;
+  clinic_id: string;
+  created_at: string;
+  status: "open" | "reviewed";
+  attempt: {
+    attempted_phone: string | null;
+    failed_attempt_count: number;
+    created_at: string;
+    locked_until: string | null;
+    event_type: string;
+  } | null;
+};
+
+function ClinicSecurityReports() {
+  const [reports, setReports] = useState<ClinicSecurityReport[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [updatingId, setUpdatingId] = useState<string | null>(null);
+
+  const loadReports = async () => {
+    if (!supabase) {
+      setError("Secure administrator sign-in is not configured.");
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    const { data, error: invokeError } = await supabase.functions.invoke("clinic-security-notifications", {
+      body: { action: "admin_list_reports" },
+    });
+    if (invokeError) {
+      setError("The security report queue is available only to an authorised global Director or Admin.");
+      setLoading(false);
+      return;
+    }
+    setReports(Array.isArray(data?.reports) ? data.reports : []);
+    setError("");
+    setLoading(false);
+  };
+
+  useEffect(() => { void loadReports(); }, []);
+
+  const markReviewed = async (id: string) => {
+    if (!supabase) return;
+    setUpdatingId(id);
+    const { error: invokeError } = await supabase.functions.invoke("clinic-security-notifications", {
+      body: { action: "admin_mark_reviewed", report_id: id },
+    });
+    setUpdatingId(null);
+    if (invokeError) {
+      setError("The report could not be updated. Please refresh and try again.");
+      return;
+    }
+    setReports((rows) => rows.map((row) => row.id === id ? { ...row, status: "reviewed" } : row));
+  };
+
+  return (
+    <Card>
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="font-semibold">Reported suspicious sign-ins</h3>
+        <Btn tone="ghost" onClick={() => void loadReports()} disabled={loading}>Refresh</Btn>
+      </div>
+      <p className="mt-1 text-xs text-muted">Private queue. Only authorised global Directors and Admins can view the verified phone number supplied by the sign-in identity.</p>
+      {loading ? <p className="mt-3 text-sm text-muted">Loading reports…</p> : null}
+      {error ? <p className="mt-3 text-sm text-miss">{error}</p> : null}
+      {!loading && !error && reports.length === 0 ? <p className="mt-3 text-sm text-muted">There are no reports yet.</p> : null}
+      {reports.map((report) => (
+        <div key={report.id} className="mt-3 rounded-xl border border-line p-3">
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <p className="text-sm font-semibold">Clinic ID: {report.clinic_id}</p>
+              <p className="text-xs text-muted">Reported: {new Date(report.created_at).toLocaleString()}</p>
+            </div>
+            <span className={report.status === "open" ? "text-xs font-bold text-miss" : "text-xs font-semibold text-clinic"}>{report.status === "open" ? "OPEN" : "REVIEWED"}</span>
+          </div>
+          <p className="mt-2 text-sm">Attempted phone: <strong>{report.attempt?.attempted_phone ?? "No verified phone number was available"}</strong></p>
+          <p className="text-sm">Failed attempts: {report.attempt?.failed_attempt_count ?? "Not available"}</p>
+          <p className="text-xs text-muted">Attempt time: {report.attempt ? new Date(report.attempt.created_at).toLocaleString() : "Not available"}</p>
+          {report.attempt?.locked_until ? <p className="mt-1 text-xs text-miss">Account lockout until {new Date(report.attempt.locked_until).toLocaleString()}</p> : null}
+          {report.status === "open" ? <Btn className="mt-3" tone="paper" disabled={updatingId === report.id} onClick={() => void markReviewed(report.id)}>{updatingId === report.id ? "Saving…" : "Mark reviewed"}</Btn> : null}
+        </div>
+      ))}
+    </Card>
+  );
+}
+
 export function AdminScreen() {
   const me = useClinic((s) => s.me());
   const hidden = useClinic((s) => s.hidden);
@@ -139,6 +227,8 @@ export function AdminScreen() {
         Hide any wing at once. Google Drive vault details are configured below. Until the secure Supabase backend is configured, the clinic keeps its register on this device.
       </p>
       <DeskRules lead={lead} />
+
+      {lead ? <ClinicSecurityReports /> : null}
 
       {lead ? (
         <Card>
