@@ -30,7 +30,7 @@ Deno.serve(async (request: Request) => {
   // Only Director-approved, active student accounts linked to this verified
   // Supabase identity may start or submit a Mathematics Clinic practice paper.
   const { data: identity, error: identityError } = await db
-    .from("mc_clinic_identity_links")
+    .from("mc_clinic_auth_identities")
     .select("clinic_id")
     .eq("user_id", userId)
     .maybeSingle();
