@@ -59,7 +59,6 @@ Deno.serve(async (request: Request) => {
     subtopic: typeof input.subtopic === "string" ? input.subtopic.trim() : null,
     prompt: typeof input.prompt === "string" ? input.prompt.trim() : "",
     options: Array.isArray(input.options) ? input.options : [],
-    correct_answer: typeof input.correct_answer === "string" ? input.correct_answer : null,
     exam_type: typeof input.exam_type === "string" ? input.exam_type.trim() : null,
     exam_year: typeof input.exam_year === "string" ? input.exam_year.trim() : null,
     difficulty: input.difficulty ?? null,
@@ -79,14 +78,22 @@ Deno.serve(async (request: Request) => {
   }
 
   if (action === "create_question") {
-    const fields = questionFields(body.question && typeof body.question === "object" ? body.question as Record<string, unknown> : {});
-    if (!fields.topic || !fields.prompt || ![1, 2, 3].includes(Number(fields.level))) {
-      return json({ error: "A level, topic, and question text are required." }, 400);
+    const input = body.question && typeof body.question === "object" ? body.question as Record<string, unknown> : {};
+    const fields = questionFields(input);
+    const correctAnswer = typeof input.correct_answer === "string" ? input.correct_answer : "";
+    if (!fields.topic || !fields.prompt || ![1, 2, 3].includes(Number(fields.level))
+      || (correctAnswer !== "" && !["A", "B", "C", "D", "E"].includes(correctAnswer))) {
+      return json({ error: "A valid level, topic, and question text are required." }, 400);
     }
     const { data, error } = await db.from("mc_question_bank").insert({
       ...fields, level: Number(fields.level), status: "draft", created_by: userId, updated_by: userId,
     }).select("id,status").single();
     if (error) return json({ error: "The question draft could not be saved." }, 500);
+    if (correctAnswer) {
+      const { error: answerError } = await db.from("mc_question_answers")
+        .insert({ question_id: data.id, correct_answer: correctAnswer });
+      if (answerError) return json({ error: "The question was saved, but its private answer key could not be saved." }, 500);
+    }
     const auditError = await audit("question_draft_saved", data.id, null, "Question draft created.");
     if (auditError) return json({ error: "Draft saved, but audit logging failed. Contact the Director." }, 500);
     return json({ ok: true, question: data }, 201);
@@ -95,27 +102,37 @@ Deno.serve(async (request: Request) => {
   const questionId = typeof body.question_id === "string" ? body.question_id : "";
   if (!questionId) return json({ error: "A question ID is required." }, 400);
   const { data: question, error: questionError } = await db.from("mc_question_bank")
-    .select("id,status,options,correct_answer,prompt").eq("id", questionId).maybeSingle();
+    .select("id,status,options,prompt").eq("id", questionId).maybeSingle();
   if (questionError) return json({ error: "Question could not be loaded." }, 500);
   if (!question) return json({ error: "Question not found." }, 404);
+  const { data: answerRow, error: answerError } = await db.from("mc_question_answers")
+    .select("correct_answer").eq("question_id", questionId).maybeSingle();
+  if (answerError) return json({ error: "The private answer key could not be loaded." }, 500);
 
   if (action === "update_question") {
-    const fields = questionFields(body.question && typeof body.question === "object" ? body.question as Record<string, unknown> : {});
+    const input = body.question && typeof body.question === "object" ? body.question as Record<string, unknown> : {};
+    const fields = questionFields(input);
+    const correctAnswer = typeof input.correct_answer === "string" ? input.correct_answer : "";
     if (question.status === "approved" || question.status === "archived") {
       return json({ error: "Approved or archived questions cannot be edited in place. Create a revision workflow first." }, 409);
     }
-    if (![1, 2, 3].includes(Number(fields.level)) || !fields.topic || !fields.prompt) {
-      return json({ error: "A level, topic, and question text are required when saving edits." }, 400);
+    if (![1, 2, 3].includes(Number(fields.level)) || !fields.topic || !fields.prompt
+      || !["A", "B", "C", "D", "E"].includes(correctAnswer)) {
+      return json({ error: "A valid level, topic, question text, and correct answer are required when saving edits." }, 400);
     }
     const { error } = await db.from("mc_question_bank")
       .update({ ...fields, level: Number(fields.level), updated_by: userId }).eq("id", questionId);
     if (error) return json({ error: "Question changes could not be saved." }, 500);
+    const { error: answerSaveError } = await db.from("mc_question_answers").upsert(
+      { question_id: questionId, correct_answer: correctAnswer }, { onConflict: "question_id" },
+    );
+    if (answerSaveError) return json({ error: "Question saved, but its private answer key could not be updated." }, 500);
     return json({ ok: true });
   }
 
   if (action === "submit_question") {
     if (question.status === "approved" || question.status === "archived") return json({ error: "This question cannot be submitted in its current state." }, 409);
-    const answerIndex = ["A", "B", "C", "D", "E"].indexOf(String(question.correct_answer));
+    const answerIndex = ["A", "B", "C", "D", "E"].indexOf(String(answerRow?.correct_answer ?? ""));
     if (!String(question.prompt ?? "").trim() || !Array.isArray(question.options) || question.options.length < 2
       || question.options.some((option) => typeof option !== "string" || !option.trim())
       || answerIndex < 0 || answerIndex >= question.options.length) {
