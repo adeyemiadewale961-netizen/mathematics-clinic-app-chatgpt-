@@ -107,6 +107,56 @@ export async function signInClinicWithPhonePin(
   return session.ok ? { ok: true, clinic_id: data.clinic_id } : session;
 }
 
+export type ParentLinkedChild = {
+  clinic_id: string;
+  full_name: string;
+  academic_level: number | null;
+  state: string | null;
+  linked_at: string;
+};
+
+export async function setStudentParentPhone(parentPhone: string): Promise<ClinicAuthResult> {
+  if (!supabase) return { ok: false, error: "Secure sign-in is not configured." };
+  const { data, error } = await supabase.functions.invoke("clinic-family-links", {
+    body: { action: "set_parent_phone", parent_phone: parentPhone },
+  });
+  if (error || data?.ok !== true) {
+    return {
+      ok: false,
+      error: typeof data?.error === "string" ? data.error : "The parent phone could not be saved.",
+    };
+  }
+  return { ok: true };
+}
+
+export async function getStudentParentPhone(): Promise<
+  | { ok: true; parent_phone: string }
+  | { ok: false; error: string }
+> {
+  if (!supabase) return { ok: false, error: "Secure sign-in is not configured." };
+  const { data, error } = await supabase.functions.invoke("clinic-family-links", {
+    body: { action: "get_my_parent_phone" },
+  });
+  if (error || data?.ok !== true) {
+    return { ok: false, error: typeof data?.error === "string" ? data.error : "The saved parent phone could not be loaded." };
+  }
+  return { ok: true, parent_phone: typeof data.parent_phone === "string" ? data.parent_phone : "" };
+}
+
+export async function getParentLinkedChildren(): Promise<
+  | { ok: true; children: ParentLinkedChild[] }
+  | { ok: false; error: string }
+> {
+  if (!supabase) return { ok: false, error: "Secure sign-in is not configured." };
+  const { data, error } = await supabase.functions.invoke("clinic-family-links", {
+    body: { action: "list_children" },
+  });
+  if (error || data?.ok !== true || !Array.isArray(data.children)) {
+    return { ok: false, error: "Your linked children could not be loaded." };
+  }
+  return { ok: true, children: data.children as ParentLinkedChild[] };
+}
+
 /**
  * Starts Google OAuth only. A Google session alone does not grant Clinic access;
  * the user must still pass verifyClinicPinAndEnroll before loading the account.
