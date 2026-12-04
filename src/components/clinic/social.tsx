@@ -770,8 +770,6 @@ function fileToData(file: File) {
 type ClinicSecurityNotice = {
   id: string;
   event_type: "pin_verification_failed" | "pin_login_locked";
-  attempted_phone_masked: string | null;
-  attempted_email_masked: string | null;
   failed_attempt_count: number;
   locked_until: string | null;
   created_at: string;
@@ -782,6 +780,8 @@ export function NoticeScreen() {
   const notices = useClinic((s) => s.notices);
   const [securityNotices, setSecurityNotices] = useState<ClinicSecurityNotice[]>([]);
   const [securityClinicId, setSecurityClinicId] = useState<string | null>(null);
+  const [reportedNotificationIds, setReportedNotificationIds] = useState<string[]>([]);
+  const [reportingId, setReportingId] = useState<string | null>(null);
   const [securityState, setSecurityState] = useState<"loading" | "ready" | "signed_out" | "error">("loading");
   const [securityError, setSecurityError] = useState("");
 
@@ -806,6 +806,7 @@ export function NoticeScreen() {
       return;
     }
     setSecurityClinicId(typeof data?.clinic_id === "string" ? data.clinic_id : null);
+    setReportedNotificationIds(Array.isArray(data?.reported_notification_ids) ? data.reported_notification_ids : []);
     setSecurityNotices(Array.isArray(data?.notifications) ? data.notifications : []);
     setSecurityState("ready");
   }, []);
@@ -829,6 +830,21 @@ export function NoticeScreen() {
     setSecurityNotices((rows) => rows.map((row) => row.id === id ? { ...row, read_at: new Date().toISOString() } : row));
   };
 
+  const reportSecurityNotice = async (id: string) => {
+    if (!supabase || reportedNotificationIds.includes(id)) return;
+    setReportingId(id);
+    setSecurityError("");
+    const { error } = await supabase.functions.invoke("clinic-security-notifications", {
+      body: { action: "report", notification_id: id },
+    });
+    setReportingId(null);
+    if (error) {
+      setSecurityError("The report could not be sent. Please try again.");
+      return;
+    }
+    setReportedNotificationIds((rows) => rows.includes(id) ? rows : [...rows, id]);
+  };
+
   const unread = securityNotices.filter((notice) => !notice.read_at).length;
   return (
     <div className="space-y-3">
@@ -844,7 +860,7 @@ export function NoticeScreen() {
           <ShieldAlert size={20} className="text-clinic" />
           <p className="font-semibold">Account access alerts {unread ? `· ${unread} unread` : ""}</p>
         </div>
-        <p className="mt-1 text-xs text-muted">Alerts are private to enrolled devices on this Clinic account. Contact details are masked.</p>
+        <p className="mt-1 text-xs text-muted">Alerts are private to enrolled devices on this Clinic account. Only the number of failed attempts is shown here.</p>
         {securityClinicId ? <p className="mt-2 text-xs font-semibold">Clinic account: {securityClinicId}</p> : null}
         {securityState === "loading" ? <p className="mt-3 text-sm text-muted">Checking your security inbox…</p> : null}
         {securityState === "signed_out" ? <p className="mt-3 text-sm text-muted">Sign in with your verified account and enroll this phone to view account security alerts.</p> : null}
@@ -860,10 +876,15 @@ export function NoticeScreen() {
               {!notice.read_at ? <span className="rounded-full bg-miss/10 px-2 py-1 text-[10px] font-bold text-miss">NEW</span> : null}
             </div>
             <p className="mt-2 text-sm">Failed attempts: {notice.failed_attempt_count}</p>
-            {notice.attempted_phone_masked ? <p className="text-xs text-muted">Attempted phone: {notice.attempted_phone_masked}</p> : null}
-            {notice.attempted_email_masked ? <p className="text-xs text-muted">Attempted email: {notice.attempted_email_masked}</p> : null}
             {notice.locked_until ? <p className="mt-1 text-xs font-semibold text-miss">Locked until {new Date(notice.locked_until).toLocaleString()}</p> : null}
-            {!notice.read_at ? <button className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-clinic" onClick={() => void markSecurityNoticeRead(notice.id)}><CheckCheck size={14} /> Mark as read</button> : null}
+            <div className="mt-3 flex flex-wrap items-center gap-3">
+              {!reportedNotificationIds.includes(notice.id) ? (
+                <button className="text-sm font-semibold text-miss underline underline-offset-2 disabled:opacity-50" disabled={reportingId === notice.id} onClick={() => void reportSecurityNotice(notice.id)}>
+                  {reportingId === notice.id ? "Sending report…" : "Report to Admin"}
+                </button>
+              ) : <span className="text-xs font-semibold text-clinic">Reported to Admin</span>}
+              {!notice.read_at ? <button className="inline-flex items-center gap-1 text-xs font-semibold text-muted" onClick={() => void markSecurityNoticeRead(notice.id)}><CheckCheck size={14} /> Mark as read</button> : null}
+            </div>
           </div>
         ))}
         {securityError && securityState !== "error" ? <p className="mt-2 text-xs text-miss">{securityError}</p> : null}
