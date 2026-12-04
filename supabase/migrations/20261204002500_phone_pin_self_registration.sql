@@ -15,6 +15,7 @@ create or replace function public.mc_register_phone_pin_account(
   p_age smallint,
   p_academic_level smallint,
   p_state text,
+  p_country text,
   p_pin_hash text
 )
 returns jsonb
@@ -36,6 +37,7 @@ begin
      or p_gender not in ('Male', 'Female')
      or p_age not between 5 and 99
      or p_academic_level not in (1, 2, 3)
+     or length(btrim(coalesce(p_country, ''))) not between 2 and 100
      or length(coalesce(p_pin_hash, '')) < 30 then
     raise exception 'Registration details are invalid' using errcode = '22023';
   end if;
@@ -59,11 +61,11 @@ begin
 
   insert into public.mc_clinic_accounts (
     clinic_id, account_role, full_name, email, phone, gender, salutation,
-    age, academic_level, state, account_status, pin_hash, pin_hash_scheme, pin_hash_updated_at
+    age, academic_level, state, country, account_status, pin_hash, pin_hash_scheme, pin_hash_updated_at
   ) values (
     v_clinic_id, p_role, btrim(p_full_name), nullif(lower(btrim(coalesce(p_email, ''))), ''),
     v_phone, p_gender, nullif(p_salutation, ''), p_age, p_academic_level,
-    nullif(btrim(coalesce(p_state, '')), ''), 'active', p_pin_hash, 'bcrypt', now()
+    nullif(btrim(coalesce(p_state, '')), ''), btrim(p_country), 'active', p_pin_hash, 'bcrypt', now()
   );
 
   insert into public.user_profiles (user_id, display_name, phone, state)
@@ -86,7 +88,7 @@ begin
 end;
 $$;
 
-revoke all on function public.mc_register_phone_pin_account(uuid, text, text, text, text, text, text, smallint, smallint, text, text)
+revoke all on function public.mc_register_phone_pin_account(uuid, text, text, text, text, text, text, smallint, smallint, text, text, text)
   from public, anon, authenticated;
 grant execute on function public.mc_register_phone_pin_account(uuid, text, text, text, text, text, text, smallint, smallint, text, text)
   to service_role;
