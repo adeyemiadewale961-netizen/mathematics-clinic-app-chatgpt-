@@ -40,7 +40,7 @@ Deno.serve(async (request: Request) => {
 
   const { data: account, error: accountError } = await admin
     .from("mc_clinic_accounts")
-    .select("clinic_id, account_role, full_name, email, phone, gender, age, academic_level, state, country, profile_photo_url, account_status")
+    .select("clinic_id, account_role, full_name, email, phone, gender, salutation, age, academic_level, state, country, profile_photo_url, account_status")
     .eq("clinic_id", link.clinic_id).maybeSingle();
   if (accountError) return json({ error: "Your Clinic account could not be loaded." }, 503);
   if (!account) return json({ account: null, status: "awaiting_account_review" });
@@ -57,6 +57,7 @@ Deno.serve(async (request: Request) => {
       email: account.email,
       phone: account.phone,
       gender: account.gender,
+      salutation: account.salutation,
       age: account.age,
       academic_level: account.academic_level,
       state: account.state,
