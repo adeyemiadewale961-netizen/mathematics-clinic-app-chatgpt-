@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { Session } from "@supabase/supabase-js";
 import { authEnabled } from "./client";
 import { supabase } from "./supabase-client";
+import { normalizeSupabaseAppUser, type ProfileFields, type RoleRecord } from "./current-user-profile";
 
 /** Normalized user shape used across the app, auth on or off. */
 export type AppUser = {
@@ -9,6 +10,7 @@ export type AppUser = {
   displayName: string | null;
   primaryEmail: string | null;
   profileImageUrl: string | null;
+  roles: string[];
   isDevFallback: boolean;
 };
 
@@ -17,6 +19,7 @@ export const DEV_USER: AppUser = {
   displayName: "Dev User",
   primaryEmail: "dev@example.com",
   profileImageUrl: null,
+  roles: ["director"],
   isDevFallback: true,
 };
 
@@ -33,31 +36,11 @@ export function useCurrentUserState(): CurrentUserState {
   return useSupabaseSessionUserState();
 }
 
-function toAppUser(session: Session | null): AppUser | null {
-  const user = session?.user;
-  if (!user) return null;
-  const metadata = user.user_metadata ?? {};
-  const displayName =
-    typeof metadata.full_name === "string"
-      ? metadata.full_name
-      : typeof metadata.name === "string"
-        ? metadata.name
-        : null;
-  const profileImageUrl =
-    typeof metadata.avatar_url === "string" ? metadata.avatar_url : null;
-
-  return {
-    id: user.id,
-    displayName,
-    primaryEmail: user.email ?? null,
-    profileImageUrl,
-    isDevFallback: false,
-  };
-}
-
 function useSupabaseSessionUserState(): CurrentUserState {
   const [session, setSession] = useState<Session | null>(null);
   const [isPending, setIsPending] = useState(true);
+  const [profile, setProfile] = useState<ProfileFields | null>(null);
+  const [roles, setRoles] = useState<RoleRecord[]>([]);
 
   useEffect(() => {
     if (!supabase) {
@@ -69,6 +52,8 @@ function useSupabaseSessionUserState(): CurrentUserState {
     const { data } = supabase.auth.onAuthStateChange((_event, nextSession) => {
       if (!active) return;
       setSession(nextSession);
+      setProfile(null);
+      setRoles([]);
       setIsPending(false);
     });
 
@@ -84,7 +69,42 @@ function useSupabaseSessionUserState(): CurrentUserState {
     };
   }, []);
 
-  const user = useMemo(() => toAppUser(session), [session]);
+  useEffect(() => {
+    if (!supabase || !session?.user) {
+      setProfile(null);
+      setRoles([]);
+      return;
+    }
+
+    let active = true;
+    const userId = session.user.id;
+
+    void Promise.all([
+      supabase
+        .from("user_profiles")
+        .select("display_name, avatar_url")
+        .eq("user_id", userId)
+        .maybeSingle(),
+      supabase
+        .from("user_roles")
+        .select("role")
+        .eq("user_id", userId),
+    ]).then(([profileResult, roleResult]) => {
+      if (!active) return;
+      setProfile(profileResult.error ? null : profileResult.data);
+      setRoles(roleResult.error ? [] : (roleResult.data ?? []));
+    });
+
+    return () => {
+      active = false;
+    };
+  }, [session?.user?.id]);
+
+  const user = useMemo(() => {
+    if (!session?.user) return null;
+    return normalizeSupabaseAppUser(session.user, profile, roles);
+  }, [session, profile, roles]);
+
   return useMemo(() => ({ user, isPending }), [user, isPending]);
 }
 
