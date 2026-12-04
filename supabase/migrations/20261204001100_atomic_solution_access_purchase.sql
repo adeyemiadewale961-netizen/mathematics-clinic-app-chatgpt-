@@ -46,7 +46,7 @@ begin
   if p_user_id is null or p_question_id is null then
     raise exception 'A signed-in user and question are required' using errcode = '22023';
   end if;
-  if p_access_kind not in ('written', 'video') then
+  if p_access_kind is null or p_access_kind not in ('written', 'video') then
     raise exception 'Unsupported solution access type' using errcode = '22023';
   end if;
   if p_idempotency_key is null or length(btrim(p_idempotency_key)) not between 8 and 200 then
