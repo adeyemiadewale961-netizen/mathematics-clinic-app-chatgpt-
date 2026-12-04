@@ -58,3 +58,22 @@ Branch: `supabase-only-no-grok-no-vercel`.
 - Director-approved account reconciliation and identity linking.
 
 No migrations were applied, no Edge Functions deployed, no student records imported or changed, and no production login was switched by this work.
+
+## Additional architecture finding from continued review
+
+- The legacy Director-approved table `mc_clinic_identity_links` has `clinic_id` as its primary key and `user_id` as unique. That structure permits only one Supabase Auth identity per Clinic ID.
+- Migration `20261204001800_clinic_pin_auth_and_recovery.sql` introduces `mc_clinic_auth_identities`, whose composite primary key permits multiple Auth users/devices to be associated with one Clinic ID while still preventing one Auth user from being assigned to multiple Clinic IDs.
+- The current `clinic-account` Edge Function still reads only `mc_clinic_identity_links`. It does not yet read the new multi-device table. Therefore, the new table is only a schema foundation; it does not currently enable multiple devices.
+- The existing Director-only link function creates only a legacy link. It does not verify a Clinic PIN, create a multi-device identity record, or provide phone-only enrollment.
+- Before the app root is switched, the server account resolver must be updated to use the verified multi-device identity table, with a carefully controlled first-device/Director bootstrap and PIN-verified additional-device enrollment. The old table should remain as a reviewed bootstrap/audit source until every existing account has been reconciled. Do not drop it or auto-copy rows without an approved migration plan.
+
+### Required acceptance tests before enabling multi-device sign-in
+
+1. One approved Clinic ID can have two distinct Auth users after each device independently proves the correct four-digit Clinic PIN.
+2. One Auth user cannot be linked to two Clinic IDs.
+3. An unapproved, suspended, or archived Clinic account cannot enroll a device.
+4. A device cannot enroll using a PIN belonging to another Clinic ID.
+5. Director bootstrap actions and PIN-verified device enrollments are separately audited.
+6. Revoking one device does not revoke another device or alter the Clinic account's student data.
+7. The current account resolver returns the correct account for a device enrolled only in `mc_clinic_auth_identities`.
+8. The legacy identity-link table remains intact until the Director approves reconciliation and cutover.
