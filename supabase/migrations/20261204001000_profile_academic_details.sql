@@ -15,7 +15,7 @@ begin
   ) then
     alter table public.user_profiles
       add constraint user_profiles_birth_year_check
-      check (birth_year is null or birth_year between 1900 and extract(year from now())::integer);
+      check (birth_year is null or birth_year between 1900 and 2100);
   end if;
 
   if not exists (
