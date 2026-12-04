@@ -41,5 +41,31 @@ jobs:
       - name: Run automated tests
         run: npm test
 
+      - name: Create installable source package
+        if: always()
+        run: |
+          mkdir -p release
+          git archive --format=zip --output=release/mathematics-clinic-source.zip HEAD
+
+      - name: Package production web build
+        if: success()
+        run: |
+          if [ -d .output ]; then
+            cd .output
+            zip -qr ../release/mathematics-clinic-web-build.zip .
+          else
+            echo "Expected .output directory was not created by build:web"
+            exit 1
+          fi
+
+      - name: Upload package ZIP files
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mathematics-clinic-packages-${{ github.sha }}
+          path: release/*.zip
+          if-no-files-found: warn
+          retention-days: 14
+
       - name: Lint
         run: npm run lint
