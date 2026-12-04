@@ -43,7 +43,7 @@ Role assignment must continue through the trusted `assign-role` Edge Function an
 
 ## Integration blockers before wiring the gate
 
-- Define the server response contract for account status, account profile, all role grants, and branch scope.
+- Server response contract is now defined in `clinic-account`: active account profile plus `role_grants` containing each trusted `user_roles.role` and its `branch_id`. The client requires this array and validates the role names and branch-scope shape.
 - Decide how the existing preview-only `Person` model maps to the verified account without copying local balances, PIN digests, or role flags into a trusted session.
 - Replace privileged UI checks with server-derived grants, while retaining server-side authorization on every privileged operation.
 - Ensure suspended/archived accounts and expired/revoked sessions immediately lose access.
