@@ -163,6 +163,46 @@ export async function getParentLinkedChildren(): Promise<
   return { ok: true, children: data.children as ParentLinkedChild[] };
 }
 
+export type ParentCoinRequest = {
+  request_id: string;
+  child_clinic_id: string;
+  child_name: string;
+  requested_coins: number;
+  note: string;
+  status: "pending" | "acknowledged" | "fulfilled" | "declined" | "cancelled";
+  created_at: string;
+};
+
+async function parentCoinRequestAction<T>(body: Record<string, unknown>): Promise<
+  | { ok: true; data: T }
+  | { ok: false; error: string }
+> {
+  if (!supabase) return { ok: false, error: "Secure sign-in is not configured." };
+  const { data, error } = await supabase.functions.invoke("clinic-parent-coin-requests", { body });
+  if (error || data?.ok !== true) {
+    return { ok: false, error: typeof data?.error === "string" ? data.error : "The coin request could not be completed." };
+  }
+  return { ok: true, data: data as T };
+}
+
+export async function requestParentCoins(requestedCoins: number, note = "") {
+  return parentCoinRequestAction<{ request_id: string; status: string }>({
+    action: "create", requested_coins: requestedCoins, note,
+  });
+}
+
+export async function listParentCoinRequests() {
+  return parentCoinRequestAction<{ requests: ParentCoinRequest[] }>({ action: "list_for_parent" });
+}
+
+export async function respondToParentCoinRequest(requestId: string, status: "acknowledged" | "declined") {
+  return parentCoinRequestAction<{ status: string }>({ action: "respond", request_id: requestId, status });
+}
+
+export async function cancelParentCoinRequest(requestId: string) {
+  return parentCoinRequestAction<{ status: string }>({ action: "cancel", request_id: requestId });
+}
+
 /**
  * Starts Google OAuth only. A Google session alone does not grant Clinic access;
  * the user must still pass verifyClinicPinAndEnroll before loading the account.
