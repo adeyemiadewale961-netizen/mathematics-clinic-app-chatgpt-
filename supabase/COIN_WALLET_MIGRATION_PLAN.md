@@ -34,6 +34,7 @@ Status: design and audit only. No live migration, deployment, payment, or coin g
 - Add trusted Edge Functions for Paystack verification and wallet operations.
 - Migrate every app coin action to those functions and remove client-side balance mutation.
 - Add tests for duplicate callbacks, concurrent purchases, insufficient balance, unauthorized changes, refunds/reversals, and solution-grant atomicity.
+- Added database-level automated tests using PGlite for the coin and points wallet foundations: atomic debit/credit, insufficient balance, idempotent replay, mismatched-key rejection, points conversion, client privilege denial, and append-only ledger behavior. Added a separate test for Director-only identity linking, uniqueness, and immutable audit records. These tests are source-only until the repository validation workflow completes.
 - Only after review and separate owner approval should the migration or Edge Functions be applied to the live Supabase project.
 
 ## Explicit safety boundary
