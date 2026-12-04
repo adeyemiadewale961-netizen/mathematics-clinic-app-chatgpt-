@@ -203,12 +203,6 @@ export class P2PRoom {
   }
 
   private async pollOnce(): Promise<void> {
-    const params = new URLSearchParams({
-      room: this.opts.room,
-      peer: this.opts.selfId,
-      name: this.opts.name ?? "",
-      since: String(this.cursor),
-    });
     if (!supabase) throw new Error("Secure sign-in is not configured for calls");
     const { data, error } = await supabase.functions.invoke("rtc", {
       body: {
