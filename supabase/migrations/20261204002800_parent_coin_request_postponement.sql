@@ -63,3 +63,35 @@ revoke all on function public.mc_update_parent_coin_request(uuid,uuid,text) from
 revoke all on function public.mc_postpone_parent_coin_request(uuid,uuid,integer) from public,anon,authenticated;
 grant execute on function public.mc_update_parent_coin_request(uuid,uuid,text) to service_role;
 grant execute on function public.mc_postpone_parent_coin_request(uuid,uuid,integer) to service_role;
+
+
+-- Return the reminder time so the parent screen can display postponed requests.
+drop function if exists public.mc_list_parent_coin_requests(uuid);
+create function public.mc_list_parent_coin_requests(p_parent_user_id uuid)
+returns table (
+  request_id uuid, child_clinic_id text, child_name text,
+  requested_coins integer, note text, status text, created_at timestamptz,
+  postponed_until timestamptz
+)
+language plpgsql security definer set search_path = '' as $$
+declare v_parent_id text;
+begin
+  select a.clinic_id into v_parent_id
+  from public.mc_clinic_auth_identities i
+  join public.mc_clinic_accounts a on a.clinic_id = i.clinic_id
+  where i.user_id = p_parent_user_id and i.identity_kind = 'phone_pin'
+    and a.account_role = 'parent' and a.account_status = 'active';
+  if v_parent_id is null then
+    raise exception 'A signed-in parent account is required' using errcode = '42501';
+  end if;
+  return query
+  select r.id, r.child_clinic_id, child.full_name, r.requested_coins,
+         r.note, r.status, r.created_at, r.postponed_until
+  from public.mc_parent_coin_requests r
+  join public.mc_clinic_accounts child on child.clinic_id = r.child_clinic_id
+  where r.parent_clinic_id = v_parent_id
+  order by r.created_at desc limit 100;
+end; $$;
+
+revoke all on function public.mc_list_parent_coin_requests(uuid) from public, anon, authenticated;
+grant execute on function public.mc_list_parent_coin_requests(uuid) to service_role;
