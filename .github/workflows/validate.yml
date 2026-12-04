@@ -7,7 +7,7 @@ on:
     branches: [main, supabase-only-no-grok-no-vercel]
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: validate-${{ github.workflow }}-${{ github.ref }}
@@ -26,17 +26,6 @@ jobs:
         with:
           node-version: 22
           cache: npm
-
-      - name: Resolve and commit the Supabase SDK lockfile
-        run: |
-          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
-          if ! git diff --quiet -- package-lock.json; then
-            git config user.name "github-actions[bot]"
-            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add package-lock.json
-            git commit -m "Update lockfile for Supabase client"
-            git push origin HEAD:${GITHUB_HEAD_REF:-${GITHUB_REF_NAME}}
-          fi
 
       - name: Install locked dependencies
         run: npm ci
