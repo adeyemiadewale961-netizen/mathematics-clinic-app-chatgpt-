@@ -80,3 +80,16 @@ staging tests:
 ```sh
 supabase functions deploy rtc
 ```
+
+## youtube-feed
+
+The authenticated `youtube-feed` function retrieves a public YouTube channel,
+handle, or playlist RSS feed and returns up to twelve video IDs and titles.
+The app uses these records to populate the lesson/video selection interface.
+It does not upload, copy, or store lesson videos in Supabase.
+
+Deploy after testing the function:
+
+```sh
+supabase functions deploy youtube-feed
+```
