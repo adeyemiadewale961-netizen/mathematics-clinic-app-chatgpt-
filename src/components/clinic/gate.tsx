@@ -310,24 +310,6 @@ export function Gate() {
         </button>
       </div>
 
-      <div className="mt-6">
-        <p className="text-xs font-semibold tracking-wide text-muted uppercase">Preview desks</p>
-        <div className="mt-2 grid grid-cols-2 gap-2">
-          {desks.map((desk) => (
-            <button
-              key={desk.id}
-              className="rounded-2xl border border-line bg-card px-3 py-3 text-left"
-              onClick={() => {
-                primeAudio();
-                enterDesk(desk.id);
-              }}
-            >
-              <span className="block text-sm font-semibold">{desk.name}</span>
-              <span className="text-xs text-muted">{compactId(desk.id)} · PIN {desk.pin}</span>
-            </button>
-          ))}
-        </div>
-      </div>
     </main>
   );
 }
