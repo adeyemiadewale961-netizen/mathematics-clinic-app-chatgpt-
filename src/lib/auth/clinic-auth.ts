@@ -90,10 +90,11 @@ export async function registerClinicWithPhonePin(
 export async function signInClinicWithPhonePin(
   phone: string,
   pin: string,
+  clinicId?: string,
 ): Promise<ClinicAuthResult> {
   if (!supabase) return { ok: false, error: "Secure sign-in is not configured." };
   const { data, error } = await supabase.functions.invoke("clinic-phone-login", {
-    body: { phone, pin },
+    body: { phone, pin, clinic_id: clinicId || undefined },
   });
   if (error || data?.ok !== true || typeof data?.hashed_token !== "string") {
     return {
