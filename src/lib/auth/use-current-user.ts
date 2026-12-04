@@ -19,7 +19,7 @@ export const DEV_USER: AppUser = {
   displayName: "Dev User",
   primaryEmail: "dev@example.com",
   profileImageUrl: null,
-  roles: ["director"],
+  roles: [],
   isDevFallback: true,
 };
 
@@ -93,6 +93,11 @@ function useSupabaseSessionUserState(): CurrentUserState {
       if (!active) return;
       setProfile(profileResult.error ? null : profileResult.data);
       setRoles(roleResult.error ? [] : (roleResult.data ?? []));
+    }).catch(() => {
+      // A profile lookup outage must not invalidate a verified Auth session.
+      if (!active) return;
+      setProfile(null);
+      setRoles([]);
     });
 
     return () => {
