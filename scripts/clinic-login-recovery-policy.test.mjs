@@ -27,6 +27,8 @@ test("registration uses the secure Supabase phone-and-PIN service; email remains
   assert.ok(registerFunction.includes("p_country: country"));
   assert.ok(registerMigration.includes("country, account_status, pin_hash"));
   assert.ok(registerMigration.includes("btrim(p_country)"));
+  assert.ok(registerMigration.includes("state, country)"));
+  assert.ok(registerMigration.includes("country = excluded.country"));
 });
 
 test("phone and PIN login is verified by the Supabase Edge Function, not the local demo register", () => {
