@@ -139,7 +139,7 @@ returns text
 language plpgsql
 security definer
 set search_path = ''
-as $
+as $$
 declare
   v_phone text;
 begin
@@ -155,7 +155,7 @@ begin
   end if;
   return v_phone;
 end;
-$;
+$$;
 
 revoke all on function public.mc_get_student_parent_phone(uuid) from public, anon, authenticated;
 grant execute on function public.mc_get_student_parent_phone(uuid) to service_role;
