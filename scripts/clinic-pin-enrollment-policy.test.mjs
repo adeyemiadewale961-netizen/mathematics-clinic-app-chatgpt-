@@ -37,10 +37,14 @@ test("failed attempts use the atomic lockout RPC and successful attempts clear i
 });
 
 test("device identity is linked only after PIN verification and audited", () => {
-  assert.match(fn, /from\("mc_clinic_auth_identities"\)/);
+  assert.match(fn, /mc_clinic_enroll_device_identity/);
+  assert.match(migration, /insert into public\.mc_clinic_auth_identities/);
+  assert.match(migration, /insert into public\.mc_clinic_pin_security_audit/);
+  assert.match(migration, /grant execute on function public\.mc_clinic_enroll_device_identity/);
   assert.match(fn, /identity_kind: "google_pin"/);
   assert.match(fn, /pin_enrollment_completed/);
   assert.match(fn, /device_enrolled/);
+  assert.match(migration, /one database transaction|one transaction/i);
   assert.match(migration, /pin_verification_failed/);
   assert.match(migration, /pin_enrollment_completed/);
   assert.match(migration, /device_enrolled/);

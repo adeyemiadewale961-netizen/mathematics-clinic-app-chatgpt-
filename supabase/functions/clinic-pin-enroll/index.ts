@@ -139,27 +139,21 @@ Deno.serve(async (request: Request) => {
   const { error: clearError } = await admin.rpc("mc_clinic_clear_pin_failures", { p_clinic_id: clinicId });
   if (clearError) return json({ error: "PIN verified, but device enrollment could not be completed. Please try again." }, 503);
 
-  const { error: identityError } = await admin
-    .from("mc_clinic_auth_identities")
-    .upsert({
-      clinic_id: clinicId,
-      user_id: auth.user.id,
-      identity_kind: "google_pin",
-      last_verified_at: new Date().toISOString(),
-    }, { onConflict: "clinic_id,user_id" });
-  if (identityError) {
-    if (identityError.code === "23505") {
+  // Identity insertion and audit append are one database transaction. A failed
+  // audit write therefore cannot leave an enrolled device without its audit row.
+  const { error: enrollmentError } = await admin.rpc("mc_clinic_enroll_device_identity", {
+    p_clinic_id: clinicId,
+    p_user_id: auth.user.id,
+    p_identity_kind: "google_pin",
+    p_audit_action: firstEnrollment ? "pin_enrollment_completed" : "device_enrolled",
+  });
+  if (enrollmentError) {
+    if (enrollmentError.code === "23505") {
       return json({ error: "This Google account is already associated with another Clinic ID." }, 409);
     }
+    if (enrollmentError.code === "22023") return json({ error: "The enrollment request is invalid." }, 400);
     return json({ error: "Device enrollment could not be completed." }, 503);
   }
-
-  const { error: auditError } = await admin.from("mc_clinic_pin_security_audit").insert({
-    clinic_id: clinicId,
-    actor_user_id: auth.user.id,
-    action: firstEnrollment ? "pin_enrollment_completed" : "device_enrolled",
-  });
-  if (auditError) return json({ error: "Device enrollment could not be audited. Please contact the Clinic." }, 503);
 
   return json({
     ok: true,
