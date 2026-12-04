@@ -16,7 +16,7 @@ as $$
 declare
   v_assignment public.user_roles;
 begin
-  if p_role not in ('lead', 'admin', 'teacher', 'student', 'parent') then
+  if p_role is null or p_role not in ('lead', 'admin', 'teacher', 'student', 'parent') then
     raise exception 'Role is not assignable through this endpoint'
       using errcode = '22023';
   end if;
