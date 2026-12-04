@@ -41,6 +41,9 @@ jobs:
       - name: Run automated tests
         run: npm test
 
+      - name: Lint
+        run: npm run lint
+
       - name: Create installable source package
         if: always()
         run: |
@@ -70,5 +73,3 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
-      - name: Lint
-        run: npm run lint
