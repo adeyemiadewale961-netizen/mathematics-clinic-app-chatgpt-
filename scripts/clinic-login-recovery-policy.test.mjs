@@ -32,7 +32,7 @@ test("registration uses the secure Supabase phone-and-PIN service; email remains
 });
 
 test("phone and PIN login is verified by the Supabase Edge Function, not the local demo register", () => {
-  assert.ok(gate.includes("signInClinicWithPhonePin(clinicId, pin)"));
+  assert.ok(gate.includes("signInClinicWithPhonePin(clinicId, pin, accountId)"));
   assert.ok(clinicAuth.includes('"clinic-phone-login"'));
   assert.ok(gate.includes("activateVerifiedAccount"));
   assert.ok(gate.includes("points: 0"));
