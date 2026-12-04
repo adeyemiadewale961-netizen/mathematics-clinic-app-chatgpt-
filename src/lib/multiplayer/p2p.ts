@@ -1,6 +1,6 @@
 /**
  * Full-mesh WebRTC rooms: one RTCPeerConnection per remote peer, signaled
- * through /api/rtc (see signaling.server.ts), game data flowing directly
+ * through Supabase RTC Edge Function (see the Supabase function), game data flowing directly
  * browser-to-browser afterwards. Client-authoritative by construction — see
  * the multiplayer-p2p skill for when NOT to use this.
  *
@@ -15,7 +15,7 @@ export type SignalKind = "offer" | "answer" | "ice";
 
 /**
  * Wire contract between this client and the signaling relay the app provides
- * at /api/rtc (see the multiplayer-p2p skill for a reference implementation).
+ * at Supabase RTC Edge Function (see the multiplayer-p2p skill for a reference implementation).
  * The client only needs these shapes — the relay's storage is the app's choice.
  */
 export interface PeerRow {
