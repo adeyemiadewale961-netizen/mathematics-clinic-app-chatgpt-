@@ -30,18 +30,18 @@ The initial Director must be established separately through a trusted, one-time
 administrative bootstrap. Do not make the first account to sign up the Director
 automatically.
 
-## care-calls
+## care-live
 
-A Supabase Edge Function implementation of the Customer Care request queue.
-It verifies the Supabase access token, derives the caller ID from that verified
-identity, and enforces the server-only `CARE_STAFF_USER_IDS` allowlist for
-staff operations. The service-role key is used only inside the function because
-the browser-facing RLS policies intentionally deny direct access to the queue.
+The direct-dial Customer Care function preserves the intended calling flow:
+the learner taps **Call Customer Care**, the call is created immediately with
+status `ringing`, and the staff dashboard receives the incoming call. Staff
+can answer, decline, or end the call. There is no learner request form, queue,
+assignment step, or waiting-list workflow.
 
-The existing TanStack `/api/care-calls` route has **not yet been switched** to
-this function. Do not deploy this as the live replacement until the app client
-has been migrated and the function has been tested against a non-production
-Supabase project.
+The function verifies the Supabase access token, derives the caller ID from
+the verified identity, and checks the server-only `CARE_STAFF_USER_IDS`
+allowlist before allowing staff actions. It uses the service-role key only
+inside the Edge Function; browser clients cannot read or write call records.
 
 Required Edge Function secrets:
 - `CARE_STAFF_USER_IDS`: comma-separated Supabase Auth user UUIDs for approved
@@ -49,8 +49,14 @@ Required Edge Function secrets:
 - Supabase-provided `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and
   `SUPABASE_SERVICE_ROLE_KEY`.
 
-Future deployment command:
+Deploy only after the direct-call table and reviewed RLS migration are ready,
+and after testing in a non-production Supabase project:
 
 ```sh
-supabase functions deploy care-calls
+supabase functions deploy care-live
 ```
+
+The existing legacy migration `migrations/0003_customer_care_queue.sql` is
+retained as historical schema history only. The app no longer exposes or uses
+the request-queue route/function. Do not drop any previously created legacy
+table without a separately reviewed data-preservation plan.
