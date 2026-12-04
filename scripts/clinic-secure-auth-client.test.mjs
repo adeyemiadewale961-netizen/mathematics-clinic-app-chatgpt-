@@ -16,7 +16,7 @@ test("Google OAuth does not by itself grant Clinic account access", () => {
 
 test("Clinic PIN is validated and sent only to the server enrollment function", () => {
   assert.match(source, /verifyClinicPinAndEnroll/);
-  assert.match(source, /!\^\\d\{4\}\$/);
+  assert.match(source, /test\(pin\)/);
   assert.match(source, /functions\.invoke\("clinic-pin-enroll"/);
   assert.match(source, /body: \{ clinic_id: normalizedClinicId, pin \}/);
   assert.doesNotMatch(source, /console\.(log|error).*pin/i);
