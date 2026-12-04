@@ -1,28 +1,43 @@
-# Mathematics Clinic storage architecture — Supabase + Google Drive
+# Mathematics Clinic storage architecture — Supabase + Google Drive + YouTube
 
 ## Approved architecture
 
-1. **Supabase PostgreSQL:** the application's relational database and the intended home for approved/converted Question Bank records, user/account records, role assignments, coin ledger, competition records, and other structured application data.
-2. **Google Drive:** profile pictures and all other image, document, audio, video, and media files. Keep the existing three Drive vaults and their rotation approach. Do not move media into Supabase Storage unless the owner changes this decision.
-3. **Private credentials:** the deployed server uses `DATABASE_URL` for the Supabase PostgreSQL connection. Database passwords, Supabase secret keys, Paystack secret keys, Google OAuth client secrets, refresh tokens, and service-account private keys must remain in trusted server-side secrets. Never put them in the browser bundle, Android package, source ZIP, or Git repository.
-4. **Public client configuration:** the Supabase Project URL and publishable key are public values. A publishable key is only safe alongside properly configured access controls; it is not a substitute for authorization or row-level security.
+1. **Phone app:** the Android app is the user-facing frontend. It must not contain private server credentials or depend on a separately hosted application server.
+2. **Supabase:** the only application backend. Use Supabase Auth for identity, PostgreSQL for structured records, Row Level Security (RLS) for data access, and Edge Functions for trusted operations.
+3. **Google Drive:** the media-file store for profile pictures and other image, document, audio, video, and media files. Keep the owner's three configured Drive vaults and their rotation approach. Do not move media into Supabase Storage unless the owner changes this decision.
+4. **YouTube:** lesson-video hosting. Store video IDs/URLs and lesson metadata in Supabase; open or embed lessons from the phone app. Do not copy lesson videos into Supabase Storage or Google Drive.
+5. **Credentials:** Supabase secret/service-role keys, database passwords, Paystack secret keys, Google OAuth client secrets, refresh tokens, and service-account private keys must remain in trusted Supabase Edge Function secrets. Never put them in the browser bundle, Android package, source ZIP, Git repository, or chat.
+6. **Public client configuration:** the Supabase Project URL and publishable key may be included in the app. A publishable key is safe only when RLS and authorization are correctly configured; it is not an authorization mechanism.
 
-## Current implementation state
+## Required implementation
 
-- The codebase already has a server-only PostgreSQL access layer (`DATABASE_URL`) and Better Auth persistence. It now identifies Supabase PostgreSQL as the production database target; the local PGLite database remains a development/preview fallback.
-- The supplied Firebase profile-sync path was disabled and did not provide a working Firebase backend. Its UI/configuration placeholder has been removed. No Firebase SDK or active Firestore integration was found in the current source archive.
-- The Supabase project exists, but the private PostgreSQL connection string has not yet been configured in the deployment environment. The Project URL and publishable key alone do not enable the server-side SQL connection.
-- Question Bank records are still local app state. Approved-only sync, authenticated server functions, authorization checks, database schema, and RLS policies still need implementation and tests before cloud features can be enabled.
-- Google Drive upload remains a partial endpoint-based integration. A configured folder and upload URL do not prove that every file type is securely uploaded.
+- Replace Better Auth and every Grok authentication/broker dependency with Supabase Auth. Configure Google sign-in in Supabase Auth and verify the resulting session.
+- Move privileged operations currently implemented as TanStack Start server functions or API routes into Supabase Edge Functions or narrowly scoped PostgreSQL functions.
+- The app may use the Supabase client SDK for authenticated Data API access. Every exposed table must have RLS enabled and least-privilege policies. Never trust a client-supplied user ID, role, branch, coin balance, payment status, score, or competition result.
+- Build and test the complete schema for accounts, profiles, roles, branches, approved Question Bank records, coins/ledger, competitions, payments, notifications, calls/signaling, and audit events before enabling those features.
+- Implement Google Drive upload/download through Edge Functions with a secure Google OAuth/credential strategy. Preserve the three-vault rotation requirements.
+- Keep YouTube as the lesson provider; store metadata and video IDs/URLs in Supabase.
+- Produce a static frontend build for Android packaging. No Vercel, Nitro application hosting, Grok services, or other application-hosting backend is part of the approved design.
+- Preserve offline/local functionality where required, with a deliberate sync and conflict-resolution strategy when connectivity returns.
 
-## Required before production
+## Current implementation status (do not mistake foundation for completion)
 
-1. Obtain the Supabase PostgreSQL connection string from Supabase Connect (prefer the Session pooler for serverless hosting) and configure it as the private `DATABASE_URL` deployment secret. Do not paste the database password into chat or commit it.
-2. Enable the intended sign-in configuration and verify that each account receives a server-verified identity. The current app uses Better Auth; this package does not silently switch users to Supabase Auth.
-3. Design and apply the app's Supabase SQL schema, including users/roles/branches, Question Bank, coin ledger, payments, competition entries/results, chat/calls, and audit records as needed.
-4. Enable RLS on tables exposed through the Supabase Data API and create least-privilege policies. Server functions must independently verify the user, role, branch scope, and action permissions. Never trust client-supplied role, coin balance, payment status, score, or competition result.
-5. Implement server-side transactions for coin debits/credits, Paystack verification, refunds, competition scoring, and approved Question Bank publishing.
-6. Test unauthenticated access, cross-user access, branch isolation, Director-only actions, payment verification, migration rollback, and secret-leak prevention.
-7. Complete the Google Drive upload service and test retries, file types, quotas, and credential isolation.
+- A Supabase project exists and its URL/publishable key have been configured in project notes. The private database connection has not been validated in this migration work.
+- A first Supabase SQL foundation has been added on the migration branch for user profiles, role assignments, and role audit records. A Director-only role-assignment Edge Function has also been added.
+- The profile/role migrations have **not** been applied to the live Supabase project. Do not apply them without a separate explicit owner approval.
+- The application source still contains Better Auth, Grok broker/provider code, TanStack Start server functions/API routes, Nitro/Vercel configuration, and PGLite fallback code. These must be migrated in dependency order; do not delete them prematurely.
+- Question Bank and other structured app records are not yet comprehensively synchronized to Supabase.
+- Google Drive integration is partial and YouTube lesson metadata/link handling has not yet been verified as a complete production integration.
+- No complete migration build, end-to-end test, security review, or load test has been confirmed.
 
-This package is a source-code migration step, not a claim that the Supabase backend is fully configured or production-ready.
+## Release and security gates
+
+1. Review every schema migration and RLS policy before applying it to the live project.
+2. Test sign-in, sign-out, token refresh, account linking, user isolation, branch isolation, Director-only actions, and audit logging.
+3. Test coin/payment operations as atomic server-authorized transactions; never credit coins based only on a client callback.
+4. Test Drive credential isolation, upload retries, file types, quotas, and vault rotation.
+5. Test offline use, queued writes, sync conflicts, and recovery after reconnecting.
+6. Verify Android release packaging and ensure no private keys or secrets are present in the APK.
+7. Do not claim support for 100,000 or 1,000,000 users without load testing and a reviewed capacity plan.
+
+This document describes the approved target architecture, not a claim that the migration is complete or production-ready.
