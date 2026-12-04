@@ -33,7 +33,7 @@ Deno.serve(async (request: Request) => {
   // The admin report queue is restricted to global Directors and global Admins.
   if (action === "admin_list_reports" || action === "admin_mark_reviewed") {
     const { data: roles, error: roleError } = await db.from("user_roles")
-      .select("role,branch_id").eq("user_id", auth.user.id).in("role", ["director", "admin"]);
+      .select("role,branch_id").eq("user_id", auth.user.id).in("role", ["director", "lead", "admin"]);
     if (roleError) return json({ error: "Administrator permission could not be checked." }, 503);
     const isAuthorisedAdmin = (roles ?? []).some((role) => role.branch_id === null);
     if (!isAuthorisedAdmin) return json({ error: "Only a global Director or Admin can view security reports." }, 403);
