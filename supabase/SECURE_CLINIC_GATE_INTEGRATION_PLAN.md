@@ -78,3 +78,29 @@ Required implementation before replacing the preview gate:
 6. Add tests proving that a branch-scoped Admin cannot perform global Director actions and cannot access another branch's records.
 
 Do not switch the main app gate or deploy until these requirements are met and validated in staging.
+
+## Repository audit findings (2026-12-04)
+
+The next review confirmed these concrete integration constraints:
+
+- The initial `user_roles` migration permits only the six declared permission names and stores `branch_id` as a nullable UUID. It does not define a foreign key to a branch registry in that migration.
+- New Supabase Auth users receive a `user_profiles` row only. The auth-user trigger does not assign a `user_roles` grant. A newly authenticated user can therefore have no permissions until a trusted assignment/provisioning process runs.
+- Authenticated users can read their own `user_roles` rows under RLS, but cannot insert, update, or delete role grants. Role changes must remain server-controlled.
+- The atomic role-assignment RPC accepts lead, admin, teacher, student, and parent grants. It requires the actor to hold an explicit global Director grant (`role = 'director'` and `branch_id IS NULL`). It does not allow assigning another Director through this RPC.
+- The preview `Role` type is limited to student, teacher, parent, and lead. The secure role model must not be forced into that type or reduced to a single role because one user can hold multiple grants and branch scopes.
+- `ClinicRoot` currently chooses the hub solely from the persisted preview `sessionUserId`. `AdminScreen` checks the preview person's local `lead` role or `subAdmin` flag. Those checks do not establish secure authorization.
+- The registration form currently collects a local preview PIN and permits phone-only registration, while the implemented production enrollment function requires an authenticated Google identity and a server-verified PIN. The two flows are not interchangeable.
+
+### Provisioning and authorization decisions still required
+
+1. Define a trusted first-Director bootstrap procedure for the live project. Do not make the first signed-in user a Director automatically.
+2. Define how existing Clinic account records are linked to Supabase Auth identities and how their initial role grants are reviewed and assigned.
+3. Define the branch registry and validate every non-null branch grant against it before granting or using branch-scoped permissions.
+4. Decide whether global Lead and global Admin grants are allowed and document the exact capability matrix. The current security-report endpoint's global-role check is a feature-specific policy, not a complete app-wide matrix.
+5. Audit every privileged Edge Function/RPC and data query for server-side role and branch checks before any corresponding screen is enabled.
+6. Keep accounts with no grants blocked with a clear pending-administrator-assignment message; do not invent a default Student grant in the client.
+
+### Validation record
+
+GitHub Actions run [47386092772](https://github.com/adeyemiadewale961-netizen/mathematics-clinic-app-chatgpt-/actions/runs/47386092772), for commit `6603a3fc2cc4bdbb2ab605dd800b6bce0bd88bc6`, completed successfully on 2026-12-04. The production web build (without database migrations), TypeScript check, automated tests, and lint all passed. This validates the repository checks only; it does not validate a live Supabase project, migrations, OAuth provider configuration, Android deep links, or production authorization.
+
