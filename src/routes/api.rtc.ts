@@ -40,7 +40,7 @@ export const Route = createFileRoute("/api/rtc")({
           const userId = await currentUser();
           const url = new URL(request.url);
           const room = url.searchParams.get("room") ?? "";
-          const requestedName = (url.searchParams.get("name") ?? "").replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, 40);
+          const requestedName = (url.searchParams.get("name") ?? "").split("").filter((character) => { const code = character.charCodeAt(0); return code >= 32 && code !== 127; }).join("").trim().slice(0, 40);
           const displayName = requestedName || `Participant ${userId.slice(0, 5)}`;
           const since = Math.max(0, Number(url.searchParams.get("since") ?? 0) || 0);
           if (!roomPattern.test(room)) return json({ error: "Invalid room" }, 400);
