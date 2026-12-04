@@ -20,13 +20,13 @@
 - The app's Customer Care and WebRTC clients call Supabase Edge Functions directly. The old `/api/care-live` and `/api/rtc` routes have been removed.
 - Supabase SQL schema for direct calls and RTC signaling, with RLS enabled and browser-role table privileges revoked.
 - `youtube-feed` Edge Function for public YouTube channel/playlist RSS. The Lead Desk now calls it directly; lesson videos remain on YouTube.
-- `scan-exam-page` Edge Function for exam-page image reading with Google Gemini 2.5 Flash. It verifies Supabase Auth and Director/Lead/Admin role, and keeps the Gemini key on the Edge Function server. The scan screen now calls this function directly.
+- `scan-exam-page` Edge Function for exam-page image reading with Google Gemini 2.5 Flash-Lite using Google's free API tier (no paid billing). It verifies Supabase Auth and Director/Lead/Admin role, and keeps the Gemini key on the Edge Function server. The scan screen now calls this function directly.
 - Removed the unused Grok preview connector subsystem, Grok-branded PWA injection, and Grok preview host bridge.
 - Kept the old `migrations/0003_customer_care_queue.sql` as historical migration history only. It is not an active app workflow; no live legacy table has been dropped.
 
 ## Remaining work before Supabase-only production
 
-1. Add the Gemini API key to Supabase Edge Function secrets and test `scan-exam-page` in a non-production project. The code is present but the secret has not been configured and the function has not been deployed.
+1. Create a Google AI Studio API key on a project with no billing account attached, add it to Supabase Edge Function secrets as `GEMINI_API_KEY`, and test `scan-exam-page` in a non-production project. The code uses Gemini 2.5 Flash-Lite's free tier only; if free quotas are exhausted, scanning must wait. Google states that free-tier submitted content may be used to improve its products. The secret has not been configured and the function has not been deployed.
 2. Migrate the Google Drive upload path into a secure Supabase Edge Function while preserving the three-vault rotation. Current upload handling still uses the configured vault upload URL from the app.
 3. Complete synchronization of local application data (profiles, question bank, coins, payments, competitions, settings, and other records) to Supabase with reviewed schemas, transactions, and RLS.
 4. Deploy and test the Edge Functions against a non-production Supabase project; test sign-in, role checks, private calls, RTC, and YouTube feed behavior.
