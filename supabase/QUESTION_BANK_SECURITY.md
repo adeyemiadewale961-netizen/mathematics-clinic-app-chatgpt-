@@ -28,7 +28,8 @@ The existing React/Zustand Question Bank still keeps its question records and sc
 
 Next implementation steps:
 - Change Gemini extraction to return question data and a separate private written-solution draft.
-- Add authenticated Edge Functions for creating/editing drafts, submitting, approving/rejecting, toggling written release, and retrieving solution content.
+- Added the authenticated `question-bank` Edge Function for creating/editing question drafts, submitting and reviewing questions, saving/submitting/reviewing written solutions, saving video-solution metadata, and toggling written release (global Director only). It is not deployed.
+- Still add secure student solution retrieval and transactional coin debit + access-grant creation.
 - Enforce the Director-only global release toggle on the server.
 - Implement transactional coin debit + access grant creation for written and video solutions.
 - Connect the staff Question Bank UI and student lesson UI to the Edge Functions; remove local-only authority.
