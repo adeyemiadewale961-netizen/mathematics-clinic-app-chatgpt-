@@ -27,7 +27,7 @@ test("only a verified attempted phone is retained for authorised admin investiga
   assert.match(enroll, /p_attempted_phone: auth\.user\.phone_confirmed_at \? auth\.user\.phone : null/);
   assert.doesNotMatch(enroll, /p_attempted_phone_masked|p_attempted_email_masked/);
   assert.match(reportMigration, /attempted_phone text/);
-  assert.match(reportMigration, /Only global Directors and global Admins/);
+  assert.match(reportMigration, /Only global Directors, Leads, and Admins/);
 });
 
 test("owner inbox never selects or returns contact details", () => {
@@ -47,7 +47,7 @@ test("owner can submit a one-tap report scoped to their own Clinic ID", () => {
 
 test("only global Directors and Admins can see report queue phone details", () => {
   assert.match(inbox, /action === "admin_list_reports"/);
-  assert.match(inbox, /\.in\("role", \["director", "admin"\]\)/);
+  assert.match(inbox, /\.in\("role", \["director", "lead", "admin"\]\)/);
   assert.match(inbox, /role\.branch_id === null/);
   assert.match(inbox, /attempted_phone, failed_attempt_count/);
   assert.match(adminUi, /Reported suspicious sign-ins/);
