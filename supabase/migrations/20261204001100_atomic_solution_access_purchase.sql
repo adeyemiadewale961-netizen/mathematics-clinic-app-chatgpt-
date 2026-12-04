@@ -103,6 +103,16 @@ begin
       'grant_id', v_grant.id, 'coin_balance', coalesce(v_balance, 0), 'coin_cost', 0);
   end if;
 
+  if v_cost = 0 then
+    insert into public.mc_solution_access_grants(
+      user_id, question_id, access_kind, video_solution_id, coin_cost
+    ) values (
+      p_user_id, p_question_id, p_access_kind, p_video_solution_id, 0
+    ) returning * into v_grant;
+    return jsonb_build_object('ok', true, 'already_owned', false,
+      'grant_id', v_grant.id, 'coin_balance', 0, 'coin_cost', 0);
+  end if;
+
   insert into public.mc_coin_wallets(user_id, balance)
   values (p_user_id, 0) on conflict (user_id) do nothing;
   select * into v_wallet from public.mc_coin_wallets
