@@ -44,7 +44,7 @@ Deno.serve(async (request: Request) => {
     .maybeSingle();
 
   let clinicId: string | null = deviceIdentity?.clinic_id ?? null;
-  if (deviceIdentityError && deviceIdentityError.code !== "42P01") {
+  if (deviceIdentityError && deviceIdentityError.code !== "PGRST205" && deviceIdentityError.code !== "42P01") {
     return json({ error: "Your Clinic identity could not be checked." }, 503);
   }
 
