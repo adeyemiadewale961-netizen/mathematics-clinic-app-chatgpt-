@@ -104,9 +104,6 @@ export function Gate() {
             setError(message ?? "");
           }}
         >
-          <Btn type="button" tone="paper" className="w-full" disabled>
-            Google sign-in (not connected in this preview)
-          </Btn>
           <p className="text-center text-xs text-muted">
             Sign in securely with the phone number and 4-digit PIN registered to your Clinic account.
           </p>
