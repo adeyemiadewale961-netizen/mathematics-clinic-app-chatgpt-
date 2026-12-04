@@ -780,7 +780,8 @@ type ClinicSecurityNotice = {
 
 export function NoticeScreen() {
   const notices = useClinic((s) => s.notices);
-  const [securityNotices, setSecurityNotices] = useState<ClinicSecurityNotice[]>([]);\n  const [securityClinicId, setSecurityClinicId] = useState<string | null>(null);
+  const [securityNotices, setSecurityNotices] = useState<ClinicSecurityNotice[]>([]);
+  const [securityClinicId, setSecurityClinicId] = useState<string | null>(null);
   const [securityState, setSecurityState] = useState<"loading" | "ready" | "signed_out" | "error">("loading");
   const [securityError, setSecurityError] = useState("");
 
@@ -804,7 +805,8 @@ export function NoticeScreen() {
       setSecurityState("error");
       return;
     }
-    setSecurityClinicId(typeof data?.clinic_id === "string" ? data.clinic_id : null);\n    setSecurityNotices(Array.isArray(data?.notifications) ? data.notifications : []);
+    setSecurityClinicId(typeof data?.clinic_id === "string" ? data.clinic_id : null);
+    setSecurityNotices(Array.isArray(data?.notifications) ? data.notifications : []);
     setSecurityState("ready");
   }, []);
 
@@ -842,7 +844,8 @@ export function NoticeScreen() {
           <ShieldAlert size={20} className="text-clinic" />
           <p className="font-semibold">Account access alerts {unread ? `· ${unread} unread` : ""}</p>
         </div>
-        <p className="mt-1 text-xs text-muted">Alerts are private to enrolled devices on this Clinic account. Contact details are masked.</p>\n        {securityClinicId ? <p className="mt-2 text-xs font-semibold">Clinic account: {securityClinicId}</p> : null}
+        <p className="mt-1 text-xs text-muted">Alerts are private to enrolled devices on this Clinic account. Contact details are masked.</p>
+        {securityClinicId ? <p className="mt-2 text-xs font-semibold">Clinic account: {securityClinicId}</p> : null}
         {securityState === "loading" ? <p className="mt-3 text-sm text-muted">Checking your security inbox…</p> : null}
         {securityState === "signed_out" ? <p className="mt-3 text-sm text-muted">Sign in with your verified account and enroll this phone to view account security alerts.</p> : null}
         {securityState === "error" ? <p className="mt-3 text-sm text-miss">{securityError}</p> : null}
