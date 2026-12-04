@@ -199,3 +199,13 @@ routes have been migrated safely.
 - No live Edge Function deployment or database migration has been performed.
   Staging tests, Android/device tests, TURN configuration, and a complete
   remaining-server-route audit are still required.
+
+
+## YouTube feed migration (2026-12-04)
+
+- Added the authenticated `youtube-feed` Supabase Edge Function to read public
+  YouTube channel/handle/playlist RSS feeds.
+- The Lead Desk now invokes the Edge Function directly through the Supabase
+  client. The old TanStack server function was replaced.
+- YouTube remains the lesson-video host; videos are not copied into Supabase.
+- The function is in source only and has not been deployed or staging-tested.
