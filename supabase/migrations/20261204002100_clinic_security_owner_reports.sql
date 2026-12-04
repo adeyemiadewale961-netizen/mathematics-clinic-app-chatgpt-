@@ -81,4 +81,4 @@ create index if not exists mc_clinic_security_reports_queue_idx
 comment on column public.mc_clinic_security_notifications.attempted_phone is
   'Private verified phone identifier for authorised administrator investigation only. Never returned by the owner inbox endpoint.';
 comment on table public.mc_clinic_security_reports is
-  'Private one-tap owner reports of suspicious login attempts. Only global Directors and global Admins may read the report queue and attempted phone details.';
+  'Private one-tap owner reports of suspicious login attempts. Only global Directors, Leads, and Admins may read the report queue and attempted phone details.';
