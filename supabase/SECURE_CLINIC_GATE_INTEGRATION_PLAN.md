@@ -118,3 +118,35 @@ A separate owner-operated staging runbook now documents the bootstrap gap and a 
 
 The SQL bootstrap assumes the listed migrations and legacy account table already exist in staging. It is not safe to run before reviewing and applying those migrations with explicit staging approval. Production use requires separate owner approval after staging validation.
 
+## Branch registry foundation (2026-12-04)
+
+A review-only migration now defines the canonical branch registry:
+
+- Migration: `supabase/migrations/20261204002200_clinic_branch_registry.sql`.
+- `mc_branches` stores a stable UUID, unique normalized branch code, name, active/archived status, creator, and timestamps.
+- `user_roles.branch_id` receives a foreign key to `mc_branches.id`. This prevents new branch-scoped grants from pointing to nonexistent branches.
+- Branch records are readable only by a global Director or a user with a role grant for that exact branch. Authenticated clients receive no direct write permission.
+- Branch creation is represented by a service-role-only database function which independently checks for a global Director grant and writes a branch audit record in the same transaction.
+- No branch-creation Edge Function or UI has been connected yet. Do not expose the database function directly to the client or put a service-role key in the app.
+
+### Pre-application checks
+
+1. Confirm there is no existing branch registry under another table name and no existing application dependency on a different branch identifier.
+2. Inspect every existing non-null `user_roles.branch_id`. Reconcile any value that does not correspond to a real branch before adding the foreign key. The migration is expected to fail rather than silently discard or reinterpret invalid IDs.
+3. Confirm the base role migration (including `set_updated_at()`) and role audit migration are in the reviewed migration chain.
+4. Apply to staging only after separate owner approval; do not apply to production without a separate approval.
+
+### Required isolation tests before enabling branch-admin screens
+
+- A user with a grant for Branch A can read Branch A but cannot read Branch B.
+- A user with grants for Branch A and Branch B can read only those two branches.
+- A global Director can read all registered branches.
+- A global Lead/Admin grant does not implicitly grant branch membership.
+- A Branch A Admin cannot create branches, change role grants, or call Director-only actions.
+- A user with no branch grant cannot read any branch.
+- Archived branches remain visible to their authorized members for historical records, but new operational writes must be rejected by the relevant server functions.
+- A grant with an unknown branch UUID is rejected by the foreign key.
+- Branch creation and its audit event either both succeed or both roll back.
+
+The migration creates referential integrity and branch-directory read isolation only. It does **not** yet provide branch-scoped access policies for every business table, operational write authorization, branch archiving endpoint, branch reassignment workflow, or a full capability matrix. Those must be implemented and tested before branch Admin screens are enabled.
+
