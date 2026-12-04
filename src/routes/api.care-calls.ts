@@ -59,7 +59,7 @@ export const Route = createFileRoute("/api/care-calls")({
           const sql = await getSql();
           if (body.op === "request") {
             const topic = typeof body.topic === "string"
-              ? body.topic.replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, 240)
+              ? Array.from(body.topic, (character) => { const code = character.charCodeAt(0); return code < 32 || code === 127 ? " " : character; }).join("").trim().slice(0, 240)
               : "General assistance";
             const active = await sql.query<{ id: string }>(
               "select id from care_call_requests where caller_user_id = $1 and status in ('queued', 'assigned') order by created_at desc limit 1",
