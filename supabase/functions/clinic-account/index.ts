@@ -71,6 +71,11 @@ Deno.serve(async (request: Request) => {
   if (roleGrantsError) {
     return json({ error: "Your Clinic permissions could not be loaded." }, 503);
   }
+  // Fail closed: an active account with no explicit authorization grant must
+  // not enter the app with an empty or inferred permission set.
+  if (!roleGrants || roleGrants.length === 0) {
+    return json({ error: "Your Clinic access has not been assigned yet. Contact the administrator." }, 403);
+  }
 
   return json({
     status: "active",
