@@ -22,12 +22,12 @@ test("practice endpoint authenticates and verifies an active linked student befo
 });
 
 test("practice start returns question content without exposing the private answer key", () => {
-  const selection = source.match(/\.select\("([^"]+)"\)/);
-  assert.ok(selection, "question selection must declare its returned columns");
-  assert.ok(selection[1].includes("prompt"));
-  assert.ok(selection[1].includes("options"));
-  assert.ok(!selection[1].includes("correct_answer"));
-  assert.ok(!selection[1].includes("answer_key"));
+  const questionQuery = source.match(/\.from\("mc_question_bank"\)[\s\S]*?\.select\("([^"]+)"\)/);
+  assert.ok(questionQuery, "question selection must declare its returned columns");
+  assert.ok(questionQuery[1].includes("prompt"));
+  assert.ok(questionQuery[1].includes("options"));
+  assert.ok(!questionQuery[1].includes("correct_answer"));
+  assert.ok(!questionQuery[1].includes("answer_key"));
   assert.match(source, /selected\.map\(\(\{ id, level, topic, subtopic, prompt, options, exam_type, exam_year, difficulty \}\)/);
 });
 
