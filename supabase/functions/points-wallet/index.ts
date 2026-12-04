@@ -45,6 +45,18 @@ Deno.serve(async (request: Request) => {
     return json(data);
   }
 
+  if (action === "get_history") {
+    const requested = Number(body.limit ?? 50);
+    const limit = Number.isInteger(requested) ? Math.max(1, Math.min(requested, 100)) : 50;
+    const { data, error } = await db.from("mc_points_ledger")
+      .select("id, points_delta, balance_after, event_type, source_type, source_id, created_at")
+      .eq("user_id", auth.user.id)
+      .order("created_at", { ascending: false })
+      .limit(limit);
+    if (error) return json({ error: "Points history could not be loaded." }, 503);
+    return json({ entries: data ?? [] });
+  }
+
   if (action === "get_balance") {
     const { data: points, error: pointsError } = await db.from("mc_points_accounts")
       .select("balance").eq("user_id", auth.user.id).maybeSingle();
