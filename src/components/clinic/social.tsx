@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Mic, MicOff, Phone, PhoneOff, Circle, Download } from "lucide-react";
+import { Mic, MicOff, Phone, PhoneOff, Circle, Download, ShieldAlert, RefreshCw, CheckCheck } from "lucide-react";
 import { Area, Btn, Card, Charge, Field, Killed, Shown, useSensitive } from "@/components/clinic/chrome";
 import { audioContext } from "@/lib/clinic/audio";
 import { P2PRoom, type PeerInfo } from "@/lib/multiplayer/p2p";
@@ -767,11 +767,102 @@ function fileToData(file: File) {
   });
 }
 
+type ClinicSecurityNotice = {
+  id: string;
+  event_type: "pin_verification_failed" | "pin_login_locked";
+  attempted_phone_masked: string | null;
+  attempted_email_masked: string | null;
+  failed_attempt_count: number;
+  locked_until: string | null;
+  created_at: string;
+  read_at: string | null;
+};
+
 export function NoticeScreen() {
   const notices = useClinic((s) => s.notices);
+  const [securityNotices, setSecurityNotices] = useState<ClinicSecurityNotice[]>([]);
+  const [securityState, setSecurityState] = useState<"loading" | "ready" | "signed_out" | "error">("loading");
+  const [securityError, setSecurityError] = useState("");
+
+  const loadSecurityNotices = async () => {
+    if (!supabase) {
+      setSecurityState("signed_out");
+      return;
+    }
+    setSecurityState("loading");
+    setSecurityError("");
+    const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+    if (sessionError || !sessionData.session) {
+      setSecurityState("signed_out");
+      return;
+    }
+    const { data, error } = await supabase.functions.invoke("clinic-security-notifications", {
+      body: { action: "list" },
+    });
+    if (error) {
+      setSecurityError("Security notifications could not be loaded. Please try again.");
+      setSecurityState("error");
+      return;
+    }
+    setSecurityNotices(Array.isArray(data?.notifications) ? data.notifications : []);
+    setSecurityState("ready");
+  };
+
+  useEffect(() => {
+    void loadSecurityNotices();
+  }, []);
+
+  const markSecurityNoticeRead = async (id: string) => {
+    if (!supabase) return;
+    const { error } = await supabase.functions.invoke("clinic-security-notifications", {
+      body: { action: "mark_read", notification_id: id },
+    });
+    if (error) {
+      setSecurityError("That alert could not be marked as read.");
+      return;
+    }
+    setSecurityNotices((rows) => rows.map((row) => row.id === id ? { ...row, read_at: new Date().toISOString() } : row));
+  };
+
+  const unread = securityNotices.filter((notice) => !notice.read_at).length;
   return (
-    <div className="space-y-2">
-      <h2 className="font-display text-3xl text-navy">Audit</h2>
+    <div className="space-y-3">
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="font-display text-3xl text-navy">Security & Audit</h2>
+        <Btn tone="ghost" onClick={() => void loadSecurityNotices()} disabled={securityState === "loading"} aria-label="Refresh security alerts">
+          <RefreshCw size={16} className={securityState === "loading" ? "animate-spin" : ""} />
+          Refresh
+        </Btn>
+      </div>
+      <Card>
+        <div className="flex items-center gap-2">
+          <ShieldAlert size={20} className="text-clinic" />
+          <p className="font-semibold">Account access alerts {unread ? `· ${unread} unread` : ""}</p>
+        </div>
+        <p className="mt-1 text-xs text-muted">Alerts are private to enrolled devices on this Clinic account. Contact details are masked.</p>
+        {securityState === "loading" ? <p className="mt-3 text-sm text-muted">Checking your security inbox…</p> : null}
+        {securityState === "signed_out" ? <p className="mt-3 text-sm text-muted">Sign in with your verified account and enroll this phone to view account security alerts.</p> : null}
+        {securityState === "error" ? <p className="mt-3 text-sm text-miss">{securityError}</p> : null}
+        {securityState === "ready" && securityNotices.length === 0 ? <p className="mt-3 text-sm text-muted">No suspicious login attempts have been recorded.</p> : null}
+        {securityNotices.map((notice) => (
+          <div key={notice.id} className={`mt-3 rounded-xl border p-3 ${notice.read_at ? "border-line bg-card" : "border-miss/40 bg-miss/5"}`}>
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <p className="text-sm font-semibold">{notice.event_type === "pin_login_locked" ? "Account temporarily locked" : "Unsuccessful sign-in attempt"}</p>
+                <p className="mt-1 text-xs text-muted">{new Date(notice.created_at).toLocaleString()}</p>
+              </div>
+              {!notice.read_at ? <span className="rounded-full bg-miss/10 px-2 py-1 text-[10px] font-bold text-miss">NEW</span> : null}
+            </div>
+            <p className="mt-2 text-sm">Failed attempts: {notice.failed_attempt_count}</p>
+            {notice.attempted_phone_masked ? <p className="text-xs text-muted">Attempted phone: {notice.attempted_phone_masked}</p> : null}
+            {notice.attempted_email_masked ? <p className="text-xs text-muted">Attempted email: {notice.attempted_email_masked}</p> : null}
+            {notice.locked_until ? <p className="mt-1 text-xs font-semibold text-miss">Locked until {new Date(notice.locked_until).toLocaleString()}</p> : null}
+            {!notice.read_at ? <button className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-clinic" onClick={() => void markSecurityNoticeRead(notice.id)}><CheckCheck size={14} /> Mark as read</button> : null}
+          </div>
+        ))}
+        {securityError && securityState !== "error" ? <p className="mt-2 text-xs text-miss">{securityError}</p> : null}
+      </Card>
+      <h3 className="text-sm font-semibold">Clinic activity audit</h3>
       {notices.map((notice) => (
         <Card key={notice.id}>
           <p className="text-xs text-muted">{notice.kind}</p>
