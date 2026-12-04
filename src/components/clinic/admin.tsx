@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Btn, Card, Field, Area } from "@/components/clinic/chrome";
 import { useClinic } from "@/lib/clinic/store";
 import { FEATURES, LEVELS, type Choice, type DriveVault, type Level, type SubAdmin } from "@/lib/clinic/types";
@@ -107,7 +107,7 @@ function ClinicSecurityReports() {
   const [error, setError] = useState("");
   const [updatingId, setUpdatingId] = useState<string | null>(null);
 
-  const loadReports = async () => {
+  const loadReports = useCallback(async () => {
     if (!supabase) {
       setError("Secure administrator sign-in is not configured.");
       setLoading(false);
@@ -125,9 +125,13 @@ function ClinicSecurityReports() {
     setReports(Array.isArray(data?.reports) ? data.reports : []);
     setError("");
     setLoading(false);
-  };
+  }, []);
 
-  useEffect(() => { void loadReports(); }, []);
+  useEffect(() => {
+    void loadReports();
+    const refresh = window.setInterval(() => void loadReports(), 30_000);
+    return () => window.clearInterval(refresh);
+  }, [loadReports]);
 
   const markReviewed = async (id: string) => {
     if (!supabase) return;
@@ -162,7 +166,7 @@ function ClinicSecurityReports() {
             </div>
             <span className={report.status === "open" ? "text-xs font-bold text-miss" : "text-xs font-semibold text-clinic"}>{report.status === "open" ? "OPEN" : "REVIEWED"}</span>
           </div>
-          <p className="mt-2 text-sm">Attempted phone: <strong>{report.attempt?.attempted_phone ?? "No verified phone number was available"}</strong></p>
+          <p className="mt-2 text-sm">Attempted phone: {report.attempt?.attempted_phone ? <a className="font-semibold underline underline-offset-2" href={`tel:${report.attempt.attempted_phone}`}>{report.attempt.attempted_phone}</a> : <strong>No verified phone number was available</strong>}</p>
           <p className="text-sm">Failed attempts: {report.attempt?.failed_attempt_count ?? "Not available"}</p>
           <p className="text-xs text-muted">Attempt time: {report.attempt ? new Date(report.attempt.created_at).toLocaleString() : "Not available"}</p>
           {report.attempt?.locked_until ? <p className="mt-1 text-xs text-miss">Account lockout until {new Date(report.attempt.locked_until).toLocaleString()}</p> : null}
