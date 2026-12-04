@@ -87,5 +87,27 @@ revoke all on function public.mc_link_clinic_identity(uuid, text, uuid)
 grant execute on function public.mc_link_clinic_identity(uuid, text, uuid)
   to service_role;
 
+-- Identity links and their audit trail are immutable after creation.
+create or replace function public.mc_reject_clinic_identity_mutation()
+returns trigger
+language plpgsql
+set search_path = ''
+as $
+begin
+  raise exception 'Clinic identity links and audit records are immutable'
+    using errcode = '55000';
+end;
+$;
+
+drop trigger if exists mc_clinic_identity_links_immutable on public.mc_clinic_identity_links;
+create trigger mc_clinic_identity_links_immutable
+before update or delete on public.mc_clinic_identity_links
+for each row execute function public.mc_reject_clinic_identity_mutation();
+
+drop trigger if exists mc_clinic_identity_audit_immutable on public.mc_clinic_identity_link_audit;
+create trigger mc_clinic_identity_audit_immutable
+before update or delete on public.mc_clinic_identity_link_audit
+for each row execute function public.mc_reject_clinic_identity_mutation();
+
 comment on table public.mc_clinic_identity_links is
   'Director-verified mapping from legacy Clinic IDs to Supabase Auth UUIDs. Does not migrate local coin or points balances.';
