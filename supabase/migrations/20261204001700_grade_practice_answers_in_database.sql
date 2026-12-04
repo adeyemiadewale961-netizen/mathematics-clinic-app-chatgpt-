@@ -20,6 +20,7 @@ declare
   v_responses jsonb;
   v_score integer;
   v_completed boolean;
+  v_answer_count integer;
 begin
   if p_choice is null or p_choice not in ('A','B','C','D','E') then
     raise exception 'Invalid answer choice' using errcode = '22023';
@@ -67,7 +68,8 @@ begin
     v_key, jsonb_build_object('choice', p_choice, 'is_correct', v_is_correct)
   );
   v_score := v_attempt.score + case when v_is_correct then 1 else 0 end;
-  v_completed := jsonb_object_length(v_responses) >= cardinality(v_attempt.question_ids);
+  select count(*) into v_answer_count from jsonb_object_keys(v_responses);
+  v_completed := v_answer_count >= cardinality(v_attempt.question_ids);
 
   update public.mc_practice_attempts
   set responses = v_responses,
