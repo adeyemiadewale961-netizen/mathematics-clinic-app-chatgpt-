@@ -32,16 +32,41 @@ Deno.serve(async (request: Request) => {
   if (body.action !== "get_my_account") return json({ error: "Unsupported action." }, 400);
 
   const admin = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } });
-  const { data: link, error: linkError } = await admin
-    .from("mc_clinic_identity_links").select("clinic_id, user_id, linked_at")
-    .eq("user_id", auth.user.id).maybeSingle();
-  if (linkError) return json({ error: "Your Clinic identity could not be checked." }, 503);
-  if (!link) return json({ account: null, status: "not_linked" });
+
+  // Prefer the multi-device identity registry. Each Auth user can belong to only
+  // one Clinic ID, while one Clinic ID may have several independently verified
+  // device identities. Keep the older Director-linked table as a compatibility
+  // path for already-reviewed accounts during the staged cutover.
+  const { data: deviceIdentity, error: deviceIdentityError } = await admin
+    .from("mc_clinic_auth_identities")
+    .select("clinic_id, user_id")
+    .eq("user_id", auth.user.id)
+    .maybeSingle();
+
+  let clinicId: string | null = deviceIdentity?.clinic_id ?? null;
+  if (deviceIdentityError && deviceIdentityError.code !== "42P01") {
+    return json({ error: "Your Clinic identity could not be checked." }, 503);
+  }
+
+  // If the new table exists but this user has no enrolled device identity,
+  // check the immutable legacy Director link. This preserves existing reviewed
+  // accounts; it does not create or enroll any new identity.
+  if (!clinicId) {
+    const { data: legacyLink, error: legacyLinkError } = await admin
+      .from("mc_clinic_identity_links")
+      .select("clinic_id, user_id")
+      .eq("user_id", auth.user.id)
+      .maybeSingle();
+    if (legacyLinkError) return json({ error: "Your Clinic identity could not be checked." }, 503);
+    clinicId = legacyLink?.clinic_id ?? null;
+  }
+
+  if (!clinicId) return json({ account: null, status: "not_linked" });
 
   const { data: account, error: accountError } = await admin
     .from("mc_clinic_accounts")
     .select("clinic_id, account_role, full_name, email, phone, gender, salutation, age, academic_level, state, country, profile_photo_url, account_status")
-    .eq("clinic_id", link.clinic_id).maybeSingle();
+    .eq("clinic_id", clinicId).maybeSingle();
   if (accountError) return json({ error: "Your Clinic account could not be loaded." }, 503);
   if (!account) return json({ account: null, status: "awaiting_account_review" });
   if (account.account_status !== "active") {
