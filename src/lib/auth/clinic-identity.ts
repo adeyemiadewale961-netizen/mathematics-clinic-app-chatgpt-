@@ -62,7 +62,7 @@ export async function linkClinicIdentity(input: {
   const clinicId = input.clinicId.trim().toUpperCase().replace(/\s+/g, "");
   const targetUserId = input.targetUserId.trim();
 
-  if (!/^(MCS|MCT|MCP)[0-9]{2,8}$/.test(clinicId)) {
+  if (!/^(MCS|MCT|MCP|MCA)[0-9]{2,8}$/.test(clinicId)) {
     throw new Error("Enter a valid Clinic ID.");
   }
   if (
