@@ -61,7 +61,8 @@ test("Supabase browser client is configured to persist and refresh the Google se
   assert.ok(supabaseClient.includes('flowType: "pkce"'));
 });
 
-test("Clinic root is not yet falsely treated as switched to Supabase authentication", () => {
+test("saved local sessions are checked against Supabase before the app opens", () => {
+  assert.ok(app.includes("restoreVerifiedClinicSession"));
+  assert.ok(app.includes("await restoreVerifiedClinicSession()"));
   assert.ok(app.includes('useClinic((s) => s.sessionUserId)'));
-  assert.ok(!app.includes("useCurrentUserState"));
 });
