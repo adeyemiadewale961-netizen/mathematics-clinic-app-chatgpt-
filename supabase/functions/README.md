@@ -187,6 +187,45 @@ This first path deliberately does not enable phone-only accounts, PIN recovery, 
 
 
 
+
+## clinic-phone-register and clinic-phone-login
+
+These two public entry points implement the owner's phone-number + four-digit
+PIN requirement. Registration creates an active student, teacher, or parent
+account immediately; it does not require an email address, Google account,
+SMS/OTP, or administrator approval. The user enters the PIN twice in the
+registration screen; the client rejects mismatched entries before calling the
+server. The server independently validates the PIN format and stores only a
+bcrypt hash.
+
+The four-digit PIN is **not** used as a Supabase Auth password. The registration
+function creates a Supabase Auth identity with a random server-generated
+password and a non-deliverable internal email alias derived from the phone
+number. On successful PIN verification, the login function asks Supabase Auth
+to generate a one-time magic-link token and returns only its hash; the client
+exchanges that token for a normal Supabase session. No email is sent and no
+SMS is used. The service-role key and random Auth password remain server-side.
+
+The registration database transaction creates the central Clinic account,
+standard user role, profile, phone-PIN identity, and audit record together.
+Self-registration can create only student, teacher, or parent roles; it cannot
+grant Lead, Admin, or Director. PIN attempts are throttled using the existing
+database-backed five-failure / 15-minute lockout. The endpoint source depends
+on the account, profile/role, and PIN-auth migrations, including the new
+`20261204002500_phone_pin_self_registration.sql`.
+
+Both entry points are marked `verify_jwt = false` because a user has no session
+before entering a phone number and PIN. This does **not** mean they are trusted:
+each endpoint validates all input, uses the private service-role client only
+inside the Edge Function, and returns no account data beyond the Clinic ID and
+one-time token. Keep the server-side PIN verification and lockout in place.
+
+Source-only until the required migrations and functions are separately
+reviewed, applied/deployed, and tested in a non-production Supabase project.
+The existing app gate and local data store still need a controlled integration
+step before these endpoints can replace the preview sign-in flow. Do not deploy
+or apply migrations as part of this repository change.
+
 ## clinic-security-notifications
 
 The authenticated `clinic-security-notifications` function provides the enrolled account owner's private in-app security inbox and one-tap reporting. The owner sees only the affected Clinic ID, failed-attempt count, lockout status, and timestamp. The owner never receives or sees the attempted person's phone number or email address. Tapping **Report to Admin** sends the selected alert directly to the private administrator report queue without requiring a message or form.
