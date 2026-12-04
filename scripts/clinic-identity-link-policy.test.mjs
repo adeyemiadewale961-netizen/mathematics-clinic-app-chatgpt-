@@ -10,6 +10,7 @@ async function source(path) {
 const links = await source("../supabase/migrations/20261204000900_clinic_identity_links.sql");
 const approved = await source("../supabase/migrations/20261204001300_require_approved_clinic_account_for_link.sql");
 const account = await source("../supabase/functions/clinic-account/index.ts");
+const deviceIdentities = await source("../supabase/migrations/20261204001800_clinic_pin_auth_and_recovery.sql");
 const linkEdge = await source("../supabase/functions/link-clinic-identity/index.ts");
 const app = await source("../src/components/clinic/app.tsx");
 
@@ -36,4 +37,20 @@ test("the signed-in account endpoint returns only the current user's linked acti
 test("the local Clinic root remains in preview mode until secure identity integration is complete", () => {
   assert.match(app, /useClinic\(\(s\) => s\.sessionUserId\)/);
   assert.doesNotMatch(app, /get_my_account|supabase\.auth/);
+});
+
+
+test("multi-device identities allow several devices per Clinic ID but one Clinic ID per Auth user", () => {
+  const table = deviceIdentities.split("create table if not exists public.mc_clinic_auth_identities (")[1]?.split(");")[0] ?? "";
+  assert.match(table, /primary key \(clinic_id, user_id\)/);
+  assert.match(table, /unique \(user_id\)/);
+  assert.match(table, /identity_kind in \('google_pin', 'phone_pin'\)/);
+});
+
+test("account resolver prefers verified device identities and retains legacy compatibility", () => {
+  assert.match(account, /from\("mc_clinic_auth_identities"\)/);
+  assert.match(account, /from\("mc_clinic_identity_links"\)/);
+  assert.match(account, /deviceIdentityError\.code !== "42P01"/);
+  assert.match(account, /if \(!clinicId\)/);
+  assert.match(account, /\.eq\("clinic_id", clinicId\)/);
 });
