@@ -26,3 +26,9 @@ Only the Supabase project URL and publishable/anon key may be shipped in the app
 
 ## Still to migrate
 The existing app currently depends on Better Auth, TanStack Start server functions, a private DATABASE_URL, and PGLite fallback. These cannot be safely removed until every consumer is migrated to Supabase Auth, Supabase Data API/RPC and Edge Functions. The current change establishes the backend schema foundation only; it does not yet claim the app is production-ready.
+
+## Question Bank security foundation
+
+A reviewed SQL migration has been added for the Question Bank: separate question drafts/review, private written solutions with their own approval, video solutions, a global written-solution release switch defaulting OFF, and server-issued paid-access grants. See [QUESTION_BANK_SECURITY.md](./QUESTION_BANK_SECURITY.md).
+
+This is database groundwork only. The current app's Question Bank and scan drafts still use browser-local state; the Gemini scanner still excludes written working; and the app UI is not yet wired to these tables. Do not describe the workflow as complete. The migration has not been applied to the live project.
