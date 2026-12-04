@@ -6,6 +6,7 @@ import { P2PRoom, type PeerInfo } from "@/lib/multiplayer/p2p";
 import { getCallIdentity } from "@/lib/multiplayer/call";
 import { careRoomId } from "@/lib/multiplayer/care-room";
 import { compactId } from "@/lib/clinic/cloud";
+import { supabase } from "@/lib/auth/supabase-client";
 import { ASSOCS, ROOMS, canAccessAssociation } from "@/lib/clinic/seed";
 import { useClinic } from "@/lib/clinic/store";
 
@@ -470,10 +471,14 @@ export function CounselorScreen() {
   const act = async (op: "dial" | "answer" | "decline" | "end", id?: string) => {
     setBusy(true); setError("");
     try {
-      const response = await fetch("/api/care-live", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ op, ...(id ? { id } : {}) }) });
-      const data = await response.json() as { id?: string; status?: string; error?: string };
-      if (!response.ok) throw new Error(data.error || "Call action failed");
-      if (op === "dial" && data.id) setActiveCall({ id: data.id, status: "ringing" });
+      if (!supabase) throw new Error("Secure sign-in is not configured");
+      const { data, error: invokeError } = await supabase.functions.invoke("care-live", {
+        body: { op, ...(id ? { id } : {}) },
+      });
+      if (invokeError) throw new Error(invokeError.message || "Call action failed");
+      const result = data as { id?: string; status?: string; error?: string };
+      if (result.error) throw new Error(result.error);
+      if (op === "dial" && result.id) setActiveCall({ id: result.id, status: "ringing" });
       if (op === "answer" && id) setActiveCall({ id, status: "answered" });
       if (op === "end" || op === "decline") setActiveCall(null);
     } catch (e) { setError(e instanceof Error ? e.message : "Customer Care call failed"); }
@@ -484,9 +489,10 @@ export function CounselorScreen() {
     let stopped = false;
     const poll = async () => {
       try {
-        const response = await fetch("/api/care-live", { cache: "no-store" });
-        if (!response.ok) return;
-        const data = await response.json() as { staff?: boolean; calls?: typeof incoming; call?: { id: string; status: string } | null };
+        if (!supabase) return;
+        const { data: responseData, error: invokeError } = await supabase.functions.invoke("care-live", { method: "GET" });
+        if (invokeError || !responseData) return;
+        const data = responseData as { staff?: boolean; calls?: typeof incoming; call?: { id: string; status: string } | null };
         if (stopped) return;
         setCareStaff(Boolean(data.staff));
         if (data.staff) {
