@@ -6,6 +6,7 @@
 - The Android app is the user-facing frontend.
 - Supabase is the only application backend: Supabase Auth, PostgreSQL, Row Level Security (RLS), and Supabase Edge Functions.
 - Google Drive remains the media-file store, preserving the owner's three-vault rotation.
+- Google Gemini is the approved AI provider for exam-page photo scanning. Call it only from the authenticated `scan-exam-page` Supabase Edge Function; keep `GEMINI_API_KEY` in Supabase Edge Function secrets.
 - YouTube remains the lesson-video host.
 - Do not add Grok/xAI, Better Auth, Vercel hosting, or another application backend.
 - Do not put service-role keys, database passwords, OAuth secrets, Paystack secrets, or Drive credentials in the browser, APK, repository, or chat.
