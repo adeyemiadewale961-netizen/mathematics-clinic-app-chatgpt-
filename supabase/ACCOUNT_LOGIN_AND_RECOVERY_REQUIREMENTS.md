@@ -43,6 +43,7 @@ Branch: `supabase-only-no-grok-no-vercel`.
 
 - Registration now accepts email-only, phone-only, or both. It requires a phone number when email is absent, and makes the phone field optional when email is supplied.
 - The sign-in identifier label now says Clinic ID or phone number, matching the existing local preview lookup.
+- The fake Google/Facebook provider actions were removed from the Clinic Gate. The Google button is clearly disabled in preview until real Google OAuth and the Clinic PIN step are connected; the preview no longer opens the seeded MCS 01 account when a user clicks Google.
 - The reset screen no longer generates or displays a fake OTP or changes a local PIN. It explains the free email-OTP route and administrator-handled no-email route, and clearly states that neither recovery path is connected in this preview yet.
 
 ## Not yet implemented / release blockers
