@@ -9,58 +9,113 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
   status,
   headers: { ...corsHeaders, "Content-Type": "application/json", "Cache-Control": "no-store" },
 });
-const maskPhone = (value: string | null | undefined) => {
-  if (!value) return null;
-  const digits = value.replace(/\D/g, "");
-  if (digits.length < 7) return "***";
-  return `${digits.slice(0, 3)}•••${digits.slice(-3)}`;
-};
-const maskEmail = (value: string | null | undefined) => {
-  if (!value || !value.includes("@")) return null;
-  const [local, domain] = value.split("@");
-  return `${local.slice(0, 1)}•••@${domain}`;
-};
+const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 Deno.serve(async (request: Request) => {
   if (request.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   if (request.method !== "POST") return json({ error: "Method not allowed." }, 405);
-  const token = request.headers.get("Authorization")?.match(/^Bearer\s+(.+)$/i)?.[1];
+  const token = request.headers.get("Authorization")?.match(/^Bearer\\s+(.+)$/i)?.[1];
   if (!token) return json({ error: "Sign in first." }, 401);
   const url = Deno.env.get("SUPABASE_URL");
   const anon = Deno.env.get("SUPABASE_ANON_KEY");
   const service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
   if (!url || !anon || !service) return json({ error: "Clinic security service is not configured." }, 503);
+
   const authClient = createClient(url, anon, { auth: { persistSession: false, autoRefreshToken: false } });
   const { data: auth, error: authError } = await authClient.auth.getUser(token);
   if (authError || !auth.user) return json({ error: "Your session has expired. Sign in again." }, 401);
+  const db = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } });
 
-  const admin = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } });
-  const { data: identity, error: identityError } = await admin
+  let body: Record<string, unknown> = {};
+  try { body = await request.json(); } catch { return json({ error: "Invalid request." }, 400); }
+  const action = typeof body.action === "string" ? body.action : "list";
+
+  // The admin report queue is restricted to global Directors and global Admins.
+  if (action === "admin_list_reports" || action === "admin_mark_reviewed") {
+    const { data: roles, error: roleError } = await db.from("user_roles")
+      .select("role,branch_id").eq("user_id", auth.user.id).in("role", ["director", "admin"]);
+    if (roleError) return json({ error: "Administrator permission could not be checked." }, 503);
+    const isAuthorisedAdmin = (roles ?? []).some((role) => role.branch_id === null);
+    if (!isAuthorisedAdmin) return json({ error: "Only a global Director or Admin can view security reports." }, 403);
+
+    if (action === "admin_mark_reviewed") {
+      const reportId = typeof body.report_id === "string" ? body.report_id : "";
+      if (!uuid.test(reportId)) return json({ error: "Invalid report." }, 400);
+      const { error } = await db.from("mc_clinic_security_reports")
+        .update({ status: "reviewed", reviewed_by: auth.user.id, reviewed_at: new Date().toISOString() })
+        .eq("id", reportId).eq("status", "open");
+      if (error) return json({ error: "The report could not be updated." }, 503);
+      return json({ ok: true });
+    }
+
+    const { data: reports, error: reportsError } = await db.from("mc_clinic_security_reports")
+      .select("id, notification_id, clinic_id, reported_by, created_at, status, reviewed_at")
+      .order("created_at", { ascending: false }).limit(100);
+    if (reportsError) return json({ error: "The security report queue is unavailable." }, 503);
+    const notificationIds = (reports ?? []).map((row) => row.notification_id);
+    const { data: alerts, error: alertsError } = notificationIds.length
+      ? await db.from("mc_clinic_security_notifications")
+          .select("id, event_type, attempted_phone, failed_attempt_count, locked_until, created_at")
+          .in("id", notificationIds)
+      : { data: [], error: null };
+    if (alertsError) return json({ error: "The report details could not be loaded." }, 503);
+    const alertById = new Map((alerts ?? []).map((row) => [row.id, row]));
+    return json({
+      reports: (reports ?? []).map((report) => ({
+        ...report,
+        attempt: alertById.get(report.notification_id) ?? null,
+      })),
+    });
+  }
+
+  const { data: identity, error: identityError } = await db
     .from("mc_clinic_auth_identities")
     .select("clinic_id")
     .eq("user_id", auth.user.id)
     .maybeSingle();
   if (identityError) return json({ error: "Your Clinic identity could not be checked." }, 503);
-  if (!identity) return json({ notifications: [], status: "not_enrolled" });
+  if (!identity) return json({ notifications: [], reported_notification_ids: [], status: "not_enrolled" });
 
-  let body: Record<string, unknown> = {};
-  try { body = await request.json(); } catch { /* empty body means list */ }
-  const action = body.action === "mark_read" ? "mark_read" : "list";
+  if (action === "report") {
+    const notificationId = typeof body.notification_id === "string" ? body.notification_id : "";
+    if (!uuid.test(notificationId)) return json({ error: "Invalid security alert." }, 400);
+    const { data: alert, error: alertError } = await db.from("mc_clinic_security_notifications")
+      .select("id, clinic_id").eq("id", notificationId).eq("clinic_id", identity.clinic_id).maybeSingle();
+    if (alertError) return json({ error: "The alert could not be checked." }, 503);
+    if (!alert) return json({ error: "That alert is not part of your Clinic account." }, 404);
+    const { error } = await db.from("mc_clinic_security_reports").insert({
+      notification_id: notificationId,
+      clinic_id: identity.clinic_id,
+      reported_by: auth.user.id,
+    });
+    if (error && error.code !== "23505") return json({ error: "Your report could not be sent. Please try again." }, 503);
+    return json({ ok: true, reported: true });
+  }
+
   if (action === "mark_read") {
     const id = typeof body.notification_id === "string" ? body.notification_id : "";
-    if (!/^[0-9a-f-]{36}$/i.test(id)) return json({ error: "Invalid notification." }, 400);
-    const { error } = await admin.from("mc_clinic_security_notifications")
+    if (!uuid.test(id)) return json({ error: "Invalid notification." }, 400);
+    const { error } = await db.from("mc_clinic_security_notifications")
       .update({ read_at: new Date().toISOString() })
       .eq("id", id).eq("clinic_id", identity.clinic_id).is("read_at", null);
     if (error) return json({ error: "Notification could not be updated." }, 503);
     return json({ ok: true });
   }
 
-  const { data, error } = await admin.from("mc_clinic_security_notifications")
-    .select("id, event_type, attempted_phone_masked, attempted_email_masked, failed_attempt_count, locked_until, created_at, read_at")
+  if (action !== "list") return json({ error: "Unsupported action." }, 400);
+  // Contact details are deliberately excluded. The owner sees only the count and time.
+  const { data, error } = await db.from("mc_clinic_security_notifications")
+    .select("id, event_type, failed_attempt_count, locked_until, created_at, read_at")
     .eq("clinic_id", identity.clinic_id)
     .order("created_at", { ascending: false })
     .limit(30);
   if (error) return json({ error: "Security notifications are temporarily unavailable." }, 503);
-  return json({ notifications: data ?? [], clinic_id: identity.clinic_id });
+  const { data: reports, error: reportError } = await db.from("mc_clinic_security_reports")
+    .select("notification_id").eq("clinic_id", identity.clinic_id).eq("reported_by", auth.user.id);
+  if (reportError) return json({ error: "Report status could not be loaded." }, 503);
+  return json({
+    notifications: data ?? [],
+    reported_notification_ids: (reports ?? []).map((row) => row.notification_id),
+    clinic_id: identity.clinic_id,
+  });
 });
