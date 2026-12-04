@@ -82,7 +82,7 @@ export async function loadVerifiedClinicAccount(): Promise<
   });
   if (error) return { ok: false, error: "Your verified Clinic account could not be loaded." };
 
-  if (data?.status === "active" && data.account && Array.isArray(data.role_grants)) {
+  if (data?.status === "active" && data.account && Array.isArray(data.role_grants) && data.role_grants.length > 0) {
     const allowedRoles = new Set(["director", "lead", "admin", "teacher", "student", "parent"]);
     const validRoleGrants = data.role_grants.every((grant: unknown) => {
       if (!grant || typeof grant !== "object") return false;
