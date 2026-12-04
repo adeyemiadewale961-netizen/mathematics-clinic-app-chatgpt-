@@ -23,7 +23,6 @@ export async function activateVerifiedAccount(photo = ""): Promise<string | null
       ? account.role
       : "student";
   const id = account.clinic_id.replace(/\s+/g, "").toUpperCase();
-  const existing = useClinic.getState().people.find((person) => compactId(person.id) === id);
   const person: Person = {
     id,
     role,
@@ -36,14 +35,14 @@ export async function activateVerifiedAccount(photo = ""): Promise<string | null
     age: account.age ?? 0,
     level: ([1, 2, 3].includes(Number(account.academic_level)) ? Number(account.academic_level) : 1) as Person["level"],
     pinHash: "",
-    photo: photo || account.profile_photo_url || existing?.photo || "",
+    photo: photo || account.profile_photo_url || "",
     photoStage: account.profile_photo_url ? "assigned" : "cache",
     photoNote: account.profile_photo_url ? "Secure profile image" : "",
-    points: existing?.points ?? 0,
-    coins: existing?.coins ?? 0,
-    graduatedYear: existing?.graduatedYear ?? null,
-    wardId: existing?.wardId ?? null,
-    createdAt: existing?.createdAt ?? Date.now(),
+    points: 0,
+    coins: 0,
+    graduatedYear: null,
+    wardId: null,
+    createdAt: Date.now(),
     state: account.state ?? "",
     country: account.country ?? "Nigeria",
   };
