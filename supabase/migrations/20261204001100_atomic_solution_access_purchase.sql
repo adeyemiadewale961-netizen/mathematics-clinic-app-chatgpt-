@@ -124,8 +124,8 @@ begin
   select * into v_existing from public.mc_coin_ledger
   where user_id = p_user_id and idempotency_key = p_idempotency_key;
   if found then
-    if v_existing.event_type <> case when p_access_kind = 'written'
-        then 'solution_written_purchase' else 'solution_video_purchase' end
+    if v_existing.event_type <> (case when p_access_kind = 'written'
+        then 'solution_written_purchase' else 'solution_video_purchase' end)
        or v_existing.coin_delta <> -v_cost
        or v_existing.source_type <> 'solution_access'
        or v_existing.source_id <> p_question_id::text
