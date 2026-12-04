@@ -24,7 +24,6 @@ export function Gate() {
   const [email, setEmail] = useState("");
   const [pin, setPin] = useState("");
   const [error, setError] = useState("");
-  const [whose, setWhose] = useState<null | "google" | "id">(null);
   const [form, setForm] = useState<RegisterInput>({
     fullName: "",
     phone: "",
@@ -40,15 +39,7 @@ export function Gate() {
     birthYear: 2012,
   });
 
-  const finishGoogle = (mine: boolean) => {
-    primeAudio();
-    if (!mine) {
-      setWhose(null);
-      setError("A friend's phone does not stay signed in. Use Clinic ID and the 4-digit PIN.");
-      return;
-    }
-    enterDesk("MCS 01");
-  };
+
 
   return (
     <main className="mx-auto flex min-h-dvh max-w-lg flex-col bg-paper px-4 py-6">
@@ -62,36 +53,7 @@ export function Gate() {
         Use your Clinic ID or phone number with your 4-digit PIN in this preview. The planned account flow uses Google plus PIN for email accounts, and phone number plus PIN for accounts without email.
       </p>
 
-      {whose ? (
-        <div className="mt-4 rounded-2xl border border-line bg-card p-4">
-          <p className="font-semibold">Is this your phone or a friend's phone?</p>
-          <p className="mt-1 text-sm text-muted">Your phone can stay open. A friend's phone will ask for the PIN next time and will not keep the session.</p>
-          <div className="mt-3 flex gap-2">
-            <Btn
-              className="flex-1"
-              onClick={() => {
-                if (whose === "google") finishGoogle(true);
-                else setWhose(null);
-              }}
-            >
-              My phone
-            </Btn>
-            <Btn
-              className="flex-1"
-              tone="ghost"
-              onClick={() => {
-                if (whose === "google") finishGoogle(false);
-                else {
-                  setWhose(null);
-                  setError("On a friend's phone, enter the Clinic ID and PIN. Nothing else is saved.");
-                }
-              }}
-            >
-              Friend's phone
-            </Btn>
-          </div>
-        </div>
-      ) : null}
+
 
       {mode === "enter" ? (
         <form
@@ -103,29 +65,12 @@ export function Gate() {
             setError(message ?? "");
           }}
         >
-          <Btn
-            type="button"
-            tone="paper"
-            className="w-full"
-            onClick={() => {
-              primeAudio();
-              setWhose("google");
-            }}
-          >
-            Continue with Google
+          <Btn type="button" tone="paper" className="w-full" disabled>
+            Google sign-in (not connected in this preview)
           </Btn>
-          <Btn
-            type="button"
-            tone="ghost"
-            className="w-full"
-            onClick={() => {
-              primeAudio();
-              setWhose("google");
-            }}
-          >
-            Continue with Facebook
-          </Btn>
-          <p className="text-center text-xs text-muted">Google or Facebook is first. Phone is optional. PIN reset is email only — never SMS.</p>
+          <p className="text-center text-xs text-muted">
+            Email accounts will use Google plus the Clinic PIN. Accounts without email will use their phone number plus PIN. For now, this preview accepts a Clinic ID or phone number and PIN below.
+          </p>
           <label className="block text-sm font-semibold">
             Clinic ID or phone number
             <Field className="mt-1" value={clinicId} onChange={(event) => setClinicId(event.target.value.toUpperCase())} placeholder="MCS01 or phone number" aria-label="Clinic ID or phone number" />
