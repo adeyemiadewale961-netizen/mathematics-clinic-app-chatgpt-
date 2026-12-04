@@ -30,7 +30,7 @@ Deno.serve(async (request: Request) => {
   const clinicId = typeof body.clinic_id === "string" ? body.clinic_id.trim().toUpperCase().replace(/\s+/g, "") : "";
   const userId = typeof body.user_id === "string" ? body.user_id.trim() : "";
   const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-  if (!/^(MCS|MCT|MCP)[0-9]{2,8}$/.test(clinicId) || !uuid.test(userId)) {
+  if (!/^(MCS|MCT|MCP|MCA)[0-9]{2,8}$/.test(clinicId) || !uuid.test(userId)) {
     return json({ error: "Enter a valid Clinic ID and Supabase account ID." }, 400);
   }
 
