@@ -74,7 +74,11 @@ begin
   );
 
   insert into public.user_profiles (user_id, display_name, phone, state)
-  values (p_user_id, btrim(p_full_name), v_phone, nullif(btrim(coalesce(p_state, '')), ''));
+  values (p_user_id, btrim(p_full_name), v_phone, nullif(btrim(coalesce(p_state, '')), ''))
+  on conflict (user_id) do update
+    set display_name = excluded.display_name,
+        phone = excluded.phone,
+        state = excluded.state;
 
   insert into public.user_roles (user_id, role, branch_id, assigned_by)
   values (p_user_id, p_role, null, null);
