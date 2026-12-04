@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Eye, EyeOff } from "lucide-react";
 import { Btn, Field, ThemeSwitch, primeAudio } from "@/components/clinic/chrome";
 import { compactId } from "@/lib/clinic/cloud";
 import { useClinic, type RegisterInput } from "@/lib/clinic/store";
@@ -133,7 +134,7 @@ export function Gate() {
           </label>
           <label className="block text-sm font-semibold">
             4-digit PIN
-            <Field className="mt-1" value={pin} onChange={(event) => setPin(event.target.value.replace(/\D/g, "").slice(0, 4))} inputMode="numeric" maxLength={4} type="password" />
+            <SecretField className="mt-1" value={pin} onChange={(event) => setPin(event.target.value.replace(/\D/g, "").slice(0, 4))} inputMode="numeric" maxLength={4} aria-label="4-digit PIN" />
           </label>
           {error ? <p className="text-sm text-miss">{error}</p> : null}
           <Btn type="submit" className="w-full">
@@ -201,7 +202,7 @@ export function Gate() {
               <option value="parent">Parent</option>
             </select>
           </label>
-          <Field placeholder="4-digit PIN" value={form.pin} onChange={(event) => setForm({ ...form, pin: event.target.value.replace(/\D/g, "").slice(0, 4) })} inputMode="numeric" maxLength={4} aria-label="PIN" />
+          <SecretField placeholder="4-digit PIN" value={form.pin} onChange={(event) => setForm({ ...form, pin: event.target.value.replace(/\D/g, "").slice(0, 4) })} inputMode="numeric" maxLength={4} aria-label="PIN" />
           <label className="block text-sm font-semibold">
             Profile portrait
             <input
@@ -258,7 +259,7 @@ export function Gate() {
             </p>
           ) : null}
           <Field value={otp} onChange={(event) => setOtp(event.target.value)} placeholder="Email code" aria-label="Email code" />
-          <Field value={pin} onChange={(event) => setPin(event.target.value.replace(/\D/g, "").slice(0, 4))} placeholder="New 4-digit PIN" aria-label="New PIN" maxLength={4} />
+          <SecretField value={pin} onChange={(event) => setPin(event.target.value.replace(/\D/g, "").slice(0, 4))} placeholder="New 4-digit PIN" aria-label="New PIN" maxLength={4} inputMode="numeric" />
           {error ? <p className="text-sm text-miss">{error}</p> : null}
           <Btn type="submit" className="w-full">
             Replace PIN
@@ -320,7 +321,7 @@ export function LockGate() {
           setError(message ?? "");
         }}
       >
-        <Field value={pin} onChange={(event) => setPin(event.target.value.replace(/\D/g, "").slice(0, 4))} inputMode="numeric" maxLength={4} type="password" aria-label="PIN" placeholder="4-digit PIN" />
+        <SecretField value={pin} onChange={(event) => setPin(event.target.value.replace(/\D/g, "").slice(0, 4))} inputMode="numeric" maxLength={4} aria-label="PIN" placeholder="4-digit PIN" />
         {error ? <p className="text-sm text-miss">{error}</p> : null}
         <Btn type="submit" className="w-full">Unlock</Btn>
       </form>
@@ -344,6 +345,28 @@ export function Away() {
         Return to the hub
       </Btn>
     </main>
+  );
+}
+
+
+function SecretField({
+  className = "",
+  ...props
+}: React.ComponentProps<typeof Field>) {
+  const [visible, setVisible] = useState(false);
+  return (
+    <div className={`relative ${className}`}>
+      <Field {...props} type={visible ? "text" : "password"} className="pr-12" />
+      <button
+        type="button"
+        className="absolute right-2 top-1/2 flex size-9 -translate-y-1/2 items-center justify-center rounded-full text-muted"
+        onClick={() => setVisible((current) => !current)}
+        aria-label={visible ? "Hide PIN" : "Show PIN"}
+        aria-pressed={visible}
+      >
+        {visible ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}
+      </button>
+    </div>
   );
 }
 
