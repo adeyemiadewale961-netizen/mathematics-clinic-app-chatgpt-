@@ -96,6 +96,7 @@ Deno.serve(async (request: Request) => {
     .from("mc_clinic_auth_identities")
     .select("user_id")
     .eq("clinic_id", account.clinic_id)
+    .limit(1)
     .maybeSingle();
   if (identityError || !identity?.user_id) {
     return json({ error: "This account's secure sign-in identity is not available yet." }, 403);
