@@ -6,7 +6,7 @@ create table if not exists public.mc_clinic_identity_links (
   clinic_id text primary key
     check (
       length(clinic_id) between 5 and 11
-      and clinic_id ~ '^(MCS|MCT|MCP)[0-9]{2,8}'
+      and clinic_id ~ '^(MCS|MCT|MCP|MCA)[0-9]{2,8}'
       and substring(clinic_id from 4) !~ '[^0-9]'
     ),
   user_id uuid not null unique references auth.users(id) on delete restrict,
@@ -59,7 +59,7 @@ begin
 
   if p_actor_user_id is null or p_user_id is null
      or length(v_clinic_id) not between 5 and 11
-     or v_clinic_id !~ '^(MCS|MCT|MCP)[0-9]{2,8}'
+     or v_clinic_id !~ '^(MCS|MCT|MCP|MCA)[0-9]{2,8}'
      or substring(v_clinic_id from 4) ~ '[^0-9]' then
     raise exception 'A valid Director, Clinic ID, and Supabase user are required'
       using errcode = '22023';
