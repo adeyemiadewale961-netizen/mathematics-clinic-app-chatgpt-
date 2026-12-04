@@ -36,3 +36,8 @@ This is database groundwork only. The current app's Question Bank and scan draft
 ## Coin wallet foundation
 
 A reviewed, not-applied migration now establishes server-owned coin balances, an append-only idempotent ledger, owner-only balance/history reads, Director-controlled package and Friday-promotion settings, and a service-role-only atomic posting function. It does not perform Paystack verification, import local browser balances, or connect app coin actions. The full current coin mutation inventory is in [COIN_MUTATION_INVENTORY.md](./COIN_MUTATION_INVENTORY.md), and the migration plan is in [COIN_WALLET_MIGRATION_PLAN.md](./COIN_WALLET_MIGRATION_PLAN.md). Do not apply the migration or enable paid features without separate owner approval.
+
+
+### Points wallet foundation
+
+A second reviewed, not-applied migration (`20261204000800_points_wallet_foundation.sql`) adds server-owned points accounts and an append-only points ledger. It includes a trusted server-only points posting primitive and an atomic points-to-coins conversion using server-controlled settings (default: 1,000 points = 50 coins). It does not import browser balances or connect the app. Points/coin earning events still need trusted event verification and migration before the app can use these accounts.
