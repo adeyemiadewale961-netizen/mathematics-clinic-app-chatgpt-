@@ -42,3 +42,25 @@ Therefore, the new private table protects the Supabase database path, but it doe
 ## Safety boundary
 
 Until steps 1–6 are complete, retain the existing app behavior only as a local/demo workflow and do not use it as a secure live examination or competition system. No production migration, deployment, merge, or data import is authorised by this note.
+
+
+## Additional server-practice work (source only; not deployed)
+
+The branch now also contains a staged `practice-session` Edge Function and
+`mc_practice_attempts` migration. The function:
+- verifies the Supabase Auth bearer token;
+- requires that the Auth user is linked to an active, Director-approved
+  Mathematics Clinic **student** account;
+- returns approved question prompts/options without answer keys;
+- stores each attempt and response on the server;
+- grades answers inside a protected database function using the private answer
+  table, rather than accepting a client-supplied score or correctness flag;
+- returns the original result for duplicate submissions, including retries
+  after the attempt has completed.
+
+Typed browser helpers are available in `src/lib/clinic/server-practice.ts`.
+They are intentionally not wired into the current local-PIN/Zustand practice
+screens. The current local workflow therefore remains outside this server-side
+protection until the Auth transition and screen integration are designed,
+tested, and approved. No migration has been applied and no Edge Function has
+been deployed.
