@@ -113,7 +113,7 @@ create table if not exists public.mc_question_review_audit (
   question_id uuid references public.mc_question_bank(id) on delete set null,
   solution_id uuid references public.mc_question_solutions(id) on delete set null,
   actor_id uuid not null references auth.users(id),
-  action text not null check (action in ('question_submitted','question_approved','question_rejected','solution_submitted','solution_approved','solution_rejected','written_release_changed')),
+  action text not null check (action in ('question_draft_saved','question_submitted','question_approved','question_rejected','solution_draft_saved','solution_submitted','solution_approved','solution_rejected','video_solution_changed','written_release_changed')),
   note text,
   created_at timestamptz not null default now()
 );
