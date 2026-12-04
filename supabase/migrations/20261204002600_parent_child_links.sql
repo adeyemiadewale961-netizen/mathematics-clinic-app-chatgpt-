@@ -133,5 +133,32 @@ revoke all on function public.mc_get_parent_linked_children(uuid) from public, a
 grant execute on function public.mc_set_student_parent_phone(uuid, text) to service_role;
 grant execute on function public.mc_get_parent_linked_children(uuid) to service_role;
 
+
+create or replace function public.mc_get_student_parent_phone(p_student_user_id uuid)
+returns text
+language plpgsql
+security definer
+set search_path = ''
+as $
+declare
+  v_phone text;
+begin
+  select child.parent_phone into v_phone
+  from public.mc_clinic_auth_identities i
+  join public.mc_clinic_accounts child on child.clinic_id = i.clinic_id
+  where i.user_id = p_student_user_id
+    and i.identity_kind = 'phone_pin'
+    and child.account_role = 'student'
+    and child.account_status = 'active';
+  if not found then
+    raise exception 'A signed-in student account is required' using errcode = '42501';
+  end if;
+  return v_phone;
+end;
+$;
+
+revoke all on function public.mc_get_student_parent_phone(uuid) from public, anon, authenticated;
+grant execute on function public.mc_get_student_parent_phone(uuid) to service_role;
+
 comment on table public.mc_parent_child_links is
   'Private server-only parent/child relationship. A student opts in by adding the parent's registered phone number to their profile; parent and child retain separate accounts.';
