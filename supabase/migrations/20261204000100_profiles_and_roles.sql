@@ -20,7 +20,8 @@ create table if not exists public.user_roles (
   branch_id uuid,
   assigned_by uuid references auth.users(id),
   created_at timestamptz not null default now(),
-  unique (user_id, role, branch_id)
+  -- Treat NULL branch_id values as equal so a global role cannot be duplicated.
+  unique nulls not distinct (user_id, role, branch_id)
 );
 
 create index if not exists user_roles_user_id_idx on public.user_roles(user_id);
