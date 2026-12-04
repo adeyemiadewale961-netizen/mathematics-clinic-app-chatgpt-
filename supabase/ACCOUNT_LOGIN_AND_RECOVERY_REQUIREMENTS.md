@@ -24,7 +24,7 @@ Branch: `supabase-only-no-grok-no-vercel`.
 ## Source inspection findings
 
 - `src/components/clinic/gate.tsx` previously displayed a fake Google flow that entered the seeded `MCS 01` desk, and displayed a locally generated “Demo inbox code” for PIN reset.
-- The Clinic Gate displayed Facebook, while the separate shared auth helper supported Google and X. Neither was the agreed Clinic login flow.
+- The Clinic Gate displayed Facebook, while the separate shared auth helper previously supported Google and X. Neither was the agreed Clinic login flow; the shared helper has now been restricted to Google only.
 - `src/lib/clinic/store.ts` accepted Clinic ID or phone plus a local PIN digest. Registration required email and made phone optional.
 - `src/lib/auth/supabase-client.ts` already configures persistent Supabase sessions and automatic token refresh. However, `ClinicRoot` still trusts the local Zustand `sessionUserId`; the Supabase session is not yet the Clinic app's actual gate.
 - The local Zustand store persists `sessionUserId`, remembered Clinic ID, the local roster and other data in browser local storage. This explains why the current preview can remain open on the same phone, but it is not a verified Google session or a secure cloud account.
@@ -45,6 +45,7 @@ Branch: `supabase-only-no-grok-no-vercel`.
 - The sign-in identifier label now says Clinic ID or phone number, matching the existing local preview lookup.
 - The fake Google/Facebook provider actions were removed from the Clinic Gate. The Google button is clearly disabled in preview until real Google OAuth and the Clinic PIN step are connected; the preview no longer opens the seeded MCS 01 account when a user clicks Google.
 - The reset screen no longer generates or displays a fake OTP or changes a local PIN. It explains the free email-OTP route and administrator-handled no-email route, and clearly states that neither recovery path is connected in this preview yet.
+- The shared Supabase social sign-in helper now allows Google only; X/Twitter has been removed from its supported-provider list.
 
 ## Not yet implemented / release blockers
 
