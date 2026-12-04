@@ -113,3 +113,31 @@ interface. Do not put it in Git, the Android app, or chat, and do not paste it
 into a terminal command that may be saved in shell history. Deploy the function
 only after non-production testing and the owner's separate deployment approval. No paid billing is authorised or required for the intended free-tier setup.
 This repository change does not set the secret or deploy the function.
+
+## question-bank
+
+The authenticated `question-bank` function manages staff-side question drafts,
+question review, private written-solution drafts/review, video-solution
+metadata, and the global written-solution release switch. It verifies the
+Supabase Auth token and checks the caller's staff role. Only a global Director
+(role `director` with `branch_id IS NULL`) can change the global written
+solution release switch.
+
+Supported actions:
+- `create_question`, `update_question`, `submit_question`,
+  `review_question`
+- `save_written_solution`, `submit_written_solution`,
+  `review_written_solution`
+- `save_video_solution`
+- `set_written_release` (global Director only)
+
+The function uses the service-role key only server-side. It does not yet
+implement coin debits or issue student access grants; those must be added as
+a separate transactional payment/access workflow before students can purchase
+solutions. The app UI is not yet connected to this function.
+
+Deploy only after the owner separately approves the migration and function
+deployment, and after non-production tests:
+```sh
+supabase functions deploy question-bank
+```
