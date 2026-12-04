@@ -46,6 +46,8 @@ test("a mismatched Google identity is logged without locking the victim's PIN", 
   assert.match(reportMigration, /mc_clinic_record_identity_mismatch_alert/);
   assert.match(reportMigration, /values \(p_clinic_id, p_actor_user_id, 'identity_mismatch'\)/);
   assert.match(reportMigration, /'identity_mismatch',[\s\S]*p_actor_user_id/);
+  assert.match(reportMigration, /mc_clinic_security_notifications_event_type_check/);
+  assert.match(reportMigration, /check \(event_type in \('pin_verification_failed', 'pin_login_locked', 'identity_mismatch'\)\)/);
   assert.match(reportMigration, /grant execute on function public\.mc_clinic_record_identity_mismatch_alert\(text, uuid, text, boolean\)[\s\S]*to service_role/);
   assert.match(reportMigration, /v_actor_attempts[\s\S]*>= 5/);
   assert.match(reportMigration, /v_clinic_attempts[\s\S]*>= 20/);
