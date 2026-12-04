@@ -51,6 +51,24 @@ Deno.serve(async (request: Request) => {
   }
 
   const admin = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } });
+
+  // Prefer a Supabase-confirmed phone. If none exists, retain the phone the
+  // attempted identity registered in its profile, clearly marked unverified
+  // for administrator investigation only.
+  let attemptedPhone = auth.user.phone_confirmed_at && auth.user.phone
+    ? auth.user.phone
+    : null;
+  const attemptedPhoneVerified = Boolean(attemptedPhone);
+  if (!attemptedPhone) {
+    const { data: profile } = await admin
+      .from("user_profiles")
+      .select("phone")
+      .eq("user_id", auth.user.id)
+      .maybeSingle();
+    attemptedPhone = typeof profile?.phone === "string" && profile.phone.trim()
+      ? profile.phone.trim()
+      : null;
+  }
   const { data: account, error: accountError } = await admin
     .from("mc_clinic_accounts")
     .select("clinic_id, email, account_status, pin_hash, pin_hash_scheme")
@@ -66,7 +84,8 @@ Deno.serve(async (request: Request) => {
     const { data: failure, error: failureError } = await admin.rpc("mc_clinic_record_identity_mismatch_alert", {
       p_clinic_id: clinicId,
       p_actor_user_id: auth.user.id,
-      p_attempted_phone: auth.user.phone_confirmed_at ? auth.user.phone : null,
+      p_attempted_phone: attemptedPhone,
+      p_attempted_phone_verified: attemptedPhoneVerified,
     });
     if (failureError) return json({ error: "Clinic account verification is temporarily unavailable." }, 503);
     return json({ error: genericDenied }, 403);
@@ -132,7 +151,8 @@ Deno.serve(async (request: Request) => {
       const { data: failure, error: failureError } = await admin.rpc("mc_clinic_record_pin_failure_with_alert", {
         p_clinic_id: clinicId,
         p_actor_user_id: auth.user.id,
-        p_attempted_phone: auth.user.phone_confirmed_at ? auth.user.phone : null,
+        p_attempted_phone: attemptedPhone,
+      p_attempted_phone_verified: attemptedPhoneVerified,
       });
       if (failureError) return json({ error: "PIN verification is temporarily unavailable." }, 503);
       const lockedUntil = failure?.locked_until ?? null;
