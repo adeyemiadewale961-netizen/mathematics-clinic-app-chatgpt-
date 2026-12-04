@@ -106,7 +106,7 @@ export function Gate() {
         >
           <Field placeholder="Full name" value={form.fullName} onChange={(event) => setForm({ ...form, fullName: event.target.value })} aria-label="Full name" />
           <Field type="email" placeholder="Email (optional if you provide a phone number)" value={form.email} onChange={(event) => setForm({ ...form, email: event.target.value })} aria-label="Email (optional if phone is provided)" required={!form.phone.trim()} />
-          <Field type="tel" placeholder="Phone number (required if you have no email)" value={form.phone} onChange={(event) => setForm({ ...form, phone: event.target.value })} aria-label="Phone number (required if no email)" required={!form.email.trim()} />
+          <Field type="tel" placeholder="Phone number" value={form.phone} onChange={(event) => setForm({ ...form, phone: event.target.value })} aria-label="Phone number" required />
           <Field placeholder="State" value={form.state ?? ""} onChange={(event) => setForm({ ...form, state: event.target.value })} aria-label="State" />
           <Field placeholder="Year of birth" type="number" value={form.birthYear ?? 2012} onChange={(event) => setForm({ ...form, birthYear: Number(event.target.value) })} aria-label="Year of birth" />
           <div className="grid grid-cols-2 gap-2">
