@@ -3,11 +3,11 @@ import { Eye, EyeOff } from "lucide-react";
 import { Btn, Field, ThemeSwitch, primeAudio } from "@/components/clinic/chrome";
 import { compactId } from "@/lib/clinic/cloud";
 import { useClinic, type RegisterInput } from "@/lib/clinic/store";
-import { registerClinicWithPhonePin, signInClinicWithPhonePin, loadVerifiedClinicAccount } from "@/lib/auth/clinic-auth";
+import { registerClinicWithPhonePin, signInClinicWithPhonePin, loadVerifiedClinicAccount, restoreClinicSession } from "@/lib/auth/clinic-auth";
 import type { Person, Role } from "@/lib/clinic/types";
 import { LEVELS, type Level } from "@/lib/clinic/types";
 
-async function activateVerifiedAccount(photo = ""): Promise<string | null> {
+export async function activateVerifiedAccount(photo = ""): Promise<string | null> {
   const loaded = await loadVerifiedClinicAccount();
   if (!loaded.ok) return loaded.error;
   if (loaded.result.status !== "active" || !loaded.result.account) {
@@ -50,6 +50,27 @@ async function activateVerifiedAccount(photo = ""): Promise<string | null> {
     activeTab: "home",
   });
   return null;
+}
+
+export async function restoreVerifiedClinicSession() {
+  const restored = await restoreClinicSession();
+  const clearLocalSession = () => useClinic.setState({ sessionUserId: null, locked: false, liveId: null });
+  if (restored.status === "signed_out") {
+    clearLocalSession();
+    return;
+  }
+  if (restored.status === "signed_in") {
+    if (restored.result.status !== "active" || !restored.result.account) {
+      clearLocalSession();
+      return;
+    }
+    const message = await activateVerifiedAccount();
+    if (message) clearLocalSession();
+    return;
+  }
+  // Keep a previously verified local session only for a temporary offline
+  // check failure. Definitive authentication failures must return to the gate.
+  if (/expired|not completed|not configured/i.test(restored.error)) clearLocalSession();
 }
 
 export function Gate() {
