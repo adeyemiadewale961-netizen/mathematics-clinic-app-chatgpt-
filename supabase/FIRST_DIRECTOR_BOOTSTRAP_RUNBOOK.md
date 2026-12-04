@@ -19,11 +19,30 @@ Never solve this by making the first person who signs in a Director, by trusting
 
 ## One-time staging SQL
 
-Replace both clearly marked values with the verified values. Review the entire block before execution. Run it as one transaction using a database-owner session. It intentionally fails if any precondition is false, if a global Director already exists, or if the identity is already linked.
+Replace both clearly marked values with the verified values. First run the preflight query below separately and inspect its result. Then review and run the complete `DO` block once using a database-owner session. PostgreSQL executes the block atomically: any raised exception rolls back the block; successful execution commits it. **The block is not interactive and does not pause for review before commit**, so do not run it until the preflight and every value have been independently checked. It intentionally fails if any precondition is false, if a global Director already exists, or if the identity is already linked.
+
+Preflight query (replace the values, run separately, and verify exactly one active account and one confirmed Auth user with matching emails; also verify that there is no existing global Director or conflicting identity link):
 
 ```sql
-begin;
+select
+  u.id as auth_user_id,
+  u.email as auth_email,
+  u.email_confirmed_at,
+  a.clinic_id,
+  a.email as clinic_email,
+  a.account_status,
+  exists (select 1 from public.user_roles r where r.role = 'director' and r.branch_id is null) as global_director_exists,
+  exists (select 1 from public.mc_clinic_identity_links l where l.clinic_id = 'REPLACE-WITH-VERIFIED-CLINIC-ID' or l.user_id = 'REPLACE-WITH-VERIFIED-AUTH-USER-UUID'::uuid) as identity_link_conflict
+from auth.users u
+join public.mc_clinic_accounts a on lower(a.email) = lower(u.email)
+where u.id = 'REPLACE-WITH-VERIFIED-AUTH-USER-UUID'::uuid
+  and a.clinic_id = 'REPLACE-WITH-VERIFIED-CLINIC-ID'
+  and a.account_status = 'active';
+```
 
+The preflight must return exactly one row, with a confirmed email, matching account email, `global_director_exists = false`, and `identity_link_conflict = false`. Stop if it returns zero or multiple rows or any other value.
+
+```sql
 do $bootstrap$
 declare
   -- REQUIRED: replace with the verified Supabase Auth UUID and Clinic ID.
@@ -104,7 +123,7 @@ begin
 end;
 $bootstrap$;
 
--- Inspect the resulting records before committing.
+-- After the DO block succeeds, verify the resulting records in a separate query.
 select ur.user_id, ur.role, ur.branch_id, ur.assigned_by, ur.created_at
 from public.user_roles ur
 where ur.role = 'director' and ur.branch_id is null;
@@ -112,13 +131,9 @@ where ur.role = 'director' and ur.branch_id is null;
 select clinic_id, user_id, linked_by, linked_at
 from public.mc_clinic_identity_links
 where clinic_id = 'REPLACE-WITH-VERIFIED-CLINIC-ID';
-
--- Commit only after the returned rows match the independently verified person.
--- Otherwise, issue ROLLBACK instead of COMMIT.
-commit;
 ```
 
-**Important:** In the final query, replace the Clinic ID placeholder with the same verified Clinic ID used above. Inspect the result before allowing the transaction to commit. If the SQL editor cannot pause between inspection and commit in a single transaction, execute the `DO` block and inspection queries inside a manually controlled transaction, inspect the results, then issue `COMMIT` or `ROLLBACK` explicitly.
+**Important:** Replace every placeholder consistently in both the preflight and bootstrap block. The post-bootstrap queries are verification only; the bootstrap has already committed if it succeeded. If the post-check does not match the verified person, stop all access and escalate for an owner-approved, audited correction. Do not attempt to edit or delete immutable identity audit records.
 
 ## After bootstrap
 
