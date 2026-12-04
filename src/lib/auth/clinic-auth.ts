@@ -169,8 +169,9 @@ export type ParentCoinRequest = {
   child_name: string;
   requested_coins: number;
   note: string;
-  status: "pending" | "acknowledged" | "fulfilled" | "declined" | "cancelled";
+  status: "pending" | "postponed" | "acknowledged" | "accepted" | "fulfilled" | "declined" | "cancelled";
   created_at: string;
+  postponed_until?: string | null;
 };
 
 async function parentCoinRequestAction<T>(body: Record<string, unknown>): Promise<
@@ -195,8 +196,14 @@ export async function listParentCoinRequests() {
   return parentCoinRequestAction<{ requests: ParentCoinRequest[] }>({ action: "list_for_parent" });
 }
 
-export async function respondToParentCoinRequest(requestId: string, status: "acknowledged" | "declined") {
+export async function respondToParentCoinRequest(requestId: string, status: "accepted" | "declined") {
   return parentCoinRequestAction<{ status: string }>({ action: "respond", request_id: requestId, status });
+}
+
+export async function postponeParentCoinRequest(requestId: string, minutes: 15 | 30 | 60 | 120 | 360) {
+  return parentCoinRequestAction<{ status: string; postponed_until: string }>({
+    action: "postpone", request_id: requestId, minutes,
+  });
 }
 
 export async function cancelParentCoinRequest(requestId: string) {
