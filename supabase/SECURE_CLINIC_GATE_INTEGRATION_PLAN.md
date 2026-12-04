@@ -104,3 +104,17 @@ The next review confirmed these concrete integration constraints:
 
 GitHub Actions run [47386092772](https://github.com/adeyemiadewale961-netizen/mathematics-clinic-app-chatgpt-/actions/runs/47386092772), for commit `6603a3fc2cc4bdbb2ab605dd800b6bce0bd88bc6`, completed successfully on 2026-12-04. The production web build (without database migrations), TypeScript check, automated tests, and lint all passed. This validates the repository checks only; it does not validate a live Supabase project, migrations, OAuth provider configuration, Android deep links, or production authorization.
 
+## First Director bootstrap procedure (2026-12-04)
+
+A separate owner-operated staging runbook now documents the bootstrap gap and a one-time controlled procedure:
+
+- See `supabase/FIRST_DIRECTOR_BOOTSTRAP_RUNBOOK.md`.
+- The procedure requires independent owner verification, an existing confirmed Google Auth identity, an active matching legacy Clinic account, and a matching registered email.
+- It creates the initial verified legacy identity link, global Director grant, and both audit records atomically.
+- It is not a migration, public endpoint, app feature, or automatic first-user promotion.
+- The runbook is documentation only and has not been executed. It does not authorize staging or production changes.
+- The normal app gate still requires the Director to complete the usual Google + Clinic ID + PIN enrollment. The bootstrap link is not a login bypass.
+- Existing projects with a Director must not use the first-Director bootstrap. Director succession/replacement needs a separate audited owner-approved process.
+
+The SQL bootstrap assumes the listed migrations and legacy account table already exist in staging. It is not safe to run before reviewing and applying those migrations with explicit staging approval. Production use requires separate owner approval after staging validation.
+
