@@ -28,6 +28,7 @@ async function setup() {
   await runMigration(db, "../supabase/migrations/20261204000600_question_bank_review_and_solutions.sql");
   await runMigration(db, "../supabase/migrations/20261204001500_private_question_answer_keys.sql");
   await runMigration(db, "../supabase/migrations/20261204001600_server_practice_attempts.sql");
+  await runMigration(db, "../supabase/migrations/20261204001700_grade_practice_answers_in_database.sql");
   return db;
 }
 
@@ -56,12 +57,12 @@ test("practice answers are graded and stored only by the server", async () => {
     const attemptId = attempt.rows[0].id;
 
     await assert.rejects(
-      db.query("select * from public.mc_submit_practice_answer($1,$2,$3,$4,$5)", [attemptId, other, questionId, "C", true]),
+      db.query("select * from public.mc_submit_practice_answer($1,$2,$3,$4)", [attemptId, other, questionId, "C"]),
       /Practice attempt not found/i,
     );
     await db.exec("set role authenticated");
     await assert.rejects(
-      db.query("select * from public.mc_submit_practice_answer($1,$2,$3,$4,$5)", [attemptId, learner, questionId, "C", true]),
+      db.query("select * from public.mc_submit_practice_answer($1,$2,$3,$4,$5)", [attemptId, learner, questionId, "C"]),
       /permission denied/i,
     );
     await db.exec("reset role");
@@ -76,7 +77,7 @@ test("practice answers are graded and stored only by the server", async () => {
 
     const duplicate = await db.query(
       "select public.mc_submit_practice_answer($1,$2,$3,$4,$5) as result",
-      [attemptId, learner, questionId, "A", false],
+      [attemptId, learner, questionId, "A"],
     );
     assert.equal(duplicate.rows[0].result.duplicate, true);
     assert.equal(duplicate.rows[0].result.score, 1);
