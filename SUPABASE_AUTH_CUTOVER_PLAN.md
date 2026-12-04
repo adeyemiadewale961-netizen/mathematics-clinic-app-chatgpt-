@@ -105,7 +105,7 @@ The follow-up source review also confirmed these constraints for the implementat
 - `src/lib/auth/use-current-user.ts` exposes a normalized `AppUser` shape (`id`, `displayName`, `primaryEmail`, `profileImageUrl`, `isDevFallback`). Keep this public shape stable while changing the session provider, so existing screens do not need an unnecessary identity-model rewrite.
 - `src/lib/auth/gates.tsx` centralizes signed-in/signed-out rendering, redirects, sign-in buttons, and sign-out. Replace the provider calls behind this boundary rather than scattering Supabase calls throughout UI components.
 - `src/lib/auth/client.ts` currently owns the Better Auth client, Grok provider list, preview bearer token in `sessionStorage`, popup flow, and sign-out cleanup. A Supabase replacement must remove the Grok preview token and popup protocol rather than carrying either into the new implementation.
-- `src/lib/auth/gate-session.server.ts` is a separate Better Auth plugin that materializes sessions from a Grok gate identity and writes session/marker cookies. This is not ordinary Google OAuth. Its product purpose and whether it is still required must be decided before removing it; do not silently recreate a trusted identity-header bypass in Supabase.
+- The former `x-grok-identity` / gate-session integration has been removed from the active branch. This intentionally disables Grok-hosted zero-click sign-in; do not recreate a trusted identity-header bypass in Supabase.
 - `src/lib/multiplayer/call.ts` is the only inspected server-function wrapper using `authMiddleware`; it returns the middleware-verified user ID and explicitly refuses live calls when secure auth is not configured. Preserve that verified-identity contract.
 - `vite.config.ts` still wires the Grok PWA plugin, development-only auth popup middleware, PGLite bootstrap, and the Vercel Nitro preset. The popup plugin is development-server middleware, while Vercel is the current production Nitro preset. These are separate removals and must not be conflated.
 
@@ -114,7 +114,7 @@ The follow-up source review also confirmed these constraints for the implementat
 1. Preserve the `AppUser` and gate component contracts while introducing the Supabase session client and tests.
 2. Establish the supported runtime/deployment target and move every server-only operation off the current Nitro/Vercel server before removing the preset.
 3. Replace `verify.server.ts` and `authMiddleware` with Supabase JWT verification; migrate the three Customer Care/RTC endpoints and multiplayer identity function.
-4. Resolve the Grok gate-identity feature explicitly. Until its required behavior is understood and replaced with a secure, approved mechanism, keep the existing gate-specific code isolated rather than converting its trusted identity header into an authentication shortcut.
+4. The legacy Grok gate-identity feature is now removed. If zero-click organization sign-in is still required later, design a Supabase-compatible, cryptographically verified identity flow with explicit approval; never trust a forwarded identity header.
 5. Only after all imports and behavior have moved, remove Better Auth, Grok auth/PWA code, PGlite runtime dependencies where no longer needed, and Vercel/Nitro deployment dependencies.
 
 This refinement is based on source inspection; it does not represent an implementation or live Supabase configuration change.
