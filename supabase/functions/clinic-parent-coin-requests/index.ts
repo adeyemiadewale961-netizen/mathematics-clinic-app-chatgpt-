@@ -46,12 +46,25 @@ Deno.serve(async (request: Request) => {
 
   if (body.action === "respond") {
     const requestId = typeof body.request_id === "string" ? body.request_id : "";
-    const status = body.status === "acknowledged" || body.status === "declined" ? body.status : "";
-    if (!requestId || !status) return json({ error: "Choose a valid request response." }, 400);
+    const status = body.status === "accepted" || body.status === "acknowledged" || body.status === "declined" ? body.status : "";
+    if (!requestId || !status) return json({ error: "Choose accept or decline for this request." }, 400);
     const { data, error } = await admin.rpc("mc_update_parent_coin_request", {
       p_parent_user_id: auth.user.id, p_request_id: requestId, p_status: status,
     });
     if (error) return json({ error: error.code === "P0002" ? error.message : "That request could not be updated." }, 400);
+    return json(data);
+  }
+
+  if (body.action === "postpone") {
+    const requestId = typeof body.request_id === "string" ? body.request_id : "";
+    const minutes = Number(body.minutes);
+    if (!requestId || ![15, 30, 60, 120, 360].includes(minutes)) {
+      return json({ error: "Choose 15 minutes, 30 minutes, 1 hour, 2 hours, or 6 hours." }, 400);
+    }
+    const { data, error } = await admin.rpc("mc_postpone_parent_coin_request", {
+      p_parent_user_id: auth.user.id, p_request_id: requestId, p_minutes: minutes,
+    });
+    if (error) return json({ error: error.code === "P0002" ? error.message : "That request could not be postponed." }, 400);
     return json(data);
   }
 
