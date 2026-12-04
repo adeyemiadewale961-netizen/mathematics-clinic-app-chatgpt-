@@ -104,3 +104,9 @@ These are source changes only. They are not wired into the current Gate or app r
 - Parents and teachers must additionally select `Mr`, `Miss`, or `Mrs`. Students do not receive a title field.
 - The local registration action validates these values as well as the form, and the central account table constrains any non-null gender value to `Male` or `Female`. Null remains possible for legacy records during pending review; it must be resolved before activation.
 - Source-only change. No production migration has been applied.
+
+
+## Follow-up implementation: activation requires complete demographics
+
+- Added migration `20261204001400_require_complete_profile_before_activation.sql` with a database constraint that prevents setting an account to `active` unless gender is Male or Female, and requires parents/teachers to have Mr/Miss/Mrs. Students must have no title; the seeded lead role is exempt from adult-title selection but still requires gender.
+- This protects against incomplete legacy imports or future server-side paths bypassing browser registration validation. The constraint is source-only and has not been applied.
