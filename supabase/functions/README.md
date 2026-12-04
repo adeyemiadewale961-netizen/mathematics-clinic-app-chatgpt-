@@ -93,3 +93,29 @@ Deploy after testing the function:
 ```sh
 supabase functions deploy youtube-feed
 ```
+
+## scan-exam-page
+
+The authenticated `scan-exam-page` function reads a photographed exam page
+using Google Gemini 2.5 Flash. It returns structured question boxes while
+excluding solution steps. It verifies the Supabase access token and checks
+that the caller has a Director, Lead, or Admin role in `public.user_roles`.
+The Gemini key and Supabase service-role key remain in Edge Function secrets;
+neither is sent to the Android app.
+
+Required secret:
+- `GEMINI_API_KEY`: Google AI Studio / Gemini API key.
+
+Set the secret only in the Supabase project secret manager (never in Git,
+the Android app, or chat), then deploy only after non-production testing and
+the owner's separate deployment approval:
+
+```sh
+supabase secrets set GEMINI_API_KEY=...
+supabase functions deploy scan-exam-page
+```
+
+Do not paste the key into a terminal command that is saved in shell history.
+Use the Supabase dashboard's Edge Function secrets interface or a secure
+secret-input workflow. This repository change does not set the secret or deploy
+the function.
