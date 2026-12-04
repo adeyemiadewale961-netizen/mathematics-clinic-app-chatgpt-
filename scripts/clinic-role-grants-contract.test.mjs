@@ -19,11 +19,13 @@ test("Clinic account endpoint loads role grants for the verified Auth identity",
   assert.match(edgeSource, /role_grants:/);
   assert.match(edgeSource, /branch_id: grant\.branch_id/);
   assert.match(edgeSource, /Your Clinic permissions could not be loaded/);
+  assert.match(edgeSource, /roleGrants\.length === 0/);
+  assert.match(edgeSource, /Your Clinic access has not been assigned yet/);
 });
 
 test("client requires a valid role-grant array and preserves branch scope", () => {
   assert.match(clientSource, /role_grants: SecureClinicRoleGrant\[\]/);
-  assert.match(clientSource, /Array\.isArray\(data\.role_grants\)/);
+  assert.match(clientSource, /Array\.isArray\(data\.role_grants\) && data\.role_grants\.length > 0/);
   assert.match(clientSource, /allowedRoles\.has\(String\(item\.role\)\)/);
   assert.match(clientSource, /item\.branch_id === null \|\| typeof item\.branch_id === "string"/);
   assert.match(clientSource, /data\.role_grants as SecureClinicRoleGrant\[\]/);
