@@ -7,6 +7,7 @@ export type ClinicAccountProfile = {
   email: string | null;
   phone: string | null;
   gender: string | null;
+  salutation: "Mr" | "Miss" | "Mrs" | null;
   age: number | null;
   academic_level: 1 | 2 | 3 | null;
   state: string | null;
