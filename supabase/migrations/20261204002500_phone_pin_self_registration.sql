@@ -31,18 +31,22 @@ declare
 begin
   v_phone := regexp_replace(coalesce(p_phone, ''), '[^0-9+]', '', 'g');
   if p_user_id is null
+     or p_role is null
      or p_role not in ('student', 'teacher', 'parent')
      or length(btrim(coalesce(p_full_name, ''))) not between 1 and 160
      or length(regexp_replace(v_phone, '[^0-9]', '', 'g')) < 8
+     or p_gender is null
      or p_gender not in ('Male', 'Female')
+     or p_age is null
      or p_age not between 5 and 99
+     or p_academic_level is null
      or p_academic_level not in (1, 2, 3)
      or length(btrim(coalesce(p_country, ''))) not between 2 and 100
      or length(coalesce(p_pin_hash, '')) < 30 then
     raise exception 'Registration details are invalid' using errcode = '22023';
   end if;
 
-  if p_role in ('teacher', 'parent') and p_salutation not in ('Mr', 'Miss', 'Mrs') then
+  if p_role in ('teacher', 'parent') and coalesce(p_salutation, '') not in ('Mr', 'Miss', 'Mrs') then
     raise exception 'A title is required for this account type' using errcode = '22023';
   end if;
   if p_role = 'student' and nullif(p_salutation, '') is not null then
