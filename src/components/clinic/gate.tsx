@@ -195,7 +195,7 @@ export function Gate() {
           {(form.role === "teacher" || form.role === "parent") ? (
             <label className="block text-sm font-semibold">
               Title
-              <select required className="mt-1 min-h-11 w-full rounded-2xl border border-line bg-card px-3 text-sm" value={form.salutation ?? ""} onChange={(event) => setForm({ ...form, salutation: event.target.value })}>
+              <select required className="mt-1 min-h-11 w-full rounded-2xl border border-line bg-card px-3 text-sm" value={form.salutation ?? ""} onChange={(event) => setForm({ ...form, salutation: event.target.value as "Mr" | "Miss" | "Mrs" | "" })}>
                 <option value="">Select title</option>
                 <option value="Mr">Mr</option>
                 <option value="Miss">Miss</option>
