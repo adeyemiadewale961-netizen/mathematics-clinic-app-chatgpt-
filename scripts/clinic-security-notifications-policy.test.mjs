@@ -57,7 +57,7 @@ test("owner can submit a one-tap report scoped to their own Clinic ID", () => {
   assert.match(ownerUi, /action: "report", notification_id: id/);
 });
 
-test("only global Directors and Admins can see report queue phone details", () => {
+test("only global Directors, Leads and Admins can see report queue phone details", () => {
   assert.match(inbox, /action === "admin_list_reports"/);
   assert.match(inbox, /\.in\("role", \["director", "lead", "admin"\]\)/);
   assert.match(inbox, /role\.branch_id === null/);
