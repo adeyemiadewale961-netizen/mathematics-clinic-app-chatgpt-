@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { AdminScreen } from "@/components/clinic/admin";
 import { Shell } from "@/components/clinic/chrome";
 import { AssignmentScreens, CompDetail, CompeteHome, VideoVoteScreen } from "@/components/clinic/compete";
-import { Away, Gate, LockGate } from "@/components/clinic/gate";
+import { Away, Gate, LockGate, restoreVerifiedClinicSession } from "@/components/clinic/gate";
 import { CoinDesk, HomeScreen, LiveScreen, PracticeSetup, ReviewScreen, SessionScreen, VideoScreen } from "@/components/clinic/learn";
 import { Splash } from "@/components/clinic/splash";
 import {
@@ -31,13 +31,17 @@ export function ClinicRoot() {
 
   useEffect(() => {
     let live = true;
-    void Promise.resolve(useClinic.persist.rehydrate()).finally(() => {
-      if (!live) return;
-      const state = useClinic.getState();
-      if (!state.themeChosen) state.setLook({ theme: "soft", themeChosen: true });
-      document.documentElement.dataset.theme = useClinic.getState().theme;
-      setBooted(true);
-    });
+    void Promise.resolve(useClinic.persist.rehydrate())
+      .then(async () => {
+        await restoreVerifiedClinicSession();
+      })
+      .finally(() => {
+        if (!live) return;
+        const state = useClinic.getState();
+        if (!state.themeChosen) state.setLook({ theme: "soft", themeChosen: true });
+        document.documentElement.dataset.theme = useClinic.getState().theme;
+        setBooted(true);
+      });
     return () => {
       live = false;
     };
