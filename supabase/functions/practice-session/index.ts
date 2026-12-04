@@ -27,6 +27,26 @@ Deno.serve(async (request: Request) => {
   const userId = auth.user.id;
   const db = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } });
 
+  // Only Director-approved, active student accounts linked to this verified
+  // Supabase identity may start or submit a Mathematics Clinic practice paper.
+  const { data: identity, error: identityError } = await db
+    .from("mc_clinic_identity_links")
+    .select("clinic_id")
+    .eq("user_id", userId)
+    .maybeSingle();
+  if (identityError) return json({ error: "Your Clinic account could not be verified." }, 503);
+  if (!identity) return json({ error: "Your Supabase login is not linked to a Mathematics Clinic account." }, 403);
+
+  const { data: clinicAccount, error: accountError } = await db
+    .from("mc_clinic_accounts")
+    .select("account_role,account_status")
+    .eq("clinic_id", identity.clinic_id)
+    .maybeSingle();
+  if (accountError) return json({ error: "Your Clinic account status could not be checked." }, 503);
+  if (clinicAccount?.account_status !== "active" || clinicAccount.account_role !== "student") {
+    return json({ error: "An active, approved student account is required for practice." }, 403);
+  }
+
   let body: Record<string, unknown>;
   try { body = await request.json(); } catch { return json({ error: "Invalid request." }, 400); }
 
