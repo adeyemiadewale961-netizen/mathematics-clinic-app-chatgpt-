@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Mic, MicOff, Phone, PhoneOff, Circle, Download, ShieldAlert, RefreshCw, CheckCheck } from "lucide-react";
 import { Area, Btn, Card, Charge, Field, Killed, Shown, useSensitive } from "@/components/clinic/chrome";
 import { audioContext } from "@/lib/clinic/audio";
@@ -784,7 +784,7 @@ export function NoticeScreen() {
   const [securityState, setSecurityState] = useState<"loading" | "ready" | "signed_out" | "error">("loading");
   const [securityError, setSecurityError] = useState("");
 
-  const loadSecurityNotices = async () => {
+  const loadSecurityNotices = useCallback(async () => {
     if (!supabase) {
       setSecurityState("signed_out");
       return;
@@ -806,11 +806,14 @@ export function NoticeScreen() {
     }
     setSecurityNotices(Array.isArray(data?.notifications) ? data.notifications : []);
     setSecurityState("ready");
-  };
+  }, []);
 
   useEffect(() => {
     void loadSecurityNotices();
-  }, []);
+    // Refresh the private inbox periodically while this screen is open.
+    const refresh = window.setInterval(() => void loadSecurityNotices(), 30_000);
+    return () => window.clearInterval(refresh);
+  }, [loadSecurityNotices]);
 
   const markSecurityNoticeRead = async (id: string) => {
     if (!supabase) return;
