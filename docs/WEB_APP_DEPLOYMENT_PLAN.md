@@ -47,7 +47,7 @@ Before selecting or connecting a host, verify all of the following against the e
 1. Finish migrating the app's active authentication and data workflows from local/demo state to Supabase Auth, RLS-protected tables, and Edge Functions.
 2. Keep database migrations and Edge Function deployment as separate, explicitly approved operations.
 3. Choose a compatible SSR host and create a preview environment.
-4. Separate the production application build from database migration commands.
+4. Use \`npm run build:web\` for the production application build; keep database migration commands separate and explicitly approved.
 5. Deploy a preview build and test sign-in, role enforcement, navigation, media, uploads, server routes, and error handling on desktop and mobile browsers.
 6. Configure the production domain and Supabase Auth redirects after preview validation.
 7. Deploy the production web app only after owner approval.
