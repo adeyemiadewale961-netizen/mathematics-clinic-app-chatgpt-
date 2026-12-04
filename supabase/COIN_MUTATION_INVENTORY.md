@@ -8,7 +8,6 @@ Primary source: `src/lib/clinic/store.ts`. The current wallet is part of the cli
 
 | Event | Current rule in code | Current record | Migration requirement |
 |---|---|---|---|
-| Login streak | When streak is at least 4 days and not already paid today, credit configurable `streakBonus` | Balance and visit marker only; no ledger entry | Server-side once-per-user-per-day idempotency key; preserve streak calculation |
 | Correct answer | +10 points per correct answer; +1 coin each fifth correct answer (based on current attempt history) | Ledger records points and coin amount; attempt history is truncated to 300 rows | Server must verify answer and attempt; idempotent per attempt; preserve fifth-correct rule using a durable lifetime count (not the truncated browser array) |
 | Competition completion | Points bonus based on rank: `max(5, 90 - min(rank - 1, 6) * 12)`; no coin credit | Points-only ledger entry; rank currently uses local/demo field scores | Server-owned result/rank calculation; do not turn points into coins |
 | Login streak | From the 4th consecutive login, configurable streak bonus once per day | Balance and visit marker only; no ledger entry; date calculation currently uses UTC | Server-calculated consecutive-day streak in Africa/Lagos time; unique daily reward and append-only ledger entry |
@@ -37,10 +36,11 @@ Primary source: `src/lib/clinic/store.ts`. The current wallet is part of the cli
 
 ## Top-ups and external payment
 
-- `buyCoins(amount)` directly credits whatever amount the client passes. It does not verify Paystack, a transaction reference, currency, expected amount, or user ownership. It is not a valid payment operation and must be replaced.
-- The Coin Desk UI explicitly says online payments are not enabled and warns users not to send money. It also contains planned monthly top-up text that must not be mistaken for a live package.
-- Approved pricing decisions already recorded for the future server-controlled package settings: 100 coins for ₦100; 200 coins for ₦190; Friday promotion of 120 coins per ₦100 when enabled. These differ from the stale Coin Desk copy and must be reconciled in UI when payments are actually implemented.
+- The unsafe `buyCoins(amount)` browser credit has been changed to fail closed: it no longer changes a balance and tells the user purchases are unavailable until verified Paystack payments are connected. No Paystack credit endpoint exists yet.
+- The Coin Desk copy now accurately says payments are disabled, identifies Paystack as the only approved provider, and displays the approved coin packages rather than obsolete weekly/monthly/term plans. It labels the displayed balance as a local preview balance.
+- Approved pricing for future server-controlled packages: 100 coins for ₦100; 200 coins for ₦190; Friday promotion of 120 coins per ₦100 when enabled. The promotion remains off by default.
 - Do not add an OPay route. The approved direction is Paystack only.
+- Customer Care voice-call screens mention a student usage rate, but the UI explicitly says student coin deduction is not activated. Treat this as an unimplemented future charge, not an active fee.
 - A successful browser redirect is not proof of payment. Credit only after trusted server-side Paystack verification of reference, status, amount, currency, and expected user.
 
 ## Other financial rules that need accounting treatment
@@ -59,6 +59,7 @@ Each financial event needs a unique idempotency key, user/actor identity, signed
 
 ## Safe migration sequence
 
+0. Establish trusted identity first. The Director-verified Clinic ID to Supabase Auth mapping foundation is in `20261204000900_clinic_identity_links.sql` with `supabase/functions/link-clinic-identity/index.ts`. It is source-only and not deployed. A verified account-reconciliation process is still required; do not self-claim Clinic IDs or import local balances.
 1. Implement server-owned wallet and append-only ledger with RLS; browser may read own balance/history but cannot mutate either.
 2. Implement atomic database functions for debit/credit/conversion/refund and source-record creation/update.
 3. Implement server-verified Paystack top-up crediting; pricing and Friday promotion are server-controlled.
@@ -68,4 +69,4 @@ Each financial event needs a unique idempotency key, user/actor identity, signed
 
 ## Scope boundary
 
-This inventory does not authorize changing coin values, deducting user coins, crediting balances, applying database migrations, deploying Edge Functions, or enabling payments. Preserve the existing rules unless the owner explicitly changes them.
+This inventory does not authorize changing coin values, deducting user coins, crediting balances, applying database migrations, deploying Edge Functions, or enabling payments. Preserve the existing rules unless the owner explicitly changes them. Apart from disabling the arbitrary browser top-up, the app still contains local preview balance mutations; it is not ready for a production wallet connection.
