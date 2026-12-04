@@ -197,8 +197,10 @@ begin
     -- financial meaning. Reusing a key for a different debit/credit must fail.
     if v_existing.coin_delta <> p_coin_delta
        or v_existing.event_type <> p_event_type
+       or v_existing.actor_user_id is distinct from p_actor_user_id
        or v_existing.source_type is distinct from p_source_type
-       or v_existing.source_id is distinct from p_source_id then
+       or v_existing.source_id is distinct from p_source_id
+       or v_existing.metadata is distinct from coalesce(p_metadata, '{}'::jsonb) then
       raise exception 'Idempotency key was already used for a different coin transaction'
         using errcode = '23505';
     end if;
