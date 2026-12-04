@@ -106,16 +106,8 @@ neither is sent to the Android app.
 Required secret:
 - `GEMINI_API_KEY`: Google AI Studio / Gemini API key.
 
-Set the secret only in the Supabase project secret manager (never in Git,
-the Android app, or chat), then deploy only after non-production testing and
-the owner's separate deployment approval:
-
-```sh
-supabase secrets set GEMINI_API_KEY=...
-supabase functions deploy scan-exam-page
-```
-
-Do not paste the key into a terminal command that is saved in shell history.
-Use the Supabase dashboard's Edge Function secrets interface or a secure
-secret-input workflow. This repository change does not set the secret or deploy
-the function.
+Add the secret through the Supabase Dashboard's Edge Function secrets
+interface. Do not put it in Git, the Android app, or chat, and do not paste it
+into a terminal command that may be saved in shell history. Deploy the function
+only after non-production testing and the owner's separate deployment approval.
+This repository change does not set the secret or deploy the function.
