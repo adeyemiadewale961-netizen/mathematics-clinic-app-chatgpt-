@@ -222,7 +222,7 @@ begin
   select * into v_existing_coins from public.mc_coin_ledger
   where user_id = p_user_id and idempotency_key = p_idempotency_key;
 
-  if found or v_existing_points.id is not null then
+  if v_existing_points.id is not null or v_existing_coins.id is not null then
     return jsonb_build_object(
       'ok', true, 'duplicate', true,
       'points_balance', v_points.balance,
