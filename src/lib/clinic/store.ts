@@ -490,8 +490,8 @@ export const useClinic = create<Data & Actions>()(
         if (!input.fullName.trim() || !input.email.includes("@")) {
           return "Name and a valid email are required. Phone is optional.";
         }
-        if (!input.gender) return "Please select your gender.";
-        if ((input.role === "teacher" || input.role === "parent") && !input.salutation) return "Please select Mr, Miss, or Mrs.";
+        if (input.gender !== "Male" && input.gender !== "Female") return "Please select Male or Female for gender.";
+        if ((input.role === "teacher" || input.role === "parent") && !["Mr", "Miss", "Mrs"].includes(input.salutation ?? "")) return "Please select Mr, Miss, or Mrs.";
         if (input.age < 5 || input.age > 99) return "Age looks out of range.";
         const phone = input.phone.replace(/\s+/g, "");
         if (phone && phone.replace(/\D/g, "").length < 8) return "That phone number looks too short.";
