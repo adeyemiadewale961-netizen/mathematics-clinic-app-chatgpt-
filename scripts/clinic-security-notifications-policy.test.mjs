@@ -19,6 +19,9 @@ test("failed PIN attempts create private security alerts and audit records trans
   assert.match(reportMigration, /mc_clinic_record_pin_failure_with_alert/);
   assert.match(reportMigration, /drop constraint if exists mc_clinic_pin_security_audit_action_check/);
   assert.match(reportMigration, /\x27pin_verification_failed\x27/);
+  // Preserve audit actions introduced by the earlier device-enrollment migration.
+  assert.match(reportMigration, /'device_enrolled'/);
+  assert.match(reportMigration, /'pin_enrollment_completed'/);
   assert.match(reportMigration, /mc_clinic_record_pin_failure\(p_clinic_id\)/);
   assert.match(reportMigration, /insert into public\.mc_clinic_pin_security_audit/);
   assert.match(reportMigration, /insert into public\.mc_clinic_security_notifications/);
