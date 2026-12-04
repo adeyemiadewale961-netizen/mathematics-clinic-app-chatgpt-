@@ -14,7 +14,14 @@ export async function activateVerifiedAccount(photo = ""): Promise<string | null
     return "This Clinic account is not active yet. Please contact the Clinic administrator.";
   }
   const account = loaded.result.account;
-  const role: Role = account.role === "teacher" || account.role === "parent" ? account.role : "student";
+  const hasGlobalStaffGrant = loaded.result.role_grants.some(
+    (grant) => ["director", "lead", "admin"].includes(grant.role) && grant.branch_id === null,
+  );
+  const role: Role = hasGlobalStaffGrant
+    ? "lead"
+    : account.role === "teacher" || account.role === "parent"
+      ? account.role
+      : "student";
   const id = account.clinic_id.replace(/\s+/g, "").toUpperCase();
   const existing = useClinic.getState().people.find((person) => compactId(person.id) === id);
   const person: Person = {
