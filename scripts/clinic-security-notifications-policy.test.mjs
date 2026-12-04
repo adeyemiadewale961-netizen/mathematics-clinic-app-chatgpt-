@@ -7,32 +7,50 @@ async function source(path) {
   return readFile(fileURLToPath(new URL(path, import.meta.url)), "utf8");
 }
 
-const migration = await source("../supabase/migrations/20261204002000_clinic_security_login_alerts.sql");
+const baseMigration = await source("../supabase/migrations/20261204002000_clinic_security_login_alerts.sql");
+const reportMigration = await source("../supabase/migrations/20261204002100_clinic_security_owner_reports.sql");
 const enroll = await source("../supabase/functions/clinic-pin-enroll/index.ts");
 const inbox = await source("../supabase/functions/clinic-security-notifications/index.ts");
+const ownerUi = await source("../src/components/clinic/social.tsx");
+const adminUi = await source("../src/components/clinic/admin.tsx");
 
-test("failed PIN attempts create private owner security alerts and audit records transactionally", () => {
-  assert.match(migration, /create table if not exists public\.mc_clinic_security_notifications/);
-  assert.match(migration, /mc_clinic_record_pin_failure_with_alert/);
-  assert.match(migration, /mc_clinic_record_pin_failure\(p_clinic_id\)/);
-  assert.match(migration, /insert into public\.mc_clinic_pin_security_audit/);
-  assert.match(migration, /insert into public\.mc_clinic_security_notifications/);
-  assert.match(migration, /grant execute on function public\.mc_clinic_record_pin_failure_with_alert[\s\S]*to service_role/);
+test("failed PIN attempts create private security alerts and audit records transactionally", () => {
+  assert.match(baseMigration, /create table if not exists public\.mc_clinic_security_notifications/);
+  assert.match(reportMigration, /mc_clinic_record_pin_failure_with_alert/);
+  assert.match(reportMigration, /mc_clinic_record_pin_failure\(p_clinic_id\)/);
+  assert.match(reportMigration, /insert into public\.mc_clinic_pin_security_audit/);
+  assert.match(reportMigration, /insert into public\.mc_clinic_security_notifications/);
+  assert.match(reportMigration, /grant execute on function public\.mc_clinic_record_pin_failure_with_alert[\s\S]*to service_role/);
 });
 
-test("attempted contact details are masked and only a verified phone is recorded", () => {
-  assert.match(enroll, /maskPhone\(auth\.user\.phone_confirmed_at \? auth\.user\.phone : null\)/);
-  assert.match(enroll, /maskEmail\(auth\.user\.email\)/);
-  assert.match(enroll, /account\.email\.trim\(\)\.toLowerCase\(\) !== auth\.user\.email\.trim\(\)\.toLowerCase\(\)[\s\S]*?mc_clinic_record_pin_failure_with_alert/);
-  assert.match(enroll, /slice\(0, 3\).*slice\(-3\)/s);
-  assert.doesNotMatch(enroll, /p_attempted_phone_masked:\s*auth\.user\.phone\s*,/);
+test("only a verified attempted phone is retained for authorised admin investigation", () => {
+  assert.match(enroll, /p_attempted_phone: auth\.user\.phone_confirmed_at \? auth\.user\.phone : null/);
+  assert.doesNotMatch(enroll, /p_attempted_phone_masked|p_attempted_email_masked/);
+  assert.match(reportMigration, /attempted_phone text/);
+  assert.match(reportMigration, /Only global Directors and global Admins/);
 });
 
-test("only a PIN-enrolled identity can read its own Clinic security inbox", () => {
-  assert.match(inbox, /authClient\.auth\.getUser\(token\)/);
-  assert.match(inbox, /from\("mc_clinic_auth_identities"\)/);
-  assert.match(inbox, /\.eq\("user_id", auth\.user\.id\)/);
+test("owner inbox never selects or returns contact details", () => {
+  assert.match(inbox, /\.select\("id, event_type, failed_attempt_count, locked_until, created_at, read_at"\)/);
+  assert.doesNotMatch(inbox, /attempted_phone, attempted_email|attempted_phone_masked|attempted_email_masked/);
+  assert.match(ownerUi, /Failed attempts: \{notice\.failed_attempt_count\}/);
+  assert.doesNotMatch(ownerUi, /attempted_phone|attempted_email|Attempted phone|Attempted email/);
+});
+
+test("owner can submit a one-tap report scoped to their own Clinic ID", () => {
+  assert.match(inbox, /action === "report"/);
   assert.match(inbox, /\.eq\("clinic_id", identity\.clinic_id\)/);
-  assert.match(inbox, /attempted_phone_masked, attempted_email_masked/);
+  assert.match(inbox, /reported_by: auth\.user\.id/);
+  assert.match(ownerUi, /Report to Admin/);
+  assert.match(ownerUi, /action: "report", notification_id: id/);
+});
+
+test("only global Directors and Admins can see report queue phone details", () => {
+  assert.match(inbox, /action === "admin_list_reports"/);
+  assert.match(inbox, /\.in\("role", \["director", "admin"\]\)/);
+  assert.match(inbox, /role\.branch_id === null/);
+  assert.match(inbox, /attempted_phone, failed_attempt_count/);
+  assert.match(adminUi, /Reported suspicious sign-ins/);
+  assert.match(adminUi, /report\.attempt\?\.attempted_phone/);
   assert.match(inbox, /Cache-Control.*no-store/);
 });
