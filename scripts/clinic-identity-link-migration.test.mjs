@@ -34,7 +34,8 @@ test("Clinic identity migration links a legacy ID only through a global Director
     const director = "11111111-1111-4111-8111-111111111111";
     const learner = "22222222-2222-4222-8222-222222222222";
     const other = "33333333-3333-4333-8333-333333333333";
-    await db.query("insert into auth.users (id) values ($1), ($2), ($3)", [director, learner, other]);
+    const lead = "44444444-4444-4444-8444-444444444444";
+    await db.query("insert into auth.users (id) values ($1), ($2), ($3), ($4)", [director, learner, other, lead]);
     await db.query(
       "insert into public.user_roles (user_id, role, branch_id) values ($1, 'director', null)",
       [director],
@@ -47,15 +48,25 @@ test("Clinic identity migration links a legacy ID only through a global Director
     assert.equal(linked.rows[0].result.clinic_id, "MCS01");
     assert.equal(linked.rows[0].result.user_id, learner);
 
+    const linkedLead = await db.query(
+      "select public.mc_link_clinic_identity($1, $2, $3) as result",
+      [director, "MCA 04", lead],
+    );
+    assert.equal(linkedLead.rows[0].result.clinic_id, "MCA04");
+    assert.equal(linkedLead.rows[0].result.user_id, lead);
+
     const rows = await db.query(
       "select clinic_id, user_id, linked_by from public.mc_clinic_identity_links",
     );
-    assert.deepEqual(rows.rows, [{ clinic_id: "MCS01", user_id: learner, linked_by: director }]);
+    assert.deepEqual(rows.rows, [
+      { clinic_id: "MCS01", user_id: learner, linked_by: director },
+      { clinic_id: "MCA04", user_id: lead, linked_by: director },
+    ]);
 
     const audit = await db.query(
       "select clinic_id, user_id, actor_user_id, action from public.mc_clinic_identity_link_audit",
     );
-    assert.equal(audit.rows.length, 1);
+    assert.equal(audit.rows.length, 2);
     assert.equal(audit.rows[0].actor_user_id, director);
     assert.equal(audit.rows[0].action, "linked");
 
