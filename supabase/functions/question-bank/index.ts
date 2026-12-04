@@ -104,6 +104,9 @@ Deno.serve(async (request: Request) => {
     if (question.status === "approved" || question.status === "archived") {
       return json({ error: "Approved or archived questions cannot be edited in place. Create a revision workflow first." }, 409);
     }
+    if (![1, 2, 3].includes(Number(fields.level)) || !fields.topic || !fields.prompt) {
+      return json({ error: "A level, topic, and question text are required when saving edits." }, 400);
+    }
     const { error } = await db.from("mc_question_bank")
       .update({ ...fields, level: Number(fields.level), updated_by: userId }).eq("id", questionId);
     if (error) return json({ error: "Question changes could not be saved." }, 500);
@@ -112,8 +115,10 @@ Deno.serve(async (request: Request) => {
 
   if (action === "submit_question") {
     if (question.status === "approved" || question.status === "archived") return json({ error: "This question cannot be submitted in its current state." }, 409);
+    const answerIndex = ["A", "B", "C", "D", "E"].indexOf(String(question.correct_answer));
     if (!String(question.prompt ?? "").trim() || !Array.isArray(question.options) || question.options.length < 2
-      || !["A", "B", "C", "D", "E"].includes(String(question.correct_answer))) {
+      || question.options.some((option) => typeof option !== "string" || !option.trim())
+      || answerIndex < 0 || answerIndex >= question.options.length) {
       return json({ error: "Complete the question, add at least two options, and select its correct answer before review." }, 400);
     }
     const { error } = await db.from("mc_question_bank").update({ status: "pending_review", updated_by: userId }).eq("id", questionId);
@@ -140,6 +145,9 @@ Deno.serve(async (request: Request) => {
   if (action === "save_written_solution" || action === "submit_written_solution") {
     const solutionText = typeof body.written_solution === "string" ? body.written_solution.trim() : "";
     if (!solutionText) return json({ error: "Enter the written solution first." }, 400);
+    if (action === "submit_written_solution" && question.status !== "approved") {
+      return json({ error: "Approve the question before submitting its written solution for review." }, 409);
+    }
     const { data: existing, error: existingError } = await db.from("mc_question_solutions")
       .select("id,status").eq("question_id", questionId).maybeSingle();
     if (existingError) return json({ error: "The written solution could not be loaded." }, 500);
