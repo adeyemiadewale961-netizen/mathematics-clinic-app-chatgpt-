@@ -35,6 +35,9 @@ test("phone and PIN login is verified by the Supabase Edge Function, not the loc
   assert.ok(gate.includes("signInClinicWithPhonePin(clinicId, pin)"));
   assert.ok(clinicAuth.includes('"clinic-phone-login"'));
   assert.ok(gate.includes("activateVerifiedAccount"));
+  assert.ok(gate.includes("points: 0"));
+  assert.ok(gate.includes("coins: 0"));
+  assert.ok(!gate.includes("existing?.coins"));
   assert.ok(!gate.includes("const login = useClinic"));
 });
 
