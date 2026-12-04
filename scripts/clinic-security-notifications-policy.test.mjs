@@ -17,6 +17,8 @@ const adminUi = await source("../src/components/clinic/admin.tsx");
 test("failed PIN attempts create private security alerts and audit records transactionally", () => {
   assert.match(baseMigration, /create table if not exists public\.mc_clinic_security_notifications/);
   assert.match(reportMigration, /mc_clinic_record_pin_failure_with_alert/);
+  assert.match(reportMigration, /drop constraint if exists mc_clinic_pin_security_audit_action_check/);
+  assert.match(reportMigration, /\x27pin_verification_failed\x27/);
   assert.match(reportMigration, /mc_clinic_record_pin_failure\(p_clinic_id\)/);
   assert.match(reportMigration, /insert into public\.mc_clinic_pin_security_audit/);
   assert.match(reportMigration, /insert into public\.mc_clinic_security_notifications/);
@@ -28,6 +30,16 @@ test("only a verified attempted phone is retained for authorised admin investiga
   assert.doesNotMatch(enroll, /p_attempted_phone_masked|p_attempted_email_masked/);
   assert.match(reportMigration, /attempted_phone text/);
   assert.match(reportMigration, /Only global Directors, Leads, and Admins/);
+});
+
+
+test("a mismatched Google identity is logged without locking the victim's PIN", () => {
+  assert.match(enroll, /rpc\("mc_clinic_record_identity_mismatch_alert"/);
+  assert.match(enroll, /rpc\("mc_clinic_record_pin_failure_with_alert"/);
+  assert.match(reportMigration, /mc_clinic_record_identity_mismatch_alert/);
+  assert.match(reportMigration, /v_actor_attempts[\s\S]*>= 5/);
+  assert.match(reportMigration, /v_clinic_attempts[\s\S]*>= 20/);
+  assert.doesNotMatch(reportMigration.slice(reportMigration.indexOf("create or replace function public.mc_clinic_record_identity_mismatch_alert"), reportMigration.indexOf("create table if not exists public.mc_clinic_security_reports")), /mc_clinic_record_pin_failure\(/);
 });
 
 test("owner inbox never selects or returns contact details", () => {
