@@ -10,6 +10,23 @@ alter table public.mc_clinic_security_notifications
   drop column if exists attempted_phone_masked,
   drop column if exists attempted_email_masked;
 
+-- The original audit action constraint predates failed-login notifications.
+-- Add the failed-attempt action before the alert RPC writes to the audit trail.
+alter table public.mc_clinic_pin_security_audit
+  drop constraint if exists mc_clinic_pin_security_audit_action_check;
+alter table public.mc_clinic_pin_security_audit
+  add constraint mc_clinic_pin_security_audit_action_check
+  check (action in (
+    'pin_login_succeeded',
+    'pin_login_locked',
+    'pin_verification_failed',
+    'email_recovery_requested',
+    'email_otp_verified',
+    'pin_reset_by_email',
+    'admin_recovery_requested',
+    'pin_reset_by_admin'
+  ));
+
 drop function if exists public.mc_clinic_record_pin_failure_with_alert(text, uuid, text, text);
 
 create or replace function public.mc_clinic_record_pin_failure_with_alert(
@@ -57,6 +74,67 @@ $$;
 revoke all on function public.mc_clinic_record_pin_failure_with_alert(text, uuid, text)
   from public, anon, authenticated;
 grant execute on function public.mc_clinic_record_pin_failure_with_alert(text, uuid, text)
+  to service_role;
+
+-- A mismatched Google identity is suspicious, but must not let an outsider
+-- lock the victim's real PIN by repeatedly submitting the Clinic ID. Record it
+-- separately with per-identity and per-Clinic alert throttles; do not touch the
+-- actual PIN lockout counter.
+create or replace function public.mc_clinic_record_identity_mismatch_alert(
+  p_clinic_id text,
+  p_actor_user_id uuid,
+  p_attempted_phone text
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $
+declare
+  v_actor_attempts integer;
+  v_clinic_attempts integer;
+begin
+  perform pg_advisory_xact_lock(hashtextextended(p_clinic_id, 0));
+
+  select count(*)::integer into v_actor_attempts
+  from public.mc_clinic_security_notifications
+  where clinic_id = p_clinic_id
+    and attempted_user_id = p_actor_user_id
+    and created_at > now() - interval '15 minutes';
+
+  select count(*)::integer into v_clinic_attempts
+  from public.mc_clinic_security_notifications
+  where clinic_id = p_clinic_id
+    and created_at > now() - interval '15 minutes';
+
+  if coalesce(v_actor_attempts, 0) >= 5 or coalesce(v_clinic_attempts, 0) >= 20 then
+    return jsonb_build_object('recorded', false, 'suppressed', true);
+  end if;
+
+  insert into public.mc_clinic_pin_security_audit
+    (clinic_id, actor_user_id, action)
+  values (p_clinic_id, p_actor_user_id, 'pin_verification_failed');
+
+  insert into public.mc_clinic_security_notifications
+    (clinic_id, event_type, attempted_user_id, attempted_phone, failed_attempt_count)
+  values (
+    p_clinic_id,
+    'pin_verification_failed',
+    p_actor_user_id,
+    p_attempted_phone,
+    least(5, coalesce(v_actor_attempts, 0) + 1)
+  );
+
+  return jsonb_build_object(
+    'recorded', true,
+    'failed_attempt_count', least(5, coalesce(v_actor_attempts, 0) + 1)
+  );
+end;
+$;
+
+revoke all on function public.mc_clinic_record_identity_mismatch_alert(text, uuid, text)
+  from public, anon, authenticated;
+grant execute on function public.mc_clinic_record_identity_mismatch_alert(text, uuid, text)
   to service_role;
 
 create table if not exists public.mc_clinic_security_reports (
