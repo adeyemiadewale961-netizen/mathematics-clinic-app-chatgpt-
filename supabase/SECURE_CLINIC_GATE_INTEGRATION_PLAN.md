@@ -150,3 +150,34 @@ A review-only migration now defines the canonical branch registry:
 
 The migration creates referential integrity and branch-directory read isolation only. It does **not** yet provide branch-scoped access policies for every business table, operational write authorization, branch archiving endpoint, branch reassignment workflow, or a full capability matrix. Those must be implemented and tested before branch Admin screens are enabled.
 
+
+
+### Active-branch role assignment guard (2026-12-04)
+
+A follow-on review-only migration now replaces the role-assignment RPC after the branch registry:
+
+- Migration: `supabase/migrations/20261204002300_reject_archived_branch_role_assignments.sql`.
+- A branch-scoped role assignment is accepted only when the referenced branch exists and has `status = 'active'`.
+- A missing branch is rejected explicitly; the branch foreign key remains a second integrity guard.
+- An archived branch cannot receive new Lead, Admin, Teacher, Student, or Parent grants.
+- Global grants (`branch_id IS NULL`) continue through the existing explicit global-Director authorization path.
+- The RPC still writes the role grant and its audit event atomically, and remains executable only by `service_role`.
+- The trusted `assign-role` Edge Function must continue deriving the actor UUID from the verified JWT; it must never accept an actor identity supplied by the browser as proof of authority.
+
+Preflight query before applying the branch registry and assignment guard to staging:
+
+```sql
+select
+  count(*) filter (where branch_id is not null) as existing_branch_grants,
+  count(*) filter (
+    where branch_id is not null
+      and not exists (
+        select 1 from public.mc_branches b where b.id = user_roles.branch_id
+      )
+  ) as grants_without_registered_branch
+from public.user_roles;
+```
+
+Run this only after the branch registry table exists, and inspect all non-null branch IDs individually before applying the foreign key. Any missing registry match must be reconciled by an owner-approved mapping; do not invent branches or rewrite grants automatically.
+
+This migration is source code only. It has not been applied to staging or production. It does not yet revoke existing grants when a branch is archived, and it does not replace the need for operational server-side checks that reject writes against archived branches.
