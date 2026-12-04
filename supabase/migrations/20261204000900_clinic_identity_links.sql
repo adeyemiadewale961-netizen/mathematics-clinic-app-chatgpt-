@@ -98,13 +98,11 @@ create or replace function public.mc_reject_clinic_identity_mutation()
 returns trigger
 language plpgsql
 set search_path = ''
-as $
-begin
+as $$begin
   raise exception 'Clinic identity links and audit records are immutable'
     using errcode = '55000';
 end;
-$;
-
+$$;
 drop trigger if exists mc_clinic_identity_links_immutable on public.mc_clinic_identity_links;
 create trigger mc_clinic_identity_links_immutable
 before update or delete on public.mc_clinic_identity_links
