@@ -30,9 +30,11 @@ export type ClinicAuthResult =
 export async function beginClinicGoogleSignIn(): Promise<ClinicAuthResult> {
   if (!supabase) return { ok: false, error: "Secure sign-in is not configured." };
 
+  const redirectTo =
+    import.meta.env.VITE_SUPABASE_AUTH_REDIRECT_URL?.trim() || window.location.origin;
   const { error } = await supabase.auth.signInWithOAuth({
     provider: "google",
-    options: { redirectTo: window.location.origin },
+    options: { redirectTo },
   });
   if (error) return { ok: false, error: "Google sign-in could not be started. Please try again." };
   return { ok: true };
