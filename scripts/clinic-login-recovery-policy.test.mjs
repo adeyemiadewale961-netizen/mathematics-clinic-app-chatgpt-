@@ -7,7 +7,6 @@ async function source(path) {
   return readFile(fileURLToPath(new URL(path, import.meta.url)), "utf8");
 }
 
-const store = await source("../src/lib/clinic/store.ts");
 const gate = await source("../src/components/clinic/gate.tsx");
 const supabaseClient = await source("../src/lib/auth/supabase-client.ts");
 const authClient = await source("../src/lib/auth/client.ts");
