@@ -57,3 +57,24 @@ Role assignment must continue through the trusted `assign-role` Edge Function an
 - Do not implement phone number + four-digit PIN as a Supabase password or as proof of phone ownership.
 - Do not expose service-role credentials or PIN hashes in the browser.
 - Do not enable preview desks or local preview PINs in a production build.
+
+
+## Role-to-screen integration blocker (reviewed 2026-12-04)
+
+The trusted account endpoint now returns explicit role grants and branch IDs, but the current preview UI model is not yet compatible with that contract:
+
+- The preview client role union currently contains only `student`, `teacher`, `parent`, and `lead`.
+- The secure authorization contract also recognises `director` and `admin`, and supports multiple grants with branch scope.
+- The preview store persists a local `sessionUserId`, local PIN data, and preview desk identities. These must never be treated as proof of a production identity or permission.
+- The current lead/admin screens still check local preview role fields. They must be migrated to a server-backed authorization context before secure sessions can open privileged screens.
+
+Required implementation before replacing the preview gate:
+
+1. Introduce a separate secure session state sourced only from `restoreClinicSession()` and `loadVerifiedClinicAccount()`; do not populate it from persisted preview state.
+2. Define an explicit role-to-capability matrix for Director, Lead, branch Admin, Teacher, Student, and Parent. Preserve every `branch_id`; do not collapse branch grants into global roles.
+3. Add server-side authorization checks to every privileged mutation and read. Hiding a screen or button is not authorization.
+4. Ensure logout clears the Supabase session and all secure in-memory state. A stale local preview session must not restore secure access.
+5. Keep preview desks and local PIN login development-only. Production must remain blocked until the secure login lifecycle, registration/review flow, and permission enforcement are fully connected and tested.
+6. Add tests proving that a branch-scoped Admin cannot perform global Director actions and cannot access another branch's records.
+
+Do not switch the main app gate or deploy until these requirements are met and validated in staging.
