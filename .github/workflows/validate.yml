@@ -50,11 +50,14 @@ jobs:
       - name: Package production web build
         if: success()
         run: |
-          if [ -d .output ]; then
+          if [ -d .vercel/output ]; then
+            cd .vercel/output
+            zip -qr ../../release/mathematics-clinic-web-build.zip .
+          elif [ -d .output ]; then
             cd .output
             zip -qr ../release/mathematics-clinic-web-build.zip .
           else
-            echo "Expected .output directory was not created by build:web"
+            echo "Expected .vercel/output or .output was not created by build:web"
             exit 1
           fi
 
