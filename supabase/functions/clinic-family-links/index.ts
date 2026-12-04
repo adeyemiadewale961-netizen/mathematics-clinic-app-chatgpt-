@@ -45,6 +45,14 @@ Deno.serve(async (request: Request) => {
     return json(data);
   }
 
+  if (body.action === "get_my_parent_phone") {
+    const { data, error } = await admin.rpc("mc_get_student_parent_phone", {
+      p_student_user_id: auth.user.id,
+    });
+    if (error) return json({ error: "Your saved parent phone could not be loaded." }, 403);
+    return json({ ok: true, parent_phone: data || "" });
+  }
+
   if (body.action === "list_children") {
     const { data, error } = await admin.rpc("mc_get_parent_linked_children", {
       p_parent_user_id: auth.user.id,
