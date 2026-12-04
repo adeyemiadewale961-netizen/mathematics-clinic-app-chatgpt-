@@ -37,9 +37,34 @@ export async function getMyClinicAccount(): Promise<ClinicAccountResolution> {
     return { status: data.status, account: null };
   }
   const account = data?.account;
-  if (data?.status !== "active" || !account || typeof account.clinic_id !== "string" ||
-      typeof account.full_name !== "string" || typeof account.role !== "string") {
-    throw new Error("The Clinic account service returned an invalid response.");
+  const validRoles = ["student", "teacher", "parent", "lead"];
+  const validGenders = ["Male", "Female"];
+  const validTitles = ["Mr", "Miss", "Mrs"];
+  const nullableString = (value: unknown) => value === null || typeof value === "string";
+  const validAdultTitle =
+    (account?.role === "parent" || account?.role === "teacher")
+      ? validTitles.includes(account?.salutation)
+      : account?.role === "student"
+        ? account?.salutation === null
+        : account?.role === "lead"
+          ? account?.salutation === null || validTitles.includes(account?.salutation)
+          : false;
+  if (
+    data?.status !== "active" || !account ||
+    typeof account.clinic_id !== "string" ||
+    typeof account.full_name !== "string" ||
+    !validRoles.includes(account.role) ||
+    !validGenders.includes(account.gender) ||
+    !validAdultTitle ||
+    !nullableString(account.email) ||
+    !nullableString(account.phone) ||
+    !nullableString(account.state) ||
+    !nullableString(account.country) ||
+    !nullableString(account.profile_photo_url) ||
+    !(account.age === null || (Number.isInteger(account.age) && account.age >= 5 && account.age <= 99)) ||
+    !(account.academic_level === null || [1, 2, 3].includes(account.academic_level))
+  ) {
+    throw new Error("The Clinic account service returned an invalid or incomplete active profile.");
   }
   return { status: "active", account: account as ClinicAccountProfile };
 }
