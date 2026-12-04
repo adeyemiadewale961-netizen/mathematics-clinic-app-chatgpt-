@@ -92,6 +92,28 @@ export async function loadVerifiedClinicAccount(): Promise<
   return { ok: false, error: "The Clinic account service returned an unexpected response." };
 }
 
+/** Restores an existing Auth session only when the server confirms a PIN-enrolled Clinic identity. */
+export async function restoreClinicSession(): Promise<
+  | { status: "signed_out" }
+  | { status: "signed_in"; result: SecureClinicAccountResult }
+  | { status: "error"; error: string }
+> {
+  if (!supabase) return { status: "error", error: "Secure sign-in is not configured." };
+
+  const { data, error } = await supabase.auth.getSession();
+  if (error) return { status: "error", error: "Your saved sign-in could not be checked." };
+  if (!data.session) return { status: "signed_out" };
+
+  // A persisted Google session is not sufficient by itself. The server must
+  // resolve the identity through mc_clinic_auth_identities before app access.
+  const account = await loadVerifiedClinicAccount();
+  if (!account.ok) return { status: "error", error: account.error };
+  if (account.result.status === "not_linked") {
+    return { status: "error", error: "This device has not completed Clinic PIN verification." };
+  }
+  return { status: "signed_in", result: account.result };
+}
+
 export async function signOutClinicIdentity(): Promise<ClinicAuthResult> {
   if (!supabase) return { ok: false, error: "Secure sign-in is not configured." };
   const { error } = await supabase.auth.signOut();
