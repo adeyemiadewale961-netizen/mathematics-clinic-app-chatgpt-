@@ -36,7 +36,7 @@ Deno.serve(async (request: Request) => {
       .select("role,branch_id").eq("user_id", auth.user.id).in("role", ["director", "lead", "admin"]);
     if (roleError) return json({ error: "Administrator permission could not be checked." }, 503);
     const isAuthorisedAdmin = (roles ?? []).some((role) => role.branch_id === null);
-    if (!isAuthorisedAdmin) return json({ error: "Only a global Director or Admin can view security reports." }, 403);
+    if (!isAuthorisedAdmin) return json({ error: "Only a global Director, Lead or Admin can view security reports." }, 403);
 
     if (action === "admin_mark_reviewed") {
       const reportId = typeof body.report_id === "string" ? body.report_id : "";
