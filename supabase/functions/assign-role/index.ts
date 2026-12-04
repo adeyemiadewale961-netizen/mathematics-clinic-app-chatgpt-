@@ -38,18 +38,6 @@ Deno.serve(async (request: Request) => {
     auth: { persistSession: false, autoRefreshToken: false },
   });
 
-  // Director role is granted only through a separate trusted bootstrap procedure.
-  const { data: directorRole, error: roleError } = await admin
-    .from("user_roles")
-    .select("id")
-    .eq("user_id", authData.user.id)
-    .eq("role", "director")
-    .is("branch_id", null)
-    .maybeSingle();
-
-  if (roleError) return json({ error: "Could not verify permissions" }, 500);
-  if (!directorRole) return json({ error: "Forbidden: Director permission required" }, 403);
-
   let body: { userId?: string; role?: string; branchId?: string | null };
   try {
     body = await request.json();
@@ -72,33 +60,30 @@ Deno.serve(async (request: Request) => {
     return json({ error: "branchId must be a UUID or null" }, 400);
   }
 
-  const { data: assigned, error: insertError } = await admin
-    .from("user_roles")
-    .insert({
-      user_id: userId,
-      role,
-      branch_id: branchId,
-      assigned_by: authData.user.id,
-    })
-    .select("id, user_id, role, branch_id, assigned_by, created_at")
-    .single();
+  // The SQL function checks Director authority and writes the assignment plus
+  // audit row in one transaction. Its EXECUTE privilege is service_role only.
+  const { data: assignment, error: assignmentError } = await admin.rpc(
+    "assign_user_role_with_audit",
+    {
+      p_actor_user_id: authData.user.id,
+      p_target_user_id: userId,
+      p_role: role,
+      p_branch_id: branchId,
+    },
+  );
 
-  if (insertError) {
-    if (insertError.code === "23505") return json({ error: "This role is already assigned" }, 409);
+  if (assignmentError) {
+    if (assignmentError.code === "23505") {
+      return json({ error: "This role is already assigned" }, 409);
+    }
+    if (assignmentError.code === "42501") {
+      return json({ error: "Forbidden: Director permission required" }, 403);
+    }
+    if (assignmentError.code === "22023") {
+      return json({ error: "Role is not assignable through this endpoint" }, 400);
+    }
     return json({ error: "Role assignment failed" }, 500);
   }
 
-  const { error: auditError } = await admin.from("role_audit_log").insert({
-    actor_user_id: authData.user.id,
-    target_user_id: userId,
-    action: "role_assigned",
-    details: { role, branch_id: branchId, role_assignment_id: assigned.id },
-  });
-  if (auditError) {
-    // Revoke the just-created role if its audit record cannot be persisted.
-    await admin.from("user_roles").delete().eq("id", assigned.id);
-    return json({ error: "Audit logging failed; role assignment was rolled back" }, 500);
-  }
-
-  return json({ assignment: assigned }, 201);
+  return json({ assignment }, 201);
 });
