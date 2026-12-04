@@ -176,10 +176,26 @@ must never submit a request or enter a waiting queue.
   for migration-history/data-preservation reasons only. It is not an active
   workflow. No live database table has been dropped or changed.
 
-Not yet complete: the direct-call Edge Function has not been deployed or
-tested against a staging Supabase project; RTC signaling still uses the old
-server route and must be migrated to an Edge Function; no live Supabase
-migration has been applied; background push ringing, TURN provisioning,
+Not yet complete: the direct-call and RTC Edge Functions have not been deployed
+or tested against a staging Supabase project; no live Supabase migration has
+been applied; background push ringing, TURN provisioning,
 connected-minute billing, recording, and production device tests remain
 outstanding. The Vercel/Nitro runtime must remain until the remaining server
 routes have been migrated safely.
+
+
+## RTC Edge Function migration (2026-12-04)
+
+- Added `supabase/functions/rtc/index.ts` for authenticated WebRTC room polling,
+  membership, leave, and offer/answer/ICE signal delivery.
+- Preserved the private Customer Care room check: only the caller and the staff
+  member who answered that specific `care_live_calls` record can join or send
+  signals in its `care-<call UUID>` room.
+- Connected the WebRTC client to the Supabase Edge Function and obtain the
+  participant ID from the verified Supabase Auth user rather than a TanStack
+  server function.
+- Removed the old `/api/rtc`, `/api/care-live`, and server-side call identity
+  helper after switching their client call sites to Supabase Edge Functions.
+- No live Edge Function deployment or database migration has been performed.
+  Staging tests, Android/device tests, TURN configuration, and a complete
+  remaining-server-route audit are still required.
