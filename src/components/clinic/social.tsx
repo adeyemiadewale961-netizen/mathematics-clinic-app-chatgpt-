@@ -3,7 +3,6 @@ import { Mic, MicOff, Phone, PhoneOff, Circle, Download } from "lucide-react";
 import { Area, Btn, Card, Charge, Field, Killed, Shown, useSensitive } from "@/components/clinic/chrome";
 import { audioContext } from "@/lib/clinic/audio";
 import { P2PRoom, type PeerInfo } from "@/lib/multiplayer/p2p";
-import { getCallIdentity } from "@/lib/multiplayer/call";
 import { careRoomId } from "@/lib/multiplayer/care-room";
 import { compactId } from "@/lib/clinic/cloud";
 import { supabase } from "@/lib/auth/supabase-client";
@@ -353,10 +352,12 @@ export function CallScreen({ id = "class", requestId, autoJoin = false }: { id?:
       if (!navigator.mediaDevices?.getUserMedia) throw new Error("This device or browser does not support microphone calls.");
       const media = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false });
       stream.current = media;
-      const identity = await getCallIdentity();
+      if (!supabase) throw new Error("Secure sign-in is not configured for calls.");
+      const { data: authData, error: authError } = await supabase.auth.getUser();
+      if (authError || !authData.user) throw new Error("Sign in before joining an audio call.");
       const call = new P2PRoom({
         room: requestId ? careRoomId(requestId) : "math-clinic-audio-class",
-        selfId: identity.userId,
+        selfId: authData.user.id,
         name: me.fullName || "Participant",
         onPeersChanged: setPeers,
         onRemoteStream: (peerId, remote) => setRemoteStreams((current) => ({ ...current, [peerId]: remote })),
