@@ -12,7 +12,7 @@ create table if not exists public.mc_clinic_accounts (
   full_name text not null check (length(btrim(full_name)) between 1 and 160),
   email text,
   phone text,
-  gender text,
+  gender text check (gender is null or gender in ('Male', 'Female')),
   salutation text check (salutation is null or salutation in ('Mr', 'Miss', 'Mrs')),
   age smallint check (age is null or age between 5 and 99),
   academic_level smallint check (academic_level is null or academic_level in (1, 2, 3)),
