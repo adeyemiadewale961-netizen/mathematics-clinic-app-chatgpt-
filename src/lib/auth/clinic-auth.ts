@@ -39,6 +39,7 @@ export type PhonePinRegistration = {
   age: number;
   academic_level: number;
   state?: string;
+  country?: string;
 };
 
 /**
@@ -72,6 +73,7 @@ export async function registerClinicWithPhonePin(
       age: input.age,
       academic_level: input.academic_level,
       state: input.state || "",
+      country: input.country || "",
     },
   });
   if (error || data?.ok !== true || typeof data?.hashed_token !== "string") {
