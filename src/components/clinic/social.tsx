@@ -77,6 +77,13 @@ export function RoomScreen({ id }: { id: string }) {
   const [error, setError] = useState("");
   const room = ROOMS.find((item) => item.id === id);
   if (!me || !room) return <Card>That room is not open to you.</Card>;
+  return (
+    <Card>
+      <h2 className="font-display text-3xl text-navy">Direct messaging is unavailable</h2>
+      <p className="mt-2 text-sm text-muted">The Clinic does not provide private or one-to-one messaging. Use the public Student Association board for community discussion, or contact Customer Care by call.</p>
+    </Card>
+  );
+  /* Legacy room chat is intentionally disabled under the owner's no-private-messaging rule. */
   const rows = messages.filter((m) => m.roomId === id && !m.archived);
   return (
     <div className="space-y-3">
