@@ -110,3 +110,9 @@ These are source changes only. They are not wired into the current Gate or app r
 
 - Added migration `20261204001400_require_complete_profile_before_activation.sql` with a database constraint that prevents setting an account to `active` unless gender is explicitly Male or Female, and requires parents/teachers to have an explicitly non-null Mr/Miss/Mrs title. Students must have no title; the seeded lead role is exempt from adult-title selection but still requires gender.
 - The constraint uses explicit `IS NOT NULL` checks because PostgreSQL CHECK constraints accept an unknown/NULL result. This protects against incomplete legacy imports or future server-side paths bypassing browser registration validation. The corrected constraint is source-only and has not been applied.
+
+
+## Follow-up implementation: lead identity-link compatibility
+
+- Corrected the original identity-link table constraint and the Edge Function validator to accept the existing `MCA` lead ID prefix, matching the central account register and the later Director-only link RPC.
+- The accepted prefixes are now consistently `MCS`, `MCT`, `MCP`, and `MCA`. This is a source-only compatibility correction; it does not create or link any account.
