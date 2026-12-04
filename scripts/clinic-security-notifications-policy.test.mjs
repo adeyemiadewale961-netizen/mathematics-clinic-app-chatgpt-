@@ -64,5 +64,7 @@ test("only global Directors, Leads and Admins can see report queue phone details
   assert.match(inbox, /attempted_phone, failed_attempt_count/);
   assert.match(adminUi, /Reported suspicious sign-ins/);
   assert.match(adminUi, /report\.attempt\?\.attempted_phone/);
+  assert.match(adminUi, /href=\{`tel:\$\{report\.attempt\.attempted_phone\}`\}/);
+  assert.match(adminUi, /setInterval\(\(\) => void loadReports\(\), 30_000\)/);
   assert.match(inbox, /Cache-Control.*no-store/);
 });
