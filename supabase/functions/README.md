@@ -147,6 +147,7 @@ supabase functions deploy question-bank
 
 The authenticated `points-wallet` function supports:
 - `get_balance`: returns the signed-in user's server-side points and coin balances.
+- `get_history`: returns up to 100 recent points-ledger entries for the signed-in user.
 - `redeem_points`: atomically converts the configured points amount into coins through `mc_points_redeem_for_coins`. The user ID is taken from the verified Supabase session, not request data; a caller-supplied idempotency key prevents repeat conversion.
 
 It does not accept arbitrary point/coin credits, perform Paystack top-ups, or enable paid solution access. Those require separately authorized server workflows. The endpoint depends on migrations `20261204000700` and `20261204000800`; it is source-only until those migrations are separately reviewed/applied and the function is separately approved for deployment. Do not deploy against a database missing those objects.
