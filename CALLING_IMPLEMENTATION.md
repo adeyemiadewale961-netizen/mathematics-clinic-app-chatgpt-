@@ -64,3 +64,11 @@ migration history for data safety. The app's obsolete queue API and queue Edge
 Function are removed; the legacy migration is not a reason to bring the queue
 back. Do not drop a legacy table from any database without a separately
 reviewed preservation plan and explicit approval.
+
+
+## YouTube feed
+
+The Lead Desk now reads public channel/playlist RSS through the
+`youtube-feed` Supabase Edge Function. The app stores the returned video IDs
+and titles in its existing local lesson state; the actual lesson videos remain
+hosted on YouTube. The Edge Function has not yet been deployed or staging-tested.
