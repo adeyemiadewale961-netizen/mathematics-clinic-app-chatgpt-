@@ -36,12 +36,10 @@ test("non-SQL entries are ignored", () => {
   assert.deepEqual(pendingMigrations(["auth", "README.md"], []), []);
 });
 
-test("legacy Better Auth schema is absent and app migrations stay at the root", () => {
+test("legacy Better Auth and Customer Care queue migrations are absent", () => {
   const migrationsDir = join(projectRoot(), "migrations");
   assert.deepEqual(pendingMigrations(readdirSync(migrationsDir), []), [
-    { name: "0002_rtc_signaling.sql", path: "0002_rtc_signaling.sql" },
-    { name: "0003_customer_care_queue.sql", path: "0003_customer_care_queue.sql" },
-    { name: "0004_care_direct_calls.sql", path: "0004_care_direct_calls.sql" },
+    { name: "0002_rtc_signaling.sql", path: "0002_rtc_signaling.sql" },    { name: "0004_care_direct_calls.sql", path: "0004_care_direct_calls.sql" },
   ]);
   assert.equal(existsSync(join(migrationsDir, "auth", "0001_auth.sql")), false);
 });
