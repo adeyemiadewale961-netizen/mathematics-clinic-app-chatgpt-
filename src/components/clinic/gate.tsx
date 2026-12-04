@@ -54,7 +54,6 @@ async function activateVerifiedAccount(photo = ""): Promise<string | null> {
 
 export function Gate() {
   
-  const remembered = useClinic((s) => s.rememberedId);
   const theme = useClinic((s) => s.theme);
   const logo = theme === "soft" ? "/brand/logo-dark.jpg" : "/brand/logo.jpg";
   const [mode, setMode] = useState<"enter" | "register" | "reset">("enter");
