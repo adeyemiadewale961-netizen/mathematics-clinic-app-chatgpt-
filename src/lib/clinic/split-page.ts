@@ -47,7 +47,7 @@ function parseChunk(chunk: string): SplitQuestion | null {
     .trim();
   const letter =
     [...solution.matchAll(/\(([A-E])\)/g)].at(-1)?.[1] ??
-    [...solution.matchAll(/\b(?:answer|ans\.?)\s*[:\-]?\s*([A-E])\b/gi)].at(-1)?.[1] ??
+    [...solution.matchAll(/\b(?:answer|ans\.?)\s*[:-]?\s*([A-E])\b/gi)].at(-1)?.[1] ??
     "";
   return {
     examType: board === "WASSCE" ? "WAEC" : board,
