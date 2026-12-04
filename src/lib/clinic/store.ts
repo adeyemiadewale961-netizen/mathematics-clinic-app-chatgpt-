@@ -428,7 +428,7 @@ export const useClinic = create<Data & Actions>()(
         const person = get().people.find(
           (p) => (compactId(p.id) === key || (phoneKey && p.phone.replace(/\s+/g, "") === phoneKey)) && p.pinHash === pinHash,
         );
-        if (!person) return "Clinic ID and PIN do not match. Phone still works if you typed it instead.";
+        if (!person) return "Clinic ID or phone number and PIN do not match."
         const today = new Date().toISOString().slice(0, 10);
         const prior = get().visits[person.id];
         const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
@@ -487,16 +487,19 @@ export const useClinic = create<Data & Actions>()(
       register: async (input) => {
         if (!input.photo) return "A profile portrait is required.";
         if (!/^\d{4}$/.test(input.pin)) return "The security PIN must be 4 digits.";
-        if (!input.fullName.trim() || !input.email.includes("@")) {
-          return "Name and a valid email are required. Phone is optional.";
+        const email = input.email.trim().toLowerCase();
+        if (!input.fullName.trim()) return "Please enter the person's full name.";
+        if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+          return "Enter a valid email address, or leave email blank and provide a phone number.";
         }
         if (input.gender !== "Male" && input.gender !== "Female") return "Please select Male or Female for gender.";
         if ((input.role === "teacher" || input.role === "parent") && !["Mr", "Miss", "Mrs"].includes(input.salutation ?? "")) return "Please select Mr, Miss, or Mrs.";
         if (input.age < 5 || input.age > 99) return "Age looks out of range.";
-        const phone = input.phone.replace(/\s+/g, "");
+        const phone = input.phone.trim().replace(/\s+/g, "");
+        if (!email && !phone) return "Provide an email address or a phone number. A phone number is required when there is no email.";
         if (phone && phone.replace(/\D/g, "").length < 8) return "That phone number looks too short.";
-        if (get().people.some((p) => (phone && p.phone === phone) || p.email.toLowerCase() === input.email.toLowerCase())) {
-          return "That phone or email is already on the register.";
+        if (get().people.some((p) => (phone && p.phone.replace(/\s+/g, "") === phone) || (email && p.email.toLowerCase() === email))) {
+          return "That phone number or email is already on the register.";
         }
         const prefix = input.role === "teacher" ? "MCT" : input.role === "parent" ? "MCP" : "MCS";
         const person: Person = {
@@ -505,7 +508,7 @@ export const useClinic = create<Data & Actions>()(
           subAdmin: null,
           fullName: input.fullName.trim(),
           phone,
-          email: input.email.trim(),
+          email,
           gender: input.gender,
           salutation: input.salutation || "",
           age: input.age,
