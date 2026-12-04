@@ -95,7 +95,7 @@ returns jsonb
 language plpgsql
 security definer
 set search_path = ''
-as $
+as $$
 declare
   v_actor_attempts integer;
   v_clinic_attempts integer;
@@ -137,7 +137,7 @@ begin
     'failed_attempt_count', least(5, coalesce(v_actor_attempts, 0) + 1)
   );
 end;
-$;
+$$;
 
 revoke all on function public.mc_clinic_record_identity_mismatch_alert(text, uuid, text, boolean)
   from public, anon, authenticated;
