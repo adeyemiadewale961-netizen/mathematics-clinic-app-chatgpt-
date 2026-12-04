@@ -28,7 +28,7 @@ create table if not exists public.mc_question_bank (
   subtopic text,
   prompt text not null check (length(btrim(prompt)) > 0),
   options jsonb not null default '[]'::jsonb
-    check (jsonb_typeof(options) = 'array' and jsonb_array_length(options) between 0 and 5),
+    check (case when jsonb_typeof(options) = 'array' then jsonb_array_length(options) between 0 and 5 else false end),
   correct_answer text check (correct_answer is null or correct_answer in ('A','B','C','D','E')),
   exam_type text,
   exam_year text,
@@ -200,10 +200,15 @@ using (public.mc_is_bank_staff())
 with check (public.mc_is_bank_staff());
 
 drop policy if exists mc_solutions_staff_manage on public.mc_question_solutions;
-create policy mc_solutions_staff_manage on public.mc_question_solutions
-for all to authenticated
-using (public.mc_is_bank_staff())
+drop policy if exists mc_solutions_staff_insert on public.mc_question_solutions;
+create policy mc_solutions_staff_insert on public.mc_question_solutions
+for insert to authenticated
 with check (public.mc_is_bank_staff() and created_by = (select auth.uid()));
+drop policy if exists mc_solutions_staff_update on public.mc_question_solutions;
+create policy mc_solutions_staff_update on public.mc_question_solutions
+for update to authenticated
+using (public.mc_is_bank_staff())
+with check (public.mc_is_bank_staff());
 
 drop policy if exists mc_solutions_authorized_read on public.mc_question_solutions;
 create policy mc_solutions_authorized_read on public.mc_question_solutions
@@ -211,10 +216,15 @@ for select to authenticated
 using (public.mc_can_read_written_solution(question_id));
 
 drop policy if exists mc_video_solutions_staff_manage on public.mc_video_solutions;
-create policy mc_video_solutions_staff_manage on public.mc_video_solutions
-for all to authenticated
-using (public.mc_is_bank_staff())
+drop policy if exists mc_video_solutions_staff_insert on public.mc_video_solutions;
+create policy mc_video_solutions_staff_insert on public.mc_video_solutions
+for insert to authenticated
 with check (public.mc_is_bank_staff() and created_by = (select auth.uid()));
+drop policy if exists mc_video_solutions_staff_update on public.mc_video_solutions;
+create policy mc_video_solutions_staff_update on public.mc_video_solutions
+for update to authenticated
+using (public.mc_is_bank_staff())
+with check (public.mc_is_bank_staff());
 
 drop policy if exists mc_video_solutions_paid_read on public.mc_video_solutions;
 create policy mc_video_solutions_paid_read on public.mc_video_solutions
