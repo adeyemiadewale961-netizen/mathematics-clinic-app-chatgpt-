@@ -1,0 +1,129 @@
+import { createClient } from "npm:@supabase/supabase-js@2";
+
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
+  status, headers: { ...corsHeaders, "Content-Type": "application/json", "Cache-Control": "no-store" },
+});
+const roomPattern = /^[A-Za-z0-9_-]{8,128}$/;
+const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+Deno.serve(async (request: Request) => {
+  if (request.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+  if (request.method !== "POST") return json({ error: "Method not allowed" }, 405);
+
+  const token = request.headers.get("Authorization")?.match(/^Bearer\s+(.+)$/i)?.[1];
+  if (!token) return json({ error: "Sign in to join a call" }, 401);
+  const url = Deno.env.get("SUPABASE_URL");
+  const anonKey = Deno.env.get("SUPABASE_ANON_KEY");
+  const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  if (!url || !anonKey || !serviceKey) return json({ error: "Server configuration is incomplete" }, 500);
+
+  const authClient = createClient(url, anonKey, { auth: { persistSession: false, autoRefreshToken: false } });
+  const { data: auth, error: authError } = await authClient.auth.getUser(token);
+  if (authError || !auth.user) return json({ error: "Sign in to join a call" }, 401);
+  const userId = auth.user.id;
+  const admin = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
+
+  let body: { op?: unknown; room?: unknown; name?: unknown; since?: unknown; to?: unknown; kind?: unknown; payload?: unknown };
+  try { body = await request.json(); }
+  catch { return json({ error: "Invalid JSON body" }, 400); }
+  if (!body || typeof body !== "object" || Array.isArray(body)) return json({ error: "A JSON object is required" }, 400);
+
+  const room = typeof body.room === "string" ? body.room : "";
+  if (!roomPattern.test(room)) return json({ error: "Invalid room" }, 400);
+
+  // Customer Care rooms are private to the learner who dialled and the staff
+  // account that answered that exact direct call. Generic audio-class rooms
+  // remain available to signed-in users, as before.
+  if (room.startsWith("care-")) {
+    const callId = room.slice(5);
+    if (!uuidPattern.test(callId)) return json({ error: "Invalid private Customer Care room" }, 400);
+    const { data: call, error } = await admin.from("care_live_calls")
+      .select("caller_user_id,answered_by_user_id")
+      .eq("id", callId).eq("status", "answered").maybeSingle();
+    if (error) return json({ error: "Call authorization is unavailable" }, 500);
+    if (!call || (call.caller_user_id !== userId && call.answered_by_user_id !== userId)) {
+      return json({ error: "This Customer Care call has not been answered by you or is not assigned to your account" }, 403);
+    }
+  }
+
+  if (body.op === "poll") {
+    const requestedName = typeof body.name === "string" ? Array.from(body.name, (character) => {
+      const code = character.charCodeAt(0); return code < 32 || code === 127 ? "" : character;
+    }).join("").trim().slice(0, 40) : "";
+    const displayName = requestedName || `Participant ${userId.slice(0, 5)}`;
+    const since = Math.max(0, Number(body.since ?? 0) || 0);
+    const { count, error: countError } = await admin.from("rtc_room_members")
+      .select("user_id", { count: "exact", head: true })
+      .eq("room_id", room).gt("last_seen_at", new Date(Date.now() - 45_000).toISOString());
+    if (countError) return json({ error: "Call signaling is unavailable" }, 500);
+    const { data: existing, error: existingError } = await admin.from("rtc_room_members")
+      .select("user_id").eq("room_id", room).eq("user_id", userId).maybeSingle();
+    if (existingError) return json({ error: "Call signaling is unavailable" }, 500);
+    if (!existing && (count ?? 0) >= 8) return json({ error: "This audio room is full (maximum 8 participants)" }, 409);
+
+    const now = new Date().toISOString();
+    const { error: upsertError } = await admin.from("rtc_room_members").upsert({
+      room_id: room, user_id: userId, display_name: displayName, last_seen_at: now,
+    }, { onConflict: "room_id,user_id" });
+    if (upsertError) return json({ error: "Could not join this audio room" }, 500);
+
+    await admin.from("rtc_room_members").delete().lt("last_seen_at", new Date(Date.now() - 60_000).toISOString());
+    await admin.from("rtc_signals").delete().lt("created_at", new Date(Date.now() - 10 * 60_000).toISOString());
+
+    const [{ data: peers, error: peersError }, { data: signals, error: signalsError }] = await Promise.all([
+      admin.from("rtc_room_members").select("user_id,display_name")
+        .eq("room_id", room).gt("last_seen_at", new Date(Date.now() - 45_000).toISOString()).order("joined_at"),
+      admin.from("rtc_signals").select("id,from_user_id,kind,payload")
+        .eq("room_id", room).eq("to_user_id", userId).gt("id", since).order("id").limit(200),
+    ]);
+    if (peersError || signalsError) return json({ error: "Call signaling is unavailable" }, 500);
+    return json({
+      peers: (peers ?? []).map((peer) => ({ id: peer.user_id, name: peer.display_name })),
+      signals: (signals ?? []).map((signal) => ({
+        id: Number(signal.id), from: signal.from_user_id, kind: signal.kind, payload: signal.payload,
+      })),
+    });
+  }
+
+  if (body.op === "leave") {
+    const { error: memberError } = await admin.from("rtc_room_members").delete()
+      .eq("room_id", room).eq("user_id", userId);
+    const { error: signalError } = await admin.from("rtc_signals").delete()
+      .eq("room_id", room).or(`from_user_id.eq.${userId},to_user_id.eq.${userId}`);
+    if (memberError || signalError) return json({ error: "Could not leave this audio room" }, 500);
+    return json({ ok: true });
+  }
+
+  if (body.op === "signal") {
+    if (typeof body.to !== "string" || !uuidPattern.test(body.to) ||
+      !["offer", "answer", "ice"].includes(String(body.kind))) {
+      return json({ error: "Invalid signaling request" }, 400);
+    }
+    const { data: member, error: memberError } = await admin.from("rtc_room_members")
+      .select("user_id").eq("room_id", room).eq("user_id", userId)
+      .gt("last_seen_at", new Date(Date.now() - 60_000).toISOString()).maybeSingle();
+    if (memberError) return json({ error: "Call signaling is unavailable" }, 500);
+    if (!member) return json({ error: "Join the room before sending call signals" }, 403);
+    const { data: target, error: targetError } = await admin.from("rtc_room_members")
+      .select("user_id").eq("room_id", room).eq("user_id", body.to)
+      .gt("last_seen_at", new Date(Date.now() - 45_000).toISOString()).maybeSingle();
+    if (targetError) return json({ error: "Call signaling is unavailable" }, 500);
+    if (!target || body.to === userId) return json({ error: "Call participant is not in this room" }, 404);
+    let payload: string;
+    try { payload = JSON.stringify(body.payload ?? null); }
+    catch { return json({ error: "Invalid signal payload" }, 400); }
+    if (payload.length > 64_000) return json({ error: "Signal is too large" }, 413);
+    const { error: insertError } = await admin.from("rtc_signals").insert({
+      room_id: room, from_user_id: userId, to_user_id: body.to, kind: body.kind, payload: JSON.parse(payload),
+    });
+    if (insertError) return json({ error: "Could not send call signal" }, 500);
+    return json({ ok: true });
+  }
+
+  return json({ error: "Unknown signaling operation" }, 400);
+});
