@@ -236,7 +236,15 @@ begin
     if v_existing_points.id is null
        or v_existing_coins.id is null
        or v_existing_points.event_type <> 'points_conversion'
-       or v_existing_coins.event_type <> 'points_conversion' then
+       or v_existing_coins.event_type <> 'points_conversion'
+       or v_existing_points.points_delta >= 0
+       or v_existing_coins.coin_delta <= 0
+       or v_existing_points.source_type is distinct from p_source_type
+       or v_existing_coins.source_type is distinct from p_source_type
+       or v_existing_points.source_id is distinct from p_source_id
+       or v_existing_coins.source_id is distinct from p_source_id
+       or (v_existing_points.metadata ->> 'coins_credited')::integer <> v_existing_coins.coin_delta
+       or (v_existing_coins.metadata ->> 'points_spent')::integer <> -v_existing_points.points_delta then
       raise exception 'Idempotency reference is already used by another or incomplete transaction'
         using errcode = '23505';
     end if;
