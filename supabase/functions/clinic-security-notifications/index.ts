@@ -110,7 +110,7 @@ Deno.serve(async (request: Request) => {
     .limit(30);
   if (error) return json({ error: "Security notifications are temporarily unavailable." }, 503);
   const { data: reports, error: reportError } = await db.from("mc_clinic_security_reports")
-    .select("notification_id").eq("clinic_id", identity.clinic_id).eq("reported_by", auth.user.id);
+    .select("notification_id").eq("clinic_id", identity.clinic_id);
   if (reportError) return json({ error: "Report status could not be loaded." }, 503);
   return json({
     notifications: data ?? [],
