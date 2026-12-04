@@ -78,3 +78,14 @@ Wallet opening balances and historical local ledger rows require a Director-appr
 ## Approval boundary
 
 This plan is not authorization to apply migrations, deploy functions, import or modify user records, change PIN behavior, change account login behavior, migrate balances, or merge the draft PR. Those actions require separate review and explicit owner approval.
+
+## Follow-up implementation: account resolution and link enforcement
+
+Added source-only foundations:
+- `supabase/functions/clinic-account/index.ts` verifies the caller's Supabase Auth token, resolves only that user's existing identity link, and returns a limited profile only when the central account is active. It never returns PIN hashes, lockout counters, wallet balances, or staff permissions.
+- `src/lib/auth/clinic-account.ts` provides a typed browser helper that calls the Edge Function rather than querying the private account table directly.
+- `supabase/migrations/20261204001300_require_approved_clinic_account_for_link.sql` replaces the identity-link RPC so the global Director can link only an existing `active` account in `mc_clinic_accounts`. This prevents linking an arbitrary unregistered Clinic ID.
+
+Required execution order is now: apply the account-register migration, import and Director-review account records, activate approved records, apply the link-enforcement migration, then deploy the `clinic-account` and `link-clinic-identity` functions. The original identity-link migration alone does not contain the new active-account check; migration 013 supplies that additional protection.
+
+These are source changes only. They are not wired into the current Gate or app root, and no account data has been imported. No migrations have been applied and no functions deployed.
