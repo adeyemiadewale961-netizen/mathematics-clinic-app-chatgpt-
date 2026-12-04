@@ -263,3 +263,31 @@ The authenticated `clinic-security-notifications` function provides the enrolled
 A Supabase-confirmed phone number is retained as verified. If no confirmed phone exists, the service may retain the phone entered in the attempted user's profile and clearly labels it unverified in the administrator queue. The owner never sees either value. The report queue endpoint checks the caller's `user_roles` and permits only global Directors, Leads, and Admins (role with `branch_id IS NULL`) to view the attempted phone and its verification status. The owner endpoint does not select or return either field. The report queue and contact details are server-only, with no direct authenticated-table access. The administrator queue refreshes while open and provides a tap-to-call link. This workflow depends on migrations `20261204002000_clinic_security_login_alerts.sql` and `20261204002100_clinic_security_owner_reports.sql`.
 
 The function is an authenticated in-app inbox/report workflow, not a native push or email delivery service. No SMS is used. Phone details are only available when Supabase Auth confirms the attempted identity's phone number; otherwise the admin report explicitly shows that no verified phone number was available. A mismatched Google identity is recorded through a separate throttled alert path and does not increment or trigger the victim account's PIN lockout. Wrong PIN attempts continue to use the five-attempt/15-minute account lockout.
+
+## Phone PIN family linking and parent coin requests
+
+The phone PIN account flow supports separate parent and student Clinic accounts
+that share one household phone number. Each person has a separate Auth identity,
+Clinic ID, PIN hash, and account data. When a phone+PIN pair identifies more
+than one account, sign-in requires the person's Clinic ID to disambiguate.
+
+The authenticated `clinic-family-links` function lets a signed-in student add,
+change, or remove a parent's phone number. The server links only to an active
+parent account matching that number. Parents can list their linked children;
+the function returns the currently server-backed practice, points, and coin
+summary only. TTT completion, watched lessons, and competition records still
+need server-side activity integration before they can be shown authoritatively.
+
+The authenticated `clinic-parent-coin-requests` function supports student
+requests, parent inbox listing, parent acknowledgement/decline, and student
+cancellation. It records a request only. It does not charge a parent, initiate
+Paystack, or credit the child's wallet. Those steps must be completed by a
+separately verified payment flow that credits the child's wallet atomically.
+
+Related source migrations:
+- `20261204002600_parent_child_links.sql`
+- `20261204002700_parent_coin_requests.sql`
+
+Both migrations and the new function are source-only until separately reviewed,
+approved, applied, and deployed. Keep service-role credentials inside Edge
+Functions; never expose them to the client.
