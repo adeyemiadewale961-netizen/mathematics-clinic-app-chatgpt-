@@ -94,6 +94,7 @@ type ClinicSecurityReport = {
   status: "open" | "reviewed";
   attempt: {
     attempted_phone: string | null;
+    attempted_phone_verified: boolean;
     failed_attempt_count: number;
     created_at: string;
     locked_until: string | null;
@@ -166,7 +167,7 @@ function ClinicSecurityReports() {
             </div>
             <span className={report.status === "open" ? "text-xs font-bold text-miss" : "text-xs font-semibold text-clinic"}>{report.status === "open" ? "OPEN" : "REVIEWED"}</span>
           </div>
-          <p className="mt-2 text-sm">Attempted phone: {report.attempt?.attempted_phone ? <a className="font-semibold underline underline-offset-2" href={`tel:${report.attempt.attempted_phone}`}>{report.attempt.attempted_phone}</a> : <strong>No verified phone number was available</strong>}</p>
+          <p className="mt-2 text-sm">Attempted phone ({report.attempt?.attempted_phone_verified ? "verified" : "not verified"}): {report.attempt?.attempted_phone ? <a className="font-semibold underline underline-offset-2" href={`tel:${report.attempt.attempted_phone}`}>{report.attempt.attempted_phone}</a> : <strong>No registered phone number was available</strong>}</p>
           <p className="text-sm">Failed attempts: {report.attempt?.failed_attempt_count ?? "Not available"}</p>
           <p className="text-xs text-muted">Attempt time: {report.attempt ? new Date(report.attempt.created_at).toLocaleString() : "Not available"}</p>
           {report.attempt?.locked_until ? <p className="mt-1 text-xs text-miss">Account lockout until {new Date(report.attempt.locked_until).toLocaleString()}</p> : null}
