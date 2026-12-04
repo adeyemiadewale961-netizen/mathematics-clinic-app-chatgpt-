@@ -498,8 +498,10 @@ export const useClinic = create<Data & Actions>()(
         const phone = input.phone.trim().replace(/\s+/g, "");
         if (!phone) return "A phone number is required to create a Mathematics Clinic account.";
         if (phone && phone.replace(/\D/g, "").length < 8) return "That phone number looks too short.";
-        if (get().people.some((p) => (phone && p.phone.replace(/\s+/g, "") === phone) || (email && p.email.toLowerCase() === email))) {
-          return "That phone number or email is already on the register.";
+        // A parent and child may share one household phone number.
+        // Each keeps a separate Clinic ID and PIN; supplied email addresses remain unique.
+        if (email && get().people.some((p) => p.email.toLowerCase() === email)) {
+          return "That email address is already on the register.";
         }
         const prefix = input.role === "teacher" ? "MCT" : input.role === "parent" ? "MCP" : "MCS";
         const person: Person = {
