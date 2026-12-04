@@ -96,3 +96,11 @@ These are source changes only. They are not wired into the current Gate or app r
 - The account registry and Director-link validation now accept the legacy `MCA` prefix as well as `MCS`, `MCT`, and `MCP`. This was verified against the existing seed register: `MCA 01` is the seeded lead account. Normal registration currently generates student, teacher, and parent prefixes; the MCA allowance preserves the existing lead record.
 - The four-digit PIN remains a PIN, not a Google password. The visibility control is reusable for future password inputs as the secure sign-in flow is implemented.
 - These remain source-only changes. No production migration, account import, or deployment has occurred.
+
+
+## Follow-up implementation: required gender and adult titles
+
+- Registration requires an explicit `Male` or `Female` selection for students, parents, and teachers; the previous “Prefer not to say” option has been removed because gender selection is required by the owner.
+- Parents and teachers must additionally select `Mr`, `Miss`, or `Mrs`. Students do not receive a title field.
+- The local registration action validates these values as well as the form, and the central account table constrains any non-null gender value to `Male` or `Female`. Null remains possible for legacy records during pending review; it must be resolved before activation.
+- Source-only change. No production migration has been applied.
