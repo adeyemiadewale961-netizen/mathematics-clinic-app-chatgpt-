@@ -1,259 +1,25 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Mic, MicOff, Phone, PhoneOff, Circle, Download, ShieldAlert, RefreshCw, CheckCheck } from "lucide-react";
-import { Area, Btn, Card, Charge, Field, Killed, Shown, useSensitive } from "@/components/clinic/chrome";
+import { Phone, PhoneOff, Circle, Download, ShieldAlert, RefreshCw, CheckCheck } from "lucide-react";
+import { Area, Btn, Card, Charge, Field, Shown, useSensitive } from "@/components/clinic/chrome";
 import { audioContext } from "@/lib/clinic/audio";
 import { P2PRoom, type PeerInfo } from "@/lib/multiplayer/p2p";
 import { careRoomId } from "@/lib/multiplayer/care-room";
 import { compactId } from "@/lib/clinic/cloud";
 import { supabase } from "@/lib/auth/supabase-client";
-import { getParentLinkedChildren, getStudentParentPhone, setStudentParentPhone, requestParentCoins, listParentCoinRequests, respondToParentCoinRequest, type ParentLinkedChild, type ParentCoinRequest } from "@/lib/auth/clinic-auth";
-import { ASSOCS, ROOMS, canAccessAssociation } from "@/lib/clinic/seed";
+import { getParentLinkedChildren, getStudentParentPhone, setStudentParentPhone, requestParentCoins, listParentCoinRequests, respondToParentCoinRequest, postponeParentCoinRequest, type ParentLinkedChild, type ParentCoinRequest } from "@/lib/auth/clinic-auth";
+import { ASSOCS, canAccessAssociation } from "@/lib/clinic/seed";
 import { useClinic } from "@/lib/clinic/store";
 
-function youtubeOf(text: string) {
-  const match = text.match(/(?:v=|youtu\.be\/|embed\/|live\/)([A-Za-z0-9_-]{6,11})/);
-  return match?.[1] ?? "";
-}
-
-function ShareLive({ roomId }: { roomId: string }) {
-  const live = useClinic((s) => s.liveYoutube);
-  const post = useClinic((s) => s.postMessage);
-  const [draft, setDraft] = useState("");
-  return (
-    <form
-      className="flex gap-2"
-      onSubmit={(event) => {
-        event.preventDefault();
-        const raw = draft.trim() || (live ? `https://youtu.be/${live}` : "");
-        if (!raw) return;
-        post(roomId, `Live programme: ${raw}`);
-        setDraft("");
-      }}
-    >
-      <Field value={draft} onChange={(event) => setDraft(event.target.value)} placeholder="Paste a live link for this chat" aria-label="Chat live link" />
-      <Btn type="submit">Share live</Btn>
-    </form>
-  );
-}
-
 export function ChatHome() {
-  const me = useClinic((s) => s.me());
-  const kill = useClinic((s) => s.killChat);
-  const [staffLevel, setStaffLevel] = useState<1 | 2 | 3>(1);
+  const me = useClinic((state) => state.me());
+  const push = useClinic((state) => state.push);
   if (!me) return null;
-  const level = me.role === "student" ? me.level : staffLevel;
-  return (
-    <Killed on={kill} label="Chat is paused">
-      {me.role === "student" ? null : (
-        <div className="mb-3 flex gap-2">
-          {([1, 2, 3] as const).map((item) => (
-            <button
-              key={item}
-              className={`min-h-11 flex-1 rounded-2xl text-sm font-bold ${level === item ? "bg-clinic text-paper" : "bg-mist text-ink"}`}
-              onClick={() => setStaffLevel(item)}
-            >
-              Level {item}
-            </button>
-          ))}
-        </div>
-      )}
-      <RoomScreen id={`room-${level}`} />
-    </Killed>
-  );
-}
-
-export function RoomScreen({ id }: { id: string }) {
-  const me = useClinic((s) => s.me());
-  const messages = useClinic((s) => s.messages);
-  const polls = useClinic((s) => s.polls);
-  const people = useClinic((s) => s.people);
-  const post = useClinic((s) => s.postMessage);
-  const vote = useClinic((s) => s.votePoll);
-  const archive = useClinic((s) => s.archiveMessage);
-  const suspended = useClinic((s) => s.chatSuspended);
-  const uploads = useClinic((s) => s.uploadsSuspended);
-  const shown = useClinic((s) => s.shown);
-  const [text, setText] = useState("");
-  const [error, setError] = useState("");
-  const room = ROOMS.find((item) => item.id === id);
-  if (!me || !room) return <Card>That room is not open to you.</Card>;
   return (
     <Card>
-      <h2 className="font-display text-3xl text-navy">Direct messaging is unavailable</h2>
-      <p className="mt-2 text-sm text-muted">The Clinic does not provide private or one-to-one messaging. Use the public Student Association board for community discussion, or contact Customer Care by call.</p>
+      <h2 className="font-display text-3xl text-navy">Community discussion</h2>
+      <p className="mt-2 text-sm text-muted">Private messages and personal chats are not available in Mathematics Clinic. Community discussion takes place publicly under Student Association, where posts are visible to the community. For personal support, call Customer Care.</p>
+      <Btn className="mt-3" tone="clinic" onClick={() => push({ name: "assoc", id: "student" })}>Open Student Association</Btn>
     </Card>
-  );
-  /* Legacy room chat is intentionally disabled under the owner's no-private-messaging rule. */
-  const rows = messages.filter((m) => m.roomId === id && !m.archived);
-  return (
-    <div className="space-y-3">
-      <h2 className="font-display text-3xl text-navy">{room.title}</h2>
-      {suspended ? <p className="text-sm text-miss">Messaging is suspended. The history is still here.</p> : null}
-      <Shown id="chat.polls">
-        {polls
-          .filter((poll) => poll.roomId === id || poll.roomId === "room-all")
-          .map((poll) => (
-            <Card key={poll.id}>
-              <p className="text-sm font-semibold">{poll.question}</p>
-              <div className="mt-2 space-y-2">
-                {poll.options.map((option, index) => {
-                  const count = Object.values(poll.votes).filter((voteIndex) => voteIndex === index).length;
-                  const mine = poll.votes[me.id] === index;
-                  return (
-                    <button
-                      key={option}
-                      className={`flex min-h-11 w-full items-center justify-between rounded-2xl px-3 text-sm ${mine ? "bg-navy text-paper" : "bg-mist text-navy"}`}
-                      onClick={() => vote(poll.id, index)}
-                    >
-                      {option}
-                      <span className="tabular-nums">{count}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </Card>
-          ))}
-      </Shown>
-      <ul className="space-y-2">
-        {rows.map((message) => {
-          const author = people.find((p) => p.id === message.userId);
-          return (
-            <li key={message.id} className={`flex ${message.userId === me.id ? "justify-end" : "justify-start"}`}>
-              <Charge text={message.text} label={message.text}>
-                <div className={`max-w-[85%] rounded-2xl px-3 py-2 ${message.userId === me.id ? "bg-clinic text-paper" : "border border-line bg-card"}`}>
-                  {message.userId === me.id ? null : (
-                    <p className="text-xs font-semibold text-clinic">{author?.fullName}</p>
-                  )}
-                  <p className="text-sm font-semibold">{message.text}</p>
-                  {youtubeOf(message.text) ? (
-                    <iframe className="mt-2 aspect-video w-full rounded-xl" title="Shared video" src={`https://www.youtube.com/embed/${youtubeOf(message.text)}`} allow="encrypted-media" />
-                  ) : null}
-                  {message.voice ? (
-                    <audio
-                      controls
-                      src={message.voice}
-                      className="mt-2 w-full"
-                    />
-                  ) : null}
-                  {me.role === "lead" ? (
-                    <button className="mt-1 text-xs text-miss" onClick={() => archive(message.id)}>
-                      Archive
-                    </button>
-                  ) : null}
-                </div>
-              </Charge>
-            </li>
-          );
-        })}
-      </ul>
-      <form
-        className="flex items-center gap-2 rounded-2xl border border-line bg-card p-2"
-        onSubmit={(event) => {
-          event.preventDefault();
-          const message = post(id, text);
-          setError(message ?? "");
-          if (!message) setText("");
-        }}
-      >
-        <Field className="min-w-0 flex-1 border-0 bg-transparent" value={text} onChange={(event) => setText(event.target.value)} placeholder={suspended ? "Messaging paused" : "Message"} aria-label="Message" disabled={suspended} />
-        {shown("chat.voice") ? <VoiceNote compact disabled={suspended || uploads} onSave={(voice) => { const message = post(id, "", voice); setError(message ?? ""); }} /> : null}
-        <Btn type="submit" className="shrink-0 px-3" disabled={suspended || !text.trim()}>Send</Btn>
-      </form>
-      {error ? <p className="text-sm text-miss">{error}</p> : null}
-      {me.role === "lead" || me.subAdmin ? <ShareLive roomId={id} /> : null}
-    </div>
-  );
-}
-
-export function VoiceNote({ disabled, onSave, compact = false }: { disabled: boolean; onSave: (voice: string) => void; compact?: boolean }) {
-  const [on, setOn] = useState(false);
-  const rec = useRef<MediaRecorder | null>(null);
-  const chunks = useRef<Blob[]>([]);
-  const pressTimer = useRef<number | null>(null);
-  const holdStarted = useRef(false);
-  const holdReleased = useRef(false);
-
-  const stopRecording = () => {
-    if (rec.current?.state === "recording") rec.current.stop();
-    setOn(false);
-  };
-
-  const startRecording = async () => {
-    if (rec.current?.state === "recording") return;
-    const stream = await navigator.mediaDevices?.getUserMedia({ audio: true }).catch(() => null);
-    if (!stream || typeof MediaRecorder === "undefined") return;
-    if (holdReleased.current && holdStarted.current) {
-      stream.getTracks().forEach((track) => track.stop());
-      return;
-    }
-    const recorder = new MediaRecorder(stream);
-    chunks.current = [];
-    recorder.ondataavailable = (event) => {
-      if (event.data.size) chunks.current.push(event.data);
-    };
-    recorder.onstop = () => {
-      stream.getTracks().forEach((track) => track.stop());
-      setOn(false);
-      const blob = new Blob(chunks.current, { type: recorder.mimeType || "audio/webm" });
-      if (blob.size > 1_400_000 || blob.size === 0) return;
-      const reader = new FileReader();
-      reader.onload = () => onSave(String(reader.result));
-      reader.readAsDataURL(blob);
-    };
-    recorder.start();
-    rec.current = recorder;
-    setOn(true);
-    window.setTimeout(() => {
-      if (recorder.state === "recording") recorder.stop();
-    }, 60000);
-  };
-
-  useEffect(() => () => {
-    if (pressTimer.current !== null) window.clearTimeout(pressTimer.current);
-    if (rec.current?.state === "recording") rec.current.stop();
-  }, []);
-
-  if (disabled) return <p className="text-xs text-muted">Voice notes are closed.</p>;
-  return (
-    <Btn
-      type="button"
-      aria-label={on ? "Stop voice recording" : "Record voice note"}
-      title="Tap to start or stop. Hold to record until you release."
-      className={compact ? "size-11 shrink-0 px-0" : ""}
-      tone={on ? "miss" : "ghost"}
-      onPointerDown={() => {
-        holdStarted.current = false;
-        holdReleased.current = false;
-        pressTimer.current = window.setTimeout(() => {
-          holdStarted.current = true;
-          void startRecording();
-        }, 400);
-      }}
-      onPointerUp={() => {
-        if (pressTimer.current !== null) window.clearTimeout(pressTimer.current);
-        pressTimer.current = null;
-        holdReleased.current = true;
-        if (holdStarted.current) stopRecording();
-      }}
-      onPointerLeave={() => {
-        if (pressTimer.current !== null) window.clearTimeout(pressTimer.current);
-        pressTimer.current = null;
-        holdReleased.current = true;
-        if (holdStarted.current) stopRecording();
-      }}
-      onClick={() => {
-        if (holdStarted.current) {
-          holdStarted.current = false;
-          return;
-        }
-        holdReleased.current = false;
-        if (on) stopRecording();
-        else void startRecording();
-      }}
-    >
-      {on ? <MicOff className="size-4" /> : <Mic className="size-4" />}
-      {compact ? null : on ? "Stop note" : "Voice note · 5 coins / min"}
-    </Btn>
   );
 }
 
@@ -1213,15 +979,47 @@ export function ParentScreen() {
     });
     return () => { active = false; };
   }, [me?.id, me?.role]);
+  const seenCoinRequests = useRef<Set<string>>(new Set());
+  const firstCoinRequestLoad = useRef(true);
   useEffect(() => {
     if (me?.role !== "parent") return;
     let active = true;
-    void listParentCoinRequests().then((result) => {
+    const refreshRequests = async () => {
+      const result = await listParentCoinRequests();
       if (!active) return;
-      if (result.ok) setCoinRequests(result.data.requests || []);
-      else setCoinRequestStatus(result.error);
-    });
-    return () => { active = false; };
+      if (!result.ok) {
+        setCoinRequestStatus(result.error);
+        return;
+      }
+      const nextRequests = result.data.requests || [];
+      const newPending = firstCoinRequestLoad.current
+        ? []
+        : nextRequests.filter((request) => request.status === "pending" && !seenCoinRequests.current.has(request.request_id));
+      for (const request of nextRequests) seenCoinRequests.current.add(request.request_id);
+      firstCoinRequestLoad.current = false;
+      setCoinRequests(nextRequests);
+      setCoinRequestStatus("");
+      if (newPending.length) {
+        const names = newPending.map((request) => request.child_name).join(", ");
+        const announcement = new SpeechSynthesisUtterance(
+          newPending.length === 1
+            ? `New coin request from ${names}.`
+            : `You have ${newPending.length} new coin requests from ${names}.`,
+        );
+        if ("speechSynthesis" in window) {
+          window.speechSynthesis.cancel();
+          window.speechSynthesis.speak(announcement);
+        }
+        if ("Notification" in window && Notification.permission === "granted") {
+          new Notification("Mathematics Clinic coin request", {
+            body: newPending.length === 1 ? `${names} requested coins.` : `${newPending.length} children requested coins.`,
+          });
+        }
+      }
+    };
+    void refreshRequests();
+    const timer = window.setInterval(() => void refreshRequests(), 15000);
+    return () => { active = false; window.clearInterval(timer); };
   }, [me?.id, me?.role]);
   const ward = people.find((p) => p.id === me?.wardId);
   return (
@@ -1253,23 +1051,38 @@ export function ParentScreen() {
               <p className="text-xs text-muted">{request.child_clinic_id} · {new Date(request.created_at).toLocaleString()}</p>
               {request.note ? <p className="mt-1 text-sm">{request.note}</p> : null}
               <p className="mt-1 text-xs font-semibold capitalize">Status: {request.status}</p>
-              {request.status === "pending" ? (
-                <div className="mt-2 flex gap-2">
-                  <Btn onClick={async () => {
-                    const result = await respondToParentCoinRequest(request.request_id, "acknowledged");
-                    if (result.ok) setCoinRequests((rows) => rows.map((row) => row.request_id === request.request_id ? { ...row, status: "acknowledged" } : row));
-                    else setCoinRequestStatus(result.error);
-                  }}>I will buy</Btn>
-                  <Btn tone="paper" onClick={async () => {
-                    const result = await respondToParentCoinRequest(request.request_id, "declined");
-                    if (result.ok) setCoinRequests((rows) => rows.map((row) => row.request_id === request.request_id ? { ...row, status: "declined" } : row));
-                    else setCoinRequestStatus(result.error);
-                  }}>Decline</Btn>
+              {request.status === "pending" || request.status === "postponed" ? (
+                <div className="mt-2 space-y-2">
+                  <div className="flex flex-wrap gap-2">
+                    <Btn onClick={async () => {
+                      const result = await respondToParentCoinRequest(request.request_id, "accepted");
+                      if (result.ok) setCoinRequests((rows) => rows.map((row) => row.request_id === request.request_id ? { ...row, status: "accepted", postponed_until: null } : row));
+                      else setCoinRequestStatus(result.error);
+                    }}>Accept request</Btn>
+                    <Btn tone="paper" onClick={async () => {
+                      const result = await respondToParentCoinRequest(request.request_id, "declined");
+                      if (result.ok) setCoinRequests((rows) => rows.map((row) => row.request_id === request.request_id ? { ...row, status: "declined", postponed_until: null } : row));
+                      else setCoinRequestStatus(result.error);
+                    }}>Decline</Btn>
+                  </div>
+                  <p className="text-xs text-muted">Postpone this request:</p>
+                  <div className="flex flex-wrap gap-2">
+                    {([15, 30, 60, 120, 360] as const).map((minutes) => (
+                      <Btn key={minutes} tone="ghost" onClick={async () => {
+                        const result = await postponeParentCoinRequest(request.request_id, minutes);
+                        if (result.ok) setCoinRequests((rows) => rows.map((row) => row.request_id === request.request_id ? { ...row, status: "postponed", postponed_until: result.data.postponed_until } : row));
+                        else setCoinRequestStatus(result.error);
+                      }}>{minutes < 60 ? `${minutes} min` : `${minutes / 60} hr`}</Btn>
+                    ))}
+                  </div>
                 </div>
+              ) : null}
+              {request.status === "postponed" && request.postponed_until ? (
+                <p className="mt-1 text-xs text-muted">Remind again: {new Date(request.postponed_until).toLocaleString()}</p>
               ) : null}
             </div>
           ))}
-          <p className="mt-2 text-xs text-muted">Acknowledging a request does not charge you or add coins. Secure Paystack payment and direct child-wallet credit are the next step.</p>
+          <p className="mt-2 text-xs text-muted">Accepting a request does not charge you or add coins. A verified Paystack purchase and direct child-wallet credit are still required.</p>
         </div>
         <form
           className="mt-3 flex gap-2"
@@ -1288,9 +1101,6 @@ export function ParentScreen() {
           </Btn>
         ) : null}
       </Card>
-      <Btn tone="paper" onClick={() => push({ name: "assoc", id: "pta" })}>
-        PTA board
-      </Btn>
     </div>
   );
 }
