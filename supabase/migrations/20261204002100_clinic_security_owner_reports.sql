@@ -21,6 +21,8 @@ alter table public.mc_clinic_pin_security_audit
     'pin_login_succeeded',
     'pin_login_locked',
     'pin_verification_failed',
+    'device_enrolled',
+    'pin_enrollment_completed',
     'email_recovery_requested',
     'email_otp_verified',
     'pin_reset_by_email',
