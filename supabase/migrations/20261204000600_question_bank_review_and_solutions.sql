@@ -33,7 +33,7 @@ as $$
     where r.user_id = (select auth.uid())
       and r.role = 'director'
       and r.branch_id is null
-  );$
+  );
 $$;
 revoke all on function public.mc_is_global_director() from public, anon;
 grant execute on function public.mc_is_global_director() to authenticated;
