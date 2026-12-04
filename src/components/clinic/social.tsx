@@ -6,6 +6,7 @@ import { P2PRoom, type PeerInfo } from "@/lib/multiplayer/p2p";
 import { careRoomId } from "@/lib/multiplayer/care-room";
 import { compactId } from "@/lib/clinic/cloud";
 import { supabase } from "@/lib/auth/supabase-client";
+import { getStudentParentPhone, setStudentParentPhone } from "@/lib/auth/clinic-auth";
 import { ASSOCS, ROOMS, canAccessAssociation } from "@/lib/clinic/seed";
 import { useClinic } from "@/lib/clinic/store";
 
@@ -720,6 +721,24 @@ export function ProfileScreen() {
   const logoutOthers = useClinic((s) => s.logoutOthers);
   const ingest = useClinic((s) => s.ingestPhoto);
   const people = useClinic((s) => s.people);
+  const [parentPhone, setParentPhone] = useState("");
+  const [parentLinkState, setParentLinkState] = useState<"loading" | "ready" | "saving" | "error">("loading");
+  const [parentLinkMessage, setParentLinkMessage] = useState("");
+  useEffect(() => {
+    if (me?.role !== "student") return;
+    let active = true;
+    void getStudentParentPhone().then((result) => {
+      if (!active) return;
+      if (result.ok) {
+        setParentPhone(result.parent_phone);
+        setParentLinkState("ready");
+      } else {
+        setParentLinkState("error");
+        setParentLinkMessage(result.error);
+      }
+    });
+    return () => { active = false; };
+  }, [me?.id, me?.role]);
   if (!me) return null;
   const ward = people.find((p) => p.id === me.wardId);
   return (
@@ -734,6 +753,26 @@ export function ProfileScreen() {
         <p className="mt-2 text-sm">Phone stays off the public header. It is {me.phone} on this record only.</p>
         <p className="mt-2 text-sm text-muted">{me.photoNote}</p>
         {ward ? <p className="mt-2 text-sm">Ward: {ward.fullName} · {ward.id}</p> : null}
+        {me.role === "student" ? (
+          <div className="mt-4 rounded-2xl border border-line bg-card p-3">
+            <p className="font-semibold">Parent's phone number</p>
+            <p className="mt-1 text-xs text-muted">Add or change your parent's registered phone number at any time. When it matches a parent account, that parent can view the child information made available through the family link.</p>
+            <Field className="mt-3" value={parentPhone} onChange={(event) => setParentPhone(event.target.value)} placeholder="Parent's phone number" aria-label="Parent's phone number" inputMode="tel" />
+            {parentLinkMessage ? <p className="mt-2 text-xs text-miss">{parentLinkMessage}</p> : null}
+            <Btn className="mt-3" disabled={parentLinkState === "saving" || parentLinkState === "loading"} onClick={async () => {
+              setParentLinkState("saving");
+              setParentLinkMessage("");
+              const result = await setStudentParentPhone(parentPhone);
+              if (result.ok) {
+                setParentLinkState("ready");
+                setParentLinkMessage(parentPhone.trim() ? "Parent account linked successfully." : "Parent link removed.");
+              } else {
+                setParentLinkState("error");
+                setParentLinkMessage(result.error);
+              }
+            }}>{parentLinkState === "saving" ? "Saving…" : "Save parent's phone"}</Btn>
+          </div>
+        ) : null}
         <label className="mt-3 block text-sm font-semibold">
           Replace portrait
           <input
