@@ -1,0 +1,59 @@
+# Mathematics Clinic secure app-gate integration plan
+
+Status: engineering plan only. No production or staging changes are authorised by this document.
+
+## Current boundary
+
+- The active app gate in `src/components/clinic/app.tsx` still trusts the persisted local Zustand `sessionUserId` and renders the preview gate when it is absent.
+- `src/components/clinic/gate.tsx` still accepts preview Clinic ID/phone plus PIN and exposes preview desks. Its Google button is intentionally disabled.
+- `src/lib/auth/clinic-auth.ts` contains isolated Google OAuth, server-side PIN enrollment, account lookup, session restoration, and sign-out helpers. It is not connected to the app gate.
+- A persisted Supabase Auth session is not enough: `clinic-account` must resolve the current Auth UUID through the server-only `mc_clinic_auth_identities` table before any Clinic access is granted.
+
+## Required gate sequence
+
+1. Rehydrate the app shell without treating local `sessionUserId`, a remembered Clinic ID, a local role, or preview credentials as production authentication.
+2. Call `restoreClinicSession()` once at startup and handle loading, signed-out, signed-in, and service-error states explicitly.
+3. If signed out, show the approved sign-in entry point. Google OAuth is currently the only implemented production sign-in route.
+4. After Google returns, require Clinic ID and PIN verification through `clinic-pin-enroll`. Do not grant access based on Google identity, email, phone, or user-editable metadata alone.
+5. If the authenticated identity is not enrolled, show the approved PIN enrollment flow; do not fall back to a local profile match.
+6. After enrollment or restoration, fetch the server-verified Clinic account and authoritative role grants. Only an active account may enter the Clinic hub.
+7. On sign-out, clear the Supabase Auth session and the app's in-memory/local preview session state. A failure to verify the server session must fail closed.
+8. Re-check the server session on app resume and before privileged actions; do not assume that a client-side role remains current indefinitely.
+
+## Account status handling
+
+- `active`: may proceed to role and branch authorization.
+- `not_linked`: require the approved Clinic ID + PIN enrollment flow.
+- `awaiting_account_review` or `pending_review`: show a review-pending screen; do not enter the hub.
+- `suspended` or `archived`: deny access and show an appropriate account-status message.
+- Network, Edge Function, or unexpected response errors: show a retryable error; never silently fall back to preview credentials in a production build.
+
+## Authoritative role and branch rules
+
+There are two distinct data concepts and they must not be conflated:
+
+- `mc_clinic_accounts.account_role` identifies the person's Clinic account category (student, teacher, parent, or lead).
+- `user_roles` contains separately granted application permissions (director, lead, admin, teacher, student, parent) and optional `branch_id` scope.
+
+The account registry does not include `director` or `admin` as account categories. Therefore, do not infer Director/Admin privileges from `account_role`, display labels, local Zustand state, or Google metadata. Fetch the signed-in user's role rows from a trusted server endpoint or the authenticated user's own RLS-protected role query. Keep branch IDs attached to each grant and enforce them on the server for every privileged operation.
+
+Global security-report access is narrower than simply having a local `lead` label: the report Edge Function requires a Director, Lead, or Admin grant with `branch_id IS NULL`. The current UI's local `lead` check is preview-only and must not become the production authorization check.
+
+Role assignment must continue through the trusted `assign-role` Edge Function and its Director-checked, audited database RPC. Never grant roles by updating client state or writing directly from the browser.
+
+## Integration blockers before wiring the gate
+
+- Define the server response contract for account status, account profile, all role grants, and branch scope.
+- Decide how the existing preview-only `Person` model maps to the verified account without copying local balances, PIN digests, or role flags into a trusted session.
+- Replace privileged UI checks with server-derived grants, while retaining server-side authorization on every privileged operation.
+- Ensure suspended/archived accounts and expired/revoked sessions immediately lose access.
+- Build explicit pending-review, not-linked, unavailable, and recovery screens.
+- Complete and test PIN recovery and the separately designed no-SMS phone-only authentication before advertising those routes.
+- Test Android WebView OAuth return/deep links, session persistence, device revocation, multiple devices, and network-loss behavior in staging.
+
+## Explicitly out of scope
+
+- No migration application, account import, PIN reset, identity linking, Edge Function deployment, app deployment, PR merge, or production data change.
+- Do not implement phone number + four-digit PIN as a Supabase password or as proof of phone ownership.
+- Do not expose service-role credentials or PIN hashes in the browser.
+- Do not enable preview desks or local preview PINs in a production build.
