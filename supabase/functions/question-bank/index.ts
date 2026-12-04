@@ -32,10 +32,10 @@ Deno.serve(async (request: Request) => {
   const userId = auth.user.id;
   const db = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } });
   const { data: roles, error: roleError } = await db.from("user_roles")
-    .select("role").eq("user_id", userId).in("role", staffRoles);
+    .select("role,branch_id").eq("user_id", userId).in("role", staffRoles);
   if (roleError) return json({ error: "Staff permission could not be checked." }, 503);
   if (!roles?.length) return json({ error: "Only authorised Mathematics Clinic staff can manage the Question Bank." }, 403);
-  const isDirector = roles.some((row) => row.role === "director");
+  const isDirector = roles.some((row) => row.role === "director" && row.branch_id === null);
 
   let body: Record<string, unknown>;
   try { body = await request.json(); } catch { return json({ error: "Invalid request." }, 400); }
