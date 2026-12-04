@@ -39,6 +39,7 @@ test("phone and PIN login is verified by the Supabase Edge Function, not the loc
 test("Clinic preview does not pretend Google or Facebook sign-in is live", () => {
   assert.ok(gate.includes("Phone number"));
   assert.ok(gate.includes("4-digit PIN"));
+  assert.ok(gate.includes("Optional Clinic ID"));
   assert.ok(!gate.includes("Google sign-in"));
   assert.ok(!gate.includes("Continue with Facebook"));
   assert.ok(!gate.includes("finishGoogle"));
