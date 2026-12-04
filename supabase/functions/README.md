@@ -60,3 +60,23 @@ The existing legacy migration `migrations/0003_customer_care_queue.sql` is
 retained as historical schema history only. The app no longer exposes or uses
 the request-queue route/function. Do not drop any previously created legacy
 table without a separately reviewed data-preservation plan.
+
+## rtc
+
+The RTC signaling function provides authenticated WebRTC room polling,
+membership registration/refresh, participant departure, and offer/answer/ICE
+signal delivery. It derives the participant ID from the verified Supabase
+Auth token; it never trusts a client-supplied sender ID.
+
+For Customer Care rooms, it checks the matching `care_live_calls` record and
+allows only the learner who dialled and the staff account that answered that
+specific call. General audio-class rooms remain restricted to signed-in users.
+The service-role key is used only inside the Edge Function after token
+verification and explicit room/member authorization.
+
+Deploy after the owner approves the reviewed schema migration and after
+staging tests:
+
+```sh
+supabase functions deploy rtc
+```
