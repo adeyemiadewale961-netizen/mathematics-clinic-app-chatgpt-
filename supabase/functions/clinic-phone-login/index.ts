@@ -43,46 +43,72 @@ Deno.serve(async (request: Request) => {
     return json({ error: "Enter your phone number and four-digit PIN." }, 400);
   }
 
-  const { data: account, error: accountError } = await admin
+  const clinicId = typeof body.clinic_id === "string" ? body.clinic_id.trim().toUpperCase() : "";
+  let accountQuery = admin
     .from("mc_clinic_accounts")
     .select("clinic_id, pin_hash, pin_hash_scheme, account_status")
     .eq("phone", phone)
-    .maybeSingle();
+    .eq("account_status", "active");
+  if (clinicId) accountQuery = accountQuery.eq("clinic_id", clinicId);
+  const { data: accounts, error: accountError } = await accountQuery.limit(20);
   if (accountError) return json({ error: "Sign-in is temporarily unavailable. Please try again." }, 503);
-  if (!account || account.account_status !== "active" || !account.pin_hash || account.pin_hash_scheme !== "bcrypt") {
+  if (!accounts?.length) return json({ error: "Phone number or PIN is incorrect." }, 401);
+
+  const matches: typeof accounts = [];
+  for (const account of accounts) {
+    if (!account.pin_hash || account.pin_hash_scheme !== "bcrypt") continue;
+    const { data: limits, error: limitsError } = await admin
+      .from("mc_clinic_pin_attempt_limits")
+      .select("locked_until")
+      .eq("clinic_id", account.clinic_id)
+      .maybeSingle();
+    if (limitsError) return json({ error: "Sign-in is temporarily unavailable." }, 503);
+    if (limits?.locked_until && new Date(limits.locked_until).getTime() > Date.now()) continue;
+    try {
+      if (await bcrypt.compare(pin, account.pin_hash)) matches.push(account);
+    } catch {
+      // Treat malformed hashes as non-matches; never expose hash details.
+    }
+  }
+
+  if (matches.length > 1) {
+    return json({
+      error: "More than one account uses this phone number and PIN. Enter the person's Clinic ID with the PIN to choose the correct account.",
+      needs_clinic_id: true,
+    }, 409);
+  }
+  if (matches.length === 0) {
+    // Apply the existing account lockout to every active account on this shared
+    // phone so repeated guesses cannot evade throttling by changing account.
+    for (const account of accounts) {
+      await admin.rpc("mc_clinic_record_pin_failure", { p_clinic_id: account.clinic_id });
+      await admin.from("mc_clinic_pin_security_audit").insert({
+        clinic_id: account.clinic_id, action: "pin_verification_failed",
+      });
+    }
     return json({ error: "Phone number or PIN is incorrect." }, 401);
   }
 
-  const { data: limits, error: limitsError } = await admin
-    .from("mc_clinic_pin_attempt_limits").select("locked_until").eq("clinic_id", account.clinic_id).maybeSingle();
-  if (limitsError) return json({ error: "Sign-in is temporarily unavailable." }, 503);
-  if (limits?.locked_until && new Date(limits.locked_until).getTime() > Date.now()) {
-    return json({ error: "Too many incorrect PIN attempts. Try again after the 15-minute security lock." }, 429);
-  }
-
-  let matches = false;
-  try { matches = await bcrypt.compare(pin, account.pin_hash); } catch { matches = false; }
-  if (!matches) {
-    const { data: lockedUntil, error: failureError } = await admin.rpc("mc_clinic_record_pin_failure", {
-      p_clinic_id: account.clinic_id,
-    });
-    if (failureError) return json({ error: "PIN verification is temporarily unavailable." }, 503);
-    await admin.from("mc_clinic_pin_security_audit").insert({
-      clinic_id: account.clinic_id, action: lockedUntil ? "pin_login_locked" : "pin_verification_failed",
-    });
-    return json({
-      error: lockedUntil ? "Too many incorrect PIN attempts. This account is locked for 15 minutes." : "Phone number or PIN is incorrect.",
-    }, lockedUntil ? 429 : 401);
-  }
-
+  const account = matches[0];
   const { error: clearError } = await admin.rpc("mc_clinic_clear_pin_failures", { p_clinic_id: account.clinic_id });
   if (clearError) return json({ error: "PIN verified, but sign-in could not be completed. Please try again." }, 503);
+  const { data: identity, error: identityError } = await admin
+    .from("mc_clinic_auth_identities")
+    .select("user_id")
+    .eq("clinic_id", account.clinic_id)
+    .maybeSingle();
+  if (identityError || !identity?.user_id) {
+    return json({ error: "This account's secure sign-in identity is not available yet." }, 403);
+  }
+  const { data: authUser, error: authUserError } = await admin.auth.admin.getUserById(identity.user_id);
+  const authEmail = authUser?.user?.email;
+  if (authUserError || !authEmail) return json({ error: "Sign-in could not be completed. Please contact support." }, 503);
+
   const { error: auditError } = await admin.from("mc_clinic_pin_security_audit").insert({
-    clinic_id: account.clinic_id, action: "pin_login_succeeded",
+    clinic_id: account.clinic_id, actor_user_id: identity.user_id, action: "pin_login_succeeded",
   });
   if (auditError) return json({ error: "Sign-in could not be completed. Please try again." }, 503);
 
-  const authEmail = await syntheticEmail(phone);
   const hashedToken = await issueSessionToken(admin, authEmail);
   if (!hashedToken) return json({ error: "Sign-in could not be completed. Please try again." }, 503);
   return json({ ok: true, clinic_id: account.clinic_id, hashed_token: hashedToken });
