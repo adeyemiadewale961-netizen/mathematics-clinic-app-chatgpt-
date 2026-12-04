@@ -1,0 +1,28 @@
+# Supabase setup for Mathematics Clinic
+
+This folder is the Supabase-native backend foundation for the phone app.
+
+## Approved architecture
+- Android phone app: frontend.
+- Supabase: Auth, PostgreSQL, Row Level Security and Edge Functions.
+- Google Drive: media/file storage through trusted server-side OAuth/Edge Functions.
+- YouTube: lesson video hosting; store lesson metadata and video IDs/URLs in Supabase.
+- No Grok services and no Vercel deployment.
+
+## Google sign-in
+1. In Supabase Dashboard, open Authentication → Providers → Google.
+2. Configure the Google OAuth client ID and secret in the dashboard.
+3. Set the Google OAuth redirect URI to the callback URL shown by Supabase.
+4. Add the eventual app web origin and Android deep-link callback to Supabase Auth URL configuration.
+5. Never place the Google OAuth client secret in the Android app or Git.
+
+## Migration safety
+The first migration creates app profiles and a role-assignment table, enables RLS, and grants no client ability to assign roles. It does not assign a Director automatically. A trusted, audited bootstrap process must establish the initial Director before role-based features are enabled.
+
+Do not apply migrations to the live project until the SQL has been reviewed and the owner confirms the project is ready. This repository change does not modify the live Supabase database.
+
+## Phone app configuration
+Only the Supabase project URL and publishable/anon key may be shipped in the app. The publishable key is public by design; RLS is the security boundary. Never ship a service-role key, database password, Google OAuth secret, or Drive refresh token.
+
+## Still to migrate
+The existing app currently depends on Better Auth, TanStack Start server functions, a private DATABASE_URL, and PGLite fallback. These cannot be safely removed until every consumer is migrated to Supabase Auth, Supabase Data API/RPC and Edge Functions. The current change establishes the backend schema foundation only; it does not yet claim the app is production-ready.
