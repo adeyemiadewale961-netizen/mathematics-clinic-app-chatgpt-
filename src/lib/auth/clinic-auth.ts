@@ -114,6 +114,11 @@ export type ParentLinkedChild = {
   academic_level: number | null;
   state: string | null;
   linked_at: string;
+  practice_attempts: number;
+  completed_practices: number;
+  practice_score: number;
+  points_balance: number;
+  coin_balance: number;
 };
 
 export async function setStudentParentPhone(parentPhone: string): Promise<ClinicAuthResult> {
