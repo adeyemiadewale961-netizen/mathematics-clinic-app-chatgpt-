@@ -1305,14 +1305,10 @@ export const useClinic = create<Data & Actions>()(
         });
         get().notice(`${me.id} confirmed level ${level}.`, "graduation");
       },
-      buyCoins: (amount) => {
-        const me = get().me();
-        if (!me) return;
-        set({
-          people: get().people.map((p) => (p.id === me.id ? { ...p, coins: p.coins + amount } : p)),
-          ledger: [{ id: uid("led"), userId: me.id, at: Date.now(), coins: amount, points: 0, note: "Coin purchase" }, ...get().ledger],
-        });
-        get().flash(`${amount} coins added to the desk.`);
+      buyCoins: (_amount) => {
+        // Never mint coins from a browser-supplied amount. Coin purchases stay
+        // disabled until a verified Paystack server workflow credits the wallet.
+        get().flash("Coin purchases are not available until verified Paystack payments are connected.");
       },
       bookAdvert: (advert) => {
         const me = get().me();
