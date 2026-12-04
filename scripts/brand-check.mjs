@@ -2,8 +2,8 @@
 /**
  * Brand-asset gate shared by browser-smoke.mjs (and unit-testable without a
  * browser): a canvas app is almost always a game / visually rich app, and
- * those must ship a custom share card — the default og.grok.me placeholder is
- * not acceptable for them (see .grok/skills/og/SKILL.md).
+ * those must ship a custom share card — the default default placeholder is
+ * not acceptable for them (see docs/brand-assets.md).
  *
  * Games must also set type=x:game in src/lib/og/site.json so the platform
  * injector emits og:type for X game-card unfurls, and public/x-banner.jpg for
@@ -14,7 +14,7 @@
  * Checked on the filesystem (not the served head) so preview and mid-scaffold
  * workspaces are judged the same way.
  *
- * Also runnable, so the background brand task can check its own work before it
+ * Also runnable, so the background brand-assets task can check its own work before it
  * reports (the parent answers without waiting for it):
  *
  *   node scripts/brand-check.mjs [--game] [--placeholder-ok] [--root <dir>]
@@ -24,21 +24,34 @@
  * also requires the custom card: its caller is normally the pass that exists to
  * produce one, so the placeholder the parent tolerates for a plain utility is a
  * failed pass here. --placeholder-ok is for the other launch — a pass doing
- * favicon, PWA icons and title for a plain utility that keeps the og.grok.me
+ * favicon, PWA icons and title for a plain utility that keeps the default social-card placeholder
  * card — where no card is the expected verdict rather than a failure.
  */
-import { existsSync, statSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { OG_SITE_REL_PATH, readOgSite, siteHasCustomCard } from "./grok-pwa-shared.mjs";
+const OG_SITE_REL_PATH = "src/lib/og/site.json";
+
+function readOgSite(root) {
+  try {
+    const value = JSON.parse(readFileSync(join(root, OG_SITE_REL_PATH), "utf8"));
+    return value && typeof value === "object" && !Array.isArray(value) ? value : {};
+  } catch {
+    return {};
+  }
+}
+
+function siteHasCustomCard(site = {}) {
+  return String(site.card ?? "").toLowerCase() === "custom";
+}
 
 // Over this, link scrapers (X card previews included) time out or skip the
-// image, so the card silently fails to unfurl. The og skill's JPEG contract
+// image, so the card silently fails to unfurl. The brand-assets guide's JPEG contract
 // (ffmpeg -q:v 4, ~150-300 KB) exists precisely to stay under it.
 export const MAX_CARD_BYTES = 600 * 1024;
 
-// Written by the brand task while it generates, removed when it finishes.
-export const OG_PENDING_REL_PATH = ".grok/og-pending";
+// Written by the brand-assets task while it generates, removed when it finishes.
+export const OG_PENDING_REL_PATH = ".app/og-pending";
 // A Stop mid-generation leaves the marker behind, so the demotion expires
 // instead of hiding a missing card forever on that workspace.
 export const OG_PENDING_MAX_AGE_MS = 10 * 60 * 1000;
@@ -85,7 +98,7 @@ function brandWarningsOnDisk({
   workspaceRoot = "/workspace",
   cardRequired = false,
 }) {
-  const skillPath = join(workspaceRoot, ".grok/skills/og/SKILL.md");
+  const skillPath = join(workspaceRoot, "docs/brand-assets.md");
   const sitePath = join(workspaceRoot, OG_SITE_REL_PATH);
   const site = readOgSite(workspaceRoot);
   const cardPath = [
@@ -113,7 +126,7 @@ function brandWarningsOnDisk({
     warnings.push(
       `BRAND WARNING: this looks like a game/canvas app but ${workspaceRoot}/public/og.jpg `
         + "is missing. Games and visually rich apps must ship a custom 1200x630 share card "
-        + "built from the app's own art — the default og.grok.me placeholder card is not "
+        + "built from the app's own art — the default default placeholder card is not "
         + `acceptable for them. You are not done: open ${skillPath} and finish the `
         + "brand-asset pass.",
     );
@@ -122,12 +135,12 @@ function brandWarningsOnDisk({
       `BRAND WARNING: ${workspaceRoot}/public/og.jpg is missing and this pass exists to `
         + "produce it. Generate the 1200x630 card from the app's own art and hand it over "
         + `per ${skillPath}. If no image-generation tool is available in this session, `
-        + "report that instead of reporting a pass — the app keeps the og.grok.me "
+        + "report that instead of reporting a pass — the app keeps the default social-card placeholder "
         + "placeholder.",
     );
   } else {
     warnings.push(
-      "BRAND NOTE: no custom public/og.jpg — the platform will serve the og.grok.me placeholder. "
+      "BRAND NOTE: no custom public/og.jpg — the platform will serve the default placeholder. "
         + "Custom cards are the default for games of every kind (DOM board/word games included), "
         + "whimsical apps, creative tools, and brand-forward pages — only plain utilities "
         + "(converters, CRUD trackers, admin dashboards) keep the placeholder. If this app "
@@ -145,7 +158,7 @@ function brandWarningsOnDisk({
   }
 
   // Games with a custom link card must also ship the 50:11 X feed card.
-  // Skip while still on the og.grok.me placeholder — that pass has not started yet.
+  // Skip while still on the default placeholder — that pass has not started yet.
   if (hasCanvas && cardPath !== undefined) {
     const bannerPath = join(workspaceRoot, "public/x-banner.jpg");
     if (!existsSync(bannerPath)) {
@@ -200,7 +213,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     process.exit(1);
   }
   const workspaceRoot = args.root ?? join(dirname(fileURLToPath(import.meta.url)), "..");
-  // The caller here is the brand task checking its own work: it is holding the
+  // The caller here is the brand-assets task checking its own work: it is holding the
   // marker (report it, but judge the assets on disk) and it owes a custom card
   // whether or not the app draws to a canvas — unless it was launched for a
   // plain utility that keeps the placeholder, which only it knows.
