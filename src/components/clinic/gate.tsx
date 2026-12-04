@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ComponentProps } from "react";
 import { Eye, EyeOff } from "lucide-react";
 import { Btn, Field, ThemeSwitch, primeAudio } from "@/components/clinic/chrome";
 import { compactId } from "@/lib/clinic/cloud";
@@ -352,7 +352,7 @@ export function Away() {
 function SecretField({
   className = "",
   ...props
-}: React.ComponentProps<typeof Field>) {
+}: ComponentProps<typeof Field>) {
   const [visible, setVisible] = useState(false);
   return (
     <div className={`relative ${className}`}>
