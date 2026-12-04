@@ -9,8 +9,9 @@ Primary source: `src/lib/clinic/store.ts`. The current wallet is part of the cli
 | Event | Current rule in code | Current record | Migration requirement |
 |---|---|---|---|
 | Login streak | When streak is at least 4 days and not already paid today, credit configurable `streakBonus` | Balance and visit marker only; no ledger entry | Server-side once-per-user-per-day idempotency key; preserve streak calculation |
-| Correct answer | +10 points per correct answer; +1 coin each fifth correct answer (based on current attempt history) | Ledger records points and coin amount | Server must verify answer and attempt; idempotent per attempt; preserve fifth-correct rule |
-| Competition completion | Points bonus based on rank: `max(5, 90 - min(rank - 1, 6) * 12)`; no coin credit | Points-only ledger entry | Server-owned result/rank calculation; do not turn points into coins |
+| Correct answer | +10 points per correct answer; +1 coin each fifth correct answer (based on current attempt history) | Ledger records points and coin amount; attempt history is truncated to 300 rows | Server must verify answer and attempt; idempotent per attempt; preserve fifth-correct rule using a durable lifetime count (not the truncated browser array) |
+| Competition completion | Points bonus based on rank: `max(5, 90 - min(rank - 1, 6) * 12)`; no coin credit | Points-only ledger entry; rank currently uses local/demo field scores | Server-owned result/rank calculation; do not turn points into coins |
+| Login streak | From the 4th consecutive login, configurable streak bonus once per day | Balance and visit marker only; no ledger entry; date calculation currently uses UTC | Server-calculated consecutive-day streak in Africa/Lagos time; unique daily reward and append-only ledger entry |
 | Assignment solution payout | For coin-paid question, first approved correct teacher receives floor(40% of question coin pot); next up to 10 receive floor(2%) each; clinic retains remainder. Tax is noted as 10% at month-end | Teacher coin credits are ledgered; tax is not deducted in this action | Atomic payout, capped recipients, no duplicate payout, separate tax liability/accounting and clinic share |
 | Invite reward | Inviter gets 10 coins when staff marks the invitee's third lesson | Balance changes; no ledger entry | Server verifies invitee identity and 3 qualifying lessons; one reward per invitation |
 | Lesson watched | +4 coins and +5 points | Ledger entry | Server verifies qualifying lesson completion; prevent repeated client calls from farming rewards |
@@ -23,11 +24,14 @@ Primary source: `src/lib/clinic/store.ts`. The current wallet is part of the cli
 | Competition entry | Configurable `entryCoins` (seed 10); re-entry after first failure uses `reentryCoins` (seed 10); subsequent eligible re-entry may be free | Ledger entry | Server validates competition stage/eligibility and charges once per entry |
 | Daily practice | 20 coins once per user per practice day | Ledger entry | Unique user/day charge record and atomic start |
 | Assignment filing | Question charge is 100 coins when paid in coins; voice: 10 coins up to 60 seconds, 30 coins above 60 seconds | Ledger entry for total coin debit | Preserve separate question/voice components; enforce server-side fee settings and submission idempotency |
+| Assignment refund | Returns question charge plus voice coins; desk-only, blocked for multi-question snaps or after a solution is filed | Local balance credit only; no ledger entry | Atomic refund + submission state change; idempotent, with a compensating ledger entry |
+| Research submission | 20 coin-equivalent base plus `max(1, round(audioFee / 50))` when audio is attached | Local balance debit only; no ledger entry | Preserve current fee formula; atomic debit + research record and durable ledger entry |
 | Name a teacher | 300 coins | Ledger entry | Debit and teacher assignment in one transaction |
 | Request voice explanation | 300 coins | Ledger entry | Debit and request creation atomically |
 | Teacher video vote | 10 coins; teacher/lead only; one vote per clip | Ledger entry | Enforce role, uniqueness, and debit atomically |
-| Voice upload request | 10 coins | No ledger entry | Debit and request update atomically |
-| Voice chat message | 5 coins when a voice attachment is included | No ledger entry | Debit and message creation atomically |
+| Voice upload request | 10 coins | Balance debit only; no ledger entry | Debit and request update atomically |
+| Voice chat message | 5 coins when a voice attachment is included | Balance debit only; no ledger entry | Debit and message creation atomically |
+| Invite reward | Inviter receives 10 coins when staff marks the invitee's third lesson | Balance credit only; no ledger entry | Verify three qualifying lessons server-side; credit inviter once and record ledger event |
 | Advert placement | 30 coins for paid placement; unpaid request costs zero | Ledger entry for paid placement | Debit and advert booking atomically; preserve paid/unpaid distinction |
 | Research submission | 20 coin-equivalent base plus `max(1, round(audioFee / 50))` when audio is attached | Balance debit, but no ledger entry | Clarify and preserve current fee formula; debit and research submission atomically |
 
