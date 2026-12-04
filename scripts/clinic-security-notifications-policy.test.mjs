@@ -29,6 +29,7 @@ test("only a verified attempted phone is retained for authorised admin investiga
   assert.match(enroll, /p_attempted_phone: auth\.user\.phone_confirmed_at \? auth\.user\.phone : null/);
   assert.doesNotMatch(enroll, /p_attempted_phone_masked|p_attempted_email_masked/);
   assert.match(reportMigration, /attempted_phone text/);
+  assert.match(reportMigration, /attempted_phone_verified boolean/);
   assert.match(reportMigration, /Only global Directors, Leads, and Admins/);
 });
 
