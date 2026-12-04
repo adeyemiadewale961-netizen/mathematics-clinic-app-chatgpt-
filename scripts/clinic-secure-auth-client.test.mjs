@@ -35,3 +35,12 @@ test("account loading uses the server endpoint after identity enrollment", () =>
 test("secure sign-out clears the Supabase Auth identity", () => {
   assert.match(source, /supabase\.auth\.signOut\(\)/);
 });
+
+test("session restoration requires a server-verified enrolled Clinic identity", () => {
+  assert.match(source, /restoreClinicSession/);
+  assert.match(source, /supabase\.auth\.getSession\(\)/);
+  assert.match(source, /loadVerifiedClinicAccount\(\)/);
+  assert.match(source, /This device has not completed Clinic PIN verification/);
+  assert.match(source, /status: "signed_out"/);
+  assert.match(source, /status: "signed_in"/);
+});
