@@ -22,7 +22,7 @@ test("failed PIN attempts create private owner security alerts and audit records
 
 test("attempted contact details are masked and only a verified phone is recorded", () => {
   assert.match(enroll, /maskPhone\(auth\.user\.phone_confirmed_at \? auth\.user\.phone : null\)/);
-  assert.match(enroll, /maskEmail\(auth\.user\.email\)/);
+  assert.match(enroll, /maskEmail\(auth\.user\.email\)/);\n  assert.match(enroll, /account\.email\.trim\(\)\.toLowerCase\(\) !== auth\.user\.email\.trim\(\)\.toLowerCase\(\)[\\s\\S]*?mc_clinic_record_pin_failure_with_alert/);
   assert.match(enroll, /slice\(0, 3\).*slice\(-3\)/s);
   assert.doesNotMatch(enroll, /p_attempted_phone_masked:\s*auth\.user\.phone\s*,/);
 });
