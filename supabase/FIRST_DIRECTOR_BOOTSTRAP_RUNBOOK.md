@@ -11,7 +11,7 @@ Never solve this by making the first person who signs in a Director, by trusting
 ## Preconditions — all must be true
 
 1. The owner has independently identified the intended first Director and verified their authority outside the app.
-2. The intended person's Google identity already exists in the correct Supabase Auth project and has a confirmed email.
+2. The intended person's Google identity already exists in the correct Supabase Auth project and has a confirmed email. The designated Director email supplied by the owner is **adeyemiadewale961@gmail.com**; the verified Supabase Auth email and active Clinic account email must both match it. This email is an identity selector, not proof of authority by itself.
 3. The matching legacy Clinic account exists in `mc_clinic_accounts`, is active, and its registered email exactly matches the confirmed Supabase Auth email (case-insensitive).
 4. The owner has independently checked the Clinic ID against the authoritative register.
 5. The role, audit, and identity-link migrations have been reviewed and applied to a **staging** project with explicit approval. Required tables: `user_roles`, `role_audit_log`, `mc_clinic_identity_links`, and `mc_clinic_identity_link_audit`.
@@ -147,7 +147,7 @@ where clinic_id = 'REPLACE-WITH-VERIFIED-CLINIC-ID';
 ## Important limitations and safeguards
 
 - This is a one-time bootstrap pattern, not a reusable public endpoint or app screen.
-- The SQL checks matching verified email and active account status, but the owner's independent identity/authority check remains essential.
+- The SQL checks the owner-designated email, matching verified Auth and active Clinic account emails, and active account status, but the owner's independent identity/authority check remains essential. Matching an email alone never grants Director authority.
 - The normal role-assignment RPC deliberately does not assign Director. Any future Director succession/replacement process needs its own explicit, audited, owner-approved procedure.
 - No branch registry or branch foreign key is defined by the current initial role migration. Do not issue branch-scoped grants until a trusted branch registry and server-side branch validation are implemented.
 - This runbook does not create branches, import accounts, reset PINs, deploy Edge Functions, apply migrations, or change production data.
