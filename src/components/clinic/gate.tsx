@@ -208,7 +208,7 @@ export function Gate() {
             <select
               className="mt-1 min-h-11 w-full rounded-2xl border border-line bg-card px-3 text-sm"
               value={form.role}
-              onChange={(event) => setForm({ ...form, role: event.target.value as RegisterInput["role"] })}
+              onChange={(event) => { const role = event.target.value as RegisterInput["role"]; setForm({ ...form, role, salutation: role === "student" ? "" : form.salutation }); }}
             >
               <option value="student">Student</option>
               <option value="teacher">Teacher</option>
