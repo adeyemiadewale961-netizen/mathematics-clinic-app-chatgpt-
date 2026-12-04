@@ -6,7 +6,7 @@ import { P2PRoom, type PeerInfo } from "@/lib/multiplayer/p2p";
 import { careRoomId } from "@/lib/multiplayer/care-room";
 import { compactId } from "@/lib/clinic/cloud";
 import { supabase } from "@/lib/auth/supabase-client";
-import { getStudentParentPhone, setStudentParentPhone } from "@/lib/auth/clinic-auth";
+import { getParentLinkedChildren, getStudentParentPhone, setStudentParentPhone, type ParentLinkedChild } from "@/lib/auth/clinic-auth";
 import { ASSOCS, ROOMS, canAccessAssociation } from "@/lib/clinic/seed";
 import { useClinic } from "@/lib/clinic/store";
 
@@ -1168,6 +1168,22 @@ export function ParentScreen() {
   const push = useClinic((s) => s.push);
   const [id, setId] = useState(me?.wardId ?? "");
   const [error, setError] = useState("");
+  const [secureChildren, setSecureChildren] = useState<ParentLinkedChild[]>([]);
+  const [familyMessage, setFamilyMessage] = useState("Loading linked children…");
+  useEffect(() => {
+    if (me?.role !== "parent") return;
+    let active = true;
+    void getParentLinkedChildren().then((result) => {
+      if (!active) return;
+      if (result.ok) {
+        setSecureChildren(result.children);
+        setFamilyMessage(result.children.length ? "" : "No child accounts are linked yet. Ask your child to add this parent's phone number in their profile.");
+      } else {
+        setFamilyMessage(result.error);
+      }
+    });
+    return () => { active = false; };
+  }, [me?.id, me?.role]);
   const ward = people.find((p) => p.id === me?.wardId);
   return (
     <div className="space-y-3">
@@ -1175,6 +1191,17 @@ export function ParentScreen() {
       <h2 className="font-display text-3xl text-navy">Parent desk</h2>
       <Card>
         <p className="text-sm text-muted">Linking a child is free. There is no child limit and no monthly child fee. You see progress, not their PIN. Coin requests from a child wait for your accept.</p>
+        <div className="mt-3 border-t border-line pt-3">
+          <p className="font-semibold">Children linked to this parent account</p>
+          {familyMessage ? <p className="mt-2 text-sm text-muted">{familyMessage}</p> : null}
+          {secureChildren.map((child) => (
+            <div key={child.clinic_id} className="mt-2 rounded-xl border border-line p-3">
+              <p className="font-semibold">{child.full_name}</p>
+              <p className="text-xs text-muted">{child.clinic_id} · {child.academic_level ? `Level ${child.academic_level}` : "Level not set"}{child.state ? ` · ${child.state}` : ""}</p>
+              <p className="mt-1 text-xs text-clinic">Family link active</p>
+            </div>
+          ))}
+        </div>
         <form
           className="mt-3 flex gap-2"
           onSubmit={(event) => {
