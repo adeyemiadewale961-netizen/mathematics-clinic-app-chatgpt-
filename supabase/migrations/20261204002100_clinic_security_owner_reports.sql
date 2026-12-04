@@ -7,9 +7,8 @@ alter table public.mc_clinic_security_notifications
   add column if not exists attempted_phone text,
   add column if not exists attempted_phone_verified boolean not null default false;
 
-alter table public.mc_clinic_security_notifications
-  drop column if exists attempted_phone_masked,
-  drop column if exists attempted_email_masked;
+-- Keep the legacy masked contact columns so historical security records remain intact.
+-- New reports use the full attempted_phone field with an explicit verification flag.
 
 -- The prior migration constrained notification event types to PIN failures only.
 -- Permit the separately throttled identity-mismatch alert as its own event.
