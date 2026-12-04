@@ -23,3 +23,12 @@ enabled = true
 client_id = "env(GOOGLE_CLIENT_ID)"
 secret = "env(GOOGLE_CLIENT_SECRET)"
 redirect_uri = ""
+
+# Public entry points: PIN verification and lockout are enforced inside the
+# Edge Functions. These routes intentionally accept requests before a session
+# exists; they must never expose service-role credentials.
+[functions.clinic-phone-register]
+verify_jwt = false
+
+[functions.clinic-phone-login]
+verify_jwt = false
