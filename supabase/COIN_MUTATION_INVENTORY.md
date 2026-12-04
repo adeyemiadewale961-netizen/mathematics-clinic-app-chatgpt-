@@ -70,3 +70,16 @@ Each financial event needs a unique idempotency key, user/actor identity, signed
 ## Scope boundary
 
 This inventory does not authorize changing coin values, deducting user coins, crediting balances, applying database migrations, deploying Edge Functions, or enabling payments. Preserve the existing rules unless the owner explicitly changes them. Apart from disabling the arbitrary browser top-up, the app still contains local preview balance mutations; it is not ready for a production wallet connection.
+
+
+## Follow-up verification: identity and UI integration (4 Dec 2026)
+
+A fresh source review confirms the following are still **not completed**:
+
+- `src/components/clinic/gate.tsx` still authenticates through the local Zustand `login` action. Its Google/Facebook buttons are preview interactions and do not call Supabase Auth. Registration and PIN reset are also local/demo flows.
+- `src/components/clinic/app.tsx` still decides whether a learner is signed in from the local `sessionUserId` field. The app root does not use `useCurrentUserState` to gate access.
+- `src/lib/clinic/server-wallet.ts` is present, but the Coin Desk and other screens do not call it. The local store remains the active UI state source.
+- `mc_clinic_identity_links` and `link-clinic-identity` are source-only foundations. The migration is not applied, no Director reconciliation screen/process has run, and no actual Clinic ID-to-Auth account links have been verified.
+- The current client `Person.coins` and `Person.points` remain local preview values. No local balance should be imported into the new server wallet without a verified, Director-approved reconciliation.
+
+Therefore it would be unsafe to switch the visible balance or any debit to the server wallet yet: the existing sign-in does not establish the Supabase user identity needed by RLS and the Edge Functions. Required order: (1) migrate the Gate to real Supabase Auth while preserving the intended Clinic ID/PIN experience through a secure account-recovery/linking flow; (2) Director-only identity reconciliation; (3) make the app root depend on the verified Supabase session and mapped Clinic identity; (4) connect balance/history UI; (5) migrate each listed coin event to server-authoritative transactions; (6) remove local balance mutations after all event paths have server replacements. Until then, keep paid solution purchases and Paystack disabled.
