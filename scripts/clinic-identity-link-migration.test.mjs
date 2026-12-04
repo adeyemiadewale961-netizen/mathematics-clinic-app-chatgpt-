@@ -37,9 +37,23 @@ test("Clinic identity migration links a legacy ID only through a global Director
     const lead = "44444444-4444-4444-8444-444444444444";
     await db.query("insert into auth.users (id) values ($1), ($2), ($3), ($4)", [director, learner, other, lead]);
     await db.query(
-      "insert into public.user_roles (user_id, role, branch_id) values ($1, 'director', null)",
-      [director],
+      "insert into public.user_roles (user_id, role, branch_id) values ($1, 'director', null), ($2, 'director', $3)",
+      [director, other, "55555555-5555-4555-8555-555555555555"],
     );
+
+    const grants = await db.query(`
+      select
+        has_function_privilege('anon', 'public.mc_link_clinic_identity(uuid,text,uuid)', 'execute') as anon_execute,
+        has_function_privilege('authenticated', 'public.mc_link_clinic_identity(uuid,text,uuid)', 'execute') as authenticated_execute,
+        has_function_privilege('service_role', 'public.mc_link_clinic_identity(uuid,text,uuid)', 'execute') as service_execute,
+        has_table_privilege('anon', 'public.mc_clinic_identity_links', 'select') as anon_link_read,
+        has_table_privilege('authenticated', 'public.mc_clinic_identity_links', 'select') as authenticated_link_read
+    `);
+    assert.equal(grants.rows[0].anon_execute, false);
+    assert.equal(grants.rows[0].authenticated_execute, false);
+    assert.equal(grants.rows[0].service_execute, true);
+    assert.equal(grants.rows[0].anon_link_read, false);
+    assert.equal(grants.rows[0].authenticated_link_read, true);
 
     const linked = await db.query(
       "select public.mc_link_clinic_identity($1, $2, $3) as result",
@@ -72,6 +86,22 @@ test("Clinic identity migration links a legacy ID only through a global Director
 
     await assert.rejects(
       db.query("select public.mc_link_clinic_identity($1, $2, $3)", [other, "MCS02", other]),
+      /Only the global Director can link a Clinic ID/,
+    );
+    await assert.rejects(
+      db.query("select public.mc_link_clinic_identity($1, $2, $3)", [other, "MCS02", other]),
+      /Only the global Director can link a Clinic ID/,
+    );
+    await assert.rejects(
+      db.query("select public.mc_link_clinic_identity($1, $2, $3)", [director, "MCS02", learner]),
+      /duplicate key|unique constraint/i,
+    );
+    await assert.rejects(
+      db.query("select public.mc_link_clinic_identity($1, $2, $3)", [director, "MCS02", "66666666-6666-4666-8666-666666666666"]),
+      /target Supabase account does not exist/,
+    );
+    await assert.rejects(
+      db.query("select public.mc_link_clinic_identity($1, $2, $3)", [other, "MCS03", other]),
       /Only the global Director can link a Clinic ID/,
     );
     await assert.rejects(
