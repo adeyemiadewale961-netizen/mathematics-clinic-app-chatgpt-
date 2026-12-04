@@ -38,6 +38,7 @@ test("phone and PIN login is verified by the Supabase Edge Function, not the loc
   assert.ok(gate.includes("points: 0"));
   assert.ok(gate.includes("coins: 0"));
   assert.ok(!gate.includes("existing?.coins"));
+  assert.ok(gate.includes("staffGrants.length > 0 && !hasGlobalStaffGrant"));
   assert.ok(!gate.includes("const login = useClinic"));
 });
 
