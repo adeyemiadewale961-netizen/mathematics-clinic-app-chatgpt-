@@ -26,7 +26,9 @@ test("failed PIN attempts create private security alerts and audit records trans
 });
 
 test("only a verified attempted phone is retained for authorised admin investigation", () => {
-  assert.match(enroll, /p_attempted_phone: auth\.user\.phone_confirmed_at \? auth\.user\.phone : null/);
+  assert.match(enroll, /p_attempted_phone: attemptedPhone/);
+  assert.match(enroll, /p_attempted_phone_verified: attemptedPhoneVerified/);
+  assert.match(enroll, /from\("user_profiles"\)/);
   assert.doesNotMatch(enroll, /p_attempted_phone_masked|p_attempted_email_masked/);
   assert.match(reportMigration, /attempted_phone text/);
   assert.match(reportMigration, /attempted_phone_verified boolean/);
@@ -38,14 +40,16 @@ test("a mismatched Google identity is logged without locking the victim's PIN", 
   assert.match(enroll, /rpc\("mc_clinic_record_identity_mismatch_alert"/);
   assert.match(enroll, /rpc\("mc_clinic_record_pin_failure_with_alert"/);
   assert.match(reportMigration, /mc_clinic_record_identity_mismatch_alert/);
+  assert.match(reportMigration, /grant execute on function public\.mc_clinic_record_identity_mismatch_alert\(text, uuid, text, boolean\)[\s\S]*to service_role/);
   assert.match(reportMigration, /v_actor_attempts[\s\S]*>= 5/);
   assert.match(reportMigration, /v_clinic_attempts[\s\S]*>= 20/);
   assert.doesNotMatch(reportMigration.slice(reportMigration.indexOf("create or replace function public.mc_clinic_record_identity_mismatch_alert"), reportMigration.indexOf("create table if not exists public.mc_clinic_security_reports")), /mc_clinic_record_pin_failure\(/);
 });
 
 test("owner inbox never selects or returns contact details", () => {
-  assert.match(inbox, /\.select\("id, event_type, failed_attempt_count, locked_until, created_at, read_at"\)/);
-  assert.doesNotMatch(inbox, /attempted_phone, attempted_email|attempted_phone_masked|attempted_email_masked/);
+  const ownerInbox = inbox.slice(inbox.indexOf('if (action !== "list")'));
+  assert.match(ownerInbox, /\.select\("id, event_type, failed_attempt_count, locked_until, created_at, read_at"\)/);
+  assert.doesNotMatch(ownerInbox, /attempted_phone|attempted_email/);
   assert.match(ownerUi, /Failed attempts: \{notice\.failed_attempt_count\}/);
   assert.doesNotMatch(ownerUi, /attempted_phone|attempted_email|Attempted phone|Attempted email/);
 });
@@ -65,6 +69,9 @@ test("only global Directors, Leads and Admins can see report queue phone details
   assert.match(inbox, /attempted_phone, failed_attempt_count/);
   assert.match(adminUi, /Reported suspicious sign-ins/);
   assert.match(adminUi, /report\.attempt\?\.attempted_phone/);
+  assert.match(adminUi, /attempted_phone_verified/);
+  assert.ok(adminUi.includes("href={`tel:${report.attempt.attempted_phone}`}"));
+  assert.match(adminUi, /setInterval\(\(\) => void loadReports\(\), 30_000\)/);
   assert.match(adminUi, /href=\{`tel:\$\{report\.attempt\.attempted_phone\}`\}/);
   assert.match(adminUi, /setInterval\(\(\) => void loadReports\(\), 30_000\)/);
   assert.match(inbox, /Cache-Control.*no-store/);
