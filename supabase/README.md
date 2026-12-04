@@ -32,3 +32,7 @@ The existing app currently depends on Better Auth, TanStack Start server functio
 A reviewed SQL migration has been added for the Question Bank: separate question drafts/review, private written solutions with their own approval, video solutions, a global written-solution release switch defaulting OFF, and server-issued paid-access grants. See [QUESTION_BANK_SECURITY.md](./QUESTION_BANK_SECURITY.md).
 
 This is database groundwork only. The current app's Question Bank and scan drafts still use browser-local state; the Gemini scanner still excludes written working; and the app UI is not yet wired to these tables. Do not describe the workflow as complete. The migration has not been applied to the live project.
+
+## Coin wallet foundation
+
+A reviewed, not-applied migration now establishes server-owned coin balances, an append-only idempotent ledger, owner-only balance/history reads, Director-controlled package and Friday-promotion settings, and a service-role-only atomic posting function. It does not perform Paystack verification, import local browser balances, or connect app coin actions. The full current coin mutation inventory is in [COIN_MUTATION_INVENTORY.md](./COIN_MUTATION_INVENTORY.md), and the migration plan is in [COIN_WALLET_MIGRATION_PLAN.md](./COIN_WALLET_MIGRATION_PLAN.md). Do not apply the migration or enable paid features without separate owner approval.
