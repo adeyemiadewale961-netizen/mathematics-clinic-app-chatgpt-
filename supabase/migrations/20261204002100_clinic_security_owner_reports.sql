@@ -11,6 +11,14 @@ alter table public.mc_clinic_security_notifications
   drop column if exists attempted_phone_masked,
   drop column if exists attempted_email_masked;
 
+-- The prior migration constrained notification event types to PIN failures only.
+-- Permit the separately throttled identity-mismatch alert as its own event.
+alter table public.mc_clinic_security_notifications
+  drop constraint if exists mc_clinic_security_notifications_event_type_check;
+alter table public.mc_clinic_security_notifications
+  add constraint mc_clinic_security_notifications_event_type_check
+  check (event_type in ('pin_verification_failed', 'pin_login_locked', 'identity_mismatch'));
+
 -- The original audit action constraint predates failed-login notifications.
 -- Add the failed-attempt action before the alert RPC writes to the audit trail.
 alter table public.mc_clinic_pin_security_audit
