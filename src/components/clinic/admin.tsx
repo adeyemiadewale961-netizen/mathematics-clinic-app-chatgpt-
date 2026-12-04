@@ -119,7 +119,7 @@ function ClinicSecurityReports() {
       body: { action: "admin_list_reports" },
     });
     if (invokeError) {
-      setError("The security report queue is available only to an authorised global Director or Admin.");
+      setError("The security report queue is available only to an authorised global Director, Lead or Admin.");
       setLoading(false);
       return;
     }
@@ -154,7 +154,7 @@ function ClinicSecurityReports() {
         <h3 className="font-semibold">Reported suspicious sign-ins</h3>
         <Btn tone="ghost" onClick={() => void loadReports()} disabled={loading}>Refresh</Btn>
       </div>
-      <p className="mt-1 text-xs text-muted">Private queue. Only authorised global Directors and Admins can view the verified phone number supplied by the sign-in identity.</p>
+      <p className="mt-1 text-xs text-muted">Private queue. Only authorised global Directors, Leads and Admins can view the attempted phone number and whether it is verified.</p>
       {loading ? <p className="mt-3 text-sm text-muted">Loading reports…</p> : null}
       {error ? <p className="mt-3 text-sm text-miss">{error}</p> : null}
       {!loading && !error && reports.length === 0 ? <p className="mt-3 text-sm text-muted">There are no reports yet.</p> : null}
