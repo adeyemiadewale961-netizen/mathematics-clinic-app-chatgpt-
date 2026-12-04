@@ -26,6 +26,9 @@ test("account loading uses the server endpoint after identity enrollment", () =>
   assert.match(source, /functions\.invoke\("clinic-account"/);
   assert.match(source, /action: "get_my_account"/);
   assert.match(source, /status === "active"/);
+  assert.match(source, /status === "pending_review"/);
+  assert.match(source, /status === "suspended"/);
+  assert.match(source, /status === "archived"/);
 });
 
 test("secure sign-out clears the Supabase Auth identity", () => {
