@@ -4,7 +4,8 @@
 -- Directors, Leads, and Admins with a global role can read the verified attempted phone number.
 
 alter table public.mc_clinic_security_notifications
-  add column if not exists attempted_phone text;
+  add column if not exists attempted_phone text,
+  add column if not exists attempted_phone_verified boolean not null default false;
 
 alter table public.mc_clinic_security_notifications
   drop column if exists attempted_phone_masked,
@@ -28,11 +29,13 @@ alter table public.mc_clinic_pin_security_audit
   ));
 
 drop function if exists public.mc_clinic_record_pin_failure_with_alert(text, uuid, text, text);
+drop function if exists public.mc_clinic_record_pin_failure_with_alert(text, uuid, text);
 
 create or replace function public.mc_clinic_record_pin_failure_with_alert(
   p_clinic_id text,
   p_actor_user_id uuid,
-  p_attempted_phone text
+  p_attempted_phone text,
+  p_attempted_phone_verified boolean
 )
 returns jsonb
 language plpgsql
@@ -58,10 +61,10 @@ begin
   values (p_clinic_id, p_actor_user_id, v_action);
 
   insert into public.mc_clinic_security_notifications
-    (clinic_id, event_type, attempted_user_id, attempted_phone,
+    (clinic_id, event_type, attempted_user_id, attempted_phone, attempted_phone_verified,
      failed_attempt_count, locked_until)
   values
-    (p_clinic_id, v_action, p_actor_user_id, p_attempted_phone,
+    (p_clinic_id, v_action, p_actor_user_id, p_attempted_phone, coalesce(p_attempted_phone_verified, false),
      coalesce(v_attempt_count, 1), v_locked_until);
 
   return jsonb_build_object(
@@ -71,10 +74,12 @@ begin
 end;
 $$;
 
-revoke all on function public.mc_clinic_record_pin_failure_with_alert(text, uuid, text)
+revoke all on function public.mc_clinic_record_pin_failure_with_alert(text, uuid, text, boolean)
   from public, anon, authenticated;
-grant execute on function public.mc_clinic_record_pin_failure_with_alert(text, uuid, text)
+grant execute on function public.mc_clinic_record_pin_failure_with_alert(text, uuid, text, boolean)
   to service_role;
+
+drop function if exists public.mc_clinic_record_identity_mismatch_alert(text, uuid, text);
 
 -- A mismatched Google identity is suspicious, but must not let an outsider
 -- lock the victim's real PIN by repeatedly submitting the Clinic ID. Record it
@@ -83,7 +88,8 @@ grant execute on function public.mc_clinic_record_pin_failure_with_alert(text, u
 create or replace function public.mc_clinic_record_identity_mismatch_alert(
   p_clinic_id text,
   p_actor_user_id uuid,
-  p_attempted_phone text
+  p_attempted_phone text,
+  p_attempted_phone_verified boolean
 )
 returns jsonb
 language plpgsql
@@ -116,12 +122,13 @@ begin
   values (p_clinic_id, p_actor_user_id, 'pin_verification_failed');
 
   insert into public.mc_clinic_security_notifications
-    (clinic_id, event_type, attempted_user_id, attempted_phone, failed_attempt_count)
+    (clinic_id, event_type, attempted_user_id, attempted_phone, attempted_phone_verified, failed_attempt_count)
   values (
     p_clinic_id,
     'pin_verification_failed',
     p_actor_user_id,
     p_attempted_phone,
+    coalesce(p_attempted_phone_verified, false),
     least(5, coalesce(v_actor_attempts, 0) + 1)
   );
 
@@ -132,7 +139,7 @@ begin
 end;
 $;
 
-revoke all on function public.mc_clinic_record_identity_mismatch_alert(text, uuid, text)
+revoke all on function public.mc_clinic_record_identity_mismatch_alert(text, uuid, text, boolean)
   from public, anon, authenticated;
 grant execute on function public.mc_clinic_record_identity_mismatch_alert(text, uuid, text)
   to service_role;
@@ -157,6 +164,6 @@ create index if not exists mc_clinic_security_reports_queue_idx
   on public.mc_clinic_security_reports (status, created_at desc);
 
 comment on column public.mc_clinic_security_notifications.attempted_phone is
-  'Private verified phone identifier for authorised administrator investigation only. Never returned by the owner inbox endpoint.';
+  'Private attempted phone for authorised administrator investigation only. Verification status is stored separately; never returned by the owner inbox endpoint.';
 comment on table public.mc_clinic_security_reports is
   'Private one-tap owner reports of suspicious login attempts. Only global Directors, Leads, and Admins may read the report queue and attempted phone details.';
