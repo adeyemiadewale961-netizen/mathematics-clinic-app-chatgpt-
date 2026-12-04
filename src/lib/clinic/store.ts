@@ -292,6 +292,7 @@ export type RegisterInput = {
   role: Exclude<Role, "lead">;
   photo: string;
   state?: string;
+  country?: string;
   birthYear?: number;
 };
 
