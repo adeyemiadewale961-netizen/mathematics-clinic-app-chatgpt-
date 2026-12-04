@@ -29,3 +29,28 @@ supabase functions deploy assign-role
 The initial Director must be established separately through a trusted, one-time
 administrative bootstrap. Do not make the first account to sign up the Director
 automatically.
+
+## care-calls
+
+A Supabase Edge Function implementation of the Customer Care request queue.
+It verifies the Supabase access token, derives the caller ID from that verified
+identity, and enforces the server-only `CARE_STAFF_USER_IDS` allowlist for
+staff operations. The service-role key is used only inside the function because
+the browser-facing RLS policies intentionally deny direct access to the queue.
+
+The existing TanStack `/api/care-calls` route has **not yet been switched** to
+this function. Do not deploy this as the live replacement until the app client
+has been migrated and the function has been tested against a non-production
+Supabase project.
+
+Required Edge Function secrets:
+- `CARE_STAFF_USER_IDS`: comma-separated Supabase Auth user UUIDs for approved
+  Customer Care staff.
+- Supabase-provided `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and
+  `SUPABASE_SERVICE_ROLE_KEY`.
+
+Future deployment command:
+
+```sh
+supabase functions deploy care-calls
+```
