@@ -97,17 +97,19 @@ supabase functions deploy youtube-feed
 ## scan-exam-page
 
 The authenticated `scan-exam-page` function reads a photographed exam page
-using Google Gemini 2.5 Flash. It returns structured question boxes while
+using Google Gemini 2.5 Flash-Lite on Google's free API tier. It returns structured question boxes while
 excluding solution steps. It verifies the Supabase access token and checks
 that the caller has a Director, Lead, or Admin role in `public.user_roles`.
 The Gemini key and Supabase service-role key remain in Edge Function secrets;
 neither is sent to the Android app.
 
 Required secret:
-- `GEMINI_API_KEY`: Google AI Studio / Gemini API key.
+- `GEMINI_API_KEY`: Google AI Studio / Gemini API key created under a project that has no billing account attached. The function uses the free-tier Flash-Lite model only and does not enable paid features or grounding.
+
+Google's free-tier terms currently state that submitted content may be used to improve Google products. Do not scan confidential or sensitive material unless the owner accepts those terms. Free-tier rate limits apply; when exhausted, scanning must wait rather than switch to a paid tier.
 
 Add the secret through the Supabase Dashboard's Edge Function secrets
 interface. Do not put it in Git, the Android app, or chat, and do not paste it
 into a terminal command that may be saved in shell history. Deploy the function
-only after non-production testing and the owner's separate deployment approval.
+only after non-production testing and the owner's separate deployment approval. No paid billing is authorised or required for the intended free-tier setup.
 This repository change does not set the secret or deploy the function.
