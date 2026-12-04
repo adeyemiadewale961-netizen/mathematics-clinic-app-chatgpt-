@@ -33,33 +33,19 @@ Deno.serve(async (request: Request) => {
 
   const admin = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } });
 
-  // Prefer the multi-device identity registry. Each Auth user can belong to only
-  // one Clinic ID, while one Clinic ID may have several independently verified
-  // device identities. Keep the older Director-linked table as a compatibility
-  // path for already-reviewed accounts during the staged cutover.
+  // Only a PIN-verified device enrollment grants app account access.
+  // The legacy Director link is accepted solely by clinic-pin-enroll to bootstrap
+  // the first PIN; it must never act as a PIN bypass at the account gate.
   const { data: deviceIdentity, error: deviceIdentityError } = await admin
     .from("mc_clinic_auth_identities")
     .select("clinic_id, user_id")
     .eq("user_id", auth.user.id)
     .maybeSingle();
 
-  let clinicId: string | null = deviceIdentity?.clinic_id ?? null;
-  if (deviceIdentityError && deviceIdentityError.code !== "PGRST205" && deviceIdentityError.code !== "42P01") {
+  if (deviceIdentityError) {
     return json({ error: "Your Clinic identity could not be checked." }, 503);
   }
-
-  // If the new table exists but this user has no enrolled device identity,
-  // check the immutable legacy Director link. This preserves existing reviewed
-  // accounts; it does not create or enroll any new identity.
-  if (!clinicId) {
-    const { data: legacyLink, error: legacyLinkError } = await admin
-      .from("mc_clinic_identity_links")
-      .select("clinic_id, user_id")
-      .eq("user_id", auth.user.id)
-      .maybeSingle();
-    if (legacyLinkError) return json({ error: "Your Clinic identity could not be checked." }, 503);
-    clinicId = legacyLink?.clinic_id ?? null;
-  }
+  const clinicId: string | null = deviceIdentity?.clinic_id ?? null;
 
   if (!clinicId) return json({ account: null, status: "not_linked" });
 
