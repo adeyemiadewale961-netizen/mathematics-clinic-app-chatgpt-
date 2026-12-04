@@ -87,7 +87,7 @@ end;
 $$;
 
 revoke all on function public.mc_submit_practice_answer(uuid,uuid,uuid,text,boolean)
-  from public, anon, authenticated;
+  from public, anon, authenticated, service_role;
 revoke all on function public.mc_submit_practice_answer(uuid,uuid,uuid,text)
   from public, anon, authenticated;
 grant execute on function public.mc_submit_practice_answer(uuid,uuid,uuid,text)
