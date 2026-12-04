@@ -89,3 +89,10 @@ Added source-only foundations:
 Required execution order is now: apply the account-register migration, import and Director-review account records, activate approved records, apply the link-enforcement migration, then deploy the `clinic-account` and `link-clinic-identity` functions. The original identity-link migration alone does not contain the new active-account check; migration 013 supplies that additional protection.
 
 These are source changes only. They are not wired into the current Gate or app root, and no account data has been imported. No migrations have been applied and no functions deployed.
+
+## Follow-up implementation: PIN visibility and legacy ID compatibility
+
+- The existing Gate now uses a reusable show/hide control for the sign-in PIN, registration PIN, PIN-reset PIN, and phone-lock PIN. The input is hidden by default; the eye button reveals it temporarily, and the crossed-eye button hides it again. This is a display-only control and does not change PIN validation or storage.
+- The account registry and Director-link validation now accept the legacy `MCA` prefix as well as `MCS`, `MCT`, and `MCP`. This was verified against the existing seed register: `MCA 01` is the seeded lead account. Normal registration currently generates student, teacher, and parent prefixes; the MCA allowance preserves the existing lead record.
+- The four-digit PIN remains a PIN, not a Google password. The visibility control is reusable for future password inputs as the secure sign-in flow is implemented.
+- These remain source-only changes. No production migration, account import, or deployment has occurred.
