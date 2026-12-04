@@ -93,7 +93,8 @@ export function Gate() {
     pin: "",
     role: "student",
     photo: "",
-    state: "Lagos",
+    state: "",
+    country: "Nigeria",
     birthYear: 2012,
   });
 
@@ -171,6 +172,7 @@ export function Gate() {
               age: form.age,
               academic_level: form.level,
               state: form.state,
+              country: form.country,
             });
             if (!result.ok) { setError(result.error); return; }
             const message = await activateVerifiedAccount(form.photo);
@@ -180,7 +182,8 @@ export function Gate() {
           <Field placeholder="Full name" value={form.fullName} onChange={(event) => setForm({ ...form, fullName: event.target.value })} aria-label="Full name" />
           <Field type="email" placeholder="Email (optional)" value={form.email} onChange={(event) => setForm({ ...form, email: event.target.value })} aria-label="Email (optional)" />
           <Field type="tel" placeholder="Phone number" value={form.phone} onChange={(event) => setForm({ ...form, phone: event.target.value })} aria-label="Phone number" required />
-          <Field placeholder="State" value={form.state ?? ""} onChange={(event) => setForm({ ...form, state: event.target.value })} aria-label="State" />
+          <Field placeholder="Country" value={form.country ?? ""} onChange={(event) => setForm({ ...form, country: event.target.value })} aria-label="Country" required />
+          <Field placeholder="State / Province" value={form.state ?? ""} onChange={(event) => setForm({ ...form, state: event.target.value })} aria-label="State or province" />
           <Field placeholder="Year of birth" type="number" value={form.birthYear ?? 2012} onChange={(event) => setForm({ ...form, birthYear: Number(event.target.value) })} aria-label="Year of birth" />
           <div className="grid grid-cols-2 gap-2">
             <label className="text-sm font-semibold">
