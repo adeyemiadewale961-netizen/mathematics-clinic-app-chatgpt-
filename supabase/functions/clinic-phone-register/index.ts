@@ -61,7 +61,7 @@ Deno.serve(async (request: Request) => {
     return json({ error: "Enter a valid email address or leave it blank." }, 400);
   }
 
-  const authEmail = await syntheticEmail(phone);
+  const authEmail = await syntheticEmail(crypto.randomUUID());
   const randomPassword = Array.from(crypto.getRandomValues(new Uint8Array(48)), (b) => b.toString(16).padStart(2, "0")).join("");
   const { data: created, error: createError } = await admin.auth.admin.createUser({
     email: authEmail,
@@ -70,7 +70,7 @@ Deno.serve(async (request: Request) => {
     user_metadata: { full_name: fullName, phone_number: phone, clinic_auth_method: "phone_pin" },
   });
   if (createError || !created.user) {
-    return json({ error: "This phone number may already be registered. Sign in or use another number." }, 409);
+    return json({ error: "This account could not be created. Please check your details or sign in if you already have an account." }, 409);
   }
 
   try {
@@ -91,7 +91,7 @@ Deno.serve(async (request: Request) => {
     if (accountError || account?.ok !== true) {
       await admin.auth.admin.deleteUser(created.user.id);
       const message = accountError?.code === "23505"
-        ? "This phone number is already registered."
+        ? "This account could not be created because one of its account details conflicts with an existing record."
         : "Your account could not be created. Please check your details and try again.";
       return json({ error: message }, accountError?.code === "23505" ? 409 : 503);
     }
