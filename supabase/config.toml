@@ -40,3 +40,7 @@ verify_jwt = true
 # Authenticated member contact directory; phone numbers are shared for member-to-member calls.
 [functions.clinic-directory]
 verify_jwt = true
+
+# Google OAuth browser callback; state is validated and consumed server-side.
+[functions.google-drive-oauth]
+verify_jwt = false
