@@ -215,6 +215,10 @@ Deno.serve(async (req: Request) => {
   }
 
   if (action === "invite_create") {
+    const requestedReward = Number(body.reward_coins ?? 0);
+    if (requestedReward > 0 && (!Number.isInteger(requestedReward) || requestedReward > 100000 || !requireRole(staffRoles))) {
+      return fail("Only authorised staff can configure an invitation reward, up to 100,000 coins.", 403);
+    }
     const email = asText(body.email, 320).toLowerCase();
     const phone = asText(body.phone, 40);
     if (!email && !phone) return fail("Provide an email address or phone number.");
