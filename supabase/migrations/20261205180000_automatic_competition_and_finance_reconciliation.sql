@@ -159,6 +159,24 @@ $$;
 revoke all on function public.mc_accept_invite_and_reward(text, uuid) from public, anon, authenticated;
 grant execute on function public.mc_accept_invite_and_reward(text, uuid) to service_role;
 
+create table if not exists public.mc_teacher_payout_reconciliations (
+  id uuid primary key default gen_random_uuid(),
+  reference text not null unique,
+  teacher_user_id uuid not null references auth.users(id),
+  actor_user_id uuid not null references auth.users(id),
+  gross_amount_minor bigint not null check (gross_amount_minor > 0),
+  teacher_percent numeric(5,2) not null check (teacher_percent > 0 and teacher_percent <= 100),
+  tax_percent numeric(5,2) not null check (tax_percent between 0 and 100),
+  teacher_gross_minor bigint not null check (teacher_gross_minor >= 0),
+  tax_minor bigint not null check (tax_minor >= 0),
+  payout_minor bigint not null check (payout_minor >= 0),
+  commission_minor bigint not null check (commission_minor >= 0),
+  created_at timestamptz not null default now()
+);
+alter table public.mc_teacher_payout_reconciliations enable row level security;
+revoke all on public.mc_teacher_payout_reconciliations from public, anon, authenticated;
+grant select on public.mc_teacher_payout_reconciliations to service_role;
+
 create or replace function public.mc_reconcile_teacher_payout(
   p_teacher_user_id uuid,
   p_gross_amount_minor bigint,
@@ -180,6 +198,8 @@ declare
   v_currency char(3) := 'NGN';
   v_existing integer;
   v_expected integer;
+  v_reconciliation public.mc_teacher_payout_reconciliations;
+  v_inserted integer;
 begin
   if p_teacher_user_id is null or p_actor_user_id is null
      or p_gross_amount_minor <= 0
@@ -201,18 +221,25 @@ begin
   v_payout := v_teacher_gross - v_tax;
   v_commission := p_gross_amount_minor - v_teacher_gross;
 
-  v_expected := (case when v_payout > 0 then 1 else 0 end)
-    + (case when v_tax > 0 then 1 else 0 end)
-    + (case when v_commission > 0 then 1 else 0 end);
-  select count(*) into v_existing from public.mc_finance_ledger
-  where reference in (btrim(p_reference) || ':payout', btrim(p_reference) || ':tax', btrim(p_reference) || ':commission');
-  if v_existing > 0 then
-    if v_existing <> v_expected then
-      raise exception 'Payout reference exists in an incomplete reconciliation' using errcode = '23505';
+  insert into public.mc_teacher_payout_reconciliations(reference, teacher_user_id, actor_user_id,
+    gross_amount_minor, teacher_percent, tax_percent, teacher_gross_minor, tax_minor, payout_minor, commission_minor)
+  values (btrim(p_reference), p_teacher_user_id, p_actor_user_id, p_gross_amount_minor,
+    p_teacher_percent, v_teacher.tax_percent, v_teacher_gross, v_tax, v_payout, v_commission)
+  on conflict (reference) do nothing;
+  get diagnostics v_inserted = row_count;
+  if v_inserted = 0 then
+    select * into v_reconciliation from public.mc_teacher_payout_reconciliations
+    where reference = btrim(p_reference) for update;
+    if v_reconciliation.teacher_user_id <> p_teacher_user_id
+      or v_reconciliation.gross_amount_minor <> p_gross_amount_minor
+      or v_reconciliation.teacher_percent <> p_teacher_percent
+      or v_reconciliation.tax_percent <> v_teacher.tax_percent
+      or v_reconciliation.actor_user_id <> p_actor_user_id then
+      raise exception 'Payout reference was already used for different reconciliation values' using errcode = '23505';
     end if;
-    return jsonb_build_object('ok', true, 'duplicate', true, 'gross_amount_minor', p_gross_amount_minor,
-      'teacher_gross_minor', v_teacher_gross, 'tax_minor', v_tax, 'payout_minor', v_payout,
-      'commission_minor', v_commission);
+    return jsonb_build_object('ok', true, 'duplicate', true, 'gross_amount_minor', v_reconciliation.gross_amount_minor,
+      'teacher_gross_minor', v_reconciliation.teacher_gross_minor, 'tax_minor', v_reconciliation.tax_minor,
+      'payout_minor', v_reconciliation.payout_minor, 'commission_minor', v_reconciliation.commission_minor);
   end if;
 
   if v_payout > 0 then
@@ -253,7 +280,7 @@ begin
     perform cron.schedule('mc-competition-stage-runner', '* * * * *',
       'select public.mc_run_due_competition_stages();');
   end if;
-exception when duplicate_object then
+exception when duplicate_object or unique_violation then
   null;
 end;
 $$;
