@@ -267,5 +267,157 @@ Deno.serve(async (req: Request) => {
     return error ? fail(error.message || "Parent request could not be created.", 400) : reply(data, 201);
   }
 
+
+  if (action === "competition_list") {
+    const { data, error } = await db.from("mc_competitions")
+      .select("id,title,competition_tier,state_code,status,timezone,scheduled_start,current_stage,settings,created_at")
+      .in("status", ["scheduled","active","paused","completed"]).order("scheduled_start", { ascending: true, nullsFirst: false }).limit(200);
+    return error ? fail("Competition schedule could not be loaded.", 503) : reply({ ok: true, competitions: data ?? [] });
+  }
+
+  if (action === "competition_schedule") {
+    if (!requireRole(staffRoles)) return fail("Competition administration permission is required.", 403);
+    if (!isUuid(body.stage_id)) return fail("A valid competition stage is required.");
+    const start = asText(body.scheduled_start, 80);
+    if (!start || !Number.isFinite(Date.parse(start)) || Date.parse(start) <= Date.now()) return fail("Choose a future schedule time.");
+    const { data, error } = await db.from("mc_competition_stages").update({
+      scheduled_start: new Date(start).toISOString(), status: "scheduled",
+      duration_minutes: Number.isInteger(body.duration_minutes) ? Math.max(1, Math.min(1440, Number(body.duration_minutes))) : 60,
+    }).eq("id", body.stage_id).select("id,competition_id,stage_number,title,status,scheduled_start,duration_minutes").single();
+    if (error) return fail("Stage schedule could not be saved.", 500);
+    await db.from("mc_competitions").update({ status: "scheduled", scheduled_start: data.scheduled_start, updated_at: new Date().toISOString() }).eq("id", data.competition_id);
+    await db.from("mc_competition_events").insert({ competition_id: data.competition_id, stage_id: data.id, actor_user_id: userId, event_type: "stage_scheduled", reason: asText(body.reason), payload: { scheduled_start: data.scheduled_start } });
+    return reply({ ok: true, stage: data });
+  }
+
+  if (action === "practice_settings_read") {
+    const { data, error } = await db.from("mc_practice_settings").select("enabled,coin_cost,question_count,daily_limit,updated_at").eq("id", true).single();
+    return error ? fail("Practice settings could not be loaded.", 503) : reply({ ok: true, settings: data });
+  }
+
+  if (action === "assignment_create") {
+    if (!requireRole(["teacher","director","admin","lead","manager"])) return fail("Approved teacher permission is required.", 403);
+    const title = asText(body.title, 240);
+    const instructions = asText(body.instructions, 10000);
+    const level = Number(body.level);
+    const due = asText(body.due_at, 80);
+    if (!title || ![1,2,3].includes(level) || (due && !Number.isFinite(Date.parse(due)))) return fail("Provide an assignment title, level, and valid due date.");
+    const { data: profile } = await db.from("mc_teacher_profiles").select("status").eq("user_id", userId).maybeSingle();
+    if (!requireRole(["director","admin","lead","manager"]) && profile?.status !== "approved") return fail("Your teacher profile must be approved before publishing assignments.", 403);
+    const { data, error } = await db.from("mc_assignments").insert({
+      teacher_user_id: userId, title, instructions, level, due_at: due ? new Date(due).toISOString() : null,
+      status: body.publish === false ? "draft" : "published",
+    }).select("*").single();
+    return error ? fail("Assignment could not be created.", 500) : reply({ ok: true, assignment: data }, 201);
+  }
+
+  if (action === "assignment_list") {
+    const { data, error } = await db.from("mc_assignments")
+      .select("id,teacher_user_id,title,instructions,level,due_at,status,created_at")
+      .in("status", ["published","closed"]).order("created_at", { ascending: false }).limit(200);
+    return error ? fail("Assignments could not be loaded.", 503) : reply({ ok: true, assignments: data ?? [] });
+  }
+
+  if (action === "assignment_submit") {
+    if (!isUuid(body.assignment_id)) return fail("A valid assignment is required.");
+    const answer = asText(body.answer, 20000);
+    if (!answer) return fail("Write an answer before submitting.");
+    const { data: assignment, error: assignmentError } = await db.from("mc_assignments").select("id,status,due_at").eq("id", body.assignment_id).single();
+    if (assignmentError || !assignment || assignment.status !== "published" || (assignment.due_at && Date.parse(assignment.due_at) < Date.now())) return fail("This assignment is not accepting submissions.", 409);
+    const { data, error } = await db.from("mc_assignment_submissions").upsert({
+      assignment_id: body.assignment_id, student_user_id: userId, answer_text: answer, status: "submitted", submitted_at: new Date().toISOString(),
+    }, { onConflict: "assignment_id,student_user_id" }).select("id,assignment_id,status,submitted_at").single();
+    return error ? fail("Assignment submission could not be saved.", 500) : reply({ ok: true, submission: data }, 201);
+  }
+
+  if (action === "assignment_submissions") {
+    if (!isUuid(body.assignment_id)) return fail("A valid assignment is required.");
+    const { data: assignment } = await db.from("mc_assignments").select("teacher_user_id").eq("id", body.assignment_id).maybeSingle();
+    if (!assignment || (assignment.teacher_user_id !== userId && !requireRole(staffRoles))) return fail("Only the assigned teacher or administration can view submissions.", 403);
+    const { data, error } = await db.from("mc_assignment_submissions").select("id,student_user_id,answer_text,status,score,feedback,submitted_at,reviewed_at").eq("assignment_id", body.assignment_id).order("submitted_at", { ascending: false });
+    return error ? fail("Assignment submissions could not be loaded.", 503) : reply({ ok: true, submissions: data ?? [] });
+  }
+
+  if (action === "notifications_list") {
+    const { data, error } = await db.from("mc_notifications").select("id,category,title,body,payload,scheduled_for,sent_at,read_at,created_at").eq("user_id", userId).lte("scheduled_for", new Date().toISOString()).order("created_at", { ascending: false }).limit(100);
+    return error ? fail("Notifications could not be loaded.", 503) : reply({ ok: true, notifications: data ?? [] });
+  }
+
+  if (action === "notification_read") {
+    if (!isUuid(body.notification_id)) return fail("A valid notification is required.");
+    const { data, error } = await db.from("mc_notifications").update({ read_at: new Date().toISOString() }).eq("id", body.notification_id).eq("user_id", userId).select("id,read_at").single();
+    return error ? fail("Notification could not be marked as read.", 500) : reply({ ok: true, notification: data });
+  }
+
+  if (action === "conversations_list") {
+    const { data: memberships, error: membershipError } = await db.from("mc_conversation_members").select("conversation_id,member_role,joined_at").eq("user_id", userId);
+    if (membershipError) return fail("Conversation memberships could not be loaded.", 503);
+    const ids = (memberships ?? []).map((m: { conversation_id: string }) => m.conversation_id);
+    if (!ids.length) return reply({ ok: true, conversations: [] });
+    const { data, error } = await db.from("mc_conversations").select("id,conversation_type,title,created_by,created_at").in("id", ids).order("created_at", { ascending: false });
+    return error ? fail("Conversations could not be loaded.", 503) : reply({ ok: true, conversations: data ?? [] });
+  }
+
+  if (action === "messages_list") {
+    if (!isUuid(body.conversation_id)) return fail("A valid conversation is required.");
+    const { data: member } = await db.from("mc_conversation_members").select("conversation_id").eq("conversation_id", body.conversation_id).eq("user_id", userId).maybeSingle();
+    if (!member) return fail("You are not a member of this conversation.", 403);
+    const { data, error } = await db.from("mc_messages").select("id,sender_user_id,body,created_at").eq("room_id", body.conversation_id).is("archived_at", null).order("created_at", { ascending: true }).limit(500);
+    return error ? fail("Messages could not be loaded.", 503) : reply({ ok: true, messages: data ?? [] });
+  }
+
+  if (action === "leaderboard_list") {
+    const boardKey = asText(body.board_key, 60) || "competition";
+    const period = asText(body.period_key, 40) || "all-time";
+    const { data, error } = await db.from("mc_leaderboard_snapshots").select("user_id,score,rank,metrics,generated_at").eq("board_key", boardKey).eq("period_key", period).order("rank", { ascending: true }).limit(100);
+    return error ? fail("Leaderboard could not be loaded.", 503) : reply({ ok: true, leaderboard: data ?? [] });
+  }
+
+  if (action === "leaderboard_refresh") {
+    if (!requireRole(staffRoles)) return fail("Leaderboard administration permission is required.", 403);
+    const boardKey = asText(body.board_key, 60) || "competition";
+    const period = asText(body.period_key, 40) || "all-time";
+    const { data: entries, error } = await db.from("mc_competition_entries").select("user_id,score").in("entry_status", ["qualified","eliminated"]);
+    if (error) return fail("Competition results could not be aggregated.", 503);
+    const totals = new Map<string, number>();
+    for (const entry of entries ?? []) totals.set(entry.user_id, (totals.get(entry.user_id) ?? 0) + Number(entry.score ?? 0));
+    const ranked = [...totals.entries()].sort((a,b) => b[1] - a[1]);
+    const rows = ranked.map(([id, score], index) => ({ board_key: boardKey, period_key: period, user_id: id, score, rank: index + 1, metrics: { competitions: (entries ?? []).filter((entry: { user_id: string }) => entry.user_id === id).length }, generated_at: new Date().toISOString() }));
+    if (rows.length) {
+      const { error: saveError } = await db.from("mc_leaderboard_snapshots").upsert(rows, { onConflict: "board_key,period_key,user_id" });
+      if (saveError) return fail("Leaderboard snapshot could not be saved.", 500);
+    }
+    return reply({ ok: true, ranked: rows.length, generated_at: new Date().toISOString() });
+  }
+
+  if (action === "invite_list") {
+    const { data, error } = await db.from("mc_invites").select("id,invite_code,invited_email,invited_phone,reward_coins,status,expires_at,accepted_at,created_at").eq("inviter_user_id", userId).order("created_at", { ascending: false }).limit(100);
+    return error ? fail("Invitations could not be loaded.", 503) : reply({ ok: true, invites: data ?? [] });
+  }
+
+  if (action === "invite_accept") {
+    const code = asText(body.invite_code, 32).toUpperCase();
+    if (!code) return fail("Enter an invitation code.");
+    const { data: invite, error: inviteError } = await db.from("mc_invites").select("id,inviter_user_id,status,expires_at").eq("invite_code", code).maybeSingle();
+    if (inviteError || !invite || invite.status !== "pending" || (invite.expires_at && Date.parse(invite.expires_at) <= Date.now()) || invite.inviter_user_id === userId) return fail("This invitation is invalid, expired, or already used.", 409);
+    const { data, error } = await db.from("mc_invites").update({ status: "accepted", accepted_by: userId, accepted_at: new Date().toISOString() }).eq("id", invite.id).eq("status", "pending").select("id,status,accepted_at").single();
+    return error ? fail("Invitation could not be accepted.", 409) : reply({ ok: true, invite: data });
+  }
+
+  if (action === "finance_list") {
+    if (!requireRole(financeRoles)) return fail("Finance permission is required.", 403);
+    const { data, error } = await db.from("mc_finance_ledger").select("id,owner_user_id,actor_user_id,entry_type,category,amount_minor,currency,reference,related_user_id,metadata,created_at").order("created_at", { ascending: false }).limit(500);
+    return error ? fail("Finance ledger could not be loaded.", 503) : reply({ ok: true, entries: data ?? [] });
+  }
+
+  if (action === "suspensions_list") {
+    if (!requireRole(["director","admin"]) && !isUuid(body.target_user_id)) return fail("Account governance permission is required.", 403);
+    const target = requireRole(["director","admin"]) ? (isUuid(body.target_user_id) ? body.target_user_id : null) : userId;
+    let query = db.from("mc_account_suspensions").select("user_id,status,reason,suspended_by,suspended_at,expires_at,restored_at");
+    if (target) query = query.eq("user_id", target);
+    const { data, error } = await query.order("suspended_at", { ascending: false }).limit(200);
+    return error ? fail("Account status could not be loaded.", 503) : reply({ ok: true, suspensions: data ?? [] });
+  }
+
   return fail("Unsupported workflow action.");
 });
