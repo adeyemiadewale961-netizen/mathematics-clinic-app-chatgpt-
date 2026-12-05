@@ -483,14 +483,14 @@ export function AdminScreen() {
               <select
                 className="rounded-xl border border-line px-2 py-2"
                 value={ad.status}
-                onChange={(event) => {
+                onChange={async (event) => {
                   const status = event.target.value as typeof ad.status;
                   if (status === "readjust") {
                     const note = window.prompt("Why is this advert declined for readjustment?") ?? "";
-                    setAdvert(ad.id, { status, declineNote: note });
+                    await setAdvert(ad.id, { status, declineNote: note });
                     return;
                   }
-                  setAdvert(ad.id, { status });
+                  await setAdvert(ad.id, { status });
                 }}
               >
                 <option value="requested">requested</option>
