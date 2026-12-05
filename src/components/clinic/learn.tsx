@@ -17,6 +17,7 @@ import { playCorrect, playWrong } from "@/lib/clinic/audio";
 import { compLabel, liveSession, useClinic } from "@/lib/clinic/store";
 import { CHOICES, LEVELS, type Choice, type Level, type Screen } from "@/lib/clinic/types";
 import { checkYoutubeSubscriptionForLesson, connectYoutubeSubscriptionAccount, type YoutubeSubscriptionResult } from "@/lib/clinic/youtube";
+import { startCoinTopup } from "@/lib/clinic/server-wallet";
 
 function TttToday() {
   const done = useClinic((s) => s.tttDone);
@@ -568,13 +569,14 @@ export function CoinDesk() {
   const ledger = useClinic((s) => s.ledger);
   const redeem = useClinic((s) => s.redeemPoints);
   const [payNote, setPayNote] = useState("");
+  const [payBusy, setPayBusy] = useState(false);
   if (!me) return null;
   return (
     <div className="space-y-3">
       <Card>
         <p className="text-xs text-clinic">Coin desk</p>
         <p className="font-display text-4xl text-navy tabular-nums">{me.coins}</p>
-        <p className="text-sm text-muted">Your balance and transaction history are loaded from your secure Supabase wallet. Coin purchases are not available yet. When payments launch, Paystack will be the only payment provider. The approved packages are 100 coins for ₦100 or 200 coins for ₦190. If the Director enables the Friday promotion, ₦100 will give 120 coins. Do not send money until the Director announces that verified Paystack payments are live. Assignment questions paid in US dollars remain $3.</p>
+        <p className="text-sm text-muted">Your balance and transaction history are loaded from your secure Supabase wallet. Paystack is the only payment provider. Checkout is verified by the server before coins are credited. Assignment questions paid in US dollars remain $3.</p>
         <div className="mt-3 grid grid-cols-1 gap-2">
           <div className="rounded-2xl border border-line bg-mist px-3 py-3">
             <p className="font-bold">100 coins · ₦100</p>
@@ -590,8 +592,27 @@ export function CoinDesk() {
           </div>
         </div>
         <div className="mt-3 flex flex-wrap gap-2">
-          <Btn tone="clinic" disabled title="Verified Paystack payments are not enabled yet">
-            Paystack · coming soon
+          <Btn tone="clinic" disabled={payBusy} onClick={async () => {
+            setPayBusy(true);
+            setPayNote("Opening secure Paystack checkout...");
+            try { await startCoinTopup("small"); }
+            catch (error) {
+              setPayNote(error instanceof Error ? error.message : "Paystack checkout could not be opened.");
+              setPayBusy(false);
+            }
+          }}>
+            Buy 100 coins · ₦100
+          </Btn>
+          <Btn tone="clinic" disabled={payBusy} onClick={async () => {
+            setPayBusy(true);
+            setPayNote("Opening secure Paystack checkout...");
+            try { await startCoinTopup("large"); }
+            catch (error) {
+              setPayNote(error instanceof Error ? error.message : "Paystack checkout could not be opened.");
+              setPayBusy(false);
+            }
+          }}>
+            Buy 200 coins · ₦190
           </Btn>
           <Btn
             tone="ghost"
@@ -605,7 +626,7 @@ export function CoinDesk() {
             Convert 1,000 points
           </Btn>
         </div>
-        <p className="mt-3 text-sm font-semibold text-miss">Payment processing remains disabled until server-side Paystack verification and wallet crediting are implemented.</p>
+        <p className="mt-3 text-sm text-muted">Coins are added only after Paystack confirms the transaction through its signed webhook and server-side verification.</p>
         {payNote ? <p className="mt-3 text-sm font-semibold">{payNote}</p> : null}
       </Card>
       <ul className="space-y-2">
