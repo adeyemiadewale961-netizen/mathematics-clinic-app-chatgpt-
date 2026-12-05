@@ -1350,7 +1350,7 @@ export const useClinic = create<Data & Actions>()(
               : get().people.map((p) => p.id === me.id ? { ...p, coins: Number(saved.balance) } : p),
           });
           get().notice(`Advert from ${row.sponsor} is ${row.status}.`, "advert");
-          return null;
+          return `created:${saved.advert_id}`;
         } catch (error) {
           return error instanceof Error ? error.message : "The advert request could not be completed.";
         }
