@@ -85,9 +85,9 @@ export async function loadSignedInClinicPerson(photoFallback = ""): Promise<Pers
 export async function signInWithClinicPin(identifier: string, pin: string): Promise<Person> {
   if (!supabase) throw new Error("Secure sign-in is not configured.");
   const clean = identifier.trim();
-  const isClinicId = /^[A-Z]{2,5}\\s*0*\\d+$/i.test(clean);
+  const isClinicId = /^[A-Z]{2,5}\s*0*\d+$/i.test(clean);
   const payload = isClinicId
-    ? { clinic_id: clean.toUpperCase().replace(/\\s+/g, ""), pin }
+    ? { clinic_id: clean.toUpperCase().replace(/\s+/g, ""), pin }
     : { phone: clean, pin };
   const { data, error } = await supabase.functions.invoke("clinic-phone-login", { body: payload });
   if (error) throw new Error(errorMessage(error, "Sign-in failed."));
