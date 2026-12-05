@@ -337,6 +337,7 @@ export type VideoClip = {
   title: string;
   status: "pending" | "approved" | "uploaded";
   votes: string[];
+  voteCount?: number;
   uploadAsk?: string;
 };
 
