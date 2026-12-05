@@ -76,13 +76,19 @@ export async function registerClinicWithPhonePin(
       country: input.country || "",
     },
   });
+  let serverMessage = typeof data?.error === "string" ? data.error : "";
+  if (error && !serverMessage && error instanceof Error) {
+    const context = (error as Error & { context?: unknown }).context;
+    if (context instanceof Response) {
+      try {
+        const payload = await context.clone().json() as { error?: unknown };
+        if (typeof payload.error === "string") serverMessage = payload.error;
+      } catch { /* retain the provider message below */ }
+    }
+    if (!serverMessage) serverMessage = error.message;
+  }
   if (error || data?.ok !== true || typeof data?.hashed_token !== "string") {
-    return {
-      ok: false,
-      error: typeof data?.error === "string"
-        ? data.error
-        : "Your Clinic account could not be created. Please try again.",
-    };
+    return { ok: false, error: serverMessage || "Registration failed before the Clinic account was created. Please retry or contact support." };
   }
   const session = await establishPhonePinSession(data.hashed_token);
   return session.ok ? { ok: true, clinic_id: data.clinic_id } : session;
@@ -98,13 +104,19 @@ export async function signInClinicWithPhonePin(
   const { data, error } = await supabase.functions.invoke("clinic-phone-login", {
     body: { phone, pin, clinic_id: clinicId || undefined },
   });
+  let serverMessage = typeof data?.error === "string" ? data.error : "";
+  if (error && !serverMessage && error instanceof Error) {
+    const context = (error as Error & { context?: unknown }).context;
+    if (context instanceof Response) {
+      try {
+        const payload = await context.clone().json() as { error?: unknown };
+        if (typeof payload.error === "string") serverMessage = payload.error;
+      } catch { /* keep provider message */ }
+    }
+    if (!serverMessage) serverMessage = error.message;
+  }
   if (error || data?.ok !== true || typeof data?.hashed_token !== "string") {
-    return {
-      ok: false,
-      error: typeof data?.error === "string"
-        ? data.error
-        : "Phone number or PIN is incorrect.",
-    };
+    return { ok: false, error: serverMessage || "Phone number/email or PIN is incorrect." };
   }
   const session = await establishPhonePinSession(data.hashed_token);
   return session.ok ? { ok: true, clinic_id: data.clinic_id } : session;
