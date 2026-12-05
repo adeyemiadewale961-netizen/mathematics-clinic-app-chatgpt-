@@ -2,7 +2,7 @@ import { useState, type ComponentProps } from "react";
 import { Eye, EyeOff } from "lucide-react";
 import { Btn, Field, ThemeSwitch, primeAudio } from "@/components/clinic/chrome";
 import { compactId } from "@/lib/clinic/cloud";
-import { loadClinicAdverts, loadClinicAssignments } from "@/lib/clinic/backend-auth";
+import { loadClinicAdverts, loadClinicAssignments, loadClinicVideoClips } from "@/lib/clinic/backend-auth";
 import { useClinic, type RegisterInput } from "@/lib/clinic/store";
 import { registerClinicWithPhonePin, signInClinicWithPhonePin, loadVerifiedClinicAccount, loadVerifiedClinicWallet, restoreClinicSession } from "@/lib/auth/clinic-auth";
 import type { Person, Role } from "@/lib/clinic/types";
@@ -33,9 +33,11 @@ export async function activateVerifiedAccount(photo = ""): Promise<string | null
   let assignments: Awaited<ReturnType<typeof loadClinicAssignments>> = [];
   let assignmentsWarning = "";
   let adverts: Awaited<ReturnType<typeof loadClinicAdverts>> = [];
+  let videos: Awaited<ReturnType<typeof loadClinicVideoClips>> = [];
   try {
     assignments = await loadClinicAssignments();
     adverts = await loadClinicAdverts();
+    videos = await loadClinicVideoClips(id);
   } catch {
     assignmentsWarning = "Your account is active, but assignments could not be refreshed. Check your connection."; 
   }
@@ -68,6 +70,7 @@ export async function activateVerifiedAccount(photo = ""): Promise<string | null
     ledger: wallet.ledger,
     assignments,
     adverts,
+    videos,
     syncMessage: assignmentsWarning || state.syncMessage,
     sessionUserId: id,
     hubOpen: true,
