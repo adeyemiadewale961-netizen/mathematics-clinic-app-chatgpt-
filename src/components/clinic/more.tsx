@@ -227,6 +227,7 @@ export function StaffScreen() {
         <div className="space-y-2">
           <p className="text-sm">Duty hours: managers 7am–7pm, sub-admins 8am–5pm. Late replies deduct salary by the amount the Director sets. Every serious mistake needs a deliberate confirmation.</p>
           <Btn className="w-full" onClick={() => push({ name: "bankdesk" })}>Question Bank</Btn>
+          <Btn className="w-full" tone="paper" onClick={() => push({ name: "workflow" })}>Live workflow desk</Btn>
           <Btn className="w-full" tone="paper" onClick={() => push({ name: "admin" })}>Lead tools</Btn>
           <Btn className="w-full" tone="ghost" onClick={() => push({ name: "research" })}>Research queue</Btn>
           {me.role === "lead" ? (
