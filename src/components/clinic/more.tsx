@@ -4,6 +4,7 @@ import { VoiceNote } from "@/components/clinic/social";
 import { useClinic } from "@/lib/clinic/store";
 import { type Role } from "@/lib/clinic/types";
 import { listClinicLeaderboard } from "@/lib/clinic/workflows";
+import { supabase } from "@/lib/auth/supabase-client";
 
 export { LessonsScreen, BankDesk } from "@/components/clinic/banktree";
 
@@ -95,15 +96,61 @@ export function ResearchScreen() {
 
 export function ProgressScreen() {
   const me = useClinic((s) => s.me());
-  const attempts = useClinic((s) => s.attempts);
+  const [attempts, setAttempts] = useState<Array<{id:string;score:number;status:string;question_ids:string[];started_at:string;completed_at:string|null}>>([]);
+  const [points, setPoints] = useState(0);
+  const [coins, setCoins] = useState(0);
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
+  const refresh = useCallback(async () => {
+    if (!supabase) {
+      setError("Progress service is unavailable.");
+      return;
+    }
+    setLoading(true);
+    try {
+      const { data: auth, error: authError } = await supabase.auth.getUser();
+      if (authError || !auth.user) throw new Error("Sign in to view your progress.");
+      const [attemptResult, pointResult, coinResult] = await Promise.all([
+        supabase.from("mc_practice_attempts").select("id,score,status,question_ids,started_at,completed_at").eq("user_id", auth.user.id).order("started_at", { ascending: false }).limit(500),
+        supabase.from("mc_points_accounts").select("balance").eq("user_id", auth.user.id).maybeSingle(),
+        supabase.from("mc_coin_wallets").select("balance").eq("user_id", auth.user.id).maybeSingle(),
+      ]);
+      if (attemptResult.error) throw attemptResult.error;
+      if (pointResult.error) throw pointResult.error;
+      if (coinResult.error) throw coinResult.error;
+      setAttempts((attemptResult.data ?? []) as typeof attempts);
+      setPoints(Number(pointResult.data?.balance ?? 0));
+      setCoins(Number(coinResult.data?.balance ?? 0));
+      setError("");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Your server progress could not be loaded.");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+  useEffect(() => { if (me) void refresh(); }, [me?.id, refresh]);
   if (!me) return null;
-  const mine = attempts.filter((a) => a.userId === me.id);
-  const correct = mine.filter((a) => a.correct).length;
+  const completed = attempts.filter((attempt) => attempt.status === "completed");
+  const answered = attempts.reduce((total, attempt) => total + Math.max(0, Object.keys((attempt as unknown as { responses?: Record<string, unknown> }).responses ?? {}).length), 0);
+  const correct = completed.reduce((total, attempt) => total + Number(attempt.score ?? 0), 0);
   return (
     <Card>
-      <h2 className="font-display text-3xl text-navy">Progress</h2>
-      <p className="mt-2 text-sm">Answered {mine.length}. Correct {correct}. Points {me.points}. Coins {me.coins}.</p>
-      <p className="mt-2 text-sm text-muted">1,000 points converts to 50 coins. The Director can change that rate later.</p>
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="font-display text-3xl text-navy">Progress</h2>
+        <Btn tone="ghost" disabled={loading} onClick={() => void refresh()}>Refresh</Btn>
+      </div>
+      <p className="mt-2 text-sm">Server-recorded practice sessions: {attempts.length}. Completed: {completed.length}. Correct answers: {correct}.</p>
+      <p className="mt-2 text-sm">Points balance: {points}. Coin balance: {coins}.</p>
+      {error ? <p role="alert" className="mt-2 text-sm text-miss">{error}</p> : null}
+      <div className="mt-3 space-y-2">
+        {attempts.slice(0, 20).map((attempt) => (
+          <div key={attempt.id} className="flex items-center justify-between rounded-xl border border-line p-2 text-xs">
+            <span>{new Date(attempt.started_at).toLocaleString()} · {attempt.status}</span>
+            <span className="font-semibold tabular-nums">{attempt.score} / {attempt.question_ids.length}</span>
+          </div>
+        ))}
+      </div>
+      <p className="mt-2 text-xs text-muted">Balances and practice results are read from your authenticated Supabase account, not local device counters.</p>
     </Card>
   );
 }
