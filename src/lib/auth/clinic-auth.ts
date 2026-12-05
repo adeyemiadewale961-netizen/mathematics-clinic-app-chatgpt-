@@ -346,3 +346,25 @@ export async function updateMyClinicPhone(phone: string): Promise<
   }
   return { ok: true, phone: data.phone };
 }
+
+
+export type ClinicDirectoryContact = {
+  clinic_id: string;
+  full_name: string;
+  phone: string;
+  role: string;
+  state: string | null;
+};
+
+/** Loads callable phone numbers for active, signed-in Mathematics Clinic members. */
+export async function getClinicDirectory(): Promise<
+  | { ok: true; contacts: ClinicDirectoryContact[] }
+  | { ok: false; error: string }
+> {
+  if (!supabase) return { ok: false, error: "Secure sign-in is not configured." };
+  const { data, error } = await supabase.functions.invoke("clinic-directory", { body: {} });
+  if (error || data?.ok !== true || !Array.isArray(data.contacts)) {
+    return { ok: false, error: typeof data?.error === "string" ? data.error : "The Clinic contact directory could not be loaded." };
+  }
+  return { ok: true, contacts: data.contacts as ClinicDirectoryContact[] };
+}
