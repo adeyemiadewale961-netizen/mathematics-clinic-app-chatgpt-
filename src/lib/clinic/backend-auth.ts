@@ -196,3 +196,22 @@ export async function submitClinicAssignment(assignmentId: string, answerText: s
   if (error) throw error;
   return { id: data.id, at: Date.parse(data.submitted_at), status: data.status };
 }
+
+export async function requestClinicAdvert(input: {
+  sponsor: string; message: string; days: number; priority: number;
+  audience: string; pay: boolean;
+}) {
+  if (!supabase) throw new Error("Advert service is not configured.");
+  const { data, error } = await supabase.rpc("mc_request_advert", {
+    p_sponsor: input.sponsor,
+    p_message: input.message,
+    p_duration_days: input.days,
+    p_priority: input.priority,
+    p_audience: input.audience,
+    p_paid: input.pay,
+    p_idempotency_key: `advert:${crypto.randomUUID()}`,
+  });
+  if (error) throw error;
+  if (!data?.ok || typeof data.advert_id !== "string") throw new Error("Your advert request could not be saved.");
+  return data as { ok: true; duplicate: boolean; advert_id: string; status?: string; balance?: number | null };
+}
