@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { compactId, digestPin, nextId, pickVault, pushProfile, sendToDrive } from "./cloud";
-import { loadClinicAssignments, loadMyWalletLedger, redeemClinicPoints, registerClinicWithPin, signInWithClinicPin, signOutClinic } from "./backend-auth";
+import { loadClinicAssignments, loadMyWalletLedger, redeemClinicPoints, registerClinicWithPin, signInWithClinicPin, signOutClinic, submitClinicAssignment } from "./backend-auth";
 import {
   ASSOCS,
   canAccessAssociation,
@@ -203,7 +203,7 @@ type Actions = {
   syncNow: () => Promise<void>;
   ingestPhoto: (dataUrl: string) => Promise<void>;
   addQuestion: (q: Omit<Question, "id">) => void;
-  submitAssignment: (assignmentId: string, text: string) => string | null;
+  submitAssignment: (assignmentId: string, text: string) => Promise<string | null>;
   fileQuestion: (input: { text: string; topic: string; pay: "naira" | "coins" | "usd"; voiceSeconds: number; multi?: boolean }) => string | null;
   addSolution: (submissionId: string, text: string, correct: boolean) => string | null;
   confirmPayout: (submissionId: string) => string | null;
@@ -910,23 +910,28 @@ export const useClinic = create<Data & Actions>()(
         get().flash(note);
       },
       addQuestion: (q) => set({ questions: [...get().questions, { ...q, id: uid("q") }] }),
-      submitAssignment: (assignmentId, text) => {
+      submitAssignment: async (assignmentId, text) => {
         const me = get().me();
         if (!me) return "Sign in first.";
         if (get().killAssignments) return "Assignments are paused by the clinic lead.";
         if (!text.trim()) return "Write the working before you send it.";
-        const submission: Submission = {
-          id: uid("sub"),
-          assignmentId,
-          userId: me.id,
-          text: text.trim(),
-          at: Date.now(),
-          verdict: "pending",
-          votes: [],
-        };
-        set({ submissions: [submission, ...get().submissions] });
-        get().notice(`${me.id} submitted an assignment.`, "assignment");
-        return null;
+        try {
+          const saved = await submitClinicAssignment(assignmentId, text);
+          const submission: Submission = {
+            id: saved.id,
+            assignmentId,
+            userId: me.id,
+            text: text.trim(),
+            at: saved.at,
+            verdict: "pending",
+            votes: [],
+          };
+          set({ submissions: [submission, ...get().submissions] });
+          get().notice(`${me.id} submitted an assignment.`, "assignment");
+          return null;
+        } catch (error) {
+          return error instanceof Error ? error.message : "The assignment could not be submitted. Please try again.";
+        }
       },
       fileQuestion: ({ text, topic, pay, voiceSeconds, multi }) => {
         const me = get().me();
