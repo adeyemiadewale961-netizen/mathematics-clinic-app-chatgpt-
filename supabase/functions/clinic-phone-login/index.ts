@@ -52,7 +52,7 @@ Deno.serve(async (request: Request) => {
     .select("clinic_id, pin_hash, pin_hash_scheme, account_status")
     .eq("account_status", "active");
   if (clinicId) accountQuery = accountQuery.eq("clinic_id", clinicId);
-  else accountQuery = accountQuery.eq("phone", phone);
+  else accountQuery = accountQuery.in("phone", [phone, `+${phone}`]);
   const { data: accounts, error: accountError } = await accountQuery.limit(20);
   if (accountError) return json({ error: "Sign-in is temporarily unavailable. Please try again." }, 503);
   if (!accounts?.length) return json({ error: "Phone number or PIN is incorrect." }, 401);
