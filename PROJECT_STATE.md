@@ -2,8 +2,8 @@
 
 - Supabase project ID: `mqykebttvxfwrtcyfpdf`
 - Working branch: `supabase-only-no-grok-no-vercel`
-- Current branch head before this state refresh: `67ca54c6697982623fba3b76a99cc7bd02164ffa`
-- Last fully green CI commit: `67ca54c6697982623fba3b76a99cc7bd02164ffa`
+- Current branch head before this state refresh: `5a33da2bb347d9d41f4e4c6e14c08ee5d193aa07`
+- Last previously verified fully green CI commit: `67ca54c6697982623fba3b76a99cc7bd02164ffa`
 
 ## Environment variable names
 
@@ -63,6 +63,24 @@ Names only. Secret values are held in Supabase Secrets / GitHub Secrets and must
 - `c34ccad2f6b4449fff3b06f617a64280d3054229` — enforce suspensions at the authenticated session gate
 - `6648dad3bd0c4d26d67aeb33de743cea606b90c6` — teacher review, assignment marking and private messaging UI
 
+## WebView packaging
+
+- Vite uses `base: "./"` so compiled asset references are relative and resolve from the Android WebView app-assets directory.
+- The production build workflow packages the compiled client output into `dist/` and uploads `mathematics-clinic-webview-dist.zip` as the `mathematics-clinic-webview-dist` Actions artifact. The ZIP is built from the contents of `dist/`, so `index.html` is at the archive root.
+- The packaging step explicitly fails if the compiled static `index.html` is not present; it does not substitute raw `src/*.ts` source files.
+
+## Native Android push delivery
+
+- Native background push notifications in an installed Android APK require a native push transport integration, normally Firebase Cloud Messaging (FCM) with the Firebase Android configuration and server credentials. OneSignal is an optional managed alternative built on native push services.
+- A web service worker or in-app notification queue alone does not guarantee delivery while the Android app is terminated or in the background. The native APK wrapper must register for FCM/OneSignal, and the backend must send to registered device tokens.
+
+## Remaining completion status
+
+- Task 3 remains **IN PROGRESS** until automated stage scheduling/notification delivery, complete server-owned migration of legacy competition/standings screens, richer Question Bank editing/tag/code operations, and end-to-end acceptance tests are implemented and verified.
+- Task 4 remains **IN PROGRESS** until native/automated push delivery, teacher payout and commission reconciliation, invite reward crediting, migration of remaining legacy member screens to server-owned records, and end-to-end acceptance tests are implemented and verified.
+- Tasks 1 and 2 retain their previously recorded **COMPLETE** status. No new audit of those completed tasks was performed for this update.
+- Tasks 3 and 4 are not marked 100% complete because the remaining integrations above are not yet verified.
+
 ## Deployment and verification
 
 - Supabase migration `20261205170000_competition_and_member_workflows` and write restrictions are applied.
@@ -72,3 +90,5 @@ Names only. Secret values are held in Supabase Secrets / GitHub Secrets and must
 - `clinic-account` deployed with JWT verification; latest deployed version 2.
 - Database verification confirmed competition, practice, teacher, finance, notification, messaging, invite, suspension, leaderboard and Question Bank tables exist.
 - CI at commit `67ca54c6697982623fba3b76a99cc7bd02164ffa`: `npm run typecheck`, `npm run check:auth`, `npm test`, `npm run lint`, and `npm run build:web` all passed in both validation workflows (runs `47545085212` and `47545085204`).
+
+- WebView build changes: `6fbf38dc0b4dbede4ea36d0c43d769c4d4f5704f` (relative Vite asset base), `ac359ec5fb5b6afa144ab5dbf83b9538f5928052` (compiled WebView ZIP artifact), `5a33da2bb347d9d41f4e4c6e14c08ee5d193aa07` (preserve Vite-generated dist during packaging).
