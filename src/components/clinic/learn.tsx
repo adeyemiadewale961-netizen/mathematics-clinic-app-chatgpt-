@@ -288,6 +288,48 @@ export function HomeScreen() {
   );
 }
 
+
+function CloudPractice({ level }: { level: Level }) {
+  const [paper, setPaper] = useState<ServerPracticeStart | null>(null);
+  const [cursor, setCursor] = useState(0);
+  const [picked, setPicked] = useState<"A"|"B"|"C"|"D"|"E"|null>(null);
+  const [result, setResult] = useState<{correct:boolean;score:number}|null>(null);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const question = paper?.questions[cursor];
+  const start = async () => {
+    setBusy(true); setError("");
+    try { const next = await startServerPractice({level,count:10}); setPaper(next); setCursor(0); setPicked(null); setResult(null); }
+    catch (e) { setError(e instanceof Error ? e.message : "Secure practice could not start."); }
+    finally { setBusy(false); }
+  };
+  const answer = async (choice: "A"|"B"|"C"|"D"|"E") => {
+    if (!paper || !question || picked) return;
+    setBusy(true); setPicked(choice); setError("");
+    try {
+      const checked = await submitServerPracticeAnswer({attemptId:paper.attempt.id,questionId:question.id,choice});
+      setResult({correct:checked.is_correct,score:checked.score});
+    } catch (e) { setPicked(null); setError(e instanceof Error ? e.message : "Answer could not be checked."); }
+    finally { setBusy(false); }
+  };
+  return (
+    <Card>
+      <h3 className="font-semibold">Secure cloud practice</h3>
+      <p className="mt-1 text-sm text-muted">Uses approved Question Bank questions, server-side answer checking, daily limits and the configured coin fee. Your answer key stays private.</p>
+      {!paper ? <Btn className="mt-2" disabled={busy} onClick={()=>void start()}>{busy?"Starting…":"Start secure practice"}</Btn> : question ? <>
+        <p className="mt-3 text-xs font-semibold text-clinic">Question {cursor+1} of {paper.questions.length}</p>
+        <p className="mt-1 font-semibold">{question.prompt}</p>
+        <div className="mt-2 space-y-2">{question.options.map((option,index)=>{
+          const letter = CHOICES[index] as "A"|"B"|"C"|"D"|"E";
+          return <button key={letter} disabled={busy||Boolean(picked)} className="block min-h-11 w-full rounded-xl border border-line p-3 text-left text-sm disabled:opacity-60" onClick={()=>void answer(letter)}>{letter}. {option}</button>;
+        })}</div>
+        {result ? <div className="mt-3"><p className="font-semibold">{result.correct?"Correct answer.":"Not correct."} Score: {result.score}</p><Btn className="mt-2" onClick={()=>{setCursor((n)=>n+1);setPicked(null);setResult(null);}}>{cursor===paper.questions.length-1?"Finish paper":"Next question"}</Btn></div>:null}
+      </> : <div className="mt-3"><p className="font-semibold">Paper completed.</p><p className="text-sm text-muted">Final score: {result?.score ?? 0} / {paper.questions.length}</p><Btn className="mt-2" tone="paper" onClick={()=>{setPaper(null);setCursor(0);setResult(null);setPicked(null);}}>Start another paper</Btn></div>}
+      {error?<p role="alert" className="mt-2 text-sm text-miss">{error}</p>:null}
+    </Card>
+  );
+}
+
 export function PracticeSetup() {
   const me = useClinic((s) => s.me());
   const kill = useClinic((s) => s.killDrills);
@@ -299,6 +341,7 @@ export function PracticeSetup() {
   return (
     <Killed on={kill} label="Drills are paused">
       <div className="space-y-4">
+        <CloudPractice level={level} />
         <Card>
           <h2 className="font-display text-2xl text-navy">Practice today</h2>
           <p className="mt-1 text-sm text-muted">Costs 20 coins the first time you sit today. One correct letter, A through E. You only see your class and the classes below it.</p>
