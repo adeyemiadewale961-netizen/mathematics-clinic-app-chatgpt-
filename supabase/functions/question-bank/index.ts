@@ -10,7 +10,7 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
   headers: { ...corsHeaders, "Content-Type": "application/json", "Cache-Control": "no-store" },
 });
 type Action =
-  | "create_question" | "update_question" | "submit_question" | "review_question" | "list_questions"
+  | "create_question" | "update_question" | "revise_question" | "submit_question" | "review_question" | "list_questions"
   | "save_written_solution" | "submit_written_solution" | "review_written_solution"
   | "set_written_release" | "save_video_solution";
 const staffRoles = ["director", "lead", "admin"];
@@ -41,7 +41,7 @@ Deno.serve(async (request: Request) => {
   try { body = await request.json(); } catch { return json({ error: "Invalid request." }, 400); }
   const action = body.action as Action;
   const validActions: Action[] = [
-    "create_question", "update_question", "submit_question", "review_question", "list_questions",
+    "create_question", "update_question", "revise_question", "submit_question", "review_question", "list_questions",
     "save_written_solution", "submit_written_solution", "review_written_solution",
     "set_written_release", "save_video_solution",
   ];
@@ -64,16 +64,26 @@ Deno.serve(async (request: Request) => {
     difficulty: input.difficulty ?? null,
     source_kind: ["manual", "single_scan", "multi_scan", "import"].includes(String(input.source_kind))
       ? input.source_kind : "manual",
+    method: typeof input.method === "string" ? input.method.trim().slice(0, 120) : null,
+    tags: Array.isArray(input.tags)
+      ? [...new Set(input.tags.filter((tag): tag is string => typeof tag === "string").map((tag) => tag.trim().toLowerCase()).filter(Boolean))].slice(0, 20)
+      : [],
   });
 
   if (action === "list_questions") {
     const level = Number(body.level);
     const status = typeof body.status === "string" ? body.status : "";
     let query = db.from("mc_question_bank")
-      .select("id,question_code,level,topic,subtopic,prompt,options,exam_type,exam_year,difficulty,source_kind,status,review_note,created_at")
+      .select("id,question_code,level,topic,subtopic,method,tags,parent_question_id,prompt,options,exam_type,exam_year,difficulty,source_kind,status,review_note,created_at")
       .order("created_at", { ascending: false }).limit(500);
     if ([1,2,3].includes(level)) query = query.eq("level", level);
     if (["draft","pending_review","approved","rejected","archived"].includes(status)) query = query.eq("status", status);
+    const codeSearch = typeof body.code === "string" ? body.code.trim().slice(0, 80) : "";
+    const topicSearch = typeof body.topic === "string" ? body.topic.trim().slice(0, 120) : "";
+    const tagSearch = typeof body.tag === "string" ? body.tag.trim().toLowerCase().slice(0, 40) : "";
+    if (codeSearch) query = query.ilike("question_code", `%${codeSearch}%`);
+    if (topicSearch) query = query.ilike("topic", `%${topicSearch}%`);
+    if (tagSearch) query = query.contains("tags", [tagSearch]);
     const { data: questions, error } = await query;
     if (error) return json({ error: "Question Bank records could not be loaded." }, 503);
     const ids = (questions ?? []).map((q) => q.id);
@@ -121,12 +131,35 @@ Deno.serve(async (request: Request) => {
   const questionId = typeof body.question_id === "string" ? body.question_id : "";
   if (!questionId) return json({ error: "A question ID is required." }, 400);
   const { data: question, error: questionError } = await db.from("mc_question_bank")
-    .select("id,status,options,prompt").eq("id", questionId).maybeSingle();
+    .select("id,status,level,topic,subtopic,method,tags,prompt,options,exam_type,exam_year,difficulty,source_kind,question_code").eq("id", questionId).maybeSingle();
   if (questionError) return json({ error: "Question could not be loaded." }, 500);
   if (!question) return json({ error: "Question not found." }, 404);
   const { data: answerRow, error: answerError } = await db.from("mc_question_answers")
     .select("correct_answer").eq("question_id", questionId).maybeSingle();
   if (answerError) return json({ error: "The private answer key could not be loaded." }, 500);
+
+  if (action === "revise_question") {
+    if (question.status !== "approved") return json({ error: "Only an approved question can be revised." }, 409);
+    if (!answerRow?.correct_answer) return json({ error: "The approved question's private answer key is unavailable." }, 503);
+    const input = body.question && typeof body.question === "object" ? body.question as Record<string, unknown> : {};
+    const fields = questionFields({ ...question, ...input });
+    const correctAnswer = typeof input.correct_answer === "string" ? input.correct_answer : String(answerRow.correct_answer);
+    if (![1, 2, 3].includes(Number(fields.level)) || !fields.topic || !fields.prompt
+      || !["A", "B", "C", "D", "E"].includes(correctAnswer)) {
+      return json({ error: "A valid level, topic, question text, and correct answer are required for a revision." }, 400);
+    }
+    const { data: revision, error: revisionError } = await db.from("mc_question_bank").insert({
+      ...fields, level: Number(fields.level), status: "draft", created_by: userId,
+      updated_by: userId, parent_question_id: questionId,
+    }).select("id,question_code,status,parent_question_id").single();
+    if (revisionError) return json({ error: "The revision draft could not be created." }, 500);
+    const { error: revisionAnswerError } = await db.from("mc_question_answers")
+      .insert({ question_id: revision.id, correct_answer: correctAnswer });
+    if (revisionAnswerError) return json({ error: "Revision draft exists, but its private answer key could not be copied." }, 500);
+    const auditError = await audit("question_draft_saved", revision.id, null, "Revision of " + questionId + " created.");
+    if (auditError) return json({ error: "Revision saved, but audit logging failed." }, 500);
+    return json({ ok: true, question: revision }, 201);
+  }
 
   if (action === "update_question") {
     const input = body.question && typeof body.question === "object" ? body.question as Record<string, unknown> : {};
