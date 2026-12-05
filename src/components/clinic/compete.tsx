@@ -232,9 +232,9 @@ export function VideoVoteScreen() {
   const [title, setTitle] = useState("");
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
-  if (!me) return null;
-  const desk = me.role === "lead" || Boolean(me.subAdmin);
+  const desk = me?.role === "lead" || Boolean(me?.subAdmin);
   const refresh = async () => {
+    if (!me) return;
     setBusy(true);
     try {
       setVideos(await loadClinicVideoClips(me.id));
@@ -245,7 +245,8 @@ export function VideoVoteScreen() {
       setBusy(false);
     }
   };
-  useEffect(() => { void refresh(); }, [me.id]);
+  useEffect(() => { if (me) void refresh(); }, [me?.id]);
+  if (!me) return null;
   const perform = async (action: () => Promise<unknown>) => {
     setBusy(true);
     setErr("");
