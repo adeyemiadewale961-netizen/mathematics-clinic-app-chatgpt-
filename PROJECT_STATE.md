@@ -2,7 +2,8 @@
 
 - Supabase project ID: `mqykebttvxfwrtcyfpdf`
 - Working branch: `supabase-only-no-grok-no-vercel`
-- Last fully green CI commit: `10b73fc1abf2b32feabe05abf5615d0fa046ea63`
+- Current branch head before this state refresh: `67ca54c6697982623fba3b76a99cc7bd02164ffa`
+- Last fully green CI commit: `67ca54c6697982623fba3b76a99cc7bd02164ffa`
 
 ## Environment variable names
 
@@ -55,15 +56,19 @@ Names only. Secret values are held in Supabase Secrets / GitHub Secrets and must
 - `a576024e9dccb886ebadf1d0f7169a901359fd17` — competition registration, stage controls and scoring UI
 - `1c3d5f32350157c85562e74af00cfd77e0bd0d28` — competition entry fee persistence and import correction
 - `10b73fc1abf2b32feabe05abf5615d0fa046ea63` — secure practice client imports; full CI passed
+- `6648dad3bd0c4d26d67aeb33de743cea606b90c6` — teacher review, assignment marking and private messaging UI
+- `0a84a652a44b3647c818a6b6764b6f20791a4f71` — automatic progression to the next competition stage and final-stage completion
+- `b8f5b7d8e15ed6b7c13461c36abf77cd96e7b0b3` — cloud workflow, practice, question bank and suspension regression tests
+- `67ca54c6697982623fba3b76a99cc7bd02164ffa` — Lagos-time daily practice limits and updated Edge Function deployment
 - `c34ccad2f6b4449fff3b06f617a64280d3054229` — enforce suspensions at the authenticated session gate
 - `6648dad3bd0c4d26d67aeb33de743cea606b90c6` — teacher review, assignment marking and private messaging UI
 
 ## Deployment and verification
 
 - Supabase migration `20261205170000_competition_and_member_workflows` and write restrictions are applied.
-- `clinic-workflows` deployed with JWT verification; latest deployed version 4.
+- `clinic-workflows` deployed with JWT verification; latest deployed version 5.
 - `question-bank` deployed with JWT verification.
-- `practice-session` deployed with JWT verification.
+- `practice-session` deployed with JWT verification; latest deployed version 2.
 - `clinic-account` deployed with JWT verification; latest deployed version 2.
 - Database verification confirmed competition, practice, teacher, finance, notification, messaging, invite, suspension, leaderboard and Question Bank tables exist.
-- CI at commit `10b73fc1abf2b32feabe05abf5615d0fa046ea63`: `npm run typecheck`, `npm run check:auth`, `npm test`, `npm run lint`, and `npm run build:web` all passed. The later commits are undergoing a fresh validation run.
+- CI at commit `67ca54c6697982623fba3b76a99cc7bd02164ffa`: `npm run typecheck`, `npm run check:auth`, `npm test`, `npm run lint`, and `npm run build:web` all passed in both validation workflows (runs `47545085212` and `47545085204`).
