@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { compactId, digestPin, nextId, pickVault, pushProfile, sendToDrive } from "./cloud";
-import { loadClinicAssignments, loadMyWalletLedger, redeemClinicPoints, registerClinicWithPin, signInWithClinicPin, signOutClinic, submitClinicAssignment } from "./backend-auth";
+import { loadClinicAssignments, loadMyWalletLedger, redeemClinicPoints, registerClinicWithPin, requestClinicAdvert, signInWithClinicPin, signOutClinic, submitClinicAssignment } from "./backend-auth";
 import {
   ASSOCS,
   canAccessAssociation,
@@ -242,7 +242,7 @@ type Actions = {
   setSubAdmin: (userId: string, sub: SubAdmin | null) => void;
   graduate: (level: Level) => void;
   buyCoins: (amount: number) => void;
-  bookAdvert: (advert: Omit<Advert, "id" | "status" | "paidCoins"> & { pay: boolean }) => string | null;
+  bookAdvert: (advert: Omit<Advert, "id" | "status" | "paidCoins"> & { pay: boolean }) => Promise<string | null>;
   setAdvert: (id: string, patch: Partial<Advert>) => void;
   requestCare: (topic: string, when: string) => void;
   postAssoc: (assocId: string, text: string) => void;
@@ -1299,33 +1299,42 @@ export const useClinic = create<Data & Actions>()(
         // disabled until a verified Paystack server workflow credits the wallet.
         get().flash("Coin purchases are not available until verified Paystack payments are connected.");
       },
-      bookAdvert: (advert) => {
+      bookAdvert: async (advert) => {
         const me = get().me();
         if (!me) return "Sign in first.";
-        const cost = advert.pay ? 30 : 0;
-        if (advert.pay && me.coins < cost) return "Not enough coins for a paid placement.";
-        if (advert.pay) {
-          set({
-            people: get().people.map((p) => (p.id === me.id ? { ...p, coins: p.coins - cost } : p)),
-            ledger: [
-              { id: uid("led"), userId: me.id, at: Date.now(), coins: -cost, points: 0, note: "Advert placement" },
-              ...get().ledger,
-            ],
+        if (advert.pay && me.coins < 30) return "Not enough coins for a paid placement.";
+        try {
+          const saved = await requestClinicAdvert({
+            sponsor: advert.sponsor,
+            message: advert.message,
+            days: advert.days,
+            priority: advert.priority,
+            audience: advert.audience ?? "all",
+            pay: advert.pay,
           });
+          const row: Advert = {
+            id: saved.advert_id,
+            sponsor: advert.sponsor,
+            message: advert.message,
+            days: advert.days,
+            priority: advert.priority,
+            status: saved.status === "scheduled" ? "scheduled" : "requested",
+            paidCoins: advert.pay ? 30 : 0,
+            audience: advert.audience ?? "all",
+          };
+          const ledger = await loadMyWalletLedger(me.id);
+          set({
+            adverts: [row, ...get().adverts.filter((item) => item.id !== row.id)],
+            ledger,
+            people: saved.balance == null
+              ? get().people
+              : get().people.map((p) => p.id === me.id ? { ...p, coins: Number(saved.balance) } : p),
+          });
+          get().notice(`Advert from ${row.sponsor} is ${row.status}.`, "advert");
+          return null;
+        } catch (error) {
+          return error instanceof Error ? error.message : "The advert request could not be completed.";
         }
-        const row: Advert = {
-          id: uid("ad"),
-          sponsor: advert.sponsor,
-          message: advert.message,
-          days: advert.days,
-          priority: advert.priority,
-          status: advert.pay ? "scheduled" : "requested",
-          paidCoins: cost,
-          audience: advert.audience ?? "all",
-        };
-        set({ adverts: [row, ...get().adverts] });
-        get().notice(`Advert from ${row.sponsor} is ${row.status}.`, "advert");
-        return null;
       },
       setAdvert: (id, patch) => set({ adverts: get().adverts.map((a) => (a.id === id ? { ...a, ...patch } : a)) }),
       requestCare: (topic, when) => {
