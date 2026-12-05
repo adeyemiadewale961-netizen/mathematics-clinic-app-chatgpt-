@@ -72,7 +72,13 @@ export default defineConfig(({ command, isPreview }) => ({
     // Dev-only /__app-env, read by scripts/check-auth-invariant.mjs.
     appEnvPlugin(),
     tailwindcss(),
-    tanstackStart(),
+    tanstackStart({
+      // Generate a real static SPA entry page for the Android WebView bundle.
+      spa: {
+        enabled: true,
+        prerender: { outputPath: "/index.html" },
+      },
+    }),
     ...(command === "build" || isPreview
       ? [
           nitro({
