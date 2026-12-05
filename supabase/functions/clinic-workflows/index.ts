@@ -91,9 +91,29 @@ Deno.serve(async (req: Request) => {
       ...(next === "completed" ? { completed_at: now } : {}),
     }).eq("id", body.stage_id).eq("competition_id", body.competition_id).select("*").single();
     if (error) return fail("Stage transition could not be saved.", 500);
-    const competitionStatus = next === "active" ? "active" : next === "paused" ? "paused" : next === "completed" ? "active" : next === "cancelled" ? "cancelled" : "scheduled";
-    await db.from("mc_competitions").update({ status: competitionStatus, current_stage: stage.stage_number, updated_at: now }).eq("id", body.competition_id);
-    await db.from("mc_competition_events").insert({ competition_id: body.competition_id, stage_id: body.stage_id, actor_user_id: userId, event_type: "stage_" + next, reason: asText(body.reason), payload: { stage_number: stage.stage_number } });
+    let competitionStatus = next === "active" ? "active" : next === "paused" ? "paused" : next === "cancelled" ? "cancelled" : "scheduled";
+    let currentStage = stage.stage_number;
+    if (next === "completed") {
+      const { data: followingStage, error: followingError } = await db.from("mc_competition_stages")
+        .select("id,stage_number,scheduled_start").eq("competition_id", body.competition_id)
+        .eq("stage_number", stage.stage_number + 1).maybeSingle();
+      if (followingError) return fail("The next competition stage could not be checked.", 503);
+      if (followingStage) {
+        currentStage = followingStage.stage_number;
+        competitionStatus = "scheduled";
+        await db.from("mc_competition_stages").update({ status: "scheduled" }).eq("id", followingStage.id).eq("status", "pending");
+      } else {
+        competitionStatus = "completed";
+      }
+    }
+    const { error: competitionUpdateError } = await db.from("mc_competitions")
+      .update({ status: competitionStatus, current_stage: currentStage, updated_at: now }).eq("id", body.competition_id);
+    if (competitionUpdateError) return fail("Competition progress could not be advanced.", 500);
+    await db.from("mc_competition_events").insert({
+      competition_id: body.competition_id, stage_id: body.stage_id, actor_user_id: userId,
+      event_type: "stage_" + next, reason: asText(body.reason),
+      payload: { stage_number: stage.stage_number, next_stage: currentStage, competition_status: competitionStatus },
+    });
     return reply({ ok: true, stage });
   }
 
