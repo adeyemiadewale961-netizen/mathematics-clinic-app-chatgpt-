@@ -131,7 +131,6 @@ export function ProgressScreen() {
   useEffect(() => { if (me) void refresh(); }, [me?.id, refresh]);
   if (!me) return null;
   const completed = attempts.filter((attempt) => attempt.status === "completed");
-  const answered = attempts.reduce((total, attempt) => total + Math.max(0, Object.keys((attempt as unknown as { responses?: Record<string, unknown> }).responses ?? {}).length), 0);
   const correct = completed.reduce((total, attempt) => total + Number(attempt.score ?? 0), 0);
   return (
     <Card>
