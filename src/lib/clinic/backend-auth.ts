@@ -248,13 +248,14 @@ export async function loadClinicVideoClips(clinicId: string) {
   ]);
   if (clips.error) throw clips.error;
   if (counts.error) throw counts.error;
+  const voteCounts = (counts.data ?? []) as { clip_id: string; vote_count: number | string }[];
   return (clips.data ?? []).map((clip) => ({
     id: clip.id,
     ownerId: clip.owner_user_id === auth.user.id ? clinicId : clip.owner_user_id,
     title: clip.title,
     status: clip.status === "approved" || clip.status === "uploaded" ? clip.status : "pending",
     votes: [],
-    voteCount: Number((counts.data ?? []).find((row) => row.clip_id === clip.id)?.vote_count ?? 0),
+    voteCount: Number(voteCounts.find((row) => row.clip_id === clip.id)?.vote_count ?? 0),
     uploadAsk: clip.upload_request_note ?? undefined,
   }));
 }
