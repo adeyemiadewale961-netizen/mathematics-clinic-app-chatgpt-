@@ -514,10 +514,26 @@ export function SponsorScreen() {
                 return;
               }
               const result = await book({ sponsor, message, days, priority: paid ? 3 : 1, pay: paid, audience });
-              setError(result ?? "");
-              if (!result) {
+              if (result?.startsWith("created:")) {
+                const advertId = result.slice("created:".length);
+                setError("");
+                if (mediaFile) {
+                  setMediaBusy(true);
+                  setMediaMessage("");
+                  try {
+                    const uploaded = await uploadClinicDriveMedia(mediaFile, "advert_video", advertId);
+                    setMediaMessage(`Video attached to advert and submitted for review: ${uploaded.file_name}`);
+                    setMediaFile(null);
+                  } catch (uploadError) {
+                    setMediaMessage(uploadError instanceof Error ? uploadError.message : "Advert saved, but video upload failed. You can retry by submitting the advert again.");
+                  } finally {
+                    setMediaBusy(false);
+                  }
+                }
                 setSponsor("");
                 setMessage("");
+              } else {
+                setError(result ?? "");
               }
             }}
           >
@@ -540,9 +556,9 @@ export function SponsorScreen() {
             <div className="rounded-xl border border-line p-3">
               <label className="block text-sm font-semibold">Attach advert video (optional)</label>
               <input className="mt-2 block w-full text-sm" type="file" accept="video/mp4,video/webm,video/quicktime" onChange={e=>setMediaFile(e.target.files?.[0]??null)} />
-              <Btn className="mt-2" type="button" tone="paper" disabled={!mediaFile||mediaBusy} onClick={async()=>{if(!mediaFile)return;setMediaBusy(true);setMediaMessage("");try{const result=await uploadClinicDriveMedia(mediaFile,"advert_video");setMediaMessage(`Uploaded for review: ${result.file_name}`);setMediaFile(null);}catch(e){setMediaMessage(e instanceof Error?e.message:"Upload failed.");}finally{setMediaBusy(false);}}}>{mediaBusy?"Uploading…":"Upload video for review"}</Btn>
+              <p className="mt-1 text-xs text-muted">The selected video will upload securely and be linked to this advert request when you submit it.</p>
               {mediaMessage?<p className="mt-2 text-xs text-muted" role="status">{mediaMessage}</p>:null}
-              <p className="mt-1 text-xs text-muted">Video is stored in the connected Drive and remains pending until an administrator reviews it.</p>
+              <p className="mt-1 text-xs text-muted">Video is stored in the connected Drive, linked to your advert, and remains pending until an administrator reviews it.</p>
             </div>
             <label className="flex items-center gap-2 text-sm">
               <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} />
