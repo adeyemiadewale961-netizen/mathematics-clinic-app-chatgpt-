@@ -150,7 +150,7 @@ export function VideoVoteScreen() {
         <Card key={clip.id}>
           <p className="text-xs font-semibold uppercase text-clinic">{clip.status}</p>
           <p className="font-semibold">{clip.title}</p>
-          <p className="text-sm text-muted">{clip.votes.length} votes</p>
+          <p className="text-sm text-muted">{clip.voteCount ?? clip.votes.length} votes</p>
           <div className="mt-2 flex flex-wrap gap-2">
             <Btn tone="paper" onClick={async () => setErr(await voteClip(clip.id) ?? "")}>Vote · 10 coins</Btn>
             {clip.ownerId === me.id && clip.status === "approved" ? (
