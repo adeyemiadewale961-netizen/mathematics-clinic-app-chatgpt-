@@ -240,19 +240,20 @@ export async function loadClinicVideoClips(clinicId: string) {
   if (!supabase) throw new Error("Video service is not configured.");
   const { data: auth, error: authError } = await supabase.auth.getUser();
   if (authError || !auth.user) throw new Error("Sign in to load video submissions.");
-  const [clips, votes] = await Promise.all([
+  const [clips, counts] = await Promise.all([
     supabase.from("mc_video_clips").select("id,owner_user_id,title,status,upload_request_note")
       .order("created_at", { ascending: false }).limit(200),
-    supabase.from("mc_video_clip_votes").select("clip_id,user_id"),
+    supabase.rpc("mc_list_video_clip_vote_counts"),
   ]);
   if (clips.error) throw clips.error;
-  if (votes.error) throw votes.error;
+  if (counts.error) throw counts.error;
   return (clips.data ?? []).map((clip) => ({
     id: clip.id,
     ownerId: clip.owner_user_id === auth.user.id ? clinicId : clip.owner_user_id,
     title: clip.title,
     status: clip.status === "approved" || clip.status === "uploaded" ? clip.status : "pending",
-    votes: (votes.data ?? []).filter((vote) => vote.clip_id === clip.id).map((vote) => vote.user_id),
+    votes: [],
+    voteCount: Number((counts.data ?? []).find((row) => row.clip_id === clip.id)?.vote_count ?? 0),
     uploadAsk: clip.upload_request_note ?? undefined,
   }));
 }
