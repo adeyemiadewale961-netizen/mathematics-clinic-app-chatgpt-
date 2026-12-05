@@ -158,7 +158,9 @@ export function Gate() {
           onSubmit={async (event) => {
             event.preventDefault();
             primeAudio();
-            setBusy(true);\n            const result = await signInClinicWithPhonePin(clinicId, pin, accountId);\n            setBusy(false);
+            setBusy(true);
+            const result = await signInClinicWithPhonePin(clinicId, pin, accountId);
+            setBusy(false);
             if (!result.ok) { setError(result.error); return; }
             const message = await activateVerifiedAccount();
             setError(message ?? "");
@@ -180,8 +182,8 @@ export function Gate() {
             <SecretField className="mt-1" value={pin} onChange={(event) => setPin(event.target.value.replace(/\D/g, "").slice(0, 4))} inputMode="numeric" maxLength={4} aria-label="4-digit PIN" />
           </label>
           {error ? <p className="text-sm text-miss">{error}</p> : null}
-          <Btn type="submit" className="w-full">
-            Enter the hub
+          <Btn type="submit" className="w-full" disabled={busy}>
+            {busy ? "Signing in…" : "Enter the hub"}
           </Btn>
         </form>
       ) : null}
@@ -203,7 +205,8 @@ export function Gate() {
             if (!form.phone.trim() && !form.email.trim()) { setError("Enter either a phone number or an email address."); return; }
             if (!form.fullName.trim()) { setError("Enter your full name."); return; }
             if (form.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) { setError("Enter a valid email address or leave it blank."); return; }
-            setBusy(true);\n            const result = await registerClinicWithPhonePin({
+            setBusy(true);
+            const result = await registerClinicWithPhonePin({
               phone: form.phone,
               pin: form.pin,
               role: form.role,
@@ -211,11 +214,13 @@ export function Gate() {
               email: form.email,
               gender: form.gender as "Male" | "Female",
               salutation: form.salutation,
-              age: form.age,\n              birth_year: form.birthYear ?? 2012,
+              age: form.age,
+              birth_year: form.birthYear ?? 2012,
               academic_level: form.level,
               state: form.state,
               country: form.country,
             });
+            setBusy(false);
             if (!result.ok) { setError(result.error); return; }
             const message = await activateVerifiedAccount(form.photo);
             setError(message ?? "");
@@ -304,7 +309,7 @@ export function Gate() {
           </label>
           {form.photo ? <img src={form.photo} alt="" className="size-16 rounded-full object-cover" /> : null}
           {error ? <p className="text-sm text-miss">{error}</p> : null}
-          <Btn type="submit" className="w-full" tone="clinic">
+          <Btn type="submit" className="w-full" tone="clinic" disabled={busy}>
             Create my record
           </Btn>
         </form>
@@ -322,7 +327,8 @@ export function Gate() {
         </div>
       ) : null}
 
-      {mode === "enter" ? <div className="mt-4 space-y-3"><Btn type="button" tone="paper" className="w-full" onClick={async () => { setBusy(true); const result = await beginClinicGoogleSignIn(); setBusy(false); if (!result.ok) setError(result.error); }}>Continue with Google</Btn>{googleSession ? <div className="space-y-2 rounded-2xl border border-line bg-card p-3"><p className="text-sm font-semibold">Complete Clinic account verification</p><Field placeholder="Clinic ID" value={googleClinicId} onChange={(e) => setGoogleClinicId(e.target.value.toUpperCase())} /><Field placeholder="4-digit Clinic PIN" type="password" inputMode="numeric" value={googlePin} onChange={(e) => setGooglePin(e.target.value.replace(/\\D/g, "").slice(0,4))} /><Btn type="button" className="w-full" disabled={busy} onClick={async () => { setBusy(true); const verified = await verifyClinicPinAndEnroll(googleClinicId, googlePin); if (!verified.ok) { setBusy(false); setError(verified.error); return; } const message = await activateVerifiedAccount(); setBusy(false); setError(message ?? ""); }}>Verify and continue</Btn></div> : null}</div> : null}\n      <div className="mt-4 flex flex-wrap gap-4 text-sm font-semibold">
+      {mode === "enter" ? <div className="mt-4 space-y-3"><Btn type="button" tone="paper" className="w-full" onClick={async () => { setBusy(true); const result = await beginClinicGoogleSignIn(); setBusy(false); if (!result.ok) setError(result.error); }}>Continue with Google</Btn>{googleSession ? <div className="space-y-2 rounded-2xl border border-line bg-card p-3"><p className="text-sm font-semibold">Complete Clinic account verification</p><Field placeholder="Clinic ID" value={googleClinicId} onChange={(e) => setGoogleClinicId(e.target.value.toUpperCase())} /><Field placeholder="4-digit Clinic PIN" type="password" inputMode="numeric" value={googlePin} onChange={(e) => setGooglePin(e.target.value.replace(/\\D/g, "").slice(0,4))} /><Btn type="button" className="w-full" disabled={busy} onClick={async () => { setBusy(true); const verified = await verifyClinicPinAndEnroll(googleClinicId, googlePin); if (!verified.ok) { setBusy(false); setError(verified.error); return; } const message = await activateVerifiedAccount(); setBusy(false); setError(message ?? ""); }}>Verify and continue</Btn></div> : null}</div> : null}
+      <div className="mt-4 flex flex-wrap gap-4 text-sm font-semibold">
         <button className="text-navy" onClick={() => { setMode("enter"); setError(""); }}>
           Sign in
         </button>
