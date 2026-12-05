@@ -281,9 +281,40 @@ Deno.serve(async (req: Request) => {
 
   if (action === "competition_list") {
     const { data, error } = await db.from("mc_competitions")
-      .select("id,title,competition_tier,state_code,status,timezone,scheduled_start,current_stage,settings,created_at")
+      .select("id,title,competition_tier,state_code,status,timezone,scheduled_start,current_stage,settings,created_at,stages:mc_competition_stages(id,stage_number,title,status,scheduled_start,duration_minutes,qualification_percent,qualification_limit)")
       .in("status", ["scheduled","active","paused","completed"]).order("scheduled_start", { ascending: true, nullsFirst: false }).limit(200);
     return error ? fail("Competition schedule could not be loaded.", 503) : reply({ ok: true, competitions: data ?? [] });
+  }
+
+  if (action === "competition_register") {
+    if (!isUuid(body.competition_id)) return fail("A valid competition is required.");
+    const { data: competition, error: competitionError } = await db.from("mc_competitions")
+      .select("id,status,current_stage,settings").eq("id", body.competition_id).single();
+    if (competitionError || !competition || !["scheduled","active"].includes(competition.status)) return fail("This competition is not accepting entries.", 409);
+    const { data: stage, error: stageError } = await db.from("mc_competition_stages")
+      .select("id,status").eq("competition_id", competition.id).eq("stage_number", competition.current_stage).single();
+    if (stageError || !stage || !["pending","scheduled","active"].includes(stage.status)) return fail("The current competition stage is not open for registration.", 409);
+    const { data: existing } = await db.from("mc_competition_entries").select("id").eq("stage_id", stage.id).eq("user_id", userId).maybeSingle();
+    if (existing) return fail("You are already registered for this stage.", 409);
+    const fee = Number((competition.settings as Record<string, unknown>)?.entry_coins ?? 0);
+    if (!Number.isInteger(fee) || fee < 0 || fee > 100000) return fail("Competition entry fee settings are invalid.", 500);
+    const { data: entry, error: entryError } = await db.from("mc_competition_entries").insert({
+      competition_id: competition.id, stage_id: stage.id, user_id: userId, entry_status: "registered", entry_coins: fee,
+    }).select("id,competition_id,stage_id,entry_status,entry_coins,created_at").single();
+    if (entryError) return fail("Competition registration could not be saved.", 500);
+    if (fee > 0) {
+      const { error: debitError } = await db.rpc("mc_wallet_post_transaction", {
+        p_user_id: userId, p_coin_delta: -fee, p_event_type: "competition_entry",
+        p_idempotency_key: "competition-entry:" + entry.id, p_actor_user_id: userId,
+        p_source_type: "competition_entry", p_source_id: entry.id, p_metadata: { competition_id: competition.id, stage_id: stage.id },
+      });
+      if (debitError) {
+        await db.from("mc_competition_entries").delete().eq("id", entry.id).eq("user_id", userId);
+        return fail(debitError.message?.includes("Insufficient coin balance") ? "You do not have enough coins to enter this competition." : "Competition entry payment could not be processed.", 402);
+      }
+    }
+    await db.from("mc_competition_events").insert({ competition_id: competition.id, stage_id: stage.id, actor_user_id: userId, event_type: "entry_registered", payload: { entry_id: entry.id, entry_coins: fee } });
+    return reply({ ok: true, entry }, 201);
   }
 
   if (action === "competition_schedule") {
