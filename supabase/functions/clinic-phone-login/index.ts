@@ -42,7 +42,7 @@ Deno.serve(async (request: Request) => {
   const phone = phoneDigits(identifier);
   const pin = typeof body.pin === "string" ? body.pin : "";
   const clinicId = typeof body.clinic_id === "string" ? body.clinic_id.trim().toUpperCase().replace(/\s+/g, "") : "";
-  if ((!clinicId && (phone.length < 8 || phone.length > 15)) || !/^\d{4}$/.test(pin)) {
+  if ((!clinicId && !isEmail && (phone.length < 8 || phone.length > 15)) || !/^\d{4}$/.test(pin)) {
     return json({ error: "Enter your phone number or Clinic ID and four-digit PIN." }, 400);
   }
   if (clinicId && !/^[A-Z]{2,5}\d{1,12}$/.test(clinicId)) {
