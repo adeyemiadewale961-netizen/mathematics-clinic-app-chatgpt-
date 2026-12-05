@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Btn, Card, Charge } from "@/components/clinic/chrome";
+import { Area, Btn, Card, Charge, Field } from "@/components/clinic/chrome";
 import { compLabel, useClinic } from "@/lib/clinic/store";
 import type { CompKind } from "@/lib/clinic/types";
 import {
