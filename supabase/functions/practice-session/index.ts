@@ -47,14 +47,36 @@ Deno.serve(async (request: Request) => {
     return json({ error: "An active, approved student account is required for practice." }, 403);
   }
 
+  const { data: suspension, error: suspensionError } = await db.from("mc_account_suspensions")
+    .select("status,expires_at").eq("user_id", userId).maybeSingle();
+  if (suspensionError) return json({ error: "Your account status could not be verified." }, 503);
+  if (suspension?.status === "suspended" && (!suspension.expires_at || Date.parse(suspension.expires_at) > Date.now())) {
+    return json({ error: "This account is suspended. Contact Mathematics Clinic administration." }, 403);
+  }
+  if (suspension?.status === "suspended" && suspension.expires_at && Date.parse(suspension.expires_at) <= Date.now()) {
+    await db.from("mc_account_suspensions").update({ status: "active", restored_at: new Date().toISOString() }).eq("user_id", userId);
+  }
+
   let body: Record<string, unknown>;
   try { body = await request.json(); } catch { return json({ error: "Invalid request." }, 400); }
 
   if (body.action === "start") {
     const level = Number(body.level);
-    const count = Number(body.count ?? 10);
-    if (![1, 2, 3].includes(level) || !Number.isInteger(count) || count < 1 || count > 100) {
+    const requestedCount = Number(body.count ?? 10);
+    if (![1, 2, 3].includes(level) || !Number.isInteger(requestedCount) || requestedCount < 1 || requestedCount > 100) {
       return json({ error: "Choose a valid level and question count." }, 400);
+    }
+    const { data: settings, error: settingsError } = await db.from("mc_practice_settings")
+      .select("enabled,coin_cost,question_count,daily_limit").eq("id", true).single();
+    if (settingsError) return json({ error: "Practice settings could not be loaded." }, 503);
+    if (!settings.enabled) return json({ error: "Practice is temporarily paused by Mathematics Clinic administration." }, 403);
+    const count = Math.min(requestedCount, Number(settings.question_count));
+    if (settings.daily_limit !== null) {
+      const since = new Date(); since.setHours(0,0,0,0);
+      const { count: attemptsToday, error: limitError } = await db.from("mc_practice_attempts")
+        .select("id", { count: "exact", head: true }).eq("user_id", userId).gte("started_at", since.toISOString());
+      if (limitError) return json({ error: "Your daily practice limit could not be checked." }, 503);
+      if ((attemptsToday ?? 0) >= Number(settings.daily_limit)) return json({ error: "You have reached today's practice limit." }, 429);
     }
     const { data: questions, error } = await db.from("mc_question_bank")
       .select("id,level,topic,subtopic,prompt,options,exam_type,exam_year,difficulty")
@@ -75,8 +97,21 @@ Deno.serve(async (request: Request) => {
       .insert({ user_id: userId, question_ids: selected.map((q) => q.id) })
       .select("id,started_at").single();
     if (attemptError) return json({ error: "Practice attempt could not be started." }, 503);
+    const coinCost = Number(settings.coin_cost ?? 0);
+    if (coinCost > 0) {
+      const { error: debitError } = await db.rpc("mc_wallet_post_transaction", {
+        p_user_id: userId, p_coin_delta: -coinCost, p_event_type: "daily_practice",
+        p_idempotency_key: "practice:" + attempt.id, p_actor_user_id: userId,
+        p_source_type: "practice_attempt", p_source_id: attempt.id,
+        p_metadata: { level, question_count: selected.length },
+      });
+      if (debitError) {
+        await db.from("mc_practice_attempts").delete().eq("id", attempt.id).eq("user_id", userId);
+        return json({ error: debitError.message?.includes("Insufficient coin balance") ? "You do not have enough coins to start this practice paper." : "Practice payment could not be processed." }, 402);
+      }
+    }
     return json({
-      attempt: { id: attempt.id, started_at: attempt.started_at, total: selected.length },
+      attempt: { id: attempt.id, started_at: attempt.started_at, total: selected.length, coin_cost: coinCost },
       questions: selected.map(({ id, level, topic, subtopic, prompt, options, exam_type, exam_year, difficulty }) =>
         ({ id, level, topic, subtopic, prompt, options, exam_type, exam_year, difficulty })
       ),
