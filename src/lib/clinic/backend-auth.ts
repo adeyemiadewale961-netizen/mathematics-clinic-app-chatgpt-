@@ -294,10 +294,13 @@ export async function moderateClinicVideoClip(clipId: string, status: "pending" 
 export async function requestClinicVideoUpload(clipId: string, note: string) {
   if (!supabase) throw new Error("Video upload requests are not configured.");
   const { data, error } = await supabase.rpc("mc_request_video_clip_upload", {
-    p_clip_id: clipId, p_note: note,
+    p_clip_id: clipId,
+    p_note: note,
+    p_idempotency_key: `video-upload-voice:${crypto.randomUUID()}`,
   });
   if (error) throw error;
   if (!data?.ok) throw new Error("The upload request could not be recorded.");
+  return data as { ok: true; duplicate: boolean; balance: number };
 }
 
 export async function moderateClinicAdvert(id: string, status: "requested" | "scheduled" | "live" | "readjust", declineNote = "") {
