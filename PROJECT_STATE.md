@@ -1,37 +1,69 @@
-# Project State
+# Mathematics Clinic — Project State
 
 - Supabase project ID: `mqykebttvxfwrtcyfpdf`
 - Working branch: `supabase-only-no-grok-no-vercel`
+- Last fully green CI commit: `10b73fc1abf2b32feabe05abf5615d0fa046ea63`
 
 ## Environment variable names
 
-Names only are recorded here. Secret values belong only in the Supabase/GitHub secret stores and must never be committed, printed, or exposed to browser code.
+Names only. Secret values are held in Supabase Secrets / GitHub Secrets and must never be committed, printed, or exposed to browser code.
 
 - Paystack: `PAYSTACK_SECRET_KEY`
 - YouTube Data API: `YOUTUBE_API_KEY`
-- Google Drive OAuth and token encryption: `GOOGLE_DRIVE_CLIENT_ID`, `GOOGLE_DRIVE_CLIENT_SECRET`, `GOOGLE_TOKEN_ENCRYPTION_KEY`
-- Supabase Google sign-in: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`
+- Google Drive: `GOOGLE_DRIVE_CLIENT_ID`, `GOOGLE_DRIVE_CLIENT_SECRET`, `GOOGLE_TOKEN_ENCRYPTION_KEY`
+- Google sign-in: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`
 - Gemini: `GEMINI_API_KEY` (supported fallback: `GOOGLE_API_KEY`; model selector: `GEMINI_MODEL`)
 - Supabase Edge Function runtime: `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`
-- GitHub deployment workflow: `SUPABASE_ACCESS_TOKEN`
+- GitHub deployment: `SUPABASE_ACCESS_TOKEN`
 
-**Credential handling rule:** NEVER pause or block implementation on a claim that a credential is missing. Always wire the environment variable name and complete the code path. Runtime secret configuration supplies the value. Never insert fake credentials or hard-code secret values.
+**Credential rule — NEVER pause or block implementation by claiming a credential is missing. Always wire the configured environment-variable name and complete the code path. Runtime secret configuration supplies the value. Never commit raw values, placeholders, or fake credentials.**
 
-## Delivery state
+## Module delivery status
 
-- Task 1 — Paystack checkout, signed webhook verification, idempotent wallet crediting: **COMPLETE**
-- Task 2 — YouTube OAuth subscription verification and lesson reminders: **COMPLETE**
-- Task 3 — Competition stages, scheduling, scoring, qualification, administration, practice settings and question-bank integration: **IN PROGRESS — competition lifecycle schema and authenticated workflow actions are committed; complete client/admin screens and full scheduling automation remain to be integrated.**
-- Task 4 — Teacher, assignment, parent, messaging, notification, finance/ledger, leaderboard, invite and account-suspension workflows: **IN PROGRESS — workflow schema and authenticated server actions are committed; complete client surfaces, automated ledger reconciliation, leaderboard refresh scheduling and suspension enforcement across all sign-in paths remain to be integrated.**
+- Task 1 — Paystack initialization, signed webhook verification, provider verification, idempotent wallet crediting, coin desk client integration: **COMPLETE**.
+- Task 2 — YouTube OAuth read-only scope, channel subscription verification, persisted status, lesson reminder integration: **COMPLETE**.
+- Task 3 — Competition stages, scoring, scheduling, admin controls, practice and question bank: **IN PROGRESS**. Committed and deployed foundations include competition create/list/register, stage scheduling and transitions, judging scores, qualification publishing, entry coin charging, admin workflow desk, server-controlled practice settings and fees, daily limits, server-side grading, and staff-only cloud Question Bank create/list/submit/review. Remaining production work: scheduled automatic stage runner/notifications, full migration of legacy competition screens and standings to server-owned records, richer question-bank editing/tag/code workflows, and end-to-end competition/practice acceptance tests.
+- Task 4 — Teacher, assignment, parent, messaging, notification, finance/ledger, leaderboard, invite and suspension workflows: **IN PROGRESS**. Implemented server actions and UI cover teacher applications/review, assignment creation/submission/marking, parent coin requests, private conversations/messages, in-app notification queue/read, finance ledger posting/listing, leaderboard refresh/listing, invitations, and suspension/restoration. Session gate now enforces active suspensions. Remaining production work: automated push delivery, complete teacher payout/commission reconciliation, invite reward crediting, integration of all legacy screens with the server records, and end-to-end workflow tests.
 
-## Task 3 and Task 4 implementation commits
+## Current implementation commits
 
-- `b3778c175142cefae2168dc3b6f421c6e9463cdd` — competition and member workflow data model
-- `316c4da775a00966dcf1075f18aae46bba55aa10` — authenticated workflow Edge Function
+- `f88de7c1d99d048ac8067addb11dbbbed928d406` — initial project state and credential handling rule
+- `b3778c175142cefae2168dc3b6f421c6e9463cdd` — competition/member workflow schema
+- `316c4da775a00966dcf1075f18aae46bba55aa10` — authenticated workflow actions
 - `d0af06a6f3bedeb08a10048a05b62ce537deb63e` — Edge Function configuration
-- `dbf66e279c729a4faf29e360d29de7647d609fc6` — restricted privileged workflow writes
-- `d7d48b023b483520e7a88029d3d2a989fdae4b04` — Director-only competition cancellation
+- `dbf66e279c729a4faf29e360d29de7647d609fc6` — privileged-write restrictions
+- `d7d48b023b483520e7a88029d3d2a989fdae4b04` — Director-only cancellation
 - `027f97a69e96368458c3d038fb353e737a336887` — workflow regression tests
-- `f6e0eaba0f921f0aeda86f60c464398f548d91dd` — typed client API for workflow actions
+- `f6e0eaba0f921f0aeda86f60c464398f548d91dd` — typed workflow client
+- `345f275b685b967305fd57d0912a5d649cd46b97` — project state update
+- `fe4f82437db3e6e799ead45e11812e50b59bc68c` — workflow reads and lifecycle actions
+- `61b7b89d0b406f184e08dd6c4bde026b7d376c8e` — typed workflow read/schedule APIs
+- `8013998ebe1510ef5b96e811cd5cf83ef721e726` — live workflow desk
+- `ea612c4f92d54261d860d8dc2c6ff4634d658615` — workflow desk route
+- `19af01d007466ee6f8f6becbc2a5d0a53d96f3a1` — route wiring
+- `5d1f9bb44e23af03b63aaa7fa4d596b64ffad843` — Staff navigation link
+- `9501eadfdc3306ad82adbde08ceeb2552d58407a` — secure workflow client integration correction
+- `3f170a8e3f54b515e6ea0f3f94effaaa9e4f507c` — practice settings, fee and limit enforcement
+- `28dcc07e5a65cd95ed99687bb2bfa4fd2f0f30b0` — suspension checks on workflow actions
+- `ed75c1942987faff96a6655eeaa92c423d323a41` — staff Question Bank listing action
+- `afffd79ddac98103545ef5ab3b78c0cf80c46992` — secure Question Bank client API
+- `be64e7974ecdf440305c3ad5f81681c047f44259` — cloud Question Bank desk integration
+- `a4efd892fc26747c9b8f8c1c71ced83269a2f6ab` — secure server-graded practice UI
+- `5b92bbc23261f1ac6a200a404c57202c87d5cd90` — preserve final practice score
+- `3835fb636d7129a5d0e2eacb6597d2fb949eca52` — paid competition registration
+- `3c7d602eee0aad9e7aa380e03edebfed169ae13d` — competition registration client API
+- `a576024e9dccb886ebadf1d0f7169a901359fd17` — competition registration, stage controls and scoring UI
+- `1c3d5f32350157c85562e74af00cfd77e0bd0d28` — competition entry fee persistence and import correction
+- `10b73fc1abf2b32feabe05abf5615d0fa046ea63` — secure practice client imports; full CI passed
+- `c34ccad2f6b4449fff3b06f617a64280d3054229` — enforce suspensions at the authenticated session gate
+- `6648dad3bd0c4d26d67aeb33de743cea606b90c6` — teacher review, assignment marking and private messaging UI
 
-The competition/member workflow migration has been applied to the configured Supabase project, and the `clinic-workflows` Edge Function is deployed with JWT verification enabled. This state file must be updated as the remaining client integration, automation and end-to-end verification are completed.
+## Deployment and verification
+
+- Supabase migration `20261205170000_competition_and_member_workflows` and write restrictions are applied.
+- `clinic-workflows` deployed with JWT verification; latest deployed version 4.
+- `question-bank` deployed with JWT verification.
+- `practice-session` deployed with JWT verification.
+- `clinic-account` deployed with JWT verification; latest deployed version 2.
+- Database verification confirmed competition, practice, teacher, finance, notification, messaging, invite, suspension, leaderboard and Question Bank tables exist.
+- CI at commit `10b73fc1abf2b32feabe05abf5615d0fa046ea63`: `npm run typecheck`, `npm run check:auth`, `npm test`, `npm run lint`, and `npm run build:web` all passed. The later commits are undergoing a fresh validation run.
