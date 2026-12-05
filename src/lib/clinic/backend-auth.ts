@@ -219,7 +219,7 @@ export async function requestClinicAdvert(input: {
 export async function loadClinicAdverts() {
   if (!supabase) throw new Error("Advert service is not configured.");
   const { data, error } = await supabase.from("mc_adverts")
-    .select("id,sponsor,message,audience,duration_days,priority,status")
+    .select("id,sponsor,message,audience,duration_days,priority,status,decline_note")
     .order("created_at", { ascending: false }).limit(200);
   if (error) throw error;
   return (data ?? []).map((row) => ({
@@ -232,6 +232,7 @@ export async function loadClinicAdverts() {
       : row.status === "rejected" ? "readjust" as const
       : row.status === "scheduled" ? "scheduled" as const : "requested" as const,
     paidCoins: 0,
+    declineNote: row.decline_note ?? undefined,
     audience: row.audience as "teachers" | "students" | "parents" | "ts" | "sp" | "tp" | "all",
   }));
 }
@@ -296,4 +297,15 @@ export async function requestClinicVideoUpload(clipId: string, note: string) {
   });
   if (error) throw error;
   if (!data?.ok) throw new Error("The upload request could not be recorded.");
+}
+
+export async function moderateClinicAdvert(id: string, status: "requested" | "scheduled" | "live" | "readjust", declineNote = "") {
+  if (!supabase) throw new Error("Advert moderation is not configured.");
+  const dbStatus = status === "live" ? "published" : status === "readjust" ? "rejected" : status;
+  const { error } = await supabase.from("mc_adverts").update({
+    status: dbStatus,
+    decline_note: status === "readjust" ? declineNote.trim() : null,
+    updated_at: new Date().toISOString(),
+  }).eq("id", id);
+  if (error) throw error;
 }
