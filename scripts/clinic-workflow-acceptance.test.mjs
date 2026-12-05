@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
 const read = (path) => readFile(new URL(path, import.meta.url), "utf8");
-const [automation, taxonomy, workflows, bank, workflowClient, bankClient, desk, competitionScreens, memberScreens, socialScreens, oneSignalClient, appShell] = await Promise.all([
+const [automation, taxonomy, workflows, bank, workflowClient, bankClient, desk, competitionScreens, memberScreens, socialScreens, oneSignalClient, appShell, pushDispatcher, pushMigration] = await Promise.all([
   read("../supabase/migrations/20261205180000_automatic_competition_and_finance_reconciliation.sql"),
   read("../supabase/migrations/20261205180100_question_bank_taxonomy_and_revisions.sql"),
   read("../supabase/functions/clinic-workflows/index.ts"),
@@ -16,6 +16,8 @@ const [automation, taxonomy, workflows, bank, workflowClient, bankClient, desk, 
   read("../src/components/clinic/social.tsx"),
   read("../src/lib/clinic/onesignal.ts"),
   read("../src/components/clinic/app.tsx"),
+  read("../supabase/functions/onesignal-dispatch/index.ts"),
+  read("../supabase/migrations/20261205190000_onesignal_notification_dispatch.sql"),
 ]);
 
 test("scheduled stages advance automatically and enqueue idempotent in-app notifications", () => {
@@ -88,7 +90,11 @@ test("OneSignal push is optional, authenticated identities register, and announc
   assert.match(workflows, /ONESIGNAL_APP_ID/);
   assert.match(workflows, /ONESIGNAL_REST_API_KEY/);
   assert.match(workflows, /include_aliases: \{ external_id: userIds \}/);
-  assert.match(workflows, /status: "skipped"/);
+  assert.match(pushDispatcher, /status: "skipped"/);
+  assert.match(pushDispatcher, /mc_claim_pending_push_notifications/);
+  assert.match(pushDispatcher, /include_aliases: \{ external_id: recipients \}/);
+  assert.match(pushMigration, /mc-onesignal-notification-dispatch/);
+  assert.match(pushMigration, /mc_finish_push_notifications/);
   assert.match(oneSignalClient, /OneSignalSDK\.page\.js/);
   assert.match(oneSignalClient, /sdk\.login\(userId\)/);
   assert.match(appShell, /registerOneSignalIdentity\(userId\)/);
