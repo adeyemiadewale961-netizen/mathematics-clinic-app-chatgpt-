@@ -98,6 +98,7 @@ export type Screen =
   | { name: "settings" }
   | { name: "bankdesk" }
   | { name: "staff" }
+  | { name: "workflow" }
   | { name: "videos" };
 
 export type CompKind = "general" | "pro" | "national" | "spectator" | "invite";
