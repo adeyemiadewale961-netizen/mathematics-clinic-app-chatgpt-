@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
 const read = (path) => readFile(new URL(path, import.meta.url), "utf8");
-const [automation, taxonomy, workflows, bank, workflowClient, bankClient, desk] = await Promise.all([
+const [automation, taxonomy, workflows, bank, workflowClient, bankClient, desk, competitionScreens, memberScreens] = await Promise.all([
   read("../supabase/migrations/20261205180000_automatic_competition_and_finance_reconciliation.sql"),
   read("../supabase/migrations/20261205180100_question_bank_taxonomy_and_revisions.sql"),
   read("../supabase/functions/clinic-workflows/index.ts"),
@@ -11,6 +11,8 @@ const [automation, taxonomy, workflows, bank, workflowClient, bankClient, desk] 
   read("../src/lib/clinic/workflows.ts"),
   read("../src/lib/clinic/question-bank.ts"),
   read("../src/components/clinic/workflow-desk.tsx"),
+  read("../src/components/clinic/compete.tsx"),
+  read("../src/components/clinic/more.tsx"),
 ]);
 
 test("scheduled stages advance automatically and enqueue idempotent in-app notifications", () => {
@@ -71,4 +73,10 @@ test("member and competition workflow desk actions call authenticated Supabase w
     "reconcileTeacherPayout",
   ]) assert.match(desk, new RegExp(action));
   assert.match(workflowClient, /invokeClinicWorkflow/);
+  assert.match(competitionScreens, /ServerCompetitionDetail/);
+  assert.match(competitionScreens, /listCompetitions/);
+  assert.match(competitionScreens, /registerForCompetition/);
+  assert.match(competitionScreens, /listTeacherAssignments/);
+  assert.match(competitionScreens, /submitTeacherAssignment/);
+  assert.match(memberScreens, /listClinicLeaderboard/);
 });
