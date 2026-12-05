@@ -859,7 +859,6 @@ export function NoticeScreen() {
 export function DirectoryScreen() {
   const people = useClinic((s) => s.people);
   const me = useClinic((s) => s.me());
-  const visits = useClinic((s) => s.visits);
   const setTab = useClinic((s) => s.setTab);
   const inviteRival = useClinic((s) => s.inviteRival);
   const [query, setQuery] = useState("");
@@ -880,57 +879,64 @@ export function DirectoryScreen() {
     });
     return () => { active = false; };
   }, []);
-  const today = Date.now();
-  const active = people.filter((person) => {
-    const last = visits[person.id]?.last;
-    if (!last) return false;
-    return today - new Date(last).getTime() < 7 * 86_400_000;
-  }).length;
   const needle = query.trim().toLowerCase();
-  const compactNeedle = needle.replace(/\s+/g, "");
-  const rows = needle
-    ? people
-        .map((person) => {
-          const code = compactId(person.id).toLowerCase();
-          const byId = compactNeedle.length > 1 && code.includes(compactNeedle);
-          const byPhone = compactNeedle.length > 3 && person.phone.replace(/\s+/g, "").includes(compactNeedle);
-          const byName = needle.length > 1 && person.fullName.toLowerCase().includes(needle);
-          if (!byId && !byPhone && !byName) return null;
-          const nameOnly = byName && !byId && !byPhone;
-          return { person, nameOnly };
-        })
-        .filter((row): row is { person: (typeof people)[number]; nameOnly: boolean } => Boolean(row))
+  const compactNeedle = needle.replace(/\\s+/g, "");
+  const contactRows = clinicContacts.filter((contact) =>
+    !needle ||
+    contact.full_name.toLowerCase().includes(needle) ||
+    contact.clinic_id.toLowerCase().includes(compactNeedle) ||
+    contact.phone.replace(/\\s+/g, "").includes(compactNeedle)
+  );
+  const localRows = needle
+    ? people.filter((person) =>
+        person.id !== me?.id &&
+        (compactId(person.id).toLowerCase().includes(compactNeedle) ||
+          person.fullName.toLowerCase().includes(needle))
+      )
     : [];
   return (
-    <div className="space-y-2">
+    <div className="space-y-3">
       <h2 className="font-display text-3xl text-navy">Find a person</h2>
       <p className="text-sm text-muted">
-        {people.length} on the register. {active} active in the last 7 days. Search Clinic ID, phone, or name. A name match shows the photo only — never the phone — so you can compete with them.
+        Search the registered Mathematics Clinic directory. Members' saved phone numbers are available here so you can call them directly.
       </p>
-      <Field value={query} onChange={(event) => setQuery(event.target.value)} placeholder="MCS01, name, or phone" aria-label="Search people" />
-      {needle && rows.length === 0 ? <p className="text-sm text-muted">No one matches that.</p> : null}
-      {rows.map(({ person, nameOnly }) => (
-        <div key={person.id} className="flex items-center gap-3 rounded-2xl border border-line bg-card px-3 py-2">
-          <img src={person.photo} alt="" className="size-14 rounded-full object-cover" />
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-semibold">{person.fullName}</p>
-            <p className="text-xs text-muted">
-              {compactId(person.id)} · Level {person.level} · {person.phone || "Phone number not added"}
-            </p>
+      <Field value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Name, Clinic ID, or phone number" aria-label="Search Clinic contacts" />
+      {contactsState === "loading" ? <p className="text-sm text-muted">Loading registered contacts…</p> : null}
+      {contactsState === "error" ? <p role="alert" className="text-sm text-miss">{contactsError}</p> : null}
+      {contactsState === "ready" ? (
+        <Card>
+          <p className="font-semibold">Registered members · {clinicContacts.length}</p>
+          {contactRows.length === 0 ? <p className="mt-2 text-sm text-muted">{needle ? "No registered contact matches that search." : "No registered members have added a phone number yet."}</p> : null}
+          <div className="mt-2 space-y-2">
+            {contactRows.map((contact) => (
+              <div key={contact.clinic_id} className="flex items-center gap-3 rounded-xl border border-line p-3">
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-semibold">{contact.full_name}</p>
+                  <p className="text-xs text-muted">{contact.clinic_id} · {contact.role}{contact.state ? ` · ${contact.state}` : ""}</p>
+                  <p className="mt-1 text-sm tabular-nums">{contact.phone}</p>
+                </div>
+                <a className="rounded-xl border border-clinic px-3 py-2 text-sm font-semibold text-clinic" href={`tel:${contact.phone.replace(/[^0-9+]/g, "")}`} aria-label={`Call ${contact.full_name}`}>Call</a>
+              </div>
+            ))}
           </div>
-          {person.phone ? <a className="rounded-xl border border-clinic px-3 py-2 text-sm font-semibold text-clinic" href={`tel:${person.phone.replace(/[^0-9+]/g, "")}`} aria-label={`Call ${person.fullName}`}>Call</a> : null}
-          {person.id !== me?.id ? (
-            <Btn
-              onClick={() => {
-                inviteRival(person.id);
-                setTab("competitions");
-              }}
-            >
-              Compete
-            </Btn>
-          ) : null}
-        </div>
-      ))}
+        </Card>
+      ) : null}
+      {localRows.length ? (
+        <Card>
+          <p className="font-semibold">Practice profiles on this device</p>
+          <p className="mt-1 text-xs text-muted">These local practice profiles are separate from the registered contact directory.</p>
+          {localRows.map((person) => (
+            <div key={person.id} className="mt-2 flex items-center gap-3 rounded-xl border border-line p-3">
+              <img src={person.photo} alt="" className="size-12 rounded-full object-cover" />
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-semibold">{person.fullName}</p>
+                <p className="text-xs text-muted">{compactId(person.id)} · Level {person.level}</p>
+              </div>
+              <Btn onClick={() => { inviteRival(person.id); setTab("competitions"); }}>Compete</Btn>
+            </div>
+          ))}
+        </Card>
+      ) : null}
     </div>
   );
 }
