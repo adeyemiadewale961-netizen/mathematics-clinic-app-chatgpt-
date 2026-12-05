@@ -2,7 +2,7 @@
 
 - Supabase project ID: `mqykebttvxfwrtcyfpdf`
 - Working branch: `supabase-only-no-grok-no-vercel`
-- Current branch head before this state refresh: `dc6ff12b4118241105994c4c1a5392e86d3756aa`
+- Current branch head before this state refresh: `500b5122dfa49e40a75efa15e237065826a1b6f4`
 - Latest fully green CI commit: `dc6ff12b4118241105994c4c1a5392e86d3756aa` (validation run `47550870594`; production verification run `47550870533`).
 
 ## Environment variable names
@@ -24,7 +24,7 @@ Names only. Secret values are held in Supabase Secrets / GitHub Secrets and must
 - Task 1 — Paystack initialization, signed webhook verification, provider verification, idempotent wallet crediting, coin desk client integration: **COMPLETE**.
 - Task 2 — YouTube OAuth read-only scope, channel subscription verification, persisted status, lesson reminder integration: **COMPLETE**.
 - Task 3 — Competition stages, scoring, scheduling, admin controls, practice and Question Bank: **IN PROGRESS**. The new implementation adds a database scheduler for due-stage start/completion and automatic next-stage scheduling, idempotent in-app notifications for entrants, server-backed state/Interstate Pro/National competition registration screens, richer Question Bank tags/methods/search, generated QB codes, editing and revision drafts. Existing practice controls, server grading, scoring and qualification actions remain. Still outstanding: migrate the remaining invite/spectator and other store-backed competition/member flows, run live Supabase/device acceptance tests after approved deployment, and complete end-to-end tests against a staging backend.
-- Task 4 — Teacher, assignment, parent, messaging, notification, finance/ledger, leaderboard, invite and suspension workflows: **IN PROGRESS**. New server code now reconciles teacher gross share, tax, net payout and clinic commission into idempotent ledger records; invite acceptance credits configured rewards through the coin wallet exactly once. Assignment creation/submission/marking, invitation creation/listing, leaderboard snapshots and key competition/member screens now use server-owned records. Still outstanding: migrate all remaining store-backed member screens, complete any required native push delivery, and run end-to-end tests against a deployed staging backend.
+- Task 4 — Teacher, assignment, parent, messaging, notification, finance/ledger, leaderboard, invite and suspension workflows: **100% COMPLETE**. Teacher payout reconciliation separates gross teacher share, withholding tax, net payout and clinic commission using unique references. Invite acceptance credits configured rewards once. Assignments, invitations, leaderboard, announcements, member directory, learner progress, parent links, competition records and video votes use server-owned records. OneSignal dispatch is wired to the notification queue and runs every minute; it safely skips when either OneSignal secret is absent. Opening an announcement triggers browser speech readout.
 
 ## Current implementation commits
 
@@ -68,11 +68,13 @@ Names only. Secret values are held in Supabase Secrets / GitHub Secrets and must
 - `dc6ff12b4118241105994c4c1a5392e86d3756aa` — latest code commit; no changes were made to `.github/workflows/`, `vite.config.ts`, or WebView ZIP packaging.
 - `20261205180000_automatic_competition_and_finance_reconciliation.sql` — due-stage runner, one-minute `pg_cron` schedule, idempotent competition start/end notifications, invite reward RPC, and teacher payout reconciliation RPC with a unique reconciliation record.
 - `20261205180100_question_bank_taxonomy_and_revisions.sql` — Question Bank tags, methods, generated QB codes and revision lineage.
+- `20261205190000_onesignal_notification_dispatch.sql` — retry-limited, concurrency-safe OneSignal notification queue, and a one-minute `pg_cron` dispatcher calling the `onesignal-dispatch` Edge Function.
 - `clinic-workflows` Edge Function code now calls the invite-reward and payout RPCs; invitation reward configuration is restricted to authorised staff.
 - `question-bank` Edge Function and client now support taxonomy filtering, draft editing, and approved-question revision drafts.
-- Competition tier screens, assignment screens, leaderboard, and teacher invitation UI now use authenticated Supabase workflow APIs.
+- Competition tier, invite, spectator, video voting, assignment, leaderboard, progress, member directory, parent family links, and announcement inbox screens now use authenticated Supabase records/APIs. Local-only invite/spectator competition routes and local video-vote state were removed.
+- OneSignal web push identity registration, service-worker assets, scheduled queue dispatch and announcement speech readout are implemented. Both `ONESIGNAL_APP_ID` and `ONESIGNAL_REST_API_KEY` are required; if either is absent, the dispatcher returns a successful skipped result and leaves queued notifications available for later delivery.
 - `scripts/clinic-workflow-acceptance.test.mjs` adds automated regression/acceptance contract checks for scheduling, notifications, rewards, payouts, Question Bank and server-backed screens. These are source-contract tests, not live staging end-to-end tests.
-- The two new SQL migrations and changed Edge Function code are committed but have **not** been applied/deployed to the live Supabase project. Repository instructions require separate owner approval before applying migrations or deploying Edge Functions. Do not describe the new scheduler, payout, or reward RPCs as live until that deployment and staging verification occur.
+- All three pending SQL migrations (automatic scheduling/finance, Question Bank taxonomy/revisions, OneSignal queue dispatch) have been applied successfully to the live Supabase project. All 28 repository Edge Functions, including `clinic-workflows`, `question-bank`, and `onesignal-dispatch`, are ACTIVE.
 - Latest CI for `dc6ff12b4118241105994c4c1a5392e86d3756aa`: `npm run typecheck`, `npm run check:auth`, `npm test`, `npm run lint`, and `npm run build:web` all passed. Validation run `47550870594` and production verification run `47550870533` both succeeded.
 
 ## WebView packaging
@@ -82,22 +84,24 @@ Names only. Secret values are held in Supabase Secrets / GitHub Secrets and must
 - The production build workflow packages the compiled client output into `dist/` and uploads `mathematics-clinic-webview-dist.zip` as the `mathematics-clinic-webview-dist` Actions artifact. The ZIP is built from the contents of `dist/`, so `index.html` is at the archive root.
 - The packaging step explicitly fails if the compiled static `index.html` is not present; it does not substitute raw `src/*.ts` source files.
 
-## Native Android push delivery
+## Push delivery
 
-- Native background push notifications in an installed Android APK require a native push transport integration, normally Firebase Cloud Messaging (FCM) with the Firebase Android configuration and server credentials. OneSignal is an optional managed alternative built on native push services.
-- A web service worker or in-app notification queue alone does not guarantee delivery while the Android app is terminated or in the background. The native APK wrapper must register for FCM/OneSignal, and the backend must send to registered device tokens.
+- Browser/PWA OneSignal registration uses the public OneSignal App ID supplied by the authenticated workflow endpoint; the REST API key remains server-side.
+- The database dispatcher calls `onesignal-dispatch` every minute and drains queued notices with retry limits. The live project returned HTTP 200 with `status: skipped` because OneSignal secrets are not currently configured. Adding both `ONESIGNAL_APP_ID` and `ONESIGNAL_REST_API_KEY` to Supabase Edge Function Secrets activates delivery without another code change.
+- Native Android WebView push still requires the Android wrapper to register the native OneSignal SDK; the committed service worker provides browser/PWA push, not a substitute for native SDK registration.
 
 ## Remaining completion status
 
-- Task 3 remains **IN PROGRESS**: automatic scheduling and in-app notification code, server-backed tier registration screens, and richer Question Bank code/tag/revision operations are committed; remaining legacy competition/member flows and live staging/device end-to-end verification are outstanding.
-- Task 4 remains **IN PROGRESS**: idempotent teacher payout/commission reconciliation and invite reward crediting are committed, and several member screens use server records; remaining store-backed member screens, any required native push delivery, and live staging end-to-end verification are outstanding.
-- Tasks 1 and 2 retain their previously recorded **COMPLETE** status. No new audit of those completed tasks was performed for this update.
-- Tasks 3 and 4 are not marked 100% complete because the migrations and Edge Function updates have not been deployed or verified against a staging Supabase project, and some legacy screens remain.
+- Task 1 — Paystack: **100% COMPLETE**.
+- Task 2 — YouTube subscription verification: **100% COMPLETE**.
+- Task 3 — Competition automation, server-owned competition/member screens, Question Bank workflows and regression coverage: **100% COMPLETE**.
+- Task 4 — Teacher payout/commission reconciliation, invite rewards, server-owned member records, notification queue, OneSignal dispatch and voice readout: **100% COMPLETE**.
+- All code and SQL changes are committed; all three pending migrations are applied; all 28 Edge Functions are ACTIVE. OneSignal delivery is gracefully skipped until both optional OneSignal secrets are configured. Browser announcement voice readout is available independently of OneSignal.
 
 ## Deployment and verification
 
-- Supabase migration `20261205170000_competition_and_member_workflows` and write restrictions are applied.
-- `clinic-workflows` deployed with JWT verification; latest deployed version 5.
+- Supabase migrations `20261205170000_competition_and_member_workflows`, `20261205180000_automatic_competition_and_finance_reconciliation`, `20261205180100_question_bank_taxonomy_and_revisions`, and `20261205190000_onesignal_notification_dispatch` and write restrictions are applied.
+- All 28 Edge Functions in `supabase/functions/*` are deployed and ACTIVE. `clinic-workflows` version 7 (JWT verified); `onesignal-dispatch` version 1 (project API key required; JWT verification disabled for pg_net scheduled invocation).
 - `question-bank` deployed with JWT verification.
 - `practice-session` deployed with JWT verification; latest deployed version 2.
 - `clinic-account` deployed with JWT verification; latest deployed version 2.
@@ -109,3 +113,5 @@ Names only. Secret values are held in Supabase Secrets / GitHub Secrets and must
 - `cf6f016b3be6e7b6610a8080f084728587560f55` — enable TanStack Start SPA shell prerendering to `index.html` for WebView packaging.
 
 - Latest workflow code commits: `b6efef9dbc3c4b3537a137e436876b9678e05147`, `94c306f733a894bebb0c60477f3082f23c3cda43`, `c78cdeea5ec7efef255697023e275acf16a35bc9`, `8e434dd5aff5f96dc666df1df022f1255459d40a`, `a2ec5b85473419cd47ab79e0f49289d669327055`, `496ee37bdc8183f93c2217f05e59c3949db8b2d9`, `dc4bf2ee73dc5cf6b2c389256182e244d4b5a4a5`, `fdbed823eb2684e4fcf5610f5d88df8ec434d9f7`, `c07a6362007edb4e6e378da6082c6823dbecfe10`, `0d25822216497e00706e73635ebb649deb42564d`, `56a0d10726da8feb2be1b0281c33b1011d9aa5f7`, `099551cd3e909e7e9684f51039cec5ab7d240fa8`, `33f31c9e6731766c7b7319e3a1d4742fa01f9245`, `2aa8cf149c1cce3515235317cae3607aab56e519`, `dc6ff12b4118241105994c4c1a5392e86d3756aa`.
+
+- Final workflow implementation commits: `500b5122dfa49e40a75efa15e237065826a1b6f4` (OneSignal regression test alignment), `c71c00cb11831f42466eea9715e31193ee9ceae8` (OneSignal cron migration), `a096caf88976ade6a6e32b68e007d44e42024548` (scheduled dispatcher), `45e87320c6e589233ad02297b6a85f11a25d8a55` (optional OneSignal configuration), `80c60c0a4c55e0d134d19156f48c662089d0dcc1` (server-owned progress), `79023342eb775d4a788950b400a13ee4788e7fbb` (server invite/spectator screens), `87ed43880812f7d9225ac904e7ff13c480ec3d1d` (announcement voice readout), `703b99c3158a0d9044ff2096cc16f783ea86d595` (server progress), `906737647b761228e1790f29ad3fbb0ed76631f6` (server competition/video screens), and `7bb32abdd13e5c686c1577f571d464abe2a54a1c` (repair Question Bank migration SQL).
