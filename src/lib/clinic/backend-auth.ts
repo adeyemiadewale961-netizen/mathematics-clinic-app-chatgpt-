@@ -326,7 +326,7 @@ export async function uploadClinicDriveMedia(file: File, kind: "advert_video" | 
   form.set("kind", kind);
   form.set("file", file);
   if (advertId) form.set("advert_id", advertId);
-  const response = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/clinic-drive-media`, {
+  const response = await fetch(`${import.meta.env.VITE_SUPABASE_URL?.trim() || "https://mqykebttvxfwrtcyfpdf.supabase.co"}/functions/v1/clinic-drive-media`, {
     method: "POST", headers: { Authorization: `Bearer ${token}` }, body: form,
   });
   const result = await response.json().catch(() => ({}));
@@ -343,7 +343,7 @@ export async function previewClinicDriveMedia(mediaId: string): Promise<Blob> {
   const form = new FormData();
   form.set("action", "preview");
   form.set("media_id", mediaId);
-  const response = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/clinic-drive-media`, {
+  const response = await fetch(`${import.meta.env.VITE_SUPABASE_URL?.trim() || "https://mqykebttvxfwrtcyfpdf.supabase.co"}/functions/v1/clinic-drive-media`, {
     method: "POST", headers: { Authorization: `Bearer ${token}` }, body: form,
   });
   if (!response.ok) {
