@@ -306,7 +306,7 @@ export function AssignmentScreens({ id }: { id?: string }) {
 
   if (!me) return null;
   const staff = teacher || manager;
-  const visibleAssignments = id ? assignments.filter((item) => item.id === id) : assignments;
+  const visibleAssignments = assignments;
   return (
     <div className="space-y-3">
       <h2 className="font-display text-3xl text-navy">Assignments</h2>
@@ -341,7 +341,7 @@ export function AssignmentScreens({ id }: { id?: string }) {
             {staff ? <Btn className="mt-2" tone="paper" disabled={busy} onClick={()=>void loadSubmissions(String(item.id))}>View submissions</Btn> : (
               <>
                 <Area className="mt-2" value={assignmentId===item.id?answer:""} onChange={(event)=>{setAssignmentId(String(item.id));setAnswer(event.target.value);}} placeholder="Write your answer" aria-label="Assignment answer"/>
-                <Btn className="mt-2" disabled={busy || !answer.trim() || (assignmentId!==item.id && !setAssignmentId)} onClick={()=>void run(async()=>{
+                <Btn className="mt-2" disabled={busy || !answer.trim()} onClick={()=>void run(async()=>{
                   await submitTeacherAssignment(String(item.id),answer);
                   setAssignmentId(String(item.id));setAnswer("");
                 },"Your assignment answer was submitted.")}>Submit answer</Btn>
