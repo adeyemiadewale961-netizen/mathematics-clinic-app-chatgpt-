@@ -461,9 +461,13 @@ export const useClinic = create<Data & Actions>()(
         set({ locked: true, rememberedId: me ? compactId(me.id) : get().rememberedId });
       },
       verifyPin: async (id, pin) => {
-        const person = get().people.find((p) => p.id === id);
-        if (!person || !/^\d{4}$/.test(pin)) return false;
-        return (await digestPin(pin)) === person.pinHash;
+        if (!/^\\d{4}$/.test(pin)) return false;
+        try {
+          await signInWithClinicPin(id, pin);
+          return true;
+        } catch {
+          return false;
+        }
       },
       logoutOthers: () => {
         const me = get().me();
@@ -513,24 +517,8 @@ export const useClinic = create<Data & Actions>()(
           return error instanceof Error ? error.message : "Registration could not be completed. Please try again.";
         }
       },
-      resetPin: async (email, pin) => {
-        if (!/^\d{4}$/.test(pin)) return "Choose a 4-digit PIN.";
-        const person = get().people.find((p) => p.email.toLowerCase() === email.trim().toLowerCase());
-        if (!person) return "No record uses that email. Phone reset is off so the clinic does not pay for SMS.";
-        const today = new Date().toISOString().slice(0, 10);
-        const used = get().pinResetDay === today ? get().pinResets : 0;
-        if (used >= get().pinResetLimit) {
-          get().notice(`PIN reset limit reached for ${compactId(person.id)}. An admin must take it from here.`, "auth");
-          return `Daily email resets are used up (${get().pinResetLimit}). An admin has been notified.`;
-        }
-        const pinHash = await digestPin(pin);
-        set({
-          people: get().people.map((p) => (p.id === person.id ? { ...p, pinHash } : p)),
-          pinResetDay: today,
-          pinResets: used + 1,
-        });
-        get().notice(`PIN replaced for ${compactId(person.id)} by email.`, "auth");
-        return null;
+      resetPin: async (_email, _pin) => {
+        return "PIN resets must be completed through a verified recovery process. Please contact the Clinic administrator; this device cannot change your secure PIN locally.";
       },
       switchTo: (id) => {
         if (!get().people.some((p) => p.id === id)) return;
