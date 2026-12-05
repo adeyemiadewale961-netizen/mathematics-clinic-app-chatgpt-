@@ -352,3 +352,30 @@ export async function previewClinicDriveMedia(mediaId: string): Promise<Blob> {
   }
   return response.blob();
 }
+
+export type ClinicDriveMedia = {
+  id: string; owner_user_id?: string; media_kind: "advert_video" | "profile_photo";
+  file_name: string; mime_type: string; size_bytes: number; related_advert_id: string | null;
+  review_status: "pending" | "approved" | "rejected"; created_at: string;
+  reviewed_by?: string | null; reviewed_at?: string | null; review_note?: string | null;
+};
+async function clinicDriveMediaAction(fields: Record<string, string>) {
+  if (!supabase) throw new Error("Drive media service is not configured.");
+  const {data:sessionData,error:sessionError}=await supabase.auth.getSession();
+  if(sessionError) throw sessionError;
+  const token=sessionData.session?.access_token;
+  if(!token) throw new Error("Sign in before managing media.");
+  const form=new FormData();
+  Object.entries(fields).forEach(([key,value])=>form.set(key,value));
+  const response=await fetch(`${import.meta.env.VITE_SUPABASE_URL?.trim() || "https://mqykebttvxfwrtcyfpdf.supabase.co"}/functions/v1/clinic-drive-media`,{method:"POST",headers:{Authorization:`Bearer ${token}`},body:form});
+  const result=await response.json().catch(()=>({}));
+  if(!response.ok) throw new Error(result.error??"Drive media request failed.");
+  return result;
+}
+export async function listClinicDriveMedia():Promise<ClinicDriveMedia[]> {
+  const result=await clinicDriveMediaAction({action:"list"});
+  return Array.isArray(result.media)?result.media:[];
+}
+export async function reviewClinicDriveMedia(id:string,status:"approved"|"rejected",note=""):Promise<void> {
+  await clinicDriveMediaAction({action:"review",media_id:id,review_status:status,review_note:note});
+}
