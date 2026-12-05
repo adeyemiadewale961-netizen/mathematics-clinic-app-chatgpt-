@@ -39,14 +39,14 @@ Deno.serve(async (request: Request) => {
   try { body = await request.json(); } catch { return json({ error: "Invalid sign-in details." }, 400); }
   const phone = phoneDigits(body.phone);
   const pin = typeof body.pin === "string" ? body.pin : "";
-  if ((!clinicId && (phone.length < 8 || phone.length > 15)) || !/^\d{4}$/.test(pin)) {
-    return json({ error: "Enter your phone number and four-digit PIN." }, 400);
-  }
-
   const clinicId = typeof body.clinic_id === "string" ? body.clinic_id.trim().toUpperCase().replace(/\s+/g, "") : "";
-  if (clinicId && !/^[A-Z]{2,5}\\d{1,12}$/.test(clinicId)) {
+  if ((!clinicId && (phone.length < 8 || phone.length > 15)) || !/^\d{4}$/.test(pin)) {
+    return json({ error: "Enter your phone number or Clinic ID and four-digit PIN." }, 400);
+  }
+  if (clinicId && !/^[A-Z]{2,5}\d{1,12}$/.test(clinicId)) {
     return json({ error: "Enter a valid Clinic ID." }, 400);
   }
+
   let accountQuery = admin
     .from("mc_clinic_accounts")
     .select("clinic_id, pin_hash, pin_hash_scheme, account_status")
