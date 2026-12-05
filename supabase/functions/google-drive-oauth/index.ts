@@ -34,8 +34,8 @@ Deno.serve(async (request: Request) => {
 
   const supabaseUrl = Deno.env.get("SUPABASE_URL");
   const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
-  const clientId = Deno.env.get("GOOGLE_CLIENT_ID");
-  const clientSecret = Deno.env.get("GOOGLE_CLIENT_SECRET");
+  const clientId = Deno.env.get("GOOGLE_DRIVE_CLIENT_ID");
+  const clientSecret = Deno.env.get("GOOGLE_DRIVE_CLIENT_SECRET");
   const encryptionKey = Deno.env.get("GOOGLE_TOKEN_ENCRYPTION_KEY");
   if (!supabaseUrl || !serviceKey || !clientId || !clientSecret || !encryptionKey) {
     return json({ error: "Google Drive connection is not configured. Required server secrets are missing." }, 503);
@@ -119,6 +119,12 @@ Deno.serve(async (request: Request) => {
   });
   const profile = await profileResponse.json().catch(() => ({})) as { email?: string };
   if (!profileResponse.ok || !profile.email) return page("Google authorised the connection, but the account email could not be confirmed.", 502);
+
+  // The first production connection is deliberately restricted to the owner's
+  // designated Drive account. Add the other vault accounts only after launch.
+  if (profile.email.trim().toLowerCase() !== "oneapp366@gmail.com") {
+    return page("This Google account is not enabled for the first Mathematics Clinic Drive connection. Sign in with the authorised account.", 403);
+  }
 
   const encrypted = await encryptToken(tokenData.refresh_token, encryptionKey);
   const { error: saveError } = await admin.from("mc_google_drive_connection").upsert({
