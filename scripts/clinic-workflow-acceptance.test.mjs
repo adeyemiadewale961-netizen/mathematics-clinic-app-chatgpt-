@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
 const read = (path) => readFile(new URL(path, import.meta.url), "utf8");
-const [automation, taxonomy, workflows, bank, workflowClient, bankClient, desk, competitionScreens, memberScreens] = await Promise.all([
+const [automation, taxonomy, workflows, bank, workflowClient, bankClient, desk, competitionScreens, memberScreens, socialScreens, oneSignalClient, appShell] = await Promise.all([
   read("../supabase/migrations/20261205180000_automatic_competition_and_finance_reconciliation.sql"),
   read("../supabase/migrations/20261205180100_question_bank_taxonomy_and_revisions.sql"),
   read("../supabase/functions/clinic-workflows/index.ts"),
@@ -13,6 +13,9 @@ const [automation, taxonomy, workflows, bank, workflowClient, bankClient, desk, 
   read("../src/components/clinic/workflow-desk.tsx"),
   read("../src/components/clinic/compete.tsx"),
   read("../src/components/clinic/more.tsx"),
+  read("../src/components/clinic/social.tsx"),
+  read("../src/lib/clinic/onesignal.ts"),
+  read("../src/components/clinic/app.tsx"),
 ]);
 
 test("scheduled stages advance automatically and enqueue idempotent in-app notifications", () => {
@@ -79,4 +82,29 @@ test("member and competition workflow desk actions call authenticated Supabase w
   assert.match(competitionScreens, /listTeacherAssignments/);
   assert.match(competitionScreens, /submitTeacherAssignment/);
   assert.match(memberScreens, /listClinicLeaderboard/);
+});
+
+test("OneSignal push is optional, authenticated identities register, and announcements read aloud", () => {
+  assert.match(workflows, /ONESIGNAL_APP_ID/);
+  assert.match(workflows, /ONESIGNAL_REST_API_KEY/);
+  assert.match(workflows, /include_aliases: \{ external_id: userIds \}/);
+  assert.match(workflows, /status: "skipped"/);
+  assert.match(oneSignalClient, /OneSignalSDK\.page\.js/);
+  assert.match(oneSignalClient, /sdk\.login\(userId\)/);
+  assert.match(appShell, /registerOneSignalIdentity\(userId\)/);
+  assert.match(socialScreens, /listClinicNotifications/);
+  assert.match(socialScreens, /SpeechSynthesisUtterance/);
+  assert.match(socialScreens, /speechSynthesis\.speak/);
+});
+
+test("remaining competition and member entry screens use server-owned records", () => {
+  assert.match(competitionScreens, /listClinicInvites/);
+  assert.match(competitionScreens, /acceptClinicInvite/);
+  assert.match(competitionScreens, /loadClinicVideoClips/);
+  assert.match(competitionScreens, /registerForCompetition/);
+  assert.match(memberScreens, /mc_practice_attempts/);
+  assert.match(memberScreens, /mc_points_accounts/);
+  assert.match(memberScreens, /mc_coin_wallets/);
+  assert.match(socialScreens, /getClinicDirectory/);
+  assert.match(socialScreens, /listClinicNotifications/);
 });
