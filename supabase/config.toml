@@ -59,3 +59,8 @@ verify_jwt = false
 # Subscription checks require the signed-in user's Google YouTube read-only OAuth token.
 [functions.youtube-subscription]
 verify_jwt = true
+
+# Authenticated multi-domain workflows: competition, scoring, assignments,
+# teacher approvals, parent requests, messaging, notifications and finance.
+[functions.clinic-workflows]
+verify_jwt = true
