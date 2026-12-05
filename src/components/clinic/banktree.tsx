@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Btn, Card, Field, Area } from "@/components/clinic/chrome";
 import { MultiScan } from "@/components/clinic/scan";
 import { useClinic } from "@/lib/clinic/store";
-import { createCloudQuestion, listCloudQuestions, reviewCloudQuestion, submitCloudQuestion, type CloudQuestion } from "@/lib/clinic/question-bank";
+import { createCloudQuestion, listCloudQuestions, reviewCloudQuestion, submitCloudQuestion, updateCloudQuestion, reviseCloudQuestion, type CloudQuestion } from "@/lib/clinic/question-bank";
 import { CHOICES, LEVELS, type Choice, type Level, type Question, type StaffTag } from "@/lib/clinic/types";
 
 const TAGS: { id: StaffTag; label: string }[] = [
@@ -187,6 +187,12 @@ function CloudQuestionBank() {
   const [level, setLevel] = useState<Level>(3);
   const [topic, setTopic] = useState("");
   const [subtopic, setSubtopic] = useState("");
+  const [method, setMethod] = useState("");
+  const [tags, setTags] = useState("");
+  const [codeSearch, setCodeSearch] = useState("");
+  const [tagSearch, setTagSearch] = useState("");
+  const [editId, setEditId] = useState("");
+  const [revisionSourceId, setRevisionSourceId] = useState("");
   const [prompt, setPrompt] = useState("");
   const [options, setOptions] = useState(["","","","",""]);
   const [correct, setCorrect] = useState<Choice>("A");
@@ -194,16 +200,28 @@ function CloudQuestionBank() {
   const [busy, setBusy] = useState(false);
   const refresh = useCallback(async () => {
     setBusy(true);
-    try { setRows(await listCloudQuestions({ ...(status === "all" ? {} : { status }), level })); setError(""); }
+    try { setRows(await listCloudQuestions({ ...(status === "all" ? {} : { status }), level, code: codeSearch, tag: tagSearch })); setError(""); }
     catch (e) { setError(e instanceof Error ? e.message : "Cloud Question Bank could not be loaded."); }
     finally { setBusy(false); }
-  }, [level,status]);
+  }, [codeSearch,level,status,tagSearch]);
   useEffect(() => { void refresh(); }, [refresh]);
   const create = async () => {
     setBusy(true); setError("");
     try {
-      await createCloudQuestion({ level, topic, subtopic, prompt, options, correct_answer: correct, source_kind: "manual" });
-      setPrompt(""); setOptions(["","","","",""]); await refresh();
+      const question = {
+        level, topic, subtopic, method, tags: tags.split(",").map((tag) => tag.trim()).filter(Boolean),
+        prompt, options, correct_answer: correct, source_kind: "manual" as const,
+      };
+      if (revisionSourceId) {
+        await reviseCloudQuestion(revisionSourceId, question);
+        setRevisionSourceId("");
+      } else if (editId) {
+        await updateCloudQuestion(editId, question);
+        setEditId("");
+      } else {
+        await createCloudQuestion(question);
+      }
+      setPrompt(""); setOptions(["","","","",""]); setMethod(""); setTags(""); await refresh();
     } catch (e) { setError(e instanceof Error ? e.message : "Question draft could not be saved."); }
     finally { setBusy(false); }
   };
@@ -226,17 +244,28 @@ function CloudQuestionBank() {
         <label className="text-sm">Status<select className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-2" value={status} onChange={(e)=>setStatus(e.target.value as typeof status)}><option value="all">All statuses</option><option value="draft">Draft</option><option value="pending_review">Pending review</option><option value="approved">Approved</option><option value="rejected">Rejected</option><option value="archived">Archived</option></select></label>
       </div>
       <Field className="mt-2" value={topic} onChange={(e)=>setTopic(e.target.value)} placeholder="Topic" aria-label="Cloud question topic"/>
-      <Field className="mt-2" value={subtopic} onChange={(e)=>setSubtopic(e.target.value)} placeholder="Subtopic / method" aria-label="Cloud question subtopic"/>
+      <Field className="mt-2" value={subtopic} onChange={(e)=>setSubtopic(e.target.value)} placeholder="Subtopic" aria-label="Cloud question subtopic"/>
+      <Field className="mt-2" value={method} onChange={(e)=>setMethod(e.target.value)} placeholder="Solution method (used in QB code)" aria-label="Question method"/>
+      <Field className="mt-2" value={tags} onChange={(e)=>setTags(e.target.value)} placeholder="Tags separated by commas" aria-label="Question tags"/>
+      <Field className="mt-2" value={codeSearch} onChange={(e)=>setCodeSearch(e.target.value)} placeholder="Filter by QB code" aria-label="Filter question code"/>
+      <Field className="mt-2" value={tagSearch} onChange={(e)=>setTagSearch(e.target.value)} placeholder="Filter by tag" aria-label="Filter question tag"/>
       <Area className="mt-2" value={prompt} onChange={(e)=>setPrompt(e.target.value)} placeholder="Question text" aria-label="Cloud question text"/>
       {options.map((value,index)=><Field key={index} className="mt-2" value={value} onChange={(e)=>setOptions((old)=>old.map((item,i)=>i===index?e.target.value:item))} placeholder={"Option "+CHOICES[index]} aria-label={"Cloud option "+CHOICES[index]}/>)}
       <label className="mt-2 block text-sm">Correct answer<select className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-2" value={correct} onChange={(e)=>setCorrect(e.target.value as Choice)}>{CHOICES.map((choice)=><option key={choice} value={choice}>{choice}</option>)}</select></label>
-      <Btn className="mt-2" disabled={busy || !topic.trim() || !prompt.trim() || options.some((x)=>!x.trim()) || CHOICES.indexOf(correct)>=options.length} onClick={()=>void create()}>Save secure draft</Btn>
+      <Btn className="mt-2" disabled={busy || !topic.trim() || !prompt.trim() || options.filter((x)=>x.trim()).length<2 || CHOICES.indexOf(correct)>=options.length} onClick={()=>void create()}>
+        {editId ? "Save question edits" : revisionSourceId ? "Save revision draft" : "Save secure draft"}
+      </Btn>
       <div className="mt-3 space-y-2">
         {rows.map((row)=><div key={row.id} className="rounded-xl border border-line p-3">
           <p className="text-xs font-semibold text-clinic">{row.question_code || row.id} · L{row.level} · {row.status}</p>
           <p className="mt-1 font-semibold">{row.prompt}</p>
-          <p className="text-xs text-muted">{row.topic}{row.subtopic ? " · "+row.subtopic : ""} · Correct: {row.correct_answer || "Not set"}</p>
-          {row.status==="draft" || row.status==="rejected" ? <Btn className="mt-2" tone="paper" disabled={busy} onClick={()=>void act(()=>submitCloudQuestion(row.id))}>Submit for review</Btn> : null}
+          <p className="text-xs text-muted">{row.topic}{row.subtopic ? " · "+row.subtopic : ""}{row.method ? " · "+row.method : ""} · Correct: {row.correct_answer || "Not set"}</p>
+          {row.tags?.length ? <p className="mt-1 text-xs text-muted">Tags: {row.tags.join(", ")}</p> : null}
+          {row.status==="draft" || row.status==="rejected" ? <div className="mt-2 flex flex-wrap gap-2">
+            <Btn tone="paper" disabled={busy} onClick={()=>{setEditId(row.id);setRevisionSourceId("");setTopic(row.topic);setSubtopic(row.subtopic||"");setMethod(row.method||"");setTags((row.tags||[]).join(", "));setPrompt(row.prompt);setOptions([...row.options,"","","","",""].slice(0,5));setCorrect(row.correct_answer||"A");}}>Edit draft</Btn>
+            <Btn disabled={busy} onClick={()=>void act(()=>submitCloudQuestion(row.id))}>Submit for review</Btn>
+          </div> : null}
+          {row.status==="approved" ? <Btn className="mt-2" tone="paper" disabled={busy} onClick={()=>{setRevisionSourceId(row.id);setEditId("");setTopic(row.topic);setSubtopic(row.subtopic||"");setMethod(row.method||"");setTags((row.tags||[]).join(", "));setPrompt(row.prompt);setOptions([...row.options,"","","","",""].slice(0,5));setCorrect(row.correct_answer||"A");}}>Create revision draft</Btn> : null}
           {row.status==="pending_review" ? <div className="mt-2 flex flex-wrap gap-2"><Btn disabled={busy} onClick={()=>void act(()=>reviewCloudQuestion(row.id,"approved"))}>Approve</Btn><Btn tone="miss" disabled={busy} onClick={()=>void act(()=>reviewCloudQuestion(row.id,"rejected"))}>Reject</Btn></div> : null}
         </div>)}
         {!busy && rows.length===0 ? <p className="text-sm text-muted">No matching cloud questions.</p> : null}
