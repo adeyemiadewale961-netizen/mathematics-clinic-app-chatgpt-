@@ -48,3 +48,14 @@ verify_jwt = false
 # Gemini requests are proxied server-side; the API key is never shipped to the browser.
 [functions.clinic-gemini]
 verify_jwt = true
+
+# Paystack checkout is authenticated; webhook authentication is the raw-body HMAC signature.
+[functions.paystack-initialize]
+verify_jwt = true
+
+[functions.paystack-webhook]
+verify_jwt = false
+
+# Subscription checks require the signed-in user's Google YouTube read-only OAuth token.
+[functions.youtube-subscription]
+verify_jwt = true
