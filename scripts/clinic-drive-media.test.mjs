@@ -25,7 +25,7 @@ test("admin review desk lists, previews, and records decisions", () => {
 });
 
 test("advert and profile media use the secure Drive upload endpoint", () => {
-  assert.match(social, /uploadClinicDriveMedia\(mediaFile,\s*"advert_video"\)/);
+  assert.match(social, /uploadClinicDriveMedia\(mediaFile,\s*"advert_video",\s*advertId\)/);\n  assert.match(social, /Video attached to advert and submitted for review/);\n  assert.match(social, /selected video will upload securely and be linked to this advert request/);
   assert.match(social, /uploadClinicDriveMedia\(profileImageFile,\s*"profile_photo"\)/);
   assert.match(social, /video\/mp4,video\/webm,video\/quicktime/);
   assert.match(social, /image\/jpeg,image\/png,image\/webp/);
