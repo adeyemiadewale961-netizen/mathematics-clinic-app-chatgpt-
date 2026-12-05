@@ -771,7 +771,6 @@ type ClinicSecurityNotice = {
 };
 
 export function NoticeScreen() {
-  const notices = useClinic((s) => s.notices);
   const [announcements, setAnnouncements] = useState<Record<string, unknown>[]>([]);
   const [announcementError, setAnnouncementError] = useState("");
   const [announcementLoading, setAnnouncementLoading] = useState(false);
@@ -960,22 +959,11 @@ export function NoticeScreen() {
         ))}
         {securityError && securityState !== "error" ? <p className="mt-2 text-xs text-miss">{securityError}</p> : null}
       </Card>
-      <h3 className="text-sm font-semibold">Clinic activity audit</h3>
-      {notices.map((notice) => (
-        <Card key={notice.id}>
-          <p className="text-xs text-muted">{notice.kind}</p>
-          <p className="text-sm">{notice.text}</p>
-        </Card>
-      ))}
     </div>
   );
 }
 
 export function DirectoryScreen() {
-  const people = useClinic((s) => s.people);
-  const me = useClinic((s) => s.me());
-  const setTab = useClinic((s) => s.setTab);
-  const inviteRival = useClinic((s) => s.inviteRival);
   const [query, setQuery] = useState("");
   const [clinicContacts, setClinicContacts] = useState<ClinicDirectoryContact[]>([]);
   const [contactsState, setContactsState] = useState<"loading" | "ready" | "error">("loading");
@@ -1002,25 +990,16 @@ export function DirectoryScreen() {
     contact.clinic_id.toLowerCase().includes(compactNeedle) ||
     contact.phone.replace(/\s+/g, "").includes(compactNeedle)
   );
-  const localRows = needle
-    ? people.filter((person) =>
-        person.id !== me?.id &&
-        (compactId(person.id).toLowerCase().includes(compactNeedle) ||
-          person.fullName.toLowerCase().includes(needle))
-      )
-    : [];
   return (
     <div className="space-y-3">
       <h2 className="font-display text-3xl text-navy">Find a person</h2>
-      <p className="text-sm text-muted">
-        Find Mathematics Clinic administrators to call. Only authorized administrators can see members' phone numbers and call members.
-      </p>
+      <p className="text-sm text-muted">Search the registered Mathematics Clinic directory. Phone numbers are shown only where the server grants permission.</p>
       <Field value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Name, Clinic ID, or phone number" aria-label="Search Clinic contacts" />
       {contactsState === "loading" ? <p className="text-sm text-muted">Loading registered contacts…</p> : null}
       {contactsState === "error" ? <p role="alert" className="text-sm text-miss">{contactsError}</p> : null}
       {contactsState === "ready" ? (
         <Card>
-          <p className="font-semibold">Available Clinic contacts · {clinicContacts.length}</p>
+          <p className="font-semibold">Registered Clinic contacts · {clinicContacts.length}</p>
           {contactRows.length === 0 ? <p className="mt-2 text-sm text-muted">{needle ? "No registered contact matches that search." : "No available Clinic contacts have added a phone number yet."}</p> : null}
           <div className="mt-2 space-y-2">
             {contactRows.map((contact) => (
@@ -1034,22 +1013,6 @@ export function DirectoryScreen() {
               </div>
             ))}
           </div>
-        </Card>
-      ) : null}
-      {localRows.length ? (
-        <Card>
-          <p className="font-semibold">Practice profiles on this device</p>
-          <p className="mt-1 text-xs text-muted">These local practice profiles are separate from the registered contact directory.</p>
-          {localRows.map((person) => (
-            <div key={person.id} className="mt-2 flex items-center gap-3 rounded-xl border border-line p-3">
-              <img src={person.photo} alt="" className="size-12 rounded-full object-cover" />
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-semibold">{person.fullName}</p>
-                <p className="text-xs text-muted">{compactId(person.id)} · Level {person.level}</p>
-              </div>
-              <Btn onClick={() => { inviteRival(person.id); setTab("competitions"); }}>Compete</Btn>
-            </div>
-          ))}
         </Card>
       ) : null}
     </div>
