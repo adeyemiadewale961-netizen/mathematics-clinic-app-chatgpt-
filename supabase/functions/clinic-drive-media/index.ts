@@ -1,7 +1,8 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 
+const corsHeaders = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type", "Access-Control-Allow-Methods": "POST, OPTIONS" };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
-  status, headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" },
+  status, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" },
 });
 const b64bytes = (s: string) => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 async function decryptToken(ciphertext: string, iv: string, encodedKey: string) {
@@ -26,6 +27,7 @@ async function driveToken(admin: ReturnType<typeof createClient>) {
   return getAccessToken(await decryptToken(data.refresh_token_ciphertext, data.encryption_iv, Deno.env.get("GOOGLE_TOKEN_ENCRYPTION_KEY")!));
 }
 Deno.serve(async (req: Request) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   if (req.method !== "POST") return json({ error: "POST required." }, 405);
   const url = Deno.env.get("SUPABASE_URL"), service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY"), key = Deno.env.get("GOOGLE_TOKEN_ENCRYPTION_KEY");
   if (!url || !service || !key || !Deno.env.get("SUPABASE_ANON_KEY") || !Deno.env.get("GOOGLE_DRIVE_CLIENT_ID") || !Deno.env.get("GOOGLE_DRIVE_CLIENT_SECRET")) return json({ error: "Drive media service is not configured." }, 503);
