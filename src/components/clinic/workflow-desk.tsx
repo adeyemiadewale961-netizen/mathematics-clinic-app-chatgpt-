@@ -3,10 +3,10 @@ import { Btn, Card, Field, Area } from "@/components/clinic/chrome";
 import { useClinic } from "@/lib/clinic/store";
 import {
   acceptClinicInvite, applyAsTeacher, createClinicConversation, createClinicInvite,
-  createTeacherAssignment, createCompetition, listClinicConversations, listClinicFinance,
+  createTeacherAssignment, createCompetition, listAssignmentSubmissions, listClinicConversations, listClinicFinance, listClinicMessages,
   listClinicInvites, listClinicLeaderboard, listClinicNotifications, listClinicSuspensions,
   listCompetitions, listTeacherAssignments, markClinicNotificationRead, postFinanceLedgerEntry,
-  publishCompetitionQualification, queueClinicNotifications, readPracticeSettings, registerForCompetition, submitCompetitionScore, transitionCompetitionStage,
+  publishCompetitionQualification, queueClinicNotifications, readPracticeSettings, registerForCompetition, reviewAssignmentSubmission, reviewTeacher, submitCompetitionScore, transitionCompetitionStage,
   refreshClinicLeaderboard, requestParentCoins, restoreClinicAccount, scheduleCompetitionStage,
   sendClinicMessage, submitTeacherAssignment, suspendClinicAccount,
   updatePracticeSettings,
@@ -50,6 +50,12 @@ export function WorkflowDesk() {
   const [teacherName, setTeacherName] = useState("");
   const [teacherQualification, setTeacherQualification] = useState("");
   const [teacherSubjects, setTeacherSubjects] = useState("Mathematics");
+  const [teacherReviewId, setTeacherReviewId] = useState("");
+  const [teacherDecision, setTeacherDecision] = useState<"approved"|"rejected"|"suspended">("approved");
+  const [submissionRows, setSubmissionRows] = useState<Row[]>([]);
+  const [reviewSubmissionId, setReviewSubmissionId] = useState("");
+  const [reviewScore, setReviewScore] = useState(0);
+  const [reviewFeedback, setReviewFeedback] = useState("");
   const [inviteCode, setInviteCode] = useState("");
   const [inviteEmail, setInviteEmail] = useState("");
   const [coins, setCoins] = useState(100);
@@ -57,6 +63,8 @@ export function WorkflowDesk() {
   const [notifyTitle, setNotifyTitle] = useState("");
   const [notifyBody, setNotifyBody] = useState("");
   const [conversationTitle, setConversationTitle] = useState("");
+  const [conversationMembers, setConversationMembers] = useState("");
+  const [chatMessages, setChatMessages] = useState<Row[]>([]);
   const [conversationId, setConversationId] = useState("");
   const [chatText, setChatText] = useState("");
   const [ledgerOwner, setLedgerOwner] = useState("");
@@ -161,6 +169,11 @@ export function WorkflowDesk() {
         <Field className="mt-2" value={teacherQualification} onChange={(e) => setTeacherQualification(e.target.value)} placeholder="Qualification" aria-label="Teacher qualification"/>
         <Field className="mt-2" value={teacherSubjects} onChange={(e) => setTeacherSubjects(e.target.value)} placeholder="Subjects separated by commas" aria-label="Teacher subjects"/>
         <Btn className="mt-2" disabled={busy || !teacherName.trim()} onClick={() => void run(() => applyAsTeacher({display_name:teacherName,qualification:teacherQualification,subjects:teacherSubjects.split(",").map((x)=>x.trim()).filter(Boolean)}),"Teacher application submitted.")}>Submit teacher application</Btn>
+        {manager ? <>
+          <Field className="mt-3" value={teacherReviewId} onChange={(e)=>setTeacherReviewId(e.target.value)} placeholder="Teacher user UUID" aria-label="Teacher user UUID"/>
+          <select className="mt-2 min-h-11 w-full rounded-2xl border border-line bg-card px-3" value={teacherDecision} onChange={(e)=>setTeacherDecision(e.target.value as typeof teacherDecision)}><option value="approved">Approve</option><option value="rejected">Reject</option><option value="suspended">Suspend teacher</option></select>
+          <Btn className="mt-2" disabled={busy || !teacherReviewId} onClick={()=>void run(()=>reviewTeacher(teacherReviewId,teacherDecision),"Teacher decision saved.")}>Review teacher application</Btn>
+        </> : null}
         {staff ? <>
           <Field className="mt-3" value={assignmentTitle} onChange={(e) => setAssignmentTitle(e.target.value)} placeholder="Assignment title" aria-label="Assignment title"/>
           <Area className="mt-2" value={assignmentInstructions} onChange={(e) => setAssignmentInstructions(e.target.value)} placeholder="Assignment instructions" aria-label="Assignment instructions"/>
@@ -171,6 +184,9 @@ export function WorkflowDesk() {
         <Field className="mt-3" value={assignmentId} onChange={(e)=>setAssignmentId(e.target.value)} placeholder="Assignment UUID" aria-label="Assignment ID"/>
         <Area className="mt-2" value={answer} onChange={(e)=>setAnswer(e.target.value)} placeholder="Student answer" aria-label="Assignment answer"/>
         <Btn className="mt-2" disabled={busy || !assignmentId || !answer.trim()} onClick={()=>void run(()=>submitTeacherAssignment(assignmentId,answer),"Assignment submitted.")}>Submit assignment answer</Btn>
+        {staff ? <Btn className="mt-2" tone="paper" disabled={busy || !assignmentId} onClick={()=>void run(async()=>{const result=await listAssignmentSubmissions(assignmentId);setSubmissionRows(result.submissions);},"Assignment submissions loaded.")}>Load submissions for this assignment</Btn> : null}
+        {submissionRows.map((row)=><div key={show(row.id)} className="mt-2 rounded-xl border border-line p-2 text-sm"><p className="font-semibold">{show(row.student_user_id)} · {show(row.status)}</p><p>{show(row.answer_text)}</p><p>Score: {show(row.score)} · {show(row.feedback)}</p><Btn tone="ghost" onClick={()=>setReviewSubmissionId(show(row.id))}>Select for marking</Btn></div>)}
+        {staff && reviewSubmissionId ? <><label className="mt-2 block text-sm">Score (0–100)<input className="mt-1 min-h-11 w-full rounded-2xl border border-line px-3" type="number" min="0" max="100" value={reviewScore} onChange={(e)=>setReviewScore(Number(e.target.value)||0)}/></label><Area className="mt-2" value={reviewFeedback} onChange={(e)=>setReviewFeedback(e.target.value)} placeholder="Teacher feedback" aria-label="Teacher feedback"/><Btn className="mt-2" disabled={busy} onClick={()=>void run(()=>reviewAssignmentSubmission({submission_id:reviewSubmissionId,score:reviewScore,feedback:reviewFeedback}),"Assignment marked.")}>Save marking</Btn></> : null}
       </Card>
 
       <Card>
@@ -187,11 +203,14 @@ export function WorkflowDesk() {
       <Card>
         <h3 className="font-semibold">Messaging and notifications</h3>
         <Field className="mt-2" value={conversationTitle} onChange={(e)=>setConversationTitle(e.target.value)} placeholder="New conversation title" aria-label="Conversation title"/>
-        <Btn className="mt-2" disabled={busy} onClick={()=>void run(async()=>{const result=await createClinicConversation({type:"direct",title:conversationTitle});setConversationId(show(result.conversation.id));setConversationTitle("");},"Conversation created.")}>Create private conversation</Btn>
+        <Field className="mt-2" value={conversationMembers} onChange={(e)=>setConversationMembers(e.target.value)} placeholder="Other member UUIDs, comma-separated" aria-label="Conversation members"/>
+        <Btn className="mt-2" disabled={busy} onClick={()=>void run(async()=>{const result=await createClinicConversation({type:"direct",title:conversationTitle,member_user_ids:conversationMembers.split(",").map((x)=>x.trim()).filter(Boolean)});setConversationId(show(result.conversation.id));setConversationTitle("");setConversationMembers("");},"Conversation created.")}>Create private conversation</Btn>
         <div className="mt-2 space-y-1 text-sm">{conversations.map((row)=><button key={show(row.id)} className="block underline" onClick={()=>setConversationId(show(row.id))}>{show(row.title)||show(row.id)}</button>)}</div>
         <Field className="mt-3" value={conversationId} onChange={(e)=>setConversationId(e.target.value)} placeholder="Conversation UUID" aria-label="Conversation ID"/>
         <Area className="mt-2" value={chatText} onChange={(e)=>setChatText(e.target.value)} placeholder="Message" aria-label="Message"/>
         <Btn className="mt-2" disabled={busy || !conversationId || !chatText.trim()} onClick={()=>void run(async()=>{await sendClinicMessage(conversationId,chatText);setChatText("");},"Message sent.")}>Send message</Btn>
+        <Btn className="mt-2" tone="ghost" disabled={busy || !conversationId} onClick={()=>void run(async()=>{const result=await listClinicMessages(conversationId);setChatMessages(result.messages);},"Conversation messages loaded.")}>Load messages</Btn>
+        <div className="mt-2 space-y-1 text-xs">{chatMessages.map((row)=><p key={show(row.id)}>{show(row.created_at)} · {show(row.sender_user_id)}: {show(row.body)}</p>)}</div>
         {manager ? <>
           <Field className="mt-3" value={notifyIds} onChange={(e)=>setNotifyIds(e.target.value)} placeholder="Recipient user UUIDs, comma-separated" aria-label="Notification recipient IDs"/>
           <Field className="mt-2" value={notifyTitle} onChange={(e)=>setNotifyTitle(e.target.value)} placeholder="Notification title" aria-label="Notification title"/>
