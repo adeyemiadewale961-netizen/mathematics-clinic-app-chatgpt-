@@ -24,17 +24,23 @@ jobs:
             echo "Missing GitHub Actions secret SUPABASE_ACCESS_TOKEN"
             exit 1
           fi
-      - name: Verify the three required Supabase secrets exist
+      - name: Verify Google OAuth secrets and create encryption key if needed
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
         run: |
           secret_list="$(npx --yes supabase@latest secrets list --remote=mqykebttvxfwrtcyfpdf 2>&1)"
-          for required in GOOGLE_DRIVE_CLIENT_ID GOOGLE_DRIVE_CLIENT_SECRET GOOGLE_TOKEN_ENCRYPTION_KEY; do
+          for required in GOOGLE_DRIVE_CLIENT_ID GOOGLE_DRIVE_CLIENT_SECRET; do
             if ! printf '%s\\n' "$secret_list" | grep -Fq "$required"; then
               echo "Missing Supabase Edge Function secret: $required"
               exit 1
             fi
           done
+          if ! printf '%s\\n' "$secret_list" | grep -Fq "GOOGLE_TOKEN_ENCRYPTION_KEY"; then
+            encryption_key="$(openssl rand -base64 32)"
+            echo "::add-mask::$encryption_key"
+            npx --yes supabase@latest secrets set "GOOGLE_TOKEN_ENCRYPTION_KEY=$encryption_key" --remote=mqykebttvxfwrtcyfpdf --yes
+            unset encryption_key
+          fi
       - name: Apply only the Google Drive OAuth database migration
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
