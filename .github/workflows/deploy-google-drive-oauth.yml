@@ -37,7 +37,7 @@ jobs:
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
         run: |
-          npx --yes supabase@latest db query --project-ref mqykebttvxfwrtcyfpdf --file supabase/migrations/20261205000100_google_drive_oauth_connection.sql
+          npx --yes supabase@latest db query --project-ref mqykebttvxfwrtcyfpdf --file supabase/migrations/20261205000100_google_drive_oauth_connection.sql --yes
       - name: Deploy Google Drive OAuth Edge Function
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
