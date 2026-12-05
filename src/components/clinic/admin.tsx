@@ -10,7 +10,8 @@ function DriveMediaReview() {
   const [items,setItems]=useState<ClinicDriveMedia[]>([]);
   const [loading,setLoading]=useState(false);
   const [error,setError]=useState("");
-  const [previewUrl,setPreviewUrl]=useState("");\n  const previewUrlRef=useRef("");
+  const [previewUrl,setPreviewUrl]=useState("");
+  const previewUrlRef=useRef("");
   const [notes,setNotes]=useState<Record<string,string>>({});
   const refresh=useCallback(async()=>{setLoading(true);try{setItems(await listClinicDriveMedia());setError("");}catch(e){setError(e instanceof Error?e.message:"Could not load media queue.");}finally{setLoading(false);}},[]);
   useEffect(()=>{void refresh();return()=>{if(previewUrlRef.current)URL.revokeObjectURL(previewUrlRef.current);};},[refresh]);
@@ -247,7 +248,8 @@ export function AdminScreen() {
       </p>
       <DeskRules lead={lead} />
 
-      {lead ? <ClinicSecurityReports /> : null}\n      {lead ? <DriveMediaReview /> : null}
+      {lead ? <ClinicSecurityReports /> : null}
+      {lead ? <DriveMediaReview /> : null}
 
       {lead ? (
         <Card>
