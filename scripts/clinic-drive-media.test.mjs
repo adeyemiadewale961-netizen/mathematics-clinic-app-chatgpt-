@@ -35,3 +35,10 @@ test("Drive media endpoint handles browser preflight and returns CORS headers", 
   assert.match(driveFunction, /req\.method === "OPTIONS"/);
   assert.match(driveFunction, /SUPABASE_ANON_KEY/);
 });
+
+test("Drive upload helper enforces media MIME and size limits client-side", () => {
+  assert.match(backend, /8\*1024\*1024/);
+  assert.match(backend, /100\*1024\*1024/);
+  assert.match(backend, /allowed\.includes\(file\.type\)/);
+  assert.match(backend, /file\.size>maxBytes/);
+});
