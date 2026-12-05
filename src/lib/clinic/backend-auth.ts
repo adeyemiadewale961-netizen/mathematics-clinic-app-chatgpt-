@@ -1,0 +1,129 @@
+import { supabase } from "../auth/supabase-client";
+import type { Person } from "./types";
+
+type AccountResponse = {
+  status?: string;
+  account?: {
+    clinic_id: string;
+    role: string;
+    full_name: string;
+    email: string | null;
+    phone: string;
+    gender: string;
+    salutation: "Mr" | "Miss" | "Mrs" | null;
+    age: number;
+    academic_level: number;
+    state: string | null;
+    country: string | null;
+    profile_photo_url: string | null;
+  } | null;
+  role_grants?: { role: string; branch_id: string | null }[];
+};
+
+function errorMessage(error: unknown, fallback: string) {
+  if (error && typeof error === "object" && "message" in error && typeof error.message === "string") return error.message;
+  return fallback;
+}
+
+async function finishMagicLink(hashedToken: string) {
+  if (!supabase) throw new Error("Secure sign-in is not configured.");
+  const { error } = await supabase.auth.verifyOtp({ token_hash: hashedToken, type: "magiclink" });
+  if (error) throw error;
+}
+
+export async function loadSignedInClinicPerson(photoFallback = ""): Promise<Person> {
+  if (!supabase) throw new Error("Secure sign-in is not configured.");
+  const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+  if (sessionError) throw sessionError;
+  const user = sessionData.session?.user;
+  if (!user) throw new Error("Your secure session could not be established.");
+
+  const { data, error } = await supabase.functions.invoke("clinic-account", {
+    body: { action: "get_my_account" },
+  });
+  if (error) throw new Error(errorMessage(error, "Your Clinic account could not be loaded."));
+  const result = data as AccountResponse;
+  if (result.status !== "active" || !result.account) {
+    throw new Error("Your Clinic account is not active yet. Please contact the administrator.");
+  }
+  const account = result.account;
+  const role = account.role.toLowerCase();
+  if (!["student", "teacher", "parent", "lead"].includes(role)) {
+    throw new Error("Your account role is not recognised. Contact the administrator.");
+  }
+
+  const [{ data: wallet }, { data: points }] = await Promise.all([
+    supabase.from("mc_coin_wallets").select("balance").eq("user_id", user.id).maybeSingle(),
+    supabase.from("mc_points_accounts").select("balance").eq("user_id", user.id).maybeSingle(),
+  ]);
+
+  return {
+    id: account.clinic_id,
+    role: role as Person["role"],
+    subAdmin: null,
+    fullName: account.full_name,
+    phone: account.phone,
+    email: account.email ?? "",
+    gender: account.gender,
+    salutation: account.salutation ?? "",
+    age: account.age,
+    level: ([1, 2, 3].includes(account.academic_level) ? account.academic_level : 1) as Person["level"],
+    pinHash: "",
+    photo: account.profile_photo_url ?? photoFallback,
+    photoStage: account.profile_photo_url ? "drive" : "cache",
+    photoNote: account.profile_photo_url ? "Profile photo stored remotely." : "No remote profile photo is available yet.",
+    points: points?.balance ?? 0,
+    coins: wallet?.balance ?? 0,
+    graduatedYear: null,
+    wardId: null,
+    createdAt: Date.parse(user.created_at ?? new Date().toISOString()),
+    state: account.state ?? undefined,
+    country: account.country ?? undefined,
+  };
+}
+
+export async function signInWithClinicPin(identifier: string, pin: string): Promise<Person> {
+  if (!supabase) throw new Error("Secure sign-in is not configured.");
+  const clean = identifier.trim();
+  const isClinicId = /^[A-Z]{2,5}\\s*0*\\d+$/i.test(clean);
+  const payload = isClinicId
+    ? { clinic_id: clean.toUpperCase().replace(/\\s+/g, ""), pin }
+    : { phone: clean, pin };
+  const { data, error } = await supabase.functions.invoke("clinic-phone-login", { body: payload });
+  if (error) throw new Error(errorMessage(error, "Sign-in failed."));
+  if (!data?.hashed_token) throw new Error(data?.error ?? "Sign-in failed.");
+  await finishMagicLink(data.hashed_token);
+  return loadSignedInClinicPerson();
+}
+
+export async function registerClinicWithPin(input: {
+  fullName: string; phone: string; email: string; gender: string; salutation?: string;
+  age: number; level: number; pin: string; role: string; state?: string; country?: string;
+}): Promise<Person> {
+  if (!supabase) throw new Error("Secure registration is not configured.");
+  const { data, error } = await supabase.functions.invoke("clinic-phone-register", {
+    body: {
+      full_name: input.fullName,
+      phone: input.phone,
+      email: input.email || null,
+      gender: input.gender,
+      salutation: input.salutation || "",
+      age: input.age,
+      academic_level: input.level,
+      pin: input.pin,
+      role: input.role,
+      state: input.state || "",
+      country: input.country || "Nigeria",
+    },
+  });
+  if (error) throw new Error(errorMessage(error, "Registration failed."));
+  if (!data?.hashed_token) throw new Error(data?.error ?? "Registration failed.");
+  await finishMagicLink(data.hashed_token);
+  return loadSignedInClinicPerson();
+}
+
+export async function signOutClinic() {
+  if (!supabase) return;
+  const { error } = await supabase.auth.signOut();
+  if (error) throw error;
+}
