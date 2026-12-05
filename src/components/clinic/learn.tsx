@@ -550,7 +550,7 @@ export function CoinDesk() {
       <Card>
         <p className="text-xs text-clinic">Coin desk</p>
         <p className="font-display text-4xl text-navy tabular-nums">{me.coins}</p>
-        <p className="text-sm text-muted">This is a local preview balance, not yet connected to the secure Supabase wallet. Coin purchases are not available yet. When payments launch, Paystack will be the only payment provider. The approved packages are 100 coins for ₦100 or 200 coins for ₦190. If the Director enables the Friday promotion, ₦100 will give 120 coins. Do not send money until the Director announces that verified Paystack payments are live. Assignment questions paid in US dollars remain $3.</p>
+        <p className="text-sm text-muted">Your balance and transaction history are loaded from your secure Supabase wallet. Coin purchases are not available yet. When payments launch, Paystack will be the only payment provider. The approved packages are 100 coins for ₦100 or 200 coins for ₦190. If the Director enables the Friday promotion, ₦100 will give 120 coins. Do not send money until the Director announces that verified Paystack payments are live. Assignment questions paid in US dollars remain $3.</p>
         <div className="mt-3 grid grid-cols-1 gap-2">
           <div className="rounded-2xl border border-line bg-mist px-3 py-3">
             <p className="font-bold">100 coins · ₦100</p>
