@@ -72,6 +72,8 @@ Deno.serve(async (req: Request) => {
     if (!isUuid(body.competition_id) || !isUuid(body.stage_id)) return fail("A valid competition and stage are required.");
     const next = asText(body.status, 30);
     if (!["scheduled", "active", "paused", "completed", "cancelled"].includes(next)) return fail("Unsupported stage transition.");
+    if (next === "cancelled" && !roles.has("director")) return fail("Only the Director can cancel a competition sitting.", 403);
+    if ((next === "paused" || next === "cancelled") && !asText(body.reason, 2000)) return fail("A reason is required for pausing or cancelling a sitting.");
     const now = new Date().toISOString();
     const { data: stage, error } = await db.from("mc_competition_stages").update({
       status: next, ...(next === "active" ? { started_at: now } : {}),
