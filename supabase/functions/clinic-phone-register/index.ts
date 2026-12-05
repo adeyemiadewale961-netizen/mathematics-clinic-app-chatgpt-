@@ -85,7 +85,7 @@ Deno.serve(async (request: Request) => {
       p_user_id: created.user.id,
       p_role: role,
       p_full_name: fullName,
-      p_phone: phone,
+      p_phone: phone || null,
       p_email: email || null,
       p_gender: gender,
       p_salutation: salutation || null,
