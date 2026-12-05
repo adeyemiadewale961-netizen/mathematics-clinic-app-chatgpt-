@@ -28,7 +28,7 @@ Names only. Secret values are held in Supabase Secrets / GitHub Secrets and must
 
 ## Current implementation commits
 
-- `f88de7c1d99d048ac8067addb11dbbbed928d406` — initial project state and credential handling rule
+- `f88814e1560bace3b3758daa9e305c2435c2cb3b` — initial project state and credential handling rule
 - `b3778c175142cefae2168dc3b6f421c6e9463cdd` — competition/member workflow schema
 - `316c4da775a00966dcf1075f18aae46bba55aa10` — authenticated workflow actions
 - `d0af06a6f3bedeb08a10048a05b62ce537deb63e` — Edge Function configuration
