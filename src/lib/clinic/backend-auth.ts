@@ -144,3 +144,26 @@ export async function redeemClinicPoints() {
     points_spent?: number; coins_credited?: number;
   };
 }
+
+export async function loadMyWalletLedger(clinicId: string) {
+  if (!supabase) throw new Error("Secure wallet is not configured.");
+  const { data: userData, error: userError } = await supabase.auth.getUser();
+  if (userError) throw userError;
+  const user = userData.user;
+  if (!user) throw new Error("Sign in to view your wallet history.");
+  const [coins, points] = await Promise.all([
+    supabase.from("mc_coin_ledger").select("id,coin_delta,event_type,created_at,metadata").eq("user_id", user.id).order("created_at", { ascending: false }).limit(100),
+    supabase.from("mc_points_ledger").select("id,points_delta,event_type,created_at,metadata").eq("user_id", user.id).order("created_at", { ascending: false }).limit(100),
+  ]);
+  if (coins.error) throw coins.error;
+  if (points.error) throw points.error;
+  const coinRows = (coins.data ?? []).map((row) => ({
+    id: row.id, userId: clinicId, at: Date.parse(row.created_at), coins: row.coin_delta,
+    points: 0, note: String(row.event_type).replaceAll("_", " "),
+  }));
+  const pointRows = (points.data ?? []).map((row) => ({
+    id: row.id, userId: clinicId, at: Date.parse(row.created_at), coins: 0,
+    points: row.points_delta, note: String(row.event_type).replaceAll("_", " "),
+  }));
+  return [...coinRows, ...pointRows].sort((a, b) => b.at - a.at).slice(0, 100);
+}
