@@ -294,12 +294,13 @@ function CloudPractice({ level }: { level: Level }) {
   const [cursor, setCursor] = useState(0);
   const [picked, setPicked] = useState<"A"|"B"|"C"|"D"|"E"|null>(null);
   const [result, setResult] = useState<{correct:boolean;score:number}|null>(null);
+  const [finalScore, setFinalScore] = useState(0);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const question = paper?.questions[cursor];
   const start = async () => {
     setBusy(true); setError("");
-    try { const next = await startServerPractice({level,count:10}); setPaper(next); setCursor(0); setPicked(null); setResult(null); }
+    try { const next = await startServerPractice({level,count:10}); setPaper(next); setCursor(0); setPicked(null); setResult(null); setFinalScore(0); }
     catch (e) { setError(e instanceof Error ? e.message : "Secure practice could not start."); }
     finally { setBusy(false); }
   };
@@ -308,7 +309,7 @@ function CloudPractice({ level }: { level: Level }) {
     setBusy(true); setPicked(choice); setError("");
     try {
       const checked = await submitServerPracticeAnswer({attemptId:paper.attempt.id,questionId:question.id,choice});
-      setResult({correct:checked.is_correct,score:checked.score});
+      setResult({correct:checked.is_correct,score:checked.score}); setFinalScore(checked.score);
     } catch (e) { setPicked(null); setError(e instanceof Error ? e.message : "Answer could not be checked."); }
     finally { setBusy(false); }
   };
@@ -324,7 +325,7 @@ function CloudPractice({ level }: { level: Level }) {
           return <button key={letter} disabled={busy||Boolean(picked)} className="block min-h-11 w-full rounded-xl border border-line p-3 text-left text-sm disabled:opacity-60" onClick={()=>void answer(letter)}>{letter}. {option}</button>;
         })}</div>
         {result ? <div className="mt-3"><p className="font-semibold">{result.correct?"Correct answer.":"Not correct."} Score: {result.score}</p><Btn className="mt-2" onClick={()=>{setCursor((n)=>n+1);setPicked(null);setResult(null);}}>{cursor===paper.questions.length-1?"Finish paper":"Next question"}</Btn></div>:null}
-      </> : <div className="mt-3"><p className="font-semibold">Paper completed.</p><p className="text-sm text-muted">Final score: {result?.score ?? 0} / {paper.questions.length}</p><Btn className="mt-2" tone="paper" onClick={()=>{setPaper(null);setCursor(0);setResult(null);setPicked(null);}}>Start another paper</Btn></div>}
+      </> : <div className="mt-3"><p className="font-semibold">Paper completed.</p><p className="text-sm text-muted">Final score: {finalScore} / {paper.questions.length}</p><Btn className="mt-2" tone="paper" onClick={()=>{setPaper(null);setCursor(0);setResult(null);setPicked(null);setFinalScore(0);}}>Start another paper</Btn></div>}
       {error?<p role="alert" className="mt-2 text-sm text-miss">{error}</p>:null}
     </Card>
   );
