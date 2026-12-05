@@ -2,8 +2,8 @@
 
 - Supabase project ID: `mqykebttvxfwrtcyfpdf`
 - Working branch: `supabase-only-no-grok-no-vercel`
-- Current branch head before this state refresh: `cf6f016b3be6e7b6610a8080f084728587560f55`
-- Last previously verified fully green CI commit: `67ca54c6697982623fba3b76a99cc7bd02164ffa`
+- Current branch head before this state refresh: `dc6ff12b4118241105994c4c1a5392e86d3756aa`
+- Latest fully green CI commit: `dc6ff12b4118241105994c4c1a5392e86d3756aa` (validation run `47550870594`; production verification run `47550870533`).
 
 ## Environment variable names
 
@@ -23,8 +23,8 @@ Names only. Secret values are held in Supabase Secrets / GitHub Secrets and must
 
 - Task 1 — Paystack initialization, signed webhook verification, provider verification, idempotent wallet crediting, coin desk client integration: **COMPLETE**.
 - Task 2 — YouTube OAuth read-only scope, channel subscription verification, persisted status, lesson reminder integration: **COMPLETE**.
-- Task 3 — Competition stages, scoring, scheduling, admin controls, practice and question bank: **IN PROGRESS**. Committed and deployed foundations include competition create/list/register, stage scheduling and transitions, judging scores, qualification publishing, entry coin charging, admin workflow desk, server-controlled practice settings and fees, daily limits, server-side grading, and staff-only cloud Question Bank create/list/submit/review. Remaining production work: scheduled automatic stage runner/notifications, full migration of legacy competition screens and standings to server-owned records, richer question-bank editing/tag/code workflows, and end-to-end competition/practice acceptance tests.
-- Task 4 — Teacher, assignment, parent, messaging, notification, finance/ledger, leaderboard, invite and suspension workflows: **IN PROGRESS**. Implemented server actions and UI cover teacher applications/review, assignment creation/submission/marking, parent coin requests, private conversations/messages, in-app notification queue/read, finance ledger posting/listing, leaderboard refresh/listing, invitations, and suspension/restoration. Session gate now enforces active suspensions. Remaining production work: automated push delivery, complete teacher payout/commission reconciliation, invite reward crediting, integration of all legacy screens with the server records, and end-to-end workflow tests.
+- Task 3 — Competition stages, scoring, scheduling, admin controls, practice and Question Bank: **IN PROGRESS**. The new implementation adds a database scheduler for due-stage start/completion and automatic next-stage scheduling, idempotent in-app notifications for entrants, server-backed state/Interstate Pro/National competition registration screens, richer Question Bank tags/methods/search, generated QB codes, editing and revision drafts. Existing practice controls, server grading, scoring and qualification actions remain. Still outstanding: migrate the remaining invite/spectator and other store-backed competition/member flows, run live Supabase/device acceptance tests after approved deployment, and complete end-to-end tests against a staging backend.
+- Task 4 — Teacher, assignment, parent, messaging, notification, finance/ledger, leaderboard, invite and suspension workflows: **IN PROGRESS**. New server code now reconciles teacher gross share, tax, net payout and clinic commission into idempotent ledger records; invite acceptance credits configured rewards through the coin wallet exactly once. Assignment creation/submission/marking, invitation creation/listing, leaderboard snapshots and key competition/member screens now use server-owned records. Still outstanding: migrate all remaining store-backed member screens, complete any required native push delivery, and run end-to-end tests against a deployed staging backend.
 
 ## Current implementation commits
 
@@ -62,6 +62,18 @@ Names only. Secret values are held in Supabase Secrets / GitHub Secrets and must
 - `67ca54c6697982623fba3b76a99cc7bd02164ffa` — Lagos-time daily practice limits and updated Edge Function deployment
 - `c34ccad2f6b4449fff3b06f617a64280d3054229` — enforce suspensions at the authenticated session gate
 - `6648dad3bd0c4d26d67aeb33de743cea606b90c6` — teacher review, assignment marking and private messaging UI
+
+## Latest implementation — 2026-12-05
+
+- `dc6ff12b4118241105994c4c1a5392e86d3756aa` — latest code commit; no changes were made to `.github/workflows/`, `vite.config.ts`, or WebView ZIP packaging.
+- `20261205180000_automatic_competition_and_finance_reconciliation.sql` — due-stage runner, one-minute `pg_cron` schedule, idempotent competition start/end notifications, invite reward RPC, and teacher payout reconciliation RPC with a unique reconciliation record.
+- `20261205180100_question_bank_taxonomy_and_revisions.sql` — Question Bank tags, methods, generated QB codes and revision lineage.
+- `clinic-workflows` Edge Function code now calls the invite-reward and payout RPCs; invitation reward configuration is restricted to authorised staff.
+- `question-bank` Edge Function and client now support taxonomy filtering, draft editing, and approved-question revision drafts.
+- Competition tier screens, assignment screens, leaderboard, and teacher invitation UI now use authenticated Supabase workflow APIs.
+- `scripts/clinic-workflow-acceptance.test.mjs` adds automated regression/acceptance contract checks for scheduling, notifications, rewards, payouts, Question Bank and server-backed screens. These are source-contract tests, not live staging end-to-end tests.
+- The two new SQL migrations and changed Edge Function code are committed but have **not** been applied/deployed to the live Supabase project. Repository instructions require separate owner approval before applying migrations or deploying Edge Functions. Do not describe the new scheduler, payout, or reward RPCs as live until that deployment and staging verification occur.
+- Latest CI for `dc6ff12b4118241105994c4c1a5392e86d3756aa`: `npm run typecheck`, `npm run check:auth`, `npm test`, `npm run lint`, and `npm run build:web` all passed. Validation run `47550870594` and production verification run `47550870533` both succeeded.
 
 ## WebView packaging
 
