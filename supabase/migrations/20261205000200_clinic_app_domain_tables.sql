@@ -37,7 +37,7 @@ create table if not exists public.mc_polls (
 create table if not exists public.mc_poll_options (
  id uuid primary key default gen_random_uuid(), poll_id uuid not null references public.mc_polls(id) on delete cascade,
  option_text text not null check(length(btrim(option_text)) between 1 and 300),
- position smallint not null check(position between 0 and 19), unique(poll_id,position), unique(poll_id,id)
+ position smallint not null check(position between 0 and 19), unique(poll_id,position)
 );
 create table if not exists public.mc_poll_votes (
  poll_id uuid not null, option_id uuid not null, user_id uuid not null references auth.users(id) on delete cascade,
