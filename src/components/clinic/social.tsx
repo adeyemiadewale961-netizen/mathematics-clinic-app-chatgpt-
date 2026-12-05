@@ -614,6 +614,9 @@ export function ProfileScreen() {
   const [coinRequestNote, setCoinRequestNote] = useState("");
   const [coinRequestMessage, setCoinRequestMessage] = useState("");
   const [coinRequestBusy, setCoinRequestBusy] = useState(false);
+  const [profileImageFile,setProfileImageFile]=useState<File|null>(null);
+  const [profileImageBusy,setProfileImageBusy]=useState(false);
+  const [profileImageMessage,setProfileImageMessage]=useState("");
   useEffect(() => {
     if (me?.role !== "student") return;
     let active = true;
@@ -659,6 +662,12 @@ export function ProfileScreen() {
               setPhoneMessage(result.error);
             }
           }}>{phoneState === "saving" ? "Saving…" : "Save contact phone"}</Btn>
+        </div>
+        <div className="mt-3 rounded-xl border border-line p-3">
+          <p className="text-sm font-semibold">Submit profile photo for review</p>
+          <input className="mt-2 block w-full text-sm" type="file" accept="image/jpeg,image/png,image/webp" onChange={e=>setProfileImageFile(e.target.files?.[0]??null)} />
+          <Btn className="mt-2" type="button" tone="paper" disabled={!profileImageFile||profileImageBusy} onClick={async()=>{if(!profileImageFile)return;setProfileImageBusy(true);setProfileImageMessage("");try{const result=await uploadClinicDriveMedia(profileImageFile,"profile_photo");setProfileImageMessage(`Submitted for review: ${result.file_name}`);setProfileImageFile(null);}catch(e){setProfileImageMessage(e instanceof Error?e.message:"Upload failed.");}finally{setProfileImageBusy(false);}}}>{profileImageBusy?"Uploading…":"Submit photo"}</Btn>
+          {profileImageMessage?<p className="mt-2 text-xs text-muted" role="status">{profileImageMessage}</p>:null}
         </div>
         <p className="mt-2 text-sm text-muted">{me.photoNote}</p>
         {ward ? <p className="mt-2 text-sm">Ward: {ward.fullName} · {ward.id}</p> : null}
