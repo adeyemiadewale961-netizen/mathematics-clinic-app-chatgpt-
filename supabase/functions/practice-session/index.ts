@@ -72,7 +72,11 @@ Deno.serve(async (request: Request) => {
     if (!settings.enabled) return json({ error: "Practice is temporarily paused by Mathematics Clinic administration." }, 403);
     const count = Math.min(requestedCount, Number(settings.question_count));
     if (settings.daily_limit !== null) {
-      const since = new Date(); since.setHours(0,0,0,0);
+      const localDate = new Intl.DateTimeFormat("en-US", {
+        timeZone: "Africa/Lagos", year: "numeric", month: "2-digit", day: "2-digit",
+      }).formatToParts(new Date());
+      const part = (name: string) => localDate.find((item) => item.type === name)?.value ?? "0";
+      const since = new Date(Date.UTC(Number(part("year")), Number(part("month")) - 1, Number(part("day"))) - 60 * 60 * 1000);
       const { count: attemptsToday, error: limitError } = await db.from("mc_practice_attempts")
         .select("id", { count: "exact", head: true }).eq("user_id", userId).gte("started_at", since.toISOString());
       if (limitError) return json({ error: "Your daily practice limit could not be checked." }, 503);
