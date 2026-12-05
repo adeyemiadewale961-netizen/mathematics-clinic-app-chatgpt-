@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { compactId, digestPin, nextId, pickVault, pushProfile, sendToDrive } from "./cloud";
-import { loadClinicAssignments, loadMyWalletLedger, redeemClinicPoints, registerClinicWithPin, requestClinicAdvert, signInWithClinicPin, signOutClinic, submitClinicAssignment } from "./backend-auth";
+import { loadClinicAssignments, loadClinicVideoClips, loadMyWalletLedger, moderateClinicVideoClip, redeemClinicPoints, registerClinicWithPin, requestClinicAdvert, requestClinicVideoUpload, signInWithClinicPin, signOutClinic, submitClinicAssignment, submitClinicVideoClip, voteForClinicVideoClip } from "./backend-auth";
 import {
   ASSOCS,
   canAccessAssociation,
@@ -213,10 +213,10 @@ type Actions = {
   askVoiceExplain: (submissionId: string) => string | null;
   setTeacherNick: (teacherId: string, nick: string) => void;
   setFees: (patch: Partial<ClinicFees>) => void;
-  submitClip: (title: string) => string | null;
-  voteClip: (id: string) => string | null;
-  setClip: (id: string, status: "pending" | "approved" | "uploaded") => void;
-  askClipUpload: (id: string, note: string) => string | null;
+  submitClip: (title: string) => Promise<string | null>;
+  voteClip: (id: string) => Promise<string | null>;
+  setClip: (id: string, status: "pending" | "approved" | "uploaded") => Promise<void>;
+  askClipUpload: (id: string, note: string) => Promise<string | null>;
   suspendUser: (userId: string, until: number | null, note: string) => void;
   clearSuspend: (userId: string) => void;
   setTeacherComp: (patch: Partial<TeacherCompTimes>) => void;
@@ -1111,46 +1111,61 @@ export const useClinic = create<Data & Actions>()(
         get().flash("Voice explanation requested. Real voice only — no changer.");
         return null;
       },
-      submitClip: (title) => {
+      submitClip: async (title) => {
         const me = get().me();
         if (!me) return "Sign in first.";
         if (!title.trim()) return "Name the video.";
-        set({
-          videos: [{ id: uid("clip"), ownerId: me.id, title: title.trim(), status: "pending", votes: [] }, ...get().videos],
-        });
-        get().flash("Video is pending. It stays on Drive until an admin approves it.");
-        return null;
+        try {
+          const saved = await submitClinicVideoClip(title);
+          const clip: VideoClip = { id: saved.id, ownerId: me.id, title: title.trim(), status: "pending", votes: [] };
+          set({ videos: [clip, ...get().videos.filter((item) => item.id !== clip.id)] });
+          get().flash("Video submission saved securely and is awaiting approval.");
+          return null;
+        } catch (error) {
+          return error instanceof Error ? error.message : "The video submission could not be saved.";
+        }
       },
-      voteClip: (id) => {
+      voteClip: async (id) => {
         const me = get().me();
         if (!me) return "Sign in first.";
         if (me.role !== "teacher" && me.role !== "lead") return "Teachers vote on videos.";
-        if (me.coins < 10) return "A vote costs 10 coins. Watch Lessons or buy coins.";
         const clip = get().videos.find((v) => v.id === id);
         if (!clip) return "Missing video.";
-        if (clip.votes.includes(me.id)) return "You already voted.";
-        set({
-          people: get().people.map((p) => (p.id === me.id ? { ...p, coins: p.coins - 10 } : p)),
-          videos: get().videos.map((v) => (v.id === id ? { ...v, votes: [...v.votes, me.id] } : v)),
-          ledger: [{ id: uid("led"), userId: me.id, at: Date.now(), coins: -10, points: 0, note: "Video vote" }, ...get().ledger],
-        });
-        return null;
+        try {
+          const result = await voteForClinicVideoClip(id);
+          if (result.duplicate) return "You already voted.";
+          set({
+            people: get().people.map((p) => p.id === me.id ? { ...p, coins: result.balance } : p),
+            videos: get().videos.map((v) => v.id === id ? { ...v, votes: [...v.votes, me.id] } : v),
+            ledger: await loadMyWalletLedger(me.id),
+          });
+          return null;
+        } catch (error) {
+          return error instanceof Error ? error.message : "Your video vote could not be recorded.";
+        }
       },
-      setClip: (id, status) => set({ videos: get().videos.map((v) => (v.id === id ? { ...v, status } : v)) }),
-      askClipUpload: (id, note) => {
+      setClip: async (id, status) => {
+        try {
+          await moderateClinicVideoClip(id, status);
+          set({ videos: get().videos.map((v) => v.id === id ? { ...v, status } : v) });
+        } catch (error) {
+          get().flash(error instanceof Error ? error.message : "Video status could not be updated.");
+        }
+      },
+      askClipUpload: async (id, note) => {
         const me = get().me();
         if (!me) return "Sign in first.";
         const clip = get().videos.find((v) => v.id === id);
         if (!clip || clip.ownerId !== me.id) return "Only the owner can ask.";
-        if (clip.status === "pending") return "Ask only after the video is approved.";
-        const voice = 10;
-        if (me.coins < voice) return "The request voice costs 10 coins.";
-        set({
-          people: get().people.map((p) => (p.id === me.id ? { ...p, coins: p.coins - voice } : p)),
-          videos: get().videos.map((v) => (v.id === id ? { ...v, uploadAsk: note.trim() || "Please publish." } : v)),
-        });
-        get().flash("Upload request sent. Real voice only.");
-        return null;
+        if (clip.status !== "approved") return "Ask only after the video is approved.";
+        try {
+          await requestClinicVideoUpload(id, note.trim() || "Please publish.");
+          set({ videos: get().videos.map((v) => v.id === id ? { ...v, uploadAsk: note.trim() || "Please publish." } : v) });
+          get().flash("Upload request sent.");
+          return null;
+        } catch (error) {
+          return error instanceof Error ? error.message : "The upload request could not be saved.";
+        }
       },
       suspendUser: (userId, until, note) => {
         set({ suspensions: [{ userId, until, note }, ...get().suspensions.filter((s) => s.userId !== userId)] });
