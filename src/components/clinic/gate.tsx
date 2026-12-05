@@ -108,6 +108,7 @@ export function Gate() {
   
   const theme = useClinic((s) => s.theme);
   const logo = theme === "soft" ? "/brand/logo-dark.jpg" : "/brand/logo.jpg";
+  useEffect(() => { document.documentElement.dataset.theme = theme; }, [theme]);
   const [mode, setMode] = useState<"enter" | "register" | "reset">("enter");
   const [clinicId, setClinicId] = useState("");
   const [accountId, setAccountId] = useState("");
