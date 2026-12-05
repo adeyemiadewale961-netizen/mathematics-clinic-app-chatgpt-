@@ -246,6 +246,22 @@ Deno.serve(async (req: Request) => {
     return error ? fail("Account restoration could not be recorded.", 500) : reply({ ok: true, suspension: data });
   }
 
+  if (action === "teacher_payout_reconcile") {
+    if (!requireRole(financeRoles)) return fail("Finance permission is required.", 403);
+    if (!isUuid(body.teacher_user_id)) return fail("A valid teacher account is required.");
+    const gross = Number(body.gross_amount_minor);
+    const teacherPercent = Number(body.teacher_percent);
+    const reference = asText(body.reference, 180);
+    if (!Number.isSafeInteger(gross) || gross <= 0 || !Number.isFinite(teacherPercent) || teacherPercent <= 0 || teacherPercent > 100 || reference.length < 8) {
+      return fail("Provide a positive gross amount, teacher share percentage, and unique reference.");
+    }
+    const { data, error } = await db.rpc("mc_reconcile_teacher_payout", {
+      p_teacher_user_id: body.teacher_user_id, p_gross_amount_minor: gross,
+      p_teacher_percent: teacherPercent, p_reference: reference, p_actor_user_id: userId,
+    });
+    return error ? fail(error.message || "Teacher payout reconciliation failed.", 409) : reply({ ok: true, reconciliation: data });
+  }
+
   if (action === "ledger_post") {
     if (!requireRole(financeRoles)) return fail("Finance permission is required.", 403);
     const amount = Number(body.amount_minor);
@@ -460,10 +476,10 @@ Deno.serve(async (req: Request) => {
   if (action === "invite_accept") {
     const code = asText(body.invite_code, 32).toUpperCase();
     if (!code) return fail("Enter an invitation code.");
-    const { data: invite, error: inviteError } = await db.from("mc_invites").select("id,inviter_user_id,status,expires_at").eq("invite_code", code).maybeSingle();
-    if (inviteError || !invite || invite.status !== "pending" || (invite.expires_at && Date.parse(invite.expires_at) <= Date.now()) || invite.inviter_user_id === userId) return fail("This invitation is invalid, expired, or already used.", 409);
-    const { data, error } = await db.from("mc_invites").update({ status: "accepted", accepted_by: userId, accepted_at: new Date().toISOString() }).eq("id", invite.id).eq("status", "pending").select("id,status,accepted_at").single();
-    return error ? fail("Invitation could not be accepted.", 409) : reply({ ok: true, invite: data });
+    const { data, error } = await db.rpc("mc_accept_invite_and_reward", {
+      p_invite_code: code, p_accepting_user: userId,
+    });
+    return error ? fail(error.message || "Invitation could not be accepted.", 409) : reply({ ok: true, invite: data });
   }
 
   if (action === "finance_list") {
