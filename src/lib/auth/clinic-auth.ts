@@ -70,7 +70,7 @@ export async function registerClinicWithPhonePin(
       email: input.email || null,
       gender: input.gender,
       salutation: input.salutation || "",
-      age: input.age,
+      age: input.age,\n      birth_year: input.birth_year,
       academic_level: input.academic_level,
       state: input.state || "",
       country: input.country || "",
