@@ -14,7 +14,7 @@ const syntheticEmail = async (phone: string) => {
   const bytes = new TextEncoder().encode(phone);
   const digest = await crypto.subtle.digest("SHA-256", bytes);
   const hash = Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
-  return `phone-${hash}@accounts.mathematicsclinic.invalid`;
+  return `phone-${hash}@auth.mathematicsclinic.com`;
 };
 const getAdmin = () => {
   const url = Deno.env.get("SUPABASE_URL");
@@ -72,7 +72,11 @@ Deno.serve(async (request: Request) => {
     user_metadata: { full_name: fullName, phone_number: phone, clinic_auth_method: "phone_pin" },
   });
   if (createError || !created.user) {
-    return json({ error: "This account could not be created. Please check your details or sign in if you already have an account." }, 409);
+    console.error("clinic-phone-register auth.createUser failed", { code: createError?.status, message: createError?.message });
+    const reason = createError?.message?.toLowerCase().includes("already") || createError?.message?.toLowerCase().includes("registered")
+      ? "An authentication account with these details already exists. Use Sign in or contact support to link your existing Clinic account."
+      : "Supabase could not create the secure sign-in identity. Check that Email provider is enabled in Supabase Auth, then retry. Support reference: AUTH_CREATE_USER.";
+    return json({ error: reason }, 409);
   }
 
   try {
