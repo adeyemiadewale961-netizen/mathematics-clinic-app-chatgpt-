@@ -39,7 +39,7 @@ export async function activateVerifiedAccount(photo = ""): Promise<string | null
     adverts = await loadClinicAdverts();
     videos = await loadClinicVideoClips(id);
   } catch {
-    assignmentsWarning = "Your account is active, but assignments could not be refreshed. Check your connection."; 
+    assignmentsWarning = "Your account is active, but some shared records could not be refreshed. Check your connection."; 
   }
   const person: Person = {
     id,
