@@ -30,12 +30,12 @@ jobs:
         run: |
           secret_list="$(npx --yes supabase@latest secrets list --remote=mqykebttvxfwrtcyfpdf 2>&1)"
           for required in GOOGLE_DRIVE_CLIENT_ID GOOGLE_DRIVE_CLIENT_SECRET; do
-            if ! printf '%s\\n' "$secret_list" | grep -Fq "$required"; then
+            if ! printf '%s\n' "$secret_list" | grep -Fq "$required"; then
               echo "Missing Supabase Edge Function secret: $required"
               exit 1
             fi
           done
-          if ! printf '%s\\n' "$secret_list" | grep -Fq "GOOGLE_TOKEN_ENCRYPTION_KEY"; then
+          if ! printf '%s\n' "$secret_list" | grep -Fq "GOOGLE_TOKEN_ENCRYPTION_KEY"; then
             encryption_key="$(openssl rand -base64 32)"
             echo "::add-mask::$encryption_key"
             npx --yes supabase@latest secrets set "GOOGLE_TOKEN_ENCRYPTION_KEY=$encryption_key" --remote=mqykebttvxfwrtcyfpdf --yes
