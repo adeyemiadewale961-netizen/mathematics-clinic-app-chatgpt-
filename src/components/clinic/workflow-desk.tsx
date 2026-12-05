@@ -6,7 +6,7 @@ import {
   createTeacherAssignment, createCompetition, listClinicConversations, listClinicFinance,
   listClinicInvites, listClinicLeaderboard, listClinicNotifications, listClinicSuspensions,
   listCompetitions, listTeacherAssignments, markClinicNotificationRead, postFinanceLedgerEntry,
-  publishCompetitionQualification, queueClinicNotifications, readPracticeSettings,
+  publishCompetitionQualification, queueClinicNotifications, readPracticeSettings, registerForCompetition, submitCompetitionScore, transitionCompetitionStage,
   refreshClinicLeaderboard, requestParentCoins, restoreClinicAccount, scheduleCompetitionStage,
   sendClinicMessage, submitTeacherAssignment, suspendClinicAccount, transitionCompetitionStage,
   updatePracticeSettings,
@@ -33,6 +33,14 @@ export function WorkflowDesk() {
   const [competitionTier, setCompetitionTier] = useState<"state"|"interstate_pro"|"national">("state");
   const [stageCount, setStageCount] = useState(3);
   const [stageId, setStageId] = useState("");
+  const [competitionId, setCompetitionId] = useState("");
+  const [stageStatus, setStageStatus] = useState<"active"|"paused"|"completed"|"cancelled">("active");
+  const [stageReason, setStageReason] = useState("");
+  const [entryCoins, setEntryCoins] = useState(0);
+  const [scoreEntry, setScoreEntry] = useState("");
+  const [criterion, setCriterion] = useState("Accuracy");
+  const [scoreValue, setScoreValue] = useState(0);
+  const [scoreMaximum, setScoreMaximum] = useState(10);
   const [schedule, setSchedule] = useState("");
   const [assignmentTitle, setAssignmentTitle] = useState("");
   const [assignmentInstructions, setAssignmentInstructions] = useState("");
@@ -124,6 +132,16 @@ export function WorkflowDesk() {
             <Btn tone="paper" disabled={busy || !stageId || !schedule} onClick={() => void run(() => scheduleCompetitionStage({stage_id:stageId,scheduled_start:new Date(schedule).toISOString()}),"Stage scheduled.")}>Schedule stage</Btn>
             <Btn tone="paper" disabled={busy || !stageId} onClick={() => void run(() => publishCompetitionQualification(stageId),"Qualification published.")}>Publish qualification</Btn>
           </div>
+          <Field className="mt-2" value={competitionId} onChange={(e)=>setCompetitionId(e.target.value)} placeholder="Competition UUID for registration" aria-label="Competition UUID"/>
+          <label className="mt-2 block text-sm">Entry fee (coins)<input className="mt-1 min-h-11 w-full rounded-2xl border border-line px-3" type="number" min="0" value={entryCoins} onChange={(e)=>setEntryCoins(Math.max(0,Number(e.target.value)||0))}/></label>
+          <Btn className="mt-2" disabled={busy || !competitionId} onClick={()=>void run(()=>registerForCompetition(competitionId),"Competition registration completed.")}>Register for competition</Btn>
+          <label className="mt-2 block text-sm">Stage transition<select className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-2" value={stageStatus} onChange={(e)=>setStageStatus(e.target.value as typeof stageStatus)}><option value="active">Start / resume</option><option value="paused">Pause</option><option value="completed">Complete</option><option value="cancelled">Cancel sitting (Director only)</option></select></label>
+          <Field className="mt-2" value={stageReason} onChange={(e)=>setStageReason(e.target.value)} placeholder="Reason for pause or cancellation" aria-label="Stage transition reason"/>
+          <Btn className="mt-2" disabled={busy || !stageId || !competitionId || ((stageStatus==="paused"||stageStatus==="cancelled")&&!stageReason.trim())} onClick={()=>void run(()=>transitionCompetitionStage({competition_id:competitionId,stage_id:stageId,status:stageStatus,reason:stageReason}),"Stage status updated.")}>Apply stage transition</Btn>
+          <Field className="mt-3" value={scoreEntry} onChange={(e)=>setScoreEntry(e.target.value)} placeholder="Competition entry UUID" aria-label="Competition entry UUID"/>
+          <Field className="mt-2" value={criterion} onChange={(e)=>setCriterion(e.target.value)} placeholder="Scoring criterion" aria-label="Scoring criterion"/>
+          <div className="mt-2 grid grid-cols-2 gap-2"><Field type="number" value={scoreValue} onChange={(e)=>setScoreValue(Number(e.target.value)||0)} aria-label="Score"/><Field type="number" value={scoreMaximum} onChange={(e)=>setScoreMaximum(Number(e.target.value)||1)} aria-label="Maximum score"/></div>
+          <Btn className="mt-2" disabled={busy || !scoreEntry || !criterion.trim() || scoreMaximum<=0 || scoreValue<0 || scoreValue>scoreMaximum} onClick={()=>void run(()=>submitCompetitionScore({entry_id:scoreEntry,criterion,score:scoreValue,maximum_score:scoreMaximum}),"Competition score recorded.")}>Submit judge score</Btn>
         </> : <p className="mt-2 text-sm text-muted">Competition creation and administration are available to authorised managers.</p>}
         <div className="mt-3 space-y-2">{competitions.map((row) => <div key={show(row.id)} className="rounded-xl border border-line p-2 text-sm"><p className="font-semibold">{show(row.title)} · {show(row.competition_tier)}</p><p>{show(row.status)} · {show(row.scheduled_start)} · Stage {show(row.current_stage)}</p></div>)}</div>
       </Card>
