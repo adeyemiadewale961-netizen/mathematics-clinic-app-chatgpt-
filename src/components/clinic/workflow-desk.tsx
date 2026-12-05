@@ -8,7 +8,7 @@ import {
   listCompetitions, listTeacherAssignments, markClinicNotificationRead, postFinanceLedgerEntry,
   publishCompetitionQualification, queueClinicNotifications, readPracticeSettings, registerForCompetition, submitCompetitionScore, transitionCompetitionStage,
   refreshClinicLeaderboard, requestParentCoins, restoreClinicAccount, scheduleCompetitionStage,
-  sendClinicMessage, submitTeacherAssignment, suspendClinicAccount, transitionCompetitionStage,
+  sendClinicMessage, submitTeacherAssignment, suspendClinicAccount,
   updatePracticeSettings,
 } from "@/lib/clinic/workflows";
 
@@ -123,7 +123,7 @@ export function WorkflowDesk() {
           </select>
           <label className="mt-2 block text-sm">Stages (1–10)<input className="mt-1 min-h-11 w-full rounded-2xl border border-line px-3" type="number" min="1" max="10" value={stageCount} onChange={(e) => setStageCount(Math.max(1,Math.min(10,Number(e.target.value)||1)))}/></label>
           <Btn className="mt-2" disabled={busy || !competitionTitle.trim()} onClick={() => void run(async () => {
-            await createCompetition({title:competitionTitle,tier:competitionTier,timezone:"Africa/Lagos",stages:Array.from({length:stageCount},(_,i)=>({title:"Stage "+(i+1),duration_minutes:60,qualification_percent:i===stageCount-1?100:50}))});
+            await createCompetition({title:competitionTitle,tier:competitionTier,timezone:"Africa/Lagos",settings:{entry_coins:entryCoins},stages:Array.from({length:stageCount},(_,i)=>({title:"Stage "+(i+1),duration_minutes:60,qualification_percent:i===stageCount-1?100:50}))});
             setCompetitionTitle("");
           },"Competition and stages created.")}>Create competition</Btn>
           <Field className="mt-3" value={stageId} onChange={(e) => setStageId(e.target.value)} placeholder="Stage UUID for scheduling / qualification" aria-label="Stage ID"/>
