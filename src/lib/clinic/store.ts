@@ -1117,7 +1117,7 @@ export const useClinic = create<Data & Actions>()(
         if (!title.trim()) return "Name the video.";
         try {
           const saved = await submitClinicVideoClip(title);
-          const clip: VideoClip = { id: saved.id, ownerId: me.id, title: title.trim(), status: "pending", votes: [] };
+          const clip: VideoClip = { id: saved.id, ownerId: me.id, title: title.trim(), status: "pending", votes: [], voteCount: 0 };
           set({ videos: [clip, ...get().videos.filter((item) => item.id !== clip.id)] });
           get().flash("Video submission saved securely and is awaiting approval.");
           return null;
@@ -1136,7 +1136,7 @@ export const useClinic = create<Data & Actions>()(
           if (result.duplicate) return "You already voted.";
           set({
             people: get().people.map((p) => p.id === me.id ? { ...p, coins: result.balance } : p),
-            videos: get().videos.map((v) => v.id === id ? { ...v, votes: [...v.votes, me.id] } : v),
+            videos: get().videos.map((v) => v.id === id ? { ...v, voteCount: (v.voteCount ?? v.votes.length) + 1 } : v),
             ledger: await loadMyWalletLedger(me.id),
           });
           return null;
