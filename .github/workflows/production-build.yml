@@ -30,7 +30,16 @@ jobs:
       - name: TypeScript validation
         run: npm run typecheck
       - name: Authentication invariants
-        run: npm run check:auth
+        run: |
+          npm run dev -- --host 127.0.0.1 --port 8080 > /tmp/clinic-vite.log 2>&1 &
+          echo $! > /tmp/clinic-vite.pid
+          for i in $(seq 1 30); do
+            if curl --silent --fail http://127.0.0.1:8080/__app-env > /dev/null; then break; fi
+            sleep 2
+          done
+          curl --fail http://127.0.0.1:8080/__app-env
+          npm run check:auth
+          kill "$(cat /tmp/clinic-vite.pid)" || true
       - name: Automated tests
         run: npm test
       - name: Production web build
