@@ -32,7 +32,7 @@ export async function activateVerifiedAccount(photo = ""): Promise<string | null
   if (!wallet.ok) return wallet.error;
   let assignments: Awaited<ReturnType<typeof loadClinicAssignments>> = [];
   let assignmentsWarning = "";
-  let adverts = useClinic.getState().adverts;
+  let adverts: Awaited<ReturnType<typeof loadClinicAdverts>> = [];
   try {
     assignments = await loadClinicAssignments();
     adverts = await loadClinicAdverts();
