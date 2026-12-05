@@ -215,3 +215,23 @@ export async function requestClinicAdvert(input: {
   if (!data?.ok || typeof data.advert_id !== "string") throw new Error("Your advert request could not be saved.");
   return data as { ok: true; duplicate: boolean; advert_id: string; status?: string; balance?: number | null };
 }
+
+export async function loadClinicAdverts() {
+  if (!supabase) throw new Error("Advert service is not configured.");
+  const { data, error } = await supabase.from("mc_adverts")
+    .select("id,sponsor,message,audience,duration_days,priority,status")
+    .order("created_at", { ascending: false }).limit(200);
+  if (error) throw error;
+  return (data ?? []).map((row) => ({
+    id: row.id,
+    sponsor: row.sponsor,
+    message: row.message,
+    days: row.duration_days,
+    priority: row.priority,
+    status: row.status === "published" ? "live" as const
+      : row.status === "rejected" ? "readjust" as const
+      : row.status === "scheduled" ? "scheduled" as const : "requested" as const,
+    paidCoins: 0,
+    audience: row.audience as "teachers" | "students" | "parents" | "ts" | "sp" | "tp" | "all",
+  }));
+}
