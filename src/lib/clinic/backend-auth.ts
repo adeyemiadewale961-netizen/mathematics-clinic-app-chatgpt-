@@ -167,3 +167,32 @@ export async function loadMyWalletLedger(clinicId: string) {
   }));
   return [...coinRows, ...pointRows].sort((a, b) => b.at - a.at).slice(0, 100);
 }
+
+export async function loadClinicAssignments() {
+  if (!supabase) throw new Error("Assignments service is not configured.");
+  const { data, error } = await supabase.from("mc_assignments")
+    .select("id,title,instructions,level,due_at,status")
+    .eq("status", "published")
+    .order("created_at", { ascending: false });
+  if (error) throw error;
+  return (data ?? []).map((row) => ({
+    id: row.id,
+    level: row.level as 1 | 2 | 3,
+    title: row.title,
+    prompt: row.instructions,
+    due: row.due_at ?? "",
+  }));
+}
+
+export async function submitClinicAssignment(assignmentId: string, answerText: string) {
+  if (!supabase) throw new Error("Assignments service is not configured.");
+  const { data: auth, error: authError } = await supabase.auth.getUser();
+  if (authError) throw authError;
+  if (!auth.user) throw new Error("Sign in before submitting an assignment.");
+  const { data, error } = await supabase.from("mc_assignment_submissions")
+    .insert({ assignment_id: assignmentId, student_user_id: auth.user.id, answer_text: answerText.trim() })
+    .select("id,submitted_at,status")
+    .single();
+  if (error) throw error;
+  return { id: data.id, at: Date.parse(data.submitted_at), status: data.status };
+}
