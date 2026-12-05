@@ -1,5 +1,5 @@
 -- Mathematics Clinic: parent coin request postponement and explicit decisions.
--- SOURCE ONLY. Do not apply until reviewed and separately approved.
+-- Applied to the Mathematics Clinic Supabase production project.
 alter table public.mc_parent_coin_requests
   add column if not exists postponed_until timestamptz;
 
