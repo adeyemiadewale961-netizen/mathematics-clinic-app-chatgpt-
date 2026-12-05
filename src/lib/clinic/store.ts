@@ -1159,8 +1159,12 @@ export const useClinic = create<Data & Actions>()(
         if (!clip || clip.ownerId !== me.id) return "Only the owner can ask.";
         if (clip.status !== "approved") return "Ask only after the video is approved.";
         try {
-          await requestClinicVideoUpload(id, note.trim() || "Please publish.");
-          set({ videos: get().videos.map((v) => v.id === id ? { ...v, uploadAsk: note.trim() || "Please publish." } : v) });
+          const result = await requestClinicVideoUpload(id, note.trim() || "Please publish.");
+          set({
+            videos: get().videos.map((v) => v.id === id ? { ...v, uploadAsk: note.trim() || "Please publish." } : v),
+            people: get().people.map((p) => p.id === me.id ? { ...p, coins: result.balance } : p),
+            ledger: await loadMyWalletLedger(me.id),
+          });
           get().flash("Upload request sent.");
           return null;
         } catch (error) {
