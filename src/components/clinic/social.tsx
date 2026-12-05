@@ -465,6 +465,9 @@ export function SponsorScreen() {
   const [agreed, setAgreed] = useState(false);
   const [audience, setAudience] = useState<"teachers" | "students" | "parents" | "ts" | "sp" | "tp" | "all">("all");
   const [error, setError] = useState("");
+  const [mediaFile, setMediaFile] = useState<File | null>(null);
+  const [mediaBusy, setMediaBusy] = useState(false);
+  const [mediaMessage, setMediaMessage] = useState("");
   const visible = adverts.filter((ad) => {
     const who = ad.audience ?? "all";
     if (!me || who === "all") return true;
