@@ -7,6 +7,7 @@ import { careRoomId } from "@/lib/multiplayer/care-room";
 import { compactId } from "@/lib/clinic/cloud";
 import { supabase } from "@/lib/auth/supabase-client";
 import { getParentLinkedChildren, getStudentParentPhone, setStudentParentPhone, updateMyClinicPhone, getClinicDirectory, type ClinicDirectoryContact, requestParentCoins, listParentCoinRequests, respondToParentCoinRequest, postponeParentCoinRequest, type ParentLinkedChild, type ParentCoinRequest } from "@/lib/auth/clinic-auth";
+import { uploadClinicDriveMedia } from "@/lib/clinic/backend-auth";
 import { ASSOCS, canAccessAssociation } from "@/lib/clinic/seed";
 import { useClinic } from "@/lib/clinic/store";
 
@@ -533,6 +534,13 @@ export function SponsorScreen() {
               </select>
             </label>
             <p className="text-xs text-muted">Base fee ₦1,000 before approval. Academic content only. Each live advert holds about 15 seconds. No refund if declined.</p>
+            <div className="rounded-xl border border-line p-3">
+              <label className="block text-sm font-semibold">Attach advert video (optional)</label>
+              <input className="mt-2 block w-full text-sm" type="file" accept="video/mp4,video/webm,video/quicktime" onChange={e=>setMediaFile(e.target.files?.[0]??null)} />
+              <Btn className="mt-2" type="button" tone="paper" disabled={!mediaFile||mediaBusy} onClick={async()=>{if(!mediaFile)return;setMediaBusy(true);setMediaMessage("");try{const result=await uploadClinicDriveMedia(mediaFile,"advert_video");setMediaMessage(`Uploaded for review: ${result.file_name}`);setMediaFile(null);}catch(e){setMediaMessage(e instanceof Error?e.message:"Upload failed.");}finally{setMediaBusy(false);}}}>{mediaBusy?"Uploading…":"Upload video for review"}</Btn>
+              {mediaMessage?<p className="mt-2 text-xs text-muted" role="status">{mediaMessage}</p>:null}
+              <p className="mt-1 text-xs text-muted">Video is stored in the connected Drive and remains pending until an administrator reviews it.</p>
+            </div>
             <label className="flex items-center gap-2 text-sm">
               <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} />
               I agree
