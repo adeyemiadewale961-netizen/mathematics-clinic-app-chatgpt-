@@ -635,7 +635,7 @@ export function ProfileScreen() {
         </p>
         <div className="mt-4 rounded-2xl border border-line bg-card p-3">
           <p className="font-semibold">Your contact phone number</p>
-          <p className="mt-1 text-xs text-muted">Add or update the number people can use to call you. Your number will be visible in the Mathematics Clinic people directory for calling.</p>
+          <p className="mt-1 text-xs text-muted">Add or update the number people can use to call you. Only authorized Mathematics Clinic administrators can see your number and call you. You can also call an administrator.</p>
           <Field className="mt-3" type="tel" inputMode="tel" autoComplete="tel" value={contactPhone} onChange={(event) => setContactPhone(event.target.value)} placeholder="Your phone number" aria-label="Your contact phone number" />
           {phoneMessage ? <p role="status" className="mt-2 text-xs text-muted">{phoneMessage}</p> : null}
           <Btn className="mt-3" disabled={phoneState === "saving" || contactPhone.trim() === (me.phone ?? "").trim()} onClick={async () => {
@@ -898,15 +898,15 @@ export function DirectoryScreen() {
     <div className="space-y-3">
       <h2 className="font-display text-3xl text-navy">Find a person</h2>
       <p className="text-sm text-muted">
-        Search the registered Mathematics Clinic directory. Members' saved phone numbers are available here so you can call them directly.
+        Find Mathematics Clinic administrators to call. Only authorized administrators can see members' phone numbers and call members.
       </p>
       <Field value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Name, Clinic ID, or phone number" aria-label="Search Clinic contacts" />
       {contactsState === "loading" ? <p className="text-sm text-muted">Loading registered contacts…</p> : null}
       {contactsState === "error" ? <p role="alert" className="text-sm text-miss">{contactsError}</p> : null}
       {contactsState === "ready" ? (
         <Card>
-          <p className="font-semibold">Registered members · {clinicContacts.length}</p>
-          {contactRows.length === 0 ? <p className="mt-2 text-sm text-muted">{needle ? "No registered contact matches that search." : "No registered members have added a phone number yet."}</p> : null}
+          <p className="font-semibold">Available Clinic contacts · {clinicContacts.length}</p>
+          {contactRows.length === 0 ? <p className="mt-2 text-sm text-muted">{needle ? "No registered contact matches that search." : "No available Clinic contacts have added a phone number yet."}</p> : null}
           <div className="mt-2 space-y-2">
             {contactRows.map((contact) => (
               <div key={contact.clinic_id} className="flex items-center gap-3 rounded-xl border border-line p-3">
