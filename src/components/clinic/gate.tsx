@@ -126,7 +126,7 @@ export function Gate() {
     email: "",
     gender: "",
     salutation: "",
-    age: 13,
+    age: 14,
     level: 1,
     pin: "",
     role: "student",
