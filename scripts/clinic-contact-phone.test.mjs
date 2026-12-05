@@ -28,7 +28,12 @@ test("authenticated members can find and call active registered members", () => 
   assert.match(directoryFunction, /auth\.getUser\(token\)/);
   assert.match(directoryFunction, /\.eq\("account_status", "active"\)/);
   assert.match(directoryFunction, /\.not\("phone", "is", null\)/);
+  assert.match(directoryFunction, /\.from\("user_roles"\)/);
+  assert.match(directoryFunction, /canCallAllMembers/);
+  assert.match(directoryFunction, /staffRoles\.has/);
+  assert.match(directoryFunction, /canCallAllMembers \|\| \["director", "manager", "admin", "lead", "lead_admin"\]/);
   assert.match(directoryFunction, /full_name, phone, account_role, state/);
+  assert.match(profile, /Only authorized Mathematics Clinic administrators can see your number and call you/);
   assert.match(config, /\[functions\.clinic-profile-phone\]\s+verify_jwt = true/);
   assert.match(config, /\[functions\.clinic-directory\]\s+verify_jwt = true/);
 });
