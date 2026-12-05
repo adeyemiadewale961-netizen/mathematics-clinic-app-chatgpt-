@@ -215,38 +215,18 @@ Deno.serve(async (req: Request) => {
     const userIds = Array.isArray(body.user_ids) ? [...new Set(body.user_ids.filter(isUuid))].slice(0, 5000) : [];
     const title = asText(body.title, 200);
     if (!userIds.length || !title) return fail("Select recipients and provide a notification title.");
-    const scheduledFor = typeof body.scheduled_for === "string" ? body.scheduled_for : new Date().toISOString();
-    const rows = userIds.map((id: string) => ({ user_id: id, category: asText(body.category, 60) || "general", title, body: asText(body.message, 4000), payload: body.payload && typeof body.payload === "object" ? body.payload : {}, scheduled_for: scheduledFor }));
+    const rows = userIds.map((id: string) => ({
+      user_id: id,
+      category: asText(body.category, 60) || "general",
+      title,
+      body: asText(body.message, 4000),
+      payload: body.payload && typeof body.payload === "object" ? body.payload : {},
+      scheduled_for: typeof body.scheduled_for === "string" ? body.scheduled_for : new Date().toISOString(),
+    }));
     const { error } = await db.from("mc_notifications").insert(rows);
-    if (error) return fail("Notifications could not be queued.", 500);
-    let push: { status: string; recipients?: number; reason?: string } = { status: "skipped", reason: "scheduled_for_future" };
-    const appId = Deno.env.get("ONESIGNAL_APP_ID");
-    const apiKey = Deno.env.get("ONESIGNAL_REST_API_KEY");
-    if (Date.parse(scheduledFor) <= Date.now()) {
-      if (!appId || !apiKey) {
-        push = { status: "skipped", reason: "OneSignal secrets are not configured." };
-      } else {
-        try {
-          const response = await fetch("https://api.onesignal.com/notifications", {
-            method: "POST",
-            headers: { "Content-Type": "application/json", "Authorization": `Key ${apiKey}` },
-            body: JSON.stringify({
-              app_id: appId,
-              target_channel: "push",
-              include_aliases: { external_id: userIds },
-              headings: { en: title },
-              contents: { en: asText(body.message, 4000) || title },
-              data: body.payload && typeof body.payload === "object" ? body.payload : {},
-            }),
-          });
-          if (response.ok) push = { status: "sent", recipients: userIds.length };
-          else push = { status: "failed", reason: (await response.text()).slice(0, 500) };
-        } catch (error) {
-          push = { status: "failed", reason: error instanceof Error ? error.message : "OneSignal request failed." };
-        }
-      }
-    }
-    return reply({ ok: true, queued: rows.length, push }, 201);
+    return error
+      ? fail("Notifications could not be queued.", 500)
+      : reply({ ok: true, queued: rows.length, push: "queued_for_OneSignal_dispatch" }, 201);
   }
 
   if (action === "invite_create") {
