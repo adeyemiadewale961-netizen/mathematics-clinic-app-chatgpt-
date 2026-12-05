@@ -2,8 +2,8 @@
 
 - Supabase project ID: `mqykebttvxfwrtcyfpdf`
 - Working branch: `supabase-only-no-grok-no-vercel`
-- Current branch head before this state refresh: `8d09ea49bfd90fbd470d3bc874f22d9382837fb1`
-- Latest fully green CI commit: `dc6ff12b4118241105994c4c1a5392e86d3756aa` (validation run `47550870594`; production verification run `47550870533`).
+- Current branch head before this state refresh: `4ef6d5cb136a5b590765bcbafaf636545d6b7587`
+- Latest fully green CI commit: `4ef6d5cb136a5b590765bcbafaf636545d6b7587` (validation run `47553942596`; production verification run `47553942625`).
 
 ## Environment variable names
 
@@ -65,7 +65,7 @@ Names only. Secret values are held in Supabase Secrets / GitHub Secrets and must
 
 ## Latest implementation — 2026-12-05
 
-- `500b5122dfa49e40a75efa15e237065826a1b6f4` — latest workflow code/test commit before this state refresh; no changes were made to `.github/workflows/`, `vite.config.ts`, or WebView ZIP packaging.
+- `4ef6d5cb136a5b590765bcbafaf636545d6b7587` — final workflow code commit before this state refresh; no changes were made to `.github/workflows/`, `vite.config.ts`, or WebView ZIP packaging.
 - `20261205180000_automatic_competition_and_finance_reconciliation.sql` — due-stage runner, one-minute `pg_cron` schedule, idempotent competition start/end notifications, invite reward RPC, and teacher payout reconciliation RPC with a unique reconciliation record.
 - `20261205180100_question_bank_taxonomy_and_revisions.sql` — Question Bank tags, methods, generated QB codes and revision lineage.
 - `20261205190000_onesignal_notification_dispatch.sql` — retry-limited, concurrency-safe OneSignal notification queue, and a one-minute `pg_cron` dispatcher calling the `onesignal-dispatch` Edge Function.
@@ -75,7 +75,7 @@ Names only. Secret values are held in Supabase Secrets / GitHub Secrets and must
 - OneSignal web push identity registration, service-worker assets, scheduled queue dispatch and announcement speech readout are implemented. Both `ONESIGNAL_APP_ID` and `ONESIGNAL_REST_API_KEY` are required; if either is absent, the dispatcher returns a successful skipped result and leaves queued notifications available for later delivery.
 - `scripts/clinic-workflow-acceptance.test.mjs` adds automated regression/acceptance contract checks for scheduling, notifications, rewards, payouts, Question Bank and server-backed screens. These are source-contract tests, not live staging end-to-end tests.
 - All three pending SQL migrations (automatic scheduling/finance, Question Bank taxonomy/revisions, OneSignal queue dispatch) have been applied successfully to the live Supabase project. All 28 repository Edge Functions, including `clinic-workflows`, `question-bank`, and `onesignal-dispatch`, are ACTIVE.
-- Last previously fully green CI for `dc6ff12b4118241105994c4c1a5392e86d3756aa`: `npm run typecheck`, `npm run check:auth`, `npm test`, `npm run lint`, and `npm run build:web` all passed. Validation run `47550870594` and production verification run `47550870533` both succeeded.
+- Final verified CI for `4ef6d5cb136a5b590765bcbafaf636545d6b7587`: `npm run typecheck`, `npm run check:auth`, `npm test`, `npm run lint`, and `npm run build:web` all passed. Validation run `47553942596` and production verification run `47553942625` both succeeded. All five checks passed; the production run generated the compiled WebView artifact.
 
 ## WebView packaging
 
@@ -117,3 +117,7 @@ Names only. Secret values are held in Supabase Secrets / GitHub Secrets and must
 - Final workflow implementation commits: `500b5122dfa49e40a75efa15e237065826a1b6f4` (OneSignal regression test alignment), `c71c00cb11831f42466eea9715e31193ee9ceae8` (OneSignal cron migration), `a096caf88976ade6a6e32b68e007d44e42024548` (scheduled dispatcher), `45e87320c6e589233ad02297b6a85f11a25d8a55` (optional OneSignal configuration), `80c60c0a4c55e0d134d19156f48c662089d0dcc1` (server-owned progress), `79023342eb775d4a788950b400a13ee4788e7fbb` (server invite/spectator screens), `87ed43880812f7d9225ac904e7ff13c480ec3d1d` (announcement voice readout), `703b99c3158a0d9044ff2096cc16f783ea86d595` (server progress), `906737647b761228e1790f29ad3fbb0ed76631f6` (server competition/video screens), and `7bb32abdd13e5c686c1577f571d464abe2a54a1c` (repair Question Bank migration SQL).
 
 - OneSignal runtime verification: the scheduled `pg_net` invocation returned HTTP 200 and `status: skipped` because `ONESIGNAL_APP_ID` and/or `ONESIGNAL_REST_API_KEY` are not configured. The queue remains pending and the dispatcher automatically resumes when both secrets are added.
+
+- Verified WebView artifact for `4ef6d5cb136a5b590765bcbafaf636545d6b7587`: GitHub Actions artifact ID `15947290332`, name `mathematics-clinic-webview-dist`, containing `mathematics-clinic-webview-dist.zip` (1,097,803 bytes). The inner ZIP was inspected: `index.html` is at the archive root, and both OneSignal worker scripts are included.
+- Final OneSignal queue check: `pg_cron` invokes the dispatcher every minute; recent HTTP responses are 200. The function reports `skipped` while OneSignal secrets are absent, without dropping queued notices.
+- OneSignal worker lint fix commits: `223594e943131dca1db8ad8999494b59afb2175b` and `4ef6d5cb136a5b590765bcbafaf636545d6b7587`.
