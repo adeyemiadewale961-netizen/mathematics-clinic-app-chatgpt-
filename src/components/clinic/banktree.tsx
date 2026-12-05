@@ -1,7 +1,8 @@
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Btn, Card, Field, Area } from "@/components/clinic/chrome";
 import { MultiScan } from "@/components/clinic/scan";
 import { useClinic } from "@/lib/clinic/store";
+import { createCloudQuestion, listCloudQuestions, reviewCloudQuestion, submitCloudQuestion, type CloudQuestion } from "@/lib/clinic/question-bank";
 import { CHOICES, LEVELS, type Choice, type Level, type Question, type StaffTag } from "@/lib/clinic/types";
 
 const TAGS: { id: StaffTag; label: string }[] = [
@@ -179,6 +180,71 @@ const emptyQ = {
   tag: "" as StaffTag | "",
 };
 
+
+function CloudQuestionBank() {
+  const [rows, setRows] = useState<CloudQuestion[]>([]);
+  const [status, setStatus] = useState<CloudQuestion["status"] | "all">("all");
+  const [level, setLevel] = useState<Level>(3);
+  const [topic, setTopic] = useState("");
+  const [subtopic, setSubtopic] = useState("");
+  const [prompt, setPrompt] = useState("");
+  const [options, setOptions] = useState(["","","","",""]);
+  const [correct, setCorrect] = useState<Choice>("A");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const refresh = useCallback(async () => {
+    setBusy(true);
+    try { setRows(await listCloudQuestions({ ...(status === "all" ? {} : { status }), level })); setError(""); }
+    catch (e) { setError(e instanceof Error ? e.message : "Cloud Question Bank could not be loaded."); }
+    finally { setBusy(false); }
+  }, [level,status]);
+  useEffect(() => { void refresh(); }, [refresh]);
+  const create = async () => {
+    setBusy(true); setError("");
+    try {
+      await createCloudQuestion({ level, topic, subtopic, prompt, options, correct_answer: correct, source_kind: "manual" });
+      setPrompt(""); setOptions(["","","","",""]); await refresh();
+    } catch (e) { setError(e instanceof Error ? e.message : "Question draft could not be saved."); }
+    finally { setBusy(false); }
+  };
+  const act = async (task: () => Promise<unknown>) => {
+    setBusy(true); setError("");
+    try { await task(); await refresh(); }
+    catch (e) { setError(e instanceof Error ? e.message : "Question workflow action failed."); }
+    finally { setBusy(false); }
+  };
+  return (
+    <Card>
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="font-semibold">Cloud Question Bank</h3>
+        <Btn tone="ghost" disabled={busy} onClick={() => void refresh()}>Refresh</Btn>
+      </div>
+      <p className="mt-1 text-xs text-muted">Questions and private answer keys are stored in Supabase. Only authorised staff can view correct answers or review submissions.</p>
+      {error ? <p role="alert" className="mt-2 text-sm text-miss">{error}</p> : null}
+      <div className="mt-3 grid grid-cols-2 gap-2">
+        <label className="text-sm">Level<select className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-2" value={level} onChange={(e)=>setLevel(Number(e.target.value) as Level)}><option value={1}>Level 1</option><option value={2}>Level 2</option><option value={3}>Level 3</option></select></label>
+        <label className="text-sm">Status<select className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-2" value={status} onChange={(e)=>setStatus(e.target.value as typeof status)}><option value="all">All statuses</option><option value="draft">Draft</option><option value="pending_review">Pending review</option><option value="approved">Approved</option><option value="rejected">Rejected</option><option value="archived">Archived</option></select></label>
+      </div>
+      <Field className="mt-2" value={topic} onChange={(e)=>setTopic(e.target.value)} placeholder="Topic" aria-label="Cloud question topic"/>
+      <Field className="mt-2" value={subtopic} onChange={(e)=>setSubtopic(e.target.value)} placeholder="Subtopic / method" aria-label="Cloud question subtopic"/>
+      <Area className="mt-2" value={prompt} onChange={(e)=>setPrompt(e.target.value)} placeholder="Question text" aria-label="Cloud question text"/>
+      {options.map((value,index)=><Field key={index} className="mt-2" value={value} onChange={(e)=>setOptions((old)=>old.map((item,i)=>i===index?e.target.value:item))} placeholder={"Option "+CHOICES[index]} aria-label={"Cloud option "+CHOICES[index]}/>)}
+      <label className="mt-2 block text-sm">Correct answer<select className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-2" value={correct} onChange={(e)=>setCorrect(e.target.value as Choice)}>{CHOICES.map((choice)=><option key={choice} value={choice}>{choice}</option>)}</select></label>
+      <Btn className="mt-2" disabled={busy || !topic.trim() || !prompt.trim() || options.some((x)=>!x.trim()) || CHOICES.indexOf(correct)>=options.length} onClick={()=>void create()}>Save secure draft</Btn>
+      <div className="mt-3 space-y-2">
+        {rows.map((row)=><div key={row.id} className="rounded-xl border border-line p-3">
+          <p className="text-xs font-semibold text-clinic">{row.question_code || row.id} · L{row.level} · {row.status}</p>
+          <p className="mt-1 font-semibold">{row.prompt}</p>
+          <p className="text-xs text-muted">{row.topic}{row.subtopic ? " · "+row.subtopic : ""} · Correct: {row.correct_answer || "Not set"}</p>
+          {row.status==="draft" || row.status==="rejected" ? <Btn className="mt-2" tone="paper" disabled={busy} onClick={()=>void act(()=>submitCloudQuestion(row.id))}>Submit for review</Btn> : null}
+          {row.status==="pending_review" ? <div className="mt-2 flex flex-wrap gap-2"><Btn disabled={busy} onClick={()=>void act(()=>reviewCloudQuestion(row.id,"approved"))}>Approve</Btn><Btn tone="miss" disabled={busy} onClick={()=>void act(()=>reviewCloudQuestion(row.id,"rejected"))}>Reject</Btn></div> : null}
+        </div>)}
+        {!busy && rows.length===0 ? <p className="text-sm text-muted">No matching cloud questions.</p> : null}
+      </div>
+    </Card>
+  );
+}
+
 export function BankDesk() {
   const me = useClinic((s) => s.me());
   const topics = useClinic((s) => s.lessonTopics);
@@ -218,6 +284,7 @@ export function BankDesk() {
   return (
     <div className="space-y-3">
       <h2 className="font-display text-3xl text-navy">Question Bank</h2>
+      <CloudQuestionBank />
       <MultiScan level={chosen?.level ?? topicLevel} topic={chosen?.name || "Scanned"} />
       <p className="text-sm text-muted">Codes such as QB-SE-SM-01 stay with staff. Learners never see them. Cancelled questions stay on record but leave practice and lessons.</p>
       <Card>
