@@ -8,6 +8,7 @@ import { compactId } from "@/lib/clinic/cloud";
 import { supabase } from "@/lib/auth/supabase-client";
 import { getParentLinkedChildren, getStudentParentPhone, setStudentParentPhone, updateMyClinicPhone, getClinicDirectory, type ClinicDirectoryContact, requestParentCoins, listParentCoinRequests, respondToParentCoinRequest, postponeParentCoinRequest, type ParentLinkedChild, type ParentCoinRequest } from "@/lib/auth/clinic-auth";
 import { uploadClinicDriveMedia } from "@/lib/clinic/backend-auth";
+import { createClinicInvite, listClinicInvites } from "@/lib/clinic/workflows";
 import { ASSOCS, canAccessAssociation } from "@/lib/clinic/seed";
 import { useClinic } from "@/lib/clinic/store";
 
@@ -1069,7 +1070,6 @@ export function AssocScreen({ id }: { id: string }) {
 }
 
 export function TeacherScreen() {
-  const submissions = useClinic((s) => s.submissions);
   const push = useClinic((s) => s.push);
   return (
     <div className="space-y-3">
@@ -1103,9 +1103,10 @@ export function TeacherScreen() {
         <InviteBox />
       </Card>
       <Card>
-        <h3 className="font-semibold">Pending queue · {submissions.filter((s) => s.verdict === "pending").length}</h3>
+        <h3 className="font-semibold">Assignment workspace</h3>
+        <p className="text-sm text-muted">Assignments, submissions and marking are handled through the secure server assignment desk.</p>
         <Btn className="mt-2" onClick={() => push({ name: "assignments" })}>
-          Open queue
+          Open server assignment desk
         </Btn>
       </Card>
     </div>
@@ -1113,26 +1114,39 @@ export function TeacherScreen() {
 }
 
 function InviteBox() {
-  const inviteFriend = useClinic((s) => s.inviteFriend);
-  const invites = useClinic((s) => s.invites);
-  const me = useClinic((s) => s.me());
-  const [id, setId] = useState("");
+  const [contact, setContact] = useState("");
+  const [rows, setRows] = useState<Record<string, unknown>[]>([]);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const mine = invites.filter((row) => row.by === me?.id);
+  const refresh = useCallback(async () => {
+    try {
+      const result = await listClinicInvites();
+      setRows(result.invites);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Invitations could not be loaded.");
+    }
+  }, []);
+  useEffect(() => { void refresh(); }, [refresh]);
   return (
-    <form
-      className="mt-2 space-y-2"
-      onSubmit={(e) => {
-        e.preventDefault();
-        setError(inviteFriend(id) ?? "");
-      }}
-    >
-      <Field value={id} onChange={(e) => setId(e.target.value)} placeholder="Their clinic number" aria-label="Clinic number" />
-      <Btn type="submit" tone="ghost">Invite</Btn>
-      {mine.map((row) => (
-        <p key={row.id} className="text-xs text-muted">{row.clinicId} · {row.lessons}/3 lessons · {row.paid ? "10 coins paid" : "waiting"}</p>
+    <form className="mt-2 space-y-2" onSubmit={(event) => {
+      event.preventDefault();
+      if (!contact.trim()) return;
+      setBusy(true);
+      setError("");
+      const isEmail = contact.includes("@");
+      void createClinicInvite(isEmail ? { email: contact.trim() } : { phone: contact.trim() })
+        .then(async () => { setContact(""); await refresh(); })
+        .catch((cause) => setError(cause instanceof Error ? cause.message : "Invitation could not be created."))
+        .finally(() => setBusy(false));
+    }}>
+      <Field value={contact} onChange={(event) => setContact(event.target.value)} placeholder="Invitee email or phone number" aria-label="Invitee email or phone"/>
+      <Btn type="submit" tone="ghost" disabled={busy || !contact.trim()}>{busy ? "Creating…" : "Create server invitation"}</Btn>
+      {error ? <p role="alert" className="text-xs text-miss">{error}</p> : null}
+      {rows.map((row) => (
+        <p key={String(row.id)} className="text-xs text-muted">
+          {String(row.invite_code)} · {String(row.status)} · {String(row.reward_coins)} reward coins
+        </p>
       ))}
-      {error ? <p className="text-sm text-miss">{error}</p> : null}
     </form>
   );
 }
