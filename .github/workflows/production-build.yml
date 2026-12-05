@@ -50,7 +50,7 @@ jobs:
       - name: Prepare compiled WebView dist directory
         if: success()
         run: |
-          rm -rf dist release
+          rm -rf release
           mkdir -p dist release
           if [ -f .output/public/index.html ]; then
             cp -a .output/public/. dist/
