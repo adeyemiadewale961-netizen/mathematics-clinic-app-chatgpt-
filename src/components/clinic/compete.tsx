@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Btn, Card, Charge } from "@/components/clinic/chrome";
 import { compLabel, useClinic } from "@/lib/clinic/store";
 import type { CompKind } from "@/lib/clinic/types";
+import { listCompetitions, registerForCompetition } from "@/lib/clinic/workflows";
 
 const kinds: { id: CompKind; feature: "comp.general" | "comp.pro" | "comp.national" | "comp.spectator" | "comp.invite"; line: string }[] = [
   { id: "invite", feature: "comp.invite", line: "Friends only. Share a lobby code. This is not the state competition." },
@@ -61,6 +62,76 @@ function SharedStart({ kind }: { kind: "general" | "pro" | "national" }) {
 }
 
 export function CompDetail({ kind }: { kind: CompKind }) {
+  if (kind === "general" || kind === "pro" || kind === "national") {
+    return <ServerCompetitionDetail kind={kind} />;
+  }
+  return <LegacyCompDetail kind={kind} />;
+}
+
+function ServerCompetitionDetail({ kind }: { kind: "general" | "pro" | "national" }) {
+  const me = useClinic((s) => s.me());
+  const [competitions, setCompetitions] = useState<Record<string, unknown>[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  const tier = kind === "general" ? "state" : kind === "pro" ? "interstate_pro" : "national";
+  const refresh = useCallback(async () => {
+    setBusy(true);
+    try {
+      const result = await listCompetitions();
+      setCompetitions(result.competitions);
+      setMessage("");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "The competition schedule could not be loaded.");
+    } finally {
+      setBusy(false);
+    }
+  }, []);
+  useEffect(() => { void refresh(); }, [refresh]);
+  if (!me) return null;
+  const matching = competitions.filter((item) => item.competition_tier === tier);
+  return (
+    <div className="space-y-3">
+      <h2 className="font-display text-3xl text-navy">{compLabel(kind)}</h2>
+      <p className="text-sm text-muted">Competition schedules, stages, registration and progress are loaded from Mathematics Clinic's Supabase records.</p>
+      <Btn tone="ghost" disabled={busy} onClick={() => void refresh()}>Refresh schedule</Btn>
+      {message ? <p role="alert" className="text-sm text-miss">{message}</p> : null}
+      {matching.map((competition) => {
+        const stages = Array.isArray(competition.stages) ? competition.stages as Record<string, unknown>[] : [];
+        const accepting = competition.status === "scheduled" || competition.status === "active";
+        return (
+          <Card key={String(competition.id)}>
+            <p className="font-semibold">{String(competition.title ?? "Competition")}</p>
+            <p className="mt-1 text-sm text-muted">{String(competition.status)} · {String(competition.state_code ?? "All states")} · Starts {String(competition.scheduled_start ?? "To be announced")}</p>
+            <p className="mt-2 text-sm">Current stage: {String(competition.current_stage ?? 1)}</p>
+            <div className="mt-2 space-y-1">
+              {stages.map((stage) => (
+                <p key={String(stage.id)} className="text-xs text-muted">
+                  Stage {String(stage.stage_number)} · {String(stage.title)} · {String(stage.status)} · {String(stage.scheduled_start ?? "Time pending")}
+                </p>
+              ))}
+            </div>
+            <Btn className="mt-3" disabled={busy || !accepting} onClick={() => void (async () => {
+              setBusy(true);
+              setMessage("");
+              try {
+                await registerForCompetition(String(competition.id));
+                setMessage("Your registration is recorded on the server.");
+                await refresh();
+              } catch (error) {
+                setMessage(error instanceof Error ? error.message : "Registration could not be completed.");
+              } finally {
+                setBusy(false);
+              }
+            })()}>Register with server</Btn>
+          </Card>
+        );
+      })}
+      {!busy && matching.length === 0 ? <p className="rounded-xl border border-line p-3 text-sm text-muted">No {compLabel(kind)} competition is currently scheduled.</p> : null}
+    </div>
+  );
+}
+
+function LegacyCompDetail({ kind }: { kind: CompKind }) {
   const me = useClinic((s) => s.me());
   const rules = useClinic((s) => s.compRules);
   const standings = useClinic((s) => s.standings);
