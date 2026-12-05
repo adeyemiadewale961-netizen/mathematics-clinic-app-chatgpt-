@@ -30,8 +30,7 @@ Deno.serve(async (request: Request) => {
   try { body = await request.json(); } catch { return json({ error: "Invalid request." }, 400); }
   const rawPhone = typeof body.phone === "string" ? body.phone.trim() : "";
   const phone = rawPhone.replace(/[^0-9+]/g, "");
-  const digits = phone.replace(/\D/g, "");
-  if (digits.length < 8 || digits.length > 15 || (phone.includes("+") && !phone.startsWith("+"))) {
+  if (!/^\\+?\\d{8,15}$/.test(phone)) {
     return json({ error: "Enter a valid phone number with 8 to 15 digits." }, 400);
   }
 
