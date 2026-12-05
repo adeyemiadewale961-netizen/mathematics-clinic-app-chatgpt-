@@ -5,6 +5,7 @@ import { AssignmentScreens, CompDetail, CompeteHome, VideoVoteScreen } from "@/c
 import { Away, Gate, LockGate, restoreVerifiedClinicSession } from "@/components/clinic/gate";
 import { CoinDesk, HomeScreen, LiveScreen, PracticeSetup, ReviewScreen, SessionScreen, VideoScreen } from "@/components/clinic/learn";
 import { Splash } from "@/components/clinic/splash";
+import { WorkflowDesk } from "@/components/clinic/workflow-desk";
 import {
   AssocScreen,
   AssociationsScreen,
@@ -149,6 +150,8 @@ function Screens({ onReplay }: { onReplay: () => void }) {
       return <BankDesk />;
     case "staff":
       return <StaffScreen />;
+    case "workflow":
+      return <WorkflowDesk />;
     case "videos":
       return <VideoVoteScreen />;
     default:
