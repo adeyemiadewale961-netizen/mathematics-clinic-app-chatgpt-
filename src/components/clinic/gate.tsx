@@ -211,7 +211,7 @@ export function Gate() {
               email: form.email,
               gender: form.gender as "Male" | "Female",
               salutation: form.salutation,
-              age: form.age,
+              age: form.age,\n              birth_year: form.birthYear ?? 2012,
               academic_level: form.level,
               state: form.state,
               country: form.country,
