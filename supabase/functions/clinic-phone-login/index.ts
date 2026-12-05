@@ -39,7 +39,7 @@ Deno.serve(async (request: Request) => {
   try { body = await request.json(); } catch { return json({ error: "Invalid sign-in details." }, 400); }
   const phone = phoneDigits(body.phone);
   const pin = typeof body.pin === "string" ? body.pin : "";
-  if (phone.length < 8 || phone.length > 15 || !/^\d{4}$/.test(pin)) {
+  if ((!clinicId && (phone.length < 8 || phone.length > 15)) || !/^\d{4}$/.test(pin)) {
     return json({ error: "Enter your phone number and four-digit PIN." }, 400);
   }
 
