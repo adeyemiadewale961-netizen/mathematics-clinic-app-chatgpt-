@@ -10,7 +10,7 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
   headers: { ...corsHeaders, "Content-Type": "application/json", "Cache-Control": "no-store" },
 });
 type Action =
-  | "create_question" | "update_question" | "submit_question" | "review_question"
+  | "create_question" | "update_question" | "submit_question" | "review_question" | "list_questions"
   | "save_written_solution" | "submit_written_solution" | "review_written_solution"
   | "set_written_release" | "save_video_solution";
 const staffRoles = ["director", "lead", "admin"];
@@ -41,7 +41,7 @@ Deno.serve(async (request: Request) => {
   try { body = await request.json(); } catch { return json({ error: "Invalid request." }, 400); }
   const action = body.action as Action;
   const validActions: Action[] = [
-    "create_question", "update_question", "submit_question", "review_question",
+    "create_question", "update_question", "submit_question", "review_question", "list_questions",
     "save_written_solution", "submit_written_solution", "review_written_solution",
     "set_written_release", "save_video_solution",
   ];
@@ -65,6 +65,25 @@ Deno.serve(async (request: Request) => {
     source_kind: ["manual", "single_scan", "multi_scan", "import"].includes(String(input.source_kind))
       ? input.source_kind : "manual",
   });
+
+  if (action === "list_questions") {
+    const level = Number(body.level);
+    const status = typeof body.status === "string" ? body.status : "";
+    let query = db.from("mc_question_bank")
+      .select("id,question_code,level,topic,subtopic,prompt,options,exam_type,exam_year,difficulty,source_kind,status,review_note,created_at")
+      .order("created_at", { ascending: false }).limit(500);
+    if ([1,2,3].includes(level)) query = query.eq("level", level);
+    if (["draft","pending_review","approved","rejected","archived"].includes(status)) query = query.eq("status", status);
+    const { data: questions, error } = await query;
+    if (error) return json({ error: "Question Bank records could not be loaded." }, 503);
+    const ids = (questions ?? []).map((q) => q.id);
+    const { data: answers, error: answerListError } = ids.length
+      ? await db.from("mc_question_answers").select("question_id,correct_answer").in("question_id", ids)
+      : { data: [], error: null };
+    if (answerListError) return json({ error: "Private answer keys could not be loaded." }, 503);
+    const answerMap = new Map((answers ?? []).map((row: { question_id: string; correct_answer: string }) => [row.question_id, row.correct_answer]));
+    return json({ ok: true, questions: (questions ?? []).map((question) => ({ ...question, correct_answer: answerMap.get(question.id) ?? null })) });
+  }
 
   if (action === "set_written_release") {
     if (!isDirector) return json({ error: "Only the Director can change the global written-solution release switch." }, 403);
