@@ -142,3 +142,7 @@ export const acceptClinicInvite = (invite_code: string) =>
 export const listClinicFinance = () => invokeClinicWorkflow<{ entries: Array<Record<string, unknown>> }>("finance_list");
 export const listClinicSuspensions = (target_user_id?: string) =>
   invokeClinicWorkflow<{ suspensions: Array<Record<string, unknown>> }>("suspensions_list", { target_user_id });
+
+
+export const registerForCompetition = (competition_id: string) =>
+  invokeClinicWorkflow<{ entry: Record<string, unknown> }>("competition_register", { competition_id });
