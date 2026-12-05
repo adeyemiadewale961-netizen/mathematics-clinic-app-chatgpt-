@@ -1,14 +1,26 @@
 name: Activate Google Drive OAuth
 
 on:
+  push:
+    branches:
+      - supabase-only-no-grok-no-vercel
+    paths:
+      - "supabase/functions/google-drive-oauth/**"
+      - "supabase/migrations/20261205000100_google_drive_oauth_connection.sql"
+      - ".github/workflows/deploy-google-drive-oauth.yml"
   workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: google-drive-oauth-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   activate-google-drive-oauth:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -28,24 +40,24 @@ jobs:
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
         run: |
-          secret_list="$(npx --yes supabase@latest secrets list --remote=mqykebttvxfwrtcyfpdf 2>&1)"
+          secret_list="$(npx --yes supabase@latest secrets list --project-ref mqykebttvxfwrtcyfpdf 2>&1)"
           for required in GOOGLE_DRIVE_CLIENT_ID GOOGLE_DRIVE_CLIENT_SECRET; do
-            if ! printf '%s\n' "$secret_list" | grep -Fq "$required"; then
+            if ! printf '%s\\n' "$secret_list" | grep -Fq "$required"; then
               echo "Missing Supabase Edge Function secret: $required"
               exit 1
             fi
           done
-          if ! printf '%s\n' "$secret_list" | grep -Fq "GOOGLE_TOKEN_ENCRYPTION_KEY"; then
+          if ! printf '%s\\n' "$secret_list" | grep -Fq "GOOGLE_TOKEN_ENCRYPTION_KEY"; then
             encryption_key="$(openssl rand -base64 32)"
             echo "::add-mask::$encryption_key"
-            npx --yes supabase@latest secrets set "GOOGLE_TOKEN_ENCRYPTION_KEY=$encryption_key" --remote=mqykebttvxfwrtcyfpdf --yes
+            npx --yes supabase@latest secrets set "GOOGLE_TOKEN_ENCRYPTION_KEY=$encryption_key" --project-ref mqykebttvxfwrtcyfpdf
             unset encryption_key
           fi
-      - name: Apply only the Google Drive OAuth database migration
+      - name: Apply Google Drive OAuth database migration
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
         run: |
-          npx --yes supabase@latest db query --remote=mqykebttvxfwrtcyfpdf --file supabase/migrations/20261205000100_google_drive_oauth_connection.sql --yes
+          npx --yes supabase@latest db query --project-ref mqykebttvxfwrtcyfpdf --file supabase/migrations/20261205000100_google_drive_oauth_connection.sql
       - name: Deploy Google Drive OAuth Edge Function
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
