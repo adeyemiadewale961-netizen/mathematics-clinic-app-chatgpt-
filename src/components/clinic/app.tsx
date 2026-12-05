@@ -24,6 +24,7 @@ import {
 } from "@/components/clinic/social";
 import { BankDesk, LeaderboardScreen, LessonsScreen, ProgressScreen, ResearchScreen, SettingsScreen, StaffScreen } from "@/components/clinic/more";
 import { useClinic } from "@/lib/clinic/store";
+import { registerOneSignalIdentity } from "@/lib/clinic/onesignal";
 
 export function ClinicRoot() {
   const [splashDone, setSplashDone] = useState(false);
@@ -66,6 +67,9 @@ function ClinicApp({ onReplay }: { onReplay: () => void }) {
   const userId = useClinic((s) => s.sessionUserId);
   const hub = useClinic((s) => s.hubOpen);
   const locked = useClinic((s) => s.locked);
+  useEffect(() => {
+    if (userId) void registerOneSignalIdentity(userId);
+  }, [userId]);
   if (!userId) return <Gate />;
   if (locked) return <LockGate />;
   if (!hub) return <Away />;
