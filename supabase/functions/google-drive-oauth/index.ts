@@ -1,0 +1,134 @@
+import { createClient } from "npm:@supabase/supabase-js@2";
+
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
+  status,
+  headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" },
+});
+
+const hex = (bytes: Uint8Array) => [...bytes].map((b) => b.toString(16).padStart(2, "0")).join("");
+const base64 = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes));
+const fromBase64 = (value: string) => Uint8Array.from(atob(value), (c) => c.charCodeAt(0));
+
+async function sha256(value: string) {
+  return hex(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value))));
+}
+
+async function encryptToken(token: string, encodedKey: string) {
+  const rawKey = fromBase64(encodedKey);
+  if (rawKey.length !== 32) throw new Error("GOOGLE_TOKEN_ENCRYPTION_KEY must be a base64-encoded 32-byte key.");
+  const key = await crypto.subtle.importKey("raw", rawKey, "AES-GCM", false, ["encrypt"]);
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const cipher = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, new TextEncoder().encode(token));
+  return { ciphertext: base64(new Uint8Array(cipher)), iv: base64(iv) };
+}
+
+function page(message: string, status = 200) {
+  const safe = message.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]!));
+  return new Response(`<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>Mathematics Clinic Drive</title></head><body style="font:16px system-ui;padding:32px"><h2>Mathematics Clinic</h2><p>${safe}</p></body></html>`, {
+    status, headers: { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" },
+  });
+}
+
+Deno.serve(async (request: Request) => {
+  if (request.method !== "GET") return json({ error: "Use the secure browser sign-in link." }, 405);
+
+  const supabaseUrl = Deno.env.get("SUPABASE_URL");
+  const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  const clientId = Deno.env.get("GOOGLE_CLIENT_ID");
+  const clientSecret = Deno.env.get("GOOGLE_CLIENT_SECRET");
+  const encryptionKey = Deno.env.get("GOOGLE_TOKEN_ENCRYPTION_KEY");
+  if (!supabaseUrl || !serviceKey || !clientId || !clientSecret || !encryptionKey) {
+    return json({ error: "Google Drive connection is not configured. Required server secrets are missing." }, 503);
+  }
+
+  const admin = createClient(supabaseUrl, serviceKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  const redirectUri = `${supabaseUrl.replace(/\/$/, "")}/functions/v1/google-drive-oauth`;
+  const url = new URL(request.url);
+  const code = url.searchParams.get("code");
+  const state = url.searchParams.get("state");
+  const providerError = url.searchParams.get("error");
+
+  if (providerError) return page("Google sign-in was cancelled. You can close this page.", 400);
+
+  if (!code && !state) {
+    const random = crypto.getRandomValues(new Uint8Array(32));
+    const stateValue = base64(random).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+    const { error } = await admin.from("mc_google_drive_oauth_states").insert({
+      state_hash: await sha256(stateValue),
+      expires_at: new Date(Date.now() + 10 * 60 * 1000).toISOString(),
+    });
+    if (error) return json({ error: "Could not start secure Google sign-in." }, 503);
+
+    const authUrl = new URL("https://accounts.google.com/o/oauth2/v2/auth");
+    authUrl.search = new URLSearchParams({
+      client_id: clientId,
+      redirect_uri: redirectUri,
+      response_type: "code",
+      scope: "openid email https://www.googleapis.com/auth/drive",
+      access_type: "offline",
+      prompt: "consent",
+      include_granted_scopes: "true",
+      state: stateValue,
+    }).toString();
+    return Response.redirect(authUrl.toString(), 302);
+  }
+
+  if (!code || !state || state.length > 256) return page("The Google sign-in response was incomplete. Start again from the Mathematics Clinic setup.", 400);
+
+  const stateHash = await sha256(state);
+  const { data: stateRow, error: stateReadError } = await admin
+    .from("mc_google_drive_oauth_states")
+    .select("state_hash")
+    .eq("state_hash", stateHash)
+    .is("consumed_at", null)
+    .gt("expires_at", new Date().toISOString())
+    .maybeSingle();
+  if (stateReadError || !stateRow) return page("This sign-in link has expired or was already used. Start again.", 400);
+
+  const { data: consumed, error: consumeError } = await admin
+    .from("mc_google_drive_oauth_states")
+    .update({ consumed_at: new Date().toISOString() })
+    .eq("state_hash", stateHash)
+    .is("consumed_at", null)
+    .select("state_hash")
+    .maybeSingle();
+  if (consumeError || !consumed) return page("This sign-in link has expired or was already used. Start again.", 400);
+
+  const tokenResponse = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      code,
+      client_id: clientId,
+      client_secret: clientSecret,
+      redirect_uri: redirectUri,
+      grant_type: "authorization_code",
+    }),
+  });
+  const tokenData = await tokenResponse.json().catch(() => ({})) as {
+    access_token?: string; refresh_token?: string; error?: string; expires_in?: number;
+  };
+  if (!tokenResponse.ok || !tokenData.refresh_token) {
+    return page("Google did not return a refresh token. Revoke this app's access in your Google Account and start again, ensuring the consent screen requests offline access.", 502);
+  }
+
+  const profileResponse = await fetch("https://www.googleapis.com/oauth2/v2/userinfo", {
+    headers: { Authorization: `Bearer ${tokenData.access_token}` },
+  });
+  const profile = await profileResponse.json().catch(() => ({})) as { email?: string };
+  if (!profileResponse.ok || !profile.email) return page("Google authorised the connection, but the account email could not be confirmed.", 502);
+
+  const encrypted = await encryptToken(tokenData.refresh_token, encryptionKey);
+  const { error: saveError } = await admin.from("mc_google_drive_connection").upsert({
+    singleton: true,
+    google_email: profile.email,
+    refresh_token_ciphertext: encrypted.ciphertext,
+    encryption_iv: encrypted.iv,
+    updated_at: new Date().toISOString(),
+  }, { onConflict: "singleton" });
+  if (saveError) return page("Google sign-in succeeded, but the encrypted connection could not be saved. Contact the app administrator.", 503);
+
+  return page(`Google Drive is connected to ${profile.email}. You can close this page.`);
+});
