@@ -1,0 +1,214 @@
+import { useCallback, useEffect, useState } from "react";
+import { Btn, Card, Field, Area } from "@/components/clinic/chrome";
+import { useClinic } from "@/lib/clinic/store";
+import {
+  acceptClinicInvite, applyAsTeacher, createClinicConversation, createClinicInvite,
+  createTeacherAssignment, createCompetition, listClinicConversations, listClinicFinance,
+  listClinicInvites, listClinicLeaderboard, listClinicNotifications, listClinicSuspensions,
+  listCompetitions, listTeacherAssignments, markClinicNotificationRead, postFinanceLedgerEntry,
+  publishCompetitionQualification, queueClinicNotifications, readPracticeSettings,
+  refreshClinicLeaderboard, requestParentCoins, restoreClinicAccount, scheduleCompetitionStage,
+  sendClinicMessage, submitTeacherAssignment, suspendClinicAccount, transitionCompetitionStage,
+  updatePracticeSettings,
+} from "@/lib/clinic/workflows";
+
+type Row = Record<string, unknown>;
+const show = (value: unknown) => typeof value === "string" ? value : JSON.stringify(value ?? "");
+
+export function WorkflowDesk() {
+  const me = useClinic((s) => s.me());
+  const push = useClinic((s) => s.push);
+  const [message, setMessage] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [competitions, setCompetitions] = useState<Row[]>([]);
+  const [assignments, setAssignments] = useState<Row[]>([]);
+  const [notifications, setNotifications] = useState<Row[]>([]);
+  const [conversations, setConversations] = useState<Row[]>([]);
+  const [finance, setFinance] = useState<Row[]>([]);
+  const [invites, setInvites] = useState<Row[]>([]);
+  const [leaderboard, setLeaderboard] = useState<Row[]>([]);
+  const [suspensions, setSuspensions] = useState<Row[]>([]);
+  const [practice, setPractice] = useState<Row>({});
+  const [competitionTitle, setCompetitionTitle] = useState("");
+  const [competitionTier, setCompetitionTier] = useState<"state"|"interstate_pro"|"national">("state");
+  const [stageCount, setStageCount] = useState(3);
+  const [stageId, setStageId] = useState("");
+  const [schedule, setSchedule] = useState("");
+  const [assignmentTitle, setAssignmentTitle] = useState("");
+  const [assignmentInstructions, setAssignmentInstructions] = useState("");
+  const [assignmentLevel, setAssignmentLevel] = useState<1|2|3>(1);
+  const [assignmentId, setAssignmentId] = useState("");
+  const [answer, setAnswer] = useState("");
+  const [teacherName, setTeacherName] = useState("");
+  const [teacherQualification, setTeacherQualification] = useState("");
+  const [teacherSubjects, setTeacherSubjects] = useState("Mathematics");
+  const [inviteCode, setInviteCode] = useState("");
+  const [inviteEmail, setInviteEmail] = useState("");
+  const [coins, setCoins] = useState(100);
+  const [notifyIds, setNotifyIds] = useState("");
+  const [notifyTitle, setNotifyTitle] = useState("");
+  const [notifyBody, setNotifyBody] = useState("");
+  const [conversationTitle, setConversationTitle] = useState("");
+  const [conversationId, setConversationId] = useState("");
+  const [chatText, setChatText] = useState("");
+  const [ledgerOwner, setLedgerOwner] = useState("");
+  const [ledgerAmount, setLedgerAmount] = useState(10000);
+  const [ledgerReference, setLedgerReference] = useState("");
+  const [targetUser, setTargetUser] = useState("");
+  const [suspensionReason, setSuspensionReason] = useState("");
+  const [board, setBoard] = useState("competition");
+
+  const staff = Boolean(me && ["lead","director","admin","teacher"].includes(me.role));
+  const manager = Boolean(me && ["lead","director","admin"].includes(me.role));
+  const financeStaff = Boolean(me && ["director","admin"].includes(me.role));
+
+  const refresh = useCallback(async () => {
+    setBusy(true);
+    try {
+      const tasks: Promise<unknown>[] = [
+        listCompetitions().then((x) => setCompetitions(x.competitions)),
+        listTeacherAssignments().then((x) => setAssignments(x.assignments)),
+        listClinicNotifications().then((x) => setNotifications(x.notifications)),
+        listClinicConversations().then((x) => setConversations(x.conversations)),
+        listClinicInvites().then((x) => setInvites(x.invites)),
+        listClinicLeaderboard(board).then((x) => setLeaderboard(x.leaderboard)),
+        readPracticeSettings().then((x) => setPractice(x.settings)),
+      ];
+      if (financeStaff) tasks.push(listClinicFinance().then((x) => setFinance(x.entries)));
+      if (manager) tasks.push(listClinicSuspensions().then((x) => setSuspensions(x.suspensions)));
+      const settled = await Promise.allSettled(tasks);
+      const failures = settled.filter((x) => x.status === "rejected");
+      setMessage(failures.length ? failures.length + " data sections could not be refreshed; check the signed-in account permissions." : "All available workflow data refreshed.");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Refresh failed.");
+    } finally {
+      setBusy(false);
+    }
+  }, [board, financeStaff, manager]);
+
+  useEffect(() => { void refresh(); }, [refresh]);
+
+  const run = async (task: () => Promise<unknown>, success: string) => {
+    setBusy(true);
+    setMessage("");
+    try { await task(); setMessage(success); await refresh(); }
+    catch (error) { setMessage(error instanceof Error ? error.message : "The workflow could not be completed."); }
+    finally { setBusy(false); }
+  };
+
+  if (!me) return null;
+  return (
+    <div className="space-y-3">
+      <div className="flex items-center justify-between gap-2">
+        <div><h2 className="font-display text-3xl text-navy">Live workflow desk</h2><p className="text-xs text-muted">Secure Supabase-backed operations</p></div>
+        <Btn tone="ghost" disabled={busy} onClick={() => void refresh()}>Refresh</Btn>
+      </div>
+      {message ? <p role="status" className="rounded-xl bg-mist p-3 text-sm">{message}</p> : null}
+
+      <Card>
+        <h3 className="font-semibold">Competition stages and scheduling</h3>
+        <p className="text-xs text-muted">Create stage plans, schedule stages, pause/restart with a reason, publish qualification and review the live schedule.</p>
+        {manager ? <>
+          <Field className="mt-2" value={competitionTitle} onChange={(e) => setCompetitionTitle(e.target.value)} placeholder="Competition title" aria-label="Competition title"/>
+          <select className="mt-2 min-h-11 w-full rounded-2xl border border-line bg-card px-3" value={competitionTier} onChange={(e) => setCompetitionTier(e.target.value as typeof competitionTier)}>
+            <option value="state">State tier</option><option value="interstate_pro">Interstate Pro</option><option value="national">National</option>
+          </select>
+          <label className="mt-2 block text-sm">Stages (1–10)<input className="mt-1 min-h-11 w-full rounded-2xl border border-line px-3" type="number" min="1" max="10" value={stageCount} onChange={(e) => setStageCount(Math.max(1,Math.min(10,Number(e.target.value)||1)))}/></label>
+          <Btn className="mt-2" disabled={busy || !competitionTitle.trim()} onClick={() => void run(async () => {
+            await createCompetition({title:competitionTitle,tier:competitionTier,timezone:"Africa/Lagos",stages:Array.from({length:stageCount},(_,i)=>({title:"Stage "+(i+1),duration_minutes:60,qualification_percent:i===stageCount-1?100:50}))});
+            setCompetitionTitle("");
+          },"Competition and stages created.")}>Create competition</Btn>
+          <Field className="mt-3" value={stageId} onChange={(e) => setStageId(e.target.value)} placeholder="Stage UUID for scheduling / qualification" aria-label="Stage ID"/>
+          <label className="mt-2 block text-sm">Schedule start<input className="mt-1 min-h-11 w-full rounded-2xl border border-line px-3" type="datetime-local" value={schedule} onChange={(e) => setSchedule(e.target.value)}/></label>
+          <div className="mt-2 flex flex-wrap gap-2">
+            <Btn tone="paper" disabled={busy || !stageId || !schedule} onClick={() => void run(() => scheduleCompetitionStage({stage_id:stageId,scheduled_start:new Date(schedule).toISOString()}),"Stage scheduled.")}>Schedule stage</Btn>
+            <Btn tone="paper" disabled={busy || !stageId} onClick={() => void run(() => publishCompetitionQualification(stageId),"Qualification published.")}>Publish qualification</Btn>
+          </div>
+        </> : <p className="mt-2 text-sm text-muted">Competition creation and administration are available to authorised managers.</p>}
+        <div className="mt-3 space-y-2">{competitions.map((row) => <div key={show(row.id)} className="rounded-xl border border-line p-2 text-sm"><p className="font-semibold">{show(row.title)} · {show(row.competition_tier)}</p><p>{show(row.status)} · {show(row.scheduled_start)} · Stage {show(row.current_stage)}</p></div>)}</div>
+      </Card>
+
+      <Card>
+        <h3 className="font-semibold">Practice settings and Question Bank</h3>
+        <p className="mt-1 text-sm text-muted">Current server settings: {show(practice)}</p>
+        {manager ? <div className="mt-2 flex flex-wrap gap-2">
+          <Btn tone="paper" disabled={busy} onClick={() => void run(() => updatePracticeSettings({enabled:true,coin_cost:Number(practice.coin_cost??4),question_count:Number(practice.question_count??10),daily_limit:practice.daily_limit===null?null:Number(practice.daily_limit??10)}),"Practice enabled and settings saved.")}>Save / enable practice</Btn>
+          <Btn tone="ghost" onClick={() => push({name:"bankdesk"})}>Open secure Question Bank desk</Btn>
+        </div> : <Btn className="mt-2" tone="ghost" onClick={() => push({name:"bankdesk"})}>Open Question Bank</Btn>}
+      </Card>
+
+      <Card>
+        <h3 className="font-semibold">Teacher profile and assignments</h3>
+        <Field className="mt-2" value={teacherName} onChange={(e) => setTeacherName(e.target.value)} placeholder="Teacher display name" aria-label="Teacher name"/>
+        <Field className="mt-2" value={teacherQualification} onChange={(e) => setTeacherQualification(e.target.value)} placeholder="Qualification" aria-label="Teacher qualification"/>
+        <Field className="mt-2" value={teacherSubjects} onChange={(e) => setTeacherSubjects(e.target.value)} placeholder="Subjects separated by commas" aria-label="Teacher subjects"/>
+        <Btn className="mt-2" disabled={busy || !teacherName.trim()} onClick={() => void run(() => applyAsTeacher({display_name:teacherName,qualification:teacherQualification,subjects:teacherSubjects.split(",").map((x)=>x.trim()).filter(Boolean)}),"Teacher application submitted.")}>Submit teacher application</Btn>
+        {staff ? <>
+          <Field className="mt-3" value={assignmentTitle} onChange={(e) => setAssignmentTitle(e.target.value)} placeholder="Assignment title" aria-label="Assignment title"/>
+          <Area className="mt-2" value={assignmentInstructions} onChange={(e) => setAssignmentInstructions(e.target.value)} placeholder="Assignment instructions" aria-label="Assignment instructions"/>
+          <select className="mt-2 min-h-11 w-full rounded-2xl border border-line bg-card px-3" value={assignmentLevel} onChange={(e) => setAssignmentLevel(Number(e.target.value) as 1|2|3)}><option value={1}>Level 1</option><option value={2}>Level 2</option><option value={3}>Level 3</option></select>
+          <Btn className="mt-2" disabled={busy || !assignmentTitle.trim()} onClick={() => void run(async()=>{await createTeacherAssignment({title:assignmentTitle,instructions:assignmentInstructions,level:assignmentLevel});setAssignmentTitle("");setAssignmentInstructions("");},"Assignment published.")}>Publish assignment</Btn>
+        </> : null}
+        <div className="mt-3 space-y-2">{assignments.map((row)=><div key={show(row.id)} className="rounded-xl border border-line p-2 text-sm"><p className="font-semibold">{show(row.title)}</p><p>Level {show(row.level)} · due {show(row.due_at)}</p><p>{show(row.instructions)}</p></div>)}</div>
+        <Field className="mt-3" value={assignmentId} onChange={(e)=>setAssignmentId(e.target.value)} placeholder="Assignment UUID" aria-label="Assignment ID"/>
+        <Area className="mt-2" value={answer} onChange={(e)=>setAnswer(e.target.value)} placeholder="Student answer" aria-label="Assignment answer"/>
+        <Btn className="mt-2" disabled={busy || !assignmentId || !answer.trim()} onClick={()=>void run(()=>submitTeacherAssignment(assignmentId,answer),"Assignment submitted.")}>Submit assignment answer</Btn>
+      </Card>
+
+      <Card>
+        <h3 className="font-semibold">Parent requests and invitations</h3>
+        <label className="block text-sm">Coins requested<input className="mt-1 min-h-11 w-full rounded-2xl border border-line px-3" type="number" min="1" value={coins} onChange={(e)=>setCoins(Number(e.target.value)||1)}/></label>
+        <Btn className="mt-2" disabled={busy} onClick={()=>void run(()=>requestParentCoins(coins,"Coin purchase request"),"Parent coin request submitted.")}>Request coins from linked parent</Btn>
+        <Field className="mt-3" value={inviteEmail} onChange={(e)=>setInviteEmail(e.target.value)} placeholder="Invitee email" aria-label="Invitee email"/>
+        <Btn className="mt-2" disabled={busy || !inviteEmail.trim()} onClick={()=>void run(async()=>{await createClinicInvite({email:inviteEmail});setInviteEmail("");},"Invitation created.")}>Create invitation</Btn>
+        <Field className="mt-3" value={inviteCode} onChange={(e)=>setInviteCode(e.target.value)} placeholder="Invitation code" aria-label="Invitation code"/>
+        <Btn className="mt-2" disabled={busy || !inviteCode.trim()} onClick={()=>void run(()=>acceptClinicInvite(inviteCode),"Invitation accepted.")}>Accept invitation</Btn>
+        <div className="mt-3 space-y-1 text-sm">{invites.map((row)=><p key={show(row.id)}>{show(row.invite_code)} · {show(row.status)}</p>)}</div>
+      </Card>
+
+      <Card>
+        <h3 className="font-semibold">Messaging and notifications</h3>
+        <Field className="mt-2" value={conversationTitle} onChange={(e)=>setConversationTitle(e.target.value)} placeholder="New conversation title" aria-label="Conversation title"/>
+        <Btn className="mt-2" disabled={busy} onClick={()=>void run(async()=>{const result=await createClinicConversation({type:"direct",title:conversationTitle});setConversationId(show(result.conversation.id));setConversationTitle("");},"Conversation created.")}>Create private conversation</Btn>
+        <div className="mt-2 space-y-1 text-sm">{conversations.map((row)=><button key={show(row.id)} className="block underline" onClick={()=>setConversationId(show(row.id))}>{show(row.title)||show(row.id)}</button>)}</div>
+        <Field className="mt-3" value={conversationId} onChange={(e)=>setConversationId(e.target.value)} placeholder="Conversation UUID" aria-label="Conversation ID"/>
+        <Area className="mt-2" value={chatText} onChange={(e)=>setChatText(e.target.value)} placeholder="Message" aria-label="Message"/>
+        <Btn className="mt-2" disabled={busy || !conversationId || !chatText.trim()} onClick={()=>void run(async()=>{await sendClinicMessage(conversationId,chatText);setChatText("");},"Message sent.")}>Send message</Btn>
+        {manager ? <>
+          <Field className="mt-3" value={notifyIds} onChange={(e)=>setNotifyIds(e.target.value)} placeholder="Recipient user UUIDs, comma-separated" aria-label="Notification recipient IDs"/>
+          <Field className="mt-2" value={notifyTitle} onChange={(e)=>setNotifyTitle(e.target.value)} placeholder="Notification title" aria-label="Notification title"/>
+          <Area className="mt-2" value={notifyBody} onChange={(e)=>setNotifyBody(e.target.value)} placeholder="Notification message" aria-label="Notification message"/>
+          <Btn className="mt-2" disabled={busy || !notifyIds.trim() || !notifyTitle.trim()} onClick={()=>void run(()=>queueClinicNotifications({user_ids:notifyIds.split(",").map((x)=>x.trim()),title:notifyTitle,message:notifyBody}),"Notifications queued.")}>Queue notifications</Btn>
+        </> : null}
+        <div className="mt-3 space-y-2">{notifications.map((row)=><div key={show(row.id)} className="rounded-xl border border-line p-2 text-sm"><p className="font-semibold">{show(row.title)}</p><p>{show(row.body)}</p>{!row.read_at?<Btn tone="ghost" onClick={()=>void run(()=>markClinicNotificationRead(show(row.id)),"Notification marked read.")}>Mark read</Btn>:<span className="text-xs text-muted">Read</span>}</div>)}</div>
+      </Card>
+
+      {financeStaff ? <Card>
+        <h3 className="font-semibold">Finance ledger</h3>
+        <Field className="mt-2" value={ledgerOwner} onChange={(e)=>setLedgerOwner(e.target.value)} placeholder="Owner user UUID (optional)" aria-label="Ledger owner"/>
+        <label className="mt-2 block text-sm">Amount in minor units<input className="mt-1 min-h-11 w-full rounded-2xl border border-line px-3" type="number" min="1" value={ledgerAmount} onChange={(e)=>setLedgerAmount(Number(e.target.value)||1)}/></label>
+        <Field className="mt-2" value={ledgerReference} onChange={(e)=>setLedgerReference(e.target.value)} placeholder="Unique ledger reference" aria-label="Ledger reference"/>
+        <Btn className="mt-2" disabled={busy || !ledgerReference.trim()} onClick={()=>void run(()=>postFinanceLedgerEntry({owner_user_id:ledgerOwner||undefined,entry_type:"adjustment",category:"admin-adjustment",amount_minor:ledgerAmount,currency:"NGN",reference:ledgerReference}),"Ledger entry posted.")}>Post ledger adjustment</Btn>
+        <div className="mt-3 space-y-1 text-xs">{finance.slice(0,30).map((row)=><p key={show(row.id)}>{show(row.created_at)} · {show(row.entry_type)} · {show(row.amount_minor)} {show(row.currency)} · {show(row.reference)}</p>)}</div>
+      </Card> : null}
+
+      <Card>
+        <h3 className="font-semibold">Leaderboard</h3>
+        <Field className="mt-2" value={board} onChange={(e)=>setBoard(e.target.value)} placeholder="Board key" aria-label="Board key"/>
+        {manager?<Btn className="mt-2" tone="paper" disabled={busy} onClick={()=>void run(()=>refreshClinicLeaderboard(board),"Leaderboard refreshed.")}>Refresh leaderboard</Btn>:null}
+        <div className="mt-3 space-y-1 text-sm">{leaderboard.map((row)=><p key={show(row.user_id)}>#{show(row.rank)} · {show(row.user_id)} · {show(row.score)}</p>)}</div>
+      </Card>
+
+      {manager ? <Card>
+        <h3 className="font-semibold">Account suspension controls</h3>
+        <Field className="mt-2" value={targetUser} onChange={(e)=>setTargetUser(e.target.value)} placeholder="Target user UUID" aria-label="Target user UUID"/>
+        <Area className="mt-2" value={suspensionReason} onChange={(e)=>setSuspensionReason(e.target.value)} placeholder="Reason for suspension" aria-label="Suspension reason"/>
+        <div className="mt-2 flex flex-wrap gap-2">
+          <Btn tone="miss" disabled={busy || !targetUser || !suspensionReason.trim()} onClick={()=>void run(()=>suspendClinicAccount(targetUser,suspensionReason),"Account suspended.")}>Suspend account</Btn>
+          <Btn tone="paper" disabled={busy || !targetUser} onClick={()=>void run(()=>restoreClinicAccount(targetUser),"Account restored.")}>Restore account</Btn>
+        </div>
+        <div className="mt-3 space-y-1 text-sm">{suspensions.map((row)=><p key={show(row.user_id)}>{show(row.user_id)} · {show(row.status)} · {show(row.reason)}</p>)}</div>
+      </Card> : null}
+    </div>
+  );
+}
