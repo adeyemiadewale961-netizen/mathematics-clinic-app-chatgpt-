@@ -3,8 +3,9 @@ import { Area, Btn, Card, Charge, Field } from "@/components/clinic/chrome";
 import { compLabel, useClinic } from "@/lib/clinic/store";
 import type { CompKind } from "@/lib/clinic/types";
 import {
-  createTeacherAssignment, listAssignmentSubmissions, listCompetitions, listTeacherAssignments,
-  registerForCompetition, reviewAssignmentSubmission, submitTeacherAssignment,
+  acceptClinicInvite, createClinicInvite, createTeacherAssignment, listAssignmentSubmissions,
+  listClinicInvites, listCompetitions, listTeacherAssignments, registerForCompetition,
+  reviewAssignmentSubmission, submitTeacherAssignment,
 } from "@/lib/clinic/workflows";
 import {
   loadClinicVideoClips, moderateClinicVideoClip, requestClinicVideoUpload,
@@ -91,37 +92,80 @@ function SharedStart({ kind }: { kind: "general" | "pro" | "national" }) {
 }
 
 export function CompDetail({ kind }: { kind: CompKind }) {
-  if (kind === "general" || kind === "pro" || kind === "national") {
-    return <ServerCompetitionDetail kind={kind} />;
-  }
-  return <LegacyCompDetail kind={kind} />;
+  return <ServerCompetitionDetail kind={kind} />;
 }
 
-function ServerCompetitionDetail({ kind }: { kind: "general" | "pro" | "national" }) {
+function ServerCompetitionDetail({ kind }: { kind: CompKind }) {
   const me = useClinic((s) => s.me());
   const [competitions, setCompetitions] = useState<Record<string, unknown>[]>([]);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
+  const [invites, setInvites] = useState<Record<string, unknown>[]>([]);
+  const [contact, setContact] = useState("");
+  const [inviteCode, setInviteCode] = useState("");
   const tier = kind === "general" ? "state" : kind === "pro" ? "interstate_pro" : "national";
   const refresh = useCallback(async () => {
     setBusy(true);
     try {
       const result = await listCompetitions();
       setCompetitions(result.competitions);
+      if (kind === "invite") {
+        const inviteResult = await listClinicInvites();
+        setInvites(inviteResult.invites);
+      }
       setMessage("");
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "The competition schedule could not be loaded.");
     } finally {
       setBusy(false);
     }
-  }, []);
+  }, [kind]);
   useEffect(() => { void refresh(); }, [refresh]);
   if (!me) return null;
-  const matching = competitions.filter((item) => item.competition_tier === tier);
+  const matching = kind === "spectator"
+    ? competitions.filter((item) => item.status === "active")
+    : ["general", "pro", "national"].includes(kind)
+      ? competitions.filter((item) => item.competition_tier === tier)
+      : [];
+  if (kind === "invite") {
+    return (
+      <div className="space-y-3">
+        <h2 className="font-display text-3xl text-navy">Server invitations</h2>
+        <Card>
+          <Field value={contact} onChange={(event) => setContact(event.target.value)} placeholder="Friend's email or phone" aria-label="Invitee contact"/>
+          <Btn className="mt-2" disabled={busy || !contact.trim()} onClick={() => void (async () => {
+            setBusy(true);
+            try {
+              const isEmail = contact.includes("@");
+              await createClinicInvite(isEmail ? { email: contact.trim() } : { phone: contact.trim() });
+              setContact("");
+              await refresh();
+            } catch (error) { setMessage(error instanceof Error ? error.message : "Invitation could not be created."); }
+            finally { setBusy(false); }
+          })()}>Create invitation</Btn>
+        </Card>
+        <Card>
+          <Field value={inviteCode} onChange={(event) => setInviteCode(event.target.value.toUpperCase())} placeholder="Invitation code" aria-label="Invitation code"/>
+          <Btn className="mt-2" disabled={busy || !inviteCode.trim()} onClick={() => void (async () => {
+            setBusy(true);
+            try {
+              await acceptClinicInvite(inviteCode.trim());
+              setInviteCode("");
+              setMessage("Invitation accepted and reward processed by the server.");
+              await refresh();
+            } catch (error) { setMessage(error instanceof Error ? error.message : "Invitation could not be accepted."); }
+            finally { setBusy(false); }
+          })()}>Accept invitation</Btn>
+          {invites.map((invite) => <p key={String(invite.id)} className="mt-2 text-xs text-muted">{String(invite.invite_code)} · {String(invite.status)} · {String(invite.reward_coins)} reward coins</p>)}
+        </Card>
+        {message ? <p role="status" className="text-sm text-muted">{message}</p> : null}
+      </div>
+    );
+  }
   return (
     <div className="space-y-3">
       <h2 className="font-display text-3xl text-navy">{compLabel(kind)}</h2>
-      <p className="text-sm text-muted">Competition schedules, stages, registration and progress are loaded from Mathematics Clinic's Supabase records.</p>
+      <p className="text-sm text-muted">{kind === "spectator" ? "Live competition stages are listed from the official server schedule." : "Competition schedules, stages, registration and progress are loaded from Mathematics Clinic's Supabase records."}</p>
       <Btn tone="ghost" disabled={busy} onClick={() => void refresh()}>Refresh schedule</Btn>
       {message ? <p role="alert" className="text-sm text-miss">{message}</p> : null}
       {matching.map((competition) => {
@@ -139,7 +183,7 @@ function ServerCompetitionDetail({ kind }: { kind: "general" | "pro" | "national
                 </p>
               ))}
             </div>
-            <Btn className="mt-3" disabled={busy || !accepting} onClick={() => void (async () => {
+            {kind !== "spectator" ? <Btn className="mt-3" disabled={busy || !accepting} onClick={() => void (async () => {
               setBusy(true);
               setMessage("");
               try {
@@ -151,77 +195,11 @@ function ServerCompetitionDetail({ kind }: { kind: "general" | "pro" | "national
               } finally {
                 setBusy(false);
               }
-            })()}>Register with server</Btn>
+            })()}>Register with server</Btn> : <p className="mt-3 text-sm font-semibold text-clinic">Live stage · {String(competition.current_stage ?? 1)}</p>}
           </Card>
         );
       })}
-      {!busy && matching.length === 0 ? <p className="rounded-xl border border-line p-3 text-sm text-muted">No {compLabel(kind)} competition is currently scheduled.</p> : null}
-    </div>
-  );
-}
-
-function LegacyCompDetail({ kind }: { kind: CompKind }) {
-  const me = useClinic((s) => s.me());
-  const rules = useClinic((s) => s.compRules);
-  const standings = useClinic((s) => s.standings);
-  const startSession = useClinic((s) => s.startSession);
-  const setCompRules = useClinic((s) => s.setCompRules);
-  const restoreComp = useClinic((s) => s.restoreComp);
-  const createInvite = useClinic((s) => s.createInvite);
-  const inviteCode = useClinic((s) => s.inviteCode);
-  const coinNeed = useClinic((s) => s.coinNeed);
-  if (!me) return null;
-  const line = kinds.find((item) => item.id === kind)?.line ?? "";
-  const standing = standings.find((row) => row.userId === me.id && row.kind === kind);
-  const staff = me.role === "lead" || Boolean(me.subAdmin);
-  const label =
-    standing && !standing.live && standing.fails === 1
-      ? `Re-enter · ${rules.reentryCoins} coins`
-      : standing && !standing.live
-        ? "Practise this paper"
-        : "Start competition";
-  return (
-    <div className="space-y-3">
-      <h2 className="font-display text-3xl text-navy">{compLabel(kind)}</h2>
-      <Card>
-        <p className="text-sm text-muted">{line}</p>
-        <p className="mt-2 text-sm">Entry {rules.entryCoins} coins. Re-entry {rules.reentryCoins} coins. {rules.paperCount} questions, {rules.seconds}s each.</p>
-        {coinNeed ? <p className="mt-2 text-sm font-semibold text-miss">{coinNeed}</p> : null}
-        <Btn
-          className="mt-3"
-          onClick={() => startSession(kind === "spectator" ? "spectator" : kind, me.level, rules.paperCount)}
-        >
-          {kind === "spectator" ? "Watch" : label}
-        </Btn>
-        {kind === "invite" ? (
-          <Btn className="mt-2" tone="paper" onClick={() => createInvite()}>
-            {inviteCode ? `Lobby ${inviteCode}` : "Create lobby code"}
-          </Btn>
-        ) : null}
-        {kind === "general" || kind === "pro" || kind === "national" ? <SharedStart kind={kind} /> : null}
-        {staff && standing && !standing.live && kind !== "spectator" ? (
-          <Btn className="mt-2" tone="paper" onClick={() => restoreComp(me.id, kind)}>
-            Put this learner back live
-          </Btn>
-        ) : null}
-        {staff ? (
-          <div className="mt-3 space-y-2">
-            <p className="font-semibold">Paper rules</p>
-            <label className="block text-sm">Entry coins
-              <input className="mt-1 min-h-11 w-full rounded-2xl border border-line px-3" type="number" value={rules.entryCoins} onChange={(e) => setCompRules({ entryCoins: Number(e.target.value) || 0 })} />
-            </label>
-            <label className="block text-sm">Re-entry coins
-              <input className="mt-1 min-h-11 w-full rounded-2xl border border-line px-3" type="number" value={rules.reentryCoins} onChange={(e) => setCompRules({ reentryCoins: Number(e.target.value) || 0 })} />
-            </label>
-            <label className="block text-sm">Questions
-              <input className="mt-1 min-h-11 w-full rounded-2xl border border-line px-3" type="number" value={rules.paperCount} onChange={(e) => setCompRules({ paperCount: Number(e.target.value) || 1 })} />
-            </label>
-            <label className="block text-sm">Seconds each
-              <input className="mt-1 min-h-11 w-full rounded-2xl border border-line px-3" type="number" value={rules.seconds} onChange={(e) => setCompRules({ seconds: Number(e.target.value) || 15 })} />
-            </label>
-          </div>
-        ) : null}
-      </Card>
+      {!busy && matching.length === 0 ? <p className="rounded-xl border border-line p-3 text-sm text-muted">No {kind === "spectator" ? "live competition" : compLabel(kind) + " competition"} is currently scheduled.</p> : null}
     </div>
   );
 }
