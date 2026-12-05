@@ -316,6 +316,9 @@ export async function moderateClinicAdvert(id: string, status: "requested" | "sc
 
 
 export async function uploadClinicDriveMedia(file: File, kind: "advert_video" | "profile_photo", advertId?: string) {
+  const allowed=kind==="profile_photo"?["image/jpeg","image/png","image/webp"]:["video/mp4","video/webm","video/quicktime"];
+  const maxBytes=kind==="profile_photo"?8*1024*1024:100*1024*1024;
+  if(!allowed.includes(file.type)||file.size<1||file.size>maxBytes) throw new Error(kind==="profile_photo"?"Choose a JPEG, PNG, or WebP image up to 8 MB.":"Choose an MP4, WebM, or QuickTime video up to 100 MB.");
   if (!supabase) throw new Error("Drive media service is not configured.");
   const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
   if (sessionError) throw sessionError;
