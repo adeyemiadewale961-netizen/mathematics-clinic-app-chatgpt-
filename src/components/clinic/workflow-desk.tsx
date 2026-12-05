@@ -7,7 +7,7 @@ import {
   listClinicInvites, listClinicLeaderboard, listClinicNotifications, listClinicSuspensions,
   listCompetitions, listTeacherAssignments, markClinicNotificationRead, postFinanceLedgerEntry,
   publishCompetitionQualification, queueClinicNotifications, readPracticeSettings, registerForCompetition, reviewAssignmentSubmission, reviewTeacher, submitCompetitionScore, transitionCompetitionStage,
-  refreshClinicLeaderboard, requestParentCoins, restoreClinicAccount, scheduleCompetitionStage,
+  refreshClinicLeaderboard, requestParentCoins, restoreClinicAccount, scheduleCompetitionStage, reconcileTeacherPayout,
   sendClinicMessage, submitTeacherAssignment, suspendClinicAccount,
   updatePracticeSettings,
 } from "@/lib/clinic/workflows";
@@ -58,6 +58,11 @@ export function WorkflowDesk() {
   const [reviewFeedback, setReviewFeedback] = useState("");
   const [inviteCode, setInviteCode] = useState("");
   const [inviteEmail, setInviteEmail] = useState("");
+  const [inviteRewardCoins, setInviteRewardCoins] = useState(0);
+  const [payoutTeacherId, setPayoutTeacherId] = useState("");
+  const [payoutGross, setPayoutGross] = useState(10000);
+  const [payoutPercent, setPayoutPercent] = useState(40);
+  const [payoutReference, setPayoutReference] = useState("");
   const [coins, setCoins] = useState(100);
   const [notifyIds, setNotifyIds] = useState("");
   const [notifyTitle, setNotifyTitle] = useState("");
@@ -76,7 +81,7 @@ export function WorkflowDesk() {
 
   const staff = Boolean(me && ["lead","director","admin","teacher"].includes(me.role));
   const manager = Boolean(me && ["lead","director","admin"].includes(me.role));
-  const financeStaff = Boolean(me && ["director","admin"].includes(me.role));
+  const financeStaff = Boolean(me && ["director","admin","finance"].includes(me.role));
 
   const refresh = useCallback(async () => {
     setBusy(true);
@@ -194,7 +199,8 @@ export function WorkflowDesk() {
         <label className="block text-sm">Coins requested<input className="mt-1 min-h-11 w-full rounded-2xl border border-line px-3" type="number" min="1" value={coins} onChange={(e)=>setCoins(Number(e.target.value)||1)}/></label>
         <Btn className="mt-2" disabled={busy} onClick={()=>void run(()=>requestParentCoins(coins,"Coin purchase request"),"Parent coin request submitted.")}>Request coins from linked parent</Btn>
         <Field className="mt-3" value={inviteEmail} onChange={(e)=>setInviteEmail(e.target.value)} placeholder="Invitee email" aria-label="Invitee email"/>
-        <Btn className="mt-2" disabled={busy || !inviteEmail.trim()} onClick={()=>void run(async()=>{await createClinicInvite({email:inviteEmail});setInviteEmail("");},"Invitation created.")}>Create invitation</Btn>
+        <label className="mt-2 block text-sm">Reward coins after successful acceptance<input className="mt-1 min-h-11 w-full rounded-2xl border border-line px-3" type="number" min="0" max="100000" value={inviteRewardCoins} onChange={(e)=>setInviteRewardCoins(Math.max(0,Math.min(100000,Number(e.target.value)||0)))}/></label>
+        <Btn className="mt-2" disabled={busy || !inviteEmail.trim()} onClick={()=>void run(async()=>{await createClinicInvite({email:inviteEmail,reward_coins:inviteRewardCoins});setInviteEmail("");},"Invitation created.")}>Create invitation</Btn>
         <Field className="mt-3" value={inviteCode} onChange={(e)=>setInviteCode(e.target.value)} placeholder="Invitation code" aria-label="Invitation code"/>
         <Btn className="mt-2" disabled={busy || !inviteCode.trim()} onClick={()=>void run(()=>acceptClinicInvite(inviteCode),"Invitation accepted.")}>Accept invitation</Btn>
         <div className="mt-3 space-y-1 text-sm">{invites.map((row)=><p key={show(row.id)}>{show(row.invite_code)} · {show(row.status)}</p>)}</div>
@@ -219,6 +225,16 @@ export function WorkflowDesk() {
         </> : null}
         <div className="mt-3 space-y-2">{notifications.map((row)=><div key={show(row.id)} className="rounded-xl border border-line p-2 text-sm"><p className="font-semibold">{show(row.title)}</p><p>{show(row.body)}</p>{!row.read_at?<Btn tone="ghost" onClick={()=>void run(()=>markClinicNotificationRead(show(row.id)),"Notification marked read.")}>Mark read</Btn>:<span className="text-xs text-muted">Read</span>}</div>)}</div>
       </Card>
+
+      {financeStaff ? <Card>
+        <h3 className="font-semibold">Teacher payout and commission reconciliation</h3>
+        <p className="mt-1 text-xs text-muted">Records the teacher's gross share, profile tax withholding, net payout and clinic commission in the append-only finance ledger. This records reconciliation; it does not initiate a bank transfer.</p>
+        <Field className="mt-2" value={payoutTeacherId} onChange={(e)=>setPayoutTeacherId(e.target.value)} placeholder="Approved teacher user UUID" aria-label="Payout teacher UUID"/>
+        <label className="mt-2 block text-sm">Gross revenue (minor currency units)<input className="mt-1 min-h-11 w-full rounded-2xl border border-line px-3" type="number" min="1" value={payoutGross} onChange={(e)=>setPayoutGross(Math.max(1,Number(e.target.value)||1))}/></label>
+        <label className="mt-2 block text-sm">Teacher share (%)<input className="mt-1 min-h-11 w-full rounded-2xl border border-line px-3" type="number" min="0.01" max="100" step="0.01" value={payoutPercent} onChange={(e)=>setPayoutPercent(Math.max(0.01,Math.min(100,Number(e.target.value)||0.01)))}/></label>
+        <Field className="mt-2" value={payoutReference} onChange={(e)=>setPayoutReference(e.target.value)} placeholder="Unique reconciliation reference" aria-label="Payout reference"/>
+        <Btn className="mt-2" disabled={busy || !payoutTeacherId || payoutGross<=0 || !payoutReference.trim()} onClick={()=>void run(async()=>{await reconcileTeacherPayout({teacher_user_id:payoutTeacherId,gross_amount_minor:payoutGross,teacher_percent:payoutPercent,reference:payoutReference});setPayoutReference("");},"Teacher payout reconciliation saved.")}>Reconcile teacher payout</Btn>
+      </Card> : null}
 
       {financeStaff ? <Card>
         <h3 className="font-semibold">Finance ledger</h3>
