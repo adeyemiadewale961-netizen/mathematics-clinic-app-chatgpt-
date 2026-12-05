@@ -24,7 +24,7 @@ test("members can add and update their own callable phone number from Profile", 
 test("authenticated members can find and call active registered members", () => {
   assert.match(auth, /functions\.invoke\("clinic-directory"/);
   assert.match(profile, /getClinicDirectory\(\)/);
-  assert.match(profile, /href=\{\`tel:/);
+  assert.match(profile, /href=\{`tel:/);
   assert.match(directoryFunction, /auth\.getUser\(token\)/);
   assert.match(directoryFunction, /\.eq\("account_status", "active"\)/);
   assert.match(directoryFunction, /\.not\("phone", "is", null\)/);
