@@ -52,10 +52,14 @@ export async function loadSignedInClinicPerson(photoFallback = ""): Promise<Pers
     throw new Error("Your account role is not recognised. Contact the administrator.");
   }
 
-  const [{ data: wallet }, { data: points }] = await Promise.all([
+  const [walletResult, pointsResult] = await Promise.all([
     supabase.from("mc_coin_wallets").select("balance").eq("user_id", user.id).maybeSingle(),
     supabase.from("mc_points_accounts").select("balance").eq("user_id", user.id).maybeSingle(),
   ]);
+  if (walletResult.error) throw walletResult.error;
+  if (pointsResult.error) throw pointsResult.error;
+  const wallet = walletResult.data;
+  const points = pointsResult.data;
 
   return {
     id: account.clinic_id,
