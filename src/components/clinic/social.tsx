@@ -509,7 +509,7 @@ export function SponsorScreen() {
                 setError("Read the academic-only terms and tick I agree. Declined adverts are not refunded.");
                 return;
               }
-              const result = book({ sponsor, message, days, priority: paid ? 3 : 1, pay: paid, audience });
+              const result = await book({ sponsor, message, days, priority: paid ? 3 : 1, pay: paid, audience });
               setError(result ?? "");
               if (!result) {
                 setSponsor("");
