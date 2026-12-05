@@ -179,6 +179,7 @@ declare
   v_commission bigint;
   v_currency char(3) := 'NGN';
   v_existing integer;
+  v_expected integer;
 begin
   if p_teacher_user_id is null or p_actor_user_id is null
      or p_gross_amount_minor <= 0
@@ -200,10 +201,13 @@ begin
   v_payout := v_teacher_gross - v_tax;
   v_commission := p_gross_amount_minor - v_teacher_gross;
 
+  v_expected := (case when v_payout > 0 then 1 else 0 end)
+    + (case when v_tax > 0 then 1 else 0 end)
+    + (case when v_commission > 0 then 1 else 0 end);
   select count(*) into v_existing from public.mc_finance_ledger
   where reference in (btrim(p_reference) || ':payout', btrim(p_reference) || ':tax', btrim(p_reference) || ':commission');
   if v_existing > 0 then
-    if v_existing <> 3 then
+    if v_existing <> v_expected then
       raise exception 'Payout reference exists in an incomplete reconciliation' using errcode = '23505';
     end if;
     return jsonb_build_object('ok', true, 'duplicate', true, 'gross_amount_minor', p_gross_amount_minor,
@@ -211,18 +215,27 @@ begin
       'commission_minor', v_commission);
   end if;
 
-  insert into public.mc_finance_ledger(owner_user_id, actor_user_id, entry_type, category,
-    amount_minor, currency, reference, related_user_id, metadata)
-  values
-    (p_teacher_user_id, p_actor_user_id, 'payout', 'teacher-net-payout', greatest(v_payout,1), v_currency,
+  if v_payout > 0 then
+    insert into public.mc_finance_ledger(owner_user_id, actor_user_id, entry_type, category,
+      amount_minor, currency, reference, related_user_id, metadata)
+    values (p_teacher_user_id, p_actor_user_id, 'payout', 'teacher-net-payout', v_payout, v_currency,
       btrim(p_reference) || ':payout', p_teacher_user_id,
-      jsonb_build_object('gross_amount_minor',p_gross_amount_minor,'teacher_percent',p_teacher_percent,'tax_percent',v_teacher.tax_percent)),
-    (null, p_actor_user_id, 'tax', 'teacher-withholding-tax', greatest(v_tax,1), v_currency,
+      jsonb_build_object('gross_amount_minor',p_gross_amount_minor,'teacher_percent',p_teacher_percent,'tax_percent',v_teacher.tax_percent));
+  end if;
+  if v_tax > 0 then
+    insert into public.mc_finance_ledger(owner_user_id, actor_user_id, entry_type, category,
+      amount_minor, currency, reference, related_user_id, metadata)
+    values (null, p_actor_user_id, 'tax', 'teacher-withholding-tax', v_tax, v_currency,
       btrim(p_reference) || ':tax', p_teacher_user_id,
-      jsonb_build_object('gross_amount_minor',p_gross_amount_minor,'teacher_percent',p_teacher_percent,'tax_percent',v_teacher.tax_percent)),
-    (null, p_actor_user_id, 'commission', 'clinic-commission', greatest(v_commission,1), v_currency,
+      jsonb_build_object('gross_amount_minor',p_gross_amount_minor,'teacher_percent',p_teacher_percent,'tax_percent',v_teacher.tax_percent));
+  end if;
+  if v_commission > 0 then
+    insert into public.mc_finance_ledger(owner_user_id, actor_user_id, entry_type, category,
+      amount_minor, currency, reference, related_user_id, metadata)
+    values (null, p_actor_user_id, 'commission', 'clinic-commission', v_commission, v_currency,
       btrim(p_reference) || ':commission', p_teacher_user_id,
       jsonb_build_object('gross_amount_minor',p_gross_amount_minor,'teacher_percent',p_teacher_percent,'tax_percent',v_teacher.tax_percent));
+  end if;
 
   return jsonb_build_object('ok', true, 'duplicate', false, 'gross_amount_minor', p_gross_amount_minor,
     'teacher_gross_minor', v_teacher_gross, 'tax_minor', v_tax, 'payout_minor', v_payout,
