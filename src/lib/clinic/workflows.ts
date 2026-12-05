@@ -113,3 +113,32 @@ export const sendClinicMessage = (conversation_id: string, message: string) =>
 
 export const requestParentCoins = (coins: number, note = "") =>
   invokeClinicWorkflow<{ request_id: string; status: string }>("parent_coin_request", { coins, note });
+
+
+export const listCompetitions = () => invokeClinicWorkflow<{ competitions: Array<Record<string, unknown>> }>("competition_list");
+export const scheduleCompetitionStage = (input: { stage_id: string; scheduled_start: string; duration_minutes?: number; reason?: string }) =>
+  invokeClinicWorkflow<{ stage: Record<string, unknown> }>("competition_schedule", input);
+export const readPracticeSettings = () => invokeClinicWorkflow<{ settings: Record<string, unknown> }>("practice_settings_read");
+export const createTeacherAssignment = (input: { title: string; instructions: string; level: 1 | 2 | 3; due_at?: string; publish?: boolean }) =>
+  invokeClinicWorkflow<{ assignment: Record<string, unknown> }>("assignment_create", input);
+export const listTeacherAssignments = () => invokeClinicWorkflow<{ assignments: Array<Record<string, unknown>> }>("assignment_list");
+export const submitTeacherAssignment = (assignment_id: string, answer: string) =>
+  invokeClinicWorkflow<{ submission: Record<string, unknown> }>("assignment_submit", { assignment_id, answer });
+export const listAssignmentSubmissions = (assignment_id: string) =>
+  invokeClinicWorkflow<{ submissions: Array<Record<string, unknown>> }>("assignment_submissions", { assignment_id });
+export const listClinicNotifications = () => invokeClinicWorkflow<{ notifications: Array<Record<string, unknown>> }>("notifications_list");
+export const markClinicNotificationRead = (notification_id: string) =>
+  invokeClinicWorkflow<{ notification: Record<string, unknown> }>("notification_read", { notification_id });
+export const listClinicConversations = () => invokeClinicWorkflow<{ conversations: Array<Record<string, unknown>> }>("conversations_list");
+export const listClinicMessages = (conversation_id: string) =>
+  invokeClinicWorkflow<{ messages: Array<Record<string, unknown>> }>("messages_list", { conversation_id });
+export const listClinicLeaderboard = (board_key = "competition", period_key = "all-time") =>
+  invokeClinicWorkflow<{ leaderboard: Array<Record<string, unknown>> }>("leaderboard_list", { board_key, period_key });
+export const refreshClinicLeaderboard = (board_key = "competition", period_key = "all-time") =>
+  invokeClinicWorkflow<{ ranked: number }>("leaderboard_refresh", { board_key, period_key });
+export const listClinicInvites = () => invokeClinicWorkflow<{ invites: Array<Record<string, unknown>> }>("invite_list");
+export const acceptClinicInvite = (invite_code: string) =>
+  invokeClinicWorkflow<{ invite: Record<string, unknown> }>("invite_accept", { invite_code });
+export const listClinicFinance = () => invokeClinicWorkflow<{ entries: Array<Record<string, unknown>> }>("finance_list");
+export const listClinicSuspensions = (target_user_id?: string) =>
+  invokeClinicWorkflow<{ suspensions: Array<Record<string, unknown>> }>("suspensions_list", { target_user_id });
