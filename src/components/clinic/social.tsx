@@ -880,12 +880,12 @@ export function DirectoryScreen() {
     return () => { active = false; };
   }, []);
   const needle = query.trim().toLowerCase();
-  const compactNeedle = needle.replace(/\\s+/g, "");
+  const compactNeedle = needle.replace(/\s+/g, "");
   const contactRows = clinicContacts.filter((contact) =>
     !needle ||
     contact.full_name.toLowerCase().includes(needle) ||
     contact.clinic_id.toLowerCase().includes(compactNeedle) ||
-    contact.phone.replace(/\\s+/g, "").includes(compactNeedle)
+    contact.phone.replace(/\s+/g, "").includes(compactNeedle)
   );
   const localRows = needle
     ? people.filter((person) =>
