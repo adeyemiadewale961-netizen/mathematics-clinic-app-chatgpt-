@@ -10,7 +10,7 @@ In **Google Cloud Console → APIs & Services → Credentials → your Web appli
 
 ## 2. Apply the database migration
 
-After the three Supabase Edge Function secrets are saved, open the repository's **Actions** tab and run **Activate Google Drive OAuth** on branch `supabase-only-no-grok-no-vercel`.
+After the two Google OAuth secrets are saved, open the repository's **Actions** tab and run **Activate Google Drive OAuth** on branch `supabase-only-no-grok-no-vercel`.
 
 That single workflow applies only `supabase/migrations/20261205000100_google_drive_oauth_connection.sql` and then deploys only the `google-drive-oauth` Edge Function. It does not run the other pending project migrations. The SQL uses `IF NOT EXISTS`, so it is safe to re-run. This direct SQL execution does not write a row into Supabase migration history; if a later standard migration push encounters the same migration file, its idempotent statements safely skip the objects already created. The workflow requires the existing GitHub Actions secret `SUPABASE_ACCESS_TOKEN`.
 
