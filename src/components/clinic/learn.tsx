@@ -18,6 +18,7 @@ import { compLabel, liveSession, useClinic } from "@/lib/clinic/store";
 import { CHOICES, LEVELS, type Choice, type Level, type Screen } from "@/lib/clinic/types";
 import { checkYoutubeSubscriptionForLesson, connectYoutubeSubscriptionAccount, type YoutubeSubscriptionResult } from "@/lib/clinic/youtube";
 import { startCoinTopup } from "@/lib/clinic/server-wallet";
+import { startServerPractice, submitServerPracticeAnswer, type ServerPracticeStart } from "@/lib/clinic/server-practice";
 
 function TttToday() {
   const done = useClinic((s) => s.tttDone);
