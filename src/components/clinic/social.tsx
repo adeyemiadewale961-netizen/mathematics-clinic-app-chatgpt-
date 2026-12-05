@@ -1194,7 +1194,6 @@ function InviteBox() {
 
 export function ParentScreen() {
   const me = useClinic((s) => s.me());
-  const [error, setError] = useState("");
   const [secureChildren, setSecureChildren] = useState<ParentLinkedChild[]>([]);
   const [familyMessage, setFamilyMessage] = useState("Loading linked children…");
   const [coinRequests, setCoinRequests] = useState<ParentCoinRequest[]>([]);
@@ -1323,7 +1322,6 @@ export function ParentScreen() {
           ))}
           <p className="mt-2 text-xs text-muted">Accepting a request does not charge you or add coins. A verified Paystack purchase and direct child-wallet credit are still required.</p>
         </div>
-        {error ? <p className="mt-2 text-sm text-miss">{error}</p> : null}
       </Card>
     </div>
   );
