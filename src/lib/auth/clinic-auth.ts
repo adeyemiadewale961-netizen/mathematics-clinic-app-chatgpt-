@@ -327,3 +327,22 @@ export async function signOutClinicIdentity(): Promise<ClinicAuthResult> {
     ? { ok: false, error: "Sign-out could not be completed. Please try again." }
     : { ok: true };
 }
+
+
+/** Saves the signed-in user's own callable phone number to the private Clinic account record. */
+export async function updateMyClinicPhone(phone: string): Promise<
+  | { ok: true; phone: string }
+  | { ok: false; error: string }
+> {
+  if (!supabase) return { ok: false, error: "Secure sign-in is not configured." };
+  const { data, error } = await supabase.functions.invoke("clinic-profile-phone", {
+    body: { phone },
+  });
+  if (error || data?.ok !== true || typeof data.phone !== "string") {
+    return {
+      ok: false,
+      error: typeof data?.error === "string" ? data.error : "Your contact phone number could not be saved.",
+    };
+  }
+  return { ok: true, phone: data.phone };
+}
