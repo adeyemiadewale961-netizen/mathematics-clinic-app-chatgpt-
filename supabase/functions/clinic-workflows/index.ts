@@ -32,6 +32,17 @@ Deno.serve(async (req: Request) => {
   const roles = new Set((roleRows ?? []).map((r: { role: string }) => r.role.toLowerCase()));
   const hasRole = (allowed: string[]) => allowed.some((role) => roles.has(role));
   const requireRole = (allowed: string[]) => hasRole(allowed);
+  if (!hasRole(["director","admin"])) {
+    const { data: suspension, error: suspensionError } = await db.from("mc_account_suspensions")
+      .select("status,expires_at").eq("user_id", userId).maybeSingle();
+    if (suspensionError) return reply({ error: "Your account status could not be verified." }, 503);
+    if (suspension?.status === "suspended" && (!suspension.expires_at || Date.parse(suspension.expires_at) > Date.now())) {
+      return reply({ error: "This account is suspended. Contact Mathematics Clinic administration." }, 403);
+    }
+    if (suspension?.status === "suspended" && suspension.expires_at && Date.parse(suspension.expires_at) <= Date.now()) {
+      await db.from("mc_account_suspensions").update({ status: "active", restored_at: new Date().toISOString() }).eq("user_id", userId);
+    }
+  }
   let body: Record<string, unknown>;
   try { body = await req.json(); } catch { return reply({ error: "A valid JSON request is required." }, 400); }
   const action = asText(body.action, 80);
