@@ -4,6 +4,20 @@ import { useClinic } from "@/lib/clinic/store";
 import { FEATURES, LEVELS, type Choice, type DriveVault, type Level, type SubAdmin } from "@/lib/clinic/types";
 import { pullYoutube } from "@/lib/clinic/youtube";
 import { supabase } from "@/lib/auth/supabase-client";
+import { listClinicDriveMedia, previewClinicDriveMedia, reviewClinicDriveMedia, type ClinicDriveMedia } from "@/lib/clinic/backend-auth";
+
+function DriveMediaReview() {
+  const [items,setItems]=useState<ClinicDriveMedia[]>([]);
+  const [loading,setLoading]=useState(false);
+  const [error,setError]=useState("");
+  const [previewUrl,setPreviewUrl]=useState("");
+  const [notes,setNotes]=useState<Record<string,string>>({});
+  const refresh=useCallback(async()=>{setLoading(true);try{setItems(await listClinicDriveMedia());setError("");}catch(e){setError(e instanceof Error?e.message:"Could not load media queue.");}finally{setLoading(false);}},[]);
+  useEffect(()=>{void refresh();return()=>{if(previewUrl)URL.revokeObjectURL(previewUrl);};},[refresh]);
+  const preview=async(id:string)=>{try{if(previewUrl)URL.revokeObjectURL(previewUrl);const blob=await previewClinicDriveMedia(id);setPreviewUrl(URL.createObjectURL(blob));setError("");}catch(e){setError(e instanceof Error?e.message:"Preview failed.");}};
+  const review=async(item:ClinicDriveMedia,status:"approved"|"rejected")=>{try{await reviewClinicDriveMedia(item.id,status,notes[item.id]??"");await refresh();}catch(e){setError(e instanceof Error?e.message:"Review action failed.");}};
+  return <Card><div className="flex items-center justify-between gap-2"><h3 className="font-semibold">Drive media review</h3><Btn tone="ghost" onClick={()=>void refresh()} disabled={loading}>Refresh</Btn></div><p className="mt-1 text-xs text-muted">Uploaded advert videos and profile photos. Preview and approve or reject each item.</p>{error?<p role="alert" className="mt-2 text-sm text-miss">{error}</p>:null}{loading?<p className="mt-2 text-sm text-muted">Loading…</p>:null}{!loading&&items.length===0?<p className="mt-2 text-sm text-muted">No uploaded media records.</p>:null}{items.map(item=><div key={item.id} className="mt-3 rounded-xl border border-line p-3"><p className="text-sm font-semibold">{item.file_name}</p><p className="text-xs text-muted">{item.media_kind} · {(item.size_bytes/1048576).toFixed(1)} MB · {item.review_status}</p><div className="mt-2 flex flex-wrap gap-2"><Btn tone="ghost" onClick={()=>void preview(item.id)}>Preview</Btn>{item.review_status==="pending"?<><Btn onClick={()=>void review(item,"approved")}>Approve</Btn><Btn tone="miss" onClick={()=>void review(item,"rejected")}>Reject</Btn></>:null}</div>{item.review_status==="pending"?<Field value={notes[item.id]??""} onChange={e=>setNotes(prev=>({...prev,[item.id]:e.target.value}))} placeholder="Review note (optional)" aria-label="Review note"/>:item.review_note?<p className="mt-1 text-xs text-muted">{item.review_note}</p>:null}</div>)}{previewUrl?<div className="mt-3"><video controls playsInline className="max-h-80 w-full rounded-xl" src={previewUrl}/><Btn tone="ghost" className="mt-2" onClick={()=>{URL.revokeObjectURL(previewUrl);setPreviewUrl("");}}>Close preview</Btn></div>:null}</Card>;
+}
 
 function DeskRules({ lead }: { lead: boolean }) {
   const fees = useClinic((s) => s.fees);
@@ -233,7 +247,7 @@ export function AdminScreen() {
       </p>
       <DeskRules lead={lead} />
 
-      {lead ? <ClinicSecurityReports /> : null}
+      {lead ? <ClinicSecurityReports /> : null}\n      {lead ? <DriveMediaReview /> : null}
 
       {lead ? (
         <Card>
