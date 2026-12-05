@@ -59,9 +59,6 @@ revoke all on function public.mc_finish_push_notifications(uuid[], text) from pu
 grant execute on function public.mc_claim_pending_push_notifications(integer) to service_role;
 grant execute on function public.mc_finish_push_notifications(uuid[], text) to service_role;
 
-select vault.create_secret('https://mqykebttvxfwrtcyfpdf.supabase.co', 'mc_project_url', 'Mathematics Clinic Supabase project URL for OneSignal queue dispatch');
-select vault.create_secret('eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im1xeWtlYnR0dnhmd3J0Y3lmcGRmIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYyOTM4ODUsImV4cCI6MjExMTg2OTg4NX0.NIXuX42Emzwy9m4xhtWHnwyrDrLzDl4r1yPdfbI-zvI', 'mc_push_anon_key', 'Public anon API key used only to invoke the private queue dispatcher from pg_cron');
-
 do $$
 begin
   if exists(select 1 from cron.job where jobname = 'mc-onesignal-notification-dispatch') then
@@ -72,10 +69,10 @@ begin
     '* * * * *',
     $job$
       select net.http_post(
-        url := (select decrypted_secret from vault.decrypted_secrets where name = 'mc_project_url') || '/functions/v1/onesignal-dispatch',
+        url := 'https://mqykebttvxfwrtcyfpdf.supabase.co/functions/v1/onesignal-dispatch',
         headers := jsonb_build_object(
           'Content-Type', 'application/json',
-          'apikey', (select decrypted_secret from vault.decrypted_secrets where name = 'mc_push_anon_key')
+          'apikey', 'sb_publishable_rbB9VnA8ZsOdySTYApSXxA_-JXWYtR1'
         ),
         body := '{}'::jsonb
       );
