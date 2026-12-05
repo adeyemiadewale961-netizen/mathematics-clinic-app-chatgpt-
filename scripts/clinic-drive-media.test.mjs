@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 
 const backend = readFileSync("src/lib/clinic/backend-auth.ts", "utf8");
 const admin = readFileSync("src/components/clinic/admin.tsx", "utf8");
-const social = readFileSync("src/components/clinic/social.tsx", "utf8");
+const social = readFileSync("src/components/clinic/social.tsx", "utf8");\nconst driveFunction = readFileSync("supabase/functions/clinic-drive-media/index.ts", "utf8");
 
 test("Drive media client actions require a signed-in Supabase session", () => {
   assert.match(backend, /clinicDriveMediaAction/);
@@ -28,4 +28,10 @@ test("advert and profile media use the secure Drive upload endpoint", () => {
   assert.match(social, /uploadClinicDriveMedia\(profileImageFile, "profile_photo"\)/);
   assert.match(social, /video\/mp4,video\/webm,video\/quicktime/);
   assert.match(social, /image\/jpeg,image\/png,image\/webp/);
+});
+
+test("Drive media endpoint handles browser preflight and returns CORS headers", () => {
+  assert.match(driveFunction, /Access-Control-Allow-Origin/);
+  assert.match(driveFunction, /req\.method === "OPTIONS"/);
+  assert.match(driveFunction, /SUPABASE_ANON_KEY/);
 });
