@@ -235,3 +235,64 @@ export async function loadClinicAdverts() {
     audience: row.audience as "teachers" | "students" | "parents" | "ts" | "sp" | "tp" | "all",
   }));
 }
+
+export async function loadClinicVideoClips(clinicId: string) {
+  if (!supabase) throw new Error("Video service is not configured.");
+  const { data: auth, error: authError } = await supabase.auth.getUser();
+  if (authError || !auth.user) throw new Error("Sign in to load video submissions.");
+  const [clips, votes] = await Promise.all([
+    supabase.from("mc_video_clips").select("id,owner_user_id,title,status,upload_request_note")
+      .order("created_at", { ascending: false }).limit(200),
+    supabase.from("mc_video_clip_votes").select("clip_id,user_id"),
+  ]);
+  if (clips.error) throw clips.error;
+  if (votes.error) throw votes.error;
+  return (clips.data ?? []).map((clip) => ({
+    id: clip.id,
+    ownerId: clip.owner_user_id === auth.user.id ? clinicId : clip.owner_user_id,
+    title: clip.title,
+    status: clip.status === "approved" || clip.status === "uploaded" ? clip.status : "pending",
+    votes: (votes.data ?? []).filter((vote) => vote.clip_id === clip.id).map((vote) => vote.user_id),
+    uploadAsk: clip.upload_request_note ?? undefined,
+  }));
+}
+
+export async function submitClinicVideoClip(title: string) {
+  if (!supabase) throw new Error("Video service is not configured.");
+  const { data: auth, error: authError } = await supabase.auth.getUser();
+  if (authError || !auth.user) throw new Error("Sign in before submitting a video.");
+  const { data, error } = await supabase.from("mc_video_clips")
+    .insert({ owner_user_id: auth.user.id, title: title.trim() })
+    .select("id,status").single();
+  if (error) throw error;
+  return data;
+}
+
+export async function voteForClinicVideoClip(clipId: string) {
+  if (!supabase) throw new Error("Video voting is not configured.");
+  const { data, error } = await supabase.rpc("mc_vote_video_clip", {
+    p_clip_id: clipId, p_idempotency_key: `video-vote:${crypto.randomUUID()}`,
+  });
+  if (error) throw error;
+  if (!data?.ok) throw new Error("Your video vote could not be recorded.");
+  return data as { ok: true; duplicate: boolean; balance: number };
+}
+
+export async function moderateClinicVideoClip(clipId: string, status: "pending" | "approved" | "uploaded") {
+  if (!supabase) throw new Error("Video moderation is not configured.");
+  const { data: auth, error: authError } = await supabase.auth.getUser();
+  if (authError || !auth.user) throw new Error("Sign in before moderating videos.");
+  const { error } = await supabase.from("mc_video_clips").update({
+    status, reviewed_by: auth.user.id, reviewed_at: new Date().toISOString(),
+  }).eq("id", clipId);
+  if (error) throw error;
+}
+
+export async function requestClinicVideoUpload(clipId: string, note: string) {
+  if (!supabase) throw new Error("Video upload requests are not configured.");
+  const { data, error } = await supabase.rpc("mc_request_video_clip_upload", {
+    p_clip_id: clipId, p_note: note,
+  });
+  if (error) throw error;
+  if (!data?.ok) throw new Error("The upload request could not be recorded.");
+}
