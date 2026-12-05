@@ -330,13 +330,13 @@ export function Gate() {
 
       {mode === "enter" ? <div className="mt-4 space-y-3"><Btn type="button" tone="paper" className="w-full" onClick={async () => { setBusy(true); const result = await beginClinicGoogleSignIn(); setBusy(false); if (!result.ok) setError(result.error); }}>Continue with Google</Btn>{googleSession ? <div className="space-y-2 rounded-2xl border border-line bg-card p-3"><p className="text-sm font-semibold">Complete Clinic account verification</p><Field placeholder="Clinic ID" value={googleClinicId} onChange={(e) => setGoogleClinicId(e.target.value.toUpperCase())} /><Field placeholder="4-digit Clinic PIN" type="password" inputMode="numeric" value={googlePin} onChange={(e) => setGooglePin(e.target.value.replace(/\D/g, "").slice(0,4))} /><Btn type="button" className="w-full" disabled={busy} onClick={async () => { setBusy(true); const verified = await verifyClinicPinAndEnroll(googleClinicId, googlePin); if (!verified.ok) { setBusy(false); setError(verified.error); return; } const message = await activateVerifiedAccount(); setBusy(false); setError(message ?? ""); }}>Verify and continue</Btn></div> : null}</div> : null}
       <div className="mt-4 flex flex-wrap gap-4 text-sm font-semibold">
-        <button className="text-navy" onClick={() => { setMode("enter"); setError(""); }}>
+        <button className={mode === "enter" ? "rounded-lg bg-mist px-3 py-2 text-clinic underline underline-offset-4" : "rounded-lg px-3 py-2 text-muted"} onClick={() => { setMode("enter"); setError(""); }}>
           Sign in
         </button>
-        <button className="text-navy" onClick={() => { setMode("register"); setError(""); setConfirmPin(""); }}>
+        <button className={mode === "register" ? "rounded-lg bg-mist px-3 py-2 text-clinic underline underline-offset-4" : "rounded-lg px-3 py-2 text-muted"} onClick={() => { setMode("register"); setError(""); setConfirmPin(""); }}>
           Register
         </button>
-        <button className="text-navy" onClick={() => { setMode("reset"); setError(""); }}>
+        <button className={mode === "reset" ? "rounded-lg bg-mist px-3 py-2 text-clinic underline underline-offset-4" : "rounded-lg px-3 py-2 text-muted underline underline-offset-4"} onClick={() => { setMode("reset"); setError(""); }}>
           Reset PIN
         </button>
       </div>
