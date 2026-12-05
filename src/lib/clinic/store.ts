@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { compactId, digestPin, nextId, pickVault, pushProfile, sendToDrive } from "./cloud";
-import { registerClinicWithPin, signInWithClinicPin, signOutClinic } from "./backend-auth";
+import { redeemClinicPoints, registerClinicWithPin, signInWithClinicPin, signOutClinic } from "./backend-auth";
 import {
   ASSOCS,
   canAccessAssociation,
@@ -271,7 +271,7 @@ type Actions = {
   setLook: (patch: { theme?: "light" | "soft"; themeChosen?: boolean; textSize?: "sm" | "md" | "lg" | "xl"; tts?: boolean; retention?: "forever" | "90" | "30" }) => void;
   clearCoinNeed: () => void;
   watchLesson: () => void;
-  redeemPoints: () => string | null;
+  redeemPoints: () => Promise<string | null>;
   submitResearch: (title: string, questions: { prompt: string; options: string[] }[], audio?: string) => string | null;
   setResearch: (id: string, status: ResearchItem["status"], pendHours?: number) => void;
   shareResearch: (id: string, roles: Role[], caption: string, voice?: string) => void;
@@ -1503,16 +1503,29 @@ export const useClinic = create<Data & Actions>()(
         });
         get().flash("Lesson counted. +4 coins.");
       },
-      redeemPoints: () => {
+      redeemPoints: async () => {
         const me = get().me();
         if (!me) return "Sign in first.";
-        if (me.points < 1000) return "You need 1,000 points. That currently yields 50 coins.";
-        const yieldCoins = get().pointsPerCoins;
-        set({
-          people: get().people.map((p) => (p.id === me.id ? { ...p, points: p.points - 1000, coins: p.coins + yieldCoins } : p)),
-          ledger: [{ id: uid("led"), userId: me.id, at: Date.now(), coins: yieldCoins, points: -1000, note: "1,000 points converted" }, ...get().ledger].slice(0, 200),
-        });
-        return null;
+        if (me.points < 1000) return "You need 1,000 points to convert them into coins.";
+        try {
+          const result = await redeemClinicPoints();
+          set({
+            people: get().people.map((p) => p.id === me.id
+              ? { ...p, points: result.points_balance, coins: result.coin_balance }
+              : p),
+            ledger: [{
+              id: uid("led"),
+              userId: me.id,
+              at: Date.now(),
+              coins: result.coins_credited ?? 50,
+              points: -(result.points_spent ?? 1000),
+              note: "Secure points conversion",
+            }, ...get().ledger].slice(0, 200),
+          });
+          return null;
+        } catch (error) {
+          return error instanceof Error ? error.message : "Points conversion failed. Please try again.";
+        }
       },
       submitResearch: (title, questions, audio) => {
         const me = get().me();
