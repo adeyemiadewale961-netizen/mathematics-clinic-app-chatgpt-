@@ -222,7 +222,8 @@ Deno.serve(async (req: Request) => {
     const inviteCode = crypto.randomUUID().replaceAll("-", "").slice(0, 16).toUpperCase();
     const { data, error } = await db.from("mc_invites").insert({
       inviter_user_id: userId, invite_code: inviteCode, invited_email: email || null, invited_phone: phone || null,
-      reward_coins: 0, expires_at: new Date(Date.now() + 30 * 86400000).toISOString(),
+      reward_coins: Number.isInteger(body.reward_coins) ? Math.max(0, Math.min(100000, Number(body.reward_coins))) : 0,
+      expires_at: new Date(Date.now() + 30 * 86400000).toISOString(),
     }).select("id,invite_code,invited_email,invited_phone,status,expires_at").single();
     return error ? fail("Invitation could not be created.", 500) : reply({ ok: true, invite: data }, 201);
   }
