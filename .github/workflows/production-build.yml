@@ -47,26 +47,30 @@ jobs:
         env:
           VITE_SUPABASE_URL: https://mqykebttvxfwrtcyfpdf.supabase.co
           VITE_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.VITE_SUPABASE_PUBLISHABLE_KEY }}
-      - name: Package production build
+      - name: Prepare compiled WebView dist directory
         if: success()
         run: |
-          mkdir -p release
-          if [ -d .output ]; then
-            cd .output
-            zip -qr ../release/mathematics-clinic-production-build.zip .
-          elif [ -d .vercel/output ]; then
-            cd .vercel/output
-            zip -qr ../../release/mathematics-clinic-production-build.zip .
+          rm -rf dist release
+          mkdir -p dist release
+          if [ -f .output/public/index.html ]; then
+            cp -a .output/public/. dist/
+          elif [ -f .vercel/output/static/index.html ]; then
+            cp -a .vercel/output/static/. dist/
+          elif [ -f dist/index.html ]; then
+            :
           else
-            echo "No production output directory was generated"
-            find . -maxdepth 3 -type d -name output -print
+            echo "Build did not produce a static WebView index.html"
+            find . -maxdepth 5 -type f -name index.html -not -path './node_modules/*' -print
             exit 1
           fi
+          test -f dist/index.html
+          (cd dist && zip -qr ../release/mathematics-clinic-webview-dist.zip .)
+          unzip -l release/mathematics-clinic-webview-dist.zip | grep -E '(^|[[:space:]])index.html$'
       - name: Upload production build
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: mathematics-clinic-production-build
-          path: release/mathematics-clinic-production-build.zip
+          name: mathematics-clinic-webview-dist
+          path: release/mathematics-clinic-webview-dist.zip
           if-no-files-found: error
           retention-days: 14
