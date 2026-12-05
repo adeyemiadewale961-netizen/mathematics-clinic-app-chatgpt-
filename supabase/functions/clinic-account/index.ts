@@ -59,6 +59,19 @@ Deno.serve(async (request: Request) => {
     return json({ account: null, status: account.account_status });
   }
 
+  const { data: suspension, error: suspensionError } = await admin.from("mc_account_suspensions")
+    .select("status,expires_at").eq("user_id", auth.user.id).maybeSingle();
+  if (suspensionError) return json({ error: "Your account status could not be verified." }, 503);
+  if (suspension?.status === "suspended") {
+    if (!suspension.expires_at || Date.parse(suspension.expires_at) > Date.now()) {
+      return json({ account: null, status: "suspended" }, 403);
+    }
+    const { error: expiryError } = await admin.from("mc_account_suspensions").update({
+      status: "active", restored_at: new Date().toISOString(),
+    }).eq("user_id", auth.user.id).eq("status", "suspended");
+    if (expiryError) return json({ error: "Your expired suspension could not be cleared." }, 503);
+  }
+
   // Role grants are separate from the account category. Return every grant
   // with its branch scope so the client never invents Director/Admin access
   // from a profile label or locally persisted role.
