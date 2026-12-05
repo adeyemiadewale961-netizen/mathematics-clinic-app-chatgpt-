@@ -10,11 +10,9 @@ In **Google Cloud Console → APIs & Services → Credentials → your Web appli
 
 ## 2. Apply the database migration
 
-In the repository's **Actions** tab, run **Apply Google Drive OAuth database migration** on branch `supabase-only-no-grok-no-vercel`.
+After the three Supabase Edge Function secrets are saved, open the repository's **Actions** tab and run **Activate Google Drive OAuth** on branch `supabase-only-no-grok-no-vercel`.
 
-This workflow executes only `supabase/migrations/20261205000100_google_drive_oauth_connection.sql`; it does not run the other pending project migrations. The SQL uses `IF NOT EXISTS`, so it is safe to re-run. It applies the schema directly; a later normal migration push may also encounter this file and safely skip the already-created objects.
-
-The workflow requires the existing GitHub Actions secret `SUPABASE_ACCESS_TOKEN`.
+That single workflow applies only `supabase/migrations/20261205000100_google_drive_oauth_connection.sql` and then deploys only the `google-drive-oauth` Edge Function. It does not run the other pending project migrations. The SQL uses `IF NOT EXISTS`, so it is safe to re-run. The workflow requires the existing GitHub Actions secret `SUPABASE_ACCESS_TOKEN`.
 
 ## 3. Add these exact Supabase Edge Function secrets
 
@@ -36,9 +34,9 @@ Copy the generated output directly into the value field for `GOOGLE_TOKEN_ENCRYP
 
 Supabase supplies `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` to Edge Functions automatically. Do not create or expose those values in the app.
 
-## 4. Deploy the OAuth function
+## 4. Activate the database and function
 
-After the migration and all three secrets are in place, open the repository's **Actions** tab and run **Deploy Google Drive OAuth Edge Function** on branch `supabase-only-no-grok-no-vercel`.
+The **Activate Google Drive OAuth** workflow above applies the single migration and deploys the function together. Wait for the workflow to finish successfully before opening the connection URL.
 
 ## 5. Connect the first Google Drive account
 
