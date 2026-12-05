@@ -6,7 +6,7 @@ import { P2PRoom, type PeerInfo } from "@/lib/multiplayer/p2p";
 import { careRoomId } from "@/lib/multiplayer/care-room";
 import { compactId } from "@/lib/clinic/cloud";
 import { supabase } from "@/lib/auth/supabase-client";
-import { getParentLinkedChildren, getStudentParentPhone, setStudentParentPhone, updateMyClinicPhone, requestParentCoins, listParentCoinRequests, respondToParentCoinRequest, postponeParentCoinRequest, type ParentLinkedChild, type ParentCoinRequest } from "@/lib/auth/clinic-auth";
+import { getParentLinkedChildren, getStudentParentPhone, setStudentParentPhone, updateMyClinicPhone, getClinicDirectory, type ClinicDirectoryContact, requestParentCoins, listParentCoinRequests, respondToParentCoinRequest, postponeParentCoinRequest, type ParentLinkedChild, type ParentCoinRequest } from "@/lib/auth/clinic-auth";
 import { ASSOCS, canAccessAssociation } from "@/lib/clinic/seed";
 import { useClinic } from "@/lib/clinic/store";
 
@@ -863,6 +863,23 @@ export function DirectoryScreen() {
   const setTab = useClinic((s) => s.setTab);
   const inviteRival = useClinic((s) => s.inviteRival);
   const [query, setQuery] = useState("");
+  const [clinicContacts, setClinicContacts] = useState<ClinicDirectoryContact[]>([]);
+  const [contactsState, setContactsState] = useState<"loading" | "ready" | "error">("loading");
+  const [contactsError, setContactsError] = useState("");
+  useEffect(() => {
+    let active = true;
+    void getClinicDirectory().then((result) => {
+      if (!active) return;
+      if (result.ok) {
+        setClinicContacts(result.contacts);
+        setContactsState("ready");
+      } else {
+        setContactsError(result.error);
+        setContactsState("error");
+      }
+    });
+    return () => { active = false; };
+  }, []);
   const today = Date.now();
   const active = people.filter((person) => {
     const last = visits[person.id]?.last;
