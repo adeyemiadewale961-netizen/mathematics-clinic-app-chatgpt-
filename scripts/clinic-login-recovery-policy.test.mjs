@@ -18,7 +18,10 @@ const app = await source("../src/components/clinic/app.tsx");
 test("registration uses the secure Supabase phone-and-PIN service; email remains optional", () => {
   assert.ok(gate.includes("registerClinicWithPhonePin"));
   assert.ok(gate.includes('placeholder="Email (optional)"'));
-  assert.ok(gate.includes('aria-label="Phone number" required'));
+  assert.ok(gate.includes('placeholder="Phone number (optional if email is provided)"'));
+  assert.ok(gate.includes("Enter either a phone number or an email address."));
+  assert.ok(gate.includes("birth_year: form.birthYear ?? 2012"));
+  assert.ok(registerFunction.includes("p_birth_year: Number(body.birth_year)"));
   assert.ok(gate.includes("form.pin !== confirmPin"));
   assert.ok(gate.includes("exactly 4 digits"));
   assert.ok(clinicAuth.includes('"clinic-phone-register"'));
@@ -43,13 +46,15 @@ test("phone and PIN login is verified by the Supabase Edge Function, not the loc
   assert.ok(!gate.includes("const login = useClinic"));
 });
 
-test("Clinic preview does not pretend Google or Facebook sign-in is live", () => {
+test("Google sign-in uses Supabase OAuth and requires Clinic PIN verification", () => {
   assert.ok(gate.includes("Phone number"));
   assert.ok(gate.includes("4-digit PIN"));
   assert.ok(gate.includes("Optional Clinic ID"));
   assert.ok(gate.includes("signInClinicWithPhonePin(phone, pin, remembered)"));
   assert.ok(gate.includes('placeholder="Registered phone number"'));
-  assert.ok(!gate.includes("Google sign-in"));
+  assert.ok(gate.includes("Continue with Google"));
+  assert.ok(gate.includes("beginClinicGoogleSignIn"));
+  assert.ok(gate.includes("verifyClinicPinAndEnroll"));
   assert.ok(!gate.includes("Continue with Facebook"));
   assert.ok(!gate.includes("finishGoogle"));
   assert.ok(!gate.includes('enterDesk("MCS 01")'));
