@@ -36,3 +36,7 @@ verify_jwt = false
 # Authenticated users may update only their own contact phone number.
 [functions.clinic-profile-phone]
 verify_jwt = true
+
+# Authenticated member contact directory; phone numbers are shared for member-to-member calls.
+[functions.clinic-directory]
+verify_jwt = true
