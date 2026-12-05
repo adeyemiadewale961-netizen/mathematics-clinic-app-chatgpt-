@@ -49,7 +49,7 @@ Deno.serve(async (request: Request) => {
   const state = typeof body.state === "string" ? body.state.trim() : "";
   const country = typeof body.country === "string" ? body.country.trim() : "";
   if (country.length < 2 || country.length > 100) return json({ error: "Enter your country." }, 400);
-  if (phone.length < 8 || phone.length > 15 || !/^\d{4}$/.test(pin)) {
+  if (((phone.length > 0 && (phone.length < 8 || phone.length > 15)) || (phone.length === 0 && !email)) || !/^\d{4}$/.test(pin)) {
     return json({ error: "Enter a valid phone number and the same four-digit PIN twice." }, 400);
   }
   if (!fullName || fullName.length > 160 || !["student", "teacher", "parent"].includes(String(role)) ||
