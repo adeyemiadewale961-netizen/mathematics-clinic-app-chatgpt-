@@ -23,3 +23,7 @@ revoke all on public.mc_google_drive_oauth_states from anon, authenticated;
 
 create index if not exists mc_google_drive_oauth_states_expiry_idx
   on public.mc_google_drive_oauth_states (expires_at);
+
+-- Explicitly reserve connection/state access for trusted Edge Functions.
+grant all on public.mc_google_drive_connection to service_role;
+grant all on public.mc_google_drive_oauth_states to service_role;
