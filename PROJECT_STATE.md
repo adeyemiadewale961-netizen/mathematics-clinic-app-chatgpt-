@@ -89,10 +89,10 @@ Names only. Secret values are held in Supabase Secrets / GitHub Secrets and must
 
 ## Remaining completion status
 
-- Task 3 remains **IN PROGRESS** until automated stage scheduling/notification delivery, complete server-owned migration of legacy competition/standings screens, richer Question Bank editing/tag/code operations, and end-to-end acceptance tests are implemented and verified.
-- Task 4 remains **IN PROGRESS** until native/automated push delivery, teacher payout and commission reconciliation, invite reward crediting, migration of remaining legacy member screens to server-owned records, and end-to-end acceptance tests are implemented and verified.
+- Task 3 remains **IN PROGRESS**: automatic scheduling and in-app notification code, server-backed tier registration screens, and richer Question Bank code/tag/revision operations are committed; remaining legacy competition/member flows and live staging/device end-to-end verification are outstanding.
+- Task 4 remains **IN PROGRESS**: idempotent teacher payout/commission reconciliation and invite reward crediting are committed, and several member screens use server records; remaining store-backed member screens, any required native push delivery, and live staging end-to-end verification are outstanding.
 - Tasks 1 and 2 retain their previously recorded **COMPLETE** status. No new audit of those completed tasks was performed for this update.
-- Tasks 3 and 4 are not marked 100% complete because the remaining integrations above are not yet verified.
+- Tasks 3 and 4 are not marked 100% complete because the migrations and Edge Function updates have not been deployed or verified against a staging Supabase project, and some legacy screens remain.
 
 ## Deployment and verification
 
@@ -107,3 +107,5 @@ Names only. Secret values are held in Supabase Secrets / GitHub Secrets and must
 - WebView build changes: `6fbf38dc0b4dbede4ea36d0c43d769c4d4f5704f` (relative Vite asset base), `ac359ec5fb5b6afa144ab5dbf83b9538f5928052` (compiled WebView ZIP artifact), `5a33da2bb347d9d41f4e4c6e14c08ee5d193aa07` (preserve Vite-generated dist during packaging).
 
 - `cf6f016b3be6e7b6610a8080f084728587560f55` — enable TanStack Start SPA shell prerendering to `index.html` for WebView packaging.
+
+- Latest workflow code commits: `b6efef9dbc3c4b3537a137e436876b9678e05147`, `94c306f733a894bebb0c60477f3082f23c3cda43`, `c78cdeea5ec7efef255697023e275acf16a35bc9`, `8e434dd5aff5f96dc666df1df022f1255459d40a`, `a2ec5b85473419cd47ab79e0f49289d669327055`, `496ee37bdc8183f93c2217f05e59c3949db8b2d9`, `dc4bf2ee73dc5cf6b2c389256182e244d4b5a4a5`, `fdbed823eb2684e4fcf5610f5d88df8ec434d9f7`, `c07a6362007edb4e6e378da6082c6823dbecfe10`, `0d25822216497e00706e73635ebb649deb42564d`, `56a0d10726da8feb2be1b0281c33b1011d9aa5f7`, `099551cd3e909e7e9684f51039cec5ab7d240fa8`, `33f31c9e6731766c7b7319e3a1d4742fa01f9245`, `2aa8cf149c1cce3515235317cae3607aab56e519`, `dc6ff12b4118241105994c4c1a5392e86d3756aa`.
