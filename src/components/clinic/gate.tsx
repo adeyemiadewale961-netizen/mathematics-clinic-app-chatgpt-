@@ -3,7 +3,7 @@ import { Eye, EyeOff } from "lucide-react";
 import { Btn, Field, ThemeSwitch, primeAudio } from "@/components/clinic/chrome";
 import { compactId } from "@/lib/clinic/cloud";
 import { useClinic, type RegisterInput } from "@/lib/clinic/store";
-import { registerClinicWithPhonePin, signInClinicWithPhonePin, loadVerifiedClinicAccount, restoreClinicSession } from "@/lib/auth/clinic-auth";
+import { registerClinicWithPhonePin, signInClinicWithPhonePin, loadVerifiedClinicAccount, loadVerifiedClinicWallet, restoreClinicSession } from "@/lib/auth/clinic-auth";
 import type { Person, Role } from "@/lib/clinic/types";
 import { LEVELS, type Level } from "@/lib/clinic/types";
 
@@ -27,6 +27,8 @@ export async function activateVerifiedAccount(photo = ""): Promise<string | null
       ? account.role
       : "student";
   const id = account.clinic_id.replace(/\s+/g, "").toUpperCase();
+  const wallet = await loadVerifiedClinicWallet(id);
+  if (!wallet.ok) return wallet.error;
   const person: Person = {
     id,
     role,
@@ -42,8 +44,8 @@ export async function activateVerifiedAccount(photo = ""): Promise<string | null
     photo: photo || account.profile_photo_url || "",
     photoStage: account.profile_photo_url ? "assigned" : "cache",
     photoNote: account.profile_photo_url ? "Secure profile image" : "",
-    points: 0,
-    coins: 0,
+    points: wallet.points,
+    coins: wallet.coins,
     graduatedYear: null,
     wardId: null,
     createdAt: Date.now(),
@@ -53,6 +55,7 @@ export async function activateVerifiedAccount(photo = ""): Promise<string | null
   const state = useClinic.getState();
   useClinic.setState({
     people: [...state.people.filter((item) => compactId(item.id) !== id), person],
+    ledger: wallet.ledger,
     sessionUserId: id,
     hubOpen: true,
     locked: false,
