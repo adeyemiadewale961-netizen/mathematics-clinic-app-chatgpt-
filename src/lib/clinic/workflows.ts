@@ -82,7 +82,7 @@ export const queueClinicNotifications = (input: {
   scheduled_for?: string;
 }) => invokeClinicWorkflow<{ queued: number }>("notification_send", input);
 
-export const createClinicInvite = (input: { email?: string; phone?: string }) =>
+export const createClinicInvite = (input: { email?: string; phone?: string; reward_coins?: number }) =>
   invokeClinicWorkflow<{ invite: Record<string, unknown> }>("invite_create", input);
 
 export const suspendClinicAccount = (target_user_id: string, reason: string, expires_at?: string) =>
