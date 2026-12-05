@@ -127,3 +127,16 @@ export async function signOutClinic() {
   const { error } = await supabase.auth.signOut();
   if (error) throw error;
 }
+
+export async function redeemClinicPoints() {
+  if (!supabase) throw new Error("Secure wallet is not configured.");
+  const { data, error } = await supabase.rpc("mc_redeem_my_points", {
+    p_idempotency_key: `points-convert:${crypto.randomUUID()}`,
+  });
+  if (error) throw error;
+  if (!data?.ok) throw new Error("Points conversion could not be completed.");
+  return data as {
+    ok: boolean; duplicate: boolean; points_balance: number; coin_balance: number;
+    points_spent?: number; coins_credited?: number;
+  };
+}
