@@ -2,7 +2,10 @@ import { useCallback, useEffect, useState } from "react";
 import { Btn, Card, Charge } from "@/components/clinic/chrome";
 import { compLabel, useClinic } from "@/lib/clinic/store";
 import type { CompKind } from "@/lib/clinic/types";
-import { listCompetitions, registerForCompetition } from "@/lib/clinic/workflows";
+import {
+  createTeacherAssignment, listAssignmentSubmissions, listCompetitions, listTeacherAssignments,
+  registerForCompetition, reviewAssignmentSubmission, submitTeacherAssignment,
+} from "@/lib/clinic/workflows";
 
 const kinds: { id: CompKind; feature: "comp.general" | "comp.pro" | "comp.national" | "comp.spectator" | "comp.invite"; line: string }[] = [
   { id: "invite", feature: "comp.invite", line: "Friends only. Share a lobby code. This is not the state competition." },
@@ -244,159 +247,131 @@ export function VideoVoteScreen() {
 
 export function AssignmentScreens({ id }: { id?: string }) {
   const me = useClinic((s) => s.me());
-  const fees = useClinic((s) => s.fees);
-  const people = useClinic((s) => s.people);
-  const submissions = useClinic((s) => s.submissions);
-  const nicks = useClinic((s) => s.teacherNicks);
-  const fileQuestion = useClinic((s) => s.fileQuestion);
-  const addSolution = useClinic((s) => s.addSolution);
-  const confirmPayout = useClinic((s) => s.confirmPayout);
-  const expireSubmission = useClinic((s) => s.expireSubmission);
-  const refundSubmission = useClinic((s) => s.refundSubmission);
-  const nameTeacher = useClinic((s) => s.nameTeacher);
-  const askVoiceExplain = useClinic((s) => s.askVoiceExplain);
-  const setTeacherNick = useClinic((s) => s.setTeacherNick);
-  const push = useClinic((s) => s.push);
+  const manager = Boolean(me && ["director","admin","lead","manager"].includes(me.role));
+  const teacher = Boolean(me && me.role === "teacher");
+  const [assignments, setAssignments] = useState<Record<string, unknown>[]>([]);
+  const [submissions, setSubmissions] = useState<Record<string, unknown>[]>([]);
+  const [assignmentId, setAssignmentId] = useState(id ?? "");
+  const [answer, setAnswer] = useState("");
+  const [title, setTitle] = useState("");
+  const [instructions, setInstructions] = useState("");
+  const [level, setLevel] = useState<1|2|3>(1);
+  const [selectedSubmission, setSelectedSubmission] = useState("");
+  const [score, setScore] = useState(0);
+  const [feedback, setFeedback] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
 
-  const [text, setText] = useState("");
-  const [topic, setTopic] = useState("");
-  const [pay, setPay] = useState<"naira" | "coins" | "usd">("naira");
-  const [voice, setVoice] = useState(0);
-  const [multi, setMulti] = useState(false);
-  const [err, setErr] = useState("");
-  const [sol, setSol] = useState("");
-  const [nick, setNick] = useState("");
+  const refresh = useCallback(async () => {
+    setBusy(true);
+    try {
+      const result = await listTeacherAssignments();
+      setAssignments(result.assignments);
+      setMessage("");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Assignments could not be loaded from the server.");
+    } finally {
+      setBusy(false);
+    }
+  }, []);
+  useEffect(() => { void refresh(); }, [refresh]);
+
+  const loadSubmissions = async (targetId: string) => {
+    setBusy(true);
+    try {
+      const result = await listAssignmentSubmissions(targetId);
+      setSubmissions(result.submissions);
+      setAssignmentId(targetId);
+      setMessage("");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Submissions could not be loaded.");
+    } finally {
+      setBusy(false);
+    }
+  };
+  const run = async (task: () => Promise<unknown>, success: string) => {
+    setBusy(true);
+    setMessage("");
+    try {
+      await task();
+      setMessage(success);
+      await refresh();
+      if (assignmentId && (teacher || manager)) await loadSubmissions(assignmentId);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "The assignment action could not be completed.");
+    } finally {
+      setBusy(false);
+    }
+  };
 
   if (!me) return null;
-
-  const teachers = people.filter((p) => p.role === "teacher" || p.role === "lead");
-  const labelFor = (teacherId: string, index: number) => nicks[me.id]?.[teacherId] || `Teacher ${index + 1}`;
-  const filed = submissions.filter((s) => s.assignmentId === "filed");
-  const open = id ? filed.find((s) => s.id === id) : null;
-  const queue = me.role === "teacher" || me.role === "lead" ? filed : filed.filter((s) => s.userId === me.id);
-  const desk = me.role === "lead" || Boolean(me.subAdmin);
-  const voiceCoins = voice <= 0 ? 0 : voice <= 60 ? fees.voiceShort : fees.voiceLong;
-  const answered = (row: (typeof filed)[number]) => (row.solutions ?? []).some((s) => s.teacherSaysCorrect) || row.verdict === "upheld";
-
-  if (open) {
-    return (
-      <div className="space-y-3">
-        <h2 className="font-display text-3xl text-navy">One question</h2>
-        <Card>
-          <p className={`text-xs font-semibold uppercase ${answered(open) ? "text-clinic" : "text-miss"}`}>
-            {answered(open) ? "Answered" : open.verdict === "expired" ? "Expired" : open.verdict === "returned" ? "Refunded" : "Unanswered"}
-          </p>
-          <p className="mt-1 text-sm text-muted">{open.topic || "Unsorted"}</p>
-          <p className="mt-2 font-semibold">{open.text}</p>
-          {me.role === "teacher" || me.role === "lead" ? <p className="mt-1 text-xs text-muted">Student name is hidden.</p> : null}
-          <p className="mt-2 text-sm">
-            Paid {open.pay === "usd" ? `$${open.charged}` : open.pay === "coins" ? `${open.charged} coins` : `₦${open.charged}`}
-            {open.voiceCoins ? ` · voice ${open.voiceCoins} coins` : ""}
-          </p>
-          {open.multiSnap ? <p className="mt-2 text-sm font-semibold text-miss">More than one question. No solution. No refund.</p> : null}
-        </Card>
-        {(open.solutions ?? []).map((draft) => {
-          const index = Math.max(0, teachers.findIndex((t) => t.id === draft.teacherId));
-          return (
-            <Card key={draft.id}>
-              <p className="text-sm font-semibold">{labelFor(draft.teacherId, index)}</p>
-              <p className="mt-1 text-sm">{draft.text}</p>
-              <p className="mt-1 text-xs text-muted">{draft.teacherSaysCorrect ? "Marked correct" : "Not marked correct"}{draft.adminOk ? " · admin confirmed" : ""}</p>
-              {me.id === open.userId ? (
-                <div className="mt-2 flex gap-2">
-                  <input className="min-h-11 flex-1 rounded-2xl border border-line px-3" value={nick} placeholder="Private name for this teacher" onChange={(e) => setNick(e.target.value)} />
-                  <Btn tone="paper" onClick={() => { setTeacherNick(draft.teacherId, nick); setNick(""); }}>Save</Btn>
-                </div>
-              ) : null}
-            </Card>
-          );
-        })}
-        {(me.role === "teacher" || me.role === "lead") && !open.multiSnap && open.verdict !== "expired" && open.verdict !== "returned" ? (
-          <Card>
-            <p className="font-semibold">File a written solution</p>
-            <textarea className="mt-2 w-full rounded-2xl border border-line px-3 py-3" rows={4} value={sol} onChange={(e) => setSol(e.target.value)} placeholder="Worked solution" />
-            {err ? <p className="mt-2 text-sm text-miss">{err}</p> : null}
-            <div className="mt-2 flex flex-wrap gap-2">
-              <Btn onClick={() => setErr(addSolution(open.id, sol, true) ?? "")}>Mark correct</Btn>
-              <Btn tone="paper" onClick={() => setErr(addSolution(open.id, sol, false) ?? "")}>File without mark</Btn>
-            </div>
-          </Card>
-        ) : null}
-        {me.id === open.userId && !open.multiSnap ? (
-          <Card>
-            <p className="font-semibold">Optional extras</p>
-            <p className="mt-1 text-sm text-muted">Request a particular teacher: 300 coins. Others may still answer. Same 40 / 40 / 20 split. Voice after the written solution: 300 coins. Real voice only.</p>
-            <div className="mt-2 flex flex-wrap gap-2">
-              {teachers.filter((t) => t.role === "teacher").map((t, index) => (
-                <Btn key={t.id} tone="paper" onClick={() => setErr(nameTeacher(open.id, t.id) ?? "")}>Ask {labelFor(t.id, index)} · 300</Btn>
-              ))}
-              <Btn tone="clinic" onClick={() => setErr(askVoiceExplain(open.id) ?? "")}>Voice explanation · 300 coins</Btn>
-            </div>
-            {err ? <p className="mt-2 text-sm text-miss">{err}</p> : null}
-          </Card>
-        ) : null}
-        {desk ? (
-          <Card>
-            <p className="font-semibold">Desk</p>
-            <p className="mt-1 text-sm text-muted">Confirm: first correct 40%, clinic 40%, next up to ten correct teachers 2% each. Expire blocks later coin payouts. Refund only if nobody answered. Real-money payment and payout processing are not enabled yet.</p>
-            {err ? <p className="mt-2 text-sm text-miss">{err}</p> : null}
-            <div className="mt-2 flex flex-wrap gap-2">
-              <Btn onClick={() => setErr(confirmPayout(open.id) ?? "")}>Confirm payout</Btn>
-              <Btn tone="paper" onClick={() => expireSubmission(open.id)}>Expire</Btn>
-              <Btn tone="ghost" onClick={() => setErr(refundSubmission(open.id) ?? "")}>Manual refund</Btn>
-            </div>
-          </Card>
-        ) : null}
-      </div>
-    );
-  }
-
+  const staff = teacher || manager;
+  const visibleAssignments = id ? assignments.filter((item) => item.id === id) : assignments;
   return (
     <div className="space-y-3">
       <h2 className="font-display text-3xl text-navy">Assignments</h2>
-      <p className="text-sm text-muted">One question. Demo coins stay on this device. Real-money card and bank-transfer payments are not enabled yet.</p>
-      {me.role === "student" || me.role === "parent" ? (
+      <p className="text-sm text-muted">Assignments, submissions and marking are saved as authenticated Supabase records.</p>
+      {message ? <p role="status" className="rounded-xl bg-mist p-3 text-sm">{message}</p> : null}
+      {staff ? (
         <Card>
-          <p className="font-semibold">File one question</p>
-          <p className="mt-2 text-sm font-semibold">One question only. If this snap has more than one question, there is no refund and no solution.</p>
-          <textarea className="mt-2 w-full rounded-2xl border border-line px-3 py-3" rows={4} value={text} onChange={(e) => setText(e.target.value)} placeholder="Write exactly one question" />
-          <input className="mt-2 min-h-11 w-full rounded-2xl border border-line px-3" value={topic} onChange={(e) => setTopic(e.target.value)} placeholder="Topic (optional)" />
-          <div className="mt-3 grid grid-cols-3 gap-2">
-            {([
-              ["naira", `₦${fees.naira}`],
-              ["coins", `${fees.coins} coins`],
-              ["usd", `$${fees.usd}`],
-            ] as const).map(([key, label]) => (
-              <button key={key} type="button" className={`min-h-11 rounded-2xl border px-2 text-sm font-semibold ${pay === key ? "border-clinic bg-clinic text-paper" : "border-line bg-card text-navy"}`} onClick={() => setPay(key)}>
-                {label}
-              </button>
-            ))}
-          </div>
-          <label className="mt-3 block text-sm">
-            Voice seconds with the question. 0 is none. Up to 60s is {fees.voiceShort} coins. Longer is {fees.voiceLong} coins.
-            <input className="mt-1 min-h-11 w-full rounded-2xl border border-line px-3" type="number" min={0} value={voice} onChange={(e) => setVoice(Number(e.target.value) || 0)} />
+          <h3 className="font-semibold">Publish an assignment</h3>
+          <Field className="mt-2" value={title} onChange={(event)=>setTitle(event.target.value)} placeholder="Assignment title" aria-label="Assignment title"/>
+          <Area className="mt-2" value={instructions} onChange={(event)=>setInstructions(event.target.value)} placeholder="Instructions" aria-label="Assignment instructions"/>
+          <label className="mt-2 block text-sm">Level
+            <select className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-3" value={level} onChange={(event)=>setLevel(Number(event.target.value) as 1|2|3)}>
+              <option value={1}>Level 1</option><option value={2}>Level 2</option><option value={3}>Level 3</option>
+            </select>
           </label>
-          {voiceCoins ? <p className="mt-1 text-xs text-muted">Voice adds {voiceCoins} coins.</p> : null}
-          <label className="mt-3 flex items-start gap-2 text-sm">
-            <input type="checkbox" checked={multi} onChange={(e) => setMulti(e.target.checked)} />
-            <span>This snap has more than one question.</span>
-          </label>
-          {err ? <p className="mt-2 text-sm text-miss">{err}</p> : null}
-          <Btn className="mt-3" onClick={() => {
-            const message = fileQuestion({ text, topic, pay, voiceSeconds: voice, multi });
-            setErr(message ?? "");
-            if (!message) { setText(""); setTopic(""); setVoice(0); setMulti(false); }
-          }}>Pay and file</Btn>
+          <Btn className="mt-2" disabled={busy || !title.trim()} onClick={()=>void run(async()=>{
+            await createTeacherAssignment({title,instructions,level});
+            setTitle("");setInstructions("");
+          },"Assignment published to the server.")}>Publish assignment</Btn>
         </Card>
       ) : null}
-      {queue.map((row) => (
-        <button key={row.id} className={`w-full rounded-card border p-3 text-left ${answered(row) ? "border-clinic bg-card" : "border-miss bg-card"}`} onClick={() => push({ name: "assignment", id: row.id })}>
-          <span className={`text-xs font-semibold uppercase ${answered(row) ? "text-clinic" : "text-miss"}`}>{answered(row) ? "Answered" : "Unanswered"}</span>
-          <span className="mt-1 block font-semibold">{row.topic || "Unsorted"}</span>
-          <span className="mt-1 block text-sm text-muted">{row.text}</span>
-        </button>
-      ))}
-      {!queue.length ? <p className="text-sm text-muted">No questions on the desk yet.</p> : null}
+      <Card>
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="font-semibold">Published assignments</h3>
+          <Btn tone="ghost" disabled={busy} onClick={()=>void refresh()}>Refresh</Btn>
+        </div>
+        {visibleAssignments.map((item)=>(
+          <div key={String(item.id)} className="mt-3 rounded-xl border border-line p-3">
+            <p className="font-semibold">{String(item.title)}</p>
+            <p className="mt-1 text-xs text-muted">Level {String(item.level)} · {String(item.status)} · Due {String(item.due_at ?? "No deadline")}</p>
+            <p className="mt-2 whitespace-pre-wrap text-sm">{String(item.instructions ?? "")}</p>
+            {staff ? <Btn className="mt-2" tone="paper" disabled={busy} onClick={()=>void loadSubmissions(String(item.id))}>View submissions</Btn> : (
+              <>
+                <Area className="mt-2" value={assignmentId===item.id?answer:""} onChange={(event)=>{setAssignmentId(String(item.id));setAnswer(event.target.value);}} placeholder="Write your answer" aria-label="Assignment answer"/>
+                <Btn className="mt-2" disabled={busy || !answer.trim() || (assignmentId!==item.id && !setAssignmentId)} onClick={()=>void run(async()=>{
+                  await submitTeacherAssignment(String(item.id),answer);
+                  setAssignmentId(String(item.id));setAnswer("");
+                },"Your assignment answer was submitted.")}>Submit answer</Btn>
+              </>
+            )}
+          </div>
+        ))}
+        {!busy && visibleAssignments.length===0 ? <p className="mt-2 text-sm text-muted">No published assignments are available.</p> : null}
+      </Card>
+      {staff && assignmentId ? (
+        <Card>
+          <h3 className="font-semibold">Server submissions</h3>
+          <Btn tone="ghost" disabled={busy} onClick={()=>void loadSubmissions(assignmentId)}>Refresh submissions</Btn>
+          {submissions.map((row)=>(
+            <div key={String(row.id)} className="mt-2 rounded-xl border border-line p-3">
+              <p className="text-xs text-muted">{String(row.student_user_id)} · {String(row.status)}</p>
+              <p className="mt-1 whitespace-pre-wrap text-sm">{String(row.answer_text)}</p>
+              <p className="mt-1 text-xs text-muted">Score: {String(row.score ?? "Not marked")}</p>
+              <Btn className="mt-2" tone="paper" onClick={()=>setSelectedSubmission(String(row.id))}>Mark this submission</Btn>
+            </div>
+          ))}
+          {selectedSubmission ? <>
+            <label className="mt-3 block text-sm">Score (0–100)
+              <input className="mt-1 min-h-11 w-full rounded-2xl border border-line px-3" type="number" min="0" max="100" value={score} onChange={(event)=>setScore(Math.max(0,Math.min(100,Number(event.target.value)||0)))}/>
+            </label>
+            <Area className="mt-2" value={feedback} onChange={(event)=>setFeedback(event.target.value)} placeholder="Teacher feedback" aria-label="Teacher feedback"/>
+            <Btn className="mt-2" disabled={busy} onClick={()=>void run(()=>reviewAssignmentSubmission({submission_id:selectedSubmission,score,feedback}),"Submission marked and saved.")}>Save marking</Btn>
+          </> : null}
+        </Card>
+      ) : null}
     </div>
   );
 }
