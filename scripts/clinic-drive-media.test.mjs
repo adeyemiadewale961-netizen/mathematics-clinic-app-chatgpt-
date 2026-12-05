@@ -1,0 +1,31 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+const backend = readFileSync("src/lib/clinic/backend-auth.ts", "utf8");
+const admin = readFileSync("src/components/clinic/admin.tsx", "utf8");
+const social = readFileSync("src/components/clinic/social.tsx", "utf8");
+
+test("Drive media client actions require a signed-in Supabase session", () => {
+  assert.match(backend, /clinicDriveMediaAction/);
+  assert.match(backend, /supabase\.auth\.getSession\(\)/);
+  assert.match(backend, /functions\/v1\/clinic-drive-media/);
+  assert.match(backend, /listClinicDriveMedia/);
+  assert.match(backend, /reviewClinicDriveMedia/);
+});
+
+test("admin review desk lists, previews, and records decisions", () => {
+  assert.match(admin, /DriveMediaReview/);
+  assert.match(admin, /listClinicDriveMedia/);
+  assert.match(admin, /previewClinicDriveMedia/);
+  assert.match(admin, /reviewClinicDriveMedia/);
+  assert.match(admin, /Approve/);
+  assert.match(admin, /Reject/);
+});
+
+test("advert and profile media use the secure Drive upload endpoint", () => {
+  assert.match(social, /uploadClinicDriveMedia\(mediaFile, "advert_video"\)/);
+  assert.match(social, /uploadClinicDriveMedia\(profileImageFile, "profile_photo"\)/);
+  assert.match(social, /video\/mp4,video\/webm,video\/quicktime/);
+  assert.match(social, /image\/jpeg,image\/png,image\/webp/);
+});
