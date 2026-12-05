@@ -4,10 +4,6 @@ on:
   push:
     branches:
       - supabase-only-no-grok-no-vercel
-    paths:
-      - "supabase/functions/google-drive-oauth/**"
-      - "supabase/migrations/20261205000100_google_drive_oauth_connection.sql"
-      - ".github/workflows/deploy-google-drive-oauth.yml"
   workflow_dispatch:
 
 permissions:
