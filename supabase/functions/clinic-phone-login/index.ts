@@ -37,7 +37,9 @@ Deno.serve(async (request: Request) => {
 
   let body: Record<string, unknown>;
   try { body = await request.json(); } catch { return json({ error: "Invalid sign-in details." }, 400); }
-  const phone = phoneDigits(body.phone);
+  const identifier = typeof body.phone === "string" ? body.phone.trim() : "";
+  const isEmail = /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(identifier);
+  const phone = phoneDigits(identifier);
   const pin = typeof body.pin === "string" ? body.pin : "";
   const clinicId = typeof body.clinic_id === "string" ? body.clinic_id.trim().toUpperCase().replace(/\s+/g, "") : "";
   if ((!clinicId && (phone.length < 8 || phone.length > 15)) || !/^\d{4}$/.test(pin)) {
@@ -52,6 +54,7 @@ Deno.serve(async (request: Request) => {
     .select("clinic_id, pin_hash, pin_hash_scheme, account_status")
     .eq("account_status", "active");
   if (clinicId) accountQuery = accountQuery.eq("clinic_id", clinicId);
+  else if (isEmail) accountQuery = accountQuery.ilike("email", identifier);
   else accountQuery = accountQuery.in("phone", [phone, `+${phone}`]);
   const { data: accounts, error: accountError } = await accountQuery.limit(20);
   if (accountError) return json({ error: "Sign-in is temporarily unavailable. Please try again." }, 503);
