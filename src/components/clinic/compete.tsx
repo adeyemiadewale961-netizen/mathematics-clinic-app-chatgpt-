@@ -154,7 +154,7 @@ export function VideoVoteScreen() {
           <div className="mt-2 flex flex-wrap gap-2">
             <Btn tone="paper" onClick={async () => setErr(await voteClip(clip.id) ?? "")}>Vote · 10 coins</Btn>
             {clip.ownerId === me.id && clip.status === "approved" ? (
-              <Btn onClick={async () => setErr(await askClipUpload(clip.id, "Please publish.") ?? "")}>Request upload</Btn>
+              <Btn onClick={async () => setErr(await askClipUpload(clip.id, "Please publish.") ?? "")}>Request upload · 10 coins</Btn>
             ) : null}
             {desk ? (
               <>
