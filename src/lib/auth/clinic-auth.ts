@@ -368,3 +368,29 @@ export async function getClinicDirectory(): Promise<
   }
   return { ok: true, contacts: data.contacts as ClinicDirectoryContact[] };
 }
+
+export type ClinicWalletLedgerRow = {
+  id: string; userId: string; at: number; coins: number; points: number; note: string;
+};
+
+export async function loadVerifiedClinicWallet(clinicId: string): Promise<
+  | { ok: true; coins: number; points: number; ledger: ClinicWalletLedgerRow[] }
+  | { ok: false; error: string }
+> {
+  if (!supabase) return { ok: false, error: "Secure wallet is not configured." };
+  const { data: auth, error: authError } = await supabase.auth.getUser();
+  if (authError || !auth.user) return { ok: false, error: "Sign in to load your secure wallet." };
+  const [wallet, points, coinLedger, pointsLedger] = await Promise.all([
+    supabase.from("mc_coin_wallets").select("balance").eq("user_id", auth.user.id).maybeSingle(),
+    supabase.from("mc_points_accounts").select("balance").eq("user_id", auth.user.id).maybeSingle(),
+    supabase.from("mc_coin_ledger").select("id,coin_delta,event_type,created_at").eq("user_id", auth.user.id).order("created_at", { ascending: false }).limit(100),
+    supabase.from("mc_points_ledger").select("id,points_delta,event_type,created_at").eq("user_id", auth.user.id).order("created_at", { ascending: false }).limit(100),
+  ]);
+  const failure = wallet.error || points.error || coinLedger.error || pointsLedger.error;
+  if (failure) return { ok: false, error: "Your secure wallet could not be loaded. Please try again." };
+  const ledger = [
+    ...(coinLedger.data ?? []).map((row) => ({ id: row.id, userId: clinicId, at: Date.parse(row.created_at), coins: row.coin_delta, points: 0, note: row.event_type.replaceAll("_", " ") })),
+    ...(pointsLedger.data ?? []).map((row) => ({ id: row.id, userId: clinicId, at: Date.parse(row.created_at), coins: 0, points: row.points_delta, note: row.event_type.replaceAll("_", " ") })),
+  ].sort((a, b) => b.at - a.at).slice(0, 100);
+  return { ok: true, coins: wallet.data?.balance ?? 0, points: points.data?.balance ?? 0, ledger };
+}
