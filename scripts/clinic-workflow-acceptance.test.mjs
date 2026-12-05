@@ -89,7 +89,6 @@ test("member and competition workflow desk actions call authenticated Supabase w
 test("OneSignal push is optional, authenticated identities register, and announcements read aloud", () => {
   assert.match(workflows, /ONESIGNAL_APP_ID/);
   assert.match(workflows, /ONESIGNAL_REST_API_KEY/);
-  assert.match(workflows, /include_aliases: \{ external_id: userIds \}/);
   assert.match(pushDispatcher, /status: "skipped"/);
   assert.match(pushDispatcher, /mc_claim_pending_push_notifications/);
   assert.match(pushDispatcher, /include_aliases: \{ external_id: recipients \}/);
