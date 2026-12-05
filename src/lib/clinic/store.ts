@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { compactId, digestPin, nextId, pickVault, pushProfile, sendToDrive } from "./cloud";
-import { loadClinicAssignments, loadClinicVideoClips, loadMyWalletLedger, moderateClinicVideoClip, redeemClinicPoints, registerClinicWithPin, requestClinicAdvert, requestClinicVideoUpload, signInWithClinicPin, signOutClinic, submitClinicAssignment, submitClinicVideoClip, voteForClinicVideoClip } from "./backend-auth";
+import { loadClinicAssignments, loadClinicVideoClips, loadMyWalletLedger, moderateClinicAdvert, moderateClinicVideoClip, redeemClinicPoints, registerClinicWithPin, requestClinicAdvert, requestClinicVideoUpload, signInWithClinicPin, signOutClinic, submitClinicAssignment, submitClinicVideoClip, voteForClinicVideoClip } from "./backend-auth";
 import {
   ASSOCS,
   canAccessAssociation,
@@ -243,7 +243,7 @@ type Actions = {
   graduate: (level: Level) => void;
   buyCoins: (amount: number) => void;
   bookAdvert: (advert: Omit<Advert, "id" | "status" | "paidCoins"> & { pay: boolean }) => Promise<string | null>;
-  setAdvert: (id: string, patch: Partial<Advert>) => void;
+  setAdvert: (id: string, patch: Partial<Advert>) => Promise<void>;
   requestCare: (topic: string, when: string) => void;
   postAssoc: (assocId: string, text: string) => void;
   linkWard: (studentId: string) => string | null;
@@ -1351,7 +1351,16 @@ export const useClinic = create<Data & Actions>()(
           return error instanceof Error ? error.message : "The advert request could not be completed.";
         }
       },
-      setAdvert: (id, patch) => set({ adverts: get().adverts.map((a) => (a.id === id ? { ...a, ...patch } : a)) }),
+      setAdvert: async (id, patch) => {
+        const current = get().adverts.find((item) => item.id === id);
+        if (!current || !patch.status) return;
+        try {
+          await moderateClinicAdvert(id, patch.status, patch.declineNote ?? "");
+          set({ adverts: get().adverts.map((item) => item.id === id ? { ...item, ...patch } : item) });
+        } catch (error) {
+          get().flash(error instanceof Error ? error.message : "Advert status could not be updated.");
+        }
+      },
       requestCare: (topic, when) => {
         const me = get().me();
         if (!me) return;
