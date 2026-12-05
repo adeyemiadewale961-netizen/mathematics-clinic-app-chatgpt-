@@ -313,3 +313,42 @@ export async function moderateClinicAdvert(id: string, status: "requested" | "sc
   }).eq("id", id);
   if (error) throw error;
 }
+
+
+export async function uploadClinicDriveMedia(file: File, kind: "advert_video" | "profile_photo", advertId?: string) {
+  if (!supabase) throw new Error("Drive media service is not configured.");
+  const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+  if (sessionError) throw sessionError;
+  const token = sessionData.session?.access_token;
+  if (!token) throw new Error("Sign in before uploading media.");
+  const form = new FormData();
+  form.set("action", "upload");
+  form.set("kind", kind);
+  form.set("file", file);
+  if (advertId) form.set("advert_id", advertId);
+  const response = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/clinic-drive-media`, {
+    method: "POST", headers: { Authorization: `Bearer ${token}` }, body: form,
+  });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(result.error ?? "Drive upload failed.");
+  return result.media as { id: string; file_name: string; mime_type: string; size_bytes: number; review_status: string; created_at: string };
+}
+
+export async function previewClinicDriveMedia(mediaId: string): Promise<Blob> {
+  if (!supabase) throw new Error("Drive media service is not configured.");
+  const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+  if (sessionError) throw sessionError;
+  const token = sessionData.session?.access_token;
+  if (!token) throw new Error("Sign in before previewing media.");
+  const form = new FormData();
+  form.set("action", "preview");
+  form.set("media_id", mediaId);
+  const response = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/clinic-drive-media`, {
+    method: "POST", headers: { Authorization: `Bearer ${token}` }, body: form,
+  });
+  if (!response.ok) {
+    const result = await response.json().catch(() => ({}));
+    throw new Error(result.error ?? "Media preview failed.");
+  }
+  return response.blob();
+}
