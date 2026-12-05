@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Btn, Card, Field, Area } from "@/components/clinic/chrome";
 import { VoiceNote } from "@/components/clinic/social";
 import { useClinic } from "@/lib/clinic/store";
 import { type Role } from "@/lib/clinic/types";
+import { listClinicLeaderboard } from "@/lib/clinic/workflows";
 
 export { LessonsScreen, BankDesk } from "@/components/clinic/banktree";
 
@@ -108,20 +109,41 @@ export function ProgressScreen() {
 }
 
 export function LeaderboardScreen() {
-  const people = useClinic((s) => s.people);
   const me = useClinic((s) => s.me());
-  const board = people.filter((p) => p.role === "student" && (!me || p.level === me.level)).sort((a, b) => b.points - a.points);
+  const [rows, setRows] = useState<Record<string, unknown>[]>([]);
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(false);
+  const refresh = useCallback(async () => {
+    setLoading(true);
+    try {
+      const result = await listClinicLeaderboard("competition", "all-time");
+      setRows(result.leaderboard);
+      setError("");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "The server leaderboard could not be loaded.");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+  useEffect(() => { void refresh(); }, [refresh]);
+  if (!me) return null;
   return (
     <div className="space-y-2">
-      <h2 className="font-display text-3xl text-navy">Leaderboard</h2>
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="font-display text-3xl text-navy">Leaderboard</h2>
+        <Btn tone="ghost" disabled={loading} onClick={() => void refresh()}>Refresh</Btn>
+      </div>
+      <p className="text-xs text-muted">Official competition standings are read from server-generated Supabase snapshots.</p>
+      {error ? <p role="alert" className="text-sm text-miss">{error}</p> : null}
       <ol className="space-y-2">
-        {board.map((person, index) => (
-          <li key={person.id} className="flex justify-between rounded-2xl border border-line bg-card px-3 py-3 text-sm">
-            <span>{index + 1}. {person.fullName}</span>
-            <span className="font-semibold tabular-nums">{person.points}</span>
+        {rows.map((row) => (
+          <li key={String(row.user_id)} className="flex justify-between rounded-2xl border border-line bg-card px-3 py-3 text-sm">
+            <span>#{String(row.rank)} · {String(row.user_id)}</span>
+            <span className="font-semibold tabular-nums">{String(row.score)}</span>
           </li>
         ))}
       </ol>
+      {!loading && !error && rows.length === 0 ? <p className="rounded-xl border border-line p-3 text-sm text-muted">No official standings have been published yet.</p> : null}
     </div>
   );
 }
