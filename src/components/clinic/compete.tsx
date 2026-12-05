@@ -6,6 +6,10 @@ import {
   createTeacherAssignment, listAssignmentSubmissions, listCompetitions, listTeacherAssignments,
   registerForCompetition, reviewAssignmentSubmission, submitTeacherAssignment,
 } from "@/lib/clinic/workflows";
+import {
+  loadClinicVideoClips, moderateClinicVideoClip, requestClinicVideoUpload,
+  submitClinicVideoClip, voteForClinicVideoClip,
+} from "@/lib/clinic/backend-auth";
 
 const kinds: { id: CompKind; feature: "comp.general" | "comp.pro" | "comp.national" | "comp.spectator" | "comp.invite"; line: string }[] = [
   { id: "invite", feature: "comp.invite", line: "Friends only. Share a lobby code. This is not the state competition." },
@@ -17,30 +21,52 @@ const kinds: { id: CompKind; feature: "comp.general" | "comp.pro" | "comp.nation
 
 export function CompeteHome() {
   const push = useClinic((s) => s.push);
-  const shown = useClinic((s) => s.shown);
-  const rival = useClinic((s) => s.rival);
+  const [competitions, setCompetitions] = useState<Record<string, unknown>[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const refresh = useCallback(async () => {
+    setBusy(true);
+    try {
+      const result = await listCompetitions();
+      setCompetitions(result.competitions);
+      setError("");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Competition schedules could not be loaded.");
+    } finally {
+      setBusy(false);
+    }
+  }, []);
+  useEffect(() => { void refresh(); }, [refresh]);
+  const tiers: Array<{ kind: "general" | "pro" | "national"; tier: string; description: string }> = [
+    { kind: "general", tier: "state", description: "State competition (Tier 1). Qualify through the state stages for Interstate Pro." },
+    { kind: "pro", tier: "interstate_pro", description: "Interstate Pro (Tier 2). Compete with qualified contestants from across states." },
+    { kind: "national", tier: "national", description: "National (Tier 3). The final national competition and podium." },
+  ];
   return (
     <div className="space-y-3">
-      <h2 className="font-display text-3xl text-navy">The arena</h2>
-      {rival ? (
-        <div className="flex items-center gap-3 rounded-card border border-line bg-card p-3">
-          <img src={rival.photo} alt="" className="size-14 rounded-full object-cover" />
-          <div>
-            <p className="text-sm font-semibold">Compete with {rival.name}</p>
-            <p className="text-xs text-muted">Their phone is not shown. Open an invite paper when you are ready.</p>
-          </div>
-        </div>
-      ) : null}
-      {kinds
-        .filter((item) => shown(item.feature))
-        .map((item) => (
-          <Charge key={item.id} text={`${compLabel(item.id)}. ${item.line}`} label={compLabel(item.id)} screen={{ name: "comp", kind: item.id }}>
-            <button className="w-full rounded-card border border-line bg-card p-4 text-left" onClick={() => push({ name: "comp", kind: item.id })}>
-              <span className="block font-semibold">{compLabel(item.id)}</span>
-              <span className="mt-1 block text-sm text-muted">{item.line}</span>
-            </button>
-          </Charge>
-        ))}
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="font-display text-3xl text-navy">The arena</h2>
+        <Btn tone="ghost" disabled={busy} onClick={() => void refresh()}>Refresh</Btn>
+      </div>
+      <p className="text-sm text-muted">Competition schedules and registration are managed by the Mathematics Clinic server.</p>
+      {error ? <p role="alert" className="text-sm text-miss">{error}</p> : null}
+      {tiers.map((item) => {
+        const rows = competitions.filter((competition) => competition.competition_tier === item.tier);
+        return (
+          <Card key={item.tier}>
+            <p className="font-semibold">{compLabel(item.kind)}</p>
+            <p className="mt-1 text-sm text-muted">{item.description}</p>
+            {rows.map((competition) => (
+              <button key={String(competition.id)} className="mt-2 w-full rounded-xl border border-line p-3 text-left" onClick={() => push({ name: "comp", kind: item.kind })}>
+                <p className="text-sm font-semibold">{String(competition.title)}</p>
+                <p className="mt-1 text-xs text-muted">{String(competition.status)} · Stage {String(competition.current_stage ?? 1)} · {String(competition.scheduled_start ?? "Schedule pending")}</p>
+              </button>
+            ))}
+            {rows.length === 0 ? <p className="mt-2 text-xs text-muted">No {compLabel(item.kind)} competition is currently published.</p> : null}
+          </Card>
+        );
+      })}
+      {!busy && competitions.length === 0 ? <p className="text-sm text-muted">There are no published competitions yet.</p> : null}
     </div>
   );
 }
@@ -202,45 +228,68 @@ function LegacyCompDetail({ kind }: { kind: CompKind }) {
 
 export function VideoVoteScreen() {
   const me = useClinic((s) => s.me());
-  const videos = useClinic((s) => s.videos);
-  const voteClip = useClinic((s) => s.voteClip);
-  const submitClip = useClinic((s) => s.submitClip);
-  const setClip = useClinic((s) => s.setClip);
-  const askClipUpload = useClinic((s) => s.askClipUpload);
+  const [videos, setVideos] = useState<Array<{id:string;ownerId:string;title:string;status:"pending"|"approved"|"uploaded";voteCount:number;uploadAsk?:string}>>([]);
   const [title, setTitle] = useState("");
   const [err, setErr] = useState("");
+  const [busy, setBusy] = useState(false);
   if (!me) return null;
   const desk = me.role === "lead" || Boolean(me.subAdmin);
+  const refresh = async () => {
+    setBusy(true);
+    try {
+      setVideos(await loadClinicVideoClips(me.id));
+      setErr("");
+    } catch (cause) {
+      setErr(cause instanceof Error ? cause.message : "Video submissions could not be loaded.");
+    } finally {
+      setBusy(false);
+    }
+  };
+  useEffect(() => { void refresh(); }, [me.id]);
+  const perform = async (action: () => Promise<unknown>) => {
+    setBusy(true);
+    setErr("");
+    try {
+      await action();
+      await refresh();
+    } catch (cause) {
+      setErr(cause instanceof Error ? cause.message : "The video action could not be completed.");
+    } finally {
+      setBusy(false);
+    }
+  };
   return (
     <div className="space-y-3">
-      <h2 className="font-display text-3xl text-navy">Vote for Video Approval</h2>
-      <p className="text-sm text-muted">A vote costs 10 coins. Status is Pending, Approved, or Uploaded. Watermarked in-app viewing. No download button.</p>
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="font-display text-3xl text-navy">Vote for Video Approval</h2>
+        <Btn tone="ghost" disabled={busy} onClick={() => void refresh()}>Refresh</Btn>
+      </div>
+      <p className="text-sm text-muted">Votes and approval status are recorded by Supabase. A vote costs 10 coins. No download button.</p>
       <Card>
-        <input className="min-h-11 w-full rounded-2xl border border-line px-3" value={title} placeholder="Video title" onChange={(e) => setTitle(e.target.value)} />
-        {err ? <p className="mt-2 text-sm text-miss">{err}</p> : null}
-        <Btn className="mt-2" onClick={async () => setErr(await submitClip(title) ?? "")}>Submit for approval</Btn>
+        <Field value={title} onChange={(event) => setTitle(event.target.value)} placeholder="Video title" aria-label="Video title"/>
+        {err ? <p role="alert" className="mt-2 text-sm text-miss">{err}</p> : null}
+        <Btn className="mt-2" disabled={busy || !title.trim()} onClick={() => void perform(async () => { await submitClinicVideoClip(title); setTitle(""); })}>Submit for approval</Btn>
       </Card>
       {videos.map((clip) => (
         <Card key={clip.id}>
           <p className="text-xs font-semibold uppercase text-clinic">{clip.status}</p>
           <p className="font-semibold">{clip.title}</p>
-          <p className="text-sm text-muted">{clip.voteCount ?? clip.votes.length} votes</p>
+          <p className="text-sm text-muted">{clip.voteCount} votes</p>
           <div className="mt-2 flex flex-wrap gap-2">
-            <Btn tone="paper" onClick={async () => setErr(await voteClip(clip.id) ?? "")}>Vote · 10 coins</Btn>
+            <Btn tone="paper" disabled={busy} onClick={() => void perform(() => voteForClinicVideoClip(clip.id))}>Vote · 10 coins</Btn>
             {clip.ownerId === me.id && clip.status === "approved" ? (
-              <Btn onClick={async () => setErr(await askClipUpload(clip.id, "Please publish.") ?? "")}>Request upload · 10 coins</Btn>
+              <Btn disabled={busy} onClick={() => void perform(() => requestClinicVideoUpload(clip.id, "Please publish."))}>Request upload · 10 coins</Btn>
             ) : null}
-            {desk ? (
-              <>
-                <Btn tone="ghost" onClick={() => setClip(clip.id, "pending")}>Pending</Btn>
-                <Btn tone="ghost" onClick={() => setClip(clip.id, "approved")}>Approved</Btn>
-                <Btn tone="ghost" onClick={() => setClip(clip.id, "uploaded")}>Uploaded</Btn>
-              </>
-            ) : null}
+            {desk ? <>
+              <Btn tone="ghost" disabled={busy} onClick={() => void perform(() => moderateClinicVideoClip(clip.id, "pending"))}>Pending</Btn>
+              <Btn tone="ghost" disabled={busy} onClick={() => void perform(() => moderateClinicVideoClip(clip.id, "approved"))}>Approved</Btn>
+              <Btn tone="ghost" disabled={busy} onClick={() => void perform(() => moderateClinicVideoClip(clip.id, "uploaded"))}>Uploaded</Btn>
+            </> : null}
           </div>
           {clip.uploadAsk ? <p className="mt-2 text-sm">Upload note: {clip.uploadAsk}</p> : null}
         </Card>
       ))}
+      {!busy && videos.length === 0 ? <p className="text-sm text-muted">No video submissions yet.</p> : null}
     </div>
   );
 }
