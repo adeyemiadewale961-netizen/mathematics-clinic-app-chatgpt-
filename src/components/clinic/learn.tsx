@@ -571,10 +571,11 @@ export function CoinDesk() {
           </Btn>
           <Btn
             tone="ghost"
-            onClick={() => {
-              const message = redeem();
+            onClick={async () => {
+              setPayNote("Converting points securely...");
+              const message = await redeem();
               if (message) setPayNote(message);
-              else setPayNote("1,000 points became 50 coins.");
+              else setPayNote("Points converted successfully. Your Supabase wallet has been updated.");
             }}
           >
             Convert 1,000 points
