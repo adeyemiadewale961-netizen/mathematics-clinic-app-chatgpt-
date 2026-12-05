@@ -2,7 +2,7 @@
 
 - Supabase project ID: `mqykebttvxfwrtcyfpdf`
 - Working branch: `supabase-only-no-grok-no-vercel`
-- Current branch head before this state refresh: `5a33da2bb347d9d41f4e4c6e14c08ee5d193aa07`
+- Current branch head before this state refresh: `cf6f016b3be6e7b6610a8080f084728587560f55`
 - Last previously verified fully green CI commit: `67ca54c6697982623fba3b76a99cc7bd02164ffa`
 
 ## Environment variable names
@@ -66,6 +66,7 @@ Names only. Secret values are held in Supabase Secrets / GitHub Secrets and must
 ## WebView packaging
 
 - Vite uses `base: "./"` so compiled asset references are relative and resolve from the Android WebView app-assets directory.
+- TanStack Start SPA mode is enabled and prerenders the static shell to `/index.html`, providing a real HTML entry at the packaged output root.
 - The production build workflow packages the compiled client output into `dist/` and uploads `mathematics-clinic-webview-dist.zip` as the `mathematics-clinic-webview-dist` Actions artifact. The ZIP is built from the contents of `dist/`, so `index.html` is at the archive root.
 - The packaging step explicitly fails if the compiled static `index.html` is not present; it does not substitute raw `src/*.ts` source files.
 
@@ -92,3 +93,5 @@ Names only. Secret values are held in Supabase Secrets / GitHub Secrets and must
 - CI at commit `67ca54c6697982623fba3b76a99cc7bd02164ffa`: `npm run typecheck`, `npm run check:auth`, `npm test`, `npm run lint`, and `npm run build:web` all passed in both validation workflows (runs `47545085212` and `47545085204`).
 
 - WebView build changes: `6fbf38dc0b4dbede4ea36d0c43d769c4d4f5704f` (relative Vite asset base), `ac359ec5fb5b6afa144ab5dbf83b9538f5928052` (compiled WebView ZIP artifact), `5a33da2bb347d9d41f4e4c6e14c08ee5d193aa07` (preserve Vite-generated dist during packaging).
+
+- `cf6f016b3be6e7b6610a8080f084728587560f55` — enable TanStack Start SPA shell prerendering to `index.html` for WebView packaging.
