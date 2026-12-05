@@ -44,12 +44,15 @@ Deno.serve(async (request: Request) => {
   }
 
   const clinicId = typeof body.clinic_id === "string" ? body.clinic_id.trim().toUpperCase().replace(/\s+/g, "") : "";
+  if (clinicId && !/^[A-Z]{2,5}\\d{1,12}$/.test(clinicId)) {
+    return json({ error: "Enter a valid Clinic ID." }, 400);
+  }
   let accountQuery = admin
     .from("mc_clinic_accounts")
     .select("clinic_id, pin_hash, pin_hash_scheme, account_status")
-    .eq("phone", phone)
     .eq("account_status", "active");
   if (clinicId) accountQuery = accountQuery.eq("clinic_id", clinicId);
+  else accountQuery = accountQuery.eq("phone", phone);
   const { data: accounts, error: accountError } = await accountQuery.limit(20);
   if (accountError) return json({ error: "Sign-in is temporarily unavailable. Please try again." }, 503);
   if (!accounts?.length) return json({ error: "Phone number or PIN is incorrect." }, 401);
