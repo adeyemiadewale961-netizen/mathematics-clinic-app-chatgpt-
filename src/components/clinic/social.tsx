@@ -8,7 +8,8 @@ import { compactId } from "@/lib/clinic/cloud";
 import { supabase } from "@/lib/auth/supabase-client";
 import { getParentLinkedChildren, getStudentParentPhone, setStudentParentPhone, updateMyClinicPhone, getClinicDirectory, type ClinicDirectoryContact, requestParentCoins, listParentCoinRequests, respondToParentCoinRequest, postponeParentCoinRequest, type ParentLinkedChild, type ParentCoinRequest } from "@/lib/auth/clinic-auth";
 import { uploadClinicDriveMedia } from "@/lib/clinic/backend-auth";
-import { createClinicInvite, listClinicInvites } from "@/lib/clinic/workflows";
+import { createClinicInvite, listClinicInvites, listClinicNotifications, markClinicNotificationRead } from "@/lib/clinic/workflows";
+import { promptOneSignalPermission } from "@/lib/clinic/onesignal";
 import { ASSOCS, canAccessAssociation } from "@/lib/clinic/seed";
 import { useClinic } from "@/lib/clinic/store";
 
@@ -771,12 +772,30 @@ type ClinicSecurityNotice = {
 
 export function NoticeScreen() {
   const notices = useClinic((s) => s.notices);
+  const [announcements, setAnnouncements] = useState<Record<string, unknown>[]>([]);
+  const [announcementError, setAnnouncementError] = useState("");
+  const [announcementLoading, setAnnouncementLoading] = useState(false);
+  const [openedAnnouncement, setOpenedAnnouncement] = useState<string | null>(null);
+  const [pushMessage, setPushMessage] = useState("");
   const [securityNotices, setSecurityNotices] = useState<ClinicSecurityNotice[]>([]);
   const [securityClinicId, setSecurityClinicId] = useState<string | null>(null);
   const [reportedNotificationIds, setReportedNotificationIds] = useState<string[]>([]);
   const [reportingId, setReportingId] = useState<string | null>(null);
   const [securityState, setSecurityState] = useState<"loading" | "ready" | "signed_out" | "error">("loading");
   const [securityError, setSecurityError] = useState("");
+
+  const loadAnnouncements = useCallback(async () => {
+    setAnnouncementLoading(true);
+    try {
+      const result = await listClinicNotifications();
+      setAnnouncements(result.notifications);
+      setAnnouncementError("");
+    } catch (error) {
+      setAnnouncementError(error instanceof Error ? error.message : "Announcements could not be loaded.");
+    } finally {
+      setAnnouncementLoading(false);
+    }
+  }, []);
 
   const loadSecurityNotices = useCallback(async () => {
     if (!supabase) {
@@ -790,9 +809,7 @@ export function NoticeScreen() {
       setSecurityState("signed_out");
       return;
     }
-    const { data, error } = await supabase.functions.invoke("clinic-security-notifications", {
-      body: { action: "list" },
-    });
+    const { data, error } = await supabase.functions.invoke("clinic-security-notifications", { body: { action: "list" } });
     if (error) {
       setSecurityError("Security notifications could not be loaded. Please try again.");
       setSecurityState("error");
@@ -805,17 +822,52 @@ export function NoticeScreen() {
   }, []);
 
   useEffect(() => {
+    void loadAnnouncements();
     void loadSecurityNotices();
-    // Refresh the private inbox periodically while this screen is open.
-    const refresh = window.setInterval(() => void loadSecurityNotices(), 30_000);
-    return () => window.clearInterval(refresh);
-  }, [loadSecurityNotices]);
+    const refresh = window.setInterval(() => {
+      void loadAnnouncements();
+      void loadSecurityNotices();
+    }, 30000);
+    return () => {
+      window.clearInterval(refresh);
+      if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+    };
+  }, [loadAnnouncements, loadSecurityNotices]);
+
+  const openAnnouncement = async (notice: Record<string, unknown>) => {
+    const id = String(notice.id);
+    setOpenedAnnouncement(id);
+    const title = String(notice.title ?? "Announcement");
+    const body = String(notice.body ?? "");
+    if ("speechSynthesis" in window) {
+      window.speechSynthesis.cancel();
+      const utterance = new SpeechSynthesisUtterance(body ? title + ". " + body : title);
+      utterance.lang = "en-NG";
+      window.speechSynthesis.speak(utterance);
+    }
+    if (!notice.read_at) {
+      try {
+        await markClinicNotificationRead(id);
+        setAnnouncements((rows) => rows.map((row) => String(row.id) === id ? { ...row, read_at: new Date().toISOString() } : row));
+      } catch (error) {
+        setAnnouncementError(error instanceof Error ? error.message : "Announcement could not be marked as read.");
+      }
+    }
+  };
+
+  const enablePush = async () => {
+    setPushMessage("");
+    try {
+      const prompted = await promptOneSignalPermission();
+      setPushMessage(prompted ? "OneSignal notification permission prompt opened." : "Push notifications are not configured yet. In-app announcements remain available.");
+    } catch (error) {
+      setPushMessage(error instanceof Error ? error.message : "Push notification setup could not be opened.");
+    }
+  };
 
   const markSecurityNoticeRead = async (id: string) => {
     if (!supabase) return;
-    const { error } = await supabase.functions.invoke("clinic-security-notifications", {
-      body: { action: "mark_read", notification_id: id },
-    });
+    const { error } = await supabase.functions.invoke("clinic-security-notifications", { body: { action: "mark_read", notification_id: id } });
     if (error) {
       setSecurityError("That alert could not be marked as read.");
       return;
@@ -827,9 +879,7 @@ export function NoticeScreen() {
     if (!supabase || reportedNotificationIds.includes(id)) return;
     setReportingId(id);
     setSecurityError("");
-    const { error } = await supabase.functions.invoke("clinic-security-notifications", {
-      body: { action: "report", notification_id: id },
-    });
+    const { error } = await supabase.functions.invoke("clinic-security-notifications", { body: { action: "report", notification_id: id } });
     setReportingId(null);
     if (error) {
       setSecurityError("The report could not be sent. Please try again.");
@@ -842,12 +892,40 @@ export function NoticeScreen() {
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between gap-2">
-        <h2 className="font-display text-3xl text-navy">Security & Audit</h2>
-        <Btn tone="ghost" onClick={() => void loadSecurityNotices()} disabled={securityState === "loading"} aria-label="Refresh security alerts">
-          <RefreshCw size={16} className={securityState === "loading" ? "animate-spin" : ""} />
-          Refresh
+        <h2 className="font-display text-3xl text-navy">Announcements & Notifications</h2>
+        <Btn tone="ghost" onClick={() => { void loadAnnouncements(); void loadSecurityNotices(); }} disabled={announcementLoading || securityState === "loading"} aria-label="Refresh notifications">
+          <RefreshCw size={16} className={announcementLoading || securityState === "loading" ? "animate-spin" : ""} /> Refresh
         </Btn>
       </div>
+      <Card>
+        <div className="flex items-center justify-between gap-2">
+          <p className="font-semibold">Push notifications</p>
+          <Btn tone="clinic" onClick={() => void enablePush()}>Enable push</Btn>
+        </div>
+        <p className="mt-1 text-xs text-muted">OneSignal push is enabled when the project has its app ID and REST API key configured. You can still read announcements in this inbox.</p>
+        {pushMessage ? <p role="status" className="mt-2 text-xs text-muted">{pushMessage}</p> : null}
+      </Card>
+      {announcementError ? <p role="alert" className="text-sm text-miss">{announcementError}</p> : null}
+      <section className="space-y-2">
+        <h3 className="text-sm font-semibold">Your announcements · {announcements.length}</h3>
+        {announcements.map((notice) => {
+          const id = String(notice.id);
+          const opened = openedAnnouncement === id;
+          return (
+            <Card key={id}>
+              <button className="w-full text-left" aria-expanded={opened} onClick={() => void openAnnouncement(notice)}>
+                <div className="flex items-start justify-between gap-2">
+                  <span className="font-semibold">{String(notice.title ?? "Announcement")}</span>
+                  {!notice.read_at ? <span className="rounded-full bg-miss/10 px-2 py-1 text-[10px] font-bold text-miss">NEW</span> : <span className="text-xs text-muted">Read</span>}
+                </div>
+                <p className="mt-1 text-xs text-muted">{String(notice.category ?? "General")} · {notice.created_at ? new Date(String(notice.created_at)).toLocaleString() : ""}</p>
+                {opened ? <p className="mt-3 whitespace-pre-wrap text-sm">{String(notice.body ?? "")}</p> : <p className="mt-2 text-xs text-clinic">Open announcement · read aloud</p>}
+              </button>
+            </Card>
+          );
+        })}
+        {!announcementLoading && announcements.length === 0 ? <p className="text-sm text-muted">No announcements have arrived.</p> : null}
+      </section>
       <Card>
         <div className="flex items-center gap-2">
           <ShieldAlert size={20} className="text-clinic" />
