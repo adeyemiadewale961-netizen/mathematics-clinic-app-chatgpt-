@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { compactId, digestPin, nextId, pickVault, pushProfile, sendToDrive } from "./cloud";
-import { loadMyWalletLedger, redeemClinicPoints, registerClinicWithPin, signInWithClinicPin, signOutClinic } from "./backend-auth";
+import { loadClinicAssignments, loadMyWalletLedger, redeemClinicPoints, registerClinicWithPin, signInWithClinicPin, signOutClinic } from "./backend-auth";
 import {
   ASSOCS,
   canAccessAssociation,
@@ -429,6 +429,7 @@ export const useClinic = create<Data & Actions>()(
           set({
             people: [...get().people.filter((p) => p.id !== person.id), person],
             ledger: await loadMyWalletLedger(person.id),
+            assignments: await loadClinicAssignments(),
             sessionUserId: person.id,
             hubOpen: true,
             locked: false,
@@ -506,6 +507,7 @@ export const useClinic = create<Data & Actions>()(
           set({
             people: [...get().people.filter((p) => p.id !== registered.id), registered],
             ledger: await loadMyWalletLedger(registered.id),
+            assignments: await loadClinicAssignments(),
             sessionUserId: registered.id,
             hubOpen: true,
             locked: false,
