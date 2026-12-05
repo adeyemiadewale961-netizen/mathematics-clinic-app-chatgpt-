@@ -32,3 +32,7 @@ verify_jwt = false
 
 [functions.clinic-phone-login]
 verify_jwt = false
+
+# Authenticated users may update only their own contact phone number.
+[functions.clinic-profile-phone]
+verify_jwt = true
