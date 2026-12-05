@@ -146,3 +146,13 @@ export const listClinicSuspensions = (target_user_id?: string) =>
 
 export const registerForCompetition = (competition_id: string) =>
   invokeClinicWorkflow<{ entry: Record<string, unknown> }>("competition_register", { competition_id });
+
+export const reconcileTeacherPayout = (input: {
+  teacher_user_id: string;
+  gross_amount_minor: number;
+  teacher_percent: number;
+  reference: string;
+}) => invokeClinicWorkflow<{ reconciliation: {
+  ok: boolean; duplicate: boolean; gross_amount_minor: number; teacher_gross_minor: number;
+  tax_minor: number; payout_minor: number; commission_minor: number;
+} }>("teacher_payout_reconcile", input);
