@@ -28,7 +28,7 @@ async function driveToken(admin: ReturnType<typeof createClient>) {
 Deno.serve(async (req: Request) => {
   if (req.method !== "POST") return json({ error: "POST required." }, 405);
   const url = Deno.env.get("SUPABASE_URL"), service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY"), key = Deno.env.get("GOOGLE_TOKEN_ENCRYPTION_KEY");
-  if (!url || !service || !key || !Deno.env.get("GOOGLE_DRIVE_CLIENT_ID") || !Deno.env.get("GOOGLE_DRIVE_CLIENT_SECRET")) return json({ error: "Drive media service is not configured." }, 503);
+  if (!url || !service || !key || !Deno.env.get("SUPABASE_ANON_KEY") || !Deno.env.get("GOOGLE_DRIVE_CLIENT_ID") || !Deno.env.get("GOOGLE_DRIVE_CLIENT_SECRET")) return json({ error: "Drive media service is not configured." }, 503);
   const auth = req.headers.get("Authorization") ?? "";
   if (!auth.startsWith("Bearer ")) return json({ error: "Sign-in required." }, 401);
   const admin = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } });
@@ -90,7 +90,7 @@ Deno.serve(async (req: Request) => {
     const token=await driveToken(admin);
     const response=await fetch(`https://www.googleapis.com/drive/v3/files/${media.drive_file_id}?alt=media`,{headers:{Authorization:`Bearer ${token}`}});
     if (!response.ok||!response.body) return json({error:"Could not retrieve media preview."},502);
-    return new Response(response.body,{headers:{"Content-Type":media.mime_type,"Content-Disposition":`inline; filename*=UTF-8''${encodeURIComponent(media.file_name)}`,"Cache-Control":"no-store","X-Content-Type-Options":"nosniff"}});
+    return new Response(response.body,{headers:{"Content-Type":media.mime_type,"Content-Disposition":`inline; filename*=UTF-8''${encodeURIComponent(media.file_name)}`,"Cache-Control":"no-store","X-Content-Type-Options":"nosniff",...corsHeaders}});
   }
   return json({error:"Unknown action."},400);
 });
