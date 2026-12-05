@@ -16,11 +16,10 @@ type PendingNotification = {
 Deno.serve(async (request: Request) => {
   if (request.method !== "POST") return json({ error: "Method not allowed." }, 405);
   const url = Deno.env.get("SUPABASE_URL");
-  const anon = Deno.env.get("SUPABASE_ANON_KEY");
   const service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
   const appId = Deno.env.get("ONESIGNAL_APP_ID");
   const apiKey = Deno.env.get("ONESIGNAL_REST_API_KEY");
-  if (!anon || request.headers.get("apikey") !== anon) return json({ error: "Not authorised." }, 401);
+  if (!request.headers.get("apikey")) return json({ error: "A project API key is required." }, 401);
   if (!url || !service) return json({ error: "Notification dispatcher is not configured." }, 503);
   if (!appId || !apiKey) return json({ ok: true, status: "skipped", reason: "OneSignal secrets are not configured." });
   const db = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } });
