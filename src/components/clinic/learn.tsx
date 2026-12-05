@@ -16,6 +16,7 @@ import { Area, Btn, Card, Charge, Killed, Shown, SmilePop } from "@/components/c
 import { playCorrect, playWrong } from "@/lib/clinic/audio";
 import { compLabel, liveSession, useClinic } from "@/lib/clinic/store";
 import { CHOICES, LEVELS, type Choice, type Level, type Screen } from "@/lib/clinic/types";
+import { checkYoutubeSubscriptionForLesson, connectYoutubeSubscriptionAccount, type YoutubeSubscriptionResult } from "@/lib/clinic/youtube";
 
 function TttToday() {
   const done = useClinic((s) => s.tttDone);
@@ -489,6 +490,19 @@ export function VideoScreen({ youtubeId, title }: { youtubeId: string; title: st
   const setFlag = useClinic((s) => s.setFlag);
   const channel = useClinic((s) => s.channelSource);
   const [full, setFull] = useState(false);
+  const [subscription, setSubscription] = useState<YoutubeSubscriptionResult | null>(null);
+  const [subscriptionError, setSubscriptionError] = useState("");
+  const [checkingSubscription, setCheckingSubscription] = useState(false);
+  useEffect(() => {
+    if (!consent) return;
+    let active = true;
+    setCheckingSubscription(true);
+    void checkYoutubeSubscriptionForLesson()
+      .then((result) => { if (active) { setSubscription(result); setSubscriptionError(""); } })
+      .catch((error: unknown) => { if (active) setSubscriptionError(error instanceof Error ? error.message : "Subscription status could not be checked."); })
+      .finally(() => { if (active) setCheckingSubscription(false); });
+    return () => { active = false; };
+  }, [consent]);
   if (!consent) {
     return (
       <Card>
@@ -514,6 +528,16 @@ export function VideoScreen({ youtubeId, title }: { youtubeId: string; title: st
   return (
     <div className="space-y-3">
       <h2 className="font-display text-2xl text-navy">{title}</h2>
+      <Card>
+        {checkingSubscription ? <p className="text-sm text-muted">Checking your YouTube subscription…</p> : null}
+        {subscription?.subscribed ? <p className="text-sm font-semibold text-clinic">Thank you for subscribing to Mathematics Clinic Nigeria.</p> : null}
+        {subscription?.reminder_due ? <p className="text-sm font-semibold text-navy">{subscription.reminder}</p> : null}
+        {subscriptionError ? <p className="text-sm text-muted">{subscriptionError}</p> : null}
+        {!subscription?.subscribed ? <div className="mt-2 flex flex-wrap gap-2">
+          <Btn tone="ghost" onClick={() => void connectYoutubeSubscriptionAccount().catch((error: unknown) => setSubscriptionError(error instanceof Error ? error.message : "Google connection failed."))}>Connect Google to check subscription</Btn>
+          <a className="inline-flex min-h-10 items-center rounded-2xl bg-clinic px-3 text-xs font-semibold text-paper" href="https://www.youtube.com/@mathematicsclinicnigeria" target="_blank" rel="noreferrer">Subscribe on YouTube</a>
+        </div> : null}
+      </Card>
       <div className={full ? "fixed inset-0 z-30 bg-ink p-3" : ""}>
         <iframe
           className={full ? "h-full w-full rounded-2xl" : "aspect-video w-full rounded-2xl"}
