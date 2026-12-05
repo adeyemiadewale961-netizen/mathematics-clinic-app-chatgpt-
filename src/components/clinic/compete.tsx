@@ -144,7 +144,7 @@ export function VideoVoteScreen() {
       <Card>
         <input className="min-h-11 w-full rounded-2xl border border-line px-3" value={title} placeholder="Video title" onChange={(e) => setTitle(e.target.value)} />
         {err ? <p className="mt-2 text-sm text-miss">{err}</p> : null}
-        <Btn className="mt-2" onClick={() => setErr(submitClip(title) ?? "")}>Submit for approval</Btn>
+        <Btn className="mt-2" onClick={async () => setErr(await submitClip(title) ?? "")}>Submit for approval</Btn>
       </Card>
       {videos.map((clip) => (
         <Card key={clip.id}>
@@ -152,9 +152,9 @@ export function VideoVoteScreen() {
           <p className="font-semibold">{clip.title}</p>
           <p className="text-sm text-muted">{clip.votes.length} votes</p>
           <div className="mt-2 flex flex-wrap gap-2">
-            <Btn tone="paper" onClick={() => setErr(voteClip(clip.id) ?? "")}>Vote · 10 coins</Btn>
+            <Btn tone="paper" onClick={async () => setErr(await voteClip(clip.id) ?? "")}>Vote · 10 coins</Btn>
             {clip.ownerId === me.id && clip.status === "approved" ? (
-              <Btn onClick={() => setErr(askClipUpload(clip.id, "Please publish.") ?? "")}>Request upload</Btn>
+              <Btn onClick={async () => setErr(await askClipUpload(clip.id, "Please publish.") ?? "")}>Request upload</Btn>
             ) : null}
             {desk ? (
               <>
