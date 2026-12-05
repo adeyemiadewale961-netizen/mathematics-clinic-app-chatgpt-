@@ -12,7 +12,7 @@ In **Google Cloud Console → APIs & Services → Credentials → your Web appli
 
 After the three Supabase Edge Function secrets are saved, open the repository's **Actions** tab and run **Activate Google Drive OAuth** on branch `supabase-only-no-grok-no-vercel`.
 
-That single workflow applies only `supabase/migrations/20261205000100_google_drive_oauth_connection.sql` and then deploys only the `google-drive-oauth` Edge Function. It does not run the other pending project migrations. The SQL uses `IF NOT EXISTS`, so it is safe to re-run. The workflow requires the existing GitHub Actions secret `SUPABASE_ACCESS_TOKEN`.
+That single workflow applies only `supabase/migrations/20261205000100_google_drive_oauth_connection.sql` and then deploys only the `google-drive-oauth` Edge Function. It does not run the other pending project migrations. The SQL uses `IF NOT EXISTS`, so it is safe to re-run. This direct SQL execution does not write a row into Supabase migration history; if a later standard migration push encounters the same migration file, its idempotent statements safely skip the objects already created. The workflow requires the existing GitHub Actions secret `SUPABASE_ACCESS_TOKEN`.
 
 ## 3. Add these exact Supabase Edge Function secrets
 
@@ -20,15 +20,7 @@ Open **Supabase Dashboard → Project → Edge Functions → Secrets** and add:
 
 - `GOOGLE_DRIVE_CLIENT_ID` — the Web application Client ID from the downloaded Google OAuth JSON.
 - `GOOGLE_DRIVE_CLIENT_SECRET` — the matching Client Secret from that same JSON.
-- `GOOGLE_TOKEN_ENCRYPTION_KEY` — a base64-encoded cryptographically random 32-byte key.
-
-Generate the encryption key in a trusted terminal with:
-
-```bash
-openssl rand -base64 32
-```
-
-Copy the generated output directly into the value field for `GOOGLE_TOKEN_ENCRYPTION_KEY`. Do not send it in chat or commit it to GitHub.
+- You do **not** need to create `GOOGLE_TOKEN_ENCRYPTION_KEY` manually. The activation workflow generates a cryptographically random 32-byte key and saves it as a Supabase secret if it is not already present. It preserves an existing key on later runs.
 
 **Important:** use the `GOOGLE_DRIVE_...` names exactly. The existing `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` names are already reserved by the project's Supabase Auth Google sign-in configuration and must not be overwritten.
 
