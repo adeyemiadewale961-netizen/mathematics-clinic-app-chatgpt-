@@ -53,6 +53,9 @@ function pgliteBootstrapPlugin(): Plugin {
 // The dev server starts once `src/router.tsx` and `src/routes/` exist — see
 // AGENTS.md § "First scaffold".
 export default defineConfig(({ command, isPreview }) => ({
+  // Android WebView loads the compiled app from appassets://; relative URLs
+  // keep scripts, styles and chunks inside the packaged app directory.
+  base: "./",
   server: {
     host: "0.0.0.0",
     port: 8080,
