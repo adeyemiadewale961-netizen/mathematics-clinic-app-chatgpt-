@@ -1,15 +1,50 @@
 import { supabase } from "@/lib/auth/supabase-client";
 
 export type PulledFilm = { id: string; title: string };
+export type YoutubeSubscriptionResult = {
+  ok: true; subscribed: boolean; reminder_due: boolean; channel_url: string;
+  reminder: string | null; checked_at: string;
+};
 
 export async function pullYoutube(source: string): Promise<{ films: PulledFilm[]; feed: string }> {
   if (!supabase) throw new Error("Secure sign-in is not configured.");
-  const { data, error } = await supabase.functions.invoke("youtube-feed", {
-    body: { source },
-  });
+  const { data, error } = await supabase.functions.invoke("youtube-feed", { body: { source } });
   if (error) throw new Error(error.message || "YouTube feed could not be loaded.");
   const result = data as { films?: PulledFilm[]; feed?: string; error?: string } | null;
   if (!result || result.error) throw new Error(result?.error || "YouTube feed could not be loaded.");
   if (!Array.isArray(result.films) || !result.feed) throw new Error("YouTube returned an invalid film list.");
   return { films: result.films, feed: result.feed };
+}
+
+/** Link the current Clinic identity to Google with the read-only YouTube subscription scope. */
+export async function connectYoutubeSubscriptionAccount() {
+  if (!supabase) throw new Error("Secure sign-in is not configured.");
+  const { data, error } = await supabase.auth.linkIdentity({
+    provider: "google",
+    options: {
+      scopes: "https://www.googleapis.com/auth/youtube.readonly",
+      redirectTo: window.location.href,
+      queryParams: { access_type: "offline", prompt: "consent" },
+    },
+  });
+  if (error) throw error;
+  if (!data.url) throw new Error("Google did not return an authorization URL.");
+  window.location.assign(data.url);
+}
+
+/** Call at lesson entry. It only prompts when verification says the member is not subscribed and the 7-day reminder interval elapsed. */
+export async function checkYoutubeSubscriptionForLesson(): Promise<YoutubeSubscriptionResult> {
+  if (!supabase) throw new Error("Secure sign-in is not configured.");
+  const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+  if (sessionError) throw sessionError;
+  const providerToken = sessionData.session?.provider_token;
+  if (!providerToken) throw new Error("Connect your Google account to verify your YouTube subscription.");
+  const { data, error } = await supabase.functions.invoke("youtube-subscription", {
+    body: { access_token: providerToken },
+  });
+  if (error) throw new Error(error.message || "YouTube subscription status could not be checked.");
+  if (data?.ok !== true || typeof data.subscribed !== "boolean" || typeof data.reminder_due !== "boolean") {
+    throw new Error(data?.error || "YouTube returned an invalid subscription result.");
+  }
+  return data as YoutubeSubscriptionResult;
 }
