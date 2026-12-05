@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { compactId, digestPin, nextId, pickVault, pushProfile, sendToDrive } from "./cloud";
+import { registerClinicWithPin, signInWithClinicPin, signOutClinic } from "./backend-auth";
 import {
   ASSOCS,
   canAccessAssociation,
@@ -422,36 +423,22 @@ export const useClinic = create<Data & Actions>()(
         }, 2200);
       },
       login: async (code, pin) => {
-        if (!/^\d{4}$/.test(pin.trim())) return "The PIN is 4 digits.";
-        const pinHash = await digestPin(pin.trim());
-        const key = compactId(code);
-        const phoneKey = code.replace(/\s+/g, "");
-        const person = get().people.find(
-          (p) => (compactId(p.id) === key || (phoneKey && p.phone.replace(/\s+/g, "") === phoneKey)) && p.pinHash === pinHash,
-        );
-        if (!person) return "Clinic ID or phone number and PIN do not match."
-        const today = new Date().toISOString().slice(0, 10);
-        const prior = get().visits[person.id];
-        const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
-        const streak = !prior ? 1 : prior.last === today ? prior.streak : prior.last === yesterday ? prior.streak + 1 : 1;
-        let coins = person.coins;
-        let note = "";
-        if (streak >= 4 && prior?.paid !== today) {
-          coins += get().streakBonus;
-          note = ` ${get().streakBonus} streak coins for ${streak} days in a row.`;
+        if (!/^\\d{4}$/.test(pin.trim())) return "The PIN is 4 digits.";
+        try {
+          const person = await signInWithClinicPin(code, pin.trim());
+          set({
+            people: [...get().people.filter((p) => p.id !== person.id), person],
+            sessionUserId: person.id,
+            hubOpen: true,
+            locked: false,
+            rememberedId: compactId(person.id),
+            activeTab: "home",
+          });
+          get().notice(`${person.fullName} entered as ${compactId(person.id)}.`, "auth");
+          return null;
+        } catch (error) {
+          return error instanceof Error ? error.message : "Sign-in failed. Check your details and try again.";
         }
-        set({
-          people: get().people.map((p) => (p.id === person.id ? { ...p, coins } : p)),
-          visits: { ...get().visits, [person.id]: { last: today, streak, paid: streak >= 4 ? today : prior?.paid ?? "" } },
-          sessionUserId: person.id,
-          hubOpen: true,
-          locked: false,
-          rememberedId: compactId(person.id),
-          activeTab: "home",
-        });
-        get().notice(`${person.fullName} entered as ${compactId(person.id)}.${note}`, "auth");
-        if (note) get().flash(note.trim());
-        return null;
       },
       enterDesk: (id) => {
         const person = get().people.find((p) => p.id === id || compactId(p.id) === compactId(id));
@@ -468,7 +455,7 @@ export const useClinic = create<Data & Actions>()(
         });
         get().notice(`${person.fullName} opened a preview desk.`, "auth");
       },
-      logout: () => set({ sessionUserId: null, hubOpen: true, locked: false, liveId: null, paperTab: null, lessonHold: null }),
+      logout: () => { void signOutClinic(); set({ sessionUserId: null, hubOpen: true, locked: false, liveId: null, paperTab: null, lessonHold: null }); },
       lockDesk: () => {
         const me = get().me();
         set({ locked: true, rememberedId: me ? compactId(me.id) : get().rememberedId });
@@ -487,49 +474,44 @@ export const useClinic = create<Data & Actions>()(
       },
       register: async (input) => {
         if (!input.photo) return "A profile portrait is required.";
-        if (!/^\d{4}$/.test(input.pin)) return "The security PIN must be 4 digits.";
+        if (!/^\\d{4}$/.test(input.pin)) return "The security PIN must be 4 digits.";
         const email = input.email.trim().toLowerCase();
         if (!input.fullName.trim()) return "Please enter the person's full name.";
-        if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-          return "Enter a valid email address, or leave email blank and provide a phone number.";
-        }
+        if (email && !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) return "Enter a valid email address, or leave email blank.";
         if (input.gender !== "Male" && input.gender !== "Female") return "Please select Male or Female for gender.";
         if ((input.role === "teacher" || input.role === "parent") && !["Mr", "Miss", "Mrs"].includes(input.salutation ?? "")) return "Please select Mr, Miss, or Mrs.";
         if (input.age < 5 || input.age > 99) return "Age looks out of range.";
-        const phone = input.phone.trim().replace(/\s+/g, "");
-        if (!phone) return "A phone number is required to create a Mathematics Clinic account.";
-        if (phone && phone.replace(/\D/g, "").length < 8) return "That phone number looks too short.";
-        // A parent and child may share one household phone number.
-        // Each keeps a separate Clinic ID and PIN; supplied email addresses remain unique.
-        if (email && get().people.some((p) => p.email.toLowerCase() === email)) {
-          return "That email address is already on the register.";
+        const phone = input.phone.trim().replace(/\\s+/g, "");
+        if (!phone || phone.replace(/\\D/g, "").length < 8) return "Enter a valid phone number.";
+        try {
+          const person = await registerClinicWithPin({
+            fullName: input.fullName.trim(),
+            phone,
+            email,
+            gender: input.gender,
+            salutation: input.salutation,
+            age: input.age,
+            level: input.level,
+            pin: input.pin,
+            role: input.role,
+            state: input.state,
+            country: input.country || "Nigeria",
+          });
+          const registered = { ...person, photo: input.photo, photoStage: "cache" as const, photoNote: "Profile photo is awaiting secure upload." };
+          set({
+            people: [...get().people.filter((p) => p.id !== registered.id), registered],
+            sessionUserId: registered.id,
+            hubOpen: true,
+            locked: false,
+            rememberedId: compactId(registered.id),
+            activeTab: "home",
+          });
+          get().notice(`${registered.fullName} registered as ${registered.id}.`, "auth");
+          await get().ingestPhoto(input.photo);
+          return null;
+        } catch (error) {
+          return error instanceof Error ? error.message : "Registration could not be completed. Please try again.";
         }
-        const prefix = input.role === "teacher" ? "MCT" : input.role === "parent" ? "MCP" : "MCS";
-        const person: Person = {
-          id: nextId(prefix, get().people),
-          role: input.role,
-          subAdmin: null,
-          fullName: input.fullName.trim(),
-          phone,
-          email,
-          gender: input.gender,
-          salutation: input.salutation || "",
-          age: input.age,
-          level: input.level,
-          pinHash: await digestPin(input.pin),
-          photo: input.photo,
-          photoStage: "cache",
-          photoNote: "Ingested to device cache. Transfer runs when a Drive vault has an upload URL.",
-          points: 0,
-          coins: 5,
-          graduatedYear: null,
-          wardId: null,
-          createdAt: Date.now(),
-        };
-        set({ people: [...get().people, person], sessionUserId: person.id, hubOpen: true, locked: false, rememberedId: compactId(person.id) });
-        get().notice(`${person.fullName} registered as ${person.id}.`, "auth");
-        await get().ingestPhoto(input.photo);
-        return null;
       },
       resetPin: async (email, pin) => {
         if (!/^\d{4}$/.test(pin)) return "Choose a 4-digit PIN.";
