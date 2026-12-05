@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Area, Btn, Card, Charge, Field } from "@/components/clinic/chrome";
+import { Area, Btn, Card, Field } from "@/components/clinic/chrome";
 import { compLabel, useClinic } from "@/lib/clinic/store";
 import type { CompKind } from "@/lib/clinic/types";
 import {
@@ -11,14 +11,6 @@ import {
   loadClinicVideoClips, moderateClinicVideoClip, requestClinicVideoUpload,
   submitClinicVideoClip, voteForClinicVideoClip,
 } from "@/lib/clinic/backend-auth";
-
-const kinds: { id: CompKind; feature: "comp.general" | "comp.pro" | "comp.national" | "comp.spectator" | "comp.invite"; line: string }[] = [
-  { id: "invite", feature: "comp.invite", line: "Friends only. Share a lobby code. This is not the state competition." },
-  { id: "general", feature: "comp.general", line: "State competition (Tier 1). Everyone in your state. Easy questions first. The final stage is the hardest. Top ten are eligible for Interstate Pro." },
-  { id: "pro", feature: "comp.pro", line: "Interstate Pro (Tier 2). Only those who qualified from the state competition. Harder than Tier 1. One national ranking." },
-  { id: "national", feature: "comp.national", line: "National (Tier 3). Final stage uses the hardest questions. Ends with first, second, and third." },
-  { id: "spectator", feature: "comp.spectator", line: "Watch the floor without sitting the paper." },
-];
 
 export function CompeteHome() {
   const push = useClinic((s) => s.push);
@@ -69,25 +61,6 @@ export function CompeteHome() {
       })}
       {!busy && competitions.length === 0 ? <p className="text-sm text-muted">There are no published competitions yet.</p> : null}
     </div>
-  );
-}
-
-function SharedStart({ kind }: { kind: "general" | "pro" | "national" }) {
-  const me = useClinic((s) => s.me());
-  const opens = useClinic((s) => s.compOpens[kind] ?? 0);
-  const setCompOpen = useClinic((s) => s.setCompOpen);
-  const staff = me?.role === "lead" || Boolean(me?.subAdmin);
-  if (!staff) {
-    return (
-      <p className="mt-2 text-sm text-muted">
-        {opens ? `Shared start is set. Press Start within 90 seconds of that time.` : "Waiting for the clinic to open one shared start."}
-      </p>
-    );
-  }
-  return (
-    <Btn className="mt-2" tone="paper" onClick={() => setCompOpen(kind, Date.now() + 5_000)}>
-      Open this paper for everyone in 5 seconds
-    </Btn>
   );
 }
 
