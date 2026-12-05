@@ -30,7 +30,13 @@ export async function activateVerifiedAccount(photo = ""): Promise<string | null
   const id = account.clinic_id.replace(/\s+/g, "").toUpperCase();
   const wallet = await loadVerifiedClinicWallet(id);
   if (!wallet.ok) return wallet.error;
-  const assignments = await loadClinicAssignments();
+  let assignments: Awaited<ReturnType<typeof loadClinicAssignments>> = [];
+  let assignmentsWarning = "";
+  try {
+    assignments = await loadClinicAssignments();
+  } catch {
+    assignmentsWarning = "Your account is active, but assignments could not be refreshed. Check your connection."; 
+  }
   const person: Person = {
     id,
     role,
@@ -59,6 +65,7 @@ export async function activateVerifiedAccount(photo = ""): Promise<string | null
     people: [...state.people.filter((item) => compactId(item.id) !== id), person],
     ledger: wallet.ledger,
     assignments,
+    syncMessage: assignmentsWarning || state.syncMessage,
     sessionUserId: id,
     hubOpen: true,
     locked: false,
