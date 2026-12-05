@@ -206,7 +206,8 @@ Deno.serve(async (req: Request) => {
 
   if (action === "onesignal_config") {
     const appId = Deno.env.get("ONESIGNAL_APP_ID") ?? "";
-    return reply({ ok: true, enabled: Boolean(appId), app_id: appId || null });
+    const apiKey = Deno.env.get("ONESIGNAL_REST_API_KEY") ?? "";
+    return reply({ ok: true, enabled: Boolean(appId && apiKey), app_id: appId && apiKey ? appId : null });
   }
 
   if (action === "notification_send") {
