@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { compactId, digestPin, nextId, pickVault, pushProfile, sendToDrive } from "./cloud";
-import { redeemClinicPoints, registerClinicWithPin, signInWithClinicPin, signOutClinic } from "./backend-auth";
+import { loadMyWalletLedger, redeemClinicPoints, registerClinicWithPin, signInWithClinicPin, signOutClinic } from "./backend-auth";
 import {
   ASSOCS,
   canAccessAssociation,
@@ -428,6 +428,7 @@ export const useClinic = create<Data & Actions>()(
           const person = await signInWithClinicPin(code, pin.trim());
           set({
             people: [...get().people.filter((p) => p.id !== person.id), person],
+            ledger: await loadMyWalletLedger(person.id),
             sessionUserId: person.id,
             hubOpen: true,
             locked: false,
@@ -504,6 +505,7 @@ export const useClinic = create<Data & Actions>()(
           const registered = { ...person, photo: input.photo, photoStage: "cache" as const, photoNote: "Profile photo is awaiting secure upload." };
           set({
             people: [...get().people.filter((p) => p.id !== registered.id), registered],
+            ledger: await loadMyWalletLedger(registered.id),
             sessionUserId: registered.id,
             hubOpen: true,
             locked: false,
