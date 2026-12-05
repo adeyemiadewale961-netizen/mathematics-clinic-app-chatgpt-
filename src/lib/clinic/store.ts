@@ -423,7 +423,7 @@ export const useClinic = create<Data & Actions>()(
         }, 2200);
       },
       login: async (code, pin) => {
-        if (!/^\\d{4}$/.test(pin.trim())) return "The PIN is 4 digits.";
+        if (!/^\d{4}$/.test(pin.trim())) return "The PIN is 4 digits.";
         try {
           const person = await signInWithClinicPin(code, pin.trim());
           set({
@@ -462,7 +462,7 @@ export const useClinic = create<Data & Actions>()(
         set({ locked: true, rememberedId: me ? compactId(me.id) : get().rememberedId });
       },
       verifyPin: async (id, pin) => {
-        if (!/^\\d{4}$/.test(pin)) return false;
+        if (!/^\d{4}$/.test(pin)) return false;
         try {
           await signInWithClinicPin(id, pin);
           return true;
@@ -479,15 +479,15 @@ export const useClinic = create<Data & Actions>()(
       },
       register: async (input) => {
         if (!input.photo) return "A profile portrait is required.";
-        if (!/^\\d{4}$/.test(input.pin)) return "The security PIN must be 4 digits.";
+        if (!/^\d{4}$/.test(input.pin)) return "The security PIN must be 4 digits.";
         const email = input.email.trim().toLowerCase();
         if (!input.fullName.trim()) return "Please enter the person's full name.";
-        if (email && !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) return "Enter a valid email address, or leave email blank.";
+        if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return "Enter a valid email address, or leave email blank.";
         if (input.gender !== "Male" && input.gender !== "Female") return "Please select Male or Female for gender.";
         if ((input.role === "teacher" || input.role === "parent") && !["Mr", "Miss", "Mrs"].includes(input.salutation ?? "")) return "Please select Mr, Miss, or Mrs.";
         if (input.age < 5 || input.age > 99) return "Age looks out of range.";
-        const phone = input.phone.trim().replace(/\\s+/g, "");
-        if (!phone || phone.replace(/\\D/g, "").length < 8) return "Enter a valid phone number.";
+        const phone = input.phone.trim().replace(/\s+/g, "");
+        if (!phone || phone.replace(/\D/g, "").length < 8) return "Enter a valid phone number.";
         try {
           const person = await registerClinicWithPin({
             fullName: input.fullName.trim(),
