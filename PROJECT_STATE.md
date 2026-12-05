@@ -32,5 +32,6 @@ Names only are recorded here. Secret values belong only in the Supabase/GitHub s
 - `dbf66e279c729a4faf29e360d29de7647d609fc6` — restricted privileged workflow writes
 - `d7d48b023b483520e7a88029d3d2a989fdae4b04` — Director-only competition cancellation
 - `027f97a69e96368458c3d038fb353e737a336887` — workflow regression tests
+- `f6e0eaba0f921f0aeda86f60c464398f548d91dd` — typed client API for workflow actions
 
 The competition/member workflow migration has been applied to the configured Supabase project, and the `clinic-workflows` Edge Function is deployed with JWT verification enabled. This state file must be updated as the remaining client integration, automation and end-to-end verification are completed.
