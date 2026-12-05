@@ -1,4 +1,4 @@
-import { useState, type ComponentProps } from "react";
+import { useEffect, useState, type ComponentProps } from "react";
 import { Eye, EyeOff } from "lucide-react";
 import { Btn, Field, ThemeSwitch, primeAudio } from "@/components/clinic/chrome";
 import { compactId } from "@/lib/clinic/cloud";
@@ -7,6 +7,8 @@ import { useClinic, type RegisterInput } from "@/lib/clinic/store";
 import { registerClinicWithPhonePin, signInClinicWithPhonePin, loadVerifiedClinicAccount, loadVerifiedClinicWallet, restoreClinicSession } from "@/lib/auth/clinic-auth";
 import type { Person, Role } from "@/lib/clinic/types";
 import { LEVELS, type Level } from "@/lib/clinic/types";
+import { beginClinicGoogleSignIn, verifyClinicPinAndEnroll } from "@/lib/auth/clinic-auth";
+import { supabase } from "@/lib/auth/supabase-client";
 
 export async function activateVerifiedAccount(photo = ""): Promise<string | null> {
   const loaded = await loadVerifiedClinicAccount();
@@ -112,6 +114,10 @@ export function Gate() {
   const [pin, setPin] = useState("");
   const [confirmPin, setConfirmPin] = useState("");
   const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [googleSession, setGoogleSession] = useState(false);
+  const [googleClinicId, setGoogleClinicId] = useState("");
+  const [googlePin, setGooglePin] = useState("");
   const [form, setForm] = useState<RegisterInput>({
     fullName: "",
     phone: "",
@@ -139,7 +145,7 @@ export function Gate() {
       <img src={logo} alt="Mathematics Clinic" className="mx-auto h-28 w-auto bg-black object-contain" />
       <h1 className="mt-4 text-center font-display text-4xl text-navy">Mathematics Clinic</h1>
       <p className="mt-2 text-center text-sm text-muted">
-        Use your phone number and 4-digit PIN to access your Mathematics Clinic account.
+        Sign in with Google, your registered email address, or phone number and 4-digit PIN.
       </p>
 
 
@@ -150,7 +156,7 @@ export function Gate() {
           onSubmit={async (event) => {
             event.preventDefault();
             primeAudio();
-            const result = await signInClinicWithPhonePin(clinicId, pin, accountId);
+            setBusy(true);\n            const result = await signInClinicWithPhonePin(clinicId, pin, accountId);\n            setBusy(false);
             if (!result.ok) { setError(result.error); return; }
             const message = await activateVerifiedAccount();
             setError(message ?? "");
@@ -161,7 +167,7 @@ export function Gate() {
           </p>
           <label className="block text-sm font-semibold">
             Phone number
-            <Field className="mt-1" type="tel" value={clinicId} onChange={(event) => setClinicId(event.target.value)} placeholder="Enter your registered phone number" aria-label="Phone number" />
+            <Field className="mt-1" type="tel" value={clinicId} onChange={(event) => setClinicId(event.target.value)} placeholder="Phone number or registered email" aria-label="Phone number or email" />
           </label>
           <label className="block text-sm font-semibold">
             Clinic ID (only if the phone and PIN identify more than one account)
@@ -195,7 +201,7 @@ export function Gate() {
             if (!form.phone.trim()) { setError("Enter your phone number."); return; }
             if (!form.fullName.trim()) { setError("Enter your full name."); return; }
             if (form.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) { setError("Enter a valid email address or leave it blank."); return; }
-            const result = await registerClinicWithPhonePin({
+            setBusy(true);\n            const result = await registerClinicWithPhonePin({
               phone: form.phone,
               pin: form.pin,
               role: form.role,
@@ -217,8 +223,8 @@ export function Gate() {
           <Field type="email" placeholder="Email (optional)" value={form.email} onChange={(event) => setForm({ ...form, email: event.target.value })} aria-label="Email (optional)" />
           <Field type="tel" placeholder="Phone number" value={form.phone} onChange={(event) => setForm({ ...form, phone: event.target.value })} aria-label="Phone number" required />
           <Field placeholder="Country" value={form.country ?? ""} onChange={(event) => setForm({ ...form, country: event.target.value })} aria-label="Country" required />
-          <Field placeholder="State / Province" value={form.state ?? ""} onChange={(event) => setForm({ ...form, state: event.target.value })} aria-label="State or province" />
-          <Field placeholder="Year of birth" type="number" value={form.birthYear ?? 2012} onChange={(event) => setForm({ ...form, birthYear: Number(event.target.value) })} aria-label="Year of birth" />
+          <label className="block text-sm font-semibold">State / FCT (Nigeria)<input list="nigeria-states" className="mt-1 min-h-11 w-full rounded-2xl border border-line bg-card px-3 text-sm text-ink" placeholder="Type to search, e.g. Osun" value={form.state ?? ""} onChange={(event) => setForm({ ...form, state: event.target.value })} aria-label="State or FCT" /><datalist id="nigeria-states">{states.map((state) => <option key={state} value={state} />)}</datalist></label>
+          <label className="block text-sm font-semibold">Year of Birth<Field className="mt-1" type="text" inputMode="numeric" placeholder="2012" value={form.birthYear == null ? "" : String(form.birthYear)} onChange={(event) => { const raw = event.target.value.replace(/\\D/g, "").slice(0, 4); const year = raw ? Number(raw) : undefined; setForm({ ...form, birthYear: year, age: year ? Math.max(0, 2026 - year) : 0 }); }} aria-label="Year of Birth" /></label><p className="text-xs text-muted">Calculated age in 2026: {form.birthYear ? 2026 - form.birthYear : "Enter year of birth"}</p>
           <div className="grid grid-cols-2 gap-2">
             <label className="text-sm font-semibold">
               Gender
@@ -233,10 +239,7 @@ export function Gate() {
                 <option value="Male">Male</option>
               </select>
             </label>
-            <label className="text-sm font-semibold">
-              Age
-              <Field className="mt-1" type="number" value={form.age} onChange={(event) => setForm({ ...form, age: Number(event.target.value) })} />
-            </label>
+            
           </div>
           <label className="block text-sm font-semibold">
             Academic level
@@ -317,7 +320,7 @@ export function Gate() {
         </div>
       ) : null}
 
-      <div className="mt-4 flex flex-wrap gap-2 text-sm font-semibold">
+      {mode === "enter" ? <div className="mt-4 space-y-3"><Btn type="button" tone="paper" className="w-full" onClick={async () => { setBusy(true); const result = await beginClinicGoogleSignIn(); setBusy(false); if (!result.ok) setError(result.error); }}>Continue with Google</Btn>{googleSession ? <div className="space-y-2 rounded-2xl border border-line bg-card p-3"><p className="text-sm font-semibold">Complete Clinic account verification</p><Field placeholder="Clinic ID" value={googleClinicId} onChange={(e) => setGoogleClinicId(e.target.value.toUpperCase())} /><Field placeholder="4-digit Clinic PIN" type="password" inputMode="numeric" value={googlePin} onChange={(e) => setGooglePin(e.target.value.replace(/\\D/g, "").slice(0,4))} /><Btn type="button" className="w-full" disabled={busy} onClick={async () => { setBusy(true); const verified = await verifyClinicPinAndEnroll(googleClinicId, googlePin); if (!verified.ok) { setBusy(false); setError(verified.error); return; } const message = await activateVerifiedAccount(); setBusy(false); setError(message ?? ""); }}>Verify and continue</Btn></div> : null}</div> : null}\n      <div className="mt-4 flex flex-wrap gap-4 text-sm font-semibold">
         <button className="text-navy" onClick={() => { setMode("enter"); setError(""); }}>
           Sign in
         </button>
