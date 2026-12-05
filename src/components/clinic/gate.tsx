@@ -199,7 +199,7 @@ export function Gate() {
               setError("Your PIN must contain exactly 4 digits.");
               return;
             }
-            if (!form.phone.trim()) { setError("Enter your phone number."); return; }
+            if (!form.phone.trim() && !form.email.trim()) { setError("Enter either a phone number or an email address."); return; }
             if (!form.fullName.trim()) { setError("Enter your full name."); return; }
             if (form.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) { setError("Enter a valid email address or leave it blank."); return; }
             setBusy(true);\n            const result = await registerClinicWithPhonePin({
@@ -222,7 +222,7 @@ export function Gate() {
         >
           <Field placeholder="Full name" value={form.fullName} onChange={(event) => setForm({ ...form, fullName: event.target.value })} aria-label="Full name" />
           <Field type="email" placeholder="Email (optional)" value={form.email} onChange={(event) => setForm({ ...form, email: event.target.value })} aria-label="Email (optional)" />
-          <Field type="tel" placeholder="Phone number" value={form.phone} onChange={(event) => setForm({ ...form, phone: event.target.value })} aria-label="Phone number" required />
+          <Field type="tel" placeholder="Phone number (optional if email is provided)" value={form.phone} onChange={(event) => setForm({ ...form, phone: event.target.value })} aria-label="Phone number" />
           <Field placeholder="Country" value={form.country ?? ""} onChange={(event) => setForm({ ...form, country: event.target.value })} aria-label="Country" required />
           <label className="block text-sm font-semibold">State / FCT (Nigeria)<input list="nigeria-states" className="mt-1 min-h-11 w-full rounded-2xl border border-line bg-card px-3 text-sm text-ink" placeholder="Type to search, e.g. Osun" value={form.state ?? ""} onChange={(event) => setForm({ ...form, state: event.target.value })} aria-label="State or FCT" /><datalist id="nigeria-states">{states.map((state) => <option key={state} value={state} />)}</datalist></label>
           <label className="block text-sm font-semibold">Year of Birth<Field className="mt-1" type="text" inputMode="numeric" placeholder="2012" value={form.birthYear == null ? "" : String(form.birthYear)} onChange={(event) => { const raw = event.target.value.replace(/\\D/g, "").slice(0, 4); const year = raw ? Number(raw) : undefined; setForm({ ...form, birthYear: year, age: year ? Math.max(0, 2026 - year) : 0 }); }} aria-label="Year of Birth" /></label><p className="text-xs text-muted">Calculated age in 2026: {form.birthYear ? 2026 - form.birthYear : "Enter year of birth"}</p>
