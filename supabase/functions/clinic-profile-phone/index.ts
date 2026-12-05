@@ -14,7 +14,7 @@ Deno.serve(async (request: Request) => {
   if (request.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   if (request.method !== "POST") return json({ error: "Method not allowed." }, 405);
 
-  const token = request.headers.get("Authorization")?.match(/^Bearer\\s+(.+)$/i)?.[1];
+  const token = request.headers.get("Authorization")?.match(/^Bearer\s+(.+)$/i)?.[1];
   if (!token) return json({ error: "Sign in to update your contact number." }, 401);
 
   const url = Deno.env.get("SUPABASE_URL");
@@ -30,7 +30,7 @@ Deno.serve(async (request: Request) => {
   try { body = await request.json(); } catch { return json({ error: "Invalid request." }, 400); }
   const rawPhone = typeof body.phone === "string" ? body.phone.trim() : "";
   const phone = rawPhone.replace(/[^0-9+]/g, "");
-  const digits = phone.replace(/\\D/g, "");
+  const digits = phone.replace(/\D/g, "");
   if (digits.length < 8 || digits.length > 15 || (phone.includes("+") && !phone.startsWith("+"))) {
     return json({ error: "Enter a valid phone number with 8 to 15 digits." }, 400);
   }
