@@ -1194,10 +1194,6 @@ function InviteBox() {
 
 export function ParentScreen() {
   const me = useClinic((s) => s.me());
-  const people = useClinic((s) => s.people);
-  const link = useClinic((s) => s.linkWard);
-  const push = useClinic((s) => s.push);
-  const [id, setId] = useState(me?.wardId ?? "");
   const [error, setError] = useState("");
   const [secureChildren, setSecureChildren] = useState<ParentLinkedChild[]>([]);
   const [familyMessage, setFamilyMessage] = useState("Loading linked children…");
@@ -1259,10 +1255,8 @@ export function ParentScreen() {
     const timer = window.setInterval(() => void refreshRequests(), 15000);
     return () => { active = false; window.clearInterval(timer); };
   }, [me?.id, me?.role]);
-  const ward = people.find((p) => p.id === me?.wardId);
   return (
     <div className="space-y-3">
-      <p className="text-xs font-semibold tracking-wide text-clinic uppercase">Under development</p>
       <h2 className="font-display text-3xl text-navy">Parent desk</h2>
       <Card>
         <p className="text-sm text-muted">Linking a child is free. There is no child limit and no monthly child fee. You see progress, not their PIN. Coin requests from a child wait for your accept.</p>
@@ -1329,22 +1323,7 @@ export function ParentScreen() {
           ))}
           <p className="mt-2 text-xs text-muted">Accepting a request does not charge you or add coins. A verified Paystack purchase and direct child-wallet credit are still required.</p>
         </div>
-        <form
-          className="mt-3 flex gap-2"
-          onSubmit={(event) => {
-            event.preventDefault();
-            setError(link(id) ?? "");
-          }}
-        >
-          <Field value={id} onChange={(event) => setId(event.target.value)} placeholder="MCS 01" aria-label="Ward id" />
-          <Btn type="submit">Link</Btn>
-        </form>
         {error ? <p className="mt-2 text-sm text-miss">{error}</p> : null}
-        {ward ? (
-          <Btn className="mt-3" tone="ghost" onClick={() => push({ name: "inspector", userId: ward.id })}>
-            {ward.fullName} · {ward.points} pts
-          </Btn>
-        ) : null}
       </Card>
     </div>
   );
