@@ -137,7 +137,7 @@ export function Gate() {
   });
 
   const states = ["Abia State","Adamawa State","Akwa Ibom State","Anambra State","Bauchi State","Bayelsa State","Benue State","Borno State","Cross River State","Delta State","Ebonyi State","Edo State","Ekiti State","Enugu State","FCT Abuja","Gombe State","Imo State","Jigawa State","Kaduna State","Kano State","Katsina State","Kebbi State","Kogi State","Kwara State","Lagos State","Nasarawa State","Niger State","Ogun State","Ondo State","Osun State","Oyo State","Plateau State","Rivers State","Sokoto State","Taraba State","Yobe State","Zamfara State"];
-  const filteredStates = states.filter((state) => state.toLowerCase().includes((form.state ?? "").toLowerCase()));
+  const filteredStates = states.filter((state) => state.toLowerCase().startsWith((form.state ?? "").toLowerCase()));
 
   return (
     <main className="mx-auto flex min-h-dvh max-w-lg flex-col bg-paper px-4 py-6">
@@ -171,8 +171,8 @@ export function Gate() {
             Sign in securely with the phone number and 4-digit PIN registered to your Clinic account.
           </p>
           <label className="block text-sm font-semibold">
-            Phone number
-            <Field className="mt-1" type="tel" value={clinicId} onChange={(event) => setClinicId(event.target.value)} placeholder="Phone number or registered email" aria-label="Phone number or email" />
+            Phone number or email
+            <Field className="mt-1" type="text" value={clinicId} onChange={(event) => setClinicId(event.target.value)} placeholder="Phone number or registered email" aria-label="Phone number or email" />
           </label>
           <label className="block text-sm font-semibold">
             Clinic ID (only if the phone and PIN identify more than one account)
