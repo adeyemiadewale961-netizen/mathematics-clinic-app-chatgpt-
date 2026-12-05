@@ -27,6 +27,18 @@ Deno.serve(async (request: Request) => {
   if (authError || !auth.user) return json({ error: "Your session has expired. Sign in again." }, 401);
 
   const admin = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } });
+
+  // Only Director/Manager/Admin/Lead staff may see every member's phone number.
+  // Ordinary members can see and call staff only. There is no member-to-member calling directory.
+  const { data: grants, error: grantsError } = await admin
+    .from("user_roles")
+    .select("role")
+    .eq("user_id", auth.user.id);
+  if (grantsError) return json({ error: "Your Clinic permissions could not be checked." }, 503);
+
+  const staffRoles = new Set(["director", "manager", "admin", "lead", "lead_admin"]);
+  const canCallAllMembers = (grants ?? []).some((grant) => staffRoles.has(String(grant.role).toLowerCase()));
+
   const { data, error } = await admin
     .from("mc_clinic_accounts")
     .select("clinic_id, full_name, phone, account_role, state")
@@ -38,7 +50,11 @@ Deno.serve(async (request: Request) => {
   if (error) return json({ error: "The Clinic contact directory could not be loaded." }, 503);
 
   const contacts = (data ?? [])
-    .filter((account) => typeof account.phone === "string" && account.phone.trim().length > 0)
+    .filter((account) =>
+      typeof account.phone === "string" &&
+      account.phone.trim().length > 0 &&
+      (canCallAllMembers || ["director", "manager", "admin", "lead", "lead_admin"].includes(String(account.account_role).toLowerCase()))
+    )
     .map((account) => ({
       clinic_id: account.clinic_id,
       full_name: account.full_name,
@@ -47,5 +63,5 @@ Deno.serve(async (request: Request) => {
       state: account.state,
     }));
 
-  return json({ ok: true, contacts });
+  return json({ ok: true, contacts, can_call_all_members: canCallAllMembers });
 });
