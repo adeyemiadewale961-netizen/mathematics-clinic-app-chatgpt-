@@ -6,7 +6,7 @@ import { P2PRoom, type PeerInfo } from "@/lib/multiplayer/p2p";
 import { careRoomId } from "@/lib/multiplayer/care-room";
 import { compactId } from "@/lib/clinic/cloud";
 import { supabase } from "@/lib/auth/supabase-client";
-import { getParentLinkedChildren, getStudentParentPhone, setStudentParentPhone, requestParentCoins, listParentCoinRequests, respondToParentCoinRequest, postponeParentCoinRequest, type ParentLinkedChild, type ParentCoinRequest } from "@/lib/auth/clinic-auth";
+import { getParentLinkedChildren, getStudentParentPhone, setStudentParentPhone, updateMyClinicPhone, requestParentCoins, listParentCoinRequests, respondToParentCoinRequest, postponeParentCoinRequest, type ParentLinkedChild, type ParentCoinRequest } from "@/lib/auth/clinic-auth";
 import { ASSOCS, canAccessAssociation } from "@/lib/clinic/seed";
 import { useClinic } from "@/lib/clinic/store";
 
@@ -596,6 +596,9 @@ export function ProfileScreen() {
   const logoutOthers = useClinic((s) => s.logoutOthers);
   const ingest = useClinic((s) => s.ingestPhoto);
   const people = useClinic((s) => s.people);
+  const [contactPhone, setContactPhone] = useState("");
+  const [phoneState, setPhoneState] = useState<"ready" | "saving" | "error">("ready");
+  const [phoneMessage, setPhoneMessage] = useState("");
   const [parentPhone, setParentPhone] = useState("");
   const [parentLinkState, setParentLinkState] = useState<"loading" | "ready" | "saving" | "error">("loading");
   const [parentLinkMessage, setParentLinkMessage] = useState("");
@@ -618,6 +621,7 @@ export function ProfileScreen() {
     });
     return () => { active = false; };
   }, [me?.id, me?.role]);
+  useEffect(() => { setContactPhone(me?.phone ?? ""); }, [me?.id, me?.phone]);
   if (!me) return null;
   const ward = people.find((p) => p.id === me.wardId);
   return (
@@ -629,7 +633,25 @@ export function ProfileScreen() {
           {compactId(me.id)} · Level {me.level} · {me.role}
           {me.subAdmin ? ` · ${me.subAdmin}` : ""}
         </p>
-        <p className="mt-2 text-sm">Phone stays off the public header. It is {me.phone} on this record only.</p>
+        <div className="mt-4 rounded-2xl border border-line bg-card p-3">
+          <p className="font-semibold">Your contact phone number</p>
+          <p className="mt-1 text-xs text-muted">Add or update the number people can use to call you. Your number will be visible in the Mathematics Clinic people directory for calling.</p>
+          <Field className="mt-3" type="tel" inputMode="tel" autoComplete="tel" value={contactPhone} onChange={(event) => setContactPhone(event.target.value)} placeholder="Your phone number" aria-label="Your contact phone number" />
+          {phoneMessage ? <p role="status" className="mt-2 text-xs text-muted">{phoneMessage}</p> : null}
+          <Btn className="mt-3" disabled={phoneState === "saving" || contactPhone.trim() === (me.phone ?? "").trim()} onClick={async () => {
+            setPhoneState("saving");
+            setPhoneMessage("");
+            const result = await updateMyClinicPhone(contactPhone);
+            if (result.ok) {
+              useClinic.setState((state) => ({ people: state.people.map((person) => person.id === me.id ? { ...person, phone: result.phone } : person) }));
+              setPhoneState("ready");
+              setPhoneMessage("Your contact phone number has been saved.");
+            } else {
+              setPhoneState("error");
+              setPhoneMessage(result.error);
+            }
+          }}>{phoneState === "saving" ? "Saving…" : "Save contact phone"}</Btn>
+        </div>
         <p className="mt-2 text-sm text-muted">{me.photoNote}</p>
         {ward ? <p className="mt-2 text-sm">Ward: {ward.fullName} · {ward.id}</p> : null}
         {me.role === "student" ? (
@@ -876,10 +898,10 @@ export function DirectoryScreen() {
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-semibold">{person.fullName}</p>
             <p className="text-xs text-muted">
-              {compactId(person.id)} · Level {person.level}
-              {nameOnly || !person.phone ? "" : ` · ${person.phone}`}
+              {compactId(person.id)} · Level {person.level} · {person.phone || "Phone number not added"}
             </p>
           </div>
+          {person.phone ? <a className="rounded-xl border border-clinic px-3 py-2 text-sm font-semibold text-clinic" href={`tel:${person.phone.replace(/[^0-9+]/g, "")}`} aria-label={`Call ${person.fullName}`}>Call</a> : null}
           {person.id !== me?.id ? (
             <Btn
               onClick={() => {
