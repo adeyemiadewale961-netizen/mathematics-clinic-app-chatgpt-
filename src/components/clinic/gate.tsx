@@ -2,6 +2,7 @@ import { useState, type ComponentProps } from "react";
 import { Eye, EyeOff } from "lucide-react";
 import { Btn, Field, ThemeSwitch, primeAudio } from "@/components/clinic/chrome";
 import { compactId } from "@/lib/clinic/cloud";
+import { loadClinicAssignments } from "@/lib/clinic/backend-auth";
 import { useClinic, type RegisterInput } from "@/lib/clinic/store";
 import { registerClinicWithPhonePin, signInClinicWithPhonePin, loadVerifiedClinicAccount, loadVerifiedClinicWallet, restoreClinicSession } from "@/lib/auth/clinic-auth";
 import type { Person, Role } from "@/lib/clinic/types";
@@ -29,6 +30,7 @@ export async function activateVerifiedAccount(photo = ""): Promise<string | null
   const id = account.clinic_id.replace(/\s+/g, "").toUpperCase();
   const wallet = await loadVerifiedClinicWallet(id);
   if (!wallet.ok) return wallet.error;
+  const assignments = await loadClinicAssignments();
   const person: Person = {
     id,
     role,
@@ -56,6 +58,7 @@ export async function activateVerifiedAccount(photo = ""): Promise<string | null
   useClinic.setState({
     people: [...state.people.filter((item) => compactId(item.id) !== id), person],
     ledger: wallet.ledger,
+    assignments,
     sessionUserId: id,
     hubOpen: true,
     locked: false,
