@@ -646,15 +646,15 @@ export function SponsorScreen() {
   );
 }
 
-export function GuideScreen({ onReplay }: { onReplay: () => void }) {
+export function GuideScreen() {
   const push = useClinic((s) => s.push);
   const setTab = useClinic((s) => s.setTab);
   const steps = [
-    { title: "Opening", body: "The clinic draws itself for two seconds, with a thinking tone, while a hand writes the name.", action: "Replay", run: onReplay },
     { title: "Register", body: "Portrait, phone, email, gender, age, and level. Your id is MCS, MCT, or MCP and it never changes.", action: "Record", run: () => push({ name: "profile" }) },
     { title: "Drills", body: "Choose A to E. A correct letter sounds within half a second. The review holds a film for every question.", action: "Practice", run: () => push({ name: "practice" }) },
-    { title: "Hub gestures", body: "Swipe between wings. One back steps up. The double arrow leaves the hub only if you press it again.", action: "Arena", run: () => setTab("competitions") },
-    { title: "Hold", body: "Press and hold a card to pin, forward, copy, share, or protest. A lead can also publish an opinion.", action: "Chat", run: () => setTab("chat") },
+    { title: "Competition", body: "Open Competition to take part in scheduled rounds and view standings.", action: "Competition", run: () => setTab("competitions") },
+    { title: "Chat", body: "Open Chat to join the association conversations available to your role. Send a text message or a voice note. File and photo attachments are currently unavailable.", action: "Chat", run: () => setTab("chat") },
+    { title: "Associations", body: "Students have Student Association and Student–Teacher Association. Teachers have Teacher Association, Student–Teacher Association and Parent–Teacher Association. Parents have Parent Association and Parent–Teacher Association.", action: "Associations", run: () => push({ name: "associations" }) },
     { title: "August", body: "From 1 to 31 August the clinic asks you to stay or advance a level.", action: "Notices", run: () => push({ name: "notifications" }) },
   ];
   return (
