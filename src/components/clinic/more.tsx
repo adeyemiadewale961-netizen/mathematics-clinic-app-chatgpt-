@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { Share2 } from "lucide-react";
 import { Btn, Card, Field, Area } from "@/components/clinic/chrome";
 import { VoiceNote } from "@/components/clinic/social";
 import { useClinic } from "@/lib/clinic/store";
