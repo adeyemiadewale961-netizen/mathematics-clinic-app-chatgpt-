@@ -58,7 +58,7 @@ export function MultiplicationChallenge() {
     if (!me || me.role !== "student") return;
     let alive = true;
     const check = async () => {
-      if (!alive || document.visibilityState !== "visible" || busy || result) return;
+      if (!alive || document.visibilityState !== "visible" || busy || result || round) return;
       try {
         const next = await getCurrentMultiplicationRound();
         if (!alive) return;
@@ -76,7 +76,7 @@ export function MultiplicationChallenge() {
     const onVisible = () => { if (document.visibilityState === "visible") void check(); };
     document.addEventListener("visibilitychange", onVisible);
     return () => { alive = false; window.clearInterval(timer); document.removeEventListener("visibilitychange", onVisible); };
-  }, [me?.id, me?.role, busy, activeTab, screen.name, result]);
+  }, [me?.id, me?.role, busy, activeTab, screen.name, result, round]);
 
   useEffect(() => () => { recognition.current?.stop(); }, []);
 
