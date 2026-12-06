@@ -38,6 +38,8 @@ export type PhonePinRegistration = {
   salutation?: "Mr" | "Miss" | "Mrs" | "";
   age: number;
   birth_year: number;
+  birth_day?: number;
+  birth_month?: number;
   academic_level: number;
   state?: string;
   country?: string;
@@ -73,6 +75,8 @@ export async function registerClinicWithPhonePin(
       salutation: input.salutation || "",
       age: input.age,
       birth_year: input.birth_year,
+      birth_day: input.birth_day ?? 1,
+      birth_month: input.birth_month ?? 1,
       academic_level: input.academic_level,
       state: input.state || "",
       country: input.country || "",
