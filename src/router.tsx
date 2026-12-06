@@ -16,7 +16,8 @@ function localWebViewHistory() {
     protocol === "file:" ||
     hostname === "appassets.androidplatform.net" ||
     /(?:^|\/)index\.html$/i.test(pathname);
-  const pagesSubpath = import.meta.env.BASE_URL.startsWith("/") && import.meta.env.BASE_URL !== "/";\n  return localAssetDocument || pagesSubpath ? createHashHistory({ window }) : undefined;
+  const pagesSubpath = import.meta.env.BASE_URL.startsWith("/") && import.meta.env.BASE_URL !== "/";
+  return localAssetDocument || pagesSubpath ? createHashHistory({ window }) : undefined;
 }
 
 export function getRouter() {
