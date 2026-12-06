@@ -315,6 +315,16 @@ export async function moderateClinicAdvert(id: string, status: "requested" | "sc
 }
 
 
+export async function setClinicAdvertAudioOverride(advertId: string, enabled: boolean): Promise<void> {
+  if (!supabase) throw new Error("Advert audio controls are not configured.");
+  const { data, error } = await supabase.rpc("mc_set_advert_audio_override", {
+    p_advert_id: advertId,
+    p_enabled: enabled,
+  });
+  if (error) throw error;
+  if (data !== true) throw new Error("The advert audio setting was not saved.");
+}
+
 export async function uploadClinicDriveMedia(file: File, kind: "advert_video" | "profile_photo", advertId?: string) {
   const allowed=kind==="profile_photo"?["image/jpeg","image/png","image/webp"]:["video/mp4","video/webm","video/quicktime"];
   const maxBytes=kind==="profile_photo"?8*1024*1024:100*1024*1024;
