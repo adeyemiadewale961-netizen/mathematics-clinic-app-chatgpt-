@@ -514,8 +514,18 @@ export function AdminScreen() {
                 <option value="live">live</option>
                 <option value="readjust">decline for readjustment</option>
               </select>
+              <div className="flex flex-col items-end gap-1">
+                <Btn
+                  tone={ad.audioOverrideEnabled ? "clinic" : "ghost"}
+                  onClick={() => void setAdvert(ad.id, { audioOverrideEnabled: !ad.audioOverrideEnabled })}
+                >
+                  {ad.audioOverrideEnabled ? "Sound override ON" : "Sound override OFF"}
+                </Btn>
+                <span className="text-[11px] text-muted">Manual per-advert switch · requires approved video</span>
+              </div>
             </div>
           ))}
+          <p className="mt-2 text-xs text-muted">Advert sound is OFF by default. Only an administrator can turn it on for an individual advert, after its Drive video has been approved. It never switches on automatically.</p>
         </Card>
       ) : null}
 
