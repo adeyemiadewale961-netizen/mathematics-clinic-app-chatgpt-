@@ -608,13 +608,13 @@ export function SponsorScreen() {
                 <option value="tp">Teachers and parents</option>
               </select>
             </label>
-            <p className="text-xs text-muted">Base fee ₦1,000 before approval. Academic content only. Each live advert holds about 15 seconds. No refund if declined.</p>
+            <p className="text-xs text-muted">Academic content only. Your advert will be reviewed before publication. The submission fee is not refundable if declined.</p>
             <div className="rounded-xl border border-line p-3">
               <label className="block text-sm font-semibold">Attach advert video (optional)</label>
               <input className="mt-2 block w-full text-sm" type="file" accept="video/mp4,video/webm,video/quicktime" onChange={e=>setMediaFile(e.target.files?.[0]??null)} />
-              <p className="mt-1 text-xs text-muted">The selected video will upload securely and be linked to this advert request when you submit it.</p>
+              <p className="mt-1 text-xs text-muted">Your selected video will be attached to this advert request.</p>
               {mediaMessage?<p className="mt-2 text-xs text-muted" role="status">{mediaMessage}</p>:null}
-              <p className="mt-1 text-xs text-muted">Video is stored in the connected Drive, linked to your advert, and remains pending until an administrator reviews it.</p>
+              <p className="mt-1 text-xs text-muted">Your video will be reviewed by an administrator before publication.</p>
             </div>
             <label className="flex items-center gap-2 text-sm">
               <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} />
@@ -1047,7 +1047,7 @@ export function DirectoryScreen() {
   return (
     <div className="space-y-3">
       <h2 className="font-display text-3xl text-navy">Find a person</h2>
-      <p className="text-sm text-muted">Search the registered Mathematics Clinic directory. Phone numbers are shown only where the server grants permission.</p>
+      <p className="text-sm text-muted">Search the registered Mathematics Clinic directory. Phone numbers are shown only when sharing is permitted.</p>
       <Field value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Name, Clinic ID, or phone number" aria-label="Search Clinic contacts" />
       {contactsState === "loading" ? <p className="text-sm text-muted">Loading registered contacts…</p> : null}
       {contactsState === "error" ? <p role="alert" className="text-sm text-miss">{contactsError}</p> : null}
@@ -1199,9 +1199,9 @@ export function TeacherScreen() {
       </Card>
       <Card>
         <h3 className="font-semibold">Assignment workspace</h3>
-        <p className="text-sm text-muted">Assignments, submissions and marking are handled through the secure server assignment desk.</p>
+        <p className="text-sm text-muted">Create assignments, submit work and review marking.</p>
         <Btn className="mt-2" onClick={() => push({ name: "assignments" })}>
-          Open server assignment desk
+          Open assignments
         </Btn>
       </Card>
     </div>
@@ -1235,7 +1235,7 @@ function InviteBox() {
         .finally(() => setBusy(false));
     }}>
       <Field value={contact} onChange={(event) => setContact(event.target.value)} placeholder="Invitee email or phone number" aria-label="Invitee email or phone"/>
-      <Btn type="submit" tone="ghost" disabled={busy || !contact.trim()}>{busy ? "Creating…" : "Create server invitation"}</Btn>
+      <Btn type="submit" tone="ghost" disabled={busy || !contact.trim()}>{busy ? "Creating…" : "Create invitation"}</Btn>
       {error ? <p role="alert" className="text-xs text-miss">{error}</p> : null}
       {rows.map((row) => (
         <p key={String(row.id)} className="text-xs text-muted">
