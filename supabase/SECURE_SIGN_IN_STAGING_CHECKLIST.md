@@ -52,3 +52,22 @@ Before testing Google OAuth in staging:
 - Real role loading and branch/global role enforcement must be integrated before showing the report queue in the admin UI.
 - Review the full migration chain and constraints before any staging migration.
 - No production deployment or data import is permitted without separate explicit approval.
+
+
+## Phone/PIN endpoint hardening added on the development branch
+
+The development branch now includes source for migration
+`20261206013000_clinic_auth_request_rate_limits.sql` and request throttling in
+`clinic-phone-login` and `clinic-phone-register`.
+
+- Login identifier bucket: 10 attempts per 15 minutes.
+- Login network bucket: 60 attempts per 15 minutes when the Edge gateway supplies a client IP.
+- Registration identifier bucket: 3 attempts per hour.
+- Registration network bucket: 10 attempts per hour when a client IP is available.
+- Only HMAC-SHA-256 bucket hashes are stored; raw phone numbers, emails, IP addresses, and PINs are not stored in the rate-limit table.
+- Rate-limit database access is private and the RPC is executable only by `service_role`.
+- Phone/PIN login resolves only the `phone_pin` identity, not an arbitrary Google-enrolled device identity.
+
+**Deployment order:** review and apply the new migration to a staging project first; only then deploy the two updated Edge Functions. The functions intentionally fail closed if the migration/RPC is unavailable. Do not deploy the updated functions before the migration. After staging verification, separately approve any production migration or deployment.
+
+These changes are source-only at this stage. They have not been applied to the live Supabase database or deployed to the live Edge Functions.
