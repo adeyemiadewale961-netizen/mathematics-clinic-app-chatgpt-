@@ -1798,7 +1798,7 @@ export function compLabel(kind: CompKind) {
 export function screenBrief(screen: Screen) {
   switch (screen.name) {
     case "competitions":
-      return "This is the arena. Local invite is only for friends you choose, and they join with a code you share. State competition (Tier 1) is everyone in your state, and it starts at one shared time. Interstate Pro (Tier 2) is only for those who qualified from Tier 1. National (Tier 3) ends with first, second, and third. Early stages use easier questions. The final stage uses the hardest questions.";
+      return "This is Competition. Local invite is only for friends you choose, and they join with a code you share. State competition (Tier 1) is everyone in your state, and it starts at one shared time. Interstate Pro (Tier 2) is only for those who qualified from Tier 1. National (Tier 3) ends with first, second, and third. Early stages use easier questions. The final stage uses the hardest questions.";
     case "comp":
       if (screen.kind === "invite") return "Local invite is not the state competition. You share a lobby code so only your friends join this paper. State, Pro, and National do not use this code.";
       if (screen.kind === "general") return "State competition (Tier 1). You compete with everybody in your state. It starts at the same time for everyone. Stage one uses easy questions. Later stages get harder. The final stage uses the hardest questions. The top ten in the state are eligible for Interstate Pro.";
