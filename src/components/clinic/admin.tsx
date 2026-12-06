@@ -473,12 +473,6 @@ export function AdminScreen() {
 
       {lead ? (
         <Card>
-          
-        </Card>
-      ) : null}
-
-      {lead ? (
-        <Card>
           <h3 className="font-semibold">Google Drive vaults</h3>
           <p className="mt-1 text-sm text-muted">
             Choose the available storage locations for uploaded clinic files.
