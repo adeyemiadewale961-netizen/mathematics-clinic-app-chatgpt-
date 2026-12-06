@@ -29,7 +29,6 @@ import { registerOneSignalIdentity } from "@/lib/clinic/onesignal";
 export function ClinicRoot() {
   const [splashDone, setSplashDone] = useState(false);
   const [booted, setBooted] = useState(false);
-  const [nonce, setNonce] = useState(0);
 
   useEffect(() => {
     let live = true;
@@ -53,17 +52,10 @@ export function ClinicRoot() {
     return <Splash key={nonce} onDone={() => setSplashDone(true)} />;
   }
 
-  return (
-    <ClinicApp
-      onReplay={() => {
-        setSplashDone(false);
-        setNonce((value) => value + 1);
-      }}
-    />
-  );
+  return <ClinicApp />;
 }
 
-function ClinicApp({ onReplay }: { onReplay: () => void }) {
+function ClinicApp() {
   const userId = useClinic((s) => s.sessionUserId);
   const hub = useClinic((s) => s.hubOpen);
   const locked = useClinic((s) => s.locked);
