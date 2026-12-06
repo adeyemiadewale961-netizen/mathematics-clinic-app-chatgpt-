@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { compactId, digestPin, nextId, pickVault, pushProfile, sendToDrive } from "./cloud";
-import { loadClinicAssignments, loadClinicVideoClips, loadMyWalletLedger, moderateClinicAdvert, moderateClinicVideoClip, redeemClinicPoints, registerClinicWithPin, requestClinicAdvert, requestClinicVideoUpload, signInWithClinicPin, signOutClinic, submitClinicAssignment, submitClinicVideoClip, voteForClinicVideoClip } from "./backend-auth";
+import { loadClinicAssignments, loadClinicVideoClips, loadMyWalletLedger, moderateClinicAdvert, moderateClinicVideoClip, redeemClinicPoints, registerClinicWithPin, requestClinicAdvert, requestClinicVideoUpload, setClinicAdvertAudioOverride, signInWithClinicPin, signOutClinic, submitClinicAssignment, submitClinicVideoClip, voteForClinicVideoClip } from "./backend-auth";
 import {
   ASSOCS,
   canAccessAssociation,
@@ -1342,6 +1342,7 @@ export const useClinic = create<Data & Actions>()(
             status: saved.status === "scheduled" ? "scheduled" : "requested",
             paidCoins: advert.pay ? 30 : 0,
             audience: advert.audience ?? "all",
+            audioOverrideEnabled: false,
           };
           const ledger = await loadMyWalletLedger(me.id);
           set({
@@ -1359,12 +1360,19 @@ export const useClinic = create<Data & Actions>()(
       },
       setAdvert: async (id, patch) => {
         const current = get().adverts.find((item) => item.id === id);
-        if (!current || !patch.status) return;
+        if (!current) return;
         try {
+          if (patch.audioOverrideEnabled !== undefined) {
+            await setClinicAdvertAudioOverride(id, patch.audioOverrideEnabled);
+            set({ adverts: get().adverts.map((item) => item.id === id ? { ...item, audioOverrideEnabled: patch.audioOverrideEnabled } : item) });
+            get().flash(patch.audioOverrideEnabled ? "Advert audio override enabled for this advert." : "Advert audio override disabled.");
+            return;
+          }
+          if (!patch.status) return;
           await moderateClinicAdvert(id, patch.status, patch.declineNote ?? "");
           set({ adverts: get().adverts.map((item) => item.id === id ? { ...item, ...patch } : item) });
         } catch (error) {
-          get().flash(error instanceof Error ? error.message : "Advert status could not be updated.");
+          get().flash(error instanceof Error ? error.message : "Advert setting could not be updated.");
         }
       },
       requestCare: (topic, when) => {
