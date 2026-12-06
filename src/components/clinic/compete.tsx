@@ -354,7 +354,7 @@ export function AssignmentScreens({ id }: { id?: string }) {
       </Card>
       {staff && assignmentId ? (
         <Card>
-          <h3 className="font-semibold">Server submissions</h3>
+          <h3 className="font-semibold">Submissions</h3>
           <Btn tone="ghost" disabled={busy} onClick={()=>void loadSubmissions(assignmentId)}>Refresh submissions</Btn>
           {submissions.map((row)=>(
             <div key={String(row.id)} className="mt-2 rounded-xl border border-line p-3">
