@@ -303,7 +303,7 @@ export function AdminScreen() {
     <div className="space-y-4">
       <h2 className="font-display text-3xl text-navy">Lead desk</h2>
       <p className="text-sm text-muted">
-        Hide any wing at once. Google Drive vault details are configured below. Until the secure Supabase backend is configured, the clinic keeps its register on this device.
+        Manage which features are available and review clinic content.
       </p>
       <DeskRules lead={lead} />
 
@@ -473,10 +473,7 @@ export function AdminScreen() {
 
       {lead ? (
         <Card>
-          <h3 className="font-semibold">Supabase PostgreSQL — application backend</h3>
-          <p className="mt-1 text-sm text-muted">Supabase PostgreSQL is the selected production database for Mathematics Clinic. The server connects through the private DATABASE_URL environment variable; the Project URL and publishable key are public client settings and are not database passwords.</p>
-          <p className="mt-2 text-sm text-muted">The configured Supabase project is mqykebttvxfwrtcyfpdf (West EU, Ireland). Google Drive remains the media store for profile pictures, documents, audio, video, and other files. Approved Question Bank cloud sync, account migration, and server-enforced role/coin permissions still require implementation and testing; this panel does not claim those services are live.</p>
-          <p className="mt-2 text-xs text-muted">Never enter a Supabase secret key, database password, Paystack secret key, or service-account private key in this app or commit them to the source repository. Configure private credentials only in the trusted server deployment environment.</p>
+          
         </Card>
       ) : null}
 
@@ -484,9 +481,9 @@ export function AdminScreen() {
         <Card>
           <h3 className="font-semibold">Google Drive vaults</h3>
           <p className="mt-1 text-sm text-muted">
-            Google Drive is the intended storage for profile pictures and all other image, document, audio, video, and media files. Approved Question Bank records are intended for Supabase PostgreSQL. When one vault is full the next available vault can be selected. The current upload route is only partially implemented; a configured folder and upload endpoint do not by themselves prove that every file type is connected.
+            Choose the available storage locations for uploaded clinic files.
           </p>
-          <p className="mt-1 text-xs text-muted">Paste only the deployment URL of the approved upload service here. Never paste your Google password, OAuth client secret, refresh token, or service-account private key. The upload service must keep private credentials on its server, not in the app.</p>
+          <p className="mt-1 text-xs text-muted"></p>
           <div className="mt-3 space-y-3">
             {vaults.map((vault) => (
               <VaultForm key={vault.id} vault={vault} onSave={saveVault} onRemove={() => removeVault(vault.id)} />
