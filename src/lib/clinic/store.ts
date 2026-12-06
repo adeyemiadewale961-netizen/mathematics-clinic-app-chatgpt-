@@ -295,6 +295,8 @@ export type RegisterInput = {
   state?: string;
   country?: string;
   birthYear?: number;
+  birthDay?: number;
+  birthMonth?: number;
 };
 
 function fresh(): Data {
