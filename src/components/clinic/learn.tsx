@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { loadPublishedClinicAdverts, type ClinicPublishedAdvert } from "@/lib/clinic/backend-auth";
 import {
   BarChart3,
   BookOpen,
@@ -109,19 +110,35 @@ export function HomeScreen() {
   const unpin = useClinic((s) => s.unpin);
   const shown = useClinic((s) => s.shown);
   const [slide, setSlide] = useState(0);
+  const [publishedAdverts, setPublishedAdverts] = useState<ClinicPublishedAdvert[]>([]);
 
   useEffect(() => {
-    if (!banners.length || !shown("home.banner")) return;
-    const seconds = Math.max(5, Math.min(6, currentBannerSeconds(banners, slide)));
-    const timer = window.setTimeout(() => setSlide((n) => (n + 1) % banners.length), seconds * 1000);
+    let active = true;
+    void loadPublishedClinicAdverts(me?.role ?? "student").then((items) => {
+      if (active) setPublishedAdverts(items.filter((item) => Boolean(item.youtube_video_id)));
+    }).catch(() => {
+      if (active) setPublishedAdverts([]);
+    });
+    return () => { active = false; };
+  }, [me?.role]);
+
+  const bannerCount = publishedAdverts.length || banners.length;
+  useEffect(() => {
+    if (!bannerCount || !shown("home.banner")) return;
+    const timer = window.setTimeout(() => setSlide((n) => (n + 1) % bannerCount), 5000);
     return () => window.clearTimeout(timer);
-  }, [banners, slide, shown]);
+  }, [bannerCount, slide, shown]);
 
   if (!me) return null;
   const mine = attempts.filter((a) => a.userId === me.id);
   const correct = mine.filter((a) => a.correct).length;
   const accuracy = mine.length ? Math.round((correct / mine.length) * 100) : 0;
+  const currentAdvert = publishedAdverts.length ? publishedAdverts[slide % publishedAdverts.length] : null;
   const current = banners[slide % Math.max(banners.length, 1)];
+  const bannerYoutubeId = currentAdvert?.youtube_video_id || current?.youtubeId;
+  const bannerTitle = currentAdvert?.sponsor || current?.title || "Mathematics Clinic";
+  const bannerSubtitle = currentAdvert?.message || current?.subtitle || "";
+  const bannerAudio = Boolean(currentAdvert?.audio_override_enabled);
 
   const tiles: { feature: typeof import("@/lib/clinic/types").FEATURES[number]["id"]; label: string; icon: typeof Trophy; screen?: Screen; tab?: typeof import("@/lib/clinic/types").TABS[number]["id"] }[] = [
     { feature: "drill.session", label: "Practice", icon: Sparkles, screen: { name: "practice" } },
@@ -163,19 +180,35 @@ export function HomeScreen() {
       ) : null}
 
       <Shown id="home.banner">
-        {current ? (
-          <Charge text={`${current.title}. ${current.subtitle}`} label={current.title} screen={{ name: "video", youtubeId: current.youtubeId, title: current.title }}>
-            <button
-              className="w-full overflow-hidden rounded-2xl bg-card text-left text-ink"
-              onClick={() => push({ name: "video", youtubeId: current.youtubeId, title: current.title })}
-            >
-              <img src={`https://i.ytimg.com/vi/${current.youtubeId}/hqdefault.jpg`} alt="" className="h-28 w-full object-cover" />
-              <div className="px-3 py-2">
-                <p className="text-xs text-muted">Next in {Math.max(5, Math.min(6, current.seconds || 6))}s</p>
-                <p className="truncate text-sm font-semibold">{current.title}</p>
-              </div>
-            </button>
-          </Charge>
+        {bannerYoutubeId ? (
+          <button
+            type="button"
+            className="relative block w-full overflow-hidden rounded-2xl bg-black text-left text-white"
+            aria-label={`Play full advert: ${bannerTitle}`}
+            onClick={() => push({
+              name: "video",
+              youtubeId: bannerYoutubeId,
+              title: bannerTitle,
+              audioOverrideEnabled: bannerAudio,
+            })}
+          >
+            <div className="pointer-events-none aspect-video w-full">
+              <iframe
+                key={bannerYoutubeId}
+                className="h-full w-full"
+                src={`https://www.youtube-nocookie.com/embed/${bannerYoutubeId}?autoplay=1&mute=1&controls=0&rel=0&playsinline=1&loop=1&playlist=${bannerYoutubeId}&iv_load_policy=3&disablekb=1`}
+                title={`${bannerTitle} preview`}
+                allow="autoplay; encrypted-media; picture-in-picture"
+                tabIndex={-1}
+              />
+            </div>
+            <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 to-transparent px-3 pb-3 pt-10">
+              <p className="text-[11px] font-semibold uppercase tracking-wide text-white/80">Advert preview · 5 seconds · muted</p>
+              <p className="truncate text-sm font-bold">{bannerTitle}</p>
+              {bannerSubtitle ? <p className="truncate text-xs text-white/80">{bannerSubtitle}</p> : null}
+              <p className="mt-1 text-xs font-semibold">{bannerAudio ? "Tap to play full advert with sound" : "Tap to watch full advert"}</p>
+            </div>
+          </button>
         ) : null}
       </Shown>
 
