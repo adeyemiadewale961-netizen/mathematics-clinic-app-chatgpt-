@@ -188,6 +188,44 @@ export async function submitMultiplicationAnswer(attemptId: string, questionInde
   };
 }
 
+export type CoinBalanceBreakdown = { total: number; purchased: number; bonus: number };
+
+export async function loadMyCoinBalanceBreakdown(): Promise<CoinBalanceBreakdown> {
+  if (!supabase) throw new Error("Coin balance is temporarily unavailable.");
+  const { data, error } = await supabase.rpc("mc_get_my_coin_balance_breakdown");
+  if (error) throw error;
+  return data as CoinBalanceBreakdown;
+}
+
+export async function giftClinicCoins(input: {
+  clinicId?: string;
+  allActive: boolean;
+  amount: number;
+  expiresAt: string;
+  note?: string;
+}) {
+  if (!supabase) throw new Error("Coin gifting is temporarily unavailable.");
+  const { data, error } = await supabase.rpc("mc_admin_gift_coins", {
+    p_clinic_id: input.clinicId || null,
+    p_all_active: input.allActive,
+    p_amount: input.amount,
+    p_expires_at: input.expiresAt,
+    p_note: input.note || "",
+    p_idempotency_key: "clinic-gift:" + crypto.randomUUID(),
+  });
+  if (error) throw error;
+  return data as { recipients: number; coins_per_person: number; total_coins: number; expires_at: string };
+}
+
+export async function setClinicCoinGiftPermission(clinicId: string, enabled: boolean) {
+  if (!supabase) throw new Error("Permission settings are temporarily unavailable.");
+  const { error } = await supabase.rpc("mc_set_coin_gift_permission", {
+    p_clinic_id: clinicId,
+    p_enabled: enabled,
+  });
+  if (error) throw error;
+}
+
 export async function redeemClinicPoints() {
   if (!supabase) throw new Error("Secure wallet is not configured.");
   const { data, error } = await supabase.rpc("mc_redeem_my_points", {
