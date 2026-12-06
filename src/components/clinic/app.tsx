@@ -70,6 +70,7 @@ function ClinicApp() {
     <Shell>
       <Screens />
       <MultiplicationChallenge />
+      <NotificationSoundWatcher />
     </Shell>
   );
 }
