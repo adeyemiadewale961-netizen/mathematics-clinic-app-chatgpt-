@@ -237,7 +237,7 @@ function CloudQuestionBank() {
         <h3 className="font-semibold">Cloud Question Bank</h3>
         <Btn tone="ghost" disabled={busy} onClick={() => void refresh()}>Refresh</Btn>
       </div>
-      <p className="mt-1 text-xs text-muted">Questions and private answer keys are stored in Supabase. Only authorised staff can view correct answers or review submissions.</p>
+      <p className="mt-1 text-xs text-muted">Questions and answer keys are protected. Only authorised staff can view correct answers or review submissions.</p>
       {error ? <p role="alert" className="mt-2 text-sm text-miss">{error}</p> : null}
       <div className="mt-3 grid grid-cols-2 gap-2">
         <label className="text-sm">Level<select className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-2" value={level} onChange={(e)=>setLevel(Number(e.target.value) as Level)}><option value={1}>Level 1</option><option value={2}>Level 2</option><option value={3}>Level 3</option></select></label>
