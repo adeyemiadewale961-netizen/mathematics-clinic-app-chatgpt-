@@ -10,6 +10,7 @@ import {
   type TextareaHTMLAttributes,
 } from "react";
 import {
+  Bell,
   BookOpen,
   Check,
   ChevronLeft,
