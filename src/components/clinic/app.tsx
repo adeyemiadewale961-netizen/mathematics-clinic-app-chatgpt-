@@ -17,6 +17,7 @@ import {
   GuideScreen,
   InspectorScreen,
   NoticeScreen,
+  NotificationSoundWatcher,
   ParentScreen,
   ProfileScreen,
   RoomScreen,
