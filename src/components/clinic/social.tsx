@@ -664,7 +664,7 @@ export function GuideScreen() {
     { title: "Drills", body: "Choose A to E. A correct letter sounds within half a second. The review holds a film for every question.", action: "Practice", run: () => push({ name: "practice" }) },
     { title: "Competition", body: "Open Competition to take part in scheduled rounds and view standings.", action: "Competition", run: () => setTab("competitions") },
     { title: "Chat", body: "Open Chat to join the association conversations available to your role. Send a text message or a voice note. File and photo attachments are currently unavailable.", action: "Chat", run: () => setTab("chat") },
-    { title: "Associations", body: "Students have Student Association and Student–Teacher Association. Teachers have Teacher Association, Student–Teacher Association and Parent–Teacher Association. Parents have Parent Association and Parent–Teacher Association.", action: "Associations", run: () => push({ name: "associations" }) },
+    { title: "Associations", body: "Students have Student Association and Student–Teacher Association. Teachers have Teacher Association, Student–Teacher Association and Parent–Teacher Association. Parents have Parent Association and Parent–Teacher Association. Voice notes cost 10 coins per minute, calculated by recording length. File and photo attachments are unavailable.", action: "Associations", run: () => push({ name: "associations" }) },
     { title: "August", body: "From 1 to 31 August the clinic asks you to stay or advance a level.", action: "Notices", run: () => push({ name: "notifications" }) },
   ];
   return (
@@ -991,10 +991,6 @@ export function NoticeScreen() {
           <ShieldAlert size={20} className="text-clinic" />
           <p className="font-semibold">Account access alerts {unread ? `· ${unread} unread` : ""}</p>
         </div>
-        <p className="mt-1 text-xs text-muted">Alerts are private to enrolled devices on this Clinic account. Only the number of failed attempts is shown here.</p>
-        {securityClinicId ? <p className="mt-2 text-xs font-semibold">Clinic account: {securityClinicId}</p> : null}
-        {securityState === "loading" ? <p className="mt-3 text-sm text-muted">Checking your security inbox…</p> : null}
-        {securityState === "signed_out" ? <p className="mt-3 text-sm text-muted">Sign in with your verified account and enroll this phone to view account security alerts.</p> : null}
         {securityState === "error" ? <p className="mt-3 text-sm text-miss">{securityError}</p> : null}
 
         {securityNotices.map((notice) => (
