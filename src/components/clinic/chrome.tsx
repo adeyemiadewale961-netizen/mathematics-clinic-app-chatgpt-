@@ -192,7 +192,6 @@ export function Shell({ children, onReplay }: { children: ReactNode; onReplay: (
   const toast = useClinic((s) => s.toast);
   const flash = useClinic((s) => s.flash);
   const alert = useClinic((s) => s.alert);
-  const people = useClinic((s) => s.people);
   const logout = useClinic((s) => s.logout);
   const switchTo = useClinic((s) => s.switchTo);
   const push = useClinic((s) => s.push);
@@ -378,7 +377,7 @@ export function Shell({ children, onReplay }: { children: ReactNode; onReplay: (
                 {textSize.toUpperCase()}
               </button>
               <button
-                className="inline-flex size-11 items-center justify-center rounded-full bg-white/15 text-white"
+                className="inline-flex size-9 items-center justify-center rounded-full bg-white/15 text-white"
                 aria-label="Lock this phone"
                 onClick={() => {
                   playLock();
@@ -535,6 +534,7 @@ export function Shell({ children, onReplay }: { children: ReactNode; onReplay: (
           <Sheet title="Switch account" onClose={() => { setSwitcher(false); setSwitchTarget(null); setSwitchPin(""); }}>
             <p className="mb-3 text-sm text-muted">Accounts previously used in this app on this phone appear here. Switching requires the account PIN.</p>
             <ul className="space-y-2">
+              {knownAccounts.filter((account) => account.id !== me?.id).length === 0 ? <li className="rounded-xl bg-mist p-3 text-sm text-muted">No other saved Clinic accounts on this phone yet. Choose “Use another account” to sign in with a different account.</li> : null}
               {knownAccounts.filter((account) => account.id !== me?.id).map((account) => (
                 <li key={account.id}>
                   <button
