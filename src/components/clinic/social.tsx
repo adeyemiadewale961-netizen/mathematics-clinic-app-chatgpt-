@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Mic, MicOff, Phone, PhoneOff, Circle, Download, ShieldAlert, RefreshCw, CheckCheck } from "lucide-react";
+import { Mic, MicOff, Phone, PhoneOff, Circle, Download, ShieldAlert, RefreshCw, CheckCheck, Send, MessageCircle } from "lucide-react";
 import { Area, Btn, Card, Field, Shown, useSensitive } from "@/components/clinic/chrome";
 import { audioContext } from "@/lib/clinic/audio";
 import { P2PRoom, type PeerInfo } from "@/lib/multiplayer/p2p";
@@ -16,33 +16,37 @@ import { useClinic } from "@/lib/clinic/store";
 export function ChatHome() {
   const me = useClinic((state) => state.me());
   const push = useClinic((state) => state.push);
+  const associations = ASSOCS.filter((item) => me && canAccessAssociation(me.role, item.id, Boolean(me.subAdmin)));
   if (!me) return null;
   return (
-    <Card>
-      <h2 className="font-display text-3xl text-navy">Chat</h2>
-      <p className="mt-2 text-sm text-muted">Open your association conversation to send messages and voice notes.</p>
-      <Btn className="mt-3" tone="clinic" onClick={() => push({ name: "associations" })}>Open associations</Btn>
-    </Card>
+    <div className="flex min-h-[65vh] flex-col">
+      <div className="flex items-center justify-between">
+        <h2 className="font-display text-3xl text-navy">Chats</h2>
+        <MessageCircle className="size-6 text-clinic" />
+      </div>
+      <div className="mt-3 flex-1 divide-y divide-line rounded-2xl border border-line bg-card">
+        {associations.map((item) => (
+          <button key={item.id} className="flex w-full items-center gap-3 p-4 text-left" onClick={() => push({ name: "assoc", id: item.id })}>
+            <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-clinic/10 text-clinic"><MessageCircle className="size-5" /></span>
+            <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold">{item.title}</span><span className="mt-1 block text-xs text-muted">{item.line}</span></span>
+          </button>
+        ))}
+      </div>
+      <div className="sticky bottom-0 mt-3 flex justify-end bg-paper py-2">
+        <Btn tone="clinic" onClick={() => push({ name: "associations" })}><MessageCircle className="size-4" />New chat</Btn>
+      </div>
+    </div>
   );
 }
 
-export function RoomScreen({ id }: { id: string }) {
-  void id;
-  return (
-    <Card>
-      <h2 className="font-display text-3xl text-navy">Chat</h2>
-      <p className="mt-2 text-sm text-muted">Choose an association conversation to continue.</p>
-    </Card>
-  );
-}
-
-export function VoiceNote({ disabled, onSave, compact = false }: { disabled: boolean; onSave: (voice: string) => void; compact?: boolean }) {
+export function VoiceNote({ disabled, onSave, compact = false }: { disabled: boolean; onSave: (voice: string, durationSeconds?: number) => void; compact?: boolean }) {
   const [on, setOn] = useState(false);
   const rec = useRef<MediaRecorder | null>(null);
   const chunks = useRef<Blob[]>([]);
   const pressTimer = useRef<number | null>(null);
   const holdStarted = useRef(false);
   const holdReleased = useRef(false);
+  const recordingStartedAt = useRef(0);
 
   const stopRecording = () => {
     if (rec.current?.state === "recording") rec.current.stop();
@@ -67,11 +71,13 @@ export function VoiceNote({ disabled, onSave, compact = false }: { disabled: boo
       setOn(false);
       const blob = new Blob(chunks.current, { type: recorder.mimeType || "audio/webm" });
       if (blob.size > 1_400_000 || blob.size === 0) return;
+      const durationSeconds = Math.max(1, Math.min(60, Math.ceil((Date.now() - recordingStartedAt.current) / 1000)));
       const reader = new FileReader();
-      reader.onload = () => onSave(String(reader.result));
+      reader.onload = () => onSave(String(reader.result), durationSeconds);
       reader.readAsDataURL(blob);
     };
     recorder.start();
+    recordingStartedAt.current = Date.now();
     rec.current = recorder;
     setOn(true);
     window.setTimeout(() => {
@@ -1121,38 +1127,129 @@ export function AssociationsScreen() {
   );
 }
 
+type AssociationMessage = {
+  id: string;
+  sender_user_id: string;
+  sender_name: string;
+  body: string;
+  voice_path: string | null;
+  voice_seconds: number | null;
+  created_at: string;
+  voice_url?: string;
+};
+
 export function AssocScreen({ id }: { id: string }) {
   const me = useClinic((s) => s.me());
   const assoc = ASSOCS.find((item) => item.id === id);
-  const posts = useClinic((s) => s.posts);
-  const postAssoc = useClinic((s) => s.postAssoc);
-  const people = useClinic((s) => s.people);
+  const [messages, setMessages] = useState<AssociationMessage[]>([]);
+  const [conversationId, setConversationId] = useState("");
+  const [userId, setUserId] = useState("");
   const [text, setText] = useState("");
-  if (!me || !canAccessAssociation(me.role, id, Boolean(me.subAdmin))) return <Card>That association is not available to your account.</Card>;
-  if (!assoc) return <Card>Missing association.</Card>;
+  const [voiceClip, setVoiceClip] = useState<{ data: string; seconds: number } | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [sending, setSending] = useState(false);
+  const [error, setError] = useState("");
+  const listEnd = useRef<HTMLDivElement | null>(null);
+
+  const refresh = useCallback(async () => {
+    if (!supabase) throw new Error("Chat is temporarily unavailable.");
+    const { data: auth, error: authError } = await supabase.auth.getUser();
+    if (authError || !auth.user) throw new Error("Sign in to open this chat.");
+    setUserId(auth.user.id);
+    const { data: room, error: roomError } = await supabase.rpc("mc_open_association_conversation", { p_association_id: id });
+    if (roomError) throw roomError;
+    const roomId = String(room);
+    setConversationId(roomId);
+    const { data, error: messagesError } = await supabase.rpc("mc_list_association_messages", { p_association_id: id });
+    if (messagesError) throw messagesError;
+    const rows = (Array.isArray(data) ? data : []) as AssociationMessage[];
+    const withAudio = await Promise.all(rows.map(async (message) => {
+      if (!message.voice_path) return message;
+      const signed = await supabase.storage.from("mc-chat-voice").createSignedUrl(message.voice_path, 3600);
+      return { ...message, voice_url: signed.data?.signedUrl };
+    }));
+    setMessages(withAudio);
+  }, [id]);
+
+  useEffect(() => {
+    if (!me || !canAccessAssociation(me.role, id, Boolean(me.subAdmin))) return;
+    let active = true;
+    setLoading(true);
+    void refresh().then(() => { if (active) setError(""); })
+      .catch((cause) => { if (active) setError(cause instanceof Error ? cause.message : "Chat could not be opened."); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [me?.id, id, refresh]);
+
+  useEffect(() => {
+    if (!supabase || !conversationId) return;
+    const channel = supabase.channel("association-chat-" + conversationId)
+      .on("postgres_changes", { event: "*", schema: "public", table: "mc_messages", filter: "room_id=eq." + conversationId }, () => {
+        void refresh().catch(() => undefined);
+      }).subscribe();
+    return () => { void supabase.removeChannel(channel); };
+  }, [conversationId, refresh]);
+
+  useEffect(() => { listEnd.current?.scrollIntoView({ behavior: "smooth" }); }, [messages.length]);
+
+  const sendMessage = async () => {
+    if (!supabase || sending || (!text.trim() && !voiceClip) || !conversationId) return;
+    setSending(true);
+    setError("");
+    let uploadedPath: string | null = null;
+    try {
+      if (voiceClip) {
+        const blob = await (await fetch(voiceClip.data)).blob();
+        uploadedPath = conversationId + "/" + userId + "/" + crypto.randomUUID() + ".webm";
+        const uploaded = await supabase.storage.from("mc-chat-voice").upload(uploadedPath, blob, { contentType: blob.type || "audio/webm", upsert: false });
+        if (uploaded.error) throw uploaded.error;
+      }
+      const { error: sendError } = await supabase.rpc("mc_send_association_message", {
+        p_association_id: id, p_body: text.trim(), p_voice_path: uploadedPath,
+        p_voice_seconds: voiceClip?.seconds ?? null,
+        p_idempotency_key: "association-message:" + crypto.randomUUID(),
+      });
+      if (sendError) throw sendError;
+      setText("");
+      setVoiceClip(null);
+      await refresh();
+    } catch (cause) {
+      if (uploadedPath && supabase) await supabase.storage.from("mc-chat-voice").remove([uploadedPath]);
+      setError(cause instanceof Error ? cause.message : "Your message could not be sent.");
+    } finally { setSending(false); }
+  };
+
+  if (!me || !canAccessAssociation(me.role, id, Boolean(me.subAdmin))) return <Card>This association is not available to your account.</Card>;
+  if (!assoc) return <Card>Association not found.</Card>;
   return (
-    <div className="space-y-3">
-      <h2 className="font-display text-3xl text-navy">{assoc.title}</h2>
-      <p className="text-sm text-muted">{assoc.line}</p>
-      {posts
-        .filter((post) => post.assocId === id && !post.archived)
-        .map((post) => (
-          <Card key={post.id}>
-            <p className="text-xs text-muted">{people.find((p) => p.id === post.userId)?.fullName}</p>
-            <p className="text-sm">{post.text}</p>
-          </Card>
-        ))}
-      <form
-        className="flex gap-2"
-        onSubmit={(event) => {
-          event.preventDefault();
-          postAssoc(id, text);
-          setText("");
-        }}
-      >
-        <Field value={text} onChange={(event) => setText(event.target.value)} placeholder="A note for the board" aria-label="Association note" />
-        <Btn type="submit">Post</Btn>
-      </form>
+    <div className="flex h-[calc(100dvh-190px)] min-h-[420px] flex-col">
+      <div className="border-b border-line pb-3"><h2 className="font-display text-2xl text-navy">{assoc.title}</h2></div>
+      <div className="flex-1 space-y-2 overflow-y-auto py-3">
+        {loading ? <p className="text-center text-sm text-muted">Loading messages…</p> : null}
+        {!loading && messages.length === 0 ? <p className="pt-10 text-center text-sm text-muted">No messages yet. Start the conversation.</p> : null}
+        {messages.map((message) => {
+          const mine = message.sender_user_id === userId;
+          return (
+            <div key={message.id} className={mine ? "flex justify-end" : "flex justify-start"}>
+              <div className={`max-w-[85%] rounded-2xl px-3 py-2 shadow-sm ${mine ? "rounded-br-sm bg-clinic text-white" : "rounded-bl-sm border border-line bg-card text-ink"}`}>
+                {!mine ? <p className="mb-1 text-[11px] font-bold text-clinic">{message.sender_name}</p> : null}
+                {message.body ? <p className="whitespace-pre-wrap break-words text-sm">{message.body}</p> : null}
+                {message.voice_url ? <audio controls preload="none" src={message.voice_url} className="mt-1 max-w-full" /> : null}
+                <p className={`mt-1 text-right text-[10px] ${mine ? "text-white/70" : "text-muted"}`}>{new Date(message.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</p>
+              </div>
+            </div>
+          );
+        })}
+        <div ref={listEnd} />
+      </div>
+      {error ? <p role="alert" className="mb-2 text-xs text-miss">{error}</p> : null}
+      {voiceClip ? <div className="mb-2 flex items-center justify-between rounded-xl bg-mist px-3 py-2 text-xs"><span>Voice note ready · {voiceClip.seconds}s · 10 coins</span><button onClick={() => setVoiceClip(null)} className="font-bold text-miss">Remove</button></div> : null}
+      <div className="sticky bottom-0 flex items-end gap-2 border-t border-line bg-paper pt-3">
+        <Field value={text} onChange={(event) => setText(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void sendMessage(); } }} placeholder="Message" aria-label="Message" />
+        <VoiceNote compact disabled={false} onSave={(data, seconds) => setVoiceClip({ data, seconds: seconds ?? 1 })} />
+        <Btn className="size-11 shrink-0 px-0" tone="clinic" disabled={sending || (!text.trim() && !voiceClip)} onClick={() => void sendMessage()} aria-label="Send message"><Send className="size-4" /></Btn>
+      </div>
+      <p className="mt-1 text-[10px] text-muted">Voice notes cost 10 coins per minute. File and photo attachments are unavailable.</p>
     </div>
   );
 }
