@@ -4,7 +4,7 @@ import { useClinic } from "@/lib/clinic/store";
 import { FEATURES, LEVELS, type Choice, type DriveVault, type Level, type SubAdmin } from "@/lib/clinic/types";
 import { pullYoutube } from "@/lib/clinic/youtube";
 import { supabase } from "@/lib/auth/supabase-client";
-import { listClinicDriveMedia, previewClinicDriveMedia, reviewClinicDriveMedia, type ClinicDriveMedia } from "@/lib/clinic/backend-auth";
+import { listClinicDriveMedia, loadAdminClinicAdverts, previewClinicDriveMedia, reviewClinicDriveMedia, setClinicAdvertAudioOverride, type ClinicAdminAdvert, type ClinicDriveMedia } from "@/lib/clinic/backend-auth";
 
 function DriveMediaReview() {
   const [items,setItems]=useState<ClinicDriveMedia[]>([]);
@@ -18,6 +18,65 @@ function DriveMediaReview() {
   const preview=async(id:string)=>{try{if(previewUrlRef.current)URL.revokeObjectURL(previewUrlRef.current);const blob=await previewClinicDriveMedia(id);const nextUrl=URL.createObjectURL(blob);previewUrlRef.current=nextUrl;setPreviewUrl(nextUrl);setError("");}catch(e){setError(e instanceof Error?e.message:"Preview failed.");}};
   const review=async(item:ClinicDriveMedia,status:"approved"|"rejected")=>{try{await reviewClinicDriveMedia(item.id,status,notes[item.id]??"");await refresh();}catch(e){setError(e instanceof Error?e.message:"Review action failed.");}};
   return <Card><div className="flex items-center justify-between gap-2"><h3 className="font-semibold">Drive media review</h3><Btn tone="ghost" onClick={()=>void refresh()} disabled={loading}>Refresh</Btn></div><p className="mt-1 text-xs text-muted">Uploaded advert videos and profile photos. Preview and approve or reject each item.</p>{error?<p role="alert" className="mt-2 text-sm text-miss">{error}</p>:null}{loading?<p className="mt-2 text-sm text-muted">Loading…</p>:null}{!loading&&items.length===0?<p className="mt-2 text-sm text-muted">No uploaded media records.</p>:null}{items.map(item=><div key={item.id} className="mt-3 rounded-xl border border-line p-3"><p className="text-sm font-semibold">{item.file_name}</p><p className="text-xs text-muted">{item.media_kind} · {(item.size_bytes/1048576).toFixed(1)} MB · {item.review_status}</p><div className="mt-2 flex flex-wrap gap-2"><Btn tone="ghost" onClick={()=>void preview(item.id)}>Preview</Btn>{item.review_status==="pending"?<><Btn onClick={()=>void review(item,"approved")}>Approve</Btn><Btn tone="miss" onClick={()=>void review(item,"rejected")}>Reject</Btn></>:null}</div>{item.review_status==="pending"?<Field value={notes[item.id]??""} onChange={e=>setNotes(prev=>({...prev,[item.id]:e.target.value}))} placeholder="Review note (optional)" aria-label="Review note"/>:item.review_note?<p className="mt-1 text-xs text-muted">{item.review_note}</p>:null}</div>)}{previewUrl?<div className="mt-3"><video controls playsInline className="max-h-80 w-full rounded-xl" src={previewUrl}/><Btn tone="ghost" className="mt-2" onClick={()=>{if(previewUrlRef.current)URL.revokeObjectURL(previewUrlRef.current);previewUrlRef.current="";setPreviewUrl("");}}>Close preview</Btn></div>:null}</Card>;
+}
+
+function AdvertAudioControls() {
+  const [items, setItems] = useState<ClinicAdminAdvert[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [error, setError] = useState("");
+  const refresh = useCallback(async () => {
+    setLoading(true);
+    try {
+      setItems(await loadAdminClinicAdverts());
+      setError("");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Advert controls could not be loaded.");
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+  useEffect(() => { void refresh(); }, [refresh]);
+  const toggle = async (item: ClinicAdminAdvert) => {
+    setBusyId(item.id);
+    setError("");
+    try {
+      await setClinicAdvertAudioOverride(item.id, !item.audio_override_enabled);
+      await refresh();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Advert audio setting could not be changed.");
+    } finally {
+      setBusyId(null);
+    }
+  };
+  return (
+    <Card>
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="font-semibold">Per-advert sound override</h3>
+        <Btn tone="ghost" onClick={() => void refresh()} disabled={loading}>Refresh</Btn>
+      </div>
+      <p className="mt-1 text-xs text-muted">Sound is OFF by default. Turn it on manually for an individual advert only after its video has been approved in Drive media review. Playback is never automatic.</p>
+      {loading ? <p className="mt-2 text-sm text-muted">Loading adverts…</p> : null}
+      {error ? <p role="alert" className="mt-2 text-sm text-miss">{error}</p> : null}
+      {!loading && items.length === 0 ? <p className="mt-2 text-sm text-muted">No advert requests are recorded yet.</p> : null}
+      {items.map((item) => (
+        <div key={item.id} className="mt-3 flex items-center justify-between gap-3 rounded-xl border border-line p-3">
+          <div className="min-w-0">
+            <p className="truncate text-sm font-semibold">{item.sponsor}</p>
+            <p className="text-xs text-muted">Status: {item.status}</p>
+            <p className="text-xs font-semibold">{item.audio_override_enabled ? "Sound override ON" : "Sound override OFF"}</p>
+          </div>
+          <Btn
+            tone={item.audio_override_enabled ? "clinic" : "ghost"}
+            disabled={busyId === item.id}
+            onClick={() => void toggle(item)}
+          >
+            {busyId === item.id ? "Saving…" : item.audio_override_enabled ? "Turn sound OFF" : "Turn sound ON"}
+          </Btn>
+        </div>
+      ))}
+    </Card>
+  );
 }
 
 function DeskRules({ lead }: { lead: boolean }) {
@@ -250,6 +309,7 @@ export function AdminScreen() {
 
       {lead ? <ClinicSecurityReports /> : null}
       {lead ? <DriveMediaReview /> : null}
+      {lead ? <AdvertAudioControls /> : null}
 
       {lead ? (
         <Card>
@@ -514,8 +574,18 @@ export function AdminScreen() {
                 <option value="live">live</option>
                 <option value="readjust">decline for readjustment</option>
               </select>
+              <div className="flex flex-col items-end gap-1">
+                <Btn
+                  tone={ad.audioOverrideEnabled ? "clinic" : "ghost"}
+                  onClick={() => void setAdvert(ad.id, { audioOverrideEnabled: !ad.audioOverrideEnabled })}
+                >
+                  {ad.audioOverrideEnabled ? "Sound override ON" : "Sound override OFF"}
+                </Btn>
+                <span className="text-[11px] text-muted">Manual per-advert switch · requires approved video</span>
+              </div>
             </div>
           ))}
+          <p className="mt-2 text-xs text-muted">Advert sound is OFF by default. Only an administrator can turn it on for an individual advert, after its Drive video has been approved. It never switches on automatically.</p>
         </Card>
       ) : null}
 

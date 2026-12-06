@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: [main, supabase-only-no-grok-no-vercel]
+    branches: [main, supabase-only-no-grok-no-vercel, advert-audio-override]
 
 permissions:
   contents: read

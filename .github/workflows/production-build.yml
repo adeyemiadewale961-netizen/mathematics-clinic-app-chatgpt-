@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - supabase-only-no-grok-no-vercel
+      - advert-audio-override
   workflow_dispatch:
 
 permissions:

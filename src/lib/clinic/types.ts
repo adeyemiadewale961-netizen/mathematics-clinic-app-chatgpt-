@@ -68,7 +68,7 @@ export type Screen =
   | { name: "practice" }
   | { name: "session" }
   | { name: "review"; sessionId: string }
-  | { name: "video"; youtubeId: string; title: string }
+  | { name: "video"; youtubeId: string; title: string; audioOverrideEnabled?: boolean }
   | { name: "competitions" }
   | { name: "comp"; kind: CompKind }
   | { name: "assignments" }
@@ -330,6 +330,8 @@ export type Advert = {
   paidCoins: number;
   declineNote?: string;
   audience?: "teachers" | "students" | "parents" | "ts" | "sp" | "tp" | "all";
+  /** Explicit per-advert staff sound override. Defaults off. */
+  audioOverrideEnabled?: boolean;
 };
 
 export type VideoClip = {

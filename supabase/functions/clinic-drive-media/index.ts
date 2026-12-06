@@ -84,6 +84,57 @@ Deno.serve(async (req: Request) => {
     if(!data) return json({error:"Media record not found."},404);
     return json({media:data});
   }
+  if (action === "play_advert") {
+    const advertId = String(form.get("advert_id") ?? "").trim();
+    if (!advertId) return json({ error: "Advert ID is required." }, 400);
+    const { data: advert } = await admin.from("mc_adverts")
+      .select("id,status,audience,audio_override_enabled")
+      .eq("id", advertId).maybeSingle();
+    if (!advert || !["approved", "published"].includes(advert.status)) {
+      return json({ error: "This advert is not published." }, 404);
+    }
+    const [{ data: identity }, { data: roleRows }] = await Promise.all([
+      admin.from("mc_clinic_auth_identities").select("clinic_id").eq("user_id", user.id).maybeSingle(),
+      admin.from("user_roles").select("role").eq("user_id", user.id),
+    ]);
+    const { data: account } = identity
+      ? await admin.from("mc_clinic_accounts").select("account_role").eq("clinic_id", identity.clinic_id).maybeSingle()
+      : { data: null };
+    const staff = (roleRows ?? []).some((r: { role: string }) => ["director", "manager", "admin", "lead", "lead_admin"].includes(r.role));
+    const role = staff ? "teacher" : String(account?.account_role ?? "");
+    const audience = String(advert.audience ?? "all");
+    const audienceAllowed =
+      audience === "all" ||
+      (audience === "teachers" && (role === "teacher" || staff)) ||
+      (audience === "students" && role === "student") ||
+      (audience === "parents" && role === "parent") ||
+      (audience === "ts" && (role === "teacher" || role === "student" || staff)) ||
+      (audience === "sp" && (role === "student" || role === "parent")) ||
+      (audience === "tp" && (role === "teacher" || role === "parent" || staff));
+    if (!audienceAllowed) return json({ error: "This advert is not available to your account." }, 403);
+    const { data: media } = await admin.from("mc_drive_media")
+      .select("drive_file_id,mime_type,file_name")
+      .eq("related_advert_id", advertId)
+      .eq("media_kind", "advert_video")
+      .eq("review_status", "approved")
+      .order("created_at", { ascending: false })
+      .limit(1).maybeSingle();
+    if (!media) return json({ error: "No approved advert video is available yet." }, 404);
+    const token = await driveToken(admin);
+    const response = await fetch(`https://www.googleapis.com/drive/v3/files/${media.drive_file_id}?alt=media`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (!response.ok || !response.body) return json({ error: "Could not load the approved advert video." }, 502);
+    return new Response(response.body, {
+      headers: {
+        ...corsHeaders,
+        "Content-Type": media.mime_type,
+        "Content-Disposition": `inline; filename*=UTF-8''${encodeURIComponent(media.file_name)}`,
+        "Cache-Control": "private, no-store",
+        "X-Content-Type-Options": "nosniff",
+      },
+    });
+  }
   if (action === "preview") {
     if (!staff) return json({error:"Administrator access required."},403);
     const mediaId=String(form.get("media_id")??"");
