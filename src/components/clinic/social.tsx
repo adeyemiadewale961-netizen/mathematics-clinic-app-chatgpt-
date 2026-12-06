@@ -43,6 +43,31 @@ export function RoomScreen({ id }: { id: string }) {
   return <AssocScreen id={id} />;
 }
 
+export function NotificationSoundWatcher() {
+  const me = useClinic((state) => state.me());
+  const latestId = useRef<string | null>(null);
+  useEffect(() => {
+    if (!me) return;
+    let active = true;
+    const poll = async () => {
+      if (!active || document.visibilityState !== "visible") return;
+      try {
+        const result = await listClinicNotifications();
+        if (!active) return;
+        const latest = result.notifications[0]?.id ? String(result.notifications[0].id) : null;
+        if (latestId.current && latest && latest !== latestId.current) playNotification();
+        latestId.current = latest;
+      } catch {
+        // A missed check is retried on the next interval.
+      }
+    };
+    void poll();
+    const timer = window.setInterval(() => void poll(), 20000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [me?.id]);
+  return null;
+}
+
 export function VoiceNote({ disabled, onSave, compact = false }: { disabled: boolean; onSave: (voice: string, durationSeconds?: number) => void; compact?: boolean }) {
   const [on, setOn] = useState(false);
   const rec = useRef<MediaRecorder | null>(null);
@@ -846,15 +871,11 @@ export function NoticeScreen() {
   const [reportingId, setReportingId] = useState<string | null>(null);
   const [securityState, setSecurityState] = useState<"loading" | "ready" | "signed_out" | "error">("loading");
   const [securityError, setSecurityError] = useState("");
-  const newestAnnouncement = useRef<string | null>(null);
 
   const loadAnnouncements = useCallback(async () => {
     setAnnouncementLoading(true);
     try {
       const result = await listClinicNotifications();
-      const latest = result.notifications[0]?.id ? String(result.notifications[0].id) : null;
-      if (newestAnnouncement.current && latest && latest !== newestAnnouncement.current) playNotification();
-      newestAnnouncement.current = latest;
       setAnnouncements(result.notifications);
       setAnnouncementError("");
     } catch (error) {
