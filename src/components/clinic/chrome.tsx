@@ -23,6 +23,7 @@ import {
   HeartHandshake,
   Home,
   Lock,
+  LogOut,
   Megaphone,
   MessagesSquare,
   Pin,
@@ -45,7 +46,7 @@ export function ThemeSwitch() {
   return (
     <div className="flex gap-1 rounded-full bg-card p-1" role="group" aria-label="Theme">
       <button
-        className={`min-h-9 rounded-full px-3 text-xs font-semibold ${theme === "soft" ? "bg-navy text-paper" : "text-muted"}`}
+        className={`min-h-8 rounded-full px-2 text-[11px] font-semibold ${theme === "soft" ? "bg-navy text-paper" : "text-muted"}`}
         onClick={() => setLook({ theme: "soft", themeChosen: true })}
       >
         Dark
@@ -192,6 +193,7 @@ export function Shell({ children, onReplay }: { children: ReactNode; onReplay: (
   const flash = useClinic((s) => s.flash);
   const alert = useClinic((s) => s.alert);
   const people = useClinic((s) => s.people);
+  const logout = useClinic((s) => s.logout);
   const switchTo = useClinic((s) => s.switchTo);
   const push = useClinic((s) => s.push);
   const coachSeen = useClinic((s) => s.coachSeen);
@@ -199,6 +201,7 @@ export function Shell({ children, onReplay }: { children: ReactNode; onReplay: (
   const graduationForce = useClinic((s) => s.graduationForce);
   const graduate = useClinic((s) => s.graduate);
   const [switcher, setSwitcher] = useState(false);
+  const [knownAccounts, setKnownAccounts] = useState<Array<{ id: string; fullName: string; photo: string }>>([]);
   const [charge, setCharge] = useState<ChargeRequest | null>(null);
   const [drag, setDrag] = useState(0);
   const [sensitive, setSensitive] = useState<{ reason: string; resolve: (ok: boolean) => void } | null>(null);
@@ -219,12 +222,25 @@ export function Shell({ children, onReplay }: { children: ReactNode; onReplay: (
   const clearCoinNeed = useClinic((s) => s.clearCoinNeed);
   const [switchPin, setSwitchPin] = useState("");
   const [switchTarget, setSwitchTarget] = useState<string | null>(null);
+  const staffTriggered = useRef(false);
 
   const tabs = TABS.filter((tab) => shown(tab.feature));
   const stack = stacks[activeTab];
   const screen = stack[stack.length - 1] ?? { name: "home" as const };
   const atRoot = stack.length < 2;
   const title = screenTitle(screen);
+
+  useEffect(() => {
+    if (!me) return;
+    const key = "mc-remembered-accounts-v1";
+    try {
+      const saved = JSON.parse(localStorage.getItem(key) || "[]") as Array<{ id: string; fullName: string; photo: string }>;
+      const current = { id: me.id, fullName: me.fullName, photo: me.photo || "" };
+      const next = [current, ...saved.filter((account) => account.id !== current.id)].slice(0, 12);
+      localStorage.setItem(key, JSON.stringify(next));
+      setKnownAccounts(next);
+    } catch { setKnownAccounts([{ id: me.id, fullName: me.fullName, photo: me.photo || "" }]); }
+  }, [me?.id, me?.fullName, me?.photo]);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -296,46 +312,34 @@ export function Shell({ children, onReplay }: { children: ReactNode; onReplay: (
         }
       >
         <div className="mx-auto flex min-h-dvh max-w-3xl flex-col bg-paper">
-          <header className="sticky top-0 z-20 border-b border-line bg-bar px-3 pt-3 pb-2 text-white">
-            <div className="mb-2 flex items-center justify-between gap-2">
-              <p className="text-xs font-semibold tracking-wide text-paper/80 uppercase">Theme</p>
+          <header className="sticky top-0 z-20 border-b border-line bg-bar px-3 pt-2 pb-2 text-white">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex min-w-0 items-center gap-2">
+                <button aria-label="Mathematics Clinic settings" className="size-9 shrink-0 overflow-hidden rounded-xl bg-card"
+                  onPointerDown={() => { staffTriggered.current = false; hold.current = window.setTimeout(() => { staffTriggered.current = true; setStaffHint(true); }, 2000); }}
+                  onPointerUp={() => { if (hold.current) window.clearTimeout(hold.current); }}
+                  onPointerLeave={() => { if (hold.current) window.clearTimeout(hold.current); }}
+                  onClick={() => { if (!staffTriggered.current) push({ name: "settings" }); }}>
+                  <img src={logo} alt="" className="size-9 bg-black object-cover" />
+                </button>
+                <span className="truncate text-sm font-bold">Mathematics Clinic</span>
+              </div>
               <ThemeSwitch />
             </div>
-            <div className="flex items-center gap-3">
-              <button
-                aria-label="Clinic mark"
-                className="size-11 overflow-hidden rounded-2xl bg-card"
-                onPointerDown={() => {
-                  hold.current = window.setTimeout(() => setStaffHint(true), 2000);
-                }}
-                onPointerUp={() => {
-                  if (hold.current) window.clearTimeout(hold.current);
-                }}
-                onPointerLeave={() => {
-                  if (hold.current) window.clearTimeout(hold.current);
-                }}
-              >
-                <img src={logo} alt="" className="size-11 bg-black object-cover" />
+            <div className="mt-2 flex items-center gap-2">
+              <button className="size-9 shrink-0 overflow-hidden rounded-full border border-white/30 bg-white/10" aria-label="Profile and account options" onClick={() => setSwitcher(true)}>
+                <img src={me?.photo || logo} alt="" className="size-9 object-cover" />
               </button>
-              <div className="min-w-0 flex-1">
-                <button className="block max-w-full truncate text-left text-sm font-semibold" onClick={() => push({ name: "profile" })}>
-                  {me?.fullName}
-                </button>
-                <p className="text-xs text-paper/70">{me ? compactId(me.id) : ""}</p>
-              </div>
-              {shown("header.points") ? (
-                <span className="text-right text-xs font-semibold tabular-nums">{me?.points ?? 0} pts</span>
-              ) : null}
-              {shown("header.coins") ? (
-                <button className="inline-flex items-center gap-1 text-xs font-semibold text-clinic tabular-nums" onClick={() => push({ name: "coins" })}>
-                  <Coins className="size-4" />
-                  {me?.coins ?? 0}
-                </button>
-              ) : null}
+              <button className="min-w-0 flex-1 text-left" onClick={() => push({ name: "profile" })}>
+                <span className="block truncate text-sm font-semibold">{me?.fullName}</span>
+                <span className="block text-[11px] text-paper/70">{me ? compactId(me.id) : ""}</span>
+              </button>
+              {shown("header.points") ? <span className="text-xs font-semibold tabular-nums">{me?.points ?? 0} pts</span> : null}
+              {shown("header.coins") ? <button className="inline-flex items-center gap-1 text-xs font-semibold text-clinic tabular-nums" onClick={() => push({ name: "coins" })}><Coins className="size-4" />{me?.coins ?? 0}</button> : null}
             </div>
             <div className="mt-2 flex items-center gap-2">
               <button
-                className="inline-flex min-h-11 items-center gap-1 rounded-full bg-white/15 px-3 text-sm font-semibold text-white disabled:opacity-40"
+                className="inline-flex min-h-9 items-center gap-1 rounded-full bg-white/15 px-2 text-xs font-semibold text-white disabled:opacity-40"
                 onClick={leaveOrBack}
                 disabled={!backNeeded}
                 aria-label="Back"
@@ -344,15 +348,26 @@ export function Shell({ children, onReplay }: { children: ReactNode; onReplay: (
                 Back
               </button>
               <p className="min-w-0 flex-1 truncate text-sm font-semibold">{title}</p>
+              <button className="inline-flex size-9 items-center justify-center rounded-full bg-white/15 text-white" aria-label="Share this screen"
+                onClick={async () => {
+                  const shareText = "Mathematics Clinic · " + title + "\n" + screenBrief(screen);
+                  try {
+                    if (navigator.share) await navigator.share({ title: "Mathematics Clinic · " + title, text: shareText, url: window.location.href });
+                    else if (navigator.clipboard) { await navigator.clipboard.writeText(shareText + "\n" + window.location.href); flash("Screen details copied. You can now share them."); }
+                    else flash("Sharing is not available on this device.");
+                  } catch (error) { if (!(error instanceof DOMException && error.name === "AbortError")) flash("This screen could not be shared."); }
+                }}>
+                <Share2 className="size-4" />
+              </button>
               <button
-                className="inline-flex size-11 items-center justify-center rounded-full bg-white/15 text-white"
+                className="inline-flex size-9 items-center justify-center rounded-full bg-white/15 text-white"
                 aria-label={tts ? "Mute reading" : "Read screens aloud"}
                 onClick={() => setLook({ tts: !tts })}
               >
                 {tts ? <VolumeX className="size-5" /> : <Volume2 className="size-5" />}
               </button>
               <button
-                className="inline-flex size-11 items-center justify-center rounded-full bg-white/15 text-sm font-bold text-white"
+                className="inline-flex size-9 items-center justify-center rounded-full bg-white/15 text-xs font-bold text-white"
                 aria-label="Text size"
                 onClick={() => {
                   const order = ["sm", "md", "lg", "xl"] as const;
@@ -518,18 +533,18 @@ export function Shell({ children, onReplay }: { children: ReactNode; onReplay: (
 
         {switcher ? (
           <Sheet title="Switch account" onClose={() => { setSwitcher(false); setSwitchTarget(null); setSwitchPin(""); }}>
-            <p className="mb-3 text-sm text-muted">Switching always asks for that account's 4-digit PIN. Students do not use fingerprint.</p>
+            <p className="mb-3 text-sm text-muted">Accounts previously used in this app on this phone appear here. Switching requires the account PIN.</p>
             <ul className="space-y-2">
-              {people.map((person) => (
-                <li key={person.id}>
+              {knownAccounts.filter((account) => account.id !== me?.id).map((account) => (
+                <li key={account.id}>
                   <button
                     className="flex min-h-11 w-full items-center gap-3 rounded-2xl border border-line px-3 py-2 text-left"
-                    onClick={() => setSwitchTarget(person.id)}
+                    onClick={() => setSwitchTarget(account.id)}
                   >
-                    <img src={person.photo} alt="" className="size-10 rounded-full object-cover" />
+                    <img src={account.photo || logo} alt="" className="size-10 rounded-full object-cover" />
                     <span>
-                      <span className="block text-sm font-semibold">{person.fullName}</span>
-                      <span className="text-xs text-muted">{compactId(person.id)}</span>
+                      <span className="block text-sm font-semibold">{account.fullName}</span>
+                      <span className="text-xs text-muted">{compactId(account.id)}</span>
                     </span>
                   </button>
                 </li>
@@ -555,6 +570,10 @@ export function Shell({ children, onReplay }: { children: ReactNode; onReplay: (
                 <Btn type="submit" className="w-full">Switch</Btn>
               </form>
             ) : null}
+            <div className="mt-4 grid grid-cols-2 gap-2">
+              <Btn tone="ghost" onClick={() => { setSwitcher(false); logout(); }}>Use another account</Btn>
+              <Btn tone="navy" onClick={() => { setSwitcher(false); logout(); }}><LogOut className="size-4" /> Sign out</Btn>
+            </div>
           </Sheet>
         ) : null}
 
