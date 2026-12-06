@@ -359,9 +359,9 @@ export function canAccessAssociation(role: Role, assocId: string, _isSubAdmin = 
 }
 
 export const ASSOCS = [
-  { id: "student", title: "Student Association", line: "A public community space for learning, participation, and shared concerns. Posts are visible to the community." },
-  { id: "parent", title: "Parent Association", line: "Households comparing how the clinic treats their wards." },
-  { id: "teacher", title: "Teacher Association", line: "Studio notes, treatment of topics, and job boards." },
-  { id: "student-teacher", title: "Student–Teacher Association", line: "Where a class and a teacher share one board." },
-  { id: "pta", title: "Parent–Teacher Association", line: "PTA business: time, care, and the national calendar." },
+  { id: "student", title: "Student Association", line: "For students." },
+  { id: "student-teacher", title: "Student–Teacher Association", line: "For students and teachers." },
+  { id: "teacher", title: "Teacher Association", line: "For teachers." },
+  { id: "pta", title: "Parent–Teacher Association", line: "For parents and teachers." },
+  { id: "parent", title: "Parent Association", line: "For parents." },
 ];
