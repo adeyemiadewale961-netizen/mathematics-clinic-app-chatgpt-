@@ -137,8 +137,8 @@ export function Gate() {
     state: "",
     country: "Nigeria",
     birthYear: 2012,
-    birthDay: 1,
-    birthMonth: 1,
+    birthDay: undefined,
+    birthMonth: undefined,
   });
 
 
@@ -208,6 +208,8 @@ export function Gate() {
             }
             if (!form.phone.trim() && !form.email.trim()) { setError("Enter either a phone number or an email address."); return; }
             if (!form.fullName.trim()) { setError("Enter your full name."); return; }
+            const dob = new Date(Date.UTC(form.birthYear ?? 0, (form.birthMonth ?? 0) - 1, form.birthDay ?? 0));
+            if (!form.birthYear || !form.birthMonth || !form.birthDay || dob.getUTCFullYear() !== form.birthYear || dob.getUTCMonth() + 1 !== form.birthMonth || dob.getUTCDate() !== form.birthDay || form.birthYear > 2026) { setError("Enter a valid date of birth (day, month and year)."); return; }
             if (form.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) { setError("Enter a valid email address or leave it blank."); return; }
             setBusy(true);
             const result = await registerClinicWithPhonePin({
@@ -219,9 +221,9 @@ export function Gate() {
               gender: form.gender as "Male" | "Female",
               salutation: form.salutation,
               age: form.age,
-              birth_year: form.birthYear ?? 2012,
-              birth_day: form.birthDay ?? 1,
-              birth_month: form.birthMonth ?? 1,
+              birth_year: form.birthYear ?? 0,
+              birth_day: form.birthDay ?? 0,
+              birth_month: form.birthMonth ?? 0,
               academic_level: form.level,
               state: form.state,
               country: form.country,
@@ -237,7 +239,7 @@ export function Gate() {
           <Field type="tel" placeholder="Phone number (optional if email is provided)" value={form.phone} onChange={(event) => setForm({ ...form, phone: event.target.value })} aria-label="Phone number" />
           <label className="block text-sm font-semibold">Country<select className="mt-1 min-h-11 w-full rounded-2xl border border-line bg-card px-3 text-sm" value={form.country ?? "Nigeria"} onChange={(event) => setForm({ ...form, country: event.target.value, state: "" })} aria-label="Country" required><option value="">Select your country</option>{COUNTRY_CODES.map((code) => <option key={code} value={COUNTRY_NAMES.of(code) ?? code}>{COUNTRY_NAMES.of(code) ?? code}</option>)}</select></label>
           <label className="block text-sm font-semibold">State / Province / Region<Field className="mt-1" placeholder="Enter your state, province or region" value={form.state ?? ""} onChange={(event) => setForm({ ...form, state: event.target.value })} aria-label="State, province or region" /></label>
-          <div className="grid grid-cols-3 gap-2"><label className="block text-sm font-semibold">Day<Field className="mt-1" type="number" min="1" max="31" value={form.birthDay ?? 1} onChange={(event) => setForm({ ...form, birthDay: Math.max(1, Math.min(31, Number(event.target.value) || 1)) })} /></label><label className="block text-sm font-semibold">Month<Field className="mt-1" type="number" min="1" max="12" value={form.birthMonth ?? 1} onChange={(event) => setForm({ ...form, birthMonth: Math.max(1, Math.min(12, Number(event.target.value) || 1)) })} /></label><label className="block text-sm font-semibold">Year<Field className="mt-1" type="number" min="1900" max="2026" value={form.birthYear ?? 2012} onChange={(event) => { const year = Number(event.target.value); setForm({ ...form, birthYear: year, age: year ? Math.max(0, 2026 - year) : 0 }); }} /></label></div><p className="text-xs text-muted">Enter your date of birth. Age is calculated from the year.</p>
+          <div className="grid grid-cols-3 gap-2"><label className="block text-sm font-semibold">Day<Field className="mt-1" type="number" min="1" max="31" value={form.birthDay ?? ""} required onChange={(event) => setForm({ ...form, birthDay: Math.max(1, Math.min(31, Number(event.target.value) || 1)) })} /></label><label className="block text-sm font-semibold">Month<Field className="mt-1" type="number" min="1" max="12" value={form.birthMonth ?? ""} required onChange={(event) => setForm({ ...form, birthMonth: Math.max(1, Math.min(12, Number(event.target.value) || 1)) })} /></label><label className="block text-sm font-semibold">Year<Field className="mt-1" type="number" min="1900" max="2026" value={form.birthYear ?? ""} required onChange={(event) => { const year = Number(event.target.value); setForm({ ...form, birthYear: year, age: year ? Math.max(0, 2026 - year) : 0 }); }} /></label></div><p className="text-xs text-muted">Enter your date of birth. Age is calculated from the year.</p>
           <div className="grid grid-cols-2 gap-2">
             <label className="text-sm font-semibold">
               Gender
