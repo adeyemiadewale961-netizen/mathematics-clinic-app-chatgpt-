@@ -231,7 +231,7 @@ export function CallScreen({ id = "class", requestId, autoJoin = false }: { id?:
       if (!navigator.mediaDevices?.getUserMedia) throw new Error("This device or browser does not support microphone calls.");
       const media = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false });
       stream.current = media;
-      if (!supabase) throw new Error("Secure sign-in is not configured for calls.");
+      if (!supabase) throw new Error("Please sign in again to make a call.");
       const { data: authData, error: authError } = await supabase.auth.getUser();
       if (authError || !authData.user) throw new Error("Sign in before joining an audio call.");
       const call = new P2PRoom({
@@ -351,7 +351,7 @@ export function CounselorScreen() {
   const act = async (op: "dial" | "answer" | "decline" | "end", id?: string) => {
     setBusy(true); setError("");
     try {
-      if (!supabase) throw new Error("Secure sign-in is not configured");
+      if (!supabase) throw new Error("Please sign in again.");
       const { data, error: invokeError } = await supabase.functions.invoke("care-live", {
         body: { op, ...(id ? { id } : {}) },
       });
