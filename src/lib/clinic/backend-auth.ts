@@ -149,6 +149,45 @@ export async function recordLearningActivity(
   return Boolean(data);
 }
 
+export type MultiplicationRound = {
+  available: boolean;
+  completed?: boolean;
+  round_id?: string;
+  attempt_id?: string;
+  starts_at?: string;
+  ends_at?: string;
+  answered?: number;
+  correct_so_far?: number;
+  questions?: { index: number; prompt: string }[];
+};
+
+export async function getCurrentMultiplicationRound(): Promise<MultiplicationRound> {
+  if (!supabase) return { available: false };
+  const { data, error } = await supabase.rpc("mc_get_current_multiplication_round");
+  if (error) throw error;
+  return data as MultiplicationRound;
+}
+
+export async function submitMultiplicationAnswer(attemptId: string, questionIndex: number, answer: number) {
+  if (!supabase) throw new Error("Practice is temporarily unavailable.");
+  const { data, error } = await supabase.rpc("mc_submit_multiplication_answer", {
+    p_attempt_id: attemptId,
+    p_question_index: questionIndex,
+    p_answer: answer,
+  });
+  if (error) throw error;
+  return data as {
+    correct: boolean;
+    completed: boolean;
+    correct_count: number;
+    total: number;
+    elapsed_ms?: number;
+    points_awarded?: number;
+    state_rank?: number;
+    state_total?: number;
+  };
+}
+
 export async function redeemClinicPoints() {
   if (!supabase) throw new Error("Secure wallet is not configured.");
   const { data, error } = await supabase.rpc("mc_redeem_my_points", {
