@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Check, Mic, MicOff } from "lucide-react";
-import { getCurrentMultiplicationRound, loadPublishedClinicAdverts, recordLearningActivity, submitMultiplicationAnswer, type ClinicPublishedAdvert, type MultiplicationRound } from "@/lib/clinic/backend-auth";
+import { loadMyCoinBalanceBreakdown, loadPublishedClinicAdverts, recordLearningActivity, type ClinicPublishedAdvert } from "@/lib/clinic/backend-auth";
 import {
   BarChart3,
   BookOpen,
