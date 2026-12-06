@@ -84,12 +84,6 @@ jobs:
           grep -q 'no-cache, no-store, must-revalidate' .output/public/index.html
           echo "SPA entry and 404 fallback are present."
 
-      - name: Configure GitHub Pages
-        uses: actions/configure-pages@v5
-        with:
-          # Enable Pages automatically when repository settings permit it.
-          enablement: true
-
       - name: Upload GitHub Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
