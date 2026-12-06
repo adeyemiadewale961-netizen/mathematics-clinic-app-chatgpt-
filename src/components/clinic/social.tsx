@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Mic, MicOff, Phone, PhoneOff, Circle, Download, ShieldAlert, RefreshCw, CheckCheck, Send, MessageCircle } from "lucide-react";
 import { Area, Btn, Card, Field, Shown, useSensitive } from "@/components/clinic/chrome";
-import { audioContext } from "@/lib/clinic/audio";
+import { audioContext, playNotification } from "@/lib/clinic/audio";
 import { P2PRoom, type PeerInfo } from "@/lib/multiplayer/p2p";
 import { careRoomId } from "@/lib/multiplayer/care-room";
 import { compactId } from "@/lib/clinic/cloud";
@@ -842,11 +842,15 @@ export function NoticeScreen() {
   const [reportingId, setReportingId] = useState<string | null>(null);
   const [securityState, setSecurityState] = useState<"loading" | "ready" | "signed_out" | "error">("loading");
   const [securityError, setSecurityError] = useState("");
+  const newestAnnouncement = useRef<string | null>(null);
 
   const loadAnnouncements = useCallback(async () => {
     setAnnouncementLoading(true);
     try {
       const result = await listClinicNotifications();
+      const latest = result.notifications[0]?.id ? String(result.notifications[0].id) : null;
+      if (newestAnnouncement.current && latest && latest !== newestAnnouncement.current) playNotification();
+      newestAnnouncement.current = latest;
       setAnnouncements(result.notifications);
       setAnnouncementError("");
     } catch (error) {
