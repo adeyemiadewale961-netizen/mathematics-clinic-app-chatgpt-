@@ -1737,7 +1737,7 @@ export function screenTitle(screen: Screen) {
     case "video":
       return "Film";
     case "competitions":
-      return "Competitions";
+      return "Competition";
     case "comp":
       return "Competition";
     case "assignments":
