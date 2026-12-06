@@ -7,7 +7,7 @@ import { careRoomId } from "@/lib/multiplayer/care-room";
 import { compactId } from "@/lib/clinic/cloud";
 import { supabase } from "@/lib/auth/supabase-client";
 import { getParentLinkedChildren, getStudentParentPhone, setStudentParentPhone, updateMyClinicPhone, getClinicDirectory, type ClinicDirectoryContact, requestParentCoins, listParentCoinRequests, respondToParentCoinRequest, postponeParentCoinRequest, type ParentLinkedChild, type ParentCoinRequest } from "@/lib/auth/clinic-auth";
-import { uploadClinicDriveMedia } from "@/lib/clinic/backend-auth";
+import { loadPublishedClinicAdverts, playClinicAdvertVideo, uploadClinicDriveMedia, type ClinicPublishedAdvert } from "@/lib/clinic/backend-auth";
 import { createClinicInvite, listClinicInvites, listClinicNotifications, markClinicNotificationRead } from "@/lib/clinic/workflows";
 import { promptOneSignalPermission } from "@/lib/clinic/onesignal";
 import { ASSOCS, canAccessAssociation } from "@/lib/clinic/seed";
@@ -470,6 +470,38 @@ export function SponsorScreen() {
   const [mediaFile, setMediaFile] = useState<File | null>(null);
   const [mediaBusy, setMediaBusy] = useState(false);
   const [mediaMessage, setMediaMessage] = useState("");
+  const [publishedAdverts, setPublishedAdverts] = useState<ClinicPublishedAdvert[]>([]);
+  const [adVideoUrls, setAdVideoUrls] = useState<Record<string, string>>({});
+  const [adVideoLoading, setAdVideoLoading] = useState<Record<string, boolean>>({});
+  const [adVideoError, setAdVideoError] = useState("");
+  useEffect(() => {
+    let active = true;
+    void loadPublishedClinicAdverts(me?.role ?? "student").then((rows) => {
+      if (active) setPublishedAdverts(rows);
+    }).catch((error) => {
+      if (active) setAdVideoError(error instanceof Error ? error.message : "Published adverts could not be loaded.");
+    });
+    return () => { active = false; };
+  }, [me?.role]);
+  useEffect(() => () => {
+    Object.values(adVideoUrls).forEach((url) => URL.revokeObjectURL(url));
+  }, [adVideoUrls]);
+  const loadAdvertVideo = async (advertId: string) => {
+    setAdVideoLoading((current) => ({ ...current, [advertId]: true }));
+    setAdVideoError("");
+    try {
+      const blob = await playClinicAdvertVideo(advertId);
+      const url = URL.createObjectURL(blob);
+      setAdVideoUrls((current) => {
+        if (current[advertId]) URL.revokeObjectURL(current[advertId]);
+        return { ...current, [advertId]: url };
+      });
+    } catch (error) {
+      setAdVideoError(error instanceof Error ? error.message : "Advert video could not be loaded.");
+    } finally {
+      setAdVideoLoading((current) => ({ ...current, [advertId]: false }));
+    }
+  };
   const visible = adverts.filter((ad) => {
     const who = ad.audience ?? "all";
     if (!me || who === "all") return true;
@@ -485,6 +517,28 @@ export function SponsorScreen() {
   return (
     <div className="space-y-4">
       <h2 className="font-display text-3xl text-navy">Advert & sponsorship</h2>
+      {publishedAdverts.length > 0 ? (
+        <Card>
+          <h3 className="font-semibold">Approved advert videos</h3>
+          <p className="mt-1 text-xs text-muted">Tap to load a published advert. Video playback is always started by you, never automatically.</p>
+          {publishedAdverts.map((ad) => (
+            <div key={ad.id} className="mt-3 rounded-xl border border-line p-3">
+              <p className="font-semibold">{ad.sponsor}</p>
+              <p className="text-sm text-muted">{ad.message}</p>
+              <p className="mt-1 text-xs font-semibold">{ad.audio_override_enabled ? "Admin sound override: ON" : "Sound muted by default"}</p>
+              {adVideoUrls[ad.id] ? (
+                <video className="mt-2 max-h-72 w-full rounded-xl bg-black" controls playsInline preload="metadata" muted={!ad.audio_override_enabled} src={adVideoUrls[ad.id]} />
+              ) : (
+                <Btn className="mt-2" tone="ghost" disabled={Boolean(adVideoLoading[ad.id])} onClick={() => void loadAdvertVideo(ad.id)}>
+                  {adVideoLoading[ad.id] ? "Loading video…" : "Load advert video"}
+                </Btn>
+              )}
+              {ad.audio_override_enabled ? <p className="mt-1 text-xs text-clinic">Sound is enabled for this advert. Press play on the video to hear it.</p> : <p className="mt-1 text-xs text-muted">This advert stays muted unless an administrator enables its sound override.</p>}
+            </div>
+          ))}
+          {adVideoError ? <p role="alert" className="mt-2 text-xs text-miss">{adVideoError}</p> : null}
+        </Card>
+      ) : null}
       <ul className="space-y-2">
         {visible
           .slice()
