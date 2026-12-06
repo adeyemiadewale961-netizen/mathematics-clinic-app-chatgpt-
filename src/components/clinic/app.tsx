@@ -74,13 +74,13 @@ function ClinicApp({ onReplay }: { onReplay: () => void }) {
   if (locked) return <LockGate />;
   if (!hub) return <Away />;
   return (
-    <Shell onReplay={onReplay}>
-      <Screens onReplay={onReplay} />
+    <Shell>
+      <Screens />
     </Shell>
   );
 }
 
-function Screens({ onReplay }: { onReplay: () => void }) {
+function Screens() {
   const active = useClinic((s) => s.activeTab);
   const stacks = useClinic((s) => s.stacks);
   const screen = stacks[active][stacks[active].length - 1] ?? { name: "home" as const };
@@ -115,7 +115,7 @@ function Screens({ onReplay }: { onReplay: () => void }) {
     case "sponsor":
       return <SponsorScreen />;
     case "guide":
-      return <GuideScreen onReplay={onReplay} />;
+      return <GuideScreen />;
     case "admin":
       return <AdminScreen />;
     case "profile":
