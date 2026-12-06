@@ -592,12 +592,22 @@ export function CoinDesk() {
   const redeem = useClinic((s) => s.redeemPoints);
   const [payNote, setPayNote] = useState("");
   const [payBusy, setPayBusy] = useState(false);
+  const [balance, setBalance] = useState<{ total: number; purchased: number; bonus: number } | null>(null);
+  useEffect(() => {
+    let active = true;
+    if (me) void loadMyCoinBalanceBreakdown().then((value) => { if (active) setBalance(value); }).catch(() => undefined);
+    return () => { active = false; };
+  }, [me?.id]);
   if (!me) return null;
   return (
     <div className="space-y-3">
       <Card>
         <p className="text-xs text-clinic">Coin desk</p>
-        <p className="font-display text-4xl text-navy tabular-nums">{me.coins}</p>
+        <p className="font-display text-4xl text-navy tabular-nums">{balance?.total ?? me.coins}</p>
+        <div className="mt-2 grid grid-cols-2 gap-2 text-sm">
+          <div className="rounded-xl bg-mist p-2"><p className="font-bold tabular-nums">{balance?.purchased ?? me.coins}</p><p className="text-xs text-muted">Purchased · do not expire</p></div>
+          <div className="rounded-xl bg-mist p-2"><p className="font-bold tabular-nums">{balance?.bonus ?? 0}</p><p className="text-xs text-muted">Gifted · expire on date shown</p></div>
+        </div>
         <p className="text-sm text-muted">View your coin balance and transaction history. Payments are securely confirmed before coins are added. Assignment questions paid in US dollars remain $3.</p>
         <div className="mt-3 grid grid-cols-1 gap-2">
           <div className="rounded-2xl border border-line bg-mist px-3 py-3">
