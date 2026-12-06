@@ -94,10 +94,6 @@ export function LiveScreen() {
   );
 }
 
-function currentBannerSeconds(banners: { seconds: number }[], slide: number) {
-  return banners[slide % Math.max(banners.length, 1)]?.seconds || 6;
-}
-
 export function HomeScreen() {
   const me = useClinic((s) => s.me());
   const banners = useClinic((s) => s.banners);
