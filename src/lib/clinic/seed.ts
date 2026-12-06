@@ -350,10 +350,12 @@ export const ROOMS = [
   { id: "room-all", level: "all" as const, title: "Whole clinic" },
 ];
 
-export function canAccessAssociation(_role: Role, assocId: string, _isSubAdmin = false) {
-  // One visible, shared community board only. Private/role-specific association
-  // messaging is intentionally disabled until a separately approved workflow exists.
-  return assocId === "student";
+export function canAccessAssociation(role: Role, assocId: string, _isSubAdmin = false) {
+  if (role === "lead") return true;
+  if (role === "student") return assocId === "student" || assocId === "student-teacher";
+  if (role === "teacher") return assocId === "teacher" || assocId === "student-teacher" || assocId === "pta";
+  if (role === "parent") return assocId === "parent" || assocId === "pta";
+  return false;
 }
 
 export const ASSOCS = [
