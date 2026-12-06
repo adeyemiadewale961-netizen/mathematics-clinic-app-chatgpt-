@@ -39,6 +39,10 @@ export function ChatHome() {
   );
 }
 
+export function RoomScreen({ id }: { id: string }) {
+  return <AssocScreen id={id} />;
+}
+
 export function VoiceNote({ disabled, onSave, compact = false }: { disabled: boolean; onSave: (voice: string, durationSeconds?: number) => void; compact?: boolean }) {
   const [on, setOn] = useState(false);
   const rec = useRef<MediaRecorder | null>(null);
