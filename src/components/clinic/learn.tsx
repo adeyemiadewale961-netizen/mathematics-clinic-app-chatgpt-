@@ -564,7 +564,7 @@ export function ReviewScreen({ sessionId }: { sessionId: string }) {
   );
 }
 
-export function VideoScreen({ youtubeId, title }: { youtubeId: string; title: string }) {
+export function VideoScreen({ youtubeId, title, audioOverrideEnabled = false }: { youtubeId: string; title: string; audioOverrideEnabled?: boolean }) {
   const consent = useClinic((s) => s.youtubeConsent);
   const setFlag = useClinic((s) => s.setFlag);
   const channel = useClinic((s) => s.channelSource);
@@ -620,7 +620,7 @@ export function VideoScreen({ youtubeId, title }: { youtubeId: string; title: st
       <div className={full ? "fixed inset-0 z-30 bg-ink p-3" : ""}>
         <iframe
           className={full ? "h-full w-full rounded-2xl" : "aspect-video w-full rounded-2xl"}
-          src={`https://www.youtube-nocookie.com/embed/${youtubeId}?rel=0`}
+          src={`https://www.youtube-nocookie.com/embed/${youtubeId}?rel=0&autoplay=1&playsinline=1&mute=${audioOverrideEnabled ? "0" : "1"}`}
           title={title}
           allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
           allowFullScreen
