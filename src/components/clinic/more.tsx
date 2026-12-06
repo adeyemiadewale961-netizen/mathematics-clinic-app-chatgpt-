@@ -5,6 +5,7 @@ import { useClinic } from "@/lib/clinic/store";
 import { type Role } from "@/lib/clinic/types";
 import { listClinicLeaderboard } from "@/lib/clinic/workflows";
 import { supabase } from "@/lib/auth/supabase-client";
+import { BarChart, Bar, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis, LineChart, Line } from "recharts";
 
 export { LessonsScreen, BankDesk } from "@/components/clinic/banktree";
 
@@ -94,33 +95,71 @@ export function ResearchScreen() {
   );
 }
 
+type LearningActivityRow = {
+  id: string;
+  activity_type: "practice_questions" | "multiplication_table" | "competition_attempt" | "lesson_watched" | "new_lesson_viewed";
+  quantity: number;
+  source_id: string;
+  occurred_at: string;
+  metadata: Record<string, unknown> | null;
+};
+
+function lagosDateKey(value: string | Date) {
+  const date = value instanceof Date ? value : new Date(value);
+  return new Date(date.getTime() + 60 * 60 * 1000).toISOString().slice(0, 10);
+}
+
+function activityLabel(type: LearningActivityRow["activity_type"]) {
+  return ({
+    practice_questions: "Practice questions",
+    multiplication_table: "Multiplication-table practice",
+    competition_attempt: "Competition attempted",
+    lesson_watched: "Lessons watched",
+    new_lesson_viewed: "New lessons viewed",
+  })[type];
+}
+
+function activityCounts(rows: LearningActivityRow[]) {
+  const result = { practice: 0, tables: 0, competitions: 0, lessons: 0, newLessons: 0 };
+  for (const row of rows) {
+    if (row.activity_type === "practice_questions") result.practice += Number(row.quantity || 0);
+    if (row.activity_type === "multiplication_table") result.tables += Number(row.quantity || 0);
+    if (row.activity_type === "competition_attempt") result.competitions += Number(row.quantity || 0);
+    if (row.activity_type === "lesson_watched") result.lessons += Number(row.quantity || 0);
+    if (row.activity_type === "new_lesson_viewed") result.newLessons += Number(row.quantity || 0);
+  }
+  return result;
+}
+
 export function ProgressScreen() {
   const me = useClinic((s) => s.me());
-  const [attempts, setAttempts] = useState<Array<{id:string;score:number;status:string;question_ids:string[];started_at:string;completed_at:string|null}>>([]);
-  const [points, setPoints] = useState(0);
-  const [coins, setCoins] = useState(0);
+  const flash = useClinic((s) => s.flash);
+  const [activities, setActivities] = useState<LearningActivityRow[]>([]);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const [weekOffset, setWeekOffset] = useState(0);
+  const [selectedDay, setSelectedDay] = useState(lagosDateKey(new Date()));
+  const [period, setPeriod] = useState<"week" | "month">("week");
+
   const refresh = useCallback(async () => {
     if (!supabase) {
-      setError("Progress service is unavailable.");
+      setError("Your progress could not be loaded right now.");
       return;
     }
     setLoading(true);
     try {
       const { data: auth, error: authError } = await supabase.auth.getUser();
       if (authError || !auth.user) throw new Error("Sign in to view your progress.");
-      const [attemptResult, pointResult, coinResult] = await Promise.all([
-        supabase.from("mc_practice_attempts").select("id,score,status,question_ids,started_at,completed_at").eq("user_id", auth.user.id).order("started_at", { ascending: false }).limit(500),
-        supabase.from("mc_points_accounts").select("balance").eq("user_id", auth.user.id).maybeSingle(),
-        supabase.from("mc_coin_wallets").select("balance").eq("user_id", auth.user.id).maybeSingle(),
-      ]);
-      if (attemptResult.error) throw attemptResult.error;
-      if (pointResult.error) throw pointResult.error;
-      if (coinResult.error) throw coinResult.error;
-      setAttempts((attemptResult.data ?? []) as typeof attempts);
-      setPoints(Number(pointResult.data?.balance ?? 0));
-      setCoins(Number(coinResult.data?.balance ?? 0));
+      const since = new Date(Date.now() - 120 * 24 * 60 * 60 * 1000).toISOString();
+      const result = await supabase
+        .from("mc_learning_activity")
+        .select("id,activity_type,quantity,source_id,occurred_at,metadata")
+        .eq("user_id", auth.user.id)
+        .gte("occurred_at", since)
+        .order("occurred_at", { ascending: false })
+        .limit(3000);
+      if (result.error) throw result.error;
+      setActivities((result.data ?? []) as LearningActivityRow[]);
       setError("");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Your progress could not be loaded. Please try again.");
@@ -128,29 +167,169 @@ export function ProgressScreen() {
       setLoading(false);
     }
   }, []);
+
   useEffect(() => { if (me) void refresh(); }, [me?.id, refresh]);
+
+  const today = new Date(Date.now() + 60 * 60 * 1000);
+  const todayUTC = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate()));
+  const weekStart = new Date(todayUTC);
+  weekStart.setUTCDate(weekStart.getUTCDate() - weekStart.getUTCDay() + weekOffset * 7);
+  const weekKeys = Array.from({ length: 7 }, (_, index) => {
+    const date = new Date(weekStart);
+    date.setUTCDate(date.getUTCDate() + index);
+    return date.toISOString().slice(0, 10);
+  });
+  const monthStart = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), 1));
+  const monthDays = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth() + 1, 0)).getUTCDate();
+  const monthKeys = Array.from({ length: monthDays }, (_, index) => {
+    const date = new Date(monthStart);
+    date.setUTCDate(index + 1);
+    return date.toISOString().slice(0, 10);
+  });
+  const rowsForDay = (key: string) => activities.filter((row) => lagosDateKey(row.occurred_at) === key);
+  const weekData = weekKeys.map((key, index) => {
+    const counts = activityCounts(rowsForDay(key));
+    return {
+      key,
+      label: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][index],
+      ...counts,
+      total: counts.practice + counts.tables + counts.competitions + counts.lessons + counts.newLessons,
+    };
+  });
+  const monthData = monthKeys.map((key) => {
+    const counts = activityCounts(rowsForDay(key));
+    const day = Number(key.slice(-2));
+    return {
+      key,
+      label: String(day),
+      ...counts,
+      total: counts.practice + counts.tables + counts.competitions + counts.lessons + counts.newLessons,
+    };
+  });
+  const chartData = period === "week" ? weekData : monthData;
+  const selectedRows = rowsForDay(selectedDay).sort((a, b) => b.occurred_at.localeCompare(a.occurred_at));
+  const selectedCounts = activityCounts(selectedRows);
+  const weekTotals = activityCounts(activities.filter((row) => weekKeys.includes(lagosDateKey(row.occurred_at))));
+  const monthTotals = activityCounts(activities.filter((row) => monthKeys.includes(lagosDateKey(row.occurred_at))));
+  const reportTitle = period === "week"
+    ? `Weekly progress · ${weekKeys[0]} to ${weekKeys[6]}`
+    : `Monthly progress · ${today.getUTCFullYear()}-${String(today.getUTCMonth() + 1).padStart(2, "0")}`;
+  const shareReport = async () => {
+    const totals = period === "week" ? weekTotals : monthTotals;
+    const text = [
+      "Mathematics Clinic progress report",
+      reportTitle,
+      `Practice questions: ${totals.practice}`,
+      `Multiplication-table practice: ${totals.tables}`,
+      `Competitions attempted: ${totals.competitions}`,
+      `Lessons watched: ${totals.lessons}`,
+      `New lessons viewed: ${totals.newLessons}`,
+    ].join("\\n");
+    try {
+      if (navigator.share) await navigator.share({ title: "Mathematics Clinic progress", text, url: window.location.href });
+      else if (navigator.clipboard) {
+        await navigator.clipboard.writeText(text);
+        flash("Progress report copied. You can now share it.");
+      } else flash("Sharing is not available on this device.");
+    } catch (cause) {
+      if (!(cause instanceof DOMException && cause.name === "AbortError")) flash("The report could not be shared.");
+    }
+  };
+
   if (!me) return null;
-  const completed = attempts.filter((attempt) => attempt.status === "completed");
-  const correct = completed.reduce((total, attempt) => total + Number(attempt.score ?? 0), 0);
+  const totals = period === "week" ? weekTotals : monthTotals;
   return (
-    <Card>
+    <div className="space-y-3">
       <div className="flex items-center justify-between gap-2">
-        <h2 className="font-display text-3xl text-navy">Progress</h2>
-        <Btn tone="ghost" disabled={loading} onClick={() => void refresh()}>Refresh</Btn>
+        <h2 className="font-display text-3xl text-navy">Progress report</h2>
+        <div className="flex gap-2">
+          <Btn tone="ghost" disabled={loading} onClick={() => void refresh()}>Refresh</Btn>
+          <Btn tone="clinic" onClick={() => void shareReport()}><Share2 className="size-4" />Share</Btn>
+        </div>
       </div>
-      <p className="mt-2 text-sm">Practice sessions: {attempts.length}. Completed: {completed.length}. Correct answers: {correct}.</p>
-      <p className="mt-2 text-sm">Points balance: {points}. Coin balance: {coins}.</p>
-      {error ? <p role="alert" className="mt-2 text-sm text-miss">{error}</p> : null}
-      <div className="mt-3 space-y-2">
-        {attempts.slice(0, 20).map((attempt) => (
-          <div key={attempt.id} className="flex items-center justify-between rounded-xl border border-line p-2 text-xs">
-            <span>{new Date(attempt.started_at).toLocaleString()} · {attempt.status}</span>
-            <span className="font-semibold tabular-nums">{attempt.score} / {attempt.question_ids.length}</span>
-          </div>
+      <div className="flex gap-2">
+        <Btn tone={period === "week" ? "navy" : "paper"} onClick={() => setPeriod("week")}>Weekly</Btn>
+        <Btn tone={period === "month" ? "navy" : "paper"} onClick={() => setPeriod("month")}>Monthly</Btn>
+      </div>
+      {period === "week" ? (
+        <div className="flex items-center justify-between gap-2 rounded-xl border border-line bg-card p-2">
+          <Btn tone="ghost" onClick={() => { setWeekOffset((value) => value - 1); setSelectedDay(weekKeys[0]); }}>Previous week</Btn>
+          <span className="text-xs font-semibold">{weekKeys[0]} – {weekKeys[6]}</span>
+          <Btn tone="ghost" disabled={weekOffset === 0} onClick={() => { setWeekOffset((value) => value + 1); setSelectedDay(weekKeys[6]); }}>Next week</Btn>
+        </div>
+      ) : (
+        <p className="text-sm text-muted">{today.toLocaleDateString("en-NG", { month: "long", year: "numeric", timeZone: "UTC" })}</p>
+      )}
+      {error ? <p role="alert" className="rounded-xl bg-miss/10 p-3 text-sm text-miss">{error}</p> : null}
+      {loading ? <p className="text-sm text-muted">Loading your activity…</p> : null}
+      <div className="grid grid-cols-2 gap-2">
+        {[
+          ["Practice questions", totals.practice],
+          ["Multiplication tables", totals.tables],
+          ["Competitions attempted", totals.competitions],
+          ["Lessons watched", totals.lessons],
+          ["New lessons viewed", totals.newLessons],
+        ].map(([label, value]) => (
+          <Card key={String(label)}><p className="text-2xl font-bold tabular-nums text-navy">{value}</p><p className="text-xs text-muted">{label}</p></Card>
         ))}
       </div>
-      <p className="mt-2 text-xs text-muted">Your balances and practice results are saved to your account.</p>
-    </Card>
+      <Card>
+        <h3 className="font-semibold">{period === "week" ? "Your week at a glance" : "Your month at a glance"}</h3>
+        <div className="mt-3 h-56 w-full">
+          <ResponsiveContainer width="100%" height="100%">
+            <BarChart data={chartData} margin={{ top: 8, right: 8, bottom: 4, left: -18 }}>
+              <CartesianGrid strokeDasharray="3 3" />
+              <XAxis dataKey="label" tick={{ fontSize: 11 }} />
+              <YAxis allowDecimals={false} tick={{ fontSize: 10 }} />
+              <Tooltip />
+              <Bar dataKey="practice" name="Practice questions" stackId="a" fill="#1d4ed8" />
+              <Bar dataKey="tables" name="Multiplication tables" stackId="a" fill="#0f766e" />
+              <Bar dataKey="competitions" name="Competitions" stackId="a" fill="#b45309" />
+              <Bar dataKey="lessons" name="Lessons watched" stackId="a" fill="#7c3aed" />
+              <Bar dataKey="newLessons" name="New lessons" stackId="a" fill="#be123c" />
+            </BarChart>
+          </ResponsiveContainer>
+        </div>
+        <h3 className="mt-4 font-semibold">Improvement trend</h3>
+        <div className="mt-2 h-44 w-full">
+          <ResponsiveContainer width="100%" height="100%">
+            <LineChart data={chartData} margin={{ top: 8, right: 8, bottom: 4, left: -18 }}>
+              <CartesianGrid strokeDasharray="3 3" />
+              <XAxis dataKey="label" tick={{ fontSize: 11 }} />
+              <YAxis allowDecimals={false} tick={{ fontSize: 10 }} />
+              <Tooltip />
+              <Line type="monotone" dataKey="total" name="Activity" stroke="#0f766e" strokeWidth={3} dot={{ r: 3 }} />
+            </LineChart>
+          </ResponsiveContainer>
+        </div>
+      </Card>
+      {period === "week" ? (
+        <Card>
+          <h3 className="font-semibold">Choose a day to see what you did</h3>
+          <div className="mt-3 grid grid-cols-7 gap-1">
+            {weekData.map((day) => (
+              <button key={day.key} onClick={() => setSelectedDay(day.key)} className={`rounded-xl border px-1 py-2 text-center ${selectedDay === day.key ? "border-clinic bg-mist" : "border-line bg-card"}`}>
+                <span className="block text-[10px] font-semibold">{day.label}</span>
+                <span className="block text-sm font-bold tabular-nums">{day.total}</span>
+              </button>
+            ))}
+          </div>
+          <p className="mt-3 text-sm font-semibold">{selectedDay} · Daily activity</p>
+          <div className="mt-2 space-y-2">
+            {selectedRows.length ? selectedRows.map((row) => (
+              <div key={row.id} className="flex items-center justify-between gap-2 rounded-xl border border-line p-2 text-sm">
+                <span>{activityLabel(row.activity_type)}{typeof row.metadata?.title === "string" ? ` · ${row.metadata.title}` : ""}</span>
+                <span className="font-semibold tabular-nums">+{row.quantity}</span>
+              </div>
+            )) : <p className="text-sm text-muted">No recorded activity for this day yet.</p>}
+          </div>
+          <p className="mt-3 text-xs text-muted">
+            Practice: {selectedCounts.practice} questions · Tables: {selectedCounts.tables} · Competitions: {selectedCounts.competitions} · Lessons: {selectedCounts.lessons}
+          </p>
+        </Card>
+      ) : null}
+      <p className="text-xs text-muted">Your weekly report runs from Sunday to Saturday. Your leaderboard remains separate and shows competition standings.</p>
+    </div>
   );
 }
 
