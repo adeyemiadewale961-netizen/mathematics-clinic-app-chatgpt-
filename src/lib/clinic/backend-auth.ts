@@ -315,6 +315,61 @@ export async function moderateClinicAdvert(id: string, status: "requested" | "sc
 }
 
 
+export type ClinicPublishedAdvert = {
+  id: string;
+  sponsor: string;
+  message: string;
+  audience: "teachers" | "students" | "parents" | "ts" | "sp" | "tp" | "all";
+  duration_days: number;
+  priority: number;
+  audio_override_enabled: boolean;
+};
+
+export async function loadPublishedClinicAdverts(role: string): Promise<ClinicPublishedAdvert[]> {
+  if (!supabase) throw new Error("Advert service is not configured.");
+  const { data, error } = await supabase
+    .from("mc_adverts")
+    .select("id,sponsor,message,audience,duration_days,priority,audio_override_enabled")
+    .in("status", ["approved", "published"])
+    .order("priority", { ascending: false })
+    .order("created_at", { ascending: false })
+    .limit(30);
+  if (error) throw error;
+  const staff = role === "lead";
+  return ((data ?? []) as ClinicPublishedAdvert[]).filter((ad) => {
+    const who = ad.audience ?? "all";
+    if (who === "all") return true;
+    if (who === "teachers") return role === "teacher" || staff;
+    if (who === "students") return role === "student";
+    if (who === "parents") return role === "parent";
+    if (who === "ts") return role === "teacher" || role === "student" || staff;
+    if (who === "sp") return role === "student" || role === "parent";
+    if (who === "tp") return role === "teacher" || role === "parent" || staff;
+    return false;
+  });
+}
+
+export async function playClinicAdvertVideo(advertId: string): Promise<Blob> {
+  if (!supabase) throw new Error("Advert media service is not configured.");
+  const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+  if (sessionError) throw sessionError;
+  const token = sessionData.session?.access_token;
+  if (!token) throw new Error("Sign in before playing an advert.");
+  const form = new FormData();
+  form.set("action", "play_advert");
+  form.set("advert_id", advertId);
+  const response = await fetch(`${import.meta.env.VITE_SUPABASE_URL?.trim() || "https://mqykebttvxfwrtcyfpdf.supabase.co"}/functions/v1/clinic-drive-media`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}` },
+    body: form,
+  });
+  if (!response.ok) {
+    const result = await response.json().catch(() => ({}));
+    throw new Error(result.error ?? "Advert video could not be loaded.");
+  }
+  return response.blob();
+}
+
 export async function setClinicAdvertAudioOverride(advertId: string, enabled: boolean): Promise<void> {
   if (!supabase) throw new Error("Advert audio controls are not configured.");
   const { data, error } = await supabase.rpc("mc_set_advert_audio_override", {
