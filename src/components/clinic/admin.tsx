@@ -4,7 +4,7 @@ import { useClinic } from "@/lib/clinic/store";
 import { FEATURES, LEVELS, type Choice, type DriveVault, type Level, type SubAdmin } from "@/lib/clinic/types";
 import { pullYoutube } from "@/lib/clinic/youtube";
 import { supabase } from "@/lib/auth/supabase-client";
-import { listClinicDriveMedia, loadAdminClinicAdverts, previewClinicDriveMedia, reviewClinicDriveMedia, setClinicAdvertAudioOverride, type ClinicAdminAdvert, type ClinicDriveMedia } from "@/lib/clinic/backend-auth";
+import { giftClinicCoins, listClinicDriveMedia, loadAdminClinicAdverts, previewClinicDriveMedia, reviewClinicDriveMedia, setClinicAdvertAudioOverride, type ClinicAdminAdvert, type ClinicDriveMedia } from "@/lib/clinic/backend-auth";
 
 function DriveMediaReview() {
   const [items,setItems]=useState<ClinicDriveMedia[]>([]);
@@ -75,6 +75,64 @@ function AdvertAudioControls() {
           </Btn>
         </div>
       ))}
+    </Card>
+  );
+}
+
+function CoinGiftControls() {
+  const [clinicId, setClinicId] = useState("");
+  const [allActive, setAllActive] = useState(false);
+  const [amount, setAmount] = useState("100");
+  const [expiresAt, setExpiresAt] = useState(() => {
+    const date = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+    date.setMinutes(date.getMinutes() - date.getTimezoneOffset());
+    return date.toISOString().slice(0,16);
+  });
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+  const submit = async () => {
+    const coins = Number(amount);
+    if (!Number.isInteger(coins) || coins < 1 || coins > 100000) { setError("Enter a valid coin amount."); return; }
+    if (!allActive && !clinicId.trim()) { setError("Enter the recipient's Clinic ID or select all active accounts."); return; }
+    if (!expiresAt || new Date(expiresAt).getTime() <= Date.now()) { setError("Choose an expiry date in the future."); return; }
+    setBusy(true); setError(""); setMessage("");
+    try {
+      const result = await giftClinicCoins({
+        clinicId: allActive ? undefined : clinicId.trim(),
+        allActive,
+        amount: coins,
+        expiresAt: new Date(expiresAt).toISOString(),
+        note,
+      });
+      setMessage(`Gift sent to ${result.recipients} account(s): ${result.coins_per_person} bonus coins each. Total: ${result.total_coins}. Expires ${new Date(result.expires_at).toLocaleString()}.`);
+      setClinicId(""); setNote("");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "The coin gift could not be sent.");
+    } finally { setBusy(false); }
+  };
+  return (
+    <Card>
+      <h3 className="font-semibold">Gift bonus coins</h3>
+      <p className="mt-1 text-xs text-muted">Gifted coins expire on the date you choose. Coins purchased by learners remain available and do not expire.</p>
+      <label className="mt-3 flex items-center gap-2 text-sm font-semibold">
+        <input type="checkbox" checked={allActive} onChange={(event) => setAllActive(event.target.checked)} />
+        Gift every active account
+      </label>
+      {!allActive ? <Field className="mt-2" value={clinicId} onChange={(event) => setClinicId(event.target.value)} placeholder="Recipient Clinic ID" aria-label="Recipient Clinic ID" /> : null}
+      <div className="mt-2 grid grid-cols-2 gap-2">
+        <label className="text-xs font-semibold">Coins per person
+          <Field className="mt-1" type="number" min="1" max="100000" value={amount} onChange={(event) => setAmount(event.target.value)} />
+        </label>
+        <label className="text-xs font-semibold">Expires on
+          <Field className="mt-1" type="datetime-local" value={expiresAt} onChange={(event) => setExpiresAt(event.target.value)} />
+        </label>
+      </div>
+      <Field className="mt-2" value={note} onChange={(event) => setNote(event.target.value)} placeholder="Reason for the gift (optional)" aria-label="Gift reason" />
+      {error ? <p role="alert" className="mt-2 text-sm text-miss">{error}</p> : null}
+      {message ? <p role="status" className="mt-2 text-sm font-semibold text-clinic">{message}</p> : null}
+      <Btn className="mt-3 w-full" tone="clinic" disabled={busy} onClick={() => void submit()}>{busy ? "Sending gift…" : "Send bonus coins"}</Btn>
     </Card>
   );
 }
@@ -310,6 +368,7 @@ export function AdminScreen() {
       {lead ? <ClinicSecurityReports /> : null}
       {lead ? <DriveMediaReview /> : null}
       {lead ? <AdvertAudioControls /> : null}
+      {lead ? <CoinGiftControls /> : null}
 
       {lead ? (
         <Card>
