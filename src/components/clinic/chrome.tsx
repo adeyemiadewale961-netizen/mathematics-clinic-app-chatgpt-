@@ -463,17 +463,6 @@ export function Shell({ children, onReplay }: { children: ReactNode; onReplay: (
                 </Btn>
               </div>
             ) : null}
-            {!coachSeen ? (
-              <div className="mb-4 rounded-card border border-line bg-card p-4">
-                <p className="text-sm font-semibold">Three gestures run this hub</p>
-                <p className="mt-1 text-sm text-muted">
-                  Swipe left or right to change wings. Back only steps to the previous screen. Hold any card to pin, forward, copy, share, or protest.
-                </p>
-                <Btn className="mt-3" tone="navy" onClick={() => setFlag("coachSeen", true)}>
-                  I have it
-                </Btn>
-              </div>
-            ) : null}
             {coinNeed ? (
               <div className="mb-4 rounded-card border border-clinic bg-card p-4">
                 <p className="text-base font-bold text-navy">You need coins</p>
