@@ -19,9 +19,9 @@ export function ChatHome() {
   if (!me) return null;
   return (
     <Card>
-      <h2 className="font-display text-3xl text-navy">Community discussion</h2>
-      <p className="mt-2 text-sm text-muted">Private messages and personal chats are not available in Mathematics Clinic. Community discussion takes place publicly under Student Association, where posts are visible to the community. For personal support, call Customer Care.</p>
-      <Btn className="mt-3" tone="clinic" onClick={() => push({ name: "assoc", id: "student" })}>Open Student Association</Btn>
+      <h2 className="font-display text-3xl text-navy">Chat</h2>
+      <p className="mt-2 text-sm text-muted">Open your association conversation to send messages and voice notes.</p>
+      <Btn className="mt-3" tone="clinic" onClick={() => push({ name: "associations" })}>Open associations</Btn>
     </Card>
   );
 }
@@ -30,8 +30,8 @@ export function RoomScreen({ id }: { id: string }) {
   void id;
   return (
     <Card>
-      <h2 className="font-display text-3xl text-navy">Private room chat is disabled</h2>
-      <p className="mt-2 text-sm text-muted">Private and one-to-one messaging are not available. Use the public Student Association board for community discussion, or call Customer Care.</p>
+      <h2 className="font-display text-3xl text-navy">Chat</h2>
+      <p className="mt-2 text-sm text-muted">Choose an association conversation to continue.</p>
     </Card>
   );
 }
@@ -123,7 +123,7 @@ export function VoiceNote({ disabled, onSave, compact = false }: { disabled: boo
       }}
     >
       {on ? <MicOff className="size-4" /> : <Mic className="size-4" />}
-      {compact ? null : on ? "Stop note" : "Voice note · 5 coins / min"}
+      {compact ? null : on ? "Stop note" : "Voice note · 10 coins / min"}
     </Btn>
   );
 }
@@ -945,22 +945,15 @@ export function NoticeScreen() {
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between gap-2">
-        <h2 className="font-display text-3xl text-navy">Announcements & Notifications</h2>
+        <h2 className="font-display text-3xl text-navy">Notifications</h2>
         <Btn tone="ghost" onClick={() => { void loadAnnouncements(); void loadSecurityNotices(); }} disabled={announcementLoading || securityState === "loading"} aria-label="Refresh notifications">
           <RefreshCw size={16} className={announcementLoading || securityState === "loading" ? "animate-spin" : ""} /> Refresh
         </Btn>
       </div>
-      <Card>
-        <div className="flex items-center justify-between gap-2">
-          <p className="font-semibold">Push notifications</p>
-          <Btn tone="clinic" onClick={() => void enablePush()}>Enable push</Btn>
-        </div>
-        <p className="mt-1 text-xs text-muted">OneSignal push is enabled when the project has its app ID and REST API key configured. You can still read announcements in this inbox.</p>
-        {pushMessage ? <p role="status" className="mt-2 text-xs text-muted">{pushMessage}</p> : null}
-      </Card>
+
       {announcementError ? <p role="alert" className="text-sm text-miss">{announcementError}</p> : null}
       <section className="space-y-2">
-        <h3 className="text-sm font-semibold">Your announcements · {announcements.length}</h3>
+        {announcements.length ? <h3 className="text-sm font-semibold">Notifications</h3> : null}
         {announcements.map((notice) => {
           const id = String(notice.id);
           const opened = openedAnnouncement === id;
@@ -977,9 +970,9 @@ export function NoticeScreen() {
             </Card>
           );
         })}
-        {!announcementLoading && announcements.length === 0 ? <p className="text-sm text-muted">No announcements have arrived.</p> : null}
+
       </section>
-      <Card>
+      {securityNotices.length || securityError ? <Card>
         <div className="flex items-center gap-2">
           <ShieldAlert size={20} className="text-clinic" />
           <p className="font-semibold">Account access alerts {unread ? `· ${unread} unread` : ""}</p>
@@ -989,7 +982,7 @@ export function NoticeScreen() {
         {securityState === "loading" ? <p className="mt-3 text-sm text-muted">Checking your security inbox…</p> : null}
         {securityState === "signed_out" ? <p className="mt-3 text-sm text-muted">Sign in with your verified account and enroll this phone to view account security alerts.</p> : null}
         {securityState === "error" ? <p className="mt-3 text-sm text-miss">{securityError}</p> : null}
-        {securityState === "ready" && securityNotices.length === 0 ? <p className="mt-3 text-sm text-muted">No suspicious login attempts have been recorded.</p> : null}
+
         {securityNotices.map((notice) => (
           <div key={notice.id} className={`mt-3 rounded-xl border p-3 ${notice.read_at ? "border-line bg-card" : "border-miss/40 bg-miss/5"}`}>
             <div className="flex items-start justify-between gap-2">
@@ -1012,7 +1005,7 @@ export function NoticeScreen() {
           </div>
         ))}
         {securityError && securityState !== "error" ? <p className="mt-2 text-xs text-miss">{securityError}</p> : null}
-      </Card>
+      </Card> : null}
     </div>
   );
 }
