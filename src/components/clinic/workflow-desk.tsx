@@ -121,7 +121,7 @@ export function WorkflowDesk() {
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between gap-2">
-        <div><h2 className="font-display text-3xl text-navy">Live workflow desk</h2><p className="text-xs text-muted">Secure Supabase-backed operations</p></div>
+        <div><h2 className="font-display text-3xl text-navy">Live workflow desk</h2><p className="text-xs text-muted">Manage clinic operations</p></div>
         <Btn tone="ghost" disabled={busy} onClick={() => void refresh()}>Refresh</Btn>
       </div>
       {message ? <p role="status" className="rounded-xl bg-mist p-3 text-sm">{message}</p> : null}
@@ -161,7 +161,7 @@ export function WorkflowDesk() {
 
       <Card>
         <h3 className="font-semibold">Practice settings and Question Bank</h3>
-        <p className="mt-1 text-sm text-muted">Current server settings: {show(practice)}</p>
+        <p className="mt-1 text-sm text-muted">Current practice settings: {show(practice)}</p>
         {manager ? <div className="mt-2 flex flex-wrap gap-2">
           <Btn tone="paper" disabled={busy} onClick={() => void run(() => updatePracticeSettings({enabled:true,coin_cost:Number(practice.coin_cost??4),question_count:Number(practice.question_count??10),daily_limit:practice.daily_limit===null?null:Number(practice.daily_limit??10)}),"Practice enabled and settings saved.")}>Save / enable practice</Btn>
           <Btn tone="ghost" onClick={() => push({name:"bankdesk"})}>Open secure Question Bank desk</Btn>
