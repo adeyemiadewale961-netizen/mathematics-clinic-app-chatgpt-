@@ -341,13 +341,14 @@ export type ClinicPublishedAdvert = {
   duration_days: number;
   priority: number;
   audio_override_enabled: boolean;
+  youtube_video_id: string | null;
 };
 
 export async function loadPublishedClinicAdverts(role: string): Promise<ClinicPublishedAdvert[]> {
   if (!supabase) throw new Error("Advert service is not configured.");
   const { data, error } = await supabase
     .from("mc_adverts")
-    .select("id,sponsor,message,audience,duration_days,priority,audio_override_enabled")
+    .select("id,sponsor,message,audience,duration_days,priority,audio_override_enabled,youtube_video_id")
     .in("status", ["approved", "published"])
     .order("priority", { ascending: false })
     .order("created_at", { ascending: false })
