@@ -315,6 +315,24 @@ export async function moderateClinicAdvert(id: string, status: "requested" | "sc
 }
 
 
+export type ClinicAdminAdvert = {
+  id: string;
+  sponsor: string;
+  status: string;
+  audio_override_enabled: boolean;
+};
+
+export async function loadAdminClinicAdverts(): Promise<ClinicAdminAdvert[]> {
+  if (!supabase) throw new Error("Advert service is not configured.");
+  const { data, error } = await supabase
+    .from("mc_adverts")
+    .select("id,sponsor,status,audio_override_enabled")
+    .order("created_at", { ascending: false })
+    .limit(200);
+  if (error) throw error;
+  return (data ?? []) as ClinicAdminAdvert[];
+}
+
 export type ClinicPublishedAdvert = {
   id: string;
   sponsor: string;
