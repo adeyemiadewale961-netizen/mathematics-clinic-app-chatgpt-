@@ -49,7 +49,7 @@ export function ClinicRoot() {
   }, []);
 
   if (!splashDone || !booted) {
-    return <Splash key={nonce} onDone={() => setSplashDone(true)} />;
+    return <Splash onDone={() => setSplashDone(true)} />;
   }
 
   return <ClinicApp />;
