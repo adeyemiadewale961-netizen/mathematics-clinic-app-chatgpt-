@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { loadPublishedClinicAdverts, type ClinicPublishedAdvert } from "@/lib/clinic/backend-auth";
+import { useEffect, useRef, useState } from "react";
+import { loadPublishedClinicAdverts, recordLearningActivity, type ClinicPublishedAdvert } from "@/lib/clinic/backend-auth";
 import {
   BarChart3,
   BookOpen,
@@ -29,13 +29,14 @@ function TttToday() {
   return (
     <ul className="mt-2 space-y-2">
       {slots.map((slot) => {
-        const key = `${day}-${slot}`;
+        const dateKey = new Date(Date.now() + 60 * 60 * 1000).toISOString().slice(0, 10);
+        const key = `${dateKey}-${day}-${slot}`;
         const on = Boolean(done[key]);
         return (
           <li key={key}>
             <button
               className={`flex w-full items-center justify-between rounded-2xl px-3 py-2 text-sm font-semibold ${on ? "bg-clinic text-paper" : "bg-miss/15 text-miss"}`}
-              onClick={() => setTttDone(key, !on)}
+              onClick={() => { setTttDone(key, !on); if (!on) void recordLearningActivity("multiplication_table", key, 1, { day, slot }).catch(() => undefined); }}
             >
               <span>
                 {day} {slot} · study
@@ -175,57 +176,9 @@ export function HomeScreen() {
         </Card>
       ) : null}
 
-      <Shown id="home.banner">
-        {bannerYoutubeId ? (
-          <button
-            type="button"
-            className="relative block w-full overflow-hidden rounded-2xl bg-black text-left text-white"
-            aria-label={`Play full advert: ${bannerTitle}`}
-            onClick={() => push({
-              name: "video",
-              youtubeId: bannerYoutubeId,
-              title: bannerTitle,
-              audioOverrideEnabled: bannerAudio,
-            })}
-          >
-            <div className="pointer-events-none aspect-video w-full">
-              <iframe
-                key={bannerYoutubeId}
-                className="h-full w-full"
-                src={`https://www.youtube-nocookie.com/embed/${bannerYoutubeId}?autoplay=1&mute=1&controls=0&rel=0&playsinline=1&loop=1&playlist=${bannerYoutubeId}&iv_load_policy=3&disablekb=1`}
-                title={`${bannerTitle} preview`}
-                allow="autoplay; encrypted-media; picture-in-picture"
-                tabIndex={-1}
-              />
-            </div>
-            <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 to-transparent px-3 pb-3 pt-10">
-              
-              <p className="truncate text-sm font-bold">{bannerTitle}</p>
-              {bannerSubtitle ? <p className="truncate text-xs text-white/80">{bannerSubtitle}</p> : null}
-              <p className="mt-1 text-xs font-semibold">{bannerAudio ? "Tap to play full advert with sound" : "Tap to watch full advert"}</p>
-            </div>
-          </button>
-        ) : null}
-      </Shown>
 
-      <Card>
-        <p className="font-semibold">Time, target, task</p>
-        <p className="mt-1 text-sm text-muted">Reading aloud starts off. Turn it on in the header if you want the clinic to speak. Each slot: green when you tap done, red if you have not.</p>
-        <TttToday />
-      </Card>
 
-      <Shown id="home.analytics">
-        <div className="grid grid-cols-2 gap-2">
-          <Card>
-            <p className="text-xl font-semibold tabular-nums">{accuracy}%</p>
-            <p className="text-xs text-muted">Accuracy</p>
-          </Card>
-          <Card>
-            <p className="text-xl font-semibold tabular-nums">{sessions.filter((s) => s.userId === me.id && s.finished).length}</p>
-            <p className="text-xs text-muted">Sessions</p>
-          </Card>
-        </div>
-      </Shown>
+
 
       <Shown id="home.shortcuts">
         <div className="flex gap-2 overflow-x-auto">
@@ -283,6 +236,39 @@ export function HomeScreen() {
               );
             })}
         </div>
+      </Shown>
+
+      <Shown id="home.banner">
+        {bannerYoutubeId ? (
+          <button
+            type="button"
+            className="relative block w-full overflow-hidden rounded-2xl bg-black text-left text-white"
+            aria-label={`Play full advert: ${bannerTitle}`}
+            onClick={() => push({
+              name: "video",
+              youtubeId: bannerYoutubeId,
+              title: bannerTitle,
+              audioOverrideEnabled: bannerAudio,
+            })}
+          >
+            <div className="pointer-events-none aspect-video w-full">
+              <iframe
+                key={bannerYoutubeId}
+                className="h-full w-full"
+                src={`https://www.youtube-nocookie.com/embed/${bannerYoutubeId}?autoplay=1&mute=1&controls=0&rel=0&playsinline=1&loop=1&playlist=${bannerYoutubeId}&iv_load_policy=3&disablekb=1`}
+                title={`${bannerTitle} preview`}
+                allow="autoplay; encrypted-media; picture-in-picture"
+                tabIndex={-1}
+              />
+            </div>
+            <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 to-transparent px-3 pb-3 pt-10">
+              
+              <p className="truncate text-sm font-bold">{bannerTitle}</p>
+              {bannerSubtitle ? <p className="truncate text-xs text-white/80">{bannerSubtitle}</p> : null}
+              <p className="mt-1 text-xs font-semibold">{bannerAudio ? "Tap to play full advert with sound" : "Tap to watch full advert"}</p>
+            </div>
+          </button>
+        ) : null}
       </Shown>
 
       <Shown id="home.tutorials">
@@ -560,6 +546,25 @@ export function ReviewScreen({ sessionId }: { sessionId: string }) {
   );
 }
 
+type YouTubePlayerInstance = { getCurrentTime: () => number; getDuration: () => number; destroy: () => void };
+type YouTubePlayerApi = {
+  Player: new (element: HTMLElement, options: { videoId: string; playerVars?: Record<string, string | number>; events?: { onStateChange?: (event: { data: number }) => void } }) => YouTubePlayerInstance;
+  PlayerState: { PLAYING: number };
+};
+declare global { interface Window { YT?: YouTubePlayerApi; onYouTubeIframeAPIReady?: () => void } }
+function loadYouTubePlayerApi(): Promise<YouTubePlayerApi> {
+  if (window.YT?.Player) return Promise.resolve(window.YT);
+  return new Promise((resolve) => {
+    const prior = window.onYouTubeIframeAPIReady;
+    window.onYouTubeIframeAPIReady = () => { prior?.(); if (window.YT) resolve(window.YT); };
+    if (!document.querySelector('script[data-mc-youtube-api="true"]')) {
+      const script = document.createElement("script");
+      script.src = "https://www.youtube.com/iframe_api"; script.async = true; script.dataset.mcYoutubeApi = "true";
+      document.head.appendChild(script);
+    }
+  });
+}
+
 export function VideoScreen({ youtubeId, title, audioOverrideEnabled = false }: { youtubeId: string; title: string; audioOverrideEnabled?: boolean }) {
   const consent = useClinic((s) => s.youtubeConsent);
   const setFlag = useClinic((s) => s.setFlag);
@@ -568,41 +573,50 @@ export function VideoScreen({ youtubeId, title, audioOverrideEnabled = false }: 
   const [subscription, setSubscription] = useState<YoutubeSubscriptionResult | null>(null);
   const [subscriptionError, setSubscriptionError] = useState("");
   const [checkingSubscription, setCheckingSubscription] = useState(false);
+  const playerMount = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
     if (!consent) return;
-    let active = true;
-    setCheckingSubscription(true);
-    void checkYoutubeSubscriptionForLesson()
-      .then((result) => { if (active) { setSubscription(result); setSubscriptionError(""); } })
+    let active = true; let player: YouTubePlayerInstance | null = null; let watchTimer: number | null = null; let recorded = false;
+    void loadYouTubePlayerApi().then((api) => {
+      if (!active || !playerMount.current) return;
+      player = new api.Player(playerMount.current, {
+        videoId: youtubeId,
+        playerVars: { autoplay: 1, playsinline: 1, rel: 0, mute: audioOverrideEnabled ? 0 : 1, enablejsapi: 1, origin: window.location.origin },
+        events: { onStateChange: (event) => {
+          if (event.data === api.PlayerState.PLAYING) {
+            if (watchTimer !== null) window.clearInterval(watchTimer);
+            watchTimer = window.setInterval(() => {
+              if (!player || recorded) return;
+              const duration = player.getDuration(); const current = player.getCurrentTime();
+              if (duration > 0 && current >= duration * 0.8) {
+                recorded = true; if (watchTimer !== null) window.clearInterval(watchTimer);
+                void recordLearningActivity("lesson_watched", youtubeId, 1, { title }).catch(() => undefined);
+                void recordLearningActivity("new_lesson_viewed", youtubeId, 1, { title }).catch(() => undefined);
+              }
+            }, 3000);
+          } else if (watchTimer !== null) { window.clearInterval(watchTimer); watchTimer = null; }
+        } },
+      });
+    }).catch(() => undefined);
+    return () => { active = false; if (watchTimer !== null) window.clearInterval(watchTimer); player?.destroy(); };
+  }, [consent, youtubeId, title, audioOverrideEnabled]);
+  useEffect(() => {
+    if (!consent) return;
+    let active = true; setCheckingSubscription(true);
+    void checkYoutubeSubscriptionForLesson().then((result) => { if (active) { setSubscription(result); setSubscriptionError(""); } })
       .catch((error: unknown) => { if (active) setSubscriptionError(error instanceof Error ? error.message : "Subscription status could not be checked."); })
       .finally(() => { if (active) setCheckingSubscription(false); });
     return () => { active = false; };
   }, [consent]);
-  if (!consent) {
-    return (
-      <Card>
-        <h2 className="font-display text-2xl text-navy">Before the video</h2>
-        <p className="mt-2 text-sm text-muted">
-          Lessons stream from YouTube. Nothing is bundled in the app. Agree once, or subscribe on the linked channel, and the player opens.
-        </p>
-        <div className="mt-4 flex flex-col gap-2">
-          <Btn onClick={() => setFlag("youtubeConsent", true)}>I agree</Btn>
-          <a
-            className="inline-flex min-h-11 items-center justify-center rounded-2xl bg-clinic px-4 text-sm font-semibold text-paper"
-            href={`https://www.youtube.com/${channel.startsWith("UC") ? `channel/${channel}` : `@${channel.replace(/^@/, "")}`}`}
-            target="_blank"
-            rel="noreferrer"
-            onClick={() => setFlag("youtubeConsent", true)}
-          >
-            Subscribe
-          </a>
-        </div>
-      </Card>
-    );
-  }
+  if (!consent) return (
+    <Card><h2 className="font-display text-2xl text-navy">Before the video</h2>
+      <p className="mt-2 text-sm text-muted">Lessons stream from YouTube. Nothing is bundled in the app. Agree once, or subscribe on the linked channel, and the player opens.</p>
+      <div className="mt-4 flex flex-col gap-2"><Btn onClick={() => setFlag("youtubeConsent", true)}>I agree</Btn>
+        <a className="inline-flex min-h-11 items-center justify-center rounded-2xl bg-clinic px-4 text-sm font-semibold text-paper" href={"https://www.youtube.com/" + (channel.startsWith("UC") ? "channel/" + channel : "@" + channel.replace(/^@/, ""))} target="_blank" rel="noreferrer" onClick={() => setFlag("youtubeConsent", true)}>Subscribe</a>
+      </div></Card>
+  );
   return (
-    <div className="space-y-3">
-      <h2 className="font-display text-2xl text-navy">{title}</h2>
+    <div className="space-y-3"><h2 className="font-display text-2xl text-navy">{title}</h2>
       <Card>
         {checkingSubscription ? <p className="text-sm text-muted">Checking your YouTube subscription…</p> : null}
         {subscription?.subscribed ? <p className="text-sm font-semibold text-clinic">Thank you for subscribing to Mathematics Clinic Nigeria.</p> : null}
@@ -614,23 +628,8 @@ export function VideoScreen({ youtubeId, title, audioOverrideEnabled = false }: 
         </div> : null}
       </Card>
       <div className={full ? "fixed inset-0 z-30 bg-ink p-3" : ""}>
-        <iframe
-          className={full ? "h-full w-full rounded-2xl" : "aspect-video w-full rounded-2xl"}
-          src={`https://www.youtube-nocookie.com/embed/${youtubeId}?rel=0&autoplay=1&playsinline=1&mute=${audioOverrideEnabled ? "0" : "1"}`}
-          title={title}
-          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
-          allowFullScreen
-        />
-        <Btn
-          className="mt-3"
-          tone="paper"
-          onClick={() => {
-            setFull((value) => !value);
-            const orientation = screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> };
-            if (!full) void orientation.lock?.("landscape").catch(() => undefined);
-            else void orientation.unlock?.();
-          }}
-        >
+        <div ref={playerMount} className={full ? "h-full w-full rounded-2xl" : "aspect-video w-full rounded-2xl"} />
+        <Btn className="mt-3" tone="paper" onClick={() => { setFull((value) => !value); const orientation = screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> }; if (!full) void orientation.lock?.("landscape").catch(() => undefined); else void orientation.unlock?.(); }}>
           {full ? "Leave wide screen" : "Wide screen"}
         </Btn>
       </div>
