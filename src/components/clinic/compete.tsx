@@ -38,7 +38,7 @@ export function CompeteHome() {
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between gap-2">
-        <h2 className="font-display text-3xl text-navy">The arena</h2>
+        <h2 className="font-display text-3xl text-navy">Competition</h2>
         <Btn tone="ghost" disabled={busy} onClick={() => void refresh()}>Refresh</Btn>
       </div>
       <p className="text-sm text-muted">View upcoming competitions, schedules and registration.</p>
