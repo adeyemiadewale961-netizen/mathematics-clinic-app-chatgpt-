@@ -196,11 +196,11 @@ export function Shell({ children }: { children: ReactNode }) {
   const logout = useClinic((s) => s.logout);
   const switchTo = useClinic((s) => s.switchTo);
   const push = useClinic((s) => s.push);
-  const coachSeen = useClinic((s) => s.coachSeen);
   const setFlag = useClinic((s) => s.setFlag);
   const graduationForce = useClinic((s) => s.graduationForce);
   const graduate = useClinic((s) => s.graduate);
   const [switcher, setSwitcher] = useState(false);
+  const [introOpen, setIntroOpen] = useState(false);
   const [knownAccounts, setKnownAccounts] = useState<Array<{ id: string; fullName: string; photo: string }>>([]);
   const [charge, setCharge] = useState<ChargeRequest | null>(null);
   const [drag, setDrag] = useState(0);
@@ -229,6 +229,19 @@ export function Shell({ children }: { children: ReactNode }) {
   const screen = stack[stack.length - 1] ?? { name: "home" as const };
   const atRoot = stack.length < 2;
   const title = screenTitle(screen);
+
+  useEffect(() => {
+    try {
+      const key = "mc-opening-help-count";
+      const count = Number(localStorage.getItem(key) || "0");
+      if (count < 3) {
+        localStorage.setItem(key, String(count + 1));
+        setIntroOpen(true);
+      }
+    } catch {
+      setIntroOpen(false);
+    }
+  }, []);
 
   useEffect(() => {
     if (!me) return;
@@ -484,6 +497,14 @@ export function Shell({ children }: { children: ReactNode }) {
                   <Btn onClick={() => { setStaffHint(false); push({ name: "staff" }); }}>Open staff desk</Btn>
                   <Btn tone="ghost" onClick={() => setStaffHint(false)}>Close</Btn>
                 </div>
+              </div>
+            ) : null}
+            {introOpen ? (
+              <div className="mb-4 rounded-2xl border border-clinic/30 bg-card p-4 shadow-sm">
+                <p className="text-xs font-bold uppercase tracking-wide text-clinic">Welcome</p>
+                <h2 className="mt-1 text-lg font-bold text-navy">Mathematics Clinic</h2>
+                <p className="mt-1 text-sm text-muted">Practice, Competition, Lessons, Chat and Progress are ready from Home. Notifications has its own tab. Open Guide whenever you need help.</p>
+                <Btn className="mt-3 w-full" tone="clinic" onClick={() => setIntroOpen(false)}>Continue</Btn>
               </div>
             ) : null}
             {children}
