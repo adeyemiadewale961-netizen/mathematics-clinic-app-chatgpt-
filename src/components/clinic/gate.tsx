@@ -10,6 +10,10 @@ import { LEVELS, type Level } from "@/lib/clinic/types";
 import { beginClinicGoogleSignIn, verifyClinicPinAndEnroll } from "@/lib/auth/clinic-auth";
 import { supabase } from "@/lib/auth/supabase-client";
 
+
+const COUNTRY_CODES = "AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BV BW BY BZ CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO FR GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GS GT GU GW GY HK HM HN HR HT HU ID IE IL IM IN IO IQ IR IS IT JE JM JO JP KE KG KH KI KM KN KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP MQ MR MS MT MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM PN PR PS PT PW PY QA RE RO RS RU RW SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TF TG TH TJ TK TL TM TN TO TR TT TV TW TZ UA UG UM US UY UZ VA VC VE VG VI VN VU WF WS YE YT ZA ZM ZW".split(" ");
+const COUNTRY_NAMES = new Intl.DisplayNames(["en"], { type: "region" });
+
 export async function activateVerifiedAccount(photo = ""): Promise<string | null> {
   const loaded = await loadVerifiedClinicAccount();
   if (!loaded.ok) return loaded.error;
@@ -231,7 +235,7 @@ export function Gate() {
           <Field placeholder="Full name" value={form.fullName} onChange={(event) => setForm({ ...form, fullName: event.target.value })} aria-label="Full name" />
           <Field type="email" placeholder="Email (optional)" value={form.email} onChange={(event) => setForm({ ...form, email: event.target.value })} aria-label="Email (optional)" />
           <Field type="tel" placeholder="Phone number (optional if email is provided)" value={form.phone} onChange={(event) => setForm({ ...form, phone: event.target.value })} aria-label="Phone number" />
-          <Field placeholder="Country" value={form.country ?? ""} onChange={(event) => setForm({ ...form, country: event.target.value })} aria-label="Country" required />
+          <label className="block text-sm font-semibold">Country<select className="mt-1 min-h-11 w-full rounded-2xl border border-line bg-card px-3 text-sm" value={form.country ?? "Nigeria"} onChange={(event) => setForm({ ...form, country: event.target.value, state: "" })} aria-label="Country" required><option value="">Select your country</option>{COUNTRY_CODES.map((code) => <option key={code} value={COUNTRY_NAMES.of(code) ?? code}>{COUNTRY_NAMES.of(code) ?? code}</option>)}</select></label>
           <label className="block text-sm font-semibold">State / Province / Region<Field className="mt-1" placeholder="Enter your state, province or region" value={form.state ?? ""} onChange={(event) => setForm({ ...form, state: event.target.value })} aria-label="State, province or region" /></label>
           <div className="grid grid-cols-3 gap-2"><label className="block text-sm font-semibold">Day<Field className="mt-1" type="number" min="1" max="31" value={form.birthDay ?? 1} onChange={(event) => setForm({ ...form, birthDay: Math.max(1, Math.min(31, Number(event.target.value) || 1)) })} /></label><label className="block text-sm font-semibold">Month<Field className="mt-1" type="number" min="1" max="12" value={form.birthMonth ?? 1} onChange={(event) => setForm({ ...form, birthMonth: Math.max(1, Math.min(12, Number(event.target.value) || 1)) })} /></label><label className="block text-sm font-semibold">Year<Field className="mt-1" type="number" min="1900" max="2026" value={form.birthYear ?? 2012} onChange={(event) => { const year = Number(event.target.value); setForm({ ...form, birthYear: year, age: year ? Math.max(0, 2026 - year) : 0 }); }} /></label></div><p className="text-xs text-muted">Enter your date of birth. Age is calculated from the year.</p>
           <div className="grid grid-cols-2 gap-2">
