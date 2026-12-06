@@ -201,7 +201,7 @@ export function MultiplicationChallenge() {
               <p className="mt-1 text-3xl font-bold text-navy">{result.rank ? `#${result.rank}` : "—"}</p>
               <p className="text-xs text-muted">Among {result.total} completed participants in your state for this round</p>
             </div>
-            <Btn block tone="clinic" onClick={closeFinished}>Finish</Btn>
+            <Btn className="w-full" tone="clinic" onClick={closeFinished}>Finish</Btn>
           </>
         ) : (
           <>
@@ -279,6 +279,7 @@ export function LiveScreen() {
 
 export function HomeScreen() {
   const me = useClinic((s) => s.me());
+  const films = useClinic((s) => s.films);
   const banners = useClinic((s) => s.banners);
   const attempts = useClinic((s) => s.attempts);
   const push = useClinic((s) => s.push);
