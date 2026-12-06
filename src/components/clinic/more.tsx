@@ -253,9 +253,9 @@ export function ProgressScreen() {
       </div>
       {period === "week" ? (
         <div className="flex items-center justify-between gap-2 rounded-xl border border-line bg-card p-2">
-          <Btn tone="ghost" onClick={() => { setWeekOffset((value) => value - 1); setSelectedDay(weekKeys[0]); }}>Previous week</Btn>
+          <Btn tone="ghost" onClick={() => { const previous = new Date(weekStart); previous.setUTCDate(previous.getUTCDate() - 7); setWeekOffset((value) => value - 1); setSelectedDay(previous.toISOString().slice(0, 10)); }}>Previous week</Btn>
           <span className="text-xs font-semibold">{weekKeys[0]} – {weekKeys[6]}</span>
-          <Btn tone="ghost" disabled={weekOffset === 0} onClick={() => { setWeekOffset((value) => value + 1); setSelectedDay(weekKeys[6]); }}>Next week</Btn>
+          <Btn tone="ghost" disabled={weekOffset === 0} onClick={() => { const next = new Date(weekStart); next.setUTCDate(next.getUTCDate() + 7); setWeekOffset((value) => value + 1); setSelectedDay(next.toISOString().slice(0, 10)); }}>Next week</Btn>
         </div>
       ) : (
         <p className="text-sm text-muted">{today.toLocaleDateString("en-NG", { month: "long", year: "numeric", timeZone: "UTC" })}</p>
