@@ -3,7 +3,7 @@ import { AdminScreen } from "@/components/clinic/admin";
 import { Shell } from "@/components/clinic/chrome";
 import { AssignmentScreens, CompDetail, CompeteHome, VideoVoteScreen } from "@/components/clinic/compete";
 import { Away, Gate, LockGate, restoreVerifiedClinicSession } from "@/components/clinic/gate";
-import { CoinDesk, HomeScreen, LiveScreen, PracticeSetup, ReviewScreen, SessionScreen, VideoScreen } from "@/components/clinic/learn";
+import { CoinDesk, HomeScreen, LiveScreen, MultiplicationChallenge, PracticeSetup, ReviewScreen, SessionScreen, VideoScreen } from "@/components/clinic/learn";
 import { Splash } from "@/components/clinic/splash";
 import { WorkflowDesk } from "@/components/clinic/workflow-desk";
 import {
@@ -68,6 +68,7 @@ function ClinicApp() {
   return (
     <Shell>
       <Screens />
+      <MultiplicationChallenge />
     </Shell>
   );
 }
