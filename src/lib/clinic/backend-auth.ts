@@ -132,6 +132,23 @@ export async function signOutClinic() {
   if (error) throw error;
 }
 
+export async function recordLearningActivity(
+  activityType: "multiplication_table" | "lesson_watched" | "new_lesson_viewed",
+  sourceId: string,
+  quantity = 1,
+  metadata: Record<string, unknown> = {},
+) {
+  if (!supabase) return false;
+  const { data, error } = await supabase.rpc("mc_record_my_learning_activity", {
+    p_activity_type: activityType,
+    p_source_id: sourceId,
+    p_quantity: quantity,
+    p_metadata: metadata,
+  });
+  if (error) throw error;
+  return Boolean(data);
+}
+
 export async function redeemClinicPoints() {
   if (!supabase) throw new Error("Secure wallet is not configured.");
   const { data, error } = await supabase.rpc("mc_redeem_my_points", {
