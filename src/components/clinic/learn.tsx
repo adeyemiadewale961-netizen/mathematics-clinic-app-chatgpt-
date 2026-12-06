@@ -98,13 +98,9 @@ export function LiveScreen() {
 export function HomeScreen() {
   const me = useClinic((s) => s.me());
   const banners = useClinic((s) => s.banners);
-  const films = useClinic((s) => s.films);
   const attempts = useClinic((s) => s.attempts);
-  const sessions = useClinic((s) => s.sessions);
-  const pins = useClinic((s) => s.pins);
   const push = useClinic((s) => s.push);
   const setTab = useClinic((s) => s.setTab);
-  const unpin = useClinic((s) => s.unpin);
   const shown = useClinic((s) => s.shown);
   const [slide, setSlide] = useState(0);
   const [publishedAdverts, setPublishedAdverts] = useState<ClinicPublishedAdvert[]>([]);
@@ -128,8 +124,6 @@ export function HomeScreen() {
 
   if (!me) return null;
   const mine = attempts.filter((a) => a.userId === me.id);
-  const correct = mine.filter((a) => a.correct).length;
-  const accuracy = mine.length ? Math.round((correct / mine.length) * 100) : 0;
   const currentAdvert = publishedAdverts.length ? publishedAdverts[slide % publishedAdverts.length] : null;
   const current = banners[slide % Math.max(banners.length, 1)];
   const bannerYoutubeId = currentAdvert?.youtube_video_id || current?.youtubeId;
@@ -139,7 +133,7 @@ export function HomeScreen() {
 
   const tiles: { feature: typeof import("@/lib/clinic/types").FEATURES[number]["id"]; label: string; icon: typeof Trophy; screen?: Screen; tab?: typeof import("@/lib/clinic/types").TABS[number]["id"] }[] = [
     { feature: "drill.session", label: "Practice", icon: Sparkles, screen: { name: "practice" } },
-    { feature: "nav.competitions", label: "Competitions", icon: Trophy, tab: "competitions" },
+    { feature: "nav.competitions", label: "Competition", icon: Trophy, tab: "competitions" },
     { feature: "nav.assignments", label: "Assignments", icon: BookOpen, tab: "assignments" },
     { feature: "assign.vote", label: "Vote videos", icon: Clapperboard, screen: { name: "videos" } },
     { feature: "nav.chat", label: "Chat", icon: MessagesSquare, tab: "chat" },
@@ -180,36 +174,9 @@ export function HomeScreen() {
 
 
 
-      <Shown id="home.shortcuts">
-        <div className="flex gap-2 overflow-x-auto">
-          <Btn onClick={() => push({ name: "practice" })}>Daily drill</Btn>
-          <Btn tone="ghost" onClick={() => setTab("competitions")}>
-            Arena
-          </Btn>
-          <Btn tone="ghost" onClick={() => push({ name: "notifications" })}>
-            Audit
-          </Btn>
-        </div>
-      </Shown>
 
-      {pins.length ? (
-        <div className="flex gap-2 overflow-x-auto">
-          {pins.map((pin) => (
-            <button key={pin.id} className="rounded-full bg-mist px-3 py-2 text-xs font-semibold text-navy" onClick={() => push(pin.screen)}>
-              {pin.label}
-              <span
-                className="ml-2 text-muted"
-                onClick={(event) => {
-                  event.stopPropagation();
-                  unpin(pin.id);
-                }}
-              >
-                ×
-              </span>
-            </button>
-          ))}
-        </div>
-      ) : null}
+
+
 
       <Shown id="home.grid">
         <p className="mb-2 text-sm font-semibold">Services</p>
