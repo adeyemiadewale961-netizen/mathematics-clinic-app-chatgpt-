@@ -622,7 +622,7 @@ export function SponsorScreen() {
             <div className="rounded-xl border border-line p-3">
               <label className="block text-sm font-semibold">Attach advert video (optional)</label>
               <input className="mt-2 block w-full text-sm" type="file" accept="video/mp4,video/webm,video/quicktime" onChange={e=>setMediaFile(e.target.files?.[0]??null)} />
-              <p className="mt-1 text-xs text-muted">Your selected video will be attached to this advert request.</p>
+              <p className="mt-1 text-xs text-muted">Your selected video will upload securely and be linked to this advert request.</p>
               {mediaMessage?<p className="mt-2 text-xs text-muted" role="status">{mediaMessage}</p>:null}
               <p className="mt-1 text-xs text-muted">Your video will be reviewed by an administrator before publication.</p>
             </div>
