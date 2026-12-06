@@ -353,7 +353,7 @@ function fresh(): Data {
     killChat: false,
     killAssignments: false,
     killDrills: false,
-    uploadsSuspended: false,
+    uploadsSuspended: true,
     chatSuspended: false,
     alert: null,
     sessionUserId: null,
