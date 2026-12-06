@@ -199,7 +199,7 @@ export function HomeScreen() {
               />
             </div>
             <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 to-transparent px-3 pb-3 pt-10">
-              <p className="text-[11px] font-semibold uppercase tracking-wide text-white/80">Advert preview · 5 seconds · muted</p>
+              
               <p className="truncate text-sm font-bold">{bannerTitle}</p>
               {bannerSubtitle ? <p className="truncate text-xs text-white/80">{bannerSubtitle}</p> : null}
               <p className="mt-1 text-xs font-semibold">{bannerAudio ? "Tap to play full advert with sound" : "Tap to watch full advert"}</p>
@@ -346,7 +346,7 @@ function CloudPractice({ level }: { level: Level }) {
   return (
     <Card>
       <h3 className="font-semibold">Secure cloud practice</h3>
-      <p className="mt-1 text-sm text-muted">Uses approved Question Bank questions, server-side answer checking, daily limits and the configured coin fee. Your answer key stays private.</p>
+      <p className="mt-1 text-sm text-muted">Practise with questions selected for your level. Your answers are checked automatically.</p>
       {!paper ? <Btn className="mt-2" disabled={busy} onClick={()=>void start()}>{busy?"Starting…":"Start secure practice"}</Btn> : question ? <>
         <p className="mt-3 text-xs font-semibold text-clinic">Question {cursor+1} of {paper.questions.length}</p>
         <p className="mt-1 font-semibold">{question.prompt}</p>
@@ -650,7 +650,7 @@ export function CoinDesk() {
       <Card>
         <p className="text-xs text-clinic">Coin desk</p>
         <p className="font-display text-4xl text-navy tabular-nums">{me.coins}</p>
-        <p className="text-sm text-muted">Your balance and transaction history are loaded from your secure Supabase wallet. Paystack is the only payment provider. Checkout is verified by the server before coins are credited. Assignment questions paid in US dollars remain $3.</p>
+        <p className="text-sm text-muted">View your coin balance and transaction history. Payments are securely confirmed before coins are added. Assignment questions paid in US dollars remain $3.</p>
         <div className="mt-3 grid grid-cols-1 gap-2">
           <div className="rounded-2xl border border-line bg-mist px-3 py-3">
             <p className="font-bold">100 coins · ₦100</p>
@@ -694,13 +694,13 @@ export function CoinDesk() {
               setPayNote("Converting points securely...");
               const message = await redeem();
               if (message) setPayNote(message);
-              else setPayNote("Points converted successfully. Your Supabase wallet has been updated.");
+              else setPayNote("Points converted successfully.");
             }}
           >
             Convert 1,000 points
           </Btn>
         </div>
-        <p className="mt-3 text-sm text-muted">Coins are added only after Paystack confirms the transaction through its signed webhook and server-side verification.</p>
+        <p className="mt-3 text-sm text-muted">Coins are added after your payment is confirmed.</p>
         {payNote ? <p className="mt-3 text-sm font-semibold">{payNote}</p> : null}
       </Card>
       <ul className="space-y-2">
