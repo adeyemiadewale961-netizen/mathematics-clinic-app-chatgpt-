@@ -55,7 +55,8 @@ function pgliteBootstrapPlugin(): Plugin {
 export default defineConfig(({ command, isPreview }) => ({
   // Android WebView loads the compiled app from appassets://; relative URLs
   // keep scripts, styles and chunks inside the packaged app directory.
-  // GitHub Pages builds use the repository subpath; AppMint/WebView builds retain relative asset paths.\n  base: process.env.VITE_BASE_PATH || "./",
+  // GitHub Pages builds use the repository subpath; AppMint/WebView builds retain relative asset paths.
+  base: process.env.VITE_BASE_PATH || "./",
   server: {
     host: "0.0.0.0",
     port: 8080,
