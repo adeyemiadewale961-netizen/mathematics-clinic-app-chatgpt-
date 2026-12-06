@@ -123,7 +123,7 @@ export function ProgressScreen() {
       setCoins(Number(coinResult.data?.balance ?? 0));
       setError("");
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Your server progress could not be loaded.");
+      setError(cause instanceof Error ? cause.message : "Your progress could not be loaded. Please try again.");
     } finally {
       setLoading(false);
     }
@@ -138,7 +138,7 @@ export function ProgressScreen() {
         <h2 className="font-display text-3xl text-navy">Progress</h2>
         <Btn tone="ghost" disabled={loading} onClick={() => void refresh()}>Refresh</Btn>
       </div>
-      <p className="mt-2 text-sm">Server-recorded practice sessions: {attempts.length}. Completed: {completed.length}. Correct answers: {correct}.</p>
+      <p className="mt-2 text-sm">Practice sessions: {attempts.length}. Completed: {completed.length}. Correct answers: {correct}.</p>
       <p className="mt-2 text-sm">Points balance: {points}. Coin balance: {coins}.</p>
       {error ? <p role="alert" className="mt-2 text-sm text-miss">{error}</p> : null}
       <div className="mt-3 space-y-2">
@@ -149,7 +149,7 @@ export function ProgressScreen() {
           </div>
         ))}
       </div>
-      <p className="mt-2 text-xs text-muted">Balances and practice results are read from your authenticated Supabase account, not local device counters.</p>
+      <p className="mt-2 text-xs text-muted">Your balances and practice results are saved to your account.</p>
     </Card>
   );
 }
@@ -166,7 +166,7 @@ export function LeaderboardScreen() {
       setRows(result.leaderboard);
       setError("");
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "The server leaderboard could not be loaded.");
+      setError(cause instanceof Error ? cause.message : "The leaderboard could not be loaded. Please try again.");
     } finally {
       setLoading(false);
     }
@@ -179,7 +179,7 @@ export function LeaderboardScreen() {
         <h2 className="font-display text-3xl text-navy">Leaderboard</h2>
         <Btn tone="ghost" disabled={loading} onClick={() => void refresh()}>Refresh</Btn>
       </div>
-      <p className="text-xs text-muted">Official competition standings are read from server-generated Supabase snapshots.</p>
+      <p className="text-xs text-muted">Official competition standings.</p>
       {error ? <p role="alert" className="text-sm text-miss">{error}</p> : null}
       <ol className="space-y-2">
         {rows.map((row) => (
@@ -198,7 +198,7 @@ const SETTINGS: { key: string; title: string; body: string }[] = [
   { key: "theme", title: "Soft night colours", body: "Turns the clinic from a pale green paper to a WhatsApp-like dark green. It is not pure black and white, so it is easier on the eyes." },
   { key: "size", title: "Text size", body: "Medium is the default. Small, large, and extra large change every screen at once." },
   { key: "tts", title: "Read aloud", body: "When on, opening a screen speaks a short welcome. Mute it from the speaker button in the header at any time." },
-  { key: "retention", title: "Deleted-item memory", body: "The hidden Director view keeps deleted records forever by default. Switch to 90 days or 30 days if you want old deletions to drop. Text logs stay light. Videos stay on Drive, not in the database." },
+  { key: "retention", title: "Deleted items", body: "Choose how long deleted records are retained." },
   { key: "practice", title: "Daily practice", body: "The first practice of the day costs 20 coins. If you are short, the clinic tells you to watch Lessons or purchase coins." },
   { key: "care", title: "Customer Care calls", body: "You call the clinic. A call costs 10 coins per minute. Watch Lessons or buy coins if you do not have enough." },
   { key: "bank", title: "Question Bank", body: "Every question has a private number and staff tags. Learners only see Question 1, Question 2. Two of three managers must approve a new question, and they cannot see each other's votes." },
