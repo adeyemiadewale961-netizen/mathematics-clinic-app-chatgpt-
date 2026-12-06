@@ -84,6 +84,7 @@ function emptyStacks(): Stacks {
     counselor: [{ name: "counselor" }],
     sponsor: [{ name: "sponsor" }],
     guide: [{ name: "guide" }],
+    notifications: [{ name: "notifications" }],
   };
 }
 
