@@ -330,6 +330,8 @@ export type Advert = {
   paidCoins: number;
   declineNote?: string;
   audience?: "teachers" | "students" | "parents" | "ts" | "sp" | "tp" | "all";
+  /** Explicit per-advert staff sound override. Defaults off. */
+  audioOverrideEnabled?: boolean;
 };
 
 export type VideoClip = {
