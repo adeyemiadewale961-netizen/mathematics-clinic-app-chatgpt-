@@ -4,7 +4,7 @@ import { useClinic } from "@/lib/clinic/store";
 import { FEATURES, LEVELS, type Choice, type DriveVault, type Level, type SubAdmin } from "@/lib/clinic/types";
 import { pullYoutube } from "@/lib/clinic/youtube";
 import { supabase } from "@/lib/auth/supabase-client";
-import { giftClinicCoins, listClinicDriveMedia, loadAdminClinicAdverts, previewClinicDriveMedia, reviewClinicDriveMedia, setClinicAdvertAudioOverride, type ClinicAdminAdvert, type ClinicDriveMedia } from "@/lib/clinic/backend-auth";
+import { giftClinicCoins, listClinicDriveMedia, loadAdminClinicAdverts, previewClinicDriveMedia, reviewClinicDriveMedia, setClinicAdvertAudioOverride, setClinicCoinGiftPermission, type ClinicAdminAdvert, type ClinicDriveMedia } from "@/lib/clinic/backend-auth";
 
 function DriveMediaReview() {
   const [items,setItems]=useState<ClinicDriveMedia[]>([]);
@@ -92,6 +92,9 @@ function CoinGiftControls() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const [permissionClinicId, setPermissionClinicId] = useState("");
+  const [permissionMessage, setPermissionMessage] = useState("");
+  const [permissionBusy, setPermissionBusy] = useState(false);
   const submit = async () => {
     const coins = Number(amount);
     if (!Number.isInteger(coins) || coins < 1 || coins > 100000) { setError("Enter a valid coin amount."); return; }
@@ -133,6 +136,25 @@ function CoinGiftControls() {
       {error ? <p role="alert" className="mt-2 text-sm text-miss">{error}</p> : null}
       {message ? <p role="status" className="mt-2 text-sm font-semibold text-clinic">{message}</p> : null}
       <Btn className="mt-3 w-full" tone="clinic" disabled={busy} onClick={() => void submit()}>{busy ? "Sending gift…" : "Send bonus coins"}</Btn>
+      <div className="mt-4 border-t border-line pt-3">
+        <p className="text-sm font-semibold">Allow another account to gift coins</p>
+        <Field className="mt-2" value={permissionClinicId} onChange={(event) => setPermissionClinicId(event.target.value)} placeholder="Account Clinic ID" aria-label="Account to grant coin-gifting permission" />
+        <div className="mt-2 flex gap-2">
+          <Btn tone="ghost" disabled={permissionBusy || !permissionClinicId.trim()} onClick={async () => {
+            setPermissionBusy(true); setPermissionMessage("");
+            try { await setClinicCoinGiftPermission(permissionClinicId.trim(), true); setPermissionMessage("Coin-gifting permission granted."); }
+            catch (cause) { setPermissionMessage(cause instanceof Error ? cause.message : "Permission could not be granted."); }
+            finally { setPermissionBusy(false); }
+          }}>Grant permission</Btn>
+          <Btn tone="miss" disabled={permissionBusy || !permissionClinicId.trim()} onClick={async () => {
+            setPermissionBusy(true); setPermissionMessage("");
+            try { await setClinicCoinGiftPermission(permissionClinicId.trim(), false); setPermissionMessage("Coin-gifting permission removed."); }
+            catch (cause) { setPermissionMessage(cause instanceof Error ? cause.message : "Permission could not be removed."); }
+            finally { setPermissionBusy(false); }
+          }}>Remove</Btn>
+        </div>
+        {permissionMessage ? <p role="status" className="mt-2 text-xs text-muted">{permissionMessage}</p> : null}
+      </div>
     </Card>
   );
 }
@@ -368,7 +390,7 @@ export function AdminScreen() {
       {lead ? <ClinicSecurityReports /> : null}
       {lead ? <DriveMediaReview /> : null}
       {lead ? <AdvertAudioControls /> : null}
-      {lead ? <CoinGiftControls /> : null}
+      <CoinGiftControls />
 
       {lead ? (
         <Card>
