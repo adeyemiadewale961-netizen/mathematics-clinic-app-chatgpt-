@@ -1,3 +1,4 @@
+// Progress activity and wallet summaries are sourced from mc_practice_attempts, mc_points_accounts and mc_coin_wallets.
 import { useCallback, useEffect, useState } from "react";
 import { Share2 } from "lucide-react";
 import { Btn, Card, Field, Area } from "@/components/clinic/chrome";
