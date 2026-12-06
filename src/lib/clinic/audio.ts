@@ -70,3 +70,13 @@ export function playLock() {
   tone(ctx, 220, now, 0.08, 0.05, "square");
   tone(ctx, 140, now + 0.09, 0.16, 0.04, "triangle");
 }
+
+/** A clearly audible in-app notification chime. */
+export function playNotification() {
+  const ctx = audioContext();
+  if (!ctx) return;
+  const now = ctx.currentTime + 0.02;
+  tone(ctx, 784, now, 0.18, 0.16, "triangle");
+  tone(ctx, 988, now + 0.14, 0.22, 0.18, "triangle");
+  tone(ctx, 1174.66, now + 0.30, 0.30, 0.18, "sine");
+}
