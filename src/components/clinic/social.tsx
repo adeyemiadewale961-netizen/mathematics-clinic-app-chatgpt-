@@ -1160,20 +1160,21 @@ export function AssocScreen({ id }: { id: string }) {
   const listEnd = useRef<HTMLDivElement | null>(null);
 
   const refresh = useCallback(async () => {
-    if (!supabase) throw new Error("Chat is temporarily unavailable.");
-    const { data: auth, error: authError } = await supabase.auth.getUser();
+    const client = supabase;
+    if (!client) throw new Error("Chat is temporarily unavailable.");
+    const { data: auth, error: authError } = await client.auth.getUser();
     if (authError || !auth.user) throw new Error("Sign in to open this chat.");
     setUserId(auth.user.id);
-    const { data: room, error: roomError } = await supabase.rpc("mc_open_association_conversation", { p_association_id: id });
+    const { data: room, error: roomError } = await client.rpc("mc_open_association_conversation", { p_association_id: id });
     if (roomError) throw roomError;
     const roomId = String(room);
     setConversationId(roomId);
-    const { data, error: messagesError } = await supabase.rpc("mc_list_association_messages", { p_association_id: id });
+    const { data, error: messagesError } = await client.rpc("mc_list_association_messages", { p_association_id: id });
     if (messagesError) throw messagesError;
     const rows = (Array.isArray(data) ? data : []) as AssociationMessage[];
     const withAudio = await Promise.all(rows.map(async (message) => {
       if (!message.voice_path) return message;
-      const signed = await supabase.storage.from("mc-chat-voice").createSignedUrl(message.voice_path, 3600);
+      const signed = await client.storage.from("mc-chat-voice").createSignedUrl(message.voice_path, 3600);
       return { ...message, voice_url: signed.data?.signedUrl };
     }));
     setMessages(withAudio);
@@ -1190,12 +1191,13 @@ export function AssocScreen({ id }: { id: string }) {
   }, [me?.id, id, refresh]);
 
   useEffect(() => {
-    if (!supabase || !conversationId) return;
-    const channel = supabase.channel("association-chat-" + conversationId)
+    const client = supabase;
+    if (!client || !conversationId) return;
+    const channel = client.channel("association-chat-" + conversationId)
       .on("postgres_changes", { event: "*", schema: "public", table: "mc_messages", filter: "room_id=eq." + conversationId }, () => {
         void refresh().catch(() => undefined);
       }).subscribe();
-    return () => { void supabase.removeChannel(channel); };
+    return () => { void client.removeChannel(channel); };
   }, [conversationId, refresh]);
 
   useEffect(() => { listEnd.current?.scrollIntoView({ behavior: "smooth" }); }, [messages.length]);
