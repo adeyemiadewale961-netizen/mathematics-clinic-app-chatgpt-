@@ -95,7 +95,7 @@ function Screens({ onReplay }: { onReplay: () => void }) {
     case "review":
       return <ReviewScreen sessionId={screen.sessionId} />;
     case "video":
-      return <VideoScreen youtubeId={screen.youtubeId} title={screen.title} />;
+      return <VideoScreen youtubeId={screen.youtubeId} title={screen.title} audioOverrideEnabled={screen.audioOverrideEnabled} />;
     case "competitions":
       return <CompeteHome />;
     case "comp":
