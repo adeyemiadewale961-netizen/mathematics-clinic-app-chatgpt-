@@ -152,6 +152,14 @@ export function HomeScreen() {
 
 
 
+      <Shown id="home.shortcuts">
+        <div className="grid grid-cols-3 gap-2">
+          <Btn className="w-full" onClick={() => push({ name: "practice" })}>Daily drill</Btn>
+          <Btn className="w-full" tone="ghost" onClick={() => setTab("competitions")}>Competition</Btn>
+          <Btn className="w-full" tone="ghost" onClick={() => push({ name: "notifications" })}>Notifications</Btn>
+        </div>
+      </Shown>
+
       <Shown id="home.grid">
         <p className="mb-2 text-sm font-semibold">Services</p>
         <div className="grid grid-cols-4 gap-2">
