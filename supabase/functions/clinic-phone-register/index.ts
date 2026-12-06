@@ -129,6 +129,8 @@ Deno.serve(async (request: Request) => {
       p_salutation: salutation || null,
       p_age: age,
       p_birth_year: Number(body.birth_year),
+      p_birth_day: Number(body.birth_day),
+      p_birth_month: Number(body.birth_month),
       p_academic_level: level,
       p_state: state || null,
       p_country: country,
