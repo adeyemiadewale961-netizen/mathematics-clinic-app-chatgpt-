@@ -9,6 +9,31 @@ const corsHeaders = {
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
   status, headers: { ...corsHeaders, "Content-Type": "application/json", "Cache-Control": "no-store" },
 });
+
+const rateLimitHash = async (action: string, value: string) => {
+  const secret = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  if (!secret) throw new Error("Rate-limit signing key is unavailable.");
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret),
+    { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const signature = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(`${action}:${value}`));
+  return Array.from(new Uint8Array(signature), (b) => b.toString(16).padStart(2, "0")).join("");
+};
+const requestIp = (request: Request) =>
+  (request.headers.get("cf-connecting-ip") || request.headers.get("x-forwarded-for")?.split(",")[0] || "").trim();
+const consumeRateLimit = async (
+  admin: ReturnType<typeof getAdmin>, action: string, value: string, maxAttempts: number, windowSeconds: number,
+) => {
+  if (!admin || !value) return { allowed: false, retry: 60 };
+  const bucketHash = await rateLimitHash(action, value);
+  const { data, error } = await admin.rpc("mc_consume_auth_rate_limit", {
+    p_bucket_hash: bucketHash, p_action: action, p_max_attempts: maxAttempts, p_window_seconds: windowSeconds,
+  });
+  if (error || !Array.isArray(data) || typeof data[0]?.allowed !== "boolean") {
+    throw new Error("Authentication rate limiting is unavailable.");
+  }
+  return { allowed: data[0].allowed as boolean, retry: Number(data[0].retry_after_seconds) || 0 };
+};
+
 const phoneDigits = (value: unknown) => typeof value === "string" ? value.replace(/[^0-9]/g, "") : "";
 const syntheticEmail = async (phone: string) => {
   const bytes = new TextEncoder().encode(phone);
@@ -47,6 +72,20 @@ Deno.serve(async (request: Request) => {
   }
   if (clinicId && !/^[A-Z]{2,5}\d{1,12}$/.test(clinicId)) {
     return json({ error: "Enter a valid Clinic ID." }, 400);
+  }
+
+
+  try {
+    const identifierKey = clinicId || (isEmail ? identifier.toLowerCase() : phone);
+    const identifierLimit = await consumeRateLimit(admin, "phone_login_identifier", identifierKey, 10, 900);
+    if (!identifierLimit.allowed) return json({ error: "Too many sign-in attempts. Please wait before trying again." }, 429);
+    const ip = requestIp(request);
+    if (ip) {
+      const ipLimit = await consumeRateLimit(admin, "phone_login_ip", ip, 60, 900);
+      if (!ipLimit.allowed) return json({ error: "Too many sign-in attempts from this connection. Please try again later." }, 429);
+    }
+  } catch {
+    return json({ error: "Sign-in protection is temporarily unavailable. Please try again shortly." }, 503);
   }
 
   let accountQuery = admin
