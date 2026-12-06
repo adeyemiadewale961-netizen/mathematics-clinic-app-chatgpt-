@@ -41,7 +41,7 @@ export function CompeteHome() {
         <h2 className="font-display text-3xl text-navy">The arena</h2>
         <Btn tone="ghost" disabled={busy} onClick={() => void refresh()}>Refresh</Btn>
       </div>
-      <p className="text-sm text-muted">Competition schedules and registration are managed by the Mathematics Clinic server.</p>
+      <p className="text-sm text-muted">View upcoming competitions, schedules and registration.</p>
       {error ? <p role="alert" className="text-sm text-miss">{error}</p> : null}
       {tiers.map((item) => {
         const rows = competitions.filter((competition) => competition.competition_tier === item.tier);
@@ -88,7 +88,7 @@ function ServerCompetitionDetail({ kind }: { kind: CompKind }) {
       }
       setMessage("");
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "The competition schedule could not be loaded.");
+      setMessage(error instanceof Error ? error.message : "The competition schedule could not be loaded. Please try again.");
     } finally {
       setBusy(false);
     }
@@ -103,7 +103,7 @@ function ServerCompetitionDetail({ kind }: { kind: CompKind }) {
   if (kind === "invite") {
     return (
       <div className="space-y-3">
-        <h2 className="font-display text-3xl text-navy">Server invitations</h2>
+        <h2 className="font-display text-3xl text-navy">Invitations</h2>
         <Card>
           <Field value={contact} onChange={(event) => setContact(event.target.value)} placeholder="Friend's email or phone" aria-label="Invitee contact"/>
           <Btn className="mt-2" disabled={busy || !contact.trim()} onClick={() => void (async () => {
@@ -124,7 +124,7 @@ function ServerCompetitionDetail({ kind }: { kind: CompKind }) {
             try {
               await acceptClinicInvite(inviteCode.trim());
               setInviteCode("");
-              setMessage("Invitation accepted and reward processed by the server.");
+              setMessage("Invitation accepted. Your reward has been added.");
               await refresh();
             } catch (error) { setMessage(error instanceof Error ? error.message : "Invitation could not be accepted."); }
             finally { setBusy(false); }
@@ -138,7 +138,7 @@ function ServerCompetitionDetail({ kind }: { kind: CompKind }) {
   return (
     <div className="space-y-3">
       <h2 className="font-display text-3xl text-navy">{compLabel(kind)}</h2>
-      <p className="text-sm text-muted">{kind === "spectator" ? "Live competition stages are listed from the official server schedule." : "Competition schedules, stages, registration and progress are loaded from Mathematics Clinic's Supabase records."}</p>
+      <p className="text-sm text-muted">{kind === "spectator" ? "Watch the published live competition stages." : "View competition schedules, stages, registration and your progress."}</p>
       <Btn tone="ghost" disabled={busy} onClick={() => void refresh()}>Refresh schedule</Btn>
       {message ? <p role="alert" className="text-sm text-miss">{message}</p> : null}
       {matching.map((competition) => {
@@ -161,14 +161,14 @@ function ServerCompetitionDetail({ kind }: { kind: CompKind }) {
               setMessage("");
               try {
                 await registerForCompetition(String(competition.id));
-                setMessage("Your registration is recorded on the server.");
+                setMessage("Your registration is complete.");
                 await refresh();
               } catch (error) {
                 setMessage(error instanceof Error ? error.message : "Registration could not be completed.");
               } finally {
                 setBusy(false);
               }
-            })()}>Register with server</Btn> : <p className="mt-3 text-sm font-semibold text-clinic">Live stage · {String(competition.current_stage ?? 1)}</p>}
+            })()}>Register</Btn> : <p className="mt-3 text-sm font-semibold text-clinic">Live stage · {String(competition.current_stage ?? 1)}</p>}
           </Card>
         );
       })}
@@ -216,7 +216,7 @@ export function VideoVoteScreen() {
         <h2 className="font-display text-3xl text-navy">Vote for Video Approval</h2>
         <Btn tone="ghost" disabled={busy} onClick={() => void refresh()}>Refresh</Btn>
       </div>
-      <p className="text-sm text-muted">Votes and approval status are recorded by Supabase. A vote costs 10 coins. No download button.</p>
+      <p className="text-sm text-muted">Vote to support a video. Each vote costs 10 coins.</p>
       <Card>
         <Field value={title} onChange={(event) => setTitle(event.target.value)} placeholder="Video title" aria-label="Video title"/>
         {err ? <p role="alert" className="mt-2 text-sm text-miss">{err}</p> : null}
@@ -270,7 +270,7 @@ export function AssignmentScreens({ id }: { id?: string }) {
       setAssignments(result.assignments);
       setMessage("");
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Assignments could not be loaded from the server.");
+      setMessage(error instanceof Error ? error.message : "Assignments could not be loaded. Please try again.");
     } finally {
       setBusy(false);
     }
@@ -311,7 +311,7 @@ export function AssignmentScreens({ id }: { id?: string }) {
   return (
     <div className="space-y-3">
       <h2 className="font-display text-3xl text-navy">Assignments</h2>
-      <p className="text-sm text-muted">Assignments, submissions and marking are saved as authenticated Supabase records.</p>
+      <p className="text-sm text-muted">View assignments, submit your work and check your feedback.</p>
       {message ? <p role="status" className="rounded-xl bg-mist p-3 text-sm">{message}</p> : null}
       {staff ? (
         <Card>
@@ -326,7 +326,7 @@ export function AssignmentScreens({ id }: { id?: string }) {
           <Btn className="mt-2" disabled={busy || !title.trim()} onClick={()=>void run(async()=>{
             await createTeacherAssignment({title,instructions,level});
             setTitle("");setInstructions("");
-          },"Assignment published to the server.")}>Publish assignment</Btn>
+          },"Assignment published.")}>Publish assignment</Btn>
         </Card>
       ) : null}
       <Card>
