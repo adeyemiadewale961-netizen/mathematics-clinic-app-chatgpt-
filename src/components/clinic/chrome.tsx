@@ -10,7 +10,6 @@ import {
   type TextareaHTMLAttributes,
 } from "react";
 import {
-  Bell,
   BookOpen,
   Check,
   ChevronLeft,
@@ -175,6 +174,7 @@ export function Charge({
 const ICONS: Record<TabId, typeof Home> = {
   home: Home,
   competitions: Trophy,
+  notifications: Bell,
   assignments: ClipboardCheck,
   chat: MessagesSquare,
   counselor: HeartHandshake,
@@ -182,7 +182,7 @@ const ICONS: Record<TabId, typeof Home> = {
   guide: BookOpen,
 };
 
-export function Shell({ children, onReplay }: { children: ReactNode; onReplay: () => void }) {
+export function Shell({ children }: { children: ReactNode }) {
   const me = useClinic((s) => s.me());
   const shown = useClinic((s) => s.shown);
   const activeTab = useClinic((s) => s.activeTab);
@@ -386,22 +386,7 @@ export function Shell({ children, onReplay }: { children: ReactNode; onReplay: (
               >
                 <Lock className="size-5" />
               </button>
-              <button
-                className="inline-flex size-11 items-center justify-center rounded-full bg-white/15 text-white"
-                aria-label="Notices"
-                onClick={() => push({ name: "notifications" })}
-                onPointerDown={() => {
-                  noticeHold.current = window.setTimeout(() => setNoticesOpen(true), 500);
-                }}
-                onPointerUp={() => {
-                  if (noticeHold.current) window.clearTimeout(noticeHold.current);
-                }}
-                onPointerLeave={() => {
-                  if (noticeHold.current) window.clearTimeout(noticeHold.current);
-                }}
-              >
-                <Bell className="size-5" />
-              </button>
+
             </div>
             {noticesOpen ? (
               <div className="mt-2 space-y-2 rounded-2xl bg-white/10 p-3 text-sm">
@@ -501,9 +486,6 @@ export function Shell({ children, onReplay }: { children: ReactNode; onReplay: (
               </div>
             ) : null}
             {children}
-            <button className="mt-8 text-xs text-muted underline" onClick={onReplay}>
-              Replay the opening drawing
-            </button>
           </main>
 
           <nav className="sticky bottom-0 z-20 flex gap-1 overflow-x-auto border-t border-line bg-card px-2 py-2">
