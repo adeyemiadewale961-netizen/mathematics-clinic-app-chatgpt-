@@ -1,3 +1,13 @@
+-- Students can watch approved adverts on Home, but cannot submit them.
+alter table public.mc_app_settings
+  add column if not exists student_advert_submission_enabled boolean not null default false;
+update public.mc_app_settings
+set student_adverts_enabled = true,
+    student_advert_submission_enabled = false,
+    parent_teacher_adverts_enabled = true,
+    updated_at = now()
+where id = true;
+
 -- Approved adverts are visible to the audience selected by the parent/teacher.
 -- Students may read approved adverts for the home carousel, but cannot submit them.
 drop policy if exists "adverts visible to parents teachers and staff" on public.mc_adverts;
