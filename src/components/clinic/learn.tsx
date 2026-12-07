@@ -96,6 +96,7 @@ export function LiveScreen() {
 export function HomeScreen() {
   const me = useClinic((s) => s.me());
   const adverts = useClinic((s) => s.adverts);
+  const motivations = useClinic((s) => s.motivations ?? []);
   const push = useClinic((s) => s.push);
   const setTab = useClinic((s) => s.setTab);
   const shown = useClinic((s) => s.shown);
@@ -122,6 +123,8 @@ export function HomeScreen() {
 
   if (!me) return null;
   const advert = liveAdverts.length ? liveAdverts[slide % liveAdverts.length] : null;
+  const now = Date.now();
+  const motivation = motivations.find((item) => item.active && (!item.startsAt || new Date(item.startsAt).getTime() <= now) && (!item.endsAt || new Date(item.endsAt).getTime() >= now));
 
   const tiles: { feature: typeof import("@/lib/clinic/types").FEATURES[number]["id"]; label: string; icon: typeof Trophy; screen?: Screen; tab?: typeof import("@/lib/clinic/types").TABS[number]["id"] }[] = [
     { feature: "nav.assignments", label: "Assignments", icon: BookOpen, tab: "assignments" },
@@ -147,7 +150,7 @@ export function HomeScreen() {
     <div className="space-y-3">
       <Card>
         <p className="text-xs font-semibold uppercase tracking-wide text-clinic">Daily motivation</p>
-        <p className="mt-1 text-sm font-semibold text-navy">Every question you understand is progress. Keep practising, stay curious, and give yourself time to improve.</p>
+        <p className="mt-1 text-sm font-semibold text-navy">{motivation?.text ?? "Keep learning one step at a time. Every question you understand is progress."}</p>
       </Card>
 
       {shown("home.banner") && !showTiles && advert ? (
