@@ -43,7 +43,7 @@ export function LessonsScreen() {
   const topic = topics.find((item) => item.id === topicId) ?? null;
   const sub = topic?.subs.find((item) => item.id === subId) ?? null;
   const films = questions.filter(
-    (q) => topic && sub && q.topic === topic.name && q.subtopic === sub.name && q.tag !== "X" && q.bankStatus !== "draft" && !hidden.includes(q.level),
+    (q) => topic && sub && q.topic === topic.name && q.subtopic === sub.name && (staff || q.level <= me.level) && q.tag !== "X" && q.bankStatus !== "draft" && !hidden.includes(q.level),
   );
 
   const share = (title: string, youtubeId: string) => {
