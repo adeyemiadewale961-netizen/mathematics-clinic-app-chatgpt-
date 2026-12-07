@@ -44,9 +44,11 @@ html[data-size="xl"] { font-size: 21px; }
   html {
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    overscroll-behavior-y: none;
   }
   body {
     margin: 0;
+    overscroll-behavior-y: none;
     background: var(--color-paper);
     color: var(--color-ink);
     font-family: var(--font-sans);
