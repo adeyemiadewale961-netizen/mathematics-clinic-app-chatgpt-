@@ -590,6 +590,8 @@ export function SponsorScreen() {
   const [agreed, setAgreed] = useState(false);
   const [audience, setAudience] = useState<"teachers" | "students" | "parents" | "ts" | "sp" | "tp" | "all">("all");
   const [error, setError] = useState("");
+  const canManageOrViewAdverts = me?.role === "parent" || me?.role === "teacher" || me?.role === "lead" || Boolean(me?.subAdmin);
+  if (!canManageOrViewAdverts) return <Card>Advert and sponsorship features are available to parents and teachers only.</Card>;
   const visible = adverts.filter((ad) => {
     const who = ad.audience ?? "all";
     if (!me || who === "all") return true;
@@ -649,12 +651,9 @@ export function SponsorScreen() {
             <label className="block text-sm">
               Who sees it
               <select className="mt-1 min-h-11 w-full rounded-2xl border border-line bg-card px-3" value={audience} onChange={(e) => setAudience(e.target.value as typeof audience)}>
-                <option value="all">All</option>
+                <option value="all">All parents and teachers</option>
                 <option value="teachers">Teachers only</option>
-                <option value="students">Students only</option>
                 <option value="parents">Parents only</option>
-                <option value="ts">Teachers and students</option>
-                <option value="sp">Students and parents</option>
                 <option value="tp">Teachers and parents</option>
               </select>
             </label>
