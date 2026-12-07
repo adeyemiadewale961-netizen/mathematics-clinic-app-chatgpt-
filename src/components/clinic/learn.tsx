@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import {
   BarChart3,
+  Bell,
   BookOpen,
   Clapperboard,
   Coins,
@@ -10,6 +11,8 @@ import {
   Radio,
   Sparkles,
   Trophy,
+  Settings,
+  ShieldCheck,
   Users,
 } from "lucide-react";
 import { Area, Btn, Card, Charge, Killed, Shown, SmilePop } from "@/components/clinic/chrome";
@@ -90,39 +93,41 @@ export function LiveScreen() {
   );
 }
 
-function currentBannerSeconds(banners: { seconds: number }[], slide: number) {
-  return banners[slide % Math.max(banners.length, 1)]?.seconds || 6;
-}
-
 export function HomeScreen() {
   const me = useClinic((s) => s.me());
   const banners = useClinic((s) => s.banners);
-  const films = useClinic((s) => s.films);
-  const attempts = useClinic((s) => s.attempts);
-  const sessions = useClinic((s) => s.sessions);
-  const pins = useClinic((s) => s.pins);
+  const adverts = useClinic((s) => s.adverts);
   const push = useClinic((s) => s.push);
   const setTab = useClinic((s) => s.setTab);
-  const unpin = useClinic((s) => s.unpin);
   const shown = useClinic((s) => s.shown);
   const [slide, setSlide] = useState(0);
+  const [showTiles, setShowTiles] = useState(false);
+  const liveAdverts = adverts.filter((ad) => ad.status === "live").sort((a, b) => b.priority - a.priority);
+  const promoCount = liveAdverts.length + banners.length;
 
   useEffect(() => {
-    if (!banners.length || !shown("home.banner")) return;
-    const seconds = Math.max(5, Math.min(6, currentBannerSeconds(banners, slide)));
-    const timer = window.setTimeout(() => setSlide((n) => (n + 1) % banners.length), seconds * 1000);
+    if (!promoCount || !shown("home.banner")) {
+      setShowTiles(true);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      if (showTiles) {
+        setShowTiles(false);
+        setSlide((n) => (n + 1) % promoCount);
+      } else {
+        setShowTiles(true);
+      }
+    }, showTiles ? 1000 : 5000);
     return () => window.clearTimeout(timer);
-  }, [banners, slide, shown]);
+  }, [promoCount, showTiles, shown]);
 
   if (!me) return null;
-  const mine = attempts.filter((a) => a.userId === me.id);
-  const correct = mine.filter((a) => a.correct).length;
-  const accuracy = mine.length ? Math.round((correct / mine.length) * 100) : 0;
-  const current = banners[slide % Math.max(banners.length, 1)];
+  const advert = slide < liveAdverts.length ? liveAdverts[slide] : null;
+  const film = !advert && banners.length
+    ? banners[(slide - liveAdverts.length + banners.length) % banners.length]
+    : null;
 
   const tiles: { feature: typeof import("@/lib/clinic/types").FEATURES[number]["id"]; label: string; icon: typeof Trophy; screen?: Screen; tab?: typeof import("@/lib/clinic/types").TABS[number]["id"] }[] = [
-    { feature: "drill.session", label: "Practice", icon: Sparkles, screen: { name: "practice" } },
-    { feature: "nav.competitions", label: "Competitions", icon: Trophy, tab: "competitions" },
     { feature: "nav.assignments", label: "Assignments", icon: BookOpen, tab: "assignments" },
     { feature: "assign.vote", label: "Vote videos", icon: Clapperboard, screen: { name: "videos" } },
     { feature: "nav.chat", label: "Chat", icon: MessagesSquare, tab: "chat" },
@@ -131,156 +136,63 @@ export function HomeScreen() {
     { feature: "nav.sponsor", label: "Adverts", icon: Megaphone, tab: "sponsor" },
     { feature: "home.analytics", label: "Progress", icon: BarChart3, screen: { name: "progress" } },
     { feature: "comp.spectator", label: "Leaderboard", icon: Trophy, screen: { name: "leaderboard" } },
-    { feature: "home.tutorials", label: "Lessons", icon: Clapperboard, screen: { name: "lessons" } },
+    { feature: "home.tutorials", label: "Lessons", icon: Clapperboard, tab: "lessons" },
     { feature: "live.meet", label: "Live meeting", icon: Radio, screen: { name: "live" } },
     { feature: "nav.guide", label: "Guide", icon: BookOpen, tab: "guide" },
     { feature: "coins.desk", label: "Coins", icon: Coins, screen: { name: "coins" } },
+    { feature: "home.notifications", label: "Notifications", icon: Bell, screen: { name: "notifications" } },
+    { feature: "home.settings", label: "Settings", icon: Settings, screen: { name: "settings" } },
+    ...(me.role === "lead" || me.subAdmin ? [{ feature: "home.staff" as const, label: "Lead desk", icon: ShieldCheck, screen: { name: "admin" } as Screen }] : []),
+    ...(me.role === "teacher" ? [{ feature: "role.teacher" as const, label: "Teacher studio", icon: Users, screen: { name: "teacher" } as Screen }] : []),
+    ...(me.role === "parent" ? [{ feature: "role.parent" as const, label: "Parent desk", icon: Users, screen: { name: "parent" } as Screen }] : []),
   ];
 
   return (
-    <div className="space-y-4">
-      {me.role === "teacher" && shown("role.teacher") ? (
-        <Card>
-          <p className="text-xs font-semibold tracking-wide text-clinic uppercase">Teacher preview</p>
-          <h2 className="font-display text-2xl text-navy">The studio is still being furnished</h2>
-          <p className="mt-1 text-sm text-muted">Peer hubs, treatment forums, training, jobs, and the assignment queue are open as a preview.</p>
-          <Btn className="mt-3" onClick={() => push({ name: "teacher" })}>
-            Open studio
-          </Btn>
-        </Card>
-      ) : null}
-      {me.role === "parent" && shown("role.parent") ? (
-        <Card>
-          <p className="text-xs font-semibold tracking-wide text-clinic uppercase">Parent preview</p>
-          <h2 className="font-display text-2xl text-navy">The household desk is in preview</h2>
-          <Btn className="mt-3" tone="clinic" onClick={() => push({ name: "parent" })}>
-            Open parent desk
-          </Btn>
-        </Card>
-      ) : null}
-
-      <Shown id="home.banner">
-        {current ? (
-          <Charge text={`${current.title}. ${current.subtitle}`} label={current.title} screen={{ name: "video", youtubeId: current.youtubeId, title: current.title }}>
-            <button
-              className="w-full overflow-hidden rounded-2xl bg-card text-left text-ink"
-              onClick={() => push({ name: "video", youtubeId: current.youtubeId, title: current.title })}
-            >
-              <img src={`https://i.ytimg.com/vi/${current.youtubeId}/hqdefault.jpg`} alt="" className="h-28 w-full object-cover" />
+    <div className="space-y-3">
+      {shown("home.banner") && !showTiles && promoCount > 0 ? (
+        advert ? (
+          <Card>
+            <p className="text-xs font-semibold uppercase tracking-wide text-clinic">Sponsored advert</p>
+            <h2 className="mt-1 font-display text-2xl text-navy">{advert.sponsor}</h2>
+            <p className="mt-2 text-sm text-muted">{advert.message}</p>
+            <p className="mt-3 text-xs font-semibold text-clinic">Advert · 5 seconds</p>
+            <Btn className="mt-2" tone="ghost" onClick={() => setTab("sponsor")}>Advert details</Btn>
+          </Card>
+        ) : film ? (
+          <Charge text={`${film.title}. ${film.subtitle}`} label={film.title} screen={{ name: "video", youtubeId: film.youtubeId, title: film.title }}>
+            <button className="w-full overflow-hidden rounded-2xl bg-card text-left text-ink" onClick={() => push({ name: "video", youtubeId: film.youtubeId, title: film.title })}>
+              <img src={`https://i.ytimg.com/vi/${film.youtubeId}/hqdefault.jpg`} alt="" className="h-32 w-full object-cover" />
               <div className="px-3 py-2">
-                <p className="text-xs text-muted">Next in {Math.max(5, Math.min(6, current.seconds || 6))}s</p>
-                <p className="truncate text-sm font-semibold">{current.title}</p>
+                <p className="text-xs font-semibold uppercase tracking-wide text-clinic">Motivation · 5 seconds</p>
+                <p className="text-sm font-semibold">{film.title}</p>
+                <p className="text-xs text-muted">{film.subtitle}</p>
               </div>
             </button>
           </Charge>
-        ) : null}
-      </Shown>
-
-      <Card>
-        <p className="font-semibold">Time, target, task</p>
-        <p className="mt-1 text-sm text-muted">Reading aloud starts off. Turn it on in the header if you want the clinic to speak. Each slot: green when you tap done, red if you have not.</p>
-        <TttToday />
-      </Card>
-
-      <Shown id="home.analytics">
-        <div className="grid grid-cols-2 gap-2">
-          <Card>
-            <p className="text-xl font-semibold tabular-nums">{accuracy}%</p>
-            <p className="text-xs text-muted">Accuracy</p>
-          </Card>
-          <Card>
-            <p className="text-xl font-semibold tabular-nums">{sessions.filter((s) => s.userId === me.id && s.finished).length}</p>
-            <p className="text-xs text-muted">Sessions</p>
-          </Card>
-        </div>
-      </Shown>
-
-      <Shown id="home.shortcuts">
-        <div className="flex gap-2 overflow-x-auto">
-          <Btn onClick={() => push({ name: "practice" })}>Daily drill</Btn>
-          <Btn tone="ghost" onClick={() => setTab("competitions")}>
-            Arena
-          </Btn>
-          <Btn tone="ghost" onClick={() => push({ name: "notifications" })}>
-            Audit
-          </Btn>
-        </div>
-      </Shown>
-
-      {pins.length ? (
-        <div className="flex gap-2 overflow-x-auto">
-          {pins.map((pin) => (
-            <button key={pin.id} className="rounded-full bg-mist px-3 py-2 text-xs font-semibold text-navy" onClick={() => push(pin.screen)}>
-              {pin.label}
-              <span
-                className="ml-2 text-muted"
-                onClick={(event) => {
-                  event.stopPropagation();
-                  unpin(pin.id);
-                }}
-              >
-                ×
-              </span>
-            </button>
-          ))}
-        </div>
+        ) : null
       ) : null}
 
-      <Shown id="home.grid">
-        <p className="mb-2 text-sm font-semibold">Services</p>
-        <div className="grid grid-cols-4 gap-2">
-          {tiles
-            .filter((tile) => shown(tile.feature))
-            .filter((tile) => (tile.feature === "role.teacher" ? me.role === "teacher" || me.role === "lead" : true))
-            .filter((tile) => (tile.feature === "role.parent" ? me.role === "parent" || me.role === "lead" : true))
-            .map((tile) => {
+      {showTiles || !shown("home.banner") || promoCount === 0 ? (
+        <Shown id="home.grid">
+          <div className="grid grid-cols-3 gap-2">
+            {tiles.filter((tile) => shown(tile.feature)).map((tile) => {
               const Icon = tile.icon;
               return (
-                <Charge key={tile.label} text={tile.label} label={tile.label} screen={tile.screen ?? { name: "home" }}>
-                  <button
-                    className="flex min-h-20 w-full flex-col items-center justify-center gap-1 rounded-2xl bg-mist px-1 py-2 text-ink"
-                    onClick={() => {
-                      if (tile.tab) setTab(tile.tab);
-                      else if (tile.screen) push(tile.screen);
-                    }}
-                  >
-                    <Icon className="size-5 text-clinic" strokeWidth={2} />
-                    <span className="line-clamp-2 text-center text-xs leading-tight font-semibold">{tile.label}</span>
-                  </button>
-                </Charge>
+                <button
+                  key={tile.label}
+                  className="flex min-h-24 w-full flex-col items-center justify-center gap-2 rounded-2xl bg-mist px-2 py-3 text-ink"
+                  onClick={() => {
+                    if (tile.tab) setTab(tile.tab);
+                    else if (tile.screen) push(tile.screen);
+                  }}
+                >
+                  <Icon className="size-6 text-clinic" strokeWidth={2} />
+                  <span className="text-center text-xs leading-tight font-semibold">{tile.label}</span>
+                </button>
               );
             })}
-        </div>
-      </Shown>
-
-      <Shown id="home.tutorials">
-        <div>
-          <h2 className="mb-2 text-sm font-semibold">Featured tutorials</h2>
-          <div className="flex gap-3 overflow-x-auto">
-            {films.map((film) => (
-              <Charge key={film.id} text={film.title} label={film.title} screen={{ name: "video", youtubeId: film.id, title: film.title }}>
-                <button className="w-40 text-left" onClick={() => push({ name: "video", youtubeId: film.id, title: film.title })}>
-                  <img src={`https://i.ytimg.com/vi/${film.id}/hqdefault.jpg`} alt="" className="h-24 w-40 rounded-2xl object-cover" />
-                  <span className="mt-1 block text-xs font-semibold">{film.title}</span>
-                </button>
-              </Charge>
-            ))}
           </div>
-        </div>
-      </Shown>
-
-      {me.role === "teacher" || me.role === "parent" ? (
-        <Btn tone="paper" className="w-full" onClick={() => push({ name: "research" })}>
-          Submit research question
-        </Btn>
-      ) : null}
-      <Btn tone="ghost" className="w-full" onClick={() => push({ name: "settings" })}>
-        Display, reading, and clinic settings
-      </Btn>
-      {me.role === "lead" || me.subAdmin ? (
-        <Btn tone="paper" className="w-full" onClick={() => push({ name: "admin" })}>
-          Open the lead desk
-        </Btn>
+        </Shown>
       ) : null}
     </div>
   );
