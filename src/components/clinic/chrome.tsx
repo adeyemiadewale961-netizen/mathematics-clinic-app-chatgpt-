@@ -179,6 +179,7 @@ const ICONS: Record<TabId, typeof Home> = {
   counselor: HeartHandshake,
   sponsor: Megaphone,
   guide: BookOpen,
+  lessons: Clapperboard,
 };
 
 export function Shell({ children, onReplay }: { children: ReactNode; onReplay: () => void }) {
