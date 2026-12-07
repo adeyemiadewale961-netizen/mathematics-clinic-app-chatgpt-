@@ -123,6 +123,30 @@ export function Gate() {
   const [googleSession, setGoogleSession] = useState(false);
   const [googleClinicId, setGoogleClinicId] = useState("");
   const [googlePin, setGooglePin] = useState("");
+
+  // Resume the Google OAuth callback/session and expose the Clinic PIN step.
+  useEffect(() => {
+    if (!supabase) return;
+    let alive = true;
+    const revealGoogleVerification = (session: Awaited<ReturnType<typeof supabase.auth.getSession>>["data"]["session"]) => {
+      const provider = session?.user?.app_metadata?.provider;
+      const identities = session?.user?.identities ?? [];
+      if (provider === "google" || identities.some((identity) => identity.provider === "google")) {
+        if (alive) {
+          setGoogleSession(true);
+          setError("");
+        }
+      }
+    };
+    void supabase.auth.getSession().then(({ data }) => revealGoogleVerification(data.session));
+    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
+      revealGoogleVerification(session);
+    });
+    return () => {
+      alive = false;
+      listener.subscription.unsubscribe();
+    };
+  }, []);
   const [form, setForm] = useState<RegisterInput>({
     fullName: "",
     phone: "",
