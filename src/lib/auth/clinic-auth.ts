@@ -412,3 +412,14 @@ export async function loadVerifiedClinicWallet(clinicId: string): Promise<
   ].sort((a, b) => b.at - a.at).slice(0, 100);
   return { ok: true, coins: wallet.data?.balance ?? 0, points: points.data?.balance ?? 0, ledger };
 }
+
+/** Changes the signed-in Clinic account PIN after verifying the current PIN on the server. */
+export async function changeMyClinicPin(currentPin: string, newPin: string): Promise<ClinicAuthResult> {
+  if (!supabase) return { ok: false, error: "Secure sign-in is not configured." };
+  if (!/^\\d{4}$/.test(currentPin) || !/^\\d{4}$/.test(newPin) || currentPin === newPin) {
+    return { ok: false, error: "Enter a valid current PIN and a different four-digit new PIN." };
+  }
+  const { data, error } = await supabase.functions.invoke("clinic-pin-change", { body: { current_pin: currentPin, new_pin: newPin } });
+  if (error || data?.ok !== true) return { ok: false, error: typeof data?.error === "string" ? data.error : "Your PIN could not be changed. Please try again." };
+  return { ok: true };
+}
