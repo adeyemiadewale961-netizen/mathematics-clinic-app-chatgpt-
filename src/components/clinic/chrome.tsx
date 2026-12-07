@@ -350,7 +350,7 @@ export function Shell({ children, onReplay }: { children: ReactNode; onReplay: (
                 Back
               </button>
               <p className="min-w-0 flex-1 truncate text-sm font-semibold">{title}</p>
-              {focusNavigation ? (
+              {focusNavigation && activeTab !== "home" ? (
                 <button
                   className="inline-flex min-h-11 items-center gap-1 rounded-full bg-white/15 px-3 text-xs font-bold text-white"
                   aria-label={tabsPickerOpen ? "Hide tabs" : "Show tabs"}
