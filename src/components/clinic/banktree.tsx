@@ -76,7 +76,6 @@ export function LessonsScreen() {
           {topics.filter((item) => item.level === level && !hidden.includes(item.level)).map((item) => (
             <button key={item.id} className="w-full min-w-0 rounded-2xl border border-line bg-card px-4 py-3 text-left break-words" onClick={() => setTopicId(item.id)}>
               <span className="block font-bold leading-snug">{item.name}</span>
-              <span className="mt-1 block text-xs text-muted">{item.subs.length} subtopics</span>
             </button>
           ))}
           {!topics.some((item) => item.level === level) ? <p className="text-sm text-muted">No topics yet. Staff add them on the Question Bank desk.</p> : null}
