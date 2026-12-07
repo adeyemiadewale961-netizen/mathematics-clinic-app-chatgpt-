@@ -226,7 +226,7 @@ export function Shell({ children, onReplay }: { children: ReactNode; onReplay: (
 
   const focusNavigation = useClinic((s) => s.focusNavigation);
   const canSeeAdverts = me?.role === "parent" || me?.role === "teacher" || me?.role === "lead" || Boolean(me?.subAdmin);
-  const tabs = TABS.filter((tab) => shown(tab.feature) && (tab.id !== "sponsor" || canSeeAdverts));
+  const tabs = TABS.filter((tab) => (tab.id === "lessons" || shown(tab.feature)) && (tab.id !== "sponsor" || canSeeAdverts));
   const stack = stacks[activeTab];
   const screen = stack[stack.length - 1] ?? { name: "home" as const };
   const atRoot = stack.length < 2;
@@ -527,7 +527,7 @@ export function Shell({ children, onReplay }: { children: ReactNode; onReplay: (
               return (
                 <button
                   key={tab.id}
-                  className={`flex min-h-11 min-w-16 flex-1 flex-col items-center justify-center rounded-2xl px-2 text-xs font-bold ${on ? "bg-navy text-paper" : "text-ink"}`}
+                  className={`flex min-h-14 min-w-[76px] shrink-0 flex-1 flex-col items-center justify-center gap-1 rounded-xl border border-line px-2 py-2 text-center text-[11px] font-bold leading-tight whitespace-normal break-words ${on ? "bg-navy text-paper border-navy" : "bg-card text-ink"}`}
                   onClick={() => { setTab(tab.id); setTabsPickerOpen(false); }}
                   aria-label={tab.label}
                 >
