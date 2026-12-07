@@ -546,7 +546,7 @@ export const useClinic = create<Data & Actions>()(
         set({ sessionUserId: id, hubOpen: true, liveId: null, paperTab: null, lessonHold: null });
       },
       setHub: (open) => set({ hubOpen: open }),
-      setTab: (tab) => set({ activeTab: tab }),
+      setTab: (tab) => set({ activeTab: tab, stacks: { ...get().stacks, [tab]: get().stacks[tab] ?? [{ name: tab === "lessons" ? "lessons" : tab }] } }),
       push: (screen) => {
         const tab = get().activeTab;
         const stack = get().stacks[tab];
