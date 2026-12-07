@@ -487,7 +487,7 @@ export function ReviewScreen({ sessionId }: { sessionId: string }) {
 export function VideoScreen({ youtubeId, title }: { youtubeId: string; title: string }) {
   const consent = useClinic((s) => s.youtubeConsent);
   const setFlag = useClinic((s) => s.setFlag);
-  const channel = useClinic((s) => s.channelSource);
+  const channelUrl = useClinic((s) => s.channelUrl);
   const [full, setFull] = useState(false);
   if (!consent) {
     return (
@@ -500,7 +500,7 @@ export function VideoScreen({ youtubeId, title }: { youtubeId: string; title: st
           <Btn onClick={() => setFlag("youtubeConsent", true)}>I agree</Btn>
           <a
             className="inline-flex min-h-11 items-center justify-center rounded-2xl bg-clinic px-4 text-sm font-semibold text-paper"
-            href={`https://www.youtube.com/${channel.startsWith("UC") ? `channel/${channel}` : `@${channel.replace(/^@/, "")}`}`}
+            href={channelUrl || "https://www.youtube.com/@MATHEMATICSCLINIC-p2d?sub_confirmation=1"}
             target="_blank"
             rel="noreferrer"
             onClick={() => setFlag("youtubeConsent", true)}
