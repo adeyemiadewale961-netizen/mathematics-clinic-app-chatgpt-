@@ -95,7 +95,6 @@ export function LiveScreen() {
 
 export function HomeScreen() {
   const me = useClinic((s) => s.me());
-  const banners = useClinic((s) => s.banners);
   const adverts = useClinic((s) => s.adverts);
   const push = useClinic((s) => s.push);
   const setTab = useClinic((s) => s.setTab);
@@ -103,7 +102,7 @@ export function HomeScreen() {
   const [slide, setSlide] = useState(0);
   const [showTiles, setShowTiles] = useState(false);
   const liveAdverts = adverts.filter((ad) => ad.status === "live").sort((a, b) => b.priority - a.priority);
-  const promoCount = liveAdverts.length + banners.length;
+  const promoCount = liveAdverts.length;
 
   useEffect(() => {
     if (!promoCount || !shown("home.banner")) {
@@ -122,10 +121,7 @@ export function HomeScreen() {
   }, [promoCount, showTiles, shown]);
 
   if (!me) return null;
-  const advert = slide < liveAdverts.length ? liveAdverts[slide] : null;
-  const film = !advert && banners.length
-    ? banners[(slide - liveAdverts.length + banners.length) % banners.length]
-    : null;
+  const advert = liveAdverts.length ? liveAdverts[slide % liveAdverts.length] : null;
 
   const tiles: { feature: typeof import("@/lib/clinic/types").FEATURES[number]["id"]; label: string; icon: typeof Trophy; screen?: Screen; tab?: typeof import("@/lib/clinic/types").TABS[number]["id"] }[] = [
     { feature: "nav.assignments", label: "Assignments", icon: BookOpen, tab: "assignments" },
@@ -149,27 +145,18 @@ export function HomeScreen() {
 
   return (
     <div className="space-y-3">
-      {shown("home.banner") && !showTiles && promoCount > 0 ? (
-        advert ? (
-          <Card>
-            <p className="text-xs font-semibold uppercase tracking-wide text-clinic">Sponsored advert</p>
-            <h2 className="mt-1 font-display text-2xl text-navy">{advert.sponsor}</h2>
-            <p className="mt-2 text-sm text-muted">{advert.message}</p>
-            <p className="mt-3 text-xs font-semibold text-clinic">Advert · 5 seconds</p>
-            <Btn className="mt-2" tone="ghost" onClick={() => setTab("sponsor")}>Advert details</Btn>
-          </Card>
-        ) : film ? (
-          <Charge text={`${film.title}. ${film.subtitle}`} label={film.title} screen={{ name: "video", youtubeId: film.youtubeId, title: film.title }}>
-            <button className="w-full overflow-hidden rounded-2xl bg-card text-left text-ink" onClick={() => push({ name: "video", youtubeId: film.youtubeId, title: film.title })}>
-              <img src={`https://i.ytimg.com/vi/${film.youtubeId}/hqdefault.jpg`} alt="" className="h-32 w-full object-cover" />
-              <div className="px-3 py-2">
-                <p className="text-xs font-semibold uppercase tracking-wide text-clinic">Motivation · 5 seconds</p>
-                <p className="text-sm font-semibold">{film.title}</p>
-                <p className="text-xs text-muted">{film.subtitle}</p>
-              </div>
-            </button>
-          </Charge>
-        ) : null
+      <Card>
+        <p className="text-xs font-semibold uppercase tracking-wide text-clinic">Daily motivation</p>
+        <p className="mt-1 text-sm font-semibold text-navy">Every question you understand is progress. Keep practising, stay curious, and give yourself time to improve.</p>
+      </Card>
+
+      {shown("home.banner") && !showTiles && advert ? (
+        <Card>
+          <p className="text-xs font-semibold uppercase tracking-wide text-clinic">Sponsored advert · 5 seconds</p>
+          <h2 className="mt-1 font-display text-2xl text-navy">{advert.sponsor}</h2>
+          <p className="mt-2 text-sm text-muted">{advert.message}</p>
+          <Btn className="mt-2" tone="ghost" onClick={() => setTab("sponsor")}>Advert details</Btn>
+        </Card>
       ) : null}
 
       {showTiles || !shown("home.banner") || promoCount === 0 ? (
