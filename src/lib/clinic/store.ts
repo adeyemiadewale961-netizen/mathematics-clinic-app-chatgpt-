@@ -1347,6 +1347,7 @@ export const useClinic = create<Data & Actions>()(
           status: advert.pay ? "scheduled" : "requested",
           paidCoins: cost,
           audience: advert.audience ?? "all",
+          youtubeVideoId: advert.youtubeVideoId?.trim() || undefined,
         };
         set({ adverts: [row, ...get().adverts] });
         get().notice(`Advert from ${row.sponsor} is ${row.status}.`, "advert");
