@@ -9,7 +9,8 @@ export type TabId =
   | "chat"
   | "counselor"
   | "sponsor"
-  | "guide";
+  | "guide"
+  | "lessons";
 
 export const CHOICES: Choice[] = ["A", "B", "C", "D", "E"];
 
@@ -27,6 +28,10 @@ export const FEATURES = [
   { id: "nav.counselor", label: "Counselor wing", group: "Navigation" },
   { id: "nav.sponsor", label: "Advert wing", group: "Navigation" },
   { id: "nav.guide", label: "How to use", group: "Navigation" },
+  { id: "nav.lessons", label: "Lessons wing", group: "Navigation" },
+  { id: "home.notifications", label: "Notifications tile", group: "Home" },
+  { id: "home.settings", label: "Settings tile", group: "Home" },
+  { id: "home.staff", label: "Lead desk tile", group: "Home" },
   { id: "home.banner", label: "YouTube banner", group: "Home" },
   { id: "home.analytics", label: "Analytics summary", group: "Home" },
   { id: "home.tutorials", label: "Featured tutorials", group: "Home" },
@@ -382,6 +387,7 @@ export type BankVote = { managerId: string; pass: boolean };
 
 export const TABS: { id: TabId; label: string; feature: FeatureId; root: Screen }[] = [
   { id: "home", label: "Home", feature: "nav.home", root: { name: "home" } },
+  { id: "lessons", label: "Lessons", feature: "nav.lessons", root: { name: "lessons" } },
   { id: "competitions", label: "Arena", feature: "nav.competitions", root: { name: "competitions" } },
   { id: "assignments", label: "Tasks", feature: "nav.assignments", root: { name: "assignments" } },
   { id: "chat", label: "Chat", feature: "nav.chat", root: { name: "chat" } },
