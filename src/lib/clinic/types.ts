@@ -335,6 +335,7 @@ export type Advert = {
   paidCoins: number;
   declineNote?: string;
   audience?: "teachers" | "students" | "parents" | "ts" | "sp" | "tp" | "all";
+  youtubeVideoId?: string;
 };
 
 export type VideoClip = {
