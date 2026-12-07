@@ -56,29 +56,27 @@ export function LessonsScreen() {
   return (
     <div className="space-y-3">
       <h2 className="font-display text-3xl text-navy">Lessons</h2>
-      <p className="text-sm text-muted">
-        Level 3 can open Level 2 and Level 1. Level 2 can open Level 1. Level 1 stays on Level 1. Your own level is marked. Green means watched. Red means not yet. Introduction has no bank question. The films under it are solutions from the question bank.
-      </p>
+      {!level ? <p className="text-sm text-muted">Select your level to view its lessons.</p> : null}
       {!level ? (
         <div className="space-y-2">
           {allowed.map((item) => (
             <button
               key={item.id}
-              className={`w-full rounded-2xl border px-4 py-3 text-left ${item.id === me.level ? "border-clinic bg-clinic text-paper" : "border-line bg-card"}`}
+              className={`w-full min-w-0 rounded-2xl border px-4 py-4 text-left break-words ${item.id === me.level ? "border-clinic bg-clinic text-paper" : "border-line bg-card"}`}
               onClick={() => setLevel(item.id)}
             >
-              <span className="block font-semibold">{item.id === me.level ? "Your level · " : ""}{BAND[item.id]}</span>
+              <span className="block text-lg font-extrabold">Level {item.id}</span>
             </button>
           ))}
         </div>
       ) : null}
       {level && !topic ? (
         <div className="space-y-2">
-          <Btn tone="ghost" onClick={() => setLevel(null)}>All levels</Btn>
+          <Btn tone="ghost" onClick={() => setLevel(null)}>Change level</Btn>
           {topics.filter((item) => item.level === level && !hidden.includes(item.level)).map((item) => (
-            <button key={item.id} className="w-full rounded-2xl border border-line bg-card px-4 py-3 text-left" onClick={() => setTopicId(item.id)}>
-              <span className="font-semibold">{item.name}</span>
-              <span className="mt-1 block text-sm text-muted">{item.subs.length} subtopics</span>
+            <button key={item.id} className="w-full min-w-0 rounded-2xl border border-line bg-card px-4 py-3 text-left break-words" onClick={() => setTopicId(item.id)}>
+              <span className="block font-bold leading-snug">{item.name}</span>
+              <span className="mt-1 block text-xs text-muted">{item.subs.length} subtopics</span>
             </button>
           ))}
           {!topics.some((item) => item.level === level) ? <p className="text-sm text-muted">No topics yet. Staff add them on the Question Bank desk.</p> : null}
@@ -89,8 +87,8 @@ export function LessonsScreen() {
           <Btn tone="ghost" onClick={() => setTopicId(null)}>Topics</Btn>
           <p className="font-semibold">{topic.name}</p>
           {topic.subs.map((item) => (
-            <button key={item.id} className="w-full rounded-2xl border border-line bg-card px-4 py-3 text-left" onClick={() => setSubId(item.id)}>
-              <span className="font-semibold">{item.name}</span>
+            <button key={item.id} className="w-full min-w-0 rounded-2xl border border-line bg-card px-4 py-3 text-left break-words" onClick={() => setSubId(item.id)}>
+              <span className="block font-semibold leading-snug">{item.name}</span>
             </button>
           ))}
         </div>
@@ -113,12 +111,12 @@ export function LessonsScreen() {
           ) : null}
           <p className="text-sm text-muted">Introduction has no question. Each film below is a solution to a bank question.</p>
           {films.map((q) => (
-            <Card key={q.id}>
+            <Card key={q.id} className="min-w-0 break-words">
               <p className={`text-sm font-semibold ${watched.includes(q.id) ? "text-clinic" : "text-miss"}`}>{watched.includes(q.id) ? "Watched" : "Not watched"}</p>
               <p className="mt-1 font-semibold">{q.prompt}</p>
               <ul className="mt-2 space-y-1 text-sm">
                 {q.options.map((option, index) => (
-                  <li key={option}>{CHOICES[index]}. {option}</li>
+                  <li key={option} className="rounded-xl border border-line bg-mist px-3 py-2 break-words">{CHOICES[index]}. {option}</li>
                 ))}
               </ul>
               <div className="mt-3 flex flex-wrap gap-2">
