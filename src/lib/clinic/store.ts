@@ -372,7 +372,7 @@ function fresh(): Data {
     research: [],
     bankMarks: {},
     retention: "forever",
-    channelUrl: "https://www.youtube.com/@khanacademy",
+    channelUrl: "https://www.youtube.com/@MATHEMATICSCLINIC-p2d?sub_confirmation=1",
     pointsPerCoins: 50,
     locked: false,
     rememberedId: "MCS01",
