@@ -1,6 +1,3 @@
 {
-  "VITE_AUTH_ENABLED": "false",
-  "deploy": {
-    "database": false
-  }
+  "VITE_AUTH_ENABLED": "true"
 }
