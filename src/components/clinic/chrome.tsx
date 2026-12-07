@@ -24,6 +24,7 @@ import {
   HeartHandshake,
   Home,
   Lock,
+  LayoutGrid,
   Megaphone,
   MessagesSquare,
   Pin,
@@ -201,6 +202,7 @@ export function Shell({ children, onReplay }: { children: ReactNode; onReplay: (
   const graduationForce = useClinic((s) => s.graduationForce);
   const graduate = useClinic((s) => s.graduate);
   const [switcher, setSwitcher] = useState(false);
+  const [tabsPickerOpen, setTabsPickerOpen] = useState(false);
   const [charge, setCharge] = useState<ChargeRequest | null>(null);
   const [drag, setDrag] = useState(0);
   const [sensitive, setSensitive] = useState<{ reason: string; resolve: (ok: boolean) => void } | null>(null);
@@ -222,6 +224,7 @@ export function Shell({ children, onReplay }: { children: ReactNode; onReplay: (
   const [switchPin, setSwitchPin] = useState("");
   const [switchTarget, setSwitchTarget] = useState<string | null>(null);
 
+  const focusNavigation = useClinic((s) => s.focusNavigation);
   const canSeeAdverts = me?.role === "parent" || me?.role === "teacher" || me?.role === "lead" || Boolean(me?.subAdmin);
   const tabs = TABS.filter((tab) => shown(tab.feature) && (tab.id !== "sponsor" || canSeeAdverts));
   const stack = stacks[activeTab];
@@ -347,6 +350,16 @@ export function Shell({ children, onReplay }: { children: ReactNode; onReplay: (
                 Back
               </button>
               <p className="min-w-0 flex-1 truncate text-sm font-semibold">{title}</p>
+              {focusNavigation ? (
+                <button
+                  className="inline-flex min-h-11 items-center gap-1 rounded-full bg-white/15 px-3 text-xs font-bold text-white"
+                  aria-label={tabsPickerOpen ? "Hide tabs" : "Show tabs"}
+                  onClick={() => setTabsPickerOpen((open) => !open)}
+                >
+                  <LayoutGrid className="size-4" />
+                  {tabsPickerOpen ? "Close" : "Tabs"}
+                </button>
+              ) : null}
               <button
                 className="inline-flex size-11 items-center justify-center rounded-full bg-white/15 text-white"
                 aria-label={tts ? "Mute reading" : "Read screens aloud"}
@@ -506,6 +519,7 @@ export function Shell({ children, onReplay }: { children: ReactNode; onReplay: (
             </button>
           </main>
 
+          {(!focusNavigation || activeTab === "home" || tabsPickerOpen) ? (
           <nav className="sticky bottom-0 z-20 flex gap-1 overflow-x-auto border-t border-line bg-card px-2 py-2">
             {tabs.map((tab) => {
               const Icon = ICONS[tab.id];
@@ -514,7 +528,7 @@ export function Shell({ children, onReplay }: { children: ReactNode; onReplay: (
                 <button
                   key={tab.id}
                   className={`flex min-h-11 min-w-16 flex-1 flex-col items-center justify-center rounded-2xl px-2 text-xs font-bold ${on ? "bg-navy text-paper" : "text-ink"}`}
-                  onClick={() => setTab(tab.id)}
+                  onClick={() => { setTab(tab.id); setTabsPickerOpen(false); }}
                   aria-label={tab.label}
                 >
                   <Icon className="size-6" strokeWidth={2.4} />
@@ -523,6 +537,7 @@ export function Shell({ children, onReplay }: { children: ReactNode; onReplay: (
               );
             })}
           </nav>
+          ) : null}
           {toast ? (
             <div className="fixed bottom-24 left-1/2 z-30 max-w-xs -translate-x-1/2 rounded-full bg-navy px-4 py-2 text-center text-sm text-paper">
               {toast}
