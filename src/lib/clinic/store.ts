@@ -9,6 +9,7 @@ import {
   seedBanners,
   seedFilms,
   seedMessages,
+  seedMotivations,
   seedPeople,
   seedPolls,
   seedPosts,
@@ -36,6 +37,7 @@ import type {
   LessonTopic,
   Level,
   Notice,
+  MotivationMessage,
   Person,
   Pin,
   Poll,
@@ -108,6 +110,7 @@ type Data = {
   polls: Poll[];
   films: Film[];
   banners: BannerSlide[];
+  motivations: MotivationMessage[];
   vaults: DriveVault[];
   ledger: LedgerEntry[];
   notices: Notice[];
@@ -231,6 +234,7 @@ type Actions = {
   createPoll: (roomId: string, question: string, options: string[]) => void;
   votePoll: (pollId: string, option: number) => void;
   setBanners: (banners: BannerSlide[]) => void;
+  setMotivations: (motivations: MotivationMessage[]) => void;
   setFilms: (films: Film[]) => void;
   setChannel: (source: string) => void;
   broadcast: (title: string, body: string) => void;
@@ -316,6 +320,7 @@ function fresh(): Data {
     polls: seedPolls(),
     films: seedFilms(),
     banners: seedBanners(),
+    motivations: seedMotivations(),
     vaults: [
       {
         id: "vault-a",
@@ -1274,6 +1279,7 @@ export const useClinic = create<Data & Actions>()(
         });
       },
       setBanners: (banners) => set({ banners }),
+      setMotivations: (motivations) => set({ motivations }),
       setFilms: (films) => {
         set({ films });
         const questions = get().questions.map((q, index) => ({
