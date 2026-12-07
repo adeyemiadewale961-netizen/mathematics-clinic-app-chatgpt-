@@ -5,12 +5,12 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 Deno.serve(async (request: Request) => {
  if (request.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
  if (request.method !== "POST") return json({ error: "Method not allowed." }, 405);
- const token = request.headers.get("Authorization")?.match(/^Bearer\\s+(.+)$/i)?.[1];
+ const token = request.headers.get("Authorization")?.match(/^Bearer\s+(.+)$/i)?.[1];
  if (!token) return json({ error: "Sign in before changing your PIN." }, 401);
  let body: Record<string, unknown>; try { body = await request.json(); } catch { return json({ error: "Invalid request." }, 400); }
  const currentPin = typeof body.current_pin === "string" ? body.current_pin : "";
  const newPin = typeof body.new_pin === "string" ? body.new_pin : "";
- if (!/^\\d{4}$/.test(currentPin) || !/^\\d{4}$/.test(newPin) || currentPin === newPin) return json({ error: "Enter your current PIN and a different four-digit new PIN." }, 400);
+ if (!/^\d{4}$/.test(currentPin) || !/^\d{4}$/.test(newPin) || currentPin === newPin) return json({ error: "Enter your current PIN and a different four-digit new PIN." }, 400);
  const url = Deno.env.get("SUPABASE_URL"), anon = Deno.env.get("SUPABASE_ANON_KEY"), service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
  if (!url || !anon || !service) return json({ error: "PIN service is not configured." }, 503);
  const authClient = createClient(url, anon, { auth: { persistSession: false, autoRefreshToken: false } });
