@@ -408,7 +408,7 @@ export function SettingsScreen() {
   const [pinMessage, setPinMessage] = useState("");
   const submitPinChange = async () => {
     setPinMessage("");
-    if (!/^\\d{4}$/.test(currentPin) || !/^\\d{4}$/.test(newPin)) { setPinMessage("Enter four digits for each PIN."); return; }
+    if (!/^\d{4}$/.test(currentPin) || !/^\d{4}$/.test(newPin)) { setPinMessage("Enter four digits for each PIN."); return; }
     if (newPin !== confirmNewPin) { setPinMessage("The new PIN entries do not match."); return; }
     if (currentPin === newPin) { setPinMessage("Choose a different new PIN."); return; }
     setPinBusy(true);
@@ -424,9 +424,9 @@ export function SettingsScreen() {
       <Card>
         <p className="font-semibold">Change your Clinic PIN</p>
         <p className="mt-1 text-sm text-muted">Enter your current four-digit PIN, then choose and confirm a new one. Your PIN is verified and updated securely.</p>
-        <label className="mt-3 block text-sm font-semibold">Current PIN<Field className="mt-1" type="password" inputMode="numeric" maxLength={4} value={currentPin} onChange={(e) => setCurrentPin(e.target.value.replace(/\\D/g, "").slice(0, 4))} /></label>
-        <label className="mt-2 block text-sm font-semibold">New PIN<Field className="mt-1" type="password" inputMode="numeric" maxLength={4} value={newPin} onChange={(e) => setNewPin(e.target.value.replace(/\\D/g, "").slice(0, 4))} /></label>
-        <label className="mt-2 block text-sm font-semibold">Confirm new PIN<Field className="mt-1" type="password" inputMode="numeric" maxLength={4} value={confirmNewPin} onChange={(e) => setConfirmNewPin(e.target.value.replace(/\\D/g, "").slice(0, 4))} /></label>
+        <label className="mt-3 block text-sm font-semibold">Current PIN<Field className="mt-1" type="password" inputMode="numeric" maxLength={4} value={currentPin} onChange={(e) => setCurrentPin(e.target.value.replace(/\D/g, "").slice(0, 4))} /></label>
+        <label className="mt-2 block text-sm font-semibold">New PIN<Field className="mt-1" type="password" inputMode="numeric" maxLength={4} value={newPin} onChange={(e) => setNewPin(e.target.value.replace(/\D/g, "").slice(0, 4))} /></label>
+        <label className="mt-2 block text-sm font-semibold">Confirm new PIN<Field className="mt-1" type="password" inputMode="numeric" maxLength={4} value={confirmNewPin} onChange={(e) => setConfirmNewPin(e.target.value.replace(/\D/g, "").slice(0, 4))} /></label>
         {pinMessage ? <p role="status" className="mt-2 text-sm">{pinMessage}</p> : null}
         <Btn className="mt-3" tone="clinic" disabled={pinBusy} onClick={() => void submitPinChange()}>{pinBusy ? "Changing PIN…" : "Change PIN"}</Btn>
       </Card>
