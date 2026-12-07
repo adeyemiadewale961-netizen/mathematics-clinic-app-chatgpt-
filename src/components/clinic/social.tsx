@@ -586,6 +586,7 @@ export function SponsorScreen() {
   const sensitive = useSensitive();
   const [sponsor, setSponsor] = useState("");
   const [message, setMessage] = useState("");
+  const [videoUrl, setVideoUrl] = useState("");
   const [days, setDays] = useState(7);
   const [agreed, setAgreed] = useState(false);
   const [audience, setAudience] = useState<"teachers" | "students" | "parents" | "ts" | "sp" | "tp" | "all">("all");
@@ -633,31 +634,39 @@ export function SponsorScreen() {
                 const ok = await sensitive("Pay 30 coins to schedule this advert");
                 if (!ok) return;
               }
+              const videoMatch = videoUrl.match(/(?:v=|youtu\.be\/|embed\/|live\/)([A-Za-z0-9_-]{6,11})/);
+              const youtubeVideoId = videoMatch?.[1] ?? "";
+              if (!youtubeVideoId) {
+                setError("Paste a valid YouTube video link.");
+                return;
+              }
               if (!agreed) {
                 setError("Read the academic-only terms and tick I agree. Declined adverts are not refunded.");
                 return;
               }
-              const result = book({ sponsor, message, days, priority: paid ? 3 : 1, pay: paid, audience });
+              const result = book({ sponsor, message, days, priority: paid ? 3 : 1, pay: paid, audience, youtubeVideoId });
               setError(result ?? "");
               if (!result) {
                 setSponsor("");
                 setMessage("");
+                setVideoUrl("");
               }
             }}
           >
             <Field value={sponsor} onChange={(event) => setSponsor(event.target.value)} placeholder="Name or house" aria-label="Sponsor" />
-            <Area value={message} onChange={(event) => setMessage(event.target.value)} placeholder="What should the clinic carry?" />
+            <Area value={message} onChange={(event) => setMessage(event.target.value)} placeholder="Short description of the educational video or tutorial centre" />
+            <Field value={videoUrl} onChange={(event) => setVideoUrl(event.target.value)} placeholder="Paste YouTube video link" aria-label="YouTube video link" />
             <Field type="number" value={days} onChange={(event) => setDays(Number(event.target.value))} aria-label="Days" />
             <label className="block text-sm">
               Who sees it
               <select className="mt-1 min-h-11 w-full rounded-2xl border border-line bg-card px-3" value={audience} onChange={(e) => setAudience(e.target.value as typeof audience)}>
-                <option value="all">All parents and teachers</option>
+                <option value="all">All users</option>
                 <option value="teachers">Teachers only</option>
                 <option value="parents">Parents only</option>
                 <option value="tp">Teachers and parents</option>
               </select>
             </label>
-            <p className="text-xs text-muted">Base fee ₦1,000 before approval. Academic content only. Each live advert holds about 15 seconds. No refund if declined.</p>
+            <p className="text-xs text-muted">Submit a YouTube link and short description. Academic, tutorial, moral and age-appropriate educational content only. The Director/admin approves before it appears. No refund if declined.</p>
             <label className="flex items-center gap-2 text-sm">
               <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} />
               I agree
