@@ -24,6 +24,7 @@ import {
   HeartHandshake,
   Home,
   Lock,
+  LogOut,
   LayoutGrid,
   Megaphone,
   MessagesSquare,
@@ -218,6 +219,7 @@ export function Shell({ children, onReplay }: { children: ReactNode; onReplay: (
   const tts = useClinic((s) => s.tts);
   const setLook = useClinic((s) => s.setLook);
   const lockDesk = useClinic((s) => s.lockDesk);
+  const logout = useClinic((s) => s.logout);
   const verifyPin = useClinic((s) => s.verifyPin);
   const coinNeed = useClinic((s) => s.coinNeed);
   const clearCoinNeed = useClinic((s) => s.clearCoinNeed);
@@ -387,6 +389,17 @@ export function Shell({ children, onReplay }: { children: ReactNode; onReplay: (
                 }}
               >
                 <Lock className="size-5" />
+              </button>
+              <button
+                className="inline-flex size-11 items-center justify-center rounded-full bg-white/15 text-white"
+                aria-label="Sign out"
+                title="Sign out"
+                onClick={() => {
+                  logout();
+                  flash("Signed out. Your account and records remain saved on this device.");
+                }}
+              >
+                <LogOut className="size-5" />
               </button>
               <button
                 className="inline-flex size-11 items-center justify-center rounded-full bg-white/15 text-white"
