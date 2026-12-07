@@ -1230,6 +1230,9 @@ export const useClinic = create<Data & Actions>()(
       },
       postMessage: (roomId, text, voice) => {
         const me = get().me();
+        if (import.meta.env.VITE_AUTH_ENABLED !== "true" || import.meta.env.VITE_ONLINE_SERVICES_ENABLED !== "true") {
+          return "Chat is not connected to the shared online service yet. Nothing was sent or charged.";
+        }
         if (!me) return "Sign in first.";
         if (get().chatSuspended || get().killChat) return "Chat messaging is paused. The history stays.";
         if (voice && get().uploadsSuspended) return "Voice uploads are suspended.";
