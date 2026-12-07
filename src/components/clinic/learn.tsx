@@ -102,8 +102,20 @@ export function HomeScreen() {
   const shown = useClinic((s) => s.shown);
   const [slide, setSlide] = useState(0);
   const [showTiles, setShowTiles] = useState(false);
-  const canSeeAdverts = me?.role === "parent" || me?.role === "teacher" || me?.role === "lead" || Boolean(me?.subAdmin);
-  const liveAdverts = canSeeAdverts ? adverts.filter((ad) => ad.status === "live").sort((a, b) => b.priority - a.priority) : [];
+  const canManageAdverts = me?.role === "parent" || me?.role === "teacher" || me?.role === "lead" || Boolean(me?.subAdmin);
+  const audienceAllows = (audience: typeof adverts[number]["audience"]) => {
+    if (!me) return false;
+    if (me.role === "lead" || me.subAdmin) return true;
+    if (!audience || audience === "all") return true;
+    if (audience === "students") return me.role === "student";
+    if (audience === "teachers") return me.role === "teacher";
+    if (audience === "parents") return me.role === "parent";
+    if (audience === "ts") return me.role === "teacher" || me.role === "student";
+    if (audience === "sp") return me.role === "student" || me.role === "parent";
+    if (audience === "tp") return me.role === "teacher" || me.role === "parent";
+    return false;
+  };
+  const liveAdverts = adverts.filter((ad) => ad.status === "live" && audienceAllows(ad.audience)).sort((a, b) => b.priority - a.priority);
   const promoCount = liveAdverts.length;
 
   useEffect(() => {
@@ -159,7 +171,7 @@ export function HomeScreen() {
           <p className="text-xs font-semibold uppercase tracking-wide text-clinic">Sponsored advert · 5 seconds</p>
           <h2 className="mt-1 font-display text-2xl text-navy">{advert.sponsor}</h2>
           <p className="mt-2 text-sm text-muted">{advert.message}</p>
-          <Btn className="mt-2" tone="ghost" onClick={() => setTab("sponsor")}>Advert details</Btn>
+          {canManageAdverts ? <Btn className="mt-2" tone="ghost" onClick={() => setTab("sponsor")}>Advert details</Btn> : null}
         </Card>
       ) : null}
 
