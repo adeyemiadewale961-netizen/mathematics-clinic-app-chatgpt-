@@ -102,7 +102,8 @@ export function HomeScreen() {
   const shown = useClinic((s) => s.shown);
   const [slide, setSlide] = useState(0);
   const [showTiles, setShowTiles] = useState(false);
-  const liveAdverts = adverts.filter((ad) => ad.status === "live").sort((a, b) => b.priority - a.priority);
+  const canSeeAdverts = me?.role === "parent" || me?.role === "teacher" || me?.role === "lead" || Boolean(me?.subAdmin);
+  const liveAdverts = canSeeAdverts ? adverts.filter((ad) => ad.status === "live").sort((a, b) => b.priority - a.priority) : [];
   const promoCount = liveAdverts.length;
 
   useEffect(() => {
@@ -132,7 +133,7 @@ export function HomeScreen() {
     { feature: "nav.chat", label: "Chat", icon: MessagesSquare, tab: "chat" },
     { feature: "assoc", label: "Associations", icon: Users, screen: { name: "associations" } },
     { feature: "nav.counselor", label: "Customer Care", icon: HeartHandshake, tab: "counselor" },
-    { feature: "nav.sponsor", label: "Adverts", icon: Megaphone, tab: "sponsor" },
+    ...(canSeeAdverts ? [{ feature: "nav.sponsor" as const, label: "Adverts", icon: Megaphone, tab: "sponsor" as const }] : []),
     { feature: "home.analytics", label: "Progress", icon: BarChart3, screen: { name: "progress" } },
     { feature: "comp.spectator", label: "Leaderboard", icon: Trophy, screen: { name: "leaderboard" } },
     { feature: "home.tutorials", label: "Lessons", icon: Clapperboard, tab: "lessons" },
