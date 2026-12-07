@@ -9,6 +9,9 @@ import { compactId } from "@/lib/clinic/cloud";
 import { ASSOCS, ROOMS, canAccessAssociation } from "@/lib/clinic/seed";
 import { useClinic } from "@/lib/clinic/store";
 
+// Chat and calling stay hidden until secure sign-in and shared online services are explicitly enabled.
+const onlineServicesEnabled = import.meta.env.VITE_AUTH_ENABLED === "true" && import.meta.env.VITE_ONLINE_SERVICES_ENABLED === "true";
+
 function youtubeOf(text: string) {
   const match = text.match(/(?:v=|youtu\.be\/|embed\/|live\/)([A-Za-z0-9_-]{6,11})/);
   return match?.[1] ?? "";
@@ -39,6 +42,7 @@ export function ChatHome() {
   const me = useClinic((s) => s.me());
   const kill = useClinic((s) => s.killChat);
   const [staffLevel, setStaffLevel] = useState<1 | 2 | 3>(1);
+  if (!onlineServicesEnabled) return <Card><h2 className="font-display text-2xl text-navy">Chat temporarily unavailable</h2><p className="mt-2 text-sm text-muted">Shared online messaging is not connected yet. Local-only messages are disabled so messages are not mistaken for delivered messages.</p></Card>;
   if (!me) return null;
   const level = me.role === "student" ? me.level : staffLevel;
   return (
@@ -75,6 +79,7 @@ export function RoomScreen({ id }: { id: string }) {
   const [text, setText] = useState("");
   const [error, setError] = useState("");
   const room = ROOMS.find((item) => item.id === id);
+  if (!onlineServicesEnabled) return <Card><h2 className="font-display text-2xl text-navy">Chat temporarily unavailable</h2><p className="mt-2 text-sm text-muted">Shared online messaging is not connected yet. Local-only messages are disabled.</p></Card>;
   if (!me || !room) return <Card>That room is not open to you.</Card>;
   const rows = messages.filter((m) => m.roomId === id && !m.archived);
   return (
@@ -398,6 +403,8 @@ export function CallScreen({ id = "class", requestId, autoJoin = false }: { id?:
     }
   }, [autoJoin, requestId, joined, connecting]);
 
+  if (!onlineServicesEnabled) return <Card><h2 className="font-display text-2xl text-navy">Calling temporarily unavailable</h2><p className="mt-2 text-sm text-muted">Secure sign-in and the shared calling backend must be connected before audio calls can start.</p></Card>;
+
   return (
     <Card>
       <h2 className="font-display text-3xl text-navy">{requestId ? "Private Customer Care call" : "Audio class"}</h2>
@@ -481,6 +488,7 @@ export function CounselorScreen() {
   };
 
   useEffect(() => {
+    if (!onlineServicesEnabled) return;
     let stopped = false;
     const poll = async () => {
       try {
@@ -527,6 +535,7 @@ export function CounselorScreen() {
     ring(); const timer = window.setInterval(ring, 1100);
     return () => window.clearInterval(timer);
   }, [careStaff, ringEnabled, silenced, ringingCalls.length]);
+  if (!onlineServicesEnabled) return <Card><h2 className="font-display text-2xl text-navy">Customer Care calls temporarily unavailable</h2><p className="mt-2 text-sm text-muted">The secure online database and authentication are not connected in this deployment. Calling is disabled rather than showing a dial button that cannot reach staff.</p></Card>;
   return (
     <div className="space-y-4">
       <h2 className="font-display text-3xl text-navy">Customer Care</h2>
