@@ -15,6 +15,7 @@ import {
   Check,
   ChevronLeft,
   ClipboardCheck,
+  Clapperboard,
   Coins,
   Copy,
   Fingerprint,
