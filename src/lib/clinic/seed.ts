@@ -4,6 +4,7 @@ import type {
   Assignment,
   AssocPost,
   BannerSlide,
+  MotivationMessage,
   ChatMessage,
   Film,
   LessonTopic,
@@ -215,6 +216,14 @@ export function seedFilms(): Film[] {
     { id: "YLVuW5U5_1k", title: "Probability as long-run frequency", level: 2 },
     { id: "ZU7lZAaNgVA", title: "Sampling with and without replacement", level: 3 },
     { id: "apc8jmzOqzE", title: "Identifying a census", level: 2 },
+  ];
+}
+
+export function seedMotivations(): MotivationMessage[] {
+  return [
+    { id: "mot1", text: "Every question you understand is progress. Keep practising, stay curious, and give yourself time to improve.", active: true },
+    { id: "mot2", text: "Mistakes are part of learning. Review your working, learn from each attempt, and try again.", active: true },
+    { id: "mot3", text: "Your effort today builds the confidence you will use tomorrow. Keep going.", active: true },
   ];
 }
 
