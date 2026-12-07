@@ -119,6 +119,7 @@ type Data = {
   requests: CounselingRequest[];
   pins: Pin[];
   hidden: FeatureId[];
+  focusNavigation: boolean;
   killChat: boolean;
   killAssignments: boolean;
   killDrills: boolean;
@@ -198,6 +199,7 @@ type Actions = {
   answer: (choice: Choice) => { correct: boolean; done: boolean } | null;
   advance: () => void;
   setHidden: (id: FeatureId, hide: boolean) => void;
+  setFocusNavigation: (enabled: boolean) => void;
   setKill: (key: "killChat" | "killAssignments" | "killDrills", value: boolean) => void;
   setFlag: (key: "uploadsSuspended" | "chatSuspended" | "youtubeConsent" | "coachSeen" | "graduationForce", value: boolean) => void;
   saveVault: (vault: DriveVault) => void;
@@ -350,6 +352,7 @@ function fresh(): Data {
     requests: [],
     pins: [],
     hidden: [],
+    focusNavigation: true,
     killChat: false,
     killAssignments: false,
     killDrills: false,
@@ -862,6 +865,7 @@ export const useClinic = create<Data & Actions>()(
         if (!visible.some((tab) => tab.id === activeTab) && visible[0]) activeTab = visible[0].id;
         set({ hidden: next, activeTab });
       },
+      setFocusNavigation: (enabled) => set({ focusNavigation: enabled }),
       setKill: (key, value) => set({ [key]: value }),
       setFlag: (key, value) => set({ [key]: value }),
       saveVault: (vault) => {
