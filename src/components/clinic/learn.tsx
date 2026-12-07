@@ -168,10 +168,11 @@ export function HomeScreen() {
 
       {shown("home.banner") && !showTiles && advert ? (
         <Card>
-          <p className="text-xs font-semibold uppercase tracking-wide text-clinic">Sponsored advert · 5 seconds</p>
+          <p className="text-xs font-semibold uppercase tracking-wide text-clinic">Approved educational video</p>
           <h2 className="mt-1 font-display text-2xl text-navy">{advert.sponsor}</h2>
+          {advert.youtubeVideoId ? <iframe className="mt-2 aspect-video w-full rounded-2xl" title={advert.sponsor} src={`https://www.youtube-nocookie.com/embed/${advert.youtubeVideoId}?autoplay=1&mute=1&playsinline=1`} allow="autoplay; encrypted-media; picture-in-picture" allowFullScreen /> : null}
           <p className="mt-2 text-sm text-muted">{advert.message}</p>
-          {canManageAdverts ? <Btn className="mt-2" tone="ghost" onClick={() => setTab("sponsor")}>Advert details</Btn> : null}
+          {canManageAdverts ? <Btn className="mt-2" tone="ghost" onClick={() => setTab("sponsor")}>Advert management</Btn> : null}
         </Card>
       ) : null}
 
