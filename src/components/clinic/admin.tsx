@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { Btn, Card, Field, Area } from "@/components/clinic/chrome";
 import { useClinic } from "@/lib/clinic/store";
-import { FEATURES, LEVELS, type Choice, type DriveVault, type Level, type SubAdmin } from "@/lib/clinic/types";
+import { FEATURES, LEVELS, type Choice, type DriveVault, type Level, type MotivationMessage, type SubAdmin } from "@/lib/clinic/types";
 import { pullYoutube } from "@/lib/clinic/youtube";
 
 function DeskRules({ lead }: { lead: boolean }) {
@@ -108,6 +108,8 @@ export function AdminScreen() {
   const cleaner = useClinic((s) => s.cleaner);
   const broadcast = useClinic((s) => s.broadcast);
   const banners = useClinic((s) => s.banners);
+  const motivations = useClinic((s) => s.motivations ?? []);
+  const setMotivations = useClinic((s) => s.setMotivations);
   const setBanners = useClinic((s) => s.setBanners);
   const channel = useClinic((s) => s.channelSource);
   const setChannel = useClinic((s) => s.setChannel);
@@ -128,6 +130,7 @@ export function AdminScreen() {
   const [options, setOptions] = useState("10,20,30,40,50");
   const [correct, setCorrect] = useState<Choice>("C");
   const [level, setLevel] = useState<Level>(2);
+  const [newMotivation, setNewMotivation] = useState("");
 
   if (!me || (me.role !== "lead" && !me.subAdmin)) {
     return <Card>The lead desk is closed to this record.</Card>;
@@ -209,6 +212,40 @@ export function AdminScreen() {
           </Btn>
         </Card>
       ) : null}
+
+      <Card>
+        <h3 className="font-semibold">Motivation message library</h3>
+        <p className="mt-1 text-xs text-muted">Active messages appear in the permanent motivation strip on Home. Optional start and end times schedule each message.</p>
+        <form className="mt-3 space-y-2" onSubmit={(event) => {
+          event.preventDefault();
+          const text = newMotivation.trim();
+          if (!text) return;
+          const item: MotivationMessage = { id: `mot-${Date.now()}`, text, active: true };
+          setMotivations([...motivations, item]);
+          setNewMotivation("");
+        }}>
+          <Area value={newMotivation} onChange={(event) => setNewMotivation(event.target.value)} placeholder="Write a motivational message" rows={3} />
+          <Btn type="submit" tone="clinic">Add motivation</Btn>
+        </form>
+        <div className="mt-3 space-y-3">
+          {motivations.map((item) => (
+            <div key={item.id} className="rounded-xl border border-line p-3">
+              <p className="text-sm">{item.text}</p>
+              <label className="mt-2 flex items-center gap-2 text-xs font-semibold">
+                <input type="checkbox" checked={item.active} onChange={(event) => setMotivations(motivations.map((row) => row.id === item.id ? { ...row, active: event.target.checked } : row))} />
+                Active
+              </label>
+              <label className="mt-2 block text-xs">Starts
+                <input className="mt-1 min-h-10 w-full rounded-xl border border-line px-2" type="datetime-local" value={item.startsAt ?? ""} onChange={(event) => setMotivations(motivations.map((row) => row.id === item.id ? { ...row, startsAt: event.target.value } : row))} />
+              </label>
+              <label className="mt-2 block text-xs">Ends
+                <input className="mt-1 min-h-10 w-full rounded-xl border border-line px-2" type="datetime-local" value={item.endsAt ?? ""} onChange={(event) => setMotivations(motivations.map((row) => row.id === item.id ? { ...row, endsAt: event.target.value } : row))} />
+              </label>
+              <Btn className="mt-2" tone="miss" onClick={() => setMotivations(motivations.filter((row) => row.id !== item.id))}>Delete message</Btn>
+            </div>
+          ))}
+        </div>
+      </Card>
 
       <Card>
         <h3 className="font-semibold">YouTube auto-pick</h3>
