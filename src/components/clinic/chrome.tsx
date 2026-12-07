@@ -222,7 +222,8 @@ export function Shell({ children, onReplay }: { children: ReactNode; onReplay: (
   const [switchPin, setSwitchPin] = useState("");
   const [switchTarget, setSwitchTarget] = useState<string | null>(null);
 
-  const tabs = TABS.filter((tab) => shown(tab.feature));
+  const canSeeAdverts = me?.role === "parent" || me?.role === "teacher" || me?.role === "lead" || Boolean(me?.subAdmin);
+  const tabs = TABS.filter((tab) => shown(tab.feature) && (tab.id !== "sponsor" || canSeeAdverts));
   const stack = stacks[activeTab];
   const screen = stack[stack.length - 1] ?? { name: "home" as const };
   const atRoot = stack.length < 2;
@@ -400,7 +401,7 @@ export function Shell({ children, onReplay }: { children: ReactNode; onReplay: (
                   ["research", "Research questions"],
                   ["care", "Customer Care"],
                   ["adverts", "Adverts"],
-                ].map(([id, label]) => (
+                ].filter(([id]) => id !== "adverts" || canSeeAdverts).map(([id, label]) => (
                   <button
                     key={id}
                     className="flex min-h-11 w-full items-center justify-between rounded-xl bg-white/10 px-3 text-left font-semibold"
