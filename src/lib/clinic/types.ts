@@ -293,6 +293,8 @@ export type Poll = {
 
 export type Film = { id: string; title: string; level: Level };
 
+export type MotivationMessage = { id: string; text: string; active: boolean; startsAt?: string; endsAt?: string };
+
 export type BannerSlide = {
   id: string;
   title: string;
