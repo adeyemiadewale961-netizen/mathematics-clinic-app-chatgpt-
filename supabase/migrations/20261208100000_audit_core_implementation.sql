@@ -47,7 +47,9 @@ begin
   );
 end $$;
 revoke all on function public.mc_wallet_post_transaction(uuid,integer,text,text,uuid,text,text,jsonb) from public,anon,authenticated;
+revoke all on function public._mc_wallet_post_transaction_apply(uuid,integer,text,text,uuid,text,text,jsonb) from public,anon,authenticated;
 grant execute on function public.mc_wallet_post_transaction(uuid,integer,text,text,uuid,text,text,jsonb) to service_role;
+grant execute on function public._mc_wallet_post_transaction_apply(uuid,integer,text,text,uuid,text,text,jsonb) to service_role;
 
 create or replace function public.mc_director_set_coin_charging(p_actor_user_id uuid,p_enabled boolean)
 returns jsonb language plpgsql security definer set search_path='' as $$
@@ -111,6 +113,7 @@ alter table public.mc_lesson_topic_levels enable row level security;
 alter table public.mc_lesson_videos enable row level security;
 alter table public.mc_lesson_video_topics enable row level security;
 alter table public.mc_lesson_video_audiences enable row level security;
+grant select,insert,update,delete on public.mc_lesson_topics,public.mc_lesson_topic_levels,public.mc_lesson_videos,public.mc_lesson_video_topics,public.mc_lesson_video_audiences to authenticated;
 drop policy if exists "Published lesson topics are readable" on public.mc_lesson_topics;
 create policy "Published lesson topics are readable" on public.mc_lesson_topics for select to authenticated
 using(is_published or public.mc_is_global_director());
@@ -161,6 +164,7 @@ create table if not exists public.mc_teacher_application_documents (
   reviewed_at timestamptz
 );
 alter table public.mc_teacher_application_documents enable row level security;
+grant select,insert,update,delete on public.mc_teacher_application_documents to authenticated;
 drop policy if exists "Teachers read own application documents" on public.mc_teacher_application_documents;
 create policy "Teachers read own application documents" on public.mc_teacher_application_documents for select to authenticated
 using(user_id=(select auth.uid()) or public.mc_is_global_director());
@@ -203,6 +207,7 @@ create table if not exists public.mc_competition_qualifications (
   unique(source_competition_id,source_stage_id,user_id,qualification_kind)
 );
 alter table public.mc_competition_qualifications enable row level security;
+grant select on public.mc_competition_qualifications to authenticated;
 drop policy if exists "Members read own competition qualifications" on public.mc_competition_qualifications;
 create policy "Members read own competition qualifications" on public.mc_competition_qualifications for select to authenticated
 using(user_id=(select auth.uid()) or public.mc_is_global_director());
@@ -224,11 +229,15 @@ begin
    v_keep:=least(v_total,new.qualification_limit);
  elsif new.qualification_percent is not null then
    v_keep:=greatest(1,ceil(v_total*new.qualification_percent/100.0)::integer);
+ elsif v_tier='state' and new.stage_number=1 then
+   v_keep:=greatest(1,ceil(v_total*0.50)::integer);
+ elsif v_tier in ('interstate_pro','national') and not exists(select 1 from public.mc_competition_stages s where s.competition_id=new.competition_id and s.stage_number>new.stage_number) then
+   v_keep:=least(v_total,3);
  else
    v_keep:=v_total;
  end if;
  with ranked as (
-   select e.id,row_number() over(order by e.score desc,e.created_at asc,e.id asc)::integer as pos
+   select e.id,row_number() over(order by coalesce((select sum(s.score) from public.mc_competition_scores s where s.entry_id=e.id),e.score) desc,e.created_at asc,e.id asc)::integer as pos
    from public.mc_competition_entries e where e.stage_id=new.id and e.entry_status<>'disqualified'
  )
  update public.mc_competition_entries e set rank=r.pos,
