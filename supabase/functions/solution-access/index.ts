@@ -25,6 +25,24 @@ Deno.serve(async (request: Request) => {
   const { data: auth, error: authError } = await authClient.auth.getUser(token);
   if (authError || !auth.user) return json({ error: "Your session has expired. Sign in again." }, 401);
 
+  const db = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } });
+  const { data: identity, error: identityError } = await db.from("mc_clinic_auth_identities")
+    .select("clinic_id").eq("user_id", auth.user.id).maybeSingle();
+  if (identityError) return json({ error: "Your Clinic account could not be verified." }, 503);
+  if (!identity) return json({ error: "Link your Mathematics Clinic account before purchasing solutions." }, 403);
+  const { data: clinicAccount, error: accountError } = await db.from("mc_clinic_accounts")
+    .select("account_role,account_status").eq("clinic_id", identity.clinic_id).maybeSingle();
+  if (accountError) return json({ error: "Your Clinic account status could not be checked." }, 503);
+  if (clinicAccount?.account_status !== "active" || clinicAccount.account_role !== "student") {
+    return json({ error: "Only active, approved student accounts can purchase practice solutions." }, 403);
+  }
+  const { data: suspension, error: suspensionError } = await db.from("mc_account_suspensions")
+    .select("status,expires_at").eq("user_id", auth.user.id).maybeSingle();
+  if (suspensionError) return json({ error: "Your account status could not be verified." }, 503);
+  if (suspension?.status === "suspended" && (!suspension.expires_at || Date.parse(suspension.expires_at) > Date.now())) {
+    return json({ error: "This account is suspended. Contact Mathematics Clinic administration." }, 403);
+  }
+
   let body: Record<string, unknown>;
   try { body = await request.json(); } catch { return json({ error: "Invalid request." }, 400); }
   const questionId = typeof body.question_id === "string" ? body.question_id : "";
@@ -37,7 +55,6 @@ Deno.serve(async (request: Request) => {
     return json({ error: "The selected solution or purchase reference is invalid." }, 400);
   }
 
-  const db = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } });
   const { data, error } = await db.rpc("mc_purchase_solution_access", {
     p_user_id: auth.user.id,
     p_question_id: questionId,
