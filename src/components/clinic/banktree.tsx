@@ -215,7 +215,7 @@ function ManagedLessonsScreen() {
       {linkedVideos.map((video) => <Card key={video.id}>
         <p className="text-sm font-semibold">{watched.includes(video.youtube_video_id) ? "Watched" : "Not watched"}</p>
         <p className="mt-1 font-semibold">{video.title}</p>
-        <Btn className="mt-3 w-full" onClick={() => push({name:"video",youtubeId:video.youtube_video_id,title:video.title})>Watch lesson</Btn>
+        <Btn className="mt-3 w-full" onClick={() => push({name:"video",youtubeId:video.youtube_video_id,title:video.title})}>Watch lesson</Btn>
       </Card>)}
       {!linkedVideos.length ? <p className="text-sm text-muted">No published video has been linked to this topic yet.</p> : null}
     </>}
