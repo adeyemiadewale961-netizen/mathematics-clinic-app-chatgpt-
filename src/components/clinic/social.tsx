@@ -596,8 +596,6 @@ export function CounselorScreen() {
             <Btn className="mt-2 w-full" tone="ghost" disabled={!callsEnabled} onClick={() => void act("dial")}>{callsEnabled ? "Call a counselor" : "Calling locked for now"}</Btn>
           </div>
         </Card>
-      )}
-        </Card>
         </>
       )}
       {activeCall?.status === "answered" ? <Card><div className="flex items-center justify-between"><p className="font-semibold">Live Customer Care call</p><Btn tone="miss" onClick={() => void act("end", activeCall.id)}><span className="inline-flex items-center gap-2"><PhoneOff className="size-4" />End call</span></Btn></div><CallScreen id="care" requestId={activeCall.id} autoJoin /></Card> : null}
