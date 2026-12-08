@@ -14,7 +14,11 @@ export async function signIn(
     throw new Error("This sign-in provider is not supported.");
   }
 
-  // Vite BASE_URL is the repository subpath on GitHub Pages (for example,\n  // /mathematics-clinic-app-chatgpt-/). Returning to origin root causes a Pages 404.\n  const callbackURL = new URL(\n    opts.callbackURL ?? import.meta.env.BASE_URL,\n    window.location.origin,\n  );
+  // Return to the repository subpath on GitHub Pages, not the origin root.
+  const callbackURL = new URL(
+    opts.callbackURL ?? import.meta.env.BASE_URL,
+    window.location.origin,
+  );
   if (callbackURL.origin !== window.location.origin) {
     throw new Error("Sign-in callback must stay on this app's origin.");
   }
