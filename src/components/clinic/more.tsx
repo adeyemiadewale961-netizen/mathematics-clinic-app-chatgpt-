@@ -482,40 +482,7 @@ export function SettingsScreen() {
 }
 
 
-export function DirectorControlPanel() {
-  const [branches, setBranches] = useState<{id:string;branch_code:string;branch_name:string;status:string}[]>([]);
-  const [loading,setLoading]=useState(true);
-  const [error,setError]=useState("");
-  const [authorized,setAuthorized]=useState(false);
-  useEffect(()=>{
-    let live=true;
-    void (async()=>{
-      try {
-        if(!supabase) throw new Error("Secure Director service is unavailable.");
-        const {data:account,error:accountError}=await supabase.functions.invoke("clinic-account",{body:{action:"get_my_account"}});
-        if(accountError) throw accountError;
-        const grants=Array.isArray(account?.role_grants)?account.role_grants:[];
-        const isDirector=account?.status==="active"&&grants.some((g:{role?:string;branch_id?:string|null})=>g.role==="director"&&g.branch_id==null);
-        if(!isDirector) throw new Error("Director access is not assigned to this account.");
-        if(!live)return;
-        setAuthorized(true);
-        const {data,error:branchError}=await supabase.from("mc_branches").select("id,branch_code,branch_name,status").order("branch_name");
-        if(branchError) throw branchError;
-        if(live)setBranches((data??[]) as typeof branches);
-      } catch(e) { if(live)setError(e instanceof Error?e.message:"Director overview could not be loaded."); }
-      finally {if(live)setLoading(false);}
-    })();
-    return ()=>{live=false;};
-  },[]);
-  return <div className="space-y-3">
-    <h2 className="font-display text-3xl text-navy">Director Mathematics Clinic</h2>
-    <p className="text-sm text-muted">DMC · Director-only overview. Branch records are read through Supabase row-level security; this screen does not grant or change permissions.</p>
-    {error?<p role="alert" className="rounded-xl bg-miss/10 p-3 text-sm text-miss">{error}</p>:null}
-    {loading?<p className="text-sm text-muted">Loading authorized branch records…</p>:null}
-    {authorized&&!loading&&!error?<Card><h3 className="font-semibold">Branches</h3>{branches.length===0?<p className="mt-2 text-sm text-muted">No branches are currently recorded.</p>:<div className="mt-2 space-y-2">{branches.map(b=><div key={b.id} className="rounded-xl border border-line p-3"><p className="font-semibold">{b.branch_name}</p><p className="text-xs text-muted">{b.branch_code} · {b.status}</p></div>)}</div>}</Card>:null}
-    <Card><h3 className="font-semibold">Controls not yet enabled</h3><p className="mt-1 text-sm text-muted">Appointments and role changes, branch creation/archive, finance and payment configuration, bank-detail security, competition pause/restart, and audit review require dedicated server-authorized operations before they can be offered here.</p></Card>
-  </div>;
-}
+export { DirectorControlPanel } from "@/components/clinic/director-panel";
 
 export function StaffScreen() {
   const me = useClinic((s) => s.me());

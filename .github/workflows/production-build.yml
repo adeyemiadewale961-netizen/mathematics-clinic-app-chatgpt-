@@ -5,6 +5,7 @@ on:
     branches:
       - supabase-only-no-grok-no-vercel
       - advert-audio-override
+      - dmc-complete-work
   workflow_dispatch:
 
 permissions:
