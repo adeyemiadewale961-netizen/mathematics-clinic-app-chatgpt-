@@ -12,7 +12,7 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 type Action =
   | "create_question" | "update_question" | "revise_question" | "submit_question" | "review_question" | "list_questions"
   | "save_written_solution" | "submit_written_solution" | "review_written_solution"
-  | "set_written_release" | "save_video_solution";
+  | "set_written_release" | "set_written_price" | "get_settings" | "save_video_solution";
 const staffRoles = ["director", "lead", "admin"];
 
 Deno.serve(async (request: Request) => {
@@ -34,8 +34,9 @@ Deno.serve(async (request: Request) => {
   const { data: roles, error: roleError } = await db.from("user_roles")
     .select("role,branch_id").eq("user_id", userId).in("role", staffRoles);
   if (roleError) return json({ error: "Staff permission could not be checked." }, 503);
-  if (!roles?.length) return json({ error: "Only authorised Mathematics Clinic staff can manage the Question Bank." }, 403);
-  const isDirector = roles.some((row) => row.role === "director" && row.branch_id === null);
+  const globalRoles = (roles ?? []).filter((row) => row.branch_id === null);
+  if (!globalRoles.length) return json({ error: "Only globally authorised Mathematics Clinic staff can manage the shared Question Bank." }, 403);
+  const isDirector = globalRoles.some((row) => row.role === "director");
 
   let body: Record<string, unknown>;
   try { body = await request.json(); } catch { return json({ error: "Invalid request." }, 400); }
@@ -43,7 +44,7 @@ Deno.serve(async (request: Request) => {
   const validActions: Action[] = [
     "create_question", "update_question", "revise_question", "submit_question", "review_question", "list_questions",
     "save_written_solution", "submit_written_solution", "review_written_solution",
-    "set_written_release", "save_video_solution",
+    "set_written_release", "set_written_price", "get_settings", "save_video_solution",
   ];
   if (!validActions.includes(action)) return json({ error: "Unknown Question Bank action." }, 400);
 
@@ -70,11 +71,20 @@ Deno.serve(async (request: Request) => {
       : [],
   });
 
+  if (action === "get_settings") {
+    const [settingsResult, chargesResult] = await Promise.all([
+      db.from("mc_question_bank_settings").select("written_solutions_released,written_solution_coin_cost").eq("id", true).single(),
+      db.from("mc_coin_charge_controls").select("charges_enabled").eq("id", true).single(),
+    ]);
+    if (settingsResult.error || chargesResult.error) return json({ error: "Question Bank settings could not be loaded." }, 503);
+    return json({ ok: true, settings: settingsResult.data, coin_charges_enabled: Boolean(chargesResult.data?.charges_enabled), is_director: isDirector });
+  }
+
   if (action === "list_questions") {
     const level = Number(body.level);
     const status = typeof body.status === "string" ? body.status : "";
     let query = db.from("mc_question_bank")
-      .select("id,question_code,level,topic,subtopic,method,tags,parent_question_id,prompt,options,exam_type,exam_year,difficulty,source_kind,status,review_note,created_at")
+      .select("id,question_code,level,topic,subtopic,method,tags,parent_question_id,prompt,options,exam_type,exam_year,difficulty,source_kind,status,review_note,created_by,created_at")
       .order("created_at", { ascending: false }).limit(500);
     if ([1,2,3].includes(level)) query = query.eq("level", level);
     if (["draft","pending_review","approved","rejected","archived"].includes(status)) query = query.eq("status", status);
@@ -87,23 +97,66 @@ Deno.serve(async (request: Request) => {
     const { data: questions, error } = await query;
     if (error) return json({ error: "Question Bank records could not be loaded." }, 503);
     const ids = (questions ?? []).map((q) => q.id);
-    const { data: answers, error: answerListError } = ids.length
-      ? await db.from("mc_question_answers").select("question_id,correct_answer").in("question_id", ids)
-      : { data: [], error: null };
-    if (answerListError) return json({ error: "Private answer keys could not be loaded." }, 503);
-    const answerMap = new Map((answers ?? []).map((row: { question_id: string; correct_answer: string }) => [row.question_id, row.correct_answer]));
-    return json({ ok: true, questions: (questions ?? []).map((question) => ({ ...question, correct_answer: answerMap.get(question.id) ?? null })) });
+    const [answersResult, solutionsResult, videosResult] = ids.length ? await Promise.all([
+      db.from("mc_question_answers").select("question_id,correct_answer").in("question_id", ids),
+      db.from("mc_question_solutions").select("question_id,written_solution,status,review_note").in("question_id", ids),
+      db.from("mc_video_solutions").select("id,question_id,title,video_url,coin_cost,is_available").in("question_id", ids),
+    ]) : [
+      { data: [], error: null }, { data: [], error: null }, { data: [], error: null },
+    ];
+    if (answersResult.error) return json({ error: "Private answer keys could not be loaded." }, 503);
+    if (solutionsResult.error) return json({ error: "Written solution drafts could not be loaded." }, 503);
+    if (videosResult.error) return json({ error: "Video solution records could not be loaded." }, 503);
+    const answerMap = new Map((answersResult.data ?? []).map((row: { question_id: string; correct_answer: string }) => [row.question_id, row.correct_answer]));
+    const solutionMap = new Map((solutionsResult.data ?? []).map((row: { question_id: string; written_solution: string; status: string; review_note: string | null }) => [row.question_id, row]));
+    const videoMap = new Map<string, Array<{id:string;title:string;video_url:string;coin_cost:number;is_available:boolean}>>();
+    for (const video of videosResult.data ?? []) {
+      const list = videoMap.get(video.question_id) ?? [];
+      list.push({ id: video.id, title: video.title, video_url: video.video_url, coin_cost: video.coin_cost, is_available: video.is_available });
+      videoMap.set(video.question_id, list);
+    }
+    return json({ ok: true, questions: (questions ?? []).map((question) => {
+      const solution = solutionMap.get(question.id);
+      return {
+        ...question,
+        correct_answer: answerMap.get(question.id) ?? null,
+        written_solution: solution?.written_solution ?? null,
+        solution_status: solution?.status ?? null,
+        solution_review_note: solution?.review_note ?? null,
+        video_solutions: videoMap.get(question.id) ?? [],
+      };
+    }) });
   }
 
   if (action === "set_written_release") {
     if (!isDirector) return json({ error: "Only the Director can change the global written-solution release switch." }, 403);
     if (typeof body.enabled !== "boolean") return json({ error: "Choose ON or OFF." }, 400);
-    const { error } = await db.from("mc_question_bank_settings")
-      .update({ written_solutions_released: body.enabled, updated_by: userId }).eq("id", true);
+    if (body.enabled) {
+      const { data: current } = await db.from("mc_question_bank_settings").select("written_solution_coin_cost").eq("id", true).maybeSingle();
+      if (!Number.isInteger(current?.written_solution_coin_cost) || Number(current?.written_solution_coin_cost) < 1) {
+        return json({ error: "Set a positive written-solution coin price before releasing written solutions." }, 409);
+      }
+    }
+    const { error } = await db.rpc("mc_director_update_question_bank_settings", {
+      p_actor_user_id: userId, p_changes: { written_solutions_released: body.enabled },
+    });
     if (error) return json({ error: "The release setting could not be saved." }, 500);
     const auditError = await audit("written_release_changed", null, null, body.enabled ? "Written solutions released globally." : "Written solutions hidden globally.");
     if (auditError) return json({ error: "Setting changed, but the audit record failed. Contact the Director before continuing." }, 500);
     return json({ ok: true, written_solutions_released: body.enabled });
+  }
+
+  if (action === "set_written_price") {
+    if (!isDirector) return json({ error: "Only the Director can set the written-solution coin price." }, 403);
+    const coinCost = Number(body.coin_cost);
+    if (!Number.isInteger(coinCost) || coinCost < 1 || coinCost > 10000) {
+      return json({ error: "Set a whole-number price between 1 and 10,000 coins." }, 400);
+    }
+    const { data, error } = await db.rpc("mc_director_update_question_bank_settings", {
+      p_actor_user_id: userId, p_changes: { written_solution_coin_cost: coinCost },
+    });
+    if (error) return json({ error: "The written-solution price could not be saved." }, 500);
+    return json({ ok: true, settings: data });
   }
 
   if (action === "create_question") {
@@ -131,7 +184,7 @@ Deno.serve(async (request: Request) => {
   const questionId = typeof body.question_id === "string" ? body.question_id : "";
   if (!questionId) return json({ error: "A question ID is required." }, 400);
   const { data: question, error: questionError } = await db.from("mc_question_bank")
-    .select("id,status,level,topic,subtopic,method,tags,prompt,options,exam_type,exam_year,difficulty,source_kind,question_code").eq("id", questionId).maybeSingle();
+    .select("id,status,level,topic,subtopic,method,tags,prompt,options,exam_type,exam_year,difficulty,source_kind,question_code,created_by").eq("id", questionId).maybeSingle();
   if (questionError) return json({ error: "Question could not be loaded." }, 500);
   if (!question) return json({ error: "Question not found." }, 404);
   const { data: answerRow, error: answerError } = await db.from("mc_question_answers")
@@ -143,7 +196,7 @@ Deno.serve(async (request: Request) => {
     if (!answerRow?.correct_answer) return json({ error: "The approved question's private answer key is unavailable." }, 503);
     const input = body.question && typeof body.question === "object" ? body.question as Record<string, unknown> : {};
     const fields = questionFields({ ...question, ...input });
-    const correctAnswer = typeof input.correct_answer === "string" ? input.correct_answer : String(answerRow.correct_answer);
+    const correctAnswer = typeof input.correct_answer === "string" && input.correct_answer ? input.correct_answer : String(answerRow.correct_answer);
     if (![1, 2, 3].includes(Number(fields.level)) || !fields.topic || !fields.prompt
       || !["A", "B", "C", "D", "E"].includes(correctAnswer)) {
       return json({ error: "A valid level, topic, question text, and correct answer are required for a revision." }, 400);
@@ -165,20 +218,20 @@ Deno.serve(async (request: Request) => {
     const input = body.question && typeof body.question === "object" ? body.question as Record<string, unknown> : {};
     const fields = questionFields(input);
     const correctAnswer = typeof input.correct_answer === "string" ? input.correct_answer : "";
-    if (question.status === "approved" || question.status === "archived") {
+    if (question.status === "approved" || question.status === "archived" || question.status === "pending_review") {
       return json({ error: "Approved or archived questions cannot be edited in place. Create a revision workflow first." }, 409);
     }
     if (![1, 2, 3].includes(Number(fields.level)) || !fields.topic || !fields.prompt
-      || !["A", "B", "C", "D", "E"].includes(correctAnswer)) {
-      return json({ error: "A valid level, topic, question text, and correct answer are required when saving edits." }, 400);
+      || (correctAnswer !== "" && !["A", "B", "C", "D", "E"].includes(correctAnswer))) {
+      return json({ error: "A valid level, topic, and question text are required when saving edits; the answer key may be left unconfirmed in a draft." }, 400);
     }
     const { error } = await db.from("mc_question_bank")
       .update({ ...fields, level: Number(fields.level), updated_by: userId }).eq("id", questionId);
     if (error) return json({ error: "Question changes could not be saved." }, 500);
-    const { error: answerSaveError } = await db.from("mc_question_answers").upsert(
-      { question_id: questionId, correct_answer: correctAnswer }, { onConflict: "question_id" },
-    );
-    if (answerSaveError) return json({ error: "Question saved, but its private answer key could not be updated." }, 500);
+    const answerSave = correctAnswer
+      ? await db.from("mc_question_answers").upsert({ question_id: questionId, correct_answer: correctAnswer }, { onConflict: "question_id" })
+      : await db.from("mc_question_answers").delete().eq("question_id", questionId);
+    if (answerSave.error) return json({ error: "Question saved, but its private answer key could not be updated." }, 500);
     return json({ ok: true });
   }
 
@@ -199,6 +252,7 @@ Deno.serve(async (request: Request) => {
 
   if (action === "review_question") {
     const decision = body.decision;
+    if (question.created_by === userId && !isDirector) return json({ error: "A different staff member must review this submission." }, 403);
     if (question.status !== "pending_review") return json({ error: "Only a question awaiting review can be approved or rejected." }, 409);
     if (decision !== "approved" && decision !== "rejected") return json({ error: "Choose approve or reject." }, 400);
     const note = typeof body.note === "string" ? body.note.trim() : "";
@@ -221,6 +275,7 @@ Deno.serve(async (request: Request) => {
       .select("id,status").eq("question_id", questionId).maybeSingle();
     if (existingError) return json({ error: "The written solution could not be loaded." }, 500);
     if (existing?.status === "approved") return json({ error: "An approved solution must go through a formal revision process before editing." }, 409);
+    if (existing?.status === "pending_review") return json({ error: "This solution is awaiting review. Wait for the reviewer to approve or return it before editing." }, 409);
     const status = action === "submit_written_solution" ? "pending_review" : "draft";
     const { data, error } = await db.from("mc_question_solutions").upsert({
       question_id: questionId, written_solution: solutionText,
@@ -234,13 +289,15 @@ Deno.serve(async (request: Request) => {
   }
 
   if (action === "save_video_solution") {
+    if (question.status !== "approved") return json({ error: "Approve the question before adding its video solution." }, 409);
+    if (body.is_available === true && !isDirector) return json({ error: "Only the Director can publish a video solution." }, 403);
     if (question.status !== "approved" && body.is_available === true) {
       return json({ error: "Approve the question before making its video solution available." }, 409);
     }
     const title = typeof body.title === "string" ? body.title.trim() : "";
     const videoUrl = typeof body.video_url === "string" ? body.video_url.trim() : "";
     const coinCost = Number(body.coin_cost);
-    if (!title || !/^https:\/\//i.test(videoUrl) || !Number.isInteger(coinCost) || coinCost < 0) {
+    if (!title || !/^https:\/\//i.test(videoUrl) || !Number.isInteger(coinCost) || coinCost < 1) {
       return json({ error: "Enter a title, secure HTTPS video link, and whole-number coin price." }, 400);
     }
     const videoId = typeof body.video_solution_id === "string" ? body.video_solution_id : "";
@@ -264,8 +321,9 @@ Deno.serve(async (request: Request) => {
     if (decision !== "approved" && decision !== "rejected") return json({ error: "Choose approve or reject." }, 400);
     if (question.status !== "approved") return json({ error: "Approve the question before approving its written solution." }, 409);
     const { data: solution, error: solutionError } = await db.from("mc_question_solutions")
-      .select("id,status,written_solution").eq("question_id", questionId).maybeSingle();
+      .select("id,status,written_solution,created_by").eq("question_id", questionId).maybeSingle();
     if (solutionError) return json({ error: "Written solution could not be loaded." }, 500);
+    if (solution?.created_by === userId && !isDirector) return json({ error: "A different staff member must review this written solution." }, 403);
     if (!solution || solution.status !== "pending_review" || !solution.written_solution.trim()) {
       return json({ error: "Only a complete written solution awaiting review can be approved." }, 409);
     }
