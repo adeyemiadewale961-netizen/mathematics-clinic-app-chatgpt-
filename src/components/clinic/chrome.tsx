@@ -212,7 +212,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const start = useRef<{ x: number; y: number; lock: "x" | "y" | null } | null>(null);
   const hold = useRef<number | null>(null);
   const theme = useClinic((s) => s.theme);
-  const logo = theme === "soft" ? "/brand/logo-dark.jpg" : "/brand/logo.jpg";
+  const logo = theme === "soft" ? `${import.meta.env.BASE_URL}brand/logo-dark.jpg` : `${import.meta.env.BASE_URL}brand/logo.jpg`;
   const textSize = useClinic((s) => s.textSize);
   const tts = useClinic((s) => s.tts);
   const setLook = useClinic((s) => s.setLook);
