@@ -517,6 +517,7 @@ function loadYouTubePlayerApi(): Promise<YouTubePlayerApi> {
 export function VideoScreen({ youtubeId, title, audioOverrideEnabled = false }: { youtubeId: string; title: string; audioOverrideEnabled?: boolean }) {
   const consent = useClinic((s) => s.youtubeConsent);
   const setFlag = useClinic((s) => s.setFlag);
+  const markWatched = useClinic((s) => s.markWatched);
   const channel = useClinic((s) => s.channelSource);
   const [full, setFull] = useState(false);
   const [subscription, setSubscription] = useState<YoutubeSubscriptionResult | null>(null);
