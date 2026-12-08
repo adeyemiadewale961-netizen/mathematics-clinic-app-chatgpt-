@@ -30,6 +30,30 @@ async function googleRequest(path: string, accessToken: string, init: RequestIni
   return data;
 }
 
+async function verifyMathematicsClinicChannel(accessToken: string) {
+  const apiKey = Deno.env.get("YOUTUBE_API_KEY");
+  if (!apiKey) throw new Error("The official YouTube channel lookup is not configured.");
+  const mineResponse = await fetch(`${YT}/channels?part=id&mine=true`, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+  const mine = await mineResponse.json().catch(() => null);
+  if (!mineResponse.ok) throw new Error(mine?.error?.message || "The connected YouTube channel could not be checked.");
+  const ownIds = Array.isArray(mine?.items) ? mine.items.map((item: { id?: unknown }) => item.id).filter((id: unknown): id is string => typeof id === "string") : [];
+  const officialUrl = new URL(`${YT}/channels`);
+  officialUrl.searchParams.set("part", "id");
+  officialUrl.searchParams.set("forHandle", "mathematicsclinicnigeria");
+  officialUrl.searchParams.set("key", apiKey);
+  const officialResponse = await fetch(officialUrl);
+  const official = await officialResponse.json().catch(() => null);
+  const officialId = official?.items?.[0]?.id;
+  if (!officialResponse.ok || typeof officialId !== "string") {
+    throw new Error("The official Mathematics Clinic Nigeria YouTube channel could not be resolved.");
+  }
+  if (!ownIds.includes(officialId)) {
+    throw new Error("The connected Google account does not manage the official @mathematicsclinicnigeria YouTube channel. Reconnect using the channel owner's or manager's Google account.");
+  }
+}
+
 async function recordDirectorAudit(
   admin: ReturnType<typeof createClient>,
   actorId: string,
@@ -104,6 +128,7 @@ Deno.serve(async (req: Request) => {
         return reply({ error: "Enter a title and a valid start time that is not in the past." }, 400);
       }
       await requireYoutubeWriteScope(accessToken);
+      await verifyMathematicsClinicChannel(accessToken);
       const broadcast = await googleRequest("liveBroadcasts?part=snippet,status,contentDetails", accessToken, {
         method: "POST",
         body: JSON.stringify({
@@ -153,6 +178,7 @@ Deno.serve(async (req: Request) => {
       const id = typeof body.id === "string" ? body.id : "";
       if (!/^[0-9a-f-]{36}$/i.test(id)) return reply({ error: "A valid broadcast record is required." }, 400);
       await requireYoutubeWriteScope(accessToken);
+      await verifyMathematicsClinicChannel(accessToken);
       const { data: row, error: rowError } = await admin.from("mc_youtube_live_broadcasts")
         .select("*").eq("id", id).maybeSingle();
       if (rowError) throw rowError;
