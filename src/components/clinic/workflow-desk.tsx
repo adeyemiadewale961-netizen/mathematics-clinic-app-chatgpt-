@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Btn, Card, Field, Area } from "@/components/clinic/chrome";
 import { useClinic } from "@/lib/clinic/store";
+import { supabase } from "@/lib/auth/supabase-client";
 import {
   acceptClinicInvite, applyAsTeacher, createClinicConversation, createClinicInvite,
   createTeacherAssignment, createCompetition, listAssignmentSubmissions, listClinicConversations, listClinicFinance, listClinicMessages,
@@ -48,6 +49,8 @@ export function WorkflowDesk() {
   const [assignmentId, setAssignmentId] = useState("");
   const [answer, setAnswer] = useState("");
   const [teacherName, setTeacherName] = useState("");
+  const [teacherCv, setTeacherCv] = useState<File | null>(null);
+  const [teacherSupportingDocs, setTeacherSupportingDocs] = useState<File[]>([]);
   const [teacherQualification, setTeacherQualification] = useState("");
   const [teacherSubjects, setTeacherSubjects] = useState("Mathematics");
   const [teacherReviewId, setTeacherReviewId] = useState("");
@@ -173,7 +176,24 @@ export function WorkflowDesk() {
         <Field className="mt-2" value={teacherName} onChange={(e) => setTeacherName(e.target.value)} placeholder="Teacher display name" aria-label="Teacher name"/>
         <Field className="mt-2" value={teacherQualification} onChange={(e) => setTeacherQualification(e.target.value)} placeholder="Qualification" aria-label="Teacher qualification"/>
         <Field className="mt-2" value={teacherSubjects} onChange={(e) => setTeacherSubjects(e.target.value)} placeholder="Subjects separated by commas" aria-label="Teacher subjects"/>
-        <Btn className="mt-2" disabled={busy || !teacherName.trim()} onClick={() => void run(() => applyAsTeacher({display_name:teacherName,qualification:teacherQualification,subjects:teacherSubjects.split(",").map((x)=>x.trim()).filter(Boolean)}),"Teacher application submitted.")}>Submit teacher application</Btn>
+        <label className="mt-3 block text-xs text-muted">Curriculum Vitae (required; PDF, Word or image, maximum 10 MB)<input className="mt-1 block w-full text-sm" type="file" accept=".pdf,.doc,.docx,.jpg,.jpeg,.png" onChange={(e)=>setTeacherCv(e.target.files?.[0]||null)}/></label>
+        <label className="mt-3 block text-xs text-muted">Supporting documents (optional; select multiple)<input className="mt-1 block w-full text-sm" type="file" multiple accept=".pdf,.doc,.docx,.jpg,.jpeg,.png" onChange={(e)=>setTeacherSupportingDocs(Array.from(e.target.files||[]))}/></label>
+        <Btn className="mt-2" disabled={busy || !teacherName.trim() || !teacherCv} onClick={() => void run(async()=>{
+          if(!supabase||!teacherCv)throw new Error("A CV and secure connection are required.");
+          const {data:auth}=await supabase.auth.getUser();if(!auth.user)throw new Error("Sign in again before submitting your application.");
+          const uploadDocument=async(file:File,documentType:"cv"|"other")=>{
+            if(file.size>10*1024*1024)throw new Error(file.name+" exceeds the 10 MB document limit.");
+            const path=auth.user.id+"/"+crypto.randomUUID()+"-"+file.name.replace(/[^A-Za-z0-9._-]/g,"_");
+            const uploaded=await supabase.storage.from("mc-teacher-applications").upload(path,file,{upsert:false,contentType:file.type||"application/octet-stream"});
+            if(uploaded.error)throw uploaded.error;
+            const saved=await supabase.from("mc_teacher_application_documents").insert({user_id:auth.user.id,document_type:documentType,storage_path:path,original_filename:file.name});
+            if(saved.error)throw saved.error;
+          };
+          await applyAsTeacher({display_name:teacherName,qualification:teacherQualification,subjects:teacherSubjects.split(",").map((x)=>x.trim()).filter(Boolean)});
+          await uploadDocument(teacherCv,"cv");
+          for(const file of teacherSupportingDocs)await uploadDocument(file,"other");
+          setTeacherCv(null);setTeacherSupportingDocs([]);
+        },"Teacher application and documents submitted.")}>Submit teacher application</Btn>
         {manager ? <>
           <Field className="mt-3" value={teacherReviewId} onChange={(e)=>setTeacherReviewId(e.target.value)} placeholder="Teacher user UUID" aria-label="Teacher user UUID"/>
           <select className="mt-2 min-h-11 w-full rounded-2xl border border-line bg-card px-3" value={teacherDecision} onChange={(e)=>setTeacherDecision(e.target.value as typeof teacherDecision)}><option value="approved">Approve</option><option value="rejected">Reject</option><option value="suspended">Suspend teacher</option></select>
