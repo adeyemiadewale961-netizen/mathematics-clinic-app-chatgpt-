@@ -12,7 +12,7 @@ const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body)
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return reply({ error: "Method not allowed." }, 405);
-  const jwt = req.headers.get("Authorization")?.match(/^Bearer\\s+(.+)$/i)?.[1];
+  const jwt = req.headers.get("Authorization")?.match(/^Bearer\s+(.+)$/i)?.[1];
   if (!jwt) return reply({ error: "Sign in with your Director account." }, 401);
   const url = Deno.env.get("SUPABASE_URL");
   const anon = Deno.env.get("SUPABASE_ANON_KEY");
