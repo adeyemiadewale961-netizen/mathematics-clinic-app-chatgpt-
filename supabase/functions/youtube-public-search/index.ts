@@ -25,10 +25,10 @@ Deno.serve(async (req: Request) => {
   if (authError || !auth.user) return reply({ error: "Your sign-in session has expired." }, 401);
   const db = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } });
   const { data: roles, error: roleError } = await db.from("user_roles").select("role").eq("user_id", auth.user.id);
-  if (roleError) return reply({ error: "Director permissions could not be verified." }, 503);
-  if (!(roles ?? []).some((row: { role: string }) => ["director", "admin"].includes(String(row.role).toLowerCase()))) {
-    return reply({ error: "Only the Director can search public YouTube videos." }, 403);
-  }
+  const { data: grant, error: grantError } = await db.from("mc_lesson_video_managers").select("user_id").eq("user_id", auth.user.id).maybeSingle();
+  if (roleError || grantError) return reply({ error: "Lesson video permissions could not be verified." }, 503);
+  const authorized = (roles ?? []).some((row: { role: string }) => String(row.role).toLowerCase() === "director") || Boolean(grant);
+  if (!authorized) return reply({ error: "The Director has not assigned YouTube lesson management to this account." }, 403);
 
   let body: { query?: unknown; page_token?: unknown };
   try { body = await req.json(); } catch { return reply({ error: "A valid JSON request is required." }, 400); }
