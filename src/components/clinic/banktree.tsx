@@ -5,6 +5,7 @@ import { useClinic } from "@/lib/clinic/store";
 import { supabase } from "@/lib/auth/supabase-client";
 import { createCloudQuestion, listCloudQuestions, reviewCloudQuestion, submitCloudQuestion, updateCloudQuestion, reviseCloudQuestion, type CloudQuestion } from "@/lib/clinic/question-bank";
 import { CHOICES, LEVELS, type Choice, type Level, type Question, type StaffTag } from "@/lib/clinic/types";
+import { DirectorLessonAdmin } from "@/components/clinic/lesson-admin";
 
 const TAGS: { id: StaffTag; label: string }[] = [
   { id: "?", label: "Investigate" },
