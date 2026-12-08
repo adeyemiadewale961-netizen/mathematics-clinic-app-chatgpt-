@@ -53,3 +53,6 @@ create policy "Director manages counseling video topics"
 on public.mc_counseling_video_topics for all to authenticated
 using (public.mc_is_global_director())
 with check (public.mc_is_global_director());
+
+-- Ensure authenticated users can reach the RLS-protected counseling classification table.
+grant select, insert, update, delete on public.mc_counseling_video_topics to authenticated;
