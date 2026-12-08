@@ -37,7 +37,10 @@ Deno.serve(async (request: Request) => {
   if (authError || !auth.user) return json({ error: "Please sign in" }, 401);
   const userId = auth.user.id;
   const admin = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
-  const staff = isStaff(userId);
+  const { data: staffGrant, error: staffGrantError } = await admin.from("user_roles")
+    .select("user_id").eq("user_id", userId).in("role", ["director", "admin", "lead", "lead_admin"]).limit(1);
+  if (staffGrantError) return json({ error: "Customer Care permissions could not be checked" }, 500);
+  const staff = isStaff(userId) || Boolean(staffGrant?.length);
   const { data: appSettings, error: settingsError } = await admin.from("mc_app_settings")
     .select("counselor_calls_enabled,counselor_calls_provider_ready").eq("id", true).maybeSingle();
   if (settingsError) return json({ error: "Calling settings could not be checked" }, 500);
