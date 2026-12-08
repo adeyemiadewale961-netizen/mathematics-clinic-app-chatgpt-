@@ -7,6 +7,7 @@ type Topic = { id: string; title: string; is_published: boolean };
 type LessonVideo = { id: string; youtube_video_id: string; title: string; is_published: boolean };
 type Channel = { id: string; title: string; handle: string; thumbnail: string | null };
 const LEVELS = [{ value: 1, label: "Level 1 · Primary" }, { value: 2, label: "Level 2 · Junior Secondary" }, { value: 3, label: "Level 3 · Senior Secondary" }];
+const COUNSELING_TOPICS = [{ key: "academics", label: "ACADEMICS" }, { key: "morals", label: "MORALS" }, { key: "school_life", label: "SCHOOL LIFE" }, { key: "home_life", label: "HOME LIFE" }, { key: "street_life", label: "STREET LIFE" }];
 const AUDIENCES = [{ value: "student", label: "Students" }, { value: "student-teacher", label: "Student–Teacher" }, { value: "teacher", label: "Teachers" }, { value: "parent", label: "Parents" }, { value: "pta", label: "Parent–Teacher" }];
 const youtubeId = (value: string) => {
   const raw = value.trim();
@@ -25,6 +26,7 @@ export function DirectorLessonAdmin() {
   const [videoTitle, setVideoTitle] = useState("");
   const [videoUrl, setVideoUrl] = useState("");
   const [videoTopics, setVideoTopics] = useState<string[]>([]);
+  const [counselingTopics, setCounselingTopics] = useState<string[]>([]);
   const [audiences, setAudiences] = useState<string[]>(["student"]);
   const [channel, setChannel] = useState<Channel | null>(null);
   const [channelVideos, setChannelVideos] = useState<DirectorYoutubeVideo[]>([]);
@@ -128,7 +130,13 @@ export function DirectorLessonAdmin() {
     ]);
     if (topicResult.error) throw topicResult.error;
     if (audienceResult.error) throw audienceResult.error;
-    setVideoTitle(""); setVideoUrl(""); setVideoTopics([]); setAudiences(["student"]); setSelectedVideo(null);
+    const { error: counselingDeleteError } = await supabase.from("mc_counseling_video_topics").delete().eq("video_id", videoId);
+    if (counselingDeleteError) throw counselingDeleteError;
+    if (counselingTopics.length) {
+      const { error: counselingInsertError } = await supabase.from("mc_counseling_video_topics").insert(counselingTopics.map((topic_key) => ({ video_id: videoId, topic_key })));
+      if (counselingInsertError) throw counselingInsertError;
+    }
+    setVideoTitle(""); setVideoUrl(""); setVideoTopics([]); setCounselingTopics([]); setAudiences(["student"]); setSelectedVideo(null);
   }, "Video linked. The same YouTube video record is reused across selected topics and associations.");
 
   const togglePublished = (kind: "topic" | "video", id: string, published: boolean) => run(async () => {
@@ -186,6 +194,8 @@ export function DirectorLessonAdmin() {
       <Field className="mt-2" value={videoUrl} onChange={(e) => setVideoUrl(e.target.value)} placeholder="Selected YouTube video URL or ID" aria-label="YouTube video"/>
       <p className="mt-3 text-xs font-semibold">Topics covered by this video</p>
       <div className="max-h-40 space-y-1 overflow-y-auto">{topics.map((topic) => <label key={topic.id} className="flex items-center gap-2 py-1 text-sm"><input type="checkbox" checked={videoTopics.includes(topic.id)} onChange={(e) => setVideoTopics((current) => e.target.checked ? [...current, topic.id] : current.filter((x) => x !== topic.id))}/>{topic.title.toLocaleUpperCase()}{topic.is_published ? "" : " · draft"}</label>)}</div>
+      <p className="mt-3 text-xs font-semibold">Also show this video in Counseling</p>
+      {COUNSELING_TOPICS.map((topic) => <label key={topic.key} className="flex items-center gap-2 py-1 text-sm"><input type="checkbox" checked={counselingTopics.includes(topic.key)} onChange={(e) => setCounselingTopics((current) => e.target.checked ? [...current, topic.key] : current.filter((x) => x !== topic.key))}/>{topic.label}</label>)}
       <p className="mt-3 text-xs font-semibold">Share with associations</p>
       {AUDIENCES.map((audience) => <label key={audience.value} className="flex items-center gap-2 py-1 text-sm"><input type="checkbox" checked={audiences.includes(audience.value)} onChange={(e) => setAudiences((current) => e.target.checked ? [...current, audience.value] : current.filter((x) => x !== audience.value))}/>{audience.label}</label>)}
       <Btn className="mt-3 w-full" disabled={busy || !topics.length} onClick={() => void addVideo()}>Save video links and sharing</Btn>
