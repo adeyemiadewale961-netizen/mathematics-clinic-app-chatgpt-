@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { supabase } from "@/lib/auth/supabase-client";
 import { Btn, Card, Field } from "@/components/clinic/chrome";
-import { connectYoutubeSubscriptionAccount, loadDirectorYoutubeVideos, type DirectorYoutubeVideo } from "@/lib/clinic/youtube";
+import { loadDirectorYoutubeVideos, type DirectorYoutubeVideo } from "@/lib/clinic/youtube";
 
 type Topic = { id: string; title: string; is_published: boolean };
 type LessonVideo = { id: string; youtube_video_id: string; title: string; is_published: boolean };
@@ -147,19 +147,19 @@ export function DirectorLessonAdmin() {
   }, published ? "Lesson published." : "Lesson moved back to draft.");
 
   return <div className="space-y-3">
-    <div><h3 className="font-semibold">Director lesson and curriculum desk</h3><p className="mt-1 text-xs text-muted">Browse the actual Mathematics Clinic YouTube uploads, preview them, select a lesson, and assign topics, levels and associations. Nothing is published until you publish it.</p></div>
+    <div><h3 className="font-semibold">Lesson and curriculum desk</h3><p className="mt-1 text-xs text-muted">Browse the actual Mathematics Clinic YouTube uploads, preview them, select a lesson, and assign topics, levels and associations. Nothing is published until you publish it.</p></div>
     {error ? <p role="alert" className="rounded-xl border border-miss/30 p-3 text-sm text-miss">{error}</p> : null}
     {notice ? <p role="status" className="rounded-xl border border-line p-3 text-sm">{notice}</p> : null}
 
     <Card>
       <div className="flex items-center justify-between gap-2">
-        <div><h4 className="font-semibold">Your YouTube channel</h4><p className="text-xs text-muted">Official channel library · video thumbnails and titles from YouTube</p></div>
-        <Btn tone="ghost" disabled={channelBusy} onClick={() => void loadChannel()}>{channelBusy ? "Loading…" : channelVideos.length ? "Refresh" : "Connect / Load"}</Btn>
+        <div><h4 className="font-semibold">Your YouTube channel</h4><p className="text-xs text-muted">Public uploads from the official Mathematics Clinic channel</p></div>
+        <Btn tone="ghost" disabled={channelBusy} onClick={() => void loadChannel()}>{channelBusy ? "Loading…" : channelVideos.length ? "Refresh" : "Load videos"}</Btn>
       </div>
       {channel ? <div className="mt-3 flex items-center gap-3 rounded-xl bg-mist p-3">
         {channel.thumbnail ? <img src={channel.thumbnail} alt="" className="size-12 rounded-full object-cover"/> : <div className="size-12 rounded-full bg-line"/>}
         <div className="min-w-0"><p className="font-semibold">{channel.title}</p><p className="text-xs text-muted">{channel.handle} · {channelVideos.length} loaded videos</p></div>
-      </div> : <div className="mt-3 rounded-xl border border-line p-3"><p className="text-sm">Connect the Google account that owns or manages @mathematicsclinicnigeria. We only request read access to list your uploads; videos are not uploaded, edited or deleted here.</p><Btn className="mt-3 w-full" disabled={channelBusy} onClick={() => void connectYoutubeSubscriptionAccount().catch((e) => setError(e.message || "Google connection could not start."))}>Connect YouTube channel account</Btn></div>}
+      </div> : <div className="mt-3 rounded-xl border border-line p-3"><p className="text-sm">Browse public videos already uploaded to @mathematicsclinicnigeria. The picker does not upload, edit or delete anything on YouTube.</p></div>}
       {channel ? <>
         <Field className="mt-3" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search your uploaded videos…" aria-label="Search YouTube uploads"/>
         {filteredVideos.length ? <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
