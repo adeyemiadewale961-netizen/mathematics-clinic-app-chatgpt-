@@ -560,14 +560,7 @@ export function CounselorScreen() {
             <Btn className="mt-2 w-full" tone="ghost" disabled>Calling locked for now</Btn>
           </div>
         </Card>
-          <p className="mt-1 text-sm text-muted">Send Customer Care a written message at any time. Live calling will be enabled by the Director when the clinic's calling service is ready.</p>
-          {!activeCall ? <Btn className="mt-3" tone="clinic" disabled={busy || !me || !callsEnabled} onClick={() => void act("dial")}>{callsEnabled ? (busy ? "Calling…" : "Call Customer Care") : "Calling locked for now"}</Btn> : (
-            <div className="mt-3 rounded-xl bg-mist p-3" aria-live="polite">
-              <p className="font-semibold">{activeCall.status === "answered" ? "Customer Care answered. Connecting your call…" : "Calling Customer Care…"}</p>
-              {activeCall.status === "ringing" ? <><p className="mt-1 text-sm">Kindly wait. Customer Care is busy.</p>{video ? <div className="mt-3"><p className="mb-2 text-sm font-semibold">While you wait: {video.title}</p><div className="aspect-video overflow-hidden rounded-xl bg-black"><iframe className="h-full w-full" src={`https://www.youtube-nocookie.com/embed/${video.id}?autoplay=1&mute=1&rel=0`} title={video.title} allow="autoplay; encrypted-media; picture-in-picture" allowFullScreen /></div></div> : <p className="mt-2 text-sm text-muted">Please stay on the line. A video will play when the approved video library is available.</p>}</> : null}
-              <Btn className="mt-3" tone="miss" disabled={busy} onClick={() => void act("end", activeCall.id)}>End call</Btn>
-            </div>
-          )}
+      )}
         </Card>
       )}
       {activeCall?.status === "answered" ? <Card><div className="flex items-center justify-between"><p className="font-semibold">Live Customer Care call</p><Btn tone="miss" onClick={() => void act("end", activeCall.id)}><span className="inline-flex items-center gap-2"><PhoneOff className="size-4" />End call</span></Btn></div><CallScreen id="care" requestId={activeCall.id} autoJoin /></Card> : null}
