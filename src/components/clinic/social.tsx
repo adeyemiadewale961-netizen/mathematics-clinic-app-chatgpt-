@@ -407,6 +407,12 @@ export function CounselorScreen() {
     void refreshCounselingRequests().catch((e) => setError(e.message || "Counseling messages could not be loaded."));
   }, [refreshCounselingRequests]);
   useEffect(() => {
+    const timer = window.setInterval(() => {
+      void refreshCounselingRequests().catch((e) => setError(e.message || "Counseling messages could not be refreshed."));
+    }, 8000);
+    return () => window.clearInterval(timer);
+  }, [refreshCounselingRequests]);
+  useEffect(() => {
     let active = true;
     void (async () => {
       if (!supabase) return;
@@ -542,7 +548,7 @@ export function CounselorScreen() {
               <p className="text-xs text-muted">{item.user_id} · {new Date(item.created_at).toLocaleString()}</p>
               <p className="mt-1 text-sm whitespace-pre-wrap">{item.message || item.topic}</p>
               {item.staff_response ? <p className="mt-2 rounded-lg bg-mist p-2 text-sm">Previous response: {item.staff_response}</p> : null}
-              <textarea className="mt-2 w-full rounded-xl border border-line bg-card p-3 text-sm" rows={2} value={replyDrafts[item.id] ?? ""} onChange={(e) => setReplyDrafts((current) => ({ ...current, [item.id]: e.target.value }))} placeholder="Write a response to the student" />
+              <textarea className="mt-2 w-full rounded-xl border border-line bg-card p-3 text-sm" rows={2} maxLength={2000} value={replyDrafts[item.id] ?? ""} onChange={(e) => setReplyDrafts((current) => ({ ...current, [item.id]: e.target.value }))} placeholder="Write a response to the student" />
               <Btn className="mt-2" disabled={requestBusy || !(replyDrafts[item.id] ?? "").trim()} onClick={() => void replyToCounselingRequest(item.id)}>Send response</Btn>
             </div>
           ))}
@@ -585,7 +591,7 @@ export function CounselorScreen() {
         <Card>
           <h3 className="font-semibold">Speak with a counselor</h3>
           <p className="mt-1 text-sm text-muted">Send a written message to Customer Care. A staff member can reply here and decide whether to arrange a call.</p>
-          <textarea className="mt-3 w-full rounded-xl border border-line bg-card p-3 text-sm" rows={4} value={requestMessage} onChange={(e) => setRequestMessage(e.target.value)} placeholder="Write your message…" />
+          <textarea className="mt-3 w-full rounded-xl border border-line bg-card p-3 text-sm" rows={4} maxLength={2000} value={requestMessage} onChange={(e) => setRequestMessage(e.target.value)} placeholder="Write your message…" />
           <Btn className="mt-2 w-full" tone="clinic" disabled={requestBusy || requestMessage.trim().length < 5} onClick={() => void sendCounselingMessage()}>{requestBusy ? "Sending…" : "Send message"}</Btn>
           <div className="mt-4"><div className="flex items-center justify-between gap-2"><h4 className="font-semibold">Your messages</h4><Btn tone="ghost" onClick={() => void refreshCounselingRequests()}>Refresh</Btn></div>
             {requests.length === 0 ? <p className="mt-2 text-sm text-muted">Your sent messages and counselor replies will appear here.</p> : requests.map((item) => <div key={item.id} className="mt-2 rounded-xl border border-line p-3"><p className="text-xs text-muted">{new Date(item.created_at).toLocaleString()} · {item.status}</p><p className="mt-1 whitespace-pre-wrap text-sm">{item.message || item.topic}</p>{item.staff_response ? <div className="mt-2 rounded-lg bg-mist p-2"><p className="text-xs font-semibold">Customer Care response</p><p className="mt-1 whitespace-pre-wrap text-sm">{item.staff_response}</p></div> : <p className="mt-2 text-xs text-muted">Awaiting a response</p>}</div>)}
