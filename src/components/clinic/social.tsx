@@ -386,6 +386,8 @@ export function CounselorScreen() {
   const [requests, setRequests] = useState<Array<{id:string;topic:string;message:string;staff_response:string;status:string;created_at:string;user_id?:string}>>([]);
   const [requestBusy, setRequestBusy] = useState(false);
   const [replyDrafts, setReplyDrafts] = useState<Record<string,string>>({});
+  const [counselingVideos, setCounselingVideos] = useState<Array<{id:string;topic_key:string;title:string;youtube_video_id:string;thumbnail_url:string|null}>>([]);
+  const [selectedCounselingTopic, setSelectedCounselingTopic] = useState("");
   const lastRing = useRef("");
 
   const refreshCounselingRequests = useCallback(async () => {
@@ -404,6 +406,26 @@ export function CounselorScreen() {
   useEffect(() => {
     void refreshCounselingRequests().catch((e) => setError(e.message || "Counseling messages could not be loaded."));
   }, [refreshCounselingRequests]);
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      if (!supabase) return;
+      const { data: links, error: linkError } = await supabase.from("mc_counseling_video_topics").select("video_id,topic_key");
+      if (linkError) throw linkError;
+      const ids = [...new Set((links ?? []).map((row: {video_id:string}) => row.video_id))];
+      if (!ids.length) { if (active) setCounselingVideos([]); return; }
+      const { data: videos, error: videoError } = await supabase.from("mc_lesson_videos")
+        .select("id,title,youtube_video_id,thumbnail_url,is_published").in("id", ids).eq("is_published", true);
+      if (videoError) throw videoError;
+      const allowed = new Set((videos ?? []).map((video: {id:string}) => video.id));
+      const rows = (links ?? []).filter((row: {video_id:string}) => allowed.has(row.video_id)).flatMap((row: {video_id:string;topic_key:string}) => {
+        const video = (videos ?? []).find((item: {id:string}) => item.id === row.video_id);
+        return video ? [{ id: video.id, topic_key: row.topic_key, title: video.title, youtube_video_id: video.youtube_video_id, thumbnail_url: video.thumbnail_url }] : [];
+      });
+      if (active) setCounselingVideos(rows);
+    })().catch((e) => { if (active) setError(e.message || "Counseling videos could not be loaded."); });
+    return () => { active = false; };
+  }, []);
 
   const sendCounselingMessage = async () => {
     const message = requestMessage.trim();
@@ -546,6 +568,20 @@ export function CounselorScreen() {
         </Card>
         </>
       ) : (
+        <>
+        <Card>
+          <h3 className="font-semibold">Counseling topics</h3>
+          <p className="mt-1 text-sm text-muted">Choose a topic to watch the videos selected by the clinic.</p>
+          <div className="mt-3 grid grid-cols-2 gap-2">
+            {[
+              {key:"academics",label:"ACADEMICS"},{key:"morals",label:"MORALS"},{key:"school_life",label:"SCHOOL LIFE"},{key:"home_life",label:"HOME LIFE"},{key:"street_life",label:"STREET LIFE"},
+            ].map((topic) => <button key={topic.key} type="button" onClick={() => setSelectedCounselingTopic(topic.key)} className={`rounded-xl border p-4 text-left text-sm font-semibold ${selectedCounselingTopic === topic.key ? "border-clinic bg-mist" : "border-line"}`}>{topic.label}<span className="mt-1 block text-xs font-normal text-muted">{counselingVideos.filter((video) => video.topic_key === topic.key).length} videos</span></button>)}
+          </div>
+          {selectedCounselingTopic ? <div className="mt-4 border-t border-line pt-3">
+            <h4 className="font-semibold">{({academics:"ACADEMICS",morals:"MORALS",school_life:"SCHOOL LIFE",home_life:"HOME LIFE",street_life:"STREET LIFE"} as Record<string,string>)[selectedCounselingTopic]}</h4>
+            {counselingVideos.filter((video) => video.topic_key === selectedCounselingTopic).length === 0 ? <p className="mt-2 text-sm text-muted">No videos have been published for this topic yet.</p> : counselingVideos.filter((video) => video.topic_key === selectedCounselingTopic).map((video) => <div key={video.id} className="mt-3 rounded-xl border border-line p-3">{video.thumbnail_url ? <img src={video.thumbnail_url} alt="" className="mb-2 aspect-video w-full rounded-lg object-cover"/> : null}<p className="font-semibold text-sm">{video.title}</p><div className="mt-2 aspect-video overflow-hidden rounded-lg bg-black"><iframe className="h-full w-full" src={`https://www.youtube-nocookie.com/embed/${video.youtube_video_id}`} title={video.title} allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowFullScreen/></div></div>)}
+          </div> : null}
+        </Card>
         <Card>
           <h3 className="font-semibold">Speak with a counselor</h3>
           <p className="mt-1 text-sm text-muted">Send a written message to Customer Care. A staff member can reply here and decide whether to arrange a call.</p>
@@ -562,6 +598,7 @@ export function CounselorScreen() {
         </Card>
       )}
         </Card>
+        </>
       )}
       {activeCall?.status === "answered" ? <Card><div className="flex items-center justify-between"><p className="font-semibold">Live Customer Care call</p><Btn tone="miss" onClick={() => void act("end", activeCall.id)}><span className="inline-flex items-center gap-2"><PhoneOff className="size-4" />End call</span></Btn></div><CallScreen id="care" requestId={activeCall.id} autoJoin /></Card> : null}
       {error ? <p role="alert" className="text-sm text-miss">{error}</p> : null}
