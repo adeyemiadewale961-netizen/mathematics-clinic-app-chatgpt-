@@ -16,14 +16,16 @@ test("Director lesson desk browses channel uploads as thumbnail cards with searc
   assert.match(picker, /chooseVideo/);
 });
 
-test("channel browser uses the authenticated Google YouTube read-only token", () => {
-  assert.match(client, /provider_token/);
+test("channel browser uses the server-side API key and Director-assigned manager access", () => {
+  assert.doesNotMatch(client, /provider_token/);
   assert.match(client, /youtube-channel-videos/);
-  assert.match(edge, /youtube\.readonly/);
+  assert.match(edge, /YOUTUBE_API_KEY/);
+  assert.match(edge, /forHandle/);
+  assert.match(edge, /mc_lesson_video_managers/);
   assert.match(edge, /playlistItems/);
   assert.match(edge, /relatedPlaylists\?\.uploads/);
   assert.match(edge, /user_roles/);
-  assert.match(edge, /Only the Director/);
+  assert.match(edge, /Director has not assigned YouTube lesson management/);
   assert.match(edge, /mathematicsclinicnigeria/);
   assert.match(config, /\[functions\.youtube-channel-videos\]\nverify_jwt = true/);
 });
