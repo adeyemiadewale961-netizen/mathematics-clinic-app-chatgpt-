@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 
 const migration = await readFile(new URL("../supabase/migrations/20261205170000_competition_and_member_workflows.sql", import.meta.url), "utf8");
 const restrictions = await readFile(new URL("../supabase/migrations/20261205170500_restrict_workflow_writes.sql", import.meta.url), "utf8");
+const auditCore = await readFile(new URL("../supabase/migrations/20261208100000_audit_core_implementation.sql", import.meta.url), "utf8");
 const workflow = await readFile(new URL("../supabase/functions/clinic-workflows/index.ts", import.meta.url), "utf8");
 
 test("competition lifecycle stores stages, schedules, scoring and qualification rules", () => {
@@ -34,5 +35,5 @@ test("competition creation enforces agreed standard stage counts and State scope
   assert.match(workflow, /State stages 1 and 2 must qualify 50%/);
   assert.match(workflow, /Interstate Pro stages 1 and 2 must qualify 50%/);
   assert.match(workflow, /National stages 1 through 5 must qualify 50%/);
-  assert.match(migration, /v_keep:=greatest\(1,ceil\(coalesce\(v_original,v_total\)\*0\.30\)::integer\)/);
+  assert.match(auditCore, /v_keep:=greatest\(1,ceil\(coalesce\(v_original,v_total\)\*0\.30\)::integer\)/);
 });
