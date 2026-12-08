@@ -1,0 +1,95 @@
+name: Deploy Mathematics Clinic to GitHub Pages
+
+on:
+  push:
+    branches:
+      - supabase-only-no-grok-no-vercel
+      - advert-audio-override
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: github-pages-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install locked dependencies
+        run: npm ci
+
+      - name: Build production web app for repository Pages path
+        run: npm run build:web
+        env:
+          VITE_BASE_PATH: /mathematics-clinic-app-chatgpt-/
+          VITE_SUPABASE_URL: https://mqykebttvxfwrtcyfpdf.supabase.co
+          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.VITE_SUPABASE_PUBLISHABLE_KEY }}
+
+      - name: TypeScript validation
+        run: npm run typecheck
+
+      - name: Authentication invariants
+        run: |
+          npm run dev -- --host 127.0.0.1 --port 8080 > /tmp/clinic-vite.log 2>&1 &
+          echo $! > /tmp/clinic-vite.pid
+          for i in $(seq 1 30); do
+            if curl --silent --fail http://127.0.0.1:8080/__app-env > /dev/null; then break; fi
+            sleep 2
+          done
+          curl --fail http://127.0.0.1:8080/__app-env
+          npm run check:auth
+          kill "$(cat /tmp/clinic-vite.pid)" || true
+
+      - name: Automated tests
+        run: npm test
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Prepare GitHub Pages site, SPA fallback and fresh-document policy
+        run: |
+          test -f .output/public/index.html
+          node --input-type=module <<'NODE'
+          import { readFileSync, writeFileSync, copyFileSync } from 'node:fs';
+          const file = '.output/public/index.html';
+          let html = readFileSync(file, 'utf8');
+          const freshness = [
+            '<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">',
+            '<meta http-equiv="Pragma" content="no-cache">',
+            '<meta http-equiv="Expires" content="0">'
+          ].join('');
+          html = html.replace('</head>', freshness + '</head>');
+          writeFileSync(file, html);
+          copyFileSync(file, '.output/public/404.html');
+          NODE
+          test -s .output/public/index.html
+          test -s .output/public/404.html
+          grep -q 'no-cache, no-store, must-revalidate' .output/public/index.html
+          echo "SPA entry and 404 fallback are present."
+
+      - name: Upload GitHub Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: .output/public
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
