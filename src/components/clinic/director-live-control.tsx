@@ -35,13 +35,9 @@ export function DirectorYoutubeLiveControl() {
   };
 
   const create = () => void run(async () => {
-    const result = await createYoutubeLive({ title, description, scheduledStart: new Date(scheduled).toISOString() });
+    await createYoutubeLive({ title, description, scheduledStart: new Date(scheduled).toISOString() });
     setTitle(""); setDescription("");
-    if (result?.broadcast?.id) {
-      const details = await getYoutubeLiveStreamDetails(result.broadcast.id);
-      setEncoder({ id: result.broadcast.id, address: details.ingestion_address, key: details.stream_key });
-    }
-  }, "YouTube broadcast created. Configure the encoder before going live.");
+  }, "YouTube broadcast created. Select Show encoder details when you are ready to configure your encoder.");
 
   return <div className="space-y-3">
     <Card>
