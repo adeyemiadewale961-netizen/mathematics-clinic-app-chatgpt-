@@ -364,7 +364,7 @@ function fresh(): Data {
     lessonHold: null,
     coachSeen: false,
     youtubeConsent: false,
-    channelSource: "khanacademy",
+    channelSource: "@mathematicsclinicnigeria",
     graduationForce: false,
     syncMessage: "Waiting for secure Supabase backend setup.",
     toast: "",
@@ -378,7 +378,7 @@ function fresh(): Data {
     research: [],
     bankMarks: {},
     retention: "forever",
-    channelUrl: "https://www.youtube.com/@khanacademy",
+    channelUrl: "https://www.youtube.com/@mathematicsclinicnigeria",
     pointsPerCoins: 50,
     locked: false,
     rememberedId: "MCS01",
@@ -1284,14 +1284,9 @@ export const useClinic = create<Data & Actions>()(
         });
       },
       setBanners: (banners) => set({ banners }),
-      setFilms: (films) => {
-        set({ films });
-        const questions = get().questions.map((q, index) => ({
-          ...q,
-          youtubeId: q.youtubeId || films[index % Math.max(films.length, 1)]?.id || "",
-        }));
-        set({ questions });
-      },
+      // Keep the channel catalogue separate from question solutions. Staff must
+      // deliberately attach a selected video to the correct topic/question.
+      setFilms: (films) => set({ films }),
       setChannel: (source) => set({ channelSource: source }),
       broadcast: (title, body) => set({ alert: { id: uid("alert"), title, body } }),
       dismissAlert: () => set({ alert: null }),
