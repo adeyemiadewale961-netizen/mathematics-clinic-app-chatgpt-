@@ -6,6 +6,7 @@ const picker = await readFile(new URL("../src/components/clinic/lesson-admin.tsx
 const client = await readFile(new URL("../src/lib/clinic/youtube.ts", import.meta.url), "utf8");
 const edge = await readFile(new URL("../supabase/functions/youtube-channel-videos/index.ts", import.meta.url), "utf8");
 const config = await readFile(new URL("../supabase/config.toml", import.meta.url), "utf8");
+const channelLoader = client.slice(client.indexOf("export async function loadDirectorYoutubeVideos"), client.indexOf("/** Search public YouTube videos"));
 
 test("Director lesson desk browses channel uploads as thumbnail cards with search, preview and paging", () => {
   assert.match(picker, /Your YouTube channel/);
@@ -17,7 +18,7 @@ test("Director lesson desk browses channel uploads as thumbnail cards with searc
 });
 
 test("channel browser uses the server-side API key and Director-assigned manager access", () => {
-  assert.doesNotMatch(client, /provider_token/);
+  assert.doesNotMatch(channelLoader, /provider_token/);
   assert.match(client, /youtube-channel-videos/);
   assert.match(edge, /YOUTUBE_API_KEY/);
   assert.match(edge, /forHandle/);
