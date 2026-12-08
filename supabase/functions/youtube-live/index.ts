@@ -99,11 +99,17 @@ Deno.serve(async (req: Request) => {
     const accessToken = typeof body.provider_access_token === "string" ? body.provider_access_token : "";
 
     if (action === "current") {
-      const { data, error } = await admin.from("mc_youtube_live_broadcasts")
-        .select("id,title,description,video_id,watch_url,scheduled_start,status,live_chat_id")
-        .eq("status", "live").maybeSingle();
-      if (error) throw error;
-      return reply({ live: data ?? null });
+      const [active, upcoming] = await Promise.all([
+        admin.from("mc_youtube_live_broadcasts")
+          .select("id,title,description,video_id,watch_url,scheduled_start,status,live_chat_id")
+          .eq("status", "live").maybeSingle(),
+        admin.from("mc_youtube_live_broadcasts")
+          .select("id,title,description,video_id,watch_url,scheduled_start,status,live_chat_id")
+          .eq("status", "created").gte("scheduled_start", new Date().toISOString())
+          .order("scheduled_start", { ascending: true }).limit(1).maybeSingle(),
+      ]);
+      if (active.error || upcoming.error) throw active.error || upcoming.error;
+      return reply({ live: active.data ?? null, upcoming: upcoming.data ?? null });
     }
 
     const { data: grant, error: grantError } = await admin.from("user_roles")
