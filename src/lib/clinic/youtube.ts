@@ -41,7 +41,7 @@ export async function connectYoutubeSubscriptionAccount() {
     options: {
       scopes: "https://www.googleapis.com/auth/youtube.readonly",
       redirectTo: window.location.href,
-      queryParams: { access_type: "offline", prompt: "consent" },
+      queryParams: { access_type: "offline", prompt: "select_account consent" },
     },
   });
   if (error) throw error;
