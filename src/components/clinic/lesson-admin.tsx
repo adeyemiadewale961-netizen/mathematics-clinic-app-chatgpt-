@@ -82,7 +82,7 @@ export function DirectorLessonAdmin() {
 
   const createTopic = () => run(async () => {
     if (!supabase) throw new Error("Secure database connection unavailable.");
-    const title = topicTitle.trim();
+    const title = topicTitle.trim().toLocaleUpperCase();
     if (title.length < 2) throw new Error("Enter a topic name.");
     if (!levels.length) throw new Error("Assign the topic to at least one academic level.");
     const { data: auth } = await supabase.auth.getUser();
@@ -172,9 +172,9 @@ export function DirectorLessonAdmin() {
 
     <Card>
       <h4 className="font-semibold">Create a topic or subtopic</h4>
-      <Field className="mt-2" value={topicTitle} onChange={(e) => setTopicTitle(e.target.value)} placeholder="Topic or subtopic name" aria-label="Topic name"/>
+      <Field className="mt-2" value={topicTitle} onChange={(e) => setTopicTitle(e.target.value.toLocaleUpperCase())} placeholder="Topic or subtopic name" aria-label="Topic name"/>
       <Field className="mt-2" value={topicDescription} onChange={(e) => setTopicDescription(e.target.value)} placeholder="Description (optional)" aria-label="Topic description"/>
-      <label className="mt-2 block text-xs text-muted">Parent topic (leave blank for a main topic)<select className="mt-1 w-full rounded-xl border border-line bg-card p-3 text-sm" value={parentTopicId} onChange={(e)=>setParentTopicId(e.target.value)}><option value="">Main topic</option>{topics.map((topic)=><option key={topic.id} value={topic.id}>{topic.title}</option>)}</select></label>
+      <label className="mt-2 block text-xs text-muted">Parent topic (leave blank for a main topic)<select className="mt-1 w-full rounded-xl border border-line bg-card p-3 text-sm" value={parentTopicId} onChange={(e)=>setParentTopicId(e.target.value)}><option value="">Main topic</option>{topics.map((topic)=><option key={topic.id} value={topic.id}>{topic.title.toLocaleUpperCase()}</option>)}</select></label>
       <p className="mt-3 text-xs font-semibold">Assign this topic to academic levels</p>
       {LEVELS.map((level) => <label key={level.value} className="flex items-center gap-2 py-2 text-sm"><input type="checkbox" checked={levels.includes(level.value)} onChange={(e) => setLevels((current) => e.target.checked ? [...current, level.value] : current.filter((x) => x !== level.value))}/>{level.label}</label>)}
       <Btn className="mt-2 w-full" disabled={busy} onClick={() => void createTopic()}>Create topic</Btn>
@@ -185,14 +185,14 @@ export function DirectorLessonAdmin() {
       <Field className="mt-2" value={videoTitle} onChange={(e) => setVideoTitle(e.target.value)} placeholder="Lesson video title" aria-label="Lesson video title"/>
       <Field className="mt-2" value={videoUrl} onChange={(e) => setVideoUrl(e.target.value)} placeholder="Selected YouTube video URL or ID" aria-label="YouTube video"/>
       <p className="mt-3 text-xs font-semibold">Topics covered by this video</p>
-      <div className="max-h-40 space-y-1 overflow-y-auto">{topics.map((topic) => <label key={topic.id} className="flex items-center gap-2 py-1 text-sm"><input type="checkbox" checked={videoTopics.includes(topic.id)} onChange={(e) => setVideoTopics((current) => e.target.checked ? [...current, topic.id] : current.filter((x) => x !== topic.id))}/>{topic.title}{topic.is_published ? "" : " · draft"}</label>)}</div>
+      <div className="max-h-40 space-y-1 overflow-y-auto">{topics.map((topic) => <label key={topic.id} className="flex items-center gap-2 py-1 text-sm"><input type="checkbox" checked={videoTopics.includes(topic.id)} onChange={(e) => setVideoTopics((current) => e.target.checked ? [...current, topic.id] : current.filter((x) => x !== topic.id))}/>{topic.title.toLocaleUpperCase()}{topic.is_published ? "" : " · draft"}</label>)}</div>
       <p className="mt-3 text-xs font-semibold">Share with associations</p>
       {AUDIENCES.map((audience) => <label key={audience.value} className="flex items-center gap-2 py-1 text-sm"><input type="checkbox" checked={audiences.includes(audience.value)} onChange={(e) => setAudiences((current) => e.target.checked ? [...current, audience.value] : current.filter((x) => x !== audience.value))}/>{audience.label}</label>)}
       <Btn className="mt-3 w-full" disabled={busy || !topics.length} onClick={() => void addVideo()}>Save video links and sharing</Btn>
     </Card>
     <Card>
       <div className="flex items-center justify-between gap-2"><h4 className="font-semibold">Curriculum topics ({topics.length})</h4><Btn tone="ghost" disabled={busy} onClick={() => void refresh().catch((e) => setError(e.message))}>Refresh</Btn></div>
-      {topics.map((topic) => <div key={topic.id} className="flex items-center justify-between gap-2 border-t border-line py-2"><span className="min-w-0 text-sm">{topic.title}<span className="block text-xs text-muted">{topic.is_published ? "Published" : "Draft"}</span></span><Btn tone={topic.is_published ? "ghost" : "paper"} disabled={busy} onClick={() => void togglePublished("topic", topic.id, !topic.is_published)}>{topic.is_published ? "Unpublish" : "Publish"}</Btn></div>)}
+      {topics.map((topic) => <div key={topic.id} className="flex items-center justify-between gap-2 border-t border-line py-2"><span className="min-w-0 text-sm">{topic.title.toLocaleUpperCase()}<span className="block text-xs text-muted">{topic.is_published ? "Published" : "Draft"}</span></span><Btn tone={topic.is_published ? "ghost" : "paper"} disabled={busy} onClick={() => void togglePublished("topic", topic.id, !topic.is_published)}>{topic.is_published ? "Unpublish" : "Publish"}</Btn></div>)}
       <h4 className="mt-4 font-semibold">YouTube lessons ({videos.length})</h4>
       {videos.map((video) => <div key={video.id} className="flex items-center justify-between gap-2 border-t border-line py-2"><span className="min-w-0 text-sm">{video.title}<span className="block truncate text-xs text-muted">{video.youtube_video_id} · {video.is_published ? "Published" : "Draft"}</span></span><Btn tone={video.is_published ? "ghost" : "paper"} disabled={busy} onClick={() => void togglePublished("video", video.id, !video.is_published)}>{video.is_published ? "Unpublish" : "Publish"}</Btn></div>)}
     </Card>
