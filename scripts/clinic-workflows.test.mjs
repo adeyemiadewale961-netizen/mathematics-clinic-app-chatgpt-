@@ -35,5 +35,7 @@ test("competition creation enforces agreed standard stage counts and State scope
   assert.match(workflow, /State stages 1 and 2 must qualify 50%/);
   assert.match(workflow, /Interstate Pro stages 1 and 2 must qualify 50%/);
   assert.match(workflow, /National stages 1 through 5 must qualify 50%/);
+  assert.match(workflow, /final standard-track stage uses its built-in podium or qualification rule/);
+  assert.match(workflow, /Standard competition tracks use their built-in qualification limits/);
   assert.match(auditCore, /v_keep:=greatest\(1,ceil\(coalesce\(v_original,v_total\)\*0\.30\)::integer\)/);
 });
