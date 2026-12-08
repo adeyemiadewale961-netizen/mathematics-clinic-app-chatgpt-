@@ -179,14 +179,14 @@ export function WorkflowDesk() {
         <label className="mt-3 block text-xs text-muted">Curriculum Vitae (required; PDF, Word or image, maximum 10 MB)<input className="mt-1 block w-full text-sm" type="file" accept=".pdf,.doc,.docx,.jpg,.jpeg,.png" onChange={(e)=>setTeacherCv(e.target.files?.[0]||null)}/></label>
         <label className="mt-3 block text-xs text-muted">Supporting documents (optional; select multiple)<input className="mt-1 block w-full text-sm" type="file" multiple accept=".pdf,.doc,.docx,.jpg,.jpeg,.png" onChange={(e)=>setTeacherSupportingDocs(Array.from(e.target.files||[]))}/></label>
         <Btn className="mt-2" disabled={busy || !teacherName.trim() || !teacherCv} onClick={() => void run(async()=>{
-          if(!supabase||!teacherCv)throw new Error("A CV and secure connection are required.");
-          const {data:auth}=await supabase.auth.getUser();if(!auth.user)throw new Error("Sign in again before submitting your application.");
+          const client=supabase;if(!client||!teacherCv)throw new Error("A CV and secure connection are required.");
+          const {data:auth}=await client.auth.getUser();if(!auth.user)throw new Error("Sign in again before submitting your application.");
           const uploadDocument=async(file:File,documentType:"cv"|"other")=>{
             if(file.size>10*1024*1024)throw new Error(file.name+" exceeds the 10 MB document limit.");
             const path=auth.user.id+"/"+crypto.randomUUID()+"-"+file.name.replace(/[^A-Za-z0-9._-]/g,"_");
-            const uploaded=await supabase.storage.from("mc-teacher-applications").upload(path,file,{upsert:false,contentType:file.type||"application/octet-stream"});
+            const uploaded=await client.storage.from("mc-teacher-applications").upload(path,file,{upsert:false,contentType:file.type||"application/octet-stream"});
             if(uploaded.error)throw uploaded.error;
-            const saved=await supabase.from("mc_teacher_application_documents").insert({user_id:auth.user.id,document_type:documentType,storage_path:path,original_filename:file.name});
+            const saved=await client.from("mc_teacher_application_documents").insert({user_id:auth.user.id,document_type:documentType,storage_path:path,original_filename:file.name});
             if(saved.error)throw saved.error;
           };
           await applyAsTeacher({display_name:teacherName,qualification:teacherQualification,subjects:teacherSubjects.split(",").map((x)=>x.trim()).filter(Boolean)});
