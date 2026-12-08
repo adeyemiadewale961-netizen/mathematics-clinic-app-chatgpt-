@@ -10,6 +10,9 @@ export type ServerPracticeQuestion = {
   exam_type: string | null;
   exam_year: string | null;
   difficulty: "easy" | "medium" | "hard" | null;
+  written_solution_available: boolean;
+  written_solution_coin_cost: number | null;
+  video_solutions: Array<{id:string;title:string;coin_cost:number}>;
 };
 
 export type ServerPracticeAttempt = {

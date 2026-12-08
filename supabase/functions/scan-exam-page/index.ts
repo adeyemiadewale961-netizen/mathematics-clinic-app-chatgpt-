@@ -13,15 +13,16 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 
 const PROMPT = `You read one photographed page of a Nigerian maths exam book.
 Return only a JSON object with this shape:
-{"questions":[{"examType":"WAEC","year":"2009","prompt":"...","options":["..."],"correct":"A"}]}
+{"questions":[{"examType":"WAEC","year":"2009","prompt":"...","options":["..."],"correct":"A","writtenSolution":"..."}]}
 Rules:
 - One object per numbered exam item on the page.
 - examType must be WAEC, NECO, NABTEB, JAMB, or OTHER. Use the heading; if it is a year/number item without another board, use WAEC.
 - year is the printed exam year, or an empty string if absent.
-- prompt contains the question only. Do not include the solution, working, or a "Solution" heading.
+- prompt contains only the question text. Do not include the solution, working, or a "Solution" heading.
 - options must be exactly the A-E choices printed, in order. If the item stops at D, do not invent E. If there are no choices, use [].
 - correct is the answer letter at the END of the solution (often in brackets like (D)). If no answer letter is printed, use an empty string.
-- Never copy solution steps into any field.
+- writtenSolution contains the full written working after the Solution heading, including the final answer line. Keep it separate from the prompt and options. If no solution is printed, use an empty string.
+- Never copy solution steps into prompt or options. Do not invent missing working or answers.
 - Do not invent missing question text or answers. If a page contains no readable exam questions, return {"questions":[]}.`;
 
 function decodeImage(dataUrl: string): { mimeType: string; data: string } | null {
@@ -49,6 +50,7 @@ function cleanQuestions(value: unknown) {
       prompt: prompt.slice(0, 5000),
       options,
       correct: ["A", "B", "C", "D", "E"].includes(answer) && answer.charCodeAt(0) <= 64 + options.length ? answer : "",
+      writtenSolution: typeof q.writtenSolution === "string" ? q.writtenSolution.replace(/\r/g, "").trim().slice(0, 8000) : "",
     };
   }).filter((q) => q.prompt.length > 8);
 }
@@ -79,9 +81,10 @@ Deno.serve(async (request: Request) => {
   });
   const { data: roles, error: roleError } = await adminClient
     .from("user_roles")
-    .select("role")
+    .select("role,branch_id")
     .eq("user_id", auth.user.id)
     .in("role", ["director", "lead", "admin"])
+    .is("branch_id", null)
     .limit(1);
   if (roleError) return json({ error: "Staff access could not be verified. Try again later." }, 503);
   if (!roles?.length) return json({ error: "Only authorised Mathematics Clinic staff can scan exam pages." }, 403);
@@ -127,9 +130,10 @@ Deno.serve(async (request: Request) => {
                     prompt: { type: "STRING" },
                     options: { type: "ARRAY", items: { type: "STRING" } },
                     correct: { type: "STRING", enum: ["", "A", "B", "C", "D", "E"] },
+                    writtenSolution: { type: "STRING" },
                   },
-                  required: ["examType", "year", "prompt", "options", "correct"],
-                  propertyOrdering: ["examType", "year", "prompt", "options", "correct"],
+                  required: ["examType", "year", "prompt", "options", "correct", "writtenSolution"],
+                  propertyOrdering: ["examType", "year", "prompt", "options", "correct", "writtenSolution"],
                 },
               },
             },

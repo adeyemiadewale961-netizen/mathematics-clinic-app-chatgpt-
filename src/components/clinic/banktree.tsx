@@ -1,20 +1,11 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Btn, Card, Field, Area } from "@/components/clinic/chrome";
-import { MultiScan } from "@/components/clinic/scan";
+import { MultiScan, SingleScan } from "@/components/clinic/scan";
 import { useClinic } from "@/lib/clinic/store";
 import { supabase } from "@/lib/auth/supabase-client";
-import { createCloudQuestion, listCloudQuestions, reviewCloudQuestion, submitCloudQuestion, updateCloudQuestion, reviseCloudQuestion, type CloudQuestion } from "@/lib/clinic/question-bank";
-import { CHOICES, LEVELS, type Choice, type Level, type Question, type StaffTag } from "@/lib/clinic/types";
+import { createCloudQuestion, listCloudQuestions, reviewCloudQuestion, submitCloudQuestion, updateCloudQuestion, reviseCloudQuestion, getQuestionBankSettings, setWrittenSolutionPrice, setWrittenSolutionRelease, saveCloudWrittenSolution, submitCloudWrittenSolution, reviewCloudWrittenSolution, saveCloudVideoSolution, type CloudQuestion, type CloudVideoSolution } from "@/lib/clinic/question-bank";
+import { CHOICES, LEVELS, type Choice, type Level } from "@/lib/clinic/types";
 import { DirectorLessonAdmin } from "@/components/clinic/lesson-admin";
-
-const TAGS: { id: StaffTag; label: string }[] = [
-  { id: "?", label: "Investigate" },
-  { id: "X", label: "Cancel" },
-  { id: "--", label: "Very easy" },
-  { id: "-", label: "Easy" },
-  { id: "+", label: "Hard" },
-  { id: "++", label: "Very hard" },
-];
 
 const BAND: Record<Level, string> = {
   1: "Level 1 · Basic 3 to Basic 6",
@@ -262,25 +253,79 @@ function IntroLink({ topicId, subId, onSave }: { topicId: string; subId: string;
   );
 }
 
-const emptyQ = {
-  level: 3 as Level,
-  topic: "Simultaneous equations",
-  subtopic: "Substitution method",
-  prompt: "",
-  options: ["", "", "", "", ""],
-  correct: "A" as Choice,
-  explanation: "",
-  youtubeId: "",
-  notes: "",
-  tag: "" as StaffTag | "",
-};
+function WrittenSolutionEditor({ row, onSaved }: { row: CloudQuestion; onSaved: () => void }) {
+  const [draft, setDraft] = useState(row.written_solution || "");
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState("");
+  const [reviewNote, setReviewNote] = useState("");
+  useEffect(() => setDraft(row.written_solution || ""), [row.written_solution]);
+  const run = async (task: () => Promise<unknown>, message: string) => {
+    setBusy(true); setNote("");
+    try { await task(); onSaved(); setNote(message); }
+    catch (error) { setNote(error instanceof Error ? error.message : "The written solution could not be saved."); }
+    finally { setBusy(false); }
+  };
+  return (
+    <div className="mt-3 rounded-xl border border-line p-3">
+      <p className="text-sm font-semibold">Written solution · {row.solution_status || "not added"}</p>
+      <Area className="mt-2" value={draft} disabled={row.solution_status === "approved" || row.status === "pending_review"} onChange={(e)=>setDraft(e.target.value)} placeholder="Enter the full working and final answer. This is stored separately from the question." aria-label="Written solution"/>
+      <div className="mt-2 flex flex-wrap gap-2">
+        {row.status !== "pending_review" && row.solution_status !== "approved" && row.solution_status !== "pending_review" ? <Btn tone="paper" disabled={busy || !draft.trim()} onClick={()=>void run(()=>saveCloudWrittenSolution(row.id,draft),"Written solution saved as a private draft.")}>Save solution draft</Btn> : null}
+        {row.status === "approved" && (row.solution_status === "draft" || row.solution_status === "rejected") ? <Btn disabled={busy || !draft.trim()} onClick={()=>void run(()=>submitCloudWrittenSolution(row.id),"Written solution submitted for separate review.")}>Submit solution for review</Btn> : null}
+        {row.solution_status === "pending_review" ? <><Field value={reviewNote} onChange={(e)=>setReviewNote(e.target.value)} placeholder="Reviewer note (optional)"/><Btn disabled={busy} onClick={()=>void run(()=>reviewCloudWrittenSolution(row.id,"approved",reviewNote),"Written solution approved.")}>Approve solution</Btn><Btn tone="miss" disabled={busy} onClick={()=>void run(()=>reviewCloudWrittenSolution(row.id,"rejected",reviewNote),"Written solution returned for correction.")}>Reject solution</Btn></> : null}
+      </div>
+      {row.status !== "approved" ? <p className="mt-2 text-xs text-muted">Approve the question first; only then can its written solution be submitted for review.</p> : null}
+      {row.solution_review_note ? <p className="mt-2 text-xs text-muted">Review note: {row.solution_review_note}</p> : null}
+      {note ? <p role="status" className="mt-2 text-xs text-muted">{note}</p> : null}
+    </div>
+  );
+}
 
+function VideoSolutionEditor({ row, isDirector, onSaved }: { row: CloudQuestion; isDirector: boolean; onSaved: () => void }) {
+  const current = row.video_solutions?.[0] as CloudVideoSolution | undefined;
+  const [title, setTitle] = useState(current?.title || "");
+  const [url, setUrl] = useState(current?.video_url || "");
+  const [cost, setCost] = useState(String(current?.coin_cost ?? 1));
+  const [available, setAvailable] = useState(Boolean(current?.is_available));
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState("");
+  useEffect(() => {
+    setTitle(current?.title || ""); setUrl(current?.video_url || "");
+    setCost(String(current?.coin_cost ?? 1)); setAvailable(Boolean(current?.is_available));
+  }, [current?.id,current?.title,current?.video_url,current?.coin_cost,current?.is_available]);
+  const save = async () => {
+    setBusy(true); setNote("");
+    try {
+      const result = await saveCloudVideoSolution(row.id, {
+        ...(current?.id ? { video_solution_id: current.id } : {}),
+        title, video_url: url, coin_cost: Number(cost), is_available: isDirector ? available : false,
+      });
+      onSaved();
+      setNote(result.video_solution.is_available ? "Video solution published." : "Video solution saved as unavailable draft.");
+    } catch (error) { setNote(error instanceof Error ? error.message : "Video solution could not be saved."); }
+    finally { setBusy(false); }
+  };
+  return (
+    <div className="mt-3 rounded-xl border border-line p-3">
+      <p className="text-sm font-semibold">Video solution · {current?.is_available ? "available to students" : "draft / unavailable"}</p>
+      {row.status === "approved" ? <>
+        <Field className="mt-2" value={title} onChange={(e)=>setTitle(e.target.value)} placeholder="Video solution title" aria-label="Video solution title"/>
+        <Field className="mt-2" value={url} onChange={(e)=>setUrl(e.target.value)} placeholder="HTTPS YouTube video URL" aria-label="Video solution URL"/>
+        <label className="mt-2 block text-sm">Coin price<input className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-3" type="number" min="1" step="1" value={cost} onChange={(e)=>setCost(e.target.value)}/></label>
+        <label className="mt-2 flex items-center gap-2 text-sm"><input type="checkbox" checked={available} disabled={!isDirector} onChange={(e)=>setAvailable(e.target.checked)}/> Publish video solution for students (Director only)</label>
+        <Btn className="mt-2" disabled={busy || !title.trim() || !url.trim() || !Number.isInteger(Number(cost)) || Number(cost)<1 || (Boolean(current?.is_available) && !isDirector)} onClick={()=>void save()}>{busy?"Saving…":"Save video solution"}</Btn>
+      </> : <p className="mt-2 text-xs text-muted">Approve the question before adding and publishing its video solution.</p>}
+      {note ? <p role="status" className="mt-2 text-xs text-muted">{note}</p> : null}
+    </div>
+  );
+}
 
 function CloudQuestionBank() {
   const [rows, setRows] = useState<CloudQuestion[]>([]);
   const [status, setStatus] = useState<CloudQuestion["status"] | "all">("all");
   const [level, setLevel] = useState<Level>(3);
   const [topic, setTopic] = useState("");
+  const [topicFilter, setTopicFilter] = useState("");
   const [subtopic, setSubtopic] = useState("");
   const [method, setMethod] = useState("");
   const [tags, setTags] = useState("");
@@ -290,22 +335,44 @@ function CloudQuestionBank() {
   const [revisionSourceId, setRevisionSourceId] = useState("");
   const [prompt, setPrompt] = useState("");
   const [options, setOptions] = useState(["","","","",""]);
-  const [correct, setCorrect] = useState<Choice>("A");
+  const [correct, setCorrect] = useState<Choice | "">("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [settings, setSettings] = useState<{written_solutions_released:boolean;written_solution_coin_cost:number|null;coin_charges_enabled:boolean}>({written_solutions_released:false,written_solution_coin_cost:null,coin_charges_enabled:false});
+  const [isDirector, setIsDirector] = useState(false);
+  const [priceDraft, setPriceDraft] = useState("");
+  const [reviewNotes, setReviewNotes] = useState<Record<string,string>>({});
+  const [settingsBusy, setSettingsBusy] = useState(false);
   const refresh = useCallback(async () => {
     setBusy(true);
-    try { setRows(await listCloudQuestions({ ...(status === "all" ? {} : { status }), level, code: codeSearch, tag: tagSearch })); setError(""); }
+    try { setRows(await listCloudQuestions({ ...(status === "all" ? {} : { status }), level, code: codeSearch, tag: tagSearch, topic: topicFilter })); setError(""); }
     catch (e) { setError(e instanceof Error ? e.message : "Cloud Question Bank could not be loaded."); }
     finally { setBusy(false); }
-  }, [codeSearch,level,status,tagSearch]);
-  useEffect(() => { void refresh(); }, [refresh]);
+  }, [codeSearch,level,status,tagSearch,topicFilter]);
+  const refreshSettings = useCallback(async () => {
+    try {
+      const result = await getQuestionBankSettings();
+      setSettings({ ...result.settings, coin_charges_enabled: result.coin_charges_enabled }); setIsDirector(result.is_director);
+      setPriceDraft(result.settings.written_solution_coin_cost === null ? "" : String(result.settings.written_solution_coin_cost));
+    } catch (e) { setError(e instanceof Error ? e.message : "Question Bank settings could not be loaded."); }
+  }, []);
+  useEffect(() => { void refresh(); void refreshSettings(); }, [refresh,refreshSettings]);
+  useEffect(() => {
+    const handler = () => { void refresh(); void refreshSettings(); };
+    window.addEventListener("mc-question-bank-updated", handler);
+    return () => window.removeEventListener("mc-question-bank-updated", handler);
+  }, [refresh,refreshSettings]);
+
   const create = async () => {
     setBusy(true); setError("");
     try {
+      const cleanOptions = options.map((value)=>value.trim());
+      while (cleanOptions.length && !cleanOptions[cleanOptions.length-1]) cleanOptions.pop();
+      if (cleanOptions.some((value)=>!value)) throw new Error("Remove empty options between the choices.");
+      if (cleanOptions.length < 2) throw new Error("Add at least two answer options.");
       const question = {
         level, topic, subtopic, method, tags: tags.split(",").map((tag) => tag.trim()).filter(Boolean),
-        prompt, options, correct_answer: correct, source_kind: "manual" as const,
+        prompt, options: cleanOptions, ...(correct ? { correct_answer: correct } : {}), source_kind: "manual" as const,
       };
       if (revisionSourceId) {
         await reviseCloudQuestion(revisionSourceId, question);
@@ -316,7 +383,7 @@ function CloudQuestionBank() {
       } else {
         await createCloudQuestion(question);
       }
-      setPrompt(""); setOptions(["","","","",""]); setMethod(""); setTags(""); await refresh();
+      setPrompt(""); setOptions(["","","","",""]); setMethod(""); setTags(""); setCorrect(""); await refresh();
     } catch (e) { setError(e instanceof Error ? e.message : "Question draft could not be saved."); }
     finally { setBusy(false); }
   };
@@ -326,28 +393,54 @@ function CloudQuestionBank() {
     catch (e) { setError(e instanceof Error ? e.message : "Question workflow action failed."); }
     finally { setBusy(false); }
   };
+  const updatePrice = async () => {
+    const price = Number(priceDraft);
+    if (!Number.isInteger(price) || price < 1 || price > 10000) { setError("Enter a whole-number written-solution price from 1 to 10,000 coins."); return; }
+    setSettingsBusy(true); setError("");
+    try { await setWrittenSolutionPrice(price); await refreshSettings(); }
+    catch (e) { setError(e instanceof Error ? e.message : "Written-solution price could not be saved."); }
+    finally { setSettingsBusy(false); }
+  };
+  const toggleRelease = async () => {
+    setSettingsBusy(true); setError("");
+    try { await setWrittenSolutionRelease(!settings.written_solutions_released); await refreshSettings(); }
+    catch (e) { setError(e instanceof Error ? e.message : "Written-solution release setting could not be changed."); }
+    finally { setSettingsBusy(false); }
+  };
+
   return (
     <Card>
       <div className="flex items-center justify-between gap-2">
-        <h3 className="font-semibold">Cloud Question Bank</h3>
+        <h3 className="font-semibold">Secure Cloud Question Bank</h3>
         <Btn tone="ghost" disabled={busy} onClick={() => void refresh()}>Refresh</Btn>
       </div>
-      <p className="mt-1 text-xs text-muted">Questions and answer keys are protected. Only authorised staff can view correct answers or review submissions.</p>
+      <p className="mt-1 text-xs text-muted">Scanned and manual questions are stored as drafts. Only an authorised reviewer can approve them. Answer keys and written working remain private.</p>
       {error ? <p role="alert" className="mt-2 text-sm text-miss">{error}</p> : null}
+      {isDirector ? <div className="mt-3 rounded-xl border border-line p-3">
+        <p className="font-semibold">Global written-solution release</p>
+        <p className="mt-1 text-sm text-muted">Current price: {settings.written_solution_coin_cost === null ? "not set" : settings.written_solution_coin_cost + " coins"}. The release switch starts OFF and affects written solutions only.</p>
+        <div className="mt-2 flex flex-wrap gap-2">
+          <Field value={priceDraft} onChange={(e)=>setPriceDraft(e.target.value)} placeholder="Coin price" aria-label="Written solution coin price"/>
+          <Btn tone="paper" disabled={settingsBusy} onClick={()=>void updatePrice()}>Save price</Btn>
+          <Btn disabled={settingsBusy || (settings.written_solution_coin_cost ?? 0)<1} onClick={()=>void toggleRelease()}>{settingsBusy?"Saving…":settings.written_solutions_released?"Hide written solutions globally":"Release written solutions globally"}</Btn>
+        </div>
+        <p className="mt-1 text-xs text-muted">{settings.written_solutions_released ? (settings.coin_charges_enabled ? "Written solutions are released. Students must buy access with coins." : "Written solutions are released, but global coin charges are paused; access is currently free.") : "Written solutions remain hidden from students, including approved solutions."}</p>
+      </div> : null}
       <div className="mt-3 grid grid-cols-2 gap-2">
         <label className="text-sm">Level<select className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-2" value={level} onChange={(e)=>setLevel(Number(e.target.value) as Level)}><option value={1}>Level 1</option><option value={2}>Level 2</option><option value={3}>Level 3</option></select></label>
         <label className="text-sm">Status<select className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-2" value={status} onChange={(e)=>setStatus(e.target.value as typeof status)}><option value="all">All statuses</option><option value="draft">Draft</option><option value="pending_review">Pending review</option><option value="approved">Approved</option><option value="rejected">Rejected</option><option value="archived">Archived</option></select></label>
       </div>
-      <Field className="mt-2" value={topic} onChange={(e)=>setTopic(e.target.value)} placeholder="Topic" aria-label="Cloud question topic"/>
+      <Field className="mt-2" value={topicFilter} onChange={(e)=>setTopicFilter(e.target.value)} placeholder="Filter by topic" aria-label="Filter topic"/>
+      <Field className="mt-2" value={topic} onChange={(e)=>setTopic(e.target.value)} placeholder="New question topic" aria-label="Cloud question topic"/>
       <Field className="mt-2" value={subtopic} onChange={(e)=>setSubtopic(e.target.value)} placeholder="Subtopic" aria-label="Cloud question subtopic"/>
-      <Field className="mt-2" value={method} onChange={(e)=>setMethod(e.target.value)} placeholder="Solution method (used in QB code)" aria-label="Question method"/>
-      <Field className="mt-2" value={tags} onChange={(e)=>setTags(e.target.value)} placeholder="Tags separated by commas" aria-label="Question tags"/>
+      <Field className="mt-2" value={method} onChange={(e)=>setMethod(e.target.value)} placeholder="Method / technique (optional)" aria-label="Question method"/>
+      <Field className="mt-2" value={tags} onChange={(e)=>setTags(e.target.value)} placeholder="Tags: ?, ++, +, -, --, x (x cancels / excludes from practice)" aria-label="Question tags"/>
       <Field className="mt-2" value={codeSearch} onChange={(e)=>setCodeSearch(e.target.value)} placeholder="Filter by QB code" aria-label="Filter question code"/>
       <Field className="mt-2" value={tagSearch} onChange={(e)=>setTagSearch(e.target.value)} placeholder="Filter by tag" aria-label="Filter question tag"/>
       <Area className="mt-2" value={prompt} onChange={(e)=>setPrompt(e.target.value)} placeholder="Question text" aria-label="Cloud question text"/>
       {options.map((value,index)=><Field key={index} className="mt-2" value={value} onChange={(e)=>setOptions((old)=>old.map((item,i)=>i===index?e.target.value:item))} placeholder={"Option "+CHOICES[index]} aria-label={"Cloud option "+CHOICES[index]}/>)}
-      <label className="mt-2 block text-sm">Correct answer<select className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-2" value={correct} onChange={(e)=>setCorrect(e.target.value as Choice)}>{CHOICES.map((choice)=><option key={choice} value={choice}>{choice}</option>)}</select></label>
-      <Btn className="mt-2" disabled={busy || !topic.trim() || !prompt.trim() || options.filter((x)=>x.trim()).length<2 || CHOICES.indexOf(correct)>=options.length} onClick={()=>void create()}>
+      <label className="mt-2 block text-sm">Correct answer<select className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-2" value={correct} onChange={(e)=>setCorrect(e.target.value as Choice | "")}><option value="">Not confirmed</option>{CHOICES.map((choice)=><option key={choice} value={choice}>{choice}</option>)}</select></label>
+      <Btn className="mt-2" disabled={busy || !topic.trim() || !prompt.trim() || options.filter((x)=>x.trim()).length<2 || (correct!=="" && CHOICES.indexOf(correct)>=options.filter((x)=>x.trim()).length)} onClick={()=>void create()}>
         {editId ? "Save question edits" : revisionSourceId ? "Save revision draft" : "Save secure draft"}
       </Btn>
       <div className="mt-3 space-y-2">
@@ -355,13 +448,19 @@ function CloudQuestionBank() {
           <p className="text-xs font-semibold text-clinic">{row.question_code || row.id} · L{row.level} · {row.status}</p>
           <p className="mt-1 font-semibold">{row.prompt}</p>
           <p className="text-xs text-muted">{row.topic}{row.subtopic ? " · "+row.subtopic : ""}{row.method ? " · "+row.method : ""} · Correct: {row.correct_answer || "Not set"}</p>
-          {row.tags?.length ? <p className="mt-1 text-xs text-muted">Tags: {row.tags.join(", ")}</p> : null}
+          <ul className="mt-1 text-sm">{row.options.map((option,index)=><li key={index}>{CHOICES[index]}. {option}</li>)}</ul>
+          {row.tags?.length ? <p className="mt-1 text-xs text-muted">Tags: {row.tags.join(", ")}{row.tags.includes("x") ? " · CANCELLED / EXCLUDED FROM PRACTICE" : ""}</p> : null}
+          {row.review_note ? <p className="mt-1 text-xs text-muted">Reviewer note: {row.review_note}</p> : null}
           {row.status==="draft" || row.status==="rejected" ? <div className="mt-2 flex flex-wrap gap-2">
-            <Btn tone="paper" disabled={busy} onClick={()=>{setEditId(row.id);setRevisionSourceId("");setTopic(row.topic);setSubtopic(row.subtopic||"");setMethod(row.method||"");setTags((row.tags||[]).join(", "));setPrompt(row.prompt);setOptions([...row.options,"","","","",""].slice(0,5));setCorrect(row.correct_answer||"A");}}>Edit draft</Btn>
+            <Btn tone="paper" disabled={busy} onClick={()=>{setEditId(row.id);setRevisionSourceId("");setTopic(row.topic);setSubtopic(row.subtopic||"");setMethod(row.method||"");setTags((row.tags||[]).join(", "));setPrompt(row.prompt);setOptions([...row.options,"","","","",""].slice(0,5));setCorrect(row.correct_answer||"");}}>Edit draft</Btn>
             <Btn disabled={busy} onClick={()=>void act(()=>submitCloudQuestion(row.id))}>Submit for review</Btn>
           </div> : null}
           {row.status==="approved" ? <Btn className="mt-2" tone="paper" disabled={busy} onClick={()=>{setRevisionSourceId(row.id);setEditId("");setTopic(row.topic);setSubtopic(row.subtopic||"");setMethod(row.method||"");setTags((row.tags||[]).join(", "));setPrompt(row.prompt);setOptions([...row.options,"","","","",""].slice(0,5));setCorrect(row.correct_answer||"A");}}>Create revision draft</Btn> : null}
-          {row.status==="pending_review" ? <div className="mt-2 flex flex-wrap gap-2"><Btn disabled={busy} onClick={()=>void act(()=>reviewCloudQuestion(row.id,"approved"))}>Approve</Btn><Btn tone="miss" disabled={busy} onClick={()=>void act(()=>reviewCloudQuestion(row.id,"rejected"))}>Reject</Btn></div> : null}
+          {row.status==="pending_review" ? <div className="mt-2 space-y-2"><Field value={reviewNotes[row.id] || ""} onChange={(e)=>setReviewNotes((old)=>({...old,[row.id]:e.target.value}))} placeholder="Reviewer note (optional)"/><div className="flex flex-wrap gap-2"><Btn disabled={busy} onClick={()=>void act(()=>reviewCloudQuestion(row.id,"approved",reviewNotes[row.id] || ""))}>Approve</Btn><Btn tone="miss" disabled={busy} onClick={()=>void act(()=>reviewCloudQuestion(row.id,"rejected",reviewNotes[row.id] || ""))}>Reject</Btn></div></div> : null}
+          <details className="mt-3 rounded-xl border border-line p-3"><summary className="cursor-pointer text-sm font-semibold">Manage separate solutions</summary>
+            <WrittenSolutionEditor row={row} onSaved={()=>{void refresh();}}/>
+            <VideoSolutionEditor row={row} isDirector={isDirector} onSaved={()=>{void refresh();}}/>
+          </details>
         </div>)}
         {!busy && rows.length===0 ? <p className="text-sm text-muted">No matching cloud questions.</p> : null}
       </div>
@@ -371,144 +470,25 @@ function CloudQuestionBank() {
 
 export function BankDesk() {
   const me = useClinic((s) => s.me());
-  const topics = useClinic((s) => s.lessonTopics);
-  const questions = useClinic((s) => s.questions);
-  const hidden = useClinic((s) => s.hiddenLevels);
-  const addTopic = useClinic((s) => s.addTopic);
-  const addSub = useClinic((s) => s.addSub);
-  const save = useClinic((s) => s.saveBankQuestion);
-  const setTag = useClinic((s) => s.setQuestionTag);
-  const setLevelHidden = useClinic((s) => s.setLevelHidden);
-  const [search, setSearch] = useState("");
-  const [hasSubs, setHasSubs] = useState(true);
-  const [topicName, setTopicName] = useState("");
-  const [topicA, setTopicA] = useState("");
-  const [topicLevel, setTopicLevel] = useState<Level>(3);
-  const [subName, setSubName] = useState("");
-  const [subA, setSubA] = useState("");
-  const [topicId, setTopicId] = useState("t-se");
-  const [draft, setDraft] = useState(emptyQ);
-  const [editId, setEditId] = useState<string | undefined>();
-
-  const rows = useMemo(() => {
-    const needle = search.trim().toLowerCase();
-    return questions.filter((q) => {
-      const code = (q.code || "").toLowerCase();
-      const blob = `${code} ${q.topic} ${q.subtopic || ""} ${q.prompt}`.toLowerCase();
-      return !needle || blob.includes(needle);
-    });
-  }, [questions, search]);
-
-  if (!me || (me.role !== "lead" && me.subAdmin !== "creator" && !me.subAdmin)) {
-    return <Card><p className="text-sm">The Question Bank is a staff desk. Open it from Staff.</p></Card>;
-  }
-
-  const chosen = topics.find((t) => t.id === topicId);
-
+  const [level, setLevel] = useState<Level>(me?.level ?? 1);
+  const [topic, setTopic] = useState("General Mathematics");
+  const staff = Boolean(me && (me.role === "lead" || me.subAdmin));
+  if (!staff) return <Card><p className="text-sm">The Question Bank is a staff desk. Open it from Staff.</p></Card>;
   return (
     <div className="space-y-3">
       <h2 className="font-display text-3xl text-navy">Question Bank</h2>
+      <p className="text-sm text-muted">Every new question is stored securely as a draft. Saving or scanning never publishes it. Students receive only questions that have passed staff approval.</p>
       <CloudQuestionBank />
-      <MultiScan level={chosen?.level ?? topicLevel} topic={chosen?.name || "Scanned"} />
-      <p className="text-sm text-muted">Codes such as QB-SE-SM-01 stay with staff. Learners never see them. Cancelled questions stay on record but leave practice and lessons.</p>
       <Card>
-        <p className="font-semibold">Show or hide a level</p>
-        <div className="mt-2 flex flex-wrap gap-2">
-          {LEVELS.map((item) => (
-            <Btn key={item.id} tone={hidden.includes(item.id) ? "paper" : "ghost"} onClick={() => setLevelHidden(item.id, !hidden.includes(item.id))}>
-              L{item.id} {hidden.includes(item.id) ? "hidden" : "shown"}
-            </Btn>
-          ))}
+        <p className="font-semibold">Scan classification</p>
+        <p className="mt-1 text-sm text-muted">Choose the default level and topic for the next scan. You can change the level and topic on a single question before saving.</p>
+        <div className="mt-2 grid grid-cols-2 gap-2">
+          <label className="text-sm">Level<select className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-2" value={level} onChange={(e)=>setLevel(Number(e.target.value) as Level)}>{LEVELS.map((item)=><option key={item.id} value={item.id}>Level {item.id}</option>)}</select></label>
+          <label className="text-sm">Topic<input className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-3" value={topic} onChange={(e)=>setTopic(e.target.value)} /></label>
         </div>
       </Card>
-      <Card>
-        <p className="font-semibold">New topic</p>
-        <p className="mt-1 text-sm text-muted">Does this topic have subtopics or methods?</p>
-        <label className="mt-2 flex items-center gap-2 text-sm font-semibold">
-          <input type="checkbox" checked={hasSubs} onChange={(e) => setHasSubs(e.target.checked)} />
-          Yes — I will add an acronym for each method
-        </label>
-        <Field className="mt-2" value={topicName} onChange={(e) => setTopicName(e.target.value)} placeholder="Topic name" aria-label="Topic name" />
-        <Field className="mt-2" value={topicA} onChange={(e) => setTopicA(e.target.value)} placeholder="Topic acronym, e.g. SE" aria-label="Topic acronym" />
-        <select className="mt-2 min-h-11 w-full rounded-2xl border border-line bg-card px-3" value={topicLevel} onChange={(e) => setTopicLevel(Number(e.target.value) as Level)} aria-label="Topic level">
-          {LEVELS.map((item) => <option key={item.id} value={item.id}>{BAND[item.id]}</option>)}
-        </select>
-        <Btn className="mt-3" onClick={() => { addTopic(topicLevel, topicName, topicA); setTopicName(""); setTopicA(""); }}>Save topic</Btn>
-        {hasSubs && chosen ? (
-          <div className="mt-3 space-y-2">
-            <p className="text-sm font-semibold">Add a subtopic to {chosen.name}</p>
-            <Field value={subName} onChange={(e) => setSubName(e.target.value)} placeholder="Method name" aria-label="Subtopic name" />
-            <Field value={subA} onChange={(e) => setSubA(e.target.value)} placeholder="Acronym, e.g. SM" aria-label="Subtopic acronym" />
-            <Btn tone="paper" onClick={() => { addSub(chosen.id, subName, subA); setSubName(""); setSubA(""); }}>Add subtopic</Btn>
-          </div>
-        ) : null}
-        <label className="mt-3 block text-sm font-semibold">Working topic
-          <select className="mt-1 min-h-11 w-full rounded-2xl border border-line bg-card px-3" value={topicId} onChange={(e) => setTopicId(e.target.value)}>
-            {topics.map((t) => <option key={t.id} value={t.id}>{BAND[t.level].slice(0, 8)} · {t.name} ({t.acronym})</option>)}
-          </select>
-        </label>
-      </Card>
-      <Card>
-        <p className="font-semibold">{editId ? "Edit question" : "New question"}</p>
-        <Area className="mt-2" value={draft.prompt} onChange={(e) => setDraft({ ...draft, prompt: e.target.value })} placeholder="Question stem" aria-label="Stem" />
-        {draft.options.map((option, index) => (
-          <Field key={CHOICES[index]} className="mt-2" value={option} onChange={(e) => {
-            const options = [...draft.options];
-            options[index] = e.target.value;
-            setDraft({ ...draft, options });
-          }} placeholder={`Option ${CHOICES[index]}`} aria-label={`Option ${CHOICES[index]}`} />
-        ))}
-        <select className="mt-2 min-h-11 w-full rounded-2xl border border-line bg-card px-3" value={draft.correct} onChange={(e) => setDraft({ ...draft, correct: e.target.value as Choice })} aria-label="Correct option">
-          {CHOICES.map((c) => <option key={c} value={c}>Correct: {c}</option>)}
-        </select>
-        <select className="mt-2 min-h-11 w-full rounded-2xl border border-line bg-card px-3" value={draft.subtopic} onChange={(e) => setDraft({ ...draft, subtopic: e.target.value, topic: chosen?.name || draft.topic, level: chosen?.level || draft.level })} aria-label="Subtopic">
-          {(chosen?.subs.length ? chosen.subs : [{ id: "x", name: draft.subtopic || "General", acronym: "GEN", introYoutube: "" }]).map((s) => (
-            <option key={s.id} value={s.name}>{s.name} ({s.acronym})</option>
-          ))}
-        </select>
-        <Field className="mt-2" value={draft.youtubeId} onChange={(e) => setDraft({ ...draft, youtubeId: e.target.value })} placeholder="Solution YouTube link" aria-label="Solution link" />
-        <Area className="mt-2" value={draft.notes || ""} onChange={(e) => setDraft({ ...draft, notes: e.target.value })} placeholder="Solution notes (optional)" aria-label="Notes" />
-        <Btn className="mt-3" onClick={() => {
-          if (!draft.prompt.trim() || draft.options.some((o) => !o.trim())) return;
-          save({ ...draft, topic: chosen?.name || draft.topic, level: chosen?.level || draft.level, id: editId });
-          setEditId(undefined);
-          setDraft({ ...emptyQ, topic: chosen?.name || emptyQ.topic, level: chosen?.level || emptyQ.level, subtopic: chosen?.subs[0]?.name || emptyQ.subtopic });
-        }}>Save question</Btn>
-      </Card>
-      <Field value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search code, topic, or stem" aria-label="Search bank" />
-      {rows.slice(0, 30).map((q) => (
-        <QuestionCard key={q.id} q={q} onTag={(tag) => setTag(q.id, tag)} onEdit={() => {
-          setEditId(q.id);
-          setDraft({
-            level: q.level,
-            topic: q.topic,
-            subtopic: q.subtopic || "",
-            prompt: q.prompt,
-            options: [...q.options, "", "", "", "", ""].slice(0, 5),
-            correct: q.correct,
-            explanation: q.explanation,
-            youtubeId: q.youtubeId,
-            notes: q.notes || "",
-            tag: q.tag || "",
-          });
-        }} />
-      ))}
+      <SingleScan level={level} topic={topic}/>
+      <MultiScan level={level} topic={topic}/>
     </div>
-  );
-}
-
-function QuestionCard({ q, onTag, onEdit }: { q: Question; onTag: (tag: StaffTag) => void; onEdit: () => void }) {
-  return (
-    <Card>
-      <p className="text-xs font-semibold text-clinic">L{q.level} · {q.code || "No code yet"} {q.tag ? `· ${q.tag}` : ""}</p>
-      <p className="mt-1 font-semibold">{q.prompt}</p>
-      <p className="text-sm text-muted">{q.topic}{q.subtopic ? ` · ${q.subtopic}` : ""}</p>
-      <div className="mt-2 flex flex-wrap gap-2">
-        {TAGS.map((tag) => (
-          <Btn key={tag.id} tone={q.tag === tag.id ? "navy" : "ghost"} onClick={() => onTag(tag.id)}>{tag.id}</Btn>
-        ))}
-        <Btn tone="paper" onClick={onEdit}>Edit</Btn>
-      </div>
-    </Card>
   );
 }

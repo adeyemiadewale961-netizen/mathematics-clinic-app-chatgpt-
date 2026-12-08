@@ -6,11 +6,12 @@ export type SplitQuestion = {
   prompt: string;
   options: string[];
   correct: Choice | "";
+  writtenSolution: string;
 };
 
-const BOARDS = ["NABTEB", "NECO", "WAEC", "WASSCE", "JAMB"] as const;
+const BOARDS = ["NABTEB", "NECO", "WAEC", "WASSCE", "JAMB", "DEMO"] as const;
 
-/** Split a page of exam text into questions. Solutions are dropped; only the final answer letter is kept. */
+/** Split a page into separate questions and keep any printed working in a separate staff-only draft field. */
 export function splitPageText(raw: string): SplitQuestion[] {
   const text = raw.replace(/\r/g, "").replace(/[ \t]+\n/g, "\n").trim();
   if (!text) return [];
@@ -55,45 +56,33 @@ function parseChunk(chunk: string): SplitQuestion | null {
     prompt: stem || head,
     options: packed,
     correct: (letter.toUpperCase() as Choice) || "",
+    writtenSolution: solution.replace(/^\s*Solution\b[^\n]*\n?/i, "").trim(),
   };
 }
 
 /** The page in the admin's screenshot, transcribed so the desk can be tried before a live snap. */
 export const SAMPLE_PAGE = `
-2009/4 (Nov) Work problems
-If 3 times a certain number is subtracted from twice the square of the number the result is 5. What are the possible values of the number?
-A. 5, 1
-B. 1, 2½
-C. ½, 5
-D. 5, ½
+2025/1 DEMO
+Solve x² - 5x + 6 = 0.
+A. 1 and 6
+B. 2 and 3
+C. -2 and -3
+D. 3 and 5
 Solution
-Let the number be x. The working is not stored.
-x = 1 or 5/2 i.e. 1, 2½ (B)
+x² - 5x + 6 = 0
+(x - 2)(x - 3) = 0
+x = 2 or x = 3
+Therefore, the correct answer is (B).
 
-1995/7c
-The product of two consecutive positive odd numbers is 195. By constructing a quadratic equation and solving it, find the two numbers.
+2025/2 DEMO
+Solve 2x + 5 = 13.
+A. 2
+B. 4
+C. 5
+D. 9
 Solution
-The working is not stored.
-Since the numbers are positive we disregard -15. Thus y = 13 and y + 2 = 15.
-
-2003/40 NABTEB
-Find two consecutive numbers whose product is 156.
-A. 12 and 13
-B. 15 and 16
-C. -12 and 13
-D. -13 and 12
-E. -12 and -13
-Solution
-Let the numbers be x and x + 1. The working is not stored.
-x = -13 or 12 (D)
-
-2014/1 Neco (Nov) Exercise 4.39
-The sum of two consecutive odd numbers is -4. Find the two numbers.
-A. 3 and -1
-B. -3 and -1
-C. 3 and 1
-D. -3 and 4
-Solution
-The working is not stored.
-The two numbers are -3 and -1 (B)
+2x + 5 = 13
+2x = 13 - 5 = 8
+x = 8 / 2 = 4
+Therefore, the correct answer is (B).
 `.trim();
