@@ -556,8 +556,8 @@ export function CounselorScreen() {
           </div>
           <div className="mt-4 border-t border-line pt-3">
             <h4 className="font-semibold">Call a counselor</h4>
-            <p className="mt-1 text-sm text-muted">Calls are locked for now. The Director can enable them after the calling service is connected.</p>
-            <Btn className="mt-2 w-full" tone="ghost" disabled>Calling locked for now</Btn>
+            <p className="mt-1 text-sm text-muted">{callsEnabled ? "Calling is enabled by the Director." : "Calls are locked for now. The Director can enable them after the calling service is connected."}</p>
+            <Btn className="mt-2 w-full" tone="ghost" disabled={!callsEnabled} onClick={() => void act("dial")}>{callsEnabled ? "Call a counselor" : "Calling locked for now"}</Btn>
           </div>
         </Card>
       )}
@@ -565,7 +565,7 @@ export function CounselorScreen() {
       )}
       {activeCall?.status === "answered" ? <Card><div className="flex items-center justify-between"><p className="font-semibold">Live Customer Care call</p><Btn tone="miss" onClick={() => void act("end", activeCall.id)}><span className="inline-flex items-center gap-2"><PhoneOff className="size-4" />End call</span></Btn></div><CallScreen id="care" requestId={activeCall.id} autoJoin /></Card> : null}
       {error ? <p role="alert" className="text-sm text-miss">{error}</p> : null}
-      {!careStaff && <p className="text-xs text-muted">Calls use Wi-Fi or mobile data, not normal telephone airtime. Your network may charge for data usage.</p>}
+      {!careStaff && <p className="text-xs text-muted">When calling is enabled, calls use Wi-Fi or mobile data, not normal telephone airtime. Your network may charge for data usage.</p>}
     </div>
   );
 }
