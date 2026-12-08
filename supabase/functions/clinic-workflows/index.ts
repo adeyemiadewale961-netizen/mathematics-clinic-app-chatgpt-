@@ -53,9 +53,12 @@ Deno.serve(async (req: Request) => {
     const title = asText(body.title, 200);
     const tier = asText(body.tier, 40);
     const stages = Array.isArray(body.stages) ? body.stages : [];
-    if (!title || !["state", "interstate_pro", "national"].includes(tier) || stages.length < 1 || stages.length > 10) return fail("Provide a title, valid tier, and one to ten stages.");
+    if (!title || !["state", "interstate_pro", "national", "local", "teacher"].includes(tier) || stages.length < 1 || stages.length > 10) return fail("Provide a title, valid competition track, and one to ten stages.");
     const { data: competition, error } = await db.from("mc_competitions").insert({
       title, competition_tier: tier, state_code: asText(body.state_code, 30) || null,
+      competition_scope: ["public","private","branch","state"].includes(String(body.competition_scope)) ? body.competition_scope : (tier === "local" ? "branch" : "public"),
+      host_branch_id: isUuid(body.host_branch_id) ? body.host_branch_id : null,
+      created_for_role: tier === "teacher" ? "teacher" : "student",
       status: body.scheduled_start ? "scheduled" : "draft",
       scheduled_start: typeof body.scheduled_start === "string" ? body.scheduled_start : null,
       timezone: asText(body.timezone, 80) || "Africa/Lagos", settings: body.settings && typeof body.settings === "object" ? body.settings : {},
@@ -143,19 +146,17 @@ Deno.serve(async (req: Request) => {
     if (!isUuid(body.stage_id)) return fail("A valid stage is required.");
     const { data: stage, error: stageError } = await db.from("mc_competition_stages").select("*").eq("id", body.stage_id).single();
     if (stageError) return fail("Stage not found.", 404);
-    const { data: entries, error } = await db.from("mc_competition_entries").select("id,score,entry_status").eq("stage_id", stage.id).neq("entry_status", "disqualified").order("score", { ascending: false });
-    if (error) return fail("Competition entries could not be ranked.", 500);
-    const rows = entries ?? [];
-    const percentCount = stage.qualification_percent == null ? rows.length : Math.ceil(rows.length * Number(stage.qualification_percent) / 100);
-    const limit = stage.qualification_limit == null ? rows.length : Number(stage.qualification_limit);
-    const qualifyCount = Math.min(rows.length, percentCount, limit);
-    const updates = await Promise.all(rows.map((entry: { id: string }, index: number) => db.from("mc_competition_entries").update({
-      rank: index + 1, entry_status: index < qualifyCount ? "qualified" : "eliminated",
-      qualified_at: index < qualifyCount ? new Date().toISOString() : null,
-    }).eq("id", entry.id)));
-    if (updates.some((result) => result.error)) return fail("Some rankings could not be saved; rerun qualification to reconcile.", 500);
-    await db.from("mc_competition_events").insert({ competition_id: stage.competition_id, stage_id: stage.id, actor_user_id: userId, event_type: "qualification_published", reason: asText(body.reason), payload: { entries: rows.length, qualified: qualifyCount } });
-    return reply({ ok: true, entries_ranked: rows.length, qualified: qualifyCount, eliminated: rows.length - qualifyCount });
+    if (stage.status !== "completed") {
+      const { error: finalizeError } = await db.from("mc_competition_stages")
+        .update({ status: "completed", completed_at: new Date().toISOString() }).eq("id", stage.id);
+      if (finalizeError) return fail("Stage qualification could not be finalized.", 500);
+    }
+    const { data: ranked, error } = await db.from("mc_competition_entries")
+      .select("id,entry_status,rank").eq("stage_id", stage.id).neq("entry_status", "disqualified");
+    if (error) return fail("Final competition rankings could not be loaded.", 500);
+    const rows = ranked ?? [];
+    const qualified = rows.filter((entry: { entry_status: string }) => entry.entry_status === "qualified").length;
+    return reply({ ok: true, entries_ranked: rows.length, qualified, eliminated: rows.filter((entry: { entry_status: string }) => entry.entry_status === "eliminated").length });
   }
 
   if (action === "practice_settings") {
