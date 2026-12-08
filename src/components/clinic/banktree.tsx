@@ -161,7 +161,7 @@ function ManagedLessonsScreen() {
   const me = useClinic((s) => s.me());
   const push = useClinic((s) => s.push);
   const watched = useClinic((s) => s.watched);
-  const markWatched = useClinic((s) => s.markWatched);
+
   const [topics, setTopics] = useState<ManagedTopic[]>([]);
   const [videos, setVideos] = useState<ManagedVideo[]>([]);
   const [topicLevels, setTopicLevels] = useState<Array<{topic_id:string;academic_level:number}>>([]);
