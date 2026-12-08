@@ -11,7 +11,7 @@ const AUDIENCES = [{ value: "student", label: "Students" }, { value: "student-te
 const youtubeId = (value: string) => {
   const raw = value.trim();
   if (/^[A-Za-z0-9_-]{11}$/.test(raw)) return raw;
-  return raw.match(/(?:youtu\\.be\\/|youtube\\.com\\/(?:watch\\?v=|embed\\/|shorts\\/))([A-Za-z0-9_-]{11})/)?.[1] || "";
+  return raw.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?v=|embed\/|shorts\/))([A-Za-z0-9_-]{11})/)?.[1] || "";
 };
 const publishedDate = (value: string | null) => value ? new Date(value).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" }) : "Date unavailable";
 
