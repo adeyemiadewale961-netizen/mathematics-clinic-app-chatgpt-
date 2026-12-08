@@ -14,10 +14,18 @@ export async function signIn(
     throw new Error("This sign-in provider is not supported.");
   }
 
-  // Return to the repository subpath on GitHub Pages, not the origin root.
+  // GitHub Pages project sites must always return to the repository path.
+  // Resolve relative WebView bases against the full current URL, not origin.
+  const defaultCallbackURL =
+    window.location.hostname.endsWith("github.io")
+      ? new URL(
+          "/mathematics-clinic-app-chatgpt-/",
+          window.location.origin,
+        ).toString()
+      : new URL(import.meta.env.BASE_URL, window.location.href).toString();
   const callbackURL = new URL(
-    opts.callbackURL ?? import.meta.env.BASE_URL,
-    window.location.origin,
+    opts.callbackURL ?? defaultCallbackURL,
+    window.location.href,
   );
   if (callbackURL.origin !== window.location.origin) {
     throw new Error("Sign-in callback must stay on this app's origin.");
