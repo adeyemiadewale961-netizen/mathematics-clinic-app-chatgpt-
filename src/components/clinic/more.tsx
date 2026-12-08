@@ -406,6 +406,41 @@ export function SettingsScreen() {
   const [confirmNewPin, setConfirmNewPin] = useState("");
   const [pinBusy, setPinBusy] = useState(false);
   const [pinMessage, setPinMessage] = useState("");
+  const [isClinicDirector, setIsClinicDirector] = useState(false);
+  const [counselorCallsEnabled, setCounselorCallsEnabled] = useState(false);
+  const [callControlBusy, setCallControlBusy] = useState(false);
+  const [callControlMessage, setCallControlMessage] = useState("");
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      if (!supabase) return;
+      const { data: auth } = await supabase.auth.getUser();
+      if (!auth.user) return;
+      const { data: grant } = await supabase.from("user_roles").select("user_id")
+        .eq("user_id", auth.user.id).eq("role", "director").is("branch_id", null).maybeSingle();
+      if (!active || !grant) return;
+      setIsClinicDirector(true);
+      const { data: settings } = await supabase.from("mc_app_settings")
+        .select("counselor_calls_enabled").eq("id", true).maybeSingle();
+      if (active) setCounselorCallsEnabled(Boolean(settings?.counselor_calls_enabled));
+    })();
+    return () => { active = false; };
+  }, []);
+  const updateCounselorCallControl = async (enabled: boolean) => {
+    if (!supabase || !isClinicDirector) return;
+    setCallControlBusy(true); setCallControlMessage("");
+    try {
+      const { data: auth } = await supabase.auth.getUser();
+      if (!auth.user) throw new Error("Please sign in again.");
+      const { error } = await supabase.from("mc_app_settings").update({
+        counselor_calls_enabled: enabled, updated_by: auth.user.id, updated_at: new Date().toISOString(),
+      }).eq("id", true);
+      if (error) throw error;
+      setCounselorCallsEnabled(enabled);
+      setCallControlMessage(enabled ? "Counselor calling enabled." : "Counselor calling locked.");
+    } catch (e) { setCallControlMessage(e instanceof Error ? e.message : "The call setting could not be updated."); }
+    finally { setCallControlBusy(false); }
+  };
   const submitPinChange = async () => {
     setPinMessage("");
     if (!/^\d{4}$/.test(currentPin) || !/^\d{4}$/.test(newPin)) { setPinMessage("Enter four digits for each PIN."); return; }
@@ -431,6 +466,17 @@ export function SettingsScreen() {
         <Btn className="mt-3" tone="clinic" disabled={pinBusy} onClick={() => void submitPinChange()}>{pinBusy ? "Changing PIN…" : "Change PIN"}</Btn>
       </Card>
 
+      {isClinicDirector ? (
+        <Card>
+          <p className="font-semibold">Counselor calling control</p>
+          <p className="mt-1 text-sm text-muted">Calling remains locked until the clinic has its telephony account and server configuration ready. The Director can enable it here when that setup is complete.</p>
+          <div className="mt-3 flex items-center justify-between gap-3">
+            <span className="text-sm font-semibold">{counselorCallsEnabled ? "Calling enabled" : "Calling locked"}</span>
+            <Btn tone={counselorCallsEnabled ? "miss" : "clinic"} disabled={callControlBusy} onClick={() => void updateCounselorCallControl(!counselorCallsEnabled)}>{callControlBusy ? "Saving…" : counselorCallsEnabled ? "Lock calling" : "Enable calling"}</Btn>
+          </div>
+          {callControlMessage ? <p role="status" className="mt-2 text-xs text-muted">{callControlMessage}</p> : null}
+        </Card>
+      ) : null}
       {SETTINGS.map((item) => (
         <Card key={item.key}>
           <p className="font-semibold">{item.title}</p>
