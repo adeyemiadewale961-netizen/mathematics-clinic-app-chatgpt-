@@ -408,6 +408,7 @@ export function SettingsScreen() {
   const [pinMessage, setPinMessage] = useState("");
   const [isClinicDirector, setIsClinicDirector] = useState(false);
   const [counselorCallsEnabled, setCounselorCallsEnabled] = useState(false);
+  const [counselorCallsProviderReady, setCounselorCallsProviderReady] = useState(false);
   const [callControlBusy, setCallControlBusy] = useState(false);
   const [callControlMessage, setCallControlMessage] = useState("");
   useEffect(() => {
@@ -421,8 +422,11 @@ export function SettingsScreen() {
       if (!active || !grant) return;
       setIsClinicDirector(true);
       const { data: settings } = await supabase.from("mc_app_settings")
-        .select("counselor_calls_enabled").eq("id", true).maybeSingle();
-      if (active) setCounselorCallsEnabled(Boolean(settings?.counselor_calls_enabled));
+        .select("counselor_calls_enabled,counselor_calls_provider_ready").eq("id", true).maybeSingle();
+      if (active) {
+        setCounselorCallsProviderReady(Boolean(settings?.counselor_calls_provider_ready));
+        setCounselorCallsEnabled(Boolean(settings?.counselor_calls_enabled && settings?.counselor_calls_provider_ready));
+      }
     })();
     return () => { active = false; };
   }, []);
@@ -472,8 +476,9 @@ export function SettingsScreen() {
           <p className="mt-1 text-sm text-muted">Calling remains locked until the clinic has its telephony account and server configuration ready. The Director can enable it here when that setup is complete.</p>
           <div className="mt-3 flex items-center justify-between gap-3">
             <span className="text-sm font-semibold">{counselorCallsEnabled ? "Calling enabled" : "Calling locked"}</span>
-            <Btn tone={counselorCallsEnabled ? "miss" : "clinic"} disabled={callControlBusy} onClick={() => void updateCounselorCallControl(!counselorCallsEnabled)}>{callControlBusy ? "Saving…" : counselorCallsEnabled ? "Lock calling" : "Enable calling"}</Btn>
+            <Btn tone={counselorCallsEnabled ? "miss" : "clinic"} disabled={callControlBusy || (!counselorCallsProviderReady && !counselorCallsEnabled)} onClick={() => void updateCounselorCallControl(!counselorCallsEnabled)}>{callControlBusy ? "Saving…" : counselorCallsEnabled ? "Lock calling" : "Enable calling"}</Btn>
           </div>
+          {!counselorCallsProviderReady ? <p className="mt-2 text-xs text-muted">Provider setup is not marked ready yet. The Director enable switch will unlock after the calling service has been configured and verified.</p> : null}
           {callControlMessage ? <p role="status" className="mt-2 text-xs text-muted">{callControlMessage}</p> : null}
         </Card>
       ) : null}
