@@ -21,9 +21,9 @@ begin
  if not exists(select 1 from public.user_roles where user_id=p_actor_user_id and role='director' and branch_id is null) then raise exception 'Global Director permission required' using errcode='42501'; end if;
  select * into v_branch from public.mc_branches where id=p_branch_id for update;
  if not found then raise exception 'Branch not found' using errcode='P0002'; end if;
- v_action:=case when v_branch.status<>p_status and p_status='archived' then 'branch_archived' when v_branch.status<>p_status and p_status='active' then 'branch_reactivated' when p_branch_name is not null and v_branch.branch_name<>btrim(p_branch_name) then 'branch_renamed' else 'branch_renamed' end;
+ v_action:=case when v_branch.status<>p_status and p_status='archived' then 'branch_archived' when v_branch.status<>p_status and p_status='active' then 'branch_reactivated' when p_branch_name is not null and v_branch.branch_name<>btrim(p_branch_name) then 'branch_renamed' else 'branch_updated' end;
  update public.mc_branches set branch_name=coalesce(nullif(btrim(p_branch_name),''),branch_name),status=p_status,updated_at=now() where id=p_branch_id returning * into v_branch;
- insert into public.mc_branch_audit_log(branch_id,actor_user_id,action,details) values(v_branch.id,p_actor_user_id,v_action,jsonb_build_object('branch_code',v_branch.branch_code,'branch_name',v_branch.branch_name,'status',v_branch.status));
+ insert into public.mc_branch_audit_log(branch_id,actor_user_id,action,details) values(v_branch.id,p_actor_user_id,case when v_action='branch_updated' then 'branch_renamed' else v_action end,jsonb_build_object('branch_code',v_branch.branch_code,'branch_name',v_branch.branch_name,'status',v_branch.status));
  insert into public.mc_director_audit_log(actor_user_id,action,target_type,target_id,details) values(p_actor_user_id,v_action,'branch',v_branch.id::text,jsonb_build_object('branch_code',v_branch.branch_code,'branch_name',v_branch.branch_name,'status',v_branch.status));
  return jsonb_build_object('id',v_branch.id,'branch_code',v_branch.branch_code,'branch_name',v_branch.branch_name,'status',v_branch.status);
 end; $$;
