@@ -60,11 +60,11 @@ verify_jwt = false
 [functions.youtube-subscription]
 verify_jwt = true
 
-# Director-only browser for the official channel's uploads playlist.
+# Director and explicitly assigned admin browser for the official channel's public uploads.
 [functions.youtube-channel-videos]
 verify_jwt = true
 
-# Director-only search of public, embeddable YouTube videos.
+# Director and explicitly assigned admin search of public, embeddable YouTube videos.
 [functions.youtube-public-search]
 verify_jwt = true
 
