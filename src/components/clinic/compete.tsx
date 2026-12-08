@@ -4,7 +4,7 @@ import { compLabel, useClinic } from "@/lib/clinic/store";
 import type { CompKind } from "@/lib/clinic/types";
 import {
   acceptClinicInvite, createClinicInvite, createTeacherAssignment, listAssignmentSubmissions,
-  listClinicInvites, listCompetitions, listTeacherAssignments, registerForCompetition,
+  listClinicInvites, listCompetitions, listTeacherAssignments, registerForCompetition, reenterStateCompetition,
   reviewAssignmentSubmission, submitTeacherAssignment,
 } from "@/lib/clinic/workflows";
 import {
