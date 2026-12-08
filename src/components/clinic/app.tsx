@@ -24,7 +24,7 @@ import {
   SponsorScreen,
   TeacherScreen,
 } from "@/components/clinic/social";
-import { BankDesk, LeaderboardScreen, LessonsScreen, ProgressScreen, ResearchScreen, SettingsScreen, StaffScreen } from "@/components/clinic/more";
+import { BankDesk, DirectorControlPanel, LeaderboardScreen, LessonsScreen, ProgressScreen, ResearchScreen, SettingsScreen, StaffScreen } from "@/components/clinic/more";
 import { useClinic } from "@/lib/clinic/store";
 import { registerOneSignalIdentity } from "@/lib/clinic/onesignal";
 
@@ -114,6 +114,8 @@ function Screens() {
       return <GuideScreen />;
     case "admin":
       return <AdminScreen />;
+    case "dmc":
+      return <DirectorControlPanel />;
     case "profile":
       return <ProfileScreen />;
     case "coins":
