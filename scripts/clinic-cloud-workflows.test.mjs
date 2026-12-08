@@ -53,3 +53,11 @@ test("new workflow files contain no unfinished TODO markers", () => {
     assert.doesNotMatch(source, /\/\/\s*TODO\b|\bTODO\s*:/);
   }
 });
+
+
+test("local and teacher competitions are visible to the intended learner roles", () => {
+  assert.match(desk, /Local and Teacher competitions/);
+  assert.match(desk, /competition\.competition_tier === "local"/);
+  assert.match(desk, /competition\.competition_tier === "teacher" && me\?\.role === "teacher"/);
+  assert.match(desk, /registerForCompetition\(String\(competition\.id\)\)/);
+});
