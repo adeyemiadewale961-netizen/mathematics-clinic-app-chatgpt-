@@ -21,7 +21,7 @@ Deno.serve(async (req: Request) => {
     const anon = Deno.env.get("SUPABASE_ANON_KEY");
     const service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
     const apiKey = Deno.env.get("YOUTUBE_API_KEY");
-    if (!url || !anon || !service || !apiKey) return reply({ error: "YouTube verification is not configured." }, 503);
+    if (!url || !anon || !service) return reply({ error: "YouTube subscription service is not configured." }, 503);
     const authClient = createClient(url, anon, { auth: { persistSession: false, autoRefreshToken: false } });
     const { data: auth, error: authError } = await authClient.auth.getUser(jwt);
     if (authError || !auth.user) return reply({ error: "Your sign-in session is invalid." }, 401);
@@ -46,6 +46,7 @@ Deno.serve(async (req: Request) => {
     if (action !== "verify") return reply({ error: "Unsupported YouTube subscription action." }, 400);
     const accessToken = typeof body?.access_token === "string" ? body.access_token : "";
     if (accessToken.length < 20 || accessToken.length > 4096) return reply({ error: "Connect your Google account to verify YouTube subscription." }, 400);
+    if (!apiKey) return reply({ error: "YouTube verification is not configured." }, 503);
 
     const tokenInfoResponse = await fetch(`https://oauth2.googleapis.com/tokeninfo?access_token=${encodeURIComponent(accessToken)}`);
     const tokenInfo = await tokenInfoResponse.json().catch(() => null);
