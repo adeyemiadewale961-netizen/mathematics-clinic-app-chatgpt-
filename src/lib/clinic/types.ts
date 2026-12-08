@@ -164,13 +164,15 @@ export type ScanBox = {
   prompt: string;
   options: string[];
   correct: Choice | "";
+  writtenSolution: string;
+  cloudQuestionId?: string;
   level: Level;
   crossLevels: Level[];
   difficulty: "easy" | "medium" | "hard";
   topic: string;
   kept: boolean;
   checked: boolean;
-  status: "inbox" | "draft" | "approved";
+  status: "inbox" | "draft" | "pending_review" | "approved";
 };
 export type LessonSub = { id: string; name: string; acronym: string; introYoutube: string };
 export type LessonTopic = { id: string; level: Level; name: string; acronym: string; subs: LessonSub[] };
