@@ -18,8 +18,8 @@ Deno.serve(async(req:Request)=>{
  if(!directorGrant)return reply({error:"Global Director permission required."},403);
  const fail=(e:{code?:string;message?:string}|null,fallback:string)=>{if(!e)return null;if(e.code==="42501")return reply({error:"You are not authorised to perform this action."},403);if(e.code==="23505")return reply({error:"That record already exists."},409);if(e.code==="22023")return reply({error:e.message||"The supplied information is invalid."},400);if(e.code==="P0002")return reply({error:"The requested record was not found."},404);return reply({error:fallback},500);};
  if(body.action==="overview"){
-  const [b,r,s,a,ra,ba,coin,practice]=await Promise.all([admin.from("mc_branches").select("id,branch_code,branch_name,status,created_at").order("branch_name"),admin.from("user_roles").select("id,user_id,role,branch_id,assigned_by,created_at").order("created_at",{ascending:false}).limit(250),admin.from("mc_app_settings").select("*").eq("id",true).single(),admin.from("mc_director_audit_log").select("id,actor_user_id,action,target_type,target_id,details,created_at").order("created_at",{ascending:false}).limit(100),admin.from("role_audit_log").select("id,actor_user_id,target_user_id,action,details,created_at").order("created_at",{ascending:false}).limit(100),admin.from("mc_branch_audit_log").select("id,actor_user_id,branch_id,action,details,created_at").order("created_at",{ascending:false}).limit(100),admin.from("mc_coin_wallet_settings").select("*").eq("id",true).single(),admin.from("mc_practice_settings").select("*").eq("id",true).single()]);
-  const issue=fail(b.error||r.error||s.error||a.error||ra.error||ba.error||coin.error||practice.error,"Director overview could not be loaded.");if(issue)return issue;
+  const [b,r,s,a,ra,ba,coin,practice,competitions]=await Promise.all([admin.from("mc_branches").select("id,branch_code,branch_name,status,created_at").order("branch_name"),admin.from("user_roles").select("id,user_id,role,branch_id,assigned_by,created_at").order("created_at",{ascending:false}).limit(250),admin.from("mc_app_settings").select("*").eq("id",true).single(),admin.from("mc_director_audit_log").select("id,actor_user_id,action,target_type,target_id,details,created_at").order("created_at",{ascending:false}).limit(100),admin.from("role_audit_log").select("id,actor_user_id,target_user_id,action,details,created_at").order("created_at",{ascending:false}).limit(100),admin.from("mc_branch_audit_log").select("id,actor_user_id,branch_id,action,details,created_at").order("created_at",{ascending:false}).limit(100),admin.from("mc_coin_wallet_settings").select("*").eq("id",true).single(),admin.from("mc_practice_settings").select("*").eq("id",true).single(),admin.from("mc_competitions").select("id,title,competition_tier,state_code,status,current_stage,scheduled_start,timezone").order("created_at",{ascending:false}).limit(100)]);
+  const issue=fail(b.error||r.error||s.error||a.error||ra.error||ba.error||coin.error||practice.error||competitions.error,"Director overview could not be loaded.");if(issue)return issue;
   const audit=[...(a.data||[]),...(ra.data||[]).map(x=>({...x,target_type:"role",target_id:x.target_user_id,details:{...x.details,target_user_id:x.target_user_id}})),...(ba.data||[]).map(x=>({...x,target_type:"branch",target_id:x.branch_id}))].sort((x,y)=>Date.parse(y.created_at)-Date.parse(x.created_at)).slice(0,100);
   const links=await admin.from("mc_clinic_auth_identities").select("user_id,clinic_id");
   if(links.error)return reply({error:"Clinic identities could not be loaded."},503);
@@ -28,7 +28,7 @@ Deno.serve(async(req:Request)=>{
   if(profiles.error)return reply({error:"Staff profiles could not be loaded."},503);
   const clinicByUser=new Map((links.data||[]).map(x=>[x.user_id,x.clinic_id])),profileByClinic=new Map((profiles.data||[]).map(x=>[x.clinic_id,x]));
   const staff=ids.map(user_id=>({user_id,account:profileByClinic.get(clinicByUser.get(user_id)||"")||null,grants:(r.data||[]).filter(x=>x.user_id===user_id)}));
-  return reply({branches:b.data||[],staff,settings:s.data,finance:{coin_settings:coin.data,practice_settings:practice.data},audit});
+  return reply({branches:b.data||[],staff,settings:s.data,finance:{coin_settings:coin.data,practice_settings:practice.data},competitions:competitions.data||[],audit});
  }
  if(body.action==="create_branch"){
   const code=typeof body.branch_code==="string"?body.branch_code:"",name=typeof body.branch_name==="string"?body.branch_name:"";
@@ -56,6 +56,11 @@ Deno.serve(async(req:Request)=>{
  if(body.action==="update_finance_settings"){
   if(!body.changes||typeof body.changes!=="object"||Array.isArray(body.changes))return reply({error:"Finance changes are required."},400);
   const {data,error}=await admin.rpc("mc_director_update_finance_settings",{p_actor_user_id:actorId,p_changes:body.changes}),issue=fail(error,"Finance settings could not be saved.");return issue||reply({finance:data});
+ }
+ if(body.action==="set_competition_status"){
+  const id=typeof body.competition_id==="string"?body.competition_id:"",action=body.competition_action,reason=typeof body.reason==="string"?body.reason.trim():"";
+  if(!uuid.test(id)||!["pause","resume"].includes(String(action))||reason.length<10||reason.length>500)return reply({error:"Select a competition, action and enter a reason of 10 to 500 characters."},400);
+  const {data,error}=await admin.rpc("mc_director_set_competition_status",{p_actor_user_id:actorId,p_competition_id:id,p_action:action,p_reason:reason}),issue=fail(error,"Competition control could not be completed.");return issue||reply({result:data});
  }
  if(body.action==="audit"){
   const [a,r,b]=await Promise.all([admin.from("mc_director_audit_log").select("id,actor_user_id,action,target_type,target_id,details,created_at").order("created_at",{ascending:false}).limit(200),admin.from("role_audit_log").select("id,actor_user_id,target_user_id,action,details,created_at").order("created_at",{ascending:false}).limit(200),admin.from("mc_branch_audit_log").select("id,actor_user_id,branch_id,action,details,created_at").order("created_at",{ascending:false}).limit(200)]);
