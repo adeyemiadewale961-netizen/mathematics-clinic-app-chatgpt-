@@ -534,12 +534,15 @@ export function VideoScreen({ youtubeId, title, audioOverrideEnabled = false }: 
         playerVars: { autoplay: 1, playsinline: 1, rel: 0, mute: audioOverrideEnabled ? 0 : 1, enablejsapi: 1, origin: window.location.origin },
         events: { onStateChange: (event) => {
           if (event.data === api.PlayerState.PLAYING) {
+             if (!watchSessionId && !sessionStarting && supabase) { sessionStarting = true; void supabase.rpc("mc_start_lesson_watch_session", { p_youtube_video_id: youtubeId }).then(({ data, error }) => { if (!error && active && data) { watchSessionId = String(data); lastHeartbeatAt = Date.now(); } }).finally(() => { sessionStarting = false; }); }
             if (watchTimer !== null) window.clearInterval(watchTimer);
             watchTimer = window.setInterval(() => {
               if (!player || recorded) return;
-              const duration = player.getDuration(); const current = player.getCurrentTime();
+              const current = player.getCurrentTime();
+               if (watchSessionId && supabase && Date.now() - lastHeartbeatAt >= 60000) { lastHeartbeatAt = Date.now(); void supabase.rpc("mc_heartbeat_lesson_watch", { p_session_id: watchSessionId, p_player_seconds: Math.floor(current), p_is_playing: true }).then(() => undefined, () => undefined); }
+               const duration = player.getDuration();
               if (duration > 0 && current >= duration * 0.8) {
-                recorded = true; if (watchTimer !== null) window.clearInterval(watchTimer);
+                recorded = true; if (watchTimer !== null) window.clearInterval(watchTimer); markWatched(youtubeId);
                 void recordLearningActivity("lesson_watched", youtubeId, 1, { title }).then(() => undefined, () => undefined);
                 void recordLearningActivity("new_lesson_viewed", youtubeId, 1, { title }).then(() => undefined, () => undefined);
               }
