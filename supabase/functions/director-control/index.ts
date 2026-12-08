@@ -67,6 +67,10 @@ Deno.serve(async(req:Request)=>{
   if(typeof body.enabled!=="boolean")return reply({error:"A boolean charging state is required."},400);
   const {data,error}=await admin.rpc("mc_director_set_coin_charging",{p_actor_user_id:actorId,p_enabled:body.enabled}),issue=fail(error,"Coin charging control could not be updated.");return issue||reply({coin_controls:data});
  }
+ if(body.action==="update_lesson_watch_rewards"){
+  if(typeof body.enabled!=="boolean"||!Number.isInteger(body.coins_per_hour)||Number(body.coins_per_hour)<0||Number(body.coins_per_hour)>10000)return reply({error:"Choose whether rewards are enabled and a whole-number coin amount per watch hour."},400);
+  const {data,error}=await admin.rpc("mc_director_update_lesson_watch_rewards",{p_actor_user_id:actorId,p_enabled:body.enabled,p_coins_per_hour:Number(body.coins_per_hour)}),issue=fail(error,"Lesson watch rewards could not be updated.");return issue||reply({coin_controls:data});
+ }
  if(body.action==="set_competition_status"){
   const id=typeof body.competition_id==="string"?body.competition_id:"",action=body.competition_action,reason=typeof body.reason==="string"?body.reason.trim():"";
   if(!uuid.test(id)||!["pause","resume"].includes(String(action))||reason.length<10||reason.length>500)return reply({error:"Select a competition, action and enter a reason of 10 to 500 characters."},400);
