@@ -64,6 +64,10 @@ verify_jwt = true
 [functions.youtube-channel-videos]
 verify_jwt = true
 
+# Director-only search of public, embeddable YouTube videos.
+[functions.youtube-public-search]
+verify_jwt = true
+
 # Authenticated multi-domain workflows: competition, scoring, assignments,
 # teacher approvals, parent requests, messaging, notifications and finance.
 [functions.clinic-workflows]
