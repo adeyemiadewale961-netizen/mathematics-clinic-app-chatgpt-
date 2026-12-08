@@ -1,7 +1,7 @@
 create or replace function public.mc_reenter_state_competition(p_competition_id uuid)
 returns jsonb language plpgsql security definer set search_path='' as $$
 declare v_user uuid:=auth.uid(); v_comp public.mc_competitions; v_first public.mc_competition_stages; v_second public.mc_competition_stages;
- v_first_entry public.mc_competition_entries; v_second_entry public.mc_competition_entries; v_wallet jsonb; v_fee integer:=10;
+ v_first_entry public.mc_competition_entries; v_second_entry public.mc_competition_entries; v_wallet jsonb; v_fee integer:=10; v_has_second boolean:=false;
 begin
  if v_user is null then raise exception 'Sign in to re-enter the competition'; end if;
  select * into v_comp from public.mc_competitions where id=p_competition_id and competition_tier='state';
@@ -16,13 +16,14 @@ begin
    raise exception 'Only a Stage 1 eliminated contestant may use re-entry';
  end if;
  select * into v_second_entry from public.mc_competition_entries where stage_id=v_second.id and user_id=v_user for update;
- if found and v_second_entry.entry_status not in ('eliminated','disqualified') then
+ v_has_second:=found;
+ if v_has_second and v_second_entry.entry_status not in ('eliminated','disqualified') then
    raise exception 'You already have a Stage 2 entry';
  end if;
  v_wallet:=public.mc_wallet_post_transaction(v_user,-v_fee,'competition_reentry',
    'competition-reentry:'||p_competition_id::text||':'||v_user::text,v_user,'competition',p_competition_id::text,
    jsonb_build_object('stage_id',v_second.id,'configured_fee',v_fee));
- if found then
+ if v_has_second then
    update public.mc_competition_entries set entry_status='eligible',
      entry_coins=entry_coins+case when v_wallet ? 'charged' and v_wallet->>'charged'='false' then 0 else v_fee end,
      score=0,rank=null,qualified_at=null
