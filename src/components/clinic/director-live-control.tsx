@@ -78,8 +78,8 @@ export function DirectorYoutubeLiveControl() {
             const details = await getYoutubeLiveStreamDetails(item.id);
             setEncoder({ id: item.id, address: details.ingestion_address, key: details.stream_key });
           }, "Encoder details loaded. Keep the stream key private.")}>Show encoder details</Btn> : null}
-          {item.status === "created" ? <Btn disabled={busy} onClick={() => void run(() => startYoutubeLive(item.id), "Broadcast is now live.")}>Go Live</Btn> : null}
-          {item.status === "live" ? <Btn tone="miss" disabled={busy} onClick={() => void run(() => endYoutubeLive(item.id), "Broadcast ended.")}>End broadcast</Btn> : null}
+          {item.status === "created" ? <Btn disabled={busy} onClick={() => void run(async () => { await startYoutubeLive(item.id); setEncoder(null); }, "Broadcast is now live.")}>Go Live</Btn> : null}
+          {item.status === "live" ? <Btn tone="miss" disabled={busy} onClick={() => void run(async () => { await endYoutubeLive(item.id); setEncoder(null); }, "Broadcast ended.")}>End broadcast</Btn> : null}
         </div>
       </div>) : <p className="mt-2 text-sm text-muted">No YouTube broadcasts have been scheduled yet.</p>}
     </Card>
