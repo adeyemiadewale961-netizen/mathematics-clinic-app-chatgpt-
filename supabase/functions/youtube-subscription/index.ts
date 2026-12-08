@@ -21,13 +21,32 @@ Deno.serve(async (req: Request) => {
     const anon = Deno.env.get("SUPABASE_ANON_KEY");
     const service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
     const apiKey = Deno.env.get("YOUTUBE_API_KEY");
-    if (!url || !anon || !service || !apiKey) return reply({ error: "YouTube verification is not configured." }, 503);
+    if (!url || !anon || !service) return reply({ error: "YouTube subscription service is not configured." }, 503);
     const authClient = createClient(url, anon, { auth: { persistSession: false, autoRefreshToken: false } });
     const { data: auth, error: authError } = await authClient.auth.getUser(jwt);
     if (authError || !auth.user) return reply({ error: "Your sign-in session is invalid." }, 401);
-    const body = await req.json().catch(() => null) as { access_token?: unknown } | null;
+    const body = await req.json().catch(() => null) as { action?: unknown; access_token?: unknown } | null;
+    const action = typeof body?.action === "string" ? body.action : "verify";
+    const admin = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } });
+    if (action === "invite_status") {
+      const { data: invite, error } = await admin.from("mc_youtube_subscription_invites")
+        .select("response").eq("user_id", auth.user.id).maybeSingle();
+      if (error) throw error;
+      return reply({ ok: true, responded: Boolean(invite) });
+    }
+    if (action === "dismiss_invite" || action === "begin_verification") {
+      const { error } = await admin.from("mc_youtube_subscription_invites").upsert({
+        user_id: auth.user.id,
+        response: action === "dismiss_invite" ? "later" : "verify",
+        responded_at: new Date().toISOString(),
+      }, { onConflict: "user_id" });
+      if (error) throw error;
+      return reply({ ok: true, responded: true });
+    }
+    if (action !== "verify") return reply({ error: "Unsupported YouTube subscription action." }, 400);
     const accessToken = typeof body?.access_token === "string" ? body.access_token : "";
     if (accessToken.length < 20 || accessToken.length > 4096) return reply({ error: "Connect your Google account to verify YouTube subscription." }, 400);
+    if (!apiKey) return reply({ error: "YouTube verification is not configured." }, 503);
 
     const tokenInfoResponse = await fetch(`https://oauth2.googleapis.com/tokeninfo?access_token=${encodeURIComponent(accessToken)}`);
     const tokenInfo = await tokenInfoResponse.json().catch(() => null);
@@ -58,7 +77,6 @@ Deno.serve(async (req: Request) => {
     if (!subscriptionsResponse.ok) return reply({ error: subscriptions?.error?.message || "YouTube subscription status could not be checked." }, 502);
     const subscribed = Array.isArray(subscriptions?.items) && subscriptions.items.length > 0;
 
-    const admin = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } });
     const { data: previous, error: previousError } = await admin.from("mc_youtube_subscription_status")
       .select("last_reminder_at").eq("user_id", auth.user.id).maybeSingle();
     if (previousError) throw previousError;

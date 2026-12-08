@@ -17,6 +17,23 @@ export async function pullYoutube(source: string): Promise<{ films: PulledFilm[]
 }
 
 /** Link the current Clinic identity to Google with the read-only YouTube subscription scope. */
+async function youtubeInviteAction(action: "invite_status" | "dismiss_invite" | "begin_verification") {
+  if (!supabase) throw new Error("Secure sign-in is not configured.");
+  const { data, error } = await supabase.functions.invoke("youtube-subscription", { body: { action } });
+  if (error) throw new Error(error.message || "YouTube invitation could not be updated.");
+  if (data?.ok !== true) throw new Error(data?.error || "YouTube invitation could not be updated.");
+  return data as { ok: true; responded?: boolean };
+}
+
+export async function getYoutubeInviteStatus(): Promise<boolean> {
+  const result = await youtubeInviteAction("invite_status");
+  return result.responded === true;
+}
+
+export async function dismissYoutubeInvite(): Promise<void> {
+  await youtubeInviteAction("dismiss_invite");
+}
+
 export async function connectYoutubeSubscriptionAccount() {
   if (!supabase) throw new Error("Secure sign-in is not configured.");
   const { data, error } = await supabase.auth.linkIdentity({
@@ -29,6 +46,7 @@ export async function connectYoutubeSubscriptionAccount() {
   });
   if (error) throw error;
   if (!data.url) throw new Error("Google did not return an authorization URL.");
+  await youtubeInviteAction("begin_verification");
   window.location.assign(data.url);
 }
 
