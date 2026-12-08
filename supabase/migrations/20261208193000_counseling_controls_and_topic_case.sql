@@ -1,7 +1,9 @@
 -- Counseling communication foundations and safe call feature gate.
 alter table public.mc_app_settings
   add column if not exists counselor_calls_enabled boolean not null default false,
-  add column if not exists counselor_voice_notes_enabled boolean not null default false;
+  add column if not exists counselor_voice_notes_enabled boolean not null default false,
+  add column if not exists counselor_calls_provider_ready boolean not null default false,
+  add column if not exists counselor_voice_notes_provider_ready boolean not null default false;
 
 alter table public.mc_counseling_requests
   add column if not exists message text not null default '',
