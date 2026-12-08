@@ -1,16 +1,19 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { supabase } from "@/lib/auth/supabase-client";
 import { Btn, Card, Field } from "@/components/clinic/chrome";
+import { connectYoutubeSubscriptionAccount, loadDirectorYoutubeVideos, type DirectorYoutubeVideo } from "@/lib/clinic/youtube";
 
 type Topic = { id: string; title: string; is_published: boolean };
 type LessonVideo = { id: string; youtube_video_id: string; title: string; is_published: boolean };
+type Channel = { id: string; title: string; handle: string; thumbnail: string | null };
 const LEVELS = [{ value: 1, label: "Level 1 · Primary" }, { value: 2, label: "Level 2 · Junior Secondary" }, { value: 3, label: "Level 3 · Senior Secondary" }];
 const AUDIENCES = [{ value: "student", label: "Students" }, { value: "student-teacher", label: "Student–Teacher" }, { value: "teacher", label: "Teachers" }, { value: "parent", label: "Parents" }, { value: "pta", label: "Parent–Teacher" }];
 const youtubeId = (value: string) => {
   const raw = value.trim();
   if (/^[A-Za-z0-9_-]{11}$/.test(raw)) return raw;
-  return raw.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?v=|embed\/|shorts\/))([A-Za-z0-9_-]{11})/)?.[1] || "";
+  return raw.match(/(?:youtu\\.be\\/|youtube\\.com\\/(?:watch\\?v=|embed\\/|shorts\\/))([A-Za-z0-9_-]{11})/)?.[1] || "";
 };
+const publishedDate = (value: string | null) => value ? new Date(value).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" }) : "Date unavailable";
 
 export function DirectorLessonAdmin() {
   const [topics, setTopics] = useState<Topic[]>([]);
@@ -23,6 +26,12 @@ export function DirectorLessonAdmin() {
   const [videoUrl, setVideoUrl] = useState("");
   const [videoTopics, setVideoTopics] = useState<string[]>([]);
   const [audiences, setAudiences] = useState<string[]>(["student"]);
+  const [channel, setChannel] = useState<Channel | null>(null);
+  const [channelVideos, setChannelVideos] = useState<DirectorYoutubeVideo[]>([]);
+  const [nextPageToken, setNextPageToken] = useState<string | null>(null);
+  const [search, setSearch] = useState("");
+  const [selectedVideo, setSelectedVideo] = useState<DirectorYoutubeVideo | null>(null);
+  const [channelBusy, setChannelBusy] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -39,13 +48,36 @@ export function DirectorLessonAdmin() {
     setVideos((videoResult.data || []) as LessonVideo[]);
   }, []);
 
+  const loadChannel = useCallback(async (pageToken?: string, append = false) => {
+    setChannelBusy(true); setError("");
+    try {
+      const library = await loadDirectorYoutubeVideos(pageToken);
+      setChannel(library.channel);
+      setChannelVideos((current) => append ? [...current, ...library.videos] : library.videos);
+      setNextPageToken(library.next_page_token);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "The YouTube channel library could not be loaded.");
+    } finally { setChannelBusy(false); }
+  }, []);
+
   useEffect(() => { void refresh().catch((e) => setError(e.message || "Curriculum could not be loaded.")); }, [refresh]);
+
+  const filteredVideos = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    return query ? channelVideos.filter((video) => video.title.toLowerCase().includes(query) || video.description.toLowerCase().includes(query)) : channelVideos;
+  }, [channelVideos, search]);
 
   const run = async (task: () => Promise<void>, success: string) => {
     setBusy(true); setError(""); setNotice("");
     try { await task(); await refresh(); setNotice(success); }
     catch (e) { setError(e instanceof Error ? e.message : "The curriculum change failed."); }
     finally { setBusy(false); }
+  };
+
+  const chooseVideo = (video: DirectorYoutubeVideo) => {
+    setSelectedVideo(video);
+    setVideoTitle(video.title);
+    setVideoUrl(`https://www.youtube.com/watch?v=${video.id}`);
   };
 
   const createTopic = () => run(async () => {
@@ -68,7 +100,7 @@ export function DirectorLessonAdmin() {
   const addVideo = () => run(async () => {
     if (!supabase) throw new Error("Secure database connection unavailable.");
     const id = youtubeId(videoUrl);
-    if (!id) throw new Error("Enter a valid YouTube video link or 11-character video ID.");
+    if (!id) throw new Error("Select a channel video or enter a valid YouTube video link.");
     if (!videoTitle.trim()) throw new Error("Enter the video title.");
     if (!videoTopics.length) throw new Error("Link this video to at least one topic.");
     if (!audiences.length) throw new Error("Choose at least one association to share this video with.");
@@ -96,8 +128,8 @@ export function DirectorLessonAdmin() {
     ]);
     if (topicResult.error) throw topicResult.error;
     if (audienceResult.error) throw audienceResult.error;
-    setVideoTitle(""); setVideoUrl(""); setVideoTopics([]); setAudiences(["student"]);
-  }, "Video linked. One YouTube video record is reused across all selected topics and associations.");
+    setVideoTitle(""); setVideoUrl(""); setVideoTopics([]); setAudiences(["student"]); setSelectedVideo(null);
+  }, "Video linked. The same YouTube video record is reused across selected topics and associations.");
 
   const togglePublished = (kind: "topic" | "video", id: string, published: boolean) => run(async () => {
     if (!supabase) throw new Error("Secure database connection unavailable.");
@@ -107,9 +139,37 @@ export function DirectorLessonAdmin() {
   }, published ? "Lesson published." : "Lesson moved back to draft.");
 
   return <div className="space-y-3">
-    <div><h3 className="font-semibold">Director lesson and curriculum desk</h3><p className="mt-1 text-xs text-muted">Create topics, assign one topic to several academic levels, and reuse a single YouTube video across topics and associations. Nothing is published until you publish it.</p></div>
+    <div><h3 className="font-semibold">Director lesson and curriculum desk</h3><p className="mt-1 text-xs text-muted">Browse the actual Mathematics Clinic YouTube uploads, preview them, select a lesson, and assign topics, levels and associations. Nothing is published until you publish it.</p></div>
     {error ? <p role="alert" className="rounded-xl border border-miss/30 p-3 text-sm text-miss">{error}</p> : null}
     {notice ? <p role="status" className="rounded-xl border border-line p-3 text-sm">{notice}</p> : null}
+
+    <Card>
+      <div className="flex items-center justify-between gap-2">
+        <div><h4 className="font-semibold">Your YouTube channel</h4><p className="text-xs text-muted">Official channel library · video thumbnails and titles from YouTube</p></div>
+        <Btn tone="ghost" disabled={channelBusy} onClick={() => void loadChannel()}>{channelBusy ? "Loading…" : channelVideos.length ? "Refresh" : "Connect / Load"}</Btn>
+      </div>
+      {channel ? <div className="mt-3 flex items-center gap-3 rounded-xl bg-mist p-3">
+        {channel.thumbnail ? <img src={channel.thumbnail} alt="" className="size-12 rounded-full object-cover"/> : <div className="size-12 rounded-full bg-line"/>}
+        <div className="min-w-0"><p className="font-semibold">{channel.title}</p><p className="text-xs text-muted">{channel.handle} · {channelVideos.length} loaded videos</p></div>
+      </div> : <div className="mt-3 rounded-xl border border-line p-3"><p className="text-sm">Connect the Google account that owns or manages @mathematicsclinicnigeria. We only request read access to list your uploads; videos are not uploaded, edited or deleted here.</p><Btn className="mt-3 w-full" disabled={channelBusy} onClick={() => void connectYoutubeSubscriptionAccount().catch((e) => setError(e.message || "Google connection could not start."))}>Connect YouTube channel account</Btn></div>}
+      {channel ? <>
+        <Field className="mt-3" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search your uploaded videos…" aria-label="Search YouTube uploads"/>
+        {filteredVideos.length ? <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+          {filteredVideos.map((video) => <button key={video.id} type="button" onClick={() => chooseVideo(video)} className={`overflow-hidden rounded-xl border text-left transition ${selectedVideo?.id === video.id ? "border-clinic ring-2 ring-clinic/30" : "border-line"}`}>
+            <div className="relative aspect-video bg-mist">{video.thumbnail ? <img src={video.thumbnail} alt="" loading="lazy" className="h-full w-full object-cover"/> : <div className="flex h-full items-center justify-center text-sm text-muted">YouTube video</div>}<span className="absolute bottom-2 right-2 rounded bg-black/80 px-2 py-1 text-xs text-white">▶ Select</span></div>
+            <div className="p-3"><p className="line-clamp-2 text-sm font-semibold">{video.title}</p><p className="mt-1 text-xs text-muted">{publishedDate(video.published_at)} · {video.privacy_status}</p></div>
+          </button>)}
+        </div> : <p className="py-5 text-center text-sm text-muted">{search ? "No uploads match that search." : "No videos were returned for this channel."}</p>}
+        {nextPageToken ? <Btn className="mt-3 w-full" tone="ghost" disabled={channelBusy} onClick={() => void loadChannel(nextPageToken, true)}>{channelBusy ? "Loading…" : "Load more videos"}</Btn> : null}
+      </> : null}
+      {selectedVideo ? <div className="mt-4 rounded-xl border border-clinic p-3">
+        <p className="mb-2 text-sm font-semibold">Selected video preview</p>
+        <div className="aspect-video overflow-hidden rounded-lg bg-black"><iframe className="h-full w-full" src={`https://www.youtube-nocookie.com/embed/${selectedVideo.id}`} title={selectedVideo.title} allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowFullScreen/></div>
+        <p className="mt-2 text-sm font-semibold">{selectedVideo.title}</p>
+        <p className="text-xs text-muted">{publishedDate(selectedVideo.published_at)} · {selectedVideo.channel_title}</p>
+      </div> : null}
+    </Card>
+
     <Card>
       <h4 className="font-semibold">Create a topic or subtopic</h4>
       <Field className="mt-2" value={topicTitle} onChange={(e) => setTopicTitle(e.target.value)} placeholder="Topic or subtopic name" aria-label="Topic name"/>
@@ -120,9 +180,10 @@ export function DirectorLessonAdmin() {
       <Btn className="mt-2 w-full" disabled={busy} onClick={() => void createTopic()}>Create topic</Btn>
     </Card>
     <Card>
-      <h4 className="font-semibold">Link a YouTube lesson</h4>
+      <h4 className="font-semibold">Link selected YouTube lesson</h4>
+      <p className="mt-1 text-xs text-muted">Choose a video above; its title and video ID will be filled in automatically. You can still paste a link manually if needed.</p>
       <Field className="mt-2" value={videoTitle} onChange={(e) => setVideoTitle(e.target.value)} placeholder="Lesson video title" aria-label="Lesson video title"/>
-      <Field className="mt-2" value={videoUrl} onChange={(e) => setVideoUrl(e.target.value)} placeholder="YouTube URL or video ID" aria-label="YouTube video"/>
+      <Field className="mt-2" value={videoUrl} onChange={(e) => setVideoUrl(e.target.value)} placeholder="Selected YouTube video URL or ID" aria-label="YouTube video"/>
       <p className="mt-3 text-xs font-semibold">Topics covered by this video</p>
       <div className="max-h-40 space-y-1 overflow-y-auto">{topics.map((topic) => <label key={topic.id} className="flex items-center gap-2 py-1 text-sm"><input type="checkbox" checked={videoTopics.includes(topic.id)} onChange={(e) => setVideoTopics((current) => e.target.checked ? [...current, topic.id] : current.filter((x) => x !== topic.id))}/>{topic.title}{topic.is_published ? "" : " · draft"}</label>)}</div>
       <p className="mt-3 text-xs font-semibold">Share with associations</p>
