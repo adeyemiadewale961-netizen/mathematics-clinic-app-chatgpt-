@@ -539,17 +539,17 @@ export function VideoScreen({ youtubeId, title, audioOverrideEnabled = false }: 
               const duration = player.getDuration(); const current = player.getCurrentTime();
               if (duration > 0 && current >= duration * 0.8) {
                 recorded = true; if (watchTimer !== null) window.clearInterval(watchTimer);
-                void recordLearningActivity("lesson_watched", youtubeId, 1, { title }).catch(() => undefined);
-                void recordLearningActivity("new_lesson_viewed", youtubeId, 1, { title }).catch(() => undefined);
+                void recordLearningActivity("lesson_watched", youtubeId, 1, { title }).then(() => undefined, () => undefined);
+                void recordLearningActivity("new_lesson_viewed", youtubeId, 1, { title }).then(() => undefined, () => undefined);
               }
             }, 3000);
           } else {
-             if (watchSessionId && supabase && player) void supabase.rpc("mc_heartbeat_lesson_watch", { p_session_id: watchSessionId, p_player_seconds: Math.floor(player.getCurrentTime()), p_is_playing: false }).catch(() => undefined);
+             if (watchSessionId && supabase && player) void supabase.rpc("mc_heartbeat_lesson_watch", { p_session_id: watchSessionId, p_player_seconds: Math.floor(player.getCurrentTime()), p_is_playing: false }).then(() => undefined, () => undefined);
              if (watchTimer !== null) { window.clearInterval(watchTimer); watchTimer = null; }
            }
         } },
       });
-    }).catch(() => undefined);
+    }).then(() => undefined, () => undefined);
     return () => { active = false; if (watchTimer !== null) window.clearInterval(watchTimer); player?.destroy(); };
   }, [consent, youtubeId, title, audioOverrideEnabled]);
   useEffect(() => {
@@ -581,7 +581,7 @@ export function VideoScreen({ youtubeId, title, audioOverrideEnabled = false }: 
       </Card>
       <div className={full ? "fixed inset-0 z-30 bg-ink p-3" : ""}>
         <div ref={playerMount} className={full ? "h-full w-full rounded-2xl" : "aspect-video w-full rounded-2xl"} />
-        <Btn className="mt-3" tone="paper" onClick={() => { setFull((value) => !value); const orientation = screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> }; if (!full) void orientation.lock?.("landscape").catch(() => undefined); else void orientation.unlock?.(); }}>
+        <Btn className="mt-3" tone="paper" onClick={() => { setFull((value) => !value); const orientation = screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> }; if (!full) void orientation.lock?.("landscape").then(() => undefined, () => undefined); else void orientation.unlock?.(); }}>
           {full ? "Leave wide screen" : "Wide screen"}
         </Btn>
       </div>
@@ -598,7 +598,7 @@ export function CoinDesk() {
   const [balance, setBalance] = useState<{ total: number; purchased: number; bonus: number } | null>(null);
   useEffect(() => {
     let active = true;
-    if (me) void loadMyCoinBalanceBreakdown().then((value) => { if (active) setBalance(value); }).catch(() => undefined);
+    if (me) void loadMyCoinBalanceBreakdown().then((value) => { if (active) setBalance(value); }).then(() => undefined, () => undefined);
     return () => { active = false; };
   }, [me?.id]);
   if (!me) return null;
