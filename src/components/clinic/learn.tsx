@@ -20,6 +20,7 @@ import { CHOICES, LEVELS, type Choice, type Level, type Screen } from "@/lib/cli
 import { checkYoutubeSubscriptionForLesson, connectYoutubeSubscriptionAccount, type YoutubeSubscriptionResult } from "@/lib/clinic/youtube";
 import { startCoinTopup } from "@/lib/clinic/server-wallet";
 import { startServerPractice, submitServerPracticeAnswer, type ServerPracticeStart } from "@/lib/clinic/server-practice";
+import { supabase } from "@/lib/auth/supabase-client";
 
 
 export function LiveScreen() {
@@ -524,7 +525,7 @@ export function VideoScreen({ youtubeId, title, audioOverrideEnabled = false }: 
   const playerMount = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
     if (!consent) return;
-    let active = true; let player: YouTubePlayerInstance | null = null; let watchTimer: number | null = null; let recorded = false;
+    let active = true; let player: YouTubePlayerInstance | null = null; let watchTimer: number | null = null; let recorded = false; let watchSessionId: string | null = null; let sessionStarting = false; let lastHeartbeatAt = Date.now();
     void loadYouTubePlayerApi().then((api) => {
       if (!active || !playerMount.current) return;
       player = new api.Player(playerMount.current, {
@@ -542,7 +543,10 @@ export function VideoScreen({ youtubeId, title, audioOverrideEnabled = false }: 
                 void recordLearningActivity("new_lesson_viewed", youtubeId, 1, { title }).catch(() => undefined);
               }
             }, 3000);
-          } else if (watchTimer !== null) { window.clearInterval(watchTimer); watchTimer = null; }
+          } else {
+             if (watchSessionId && supabase && player) void supabase.rpc("mc_heartbeat_lesson_watch", { p_session_id: watchSessionId, p_player_seconds: Math.floor(player.getCurrentTime()), p_is_playing: false }).catch(() => undefined);
+             if (watchTimer !== null) { window.clearInterval(watchTimer); watchTimer = null; }
+           }
         } },
       });
     }).catch(() => undefined);
