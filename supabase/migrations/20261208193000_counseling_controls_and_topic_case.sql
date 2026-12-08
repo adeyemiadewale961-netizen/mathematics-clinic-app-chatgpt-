@@ -186,3 +186,31 @@ for select to authenticated using (public.mc_can_manage_lesson_videos());
 drop policy if exists "Authorized lesson managers read all lesson videos" on public.mc_lesson_videos;
 create policy "Authorized lesson managers read all lesson videos" on public.mc_lesson_videos
 for select to authenticated using (public.mc_can_manage_lesson_videos());
+
+
+-- Counseling topic labels are non-sensitive; video visibility remains enforced on the video row.
+drop policy if exists "published counseling video topics are readable" on public.mc_counseling_video_topics;
+create policy "counseling video topic labels are readable"
+on public.mc_counseling_video_topics for select to authenticated
+using (true);
+
+-- Counseling videos do not need an academic curriculum topic to be visible to students.
+drop policy if exists "Published counseling videos are readable by students" on public.mc_lesson_videos;
+create policy "Published counseling videos are readable by students"
+on public.mc_lesson_videos for select to authenticated
+using (
+  is_published
+  and exists (
+    select 1 from public.mc_counseling_video_topics c
+    where c.video_id = mc_lesson_videos.id
+  )
+  and exists (
+    select 1
+    from public.mc_clinic_identity_links l
+    join public.mc_clinic_accounts a on a.clinic_id = l.clinic_id
+    join public.mc_lesson_video_audiences aud on aud.video_id = mc_lesson_videos.id
+    where l.user_id = (select auth.uid())
+      and a.account_role = 'student'
+      and aud.association_id = any (array['student'::text, 'student-teacher'::text])
+  )
+);
