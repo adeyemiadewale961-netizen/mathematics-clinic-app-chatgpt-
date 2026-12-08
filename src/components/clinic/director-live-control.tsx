@@ -55,11 +55,11 @@ export function DirectorYoutubeLiveControl() {
       <Area className="mt-2" value={description} onChange={event => setDescription(event.target.value)} placeholder="Programme description (optional)" aria-label="Live programme description" />
       <label className="mt-2 block text-xs text-muted">Scheduled start (your local time)<input type="datetime-local" className="mt-1 w-full rounded-xl border border-line bg-card p-3 text-sm" value={scheduled} onChange={event => setScheduled(event.target.value)} /></label>
       <Btn className="mt-3 w-full" disabled={busy || title.trim().length < 3 || !scheduled} onClick={create}>Create YouTube broadcast</Btn>
-      <p className="mt-2 text-xs text-muted">Broadcasts are created as public YouTube events and can be watched inside Mathematics Clinic. The stream key is shown only when the Director requests encoder details.</p>
+      <p className="mt-2 text-xs text-muted">Broadcasts are created as public YouTube events and can be watched inside Mathematics Clinic. Use OBS or a compatible mobile RTMP encoder to send the camera/video feed; the app does not yet encode camera video itself. The stream key is shown only when the Director requests encoder details.</p>
     </Card>
     {encoder ? <Card>
       <div className="flex items-center justify-between gap-2"><h3 className="font-semibold">Encoder setup</h3><Btn tone="ghost" onClick={() => setEncoder(null)}>Hide</Btn></div>
-      <p className="mt-2 text-xs text-muted">Keep this stream key private. Enter these details only in your trusted streaming encoder (for example, OBS). Do not share them with students or viewers.</p>
+      <p className="mt-2 text-xs text-muted">Keep this stream key private. Enter these details only in your trusted streaming encoder (for example, OBS on a computer or a compatible mobile RTMP encoder). Do not share them with students or viewers.</p>
       <label className="mt-3 block text-xs font-semibold">RTMP server<input readOnly value={encoder.address} className="mt-1 w-full rounded-xl border border-line bg-card p-2 text-xs" /></label>
       <Btn tone="paper" className="mt-2 w-full" onClick={() => void navigator.clipboard?.writeText(encoder.address)}>Copy RTMP server</Btn>
       <label className="mt-3 block text-xs font-semibold">Private stream key<input readOnly type="password" value={encoder.key} className="mt-1 w-full rounded-xl border border-line bg-card p-2 text-xs" /></label>
