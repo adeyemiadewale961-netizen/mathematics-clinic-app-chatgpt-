@@ -30,6 +30,8 @@ async function youtubeAccessToken(): Promise<string> {
   return token;
 }
 
+export type ClinicLiveState = { live: ClinicLiveBroadcast | null; upcoming: ClinicLiveBroadcast | null };
+
 /** Re-authenticate the Director's Google account with the YouTube Live management scope. */
 export async function connectYoutubeLiveChannel() {
   if (!supabase) throw new Error("Secure sign-in is not configured.");
@@ -44,9 +46,12 @@ export async function connectYoutubeLiveChannel() {
   if (error) throw error;
 }
 
-export async function loadCurrentYoutubeLive(): Promise<ClinicLiveBroadcast | null> {
+export async function loadCurrentYoutubeLive(): Promise<ClinicLiveState> {
   const result = await invoke("current");
-  return (result.live ?? null) as ClinicLiveBroadcast | null;
+  return {
+    live: (result.live ?? null) as ClinicLiveBroadcast | null,
+    upcoming: (result.upcoming ?? null) as ClinicLiveBroadcast | null,
+  };
 }
 
 export async function loadDirectorYoutubeLives(): Promise<ClinicLiveBroadcast[]> {
