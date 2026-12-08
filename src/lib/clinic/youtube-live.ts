@@ -35,11 +35,14 @@ export type ClinicLiveState = { live: ClinicLiveBroadcast | null; upcoming: Clin
 /** Re-authenticate the Director's Google account with the YouTube Live management scope. */
 export async function connectYoutubeLiveChannel() {
   if (!supabase) throw new Error("Secure sign-in is not configured.");
+  const redirectTo =
+    import.meta.env.VITE_SUPABASE_AUTH_REDIRECT_URL?.trim() ||
+    new URL(import.meta.env.BASE_URL, window.location.href).toString();
   const { error } = await supabase.auth.signInWithOAuth({
     provider: "google",
     options: {
       scopes: "https://www.googleapis.com/auth/youtube",
-      redirectTo: window.location.href,
+      redirectTo,
       queryParams: { prompt: "consent select_account" },
     },
   });
