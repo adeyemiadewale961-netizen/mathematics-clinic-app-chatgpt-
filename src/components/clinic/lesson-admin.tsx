@@ -6,6 +6,7 @@ import { loadDirectorYoutubeVideos, type DirectorYoutubeVideo } from "@/lib/clin
 type Topic = { id: string; title: string; is_published: boolean };
 type LessonVideo = { id: string; youtube_video_id: string; title: string; is_published: boolean };
 type Channel = { id: string; title: string; handle: string; thumbnail: string | null };
+type VideoManager = { user_id: string; display_name: string; role: string; is_assigned: boolean };
 const LEVELS = [{ value: 1, label: "Level 1 · Primary" }, { value: 2, label: "Level 2 · Junior Secondary" }, { value: 3, label: "Level 3 · Senior Secondary" }];
 const COUNSELING_TOPICS = [{ key: "academics", label: "ACADEMICS" }, { key: "morals", label: "MORALS" }, { key: "school_life", label: "SCHOOL LIFE" }, { key: "home_life", label: "HOME LIFE" }, { key: "street_life", label: "STREET LIFE" }];
 const AUDIENCES = [{ value: "student", label: "Students" }, { value: "student-teacher", label: "Student–Teacher" }, { value: "teacher", label: "Teachers" }, { value: "parent", label: "Parents" }, { value: "pta", label: "Parent–Teacher" }];
@@ -37,6 +38,9 @@ export function DirectorLessonAdmin() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [isDirector, setIsDirector] = useState(false);
+  const [videoManagers, setVideoManagers] = useState<VideoManager[]>([]);
+  const [managerBusy, setManagerBusy] = useState(false);
 
   const refresh = useCallback(async () => {
     if (!supabase) return;
@@ -63,6 +67,34 @@ export function DirectorLessonAdmin() {
   }, []);
 
   useEffect(() => { void refresh().catch((e) => setError(e.message || "Curriculum could not be loaded.")); }, [refresh]);
+  const refreshVideoManagers = useCallback(async () => {
+    if (!supabase) return;
+    const { data: auth } = await supabase.auth.getUser();
+    if (!auth.user) return;
+    const { data: roles, error: roleError } = await supabase.from("user_roles").select("role").eq("user_id", auth.user.id);
+    if (roleError) throw roleError;
+    const director = (roles ?? []).some((row: {role:string}) => row.role === "director");
+    setIsDirector(director);
+    if (!director) return;
+    const { data, error } = await supabase.rpc("mc_list_lesson_video_admins");
+    if (error) throw error;
+    setVideoManagers((data ?? []) as VideoManager[]);
+  }, []);
+  useEffect(() => {
+    void refreshVideoManagers().catch((e) => setError(e.message || "Administrator assignments could not be loaded."));
+  }, [refreshVideoManagers]);
+
+  const setVideoManagerAccess = async (userId: string, enabled: boolean) => {
+    if (!supabase) return;
+    setManagerBusy(true); setError(""); setNotice("");
+    try {
+      const { error } = await supabase.rpc("mc_set_lesson_video_manager", { p_user_id: userId, p_enabled: enabled });
+      if (error) throw error;
+      await refreshVideoManagers();
+      setNotice(enabled ? "YouTube lesson selection assigned to this administrator." : "YouTube lesson selection access revoked.");
+    } catch (e) { setError(e instanceof Error ? e.message : "The administrator assignment could not be saved."); }
+    finally { setManagerBusy(false); }
+  };
 
   const filteredVideos = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -150,6 +182,14 @@ export function DirectorLessonAdmin() {
     <div><h3 className="font-semibold">Lesson and curriculum desk</h3><p className="mt-1 text-xs text-muted">Browse the actual Mathematics Clinic YouTube uploads, preview them, select a lesson, and assign topics, levels and associations. Nothing is published until you publish it.</p></div>
     {error ? <p role="alert" className="rounded-xl border border-miss/30 p-3 text-sm text-miss">{error}</p> : null}
     {notice ? <p role="status" className="rounded-xl border border-line p-3 text-sm">{notice}</p> : null}
+    {isDirector ? <Card>
+      <div className="flex items-center justify-between gap-2"><h4 className="font-semibold">Assign YouTube video selection</h4><Btn tone="ghost" disabled={managerBusy} onClick={() => void refreshVideoManagers()}>Refresh</Btn></div>
+      <p className="mt-1 text-xs text-muted">Only administrators explicitly assigned here can manage lesson videos. Access can be revoked at any time.</p>
+      {videoManagers.length === 0 ? <p className="mt-3 text-sm text-muted">No eligible administrator accounts are registered yet.</p> : videoManagers.map((manager) => <div key={manager.user_id} className="flex items-center justify-between gap-3 border-t border-line py-3">
+        <div className="min-w-0"><p className="truncate text-sm font-semibold">{manager.display_name}</p><p className="text-xs text-muted">{manager.role} · {manager.user_id.slice(0, 8)}…</p></div>
+        <Btn tone={manager.is_assigned ? "miss" : "clinic"} disabled={managerBusy} onClick={() => void setVideoManagerAccess(manager.user_id, !manager.is_assigned)}>{manager.is_assigned ? "Revoke access" : "Assign access"}</Btn>
+      </div>)}
+    </Card> : null}
 
     <Card>
       <div className="flex items-center justify-between gap-2">
