@@ -20,49 +20,41 @@ import { CHOICES, LEVELS, type Choice, type Level, type Screen } from "@/lib/cli
 import { checkYoutubeSubscriptionForLesson, connectYoutubeSubscriptionAccount, type YoutubeSubscriptionResult } from "@/lib/clinic/youtube";
 import { startCoinTopup } from "@/lib/clinic/server-wallet";
 import { startServerPractice, submitServerPracticeAnswer, type ServerPracticeStart } from "@/lib/clinic/server-practice";
+import { loadCurrentYoutubeLive, type ClinicLiveBroadcast } from "@/lib/clinic/youtube-live";
 
 
 export function LiveScreen() {
-  const me = useClinic((s) => s.me());
   const live = useClinic((s) => s.liveYoutube);
-  const setLive = useClinic((s) => s.setLive);
-  const [draft, setDraft] = useState("");
-  const staff = me?.role === "lead" || Boolean(me?.subAdmin);
+  const [broadcast, setBroadcast] = useState<ClinicLiveBroadcast | null>(null);
+  const [upcoming, setUpcoming] = useState<ClinicLiveBroadcast | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    let active = true;
+    void loadCurrentYoutubeLive().then((state) => {
+      if (active) { setBroadcast(state.live); setUpcoming(state.upcoming); }
+    }).catch((reason) => {
+      if (active) setError(reason instanceof Error ? reason.message : "Live programme could not be loaded.");
+    }).finally(() => {
+      if (active) setLoading(false);
+    });
+    return () => { active = false; };
+  }, []);
+  const videoId = broadcast?.video_id || live;
   return (
     <div className="space-y-3">
       <h2 className="font-display text-3xl text-navy">Live meeting</h2>
-      <p className="text-sm text-muted">One programme for every student, every level. Turn the whole tile off from Settings if you do not want it on the menu.</p>
-      {live ? (
-        <iframe className="aspect-video w-full rounded-2xl" title="Live programme" src={`https://www.youtube.com/embed/${live}`} allow="autoplay; encrypted-media" />
+      <p className="text-sm text-muted">Watch Mathematics Clinic live programmes here. The Director schedules and controls official broadcasts.</p>
+      {videoId ? (
+        <iframe className="aspect-video w-full rounded-2xl" title={broadcast?.title || "Live programme"} src={`https://www.youtube-nocookie.com/embed/${encodeURIComponent(videoId)}?playsinline=1`} allow="autoplay; encrypted-media; picture-in-picture" allowFullScreen />
       ) : (
         <Card>
-          <p className="text-lg font-semibold">No live programme ongoing.</p>
+          <p className="text-lg font-semibold">{loading ? "Checking for a live programme…" : "No live programme ongoing."}</p>
+          {upcoming ? <div className="mt-2"><p className="font-semibold">{upcoming.title}</p><p className="text-sm text-muted">Scheduled: {new Date(upcoming.scheduled_start).toLocaleString()}</p></div> : null}
         </Card>
       )}
-      {staff ? (
-        <form
-          className="flex gap-2"
-          onSubmit={(event) => {
-            event.preventDefault();
-            setLive(draft);
-            setDraft("");
-          }}
-        >
-          <input
-            className="min-h-11 flex-1 rounded-2xl border border-line bg-card px-3 text-sm"
-            value={draft}
-            onChange={(event) => setDraft(event.target.value)}
-            placeholder="Paste a YouTube live link"
-            aria-label="Live YouTube link"
-          />
-          <Btn type="submit">Link</Btn>
-        </form>
-      ) : null}
-      {staff && live ? (
-        <Btn tone="ghost" onClick={() => setLive("")}>
-          End live
-        </Btn>
-      ) : null}
+      {broadcast ? <Card><p className="font-semibold">{broadcast.title}</p><a className="mt-1 inline-block text-sm text-clinic underline" href={broadcast.watch_url} target="_blank" rel="noreferrer">Open on YouTube</a></Card> : null}
+      {error ? <p role="alert" className="text-xs text-muted">{error}</p> : null}
     </div>
   );
 }

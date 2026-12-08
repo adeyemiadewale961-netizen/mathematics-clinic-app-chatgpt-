@@ -517,7 +517,7 @@ export function StaffScreen() {
           <h3 className="text-xl font-semibold">DMC · Director Mathematics Clinic</h3>
           <p className="mt-1 text-sm text-muted">Director access is verified against your signed-in Supabase role grant. This is separate from the Lead/Branch Admin desk.</p>
           <Btn className="mt-3 w-full" onClick={() => push({ name: "dmc" })}>Open Director control panel</Btn>
-          <p className="mt-2 text-xs text-muted">The current management tools are not yet a complete Director control panel. Branch appointments, global permissions, finance settings, and audit controls must be implemented and enforced server-side before they can be managed here.</p>
+          <p className="mt-2 text-xs text-muted">The Director panel provides global branch, staff-role, app, finance, competition, YouTube Live, and audit controls. Sensitive actions are checked by the server against your global Director grant.</p>
         </Card>
       ) : null}
       {!allowed ? <p className="text-sm text-muted">No Lead or Branch Admin desk access is assigned to this account.</p> : null}
