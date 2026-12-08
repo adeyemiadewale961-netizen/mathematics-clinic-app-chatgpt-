@@ -94,3 +94,14 @@ export async function loadDirectorYoutubeVideos(pageToken?: string): Promise<Dir
   }
   return data as DirectorYoutubeLibrary;
 }
+
+/** Search public YouTube videos; the secure edge function filters to public, embeddable results. */
+export async function searchPublicYoutubeVideos(query: string, pageToken?: string): Promise<{ videos: DirectorYoutubeVideo[]; next_page_token: string | null }> {
+  if (!supabase) throw new Error("Secure sign-in is not configured.");
+  const { data, error } = await supabase.functions.invoke("youtube-public-search", {
+    body: { query, ...(pageToken ? { page_token: pageToken } : {}) },
+  });
+  if (error) throw new Error(error.message || "Public YouTube search failed.");
+  if (data?.ok !== true || !Array.isArray(data.videos)) throw new Error(data?.error || "YouTube returned an invalid public video list.");
+  return { videos: data.videos as DirectorYoutubeVideo[], next_page_token: data.next_page_token ?? null };
+}
