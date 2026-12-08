@@ -571,7 +571,7 @@ export function CounselorScreen() {
           ))}
           {answeredCalls.map((call) => <div key={call.id} className="mt-3 rounded-xl bg-mist p-3"><p className="text-sm font-semibold">Connected call · {call.callerUserId}</p><Btn className="mt-2" onClick={() => setActiveCall({ id: call.id, status: "answered" })}>Open call</Btn></div>)}
           <p className="mt-3 text-xs text-muted">Keep this screen open to receive live ringing alerts. Background/closed-app ringing requires production push-notification setup.</p>
-        </Card> : <Card><h3 className="font-semibold">Calling is locked</h3><p className="mt-1 text-sm text-muted">Incoming and outgoing calls remain disabled until the Director has connected and verified the clinic calling service.</p></Card>}
+        </Card> : <Card><h3 className="font-semibold">Calling is locked</h3><p className="mt-1 text-sm text-muted">Calling remains disabled until the Director has connected and verified the clinic calling service.</p></Card>}
         </>
       ) : (
         <>
