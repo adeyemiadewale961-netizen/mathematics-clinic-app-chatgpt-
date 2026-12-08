@@ -174,3 +174,15 @@ create policy "Authorized lesson managers manage counseling video topics"
 on public.mc_counseling_video_topics for all to authenticated
 using (public.mc_can_manage_lesson_videos())
 with check (public.mc_can_manage_lesson_videos());
+
+
+-- Delegated lesson managers must be able to read drafts and unpublished curriculum too.
+drop policy if exists "Authorized lesson managers read all lesson topics" on public.mc_lesson_topics;
+create policy "Authorized lesson managers read all lesson topics" on public.mc_lesson_topics
+for select to authenticated using (public.mc_can_manage_lesson_videos());
+drop policy if exists "Authorized lesson managers read all topic levels" on public.mc_lesson_topic_levels;
+create policy "Authorized lesson managers read all topic levels" on public.mc_lesson_topic_levels
+for select to authenticated using (public.mc_can_manage_lesson_videos());
+drop policy if exists "Authorized lesson managers read all lesson videos" on public.mc_lesson_videos;
+create policy "Authorized lesson managers read all lesson videos" on public.mc_lesson_videos
+for select to authenticated using (public.mc_can_manage_lesson_videos());
