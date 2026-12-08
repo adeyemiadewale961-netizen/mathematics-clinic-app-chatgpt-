@@ -374,6 +374,7 @@ export function CounselorScreen() {
   const films = useClinic((s) => s.films);
   const me = useClinic((s) => s.me());
   const [careStaff, setCareStaff] = useState(false);
+  const [callsEnabled, setCallsEnabled] = useState(false);
   const [incoming, setIncoming] = useState<Array<{ id: string; callerUserId: string; status: string; createdAt: string }>>([]);
   const [activeCall, setActiveCall] = useState<{ id: string; status: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -381,7 +382,92 @@ export function CounselorScreen() {
   const [ringEnabled, setRingEnabled] = useState(false);
   const ringAudio = useRef<AudioContext | null>(null);
   const [error, setError] = useState("");
+  const [requestMessage, setRequestMessage] = useState("");
+  const [requests, setRequests] = useState<Array<{id:string;topic:string;message:string;staff_response:string;status:string;created_at:string;user_id?:string}>>([]);
+  const [requestBusy, setRequestBusy] = useState(false);
+  const [replyDrafts, setReplyDrafts] = useState<Record<string,string>>({});
+  const [counselingVideos, setCounselingVideos] = useState<Array<{id:string;topic_key:string;title:string;youtube_video_id:string;thumbnail_url:string|null}>>([]);
+  const [selectedCounselingTopic, setSelectedCounselingTopic] = useState("");
   const lastRing = useRef("");
+
+  const refreshCounselingRequests = useCallback(async () => {
+    if (!supabase) return;
+    const { data: auth } = await supabase.auth.getUser();
+    if (!auth.user) return;
+    let query = supabase.from("mc_counseling_requests")
+      .select("id,user_id,topic,message,staff_response,status,created_at")
+      .order("created_at", { ascending: false }).limit(50);
+    if (!careStaff) query = query.eq("user_id", auth.user.id);
+    const { data, error } = await query;
+    if (error) throw error;
+    setRequests((data ?? []) as typeof requests);
+  }, [careStaff]);
+
+  useEffect(() => {
+    void refreshCounselingRequests().catch((e) => setError(e.message || "Counseling messages could not be loaded."));
+  }, [refreshCounselingRequests]);
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      void refreshCounselingRequests().catch((e) => setError(e.message || "Counseling messages could not be refreshed."));
+    }, 8000);
+    return () => window.clearInterval(timer);
+  }, [refreshCounselingRequests]);
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      if (!supabase) return;
+      const { data: links, error: linkError } = await supabase.from("mc_counseling_video_topics").select("video_id,topic_key");
+      if (linkError) throw linkError;
+      const ids = [...new Set((links ?? []).map((row: {video_id:string}) => row.video_id))];
+      if (!ids.length) { if (active) setCounselingVideos([]); return; }
+      const { data: videos, error: videoError } = await supabase.from("mc_lesson_videos")
+        .select("id,title,youtube_video_id,thumbnail_url,is_published").in("id", ids).eq("is_published", true);
+      if (videoError) throw videoError;
+      const allowed = new Set((videos ?? []).map((video: {id:string}) => video.id));
+      const rows = (links ?? []).filter((row: {video_id:string}) => allowed.has(row.video_id)).flatMap((row: {video_id:string;topic_key:string}) => {
+        const video = (videos ?? []).find((item: {id:string}) => item.id === row.video_id);
+        return video ? [{ id: video.id, topic_key: row.topic_key, title: video.title, youtube_video_id: video.youtube_video_id, thumbnail_url: video.thumbnail_url }] : [];
+      });
+      if (active) setCounselingVideos(rows);
+    })().catch((e) => { if (active) setError(e.message || "Counseling videos could not be loaded."); });
+    return () => { active = false; };
+  }, []);
+
+  const sendCounselingMessage = async () => {
+    const message = requestMessage.trim();
+    if (message.length < 5) { setError("Please enter a message of at least five characters."); return; }
+    if (!supabase) { setError("Secure database connection unavailable."); return; }
+    setRequestBusy(true); setError("");
+    try {
+      const { data: auth } = await supabase.auth.getUser();
+      if (!auth.user) throw new Error("Please sign in again.");
+      const { error } = await supabase.from("mc_counseling_requests").insert({
+        user_id: auth.user.id, topic: "Student support", message, preferred_time: "",
+      });
+      if (error) throw error;
+      setRequestMessage("");
+      await refreshCounselingRequests();
+    } catch (e) { setError(e instanceof Error ? e.message : "Your message could not be sent."); }
+    finally { setRequestBusy(false); }
+  };
+
+  const replyToCounselingRequest = async (id: string) => {
+    const staff_response = (replyDrafts[id] ?? "").trim();
+    if (!staff_response) return;
+    if (!supabase) return;
+    setRequestBusy(true); setError("");
+    try {
+      const { data: auth } = await supabase.auth.getUser();
+      if (!auth.user) throw new Error("Please sign in again.");
+      const { error } = await supabase.from("mc_counseling_requests").update({
+        staff_response, responded_by: auth.user.id, updated_at: new Date().toISOString(), status: "scheduled",
+      }).eq("id", id);
+      if (error) throw error;
+      setReplyDrafts((current) => ({ ...current, [id]: "" }));
+      await refreshCounselingRequests();
+    } catch (e) { setError(e instanceof Error ? e.message : "The response could not be saved."); }
+    finally { setRequestBusy(false); }
+  };
   const video = films.length ? films[Math.floor(Date.now() / 60000) % films.length] : null;
 
   const act = async (op: "dial" | "answer" | "decline" | "end", id?: string) => {
@@ -408,9 +494,10 @@ export function CounselorScreen() {
         if (!supabase) return;
         const { data: responseData, error: invokeError } = await supabase.functions.invoke("care-live", { method: "GET" });
         if (invokeError || !responseData) return;
-        const data = responseData as { staff?: boolean; calls?: typeof incoming; call?: { id: string; status: string } | null };
+        const data = responseData as { staff?: boolean; callsEnabled?: boolean; calls?: typeof incoming; call?: { id: string; status: string } | null };
         if (stopped) return;
         setCareStaff(Boolean(data.staff));
+        setCallsEnabled(Boolean(data.callsEnabled));
         if (data.staff) {
           const calls = data.calls ?? []; setIncoming(calls);
           const ringing = calls.find((c) => c.status === "ringing");
@@ -453,9 +540,22 @@ export function CounselorScreen() {
     <div className="space-y-4">
       <h2 className="font-display text-3xl text-navy">Customer Care</h2>
       {careStaff ? (
+        <>
         <Card>
+          <div className="flex items-center justify-between gap-2"><h3 className="font-semibold">Student counselling messages</h3><Btn tone="ghost" onClick={() => void refreshCounselingRequests()}>Refresh</Btn></div>
+          {requests.length === 0 ? <p className="mt-3 text-sm text-muted">No student messages yet.</p> : requests.map((item) => (
+            <div key={item.id} className="mt-3 rounded-xl border border-line p-3">
+              <p className="text-xs text-muted">{item.user_id} · {new Date(item.created_at).toLocaleString()}</p>
+              <p className="mt-1 text-sm whitespace-pre-wrap">{item.message || item.topic}</p>
+              {item.staff_response ? <p className="mt-2 rounded-lg bg-mist p-2 text-sm">Previous response: {item.staff_response}</p> : null}
+              <textarea className="mt-2 w-full rounded-xl border border-line bg-card p-3 text-sm" rows={2} maxLength={2000} value={replyDrafts[item.id] ?? ""} onChange={(e) => setReplyDrafts((current) => ({ ...current, [item.id]: e.target.value }))} placeholder="Write a response to the student" />
+              <Btn className="mt-2" disabled={requestBusy || !(replyDrafts[item.id] ?? "").trim()} onClick={() => void replyToCounselingRequest(item.id)}>Send response</Btn>
+            </div>
+          ))}
+        </Card>
+        {callsEnabled ? <Card>
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div><h3 className="font-semibold">Incoming Customer Care calls</h3><p className="mt-1 text-xs text-muted">Calls appear here as soon as a learner dials.</p></div>
+            <div><h3 className="font-semibold">Incoming student calls</h3><p className="mt-1 text-xs text-muted">Calls appear here as soon as a learner dials.</p></div>
             <div className="flex gap-2"><Btn tone="ghost" onClick={() => { setRingEnabled(true); setSilenced(false); const AudioCtor = window.AudioContext; if (AudioCtor) { ringAudio.current ??= new AudioCtor(); void ringAudio.current.resume(); } }}>{ringEnabled ? "Ringing enabled" : "Enable ringtone"}</Btn><Btn tone="ghost" onClick={() => setSilenced((v) => !v)}>{silenced ? "Unmute alerts" : "Silence ringing"}</Btn></div>
           </div>
           {ringingCalls.length === 0 ? <p className="mt-3 rounded-xl bg-mist p-3 text-sm text-muted">No incoming calls right now.</p> : ringingCalls.map((call) => (
@@ -471,23 +571,42 @@ export function CounselorScreen() {
           ))}
           {answeredCalls.map((call) => <div key={call.id} className="mt-3 rounded-xl bg-mist p-3"><p className="text-sm font-semibold">Connected call · {call.callerUserId}</p><Btn className="mt-2" onClick={() => setActiveCall({ id: call.id, status: "answered" })}>Open call</Btn></div>)}
           <p className="mt-3 text-xs text-muted">Keep this screen open to receive live ringing alerts. Background/closed-app ringing requires production push-notification setup.</p>
-        </Card>
+        </Card> : <Card><h3 className="font-semibold">Calling is locked</h3><p className="mt-1 text-sm text-muted">Calling remains disabled until the Director has connected and verified the clinic calling service.</p></Card>}
+        </>
       ) : (
+        <>
         <Card>
-          <h3 className="font-semibold">Call the clinic</h3>
-          <p className="mt-1 text-sm text-muted">Tap once to dial Customer Care. The administrator's device is alerted immediately. If Customer Care is busy, you will hear a waiting message and a counselling or motivational video will play while you wait.</p>
-          {!activeCall ? <Btn className="mt-3" tone="clinic" disabled={busy || !me} onClick={() => void act("dial")}>{busy ? "Calling…" : "Call Customer Care"}</Btn> : (
-            <div className="mt-3 rounded-xl bg-mist p-3" aria-live="polite">
-              <p className="font-semibold">{activeCall.status === "answered" ? "Customer Care answered. Connecting your call…" : "Calling Customer Care…"}</p>
-              {activeCall.status === "ringing" ? <><p className="mt-1 text-sm">Kindly wait. Customer Care is busy.</p>{video ? <div className="mt-3"><p className="mb-2 text-sm font-semibold">While you wait: {video.title}</p><div className="aspect-video overflow-hidden rounded-xl bg-black"><iframe className="h-full w-full" src={`https://www.youtube-nocookie.com/embed/${video.id}?autoplay=1&mute=1&rel=0`} title={video.title} allow="autoplay; encrypted-media; picture-in-picture" allowFullScreen /></div></div> : <p className="mt-2 text-sm text-muted">Please stay on the line. A video will play when the approved video library is available.</p>}</> : null}
-              <Btn className="mt-3" tone="miss" disabled={busy} onClick={() => void act("end", activeCall.id)}>End call</Btn>
-            </div>
-          )}
+          <h3 className="font-semibold">Counseling topics</h3>
+          <p className="mt-1 text-sm text-muted">Choose a topic to watch the videos selected by the clinic.</p>
+          <div className="mt-3 grid grid-cols-2 gap-2">
+            {[
+              {key:"academics",label:"ACADEMICS"},{key:"morals",label:"MORALS"},{key:"school_life",label:"SCHOOL LIFE"},{key:"home_life",label:"HOME LIFE"},{key:"street_life",label:"STREET LIFE"},
+            ].map((topic) => <button key={topic.key} type="button" onClick={() => setSelectedCounselingTopic(topic.key)} className={`rounded-xl border p-4 text-left text-sm font-semibold ${selectedCounselingTopic === topic.key ? "border-clinic bg-mist" : "border-line"}`}>{topic.label}<span className="mt-1 block text-xs font-normal text-muted">{counselingVideos.filter((video) => video.topic_key === topic.key).length} videos</span></button>)}
+          </div>
+          {selectedCounselingTopic ? <div className="mt-4 border-t border-line pt-3">
+            <h4 className="font-semibold">{({academics:"ACADEMICS",morals:"MORALS",school_life:"SCHOOL LIFE",home_life:"HOME LIFE",street_life:"STREET LIFE"} as Record<string,string>)[selectedCounselingTopic]}</h4>
+            {counselingVideos.filter((video) => video.topic_key === selectedCounselingTopic).length === 0 ? <p className="mt-2 text-sm text-muted">No videos have been published for this topic yet.</p> : counselingVideos.filter((video) => video.topic_key === selectedCounselingTopic).map((video) => <div key={video.id} className="mt-3 rounded-xl border border-line p-3">{video.thumbnail_url ? <img src={video.thumbnail_url} alt="" className="mb-2 aspect-video w-full rounded-lg object-cover"/> : null}<p className="font-semibold text-sm">{video.title}</p><div className="mt-2 aspect-video overflow-hidden rounded-lg bg-black"><iframe className="h-full w-full" src={`https://www.youtube-nocookie.com/embed/${video.youtube_video_id}`} title={video.title} allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowFullScreen/></div></div>)}
+          </div> : null}
         </Card>
+        <Card>
+          <h3 className="font-semibold">Speak with a counselor</h3>
+          <p className="mt-1 text-sm text-muted">Send a written message to Customer Care. A staff member can reply here and decide whether to arrange a call.</p>
+          <textarea className="mt-3 w-full rounded-xl border border-line bg-card p-3 text-sm" rows={4} maxLength={2000} value={requestMessage} onChange={(e) => setRequestMessage(e.target.value)} placeholder="Write your message…" />
+          <Btn className="mt-2 w-full" tone="clinic" disabled={requestBusy || requestMessage.trim().length < 5} onClick={() => void sendCounselingMessage()}>{requestBusy ? "Sending…" : "Send message"}</Btn>
+          <div className="mt-4"><div className="flex items-center justify-between gap-2"><h4 className="font-semibold">Your messages</h4><Btn tone="ghost" onClick={() => void refreshCounselingRequests()}>Refresh</Btn></div>
+            {requests.length === 0 ? <p className="mt-2 text-sm text-muted">Your sent messages and counselor replies will appear here.</p> : requests.map((item) => <div key={item.id} className="mt-2 rounded-xl border border-line p-3"><p className="text-xs text-muted">{new Date(item.created_at).toLocaleString()} · {item.status}</p><p className="mt-1 whitespace-pre-wrap text-sm">{item.message || item.topic}</p>{item.staff_response ? <div className="mt-2 rounded-lg bg-mist p-2"><p className="text-xs font-semibold">Customer Care response</p><p className="mt-1 whitespace-pre-wrap text-sm">{item.staff_response}</p></div> : <p className="mt-2 text-xs text-muted">Awaiting a response</p>}</div>)}
+          </div>
+          <div className="mt-4 border-t border-line pt-3">
+            <h4 className="font-semibold">Call a counselor</h4>
+            <p className="mt-1 text-sm text-muted">{callsEnabled ? "Calling is enabled by the Director." : "Calls are locked for now. The Director can enable them after the calling service is connected."}</p>
+            <Btn className="mt-2 w-full" tone="ghost" disabled={!callsEnabled} onClick={() => void act("dial")}>{callsEnabled ? "Call a counselor" : "Calling locked for now"}</Btn>
+          </div>
+        </Card>
+        </>
       )}
       {activeCall?.status === "answered" ? <Card><div className="flex items-center justify-between"><p className="font-semibold">Live Customer Care call</p><Btn tone="miss" onClick={() => void act("end", activeCall.id)}><span className="inline-flex items-center gap-2"><PhoneOff className="size-4" />End call</span></Btn></div><CallScreen id="care" requestId={activeCall.id} autoJoin /></Card> : null}
       {error ? <p role="alert" className="text-sm text-miss">{error}</p> : null}
-      {!careStaff && <p className="text-xs text-muted">Calls use Wi-Fi or mobile data, not normal telephone airtime. Your network may charge for data usage.</p>}
+      {!careStaff && <p className="text-xs text-muted">When calling is enabled, calls use Wi-Fi or mobile data, not normal telephone airtime. Your network may charge for data usage.</p>}
     </div>
   );
 }

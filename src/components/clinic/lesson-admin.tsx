@@ -1,16 +1,21 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { supabase } from "@/lib/auth/supabase-client";
 import { Btn, Card, Field } from "@/components/clinic/chrome";
+import { loadDirectorYoutubeVideos, type DirectorYoutubeVideo } from "@/lib/clinic/youtube";
 
 type Topic = { id: string; title: string; is_published: boolean };
 type LessonVideo = { id: string; youtube_video_id: string; title: string; is_published: boolean };
+type Channel = { id: string; title: string; handle: string; thumbnail: string | null };
+type VideoManager = { user_id: string; display_name: string; role: string; is_assigned: boolean };
 const LEVELS = [{ value: 1, label: "Level 1 · Primary" }, { value: 2, label: "Level 2 · Junior Secondary" }, { value: 3, label: "Level 3 · Senior Secondary" }];
+const COUNSELING_TOPICS = [{ key: "academics", label: "ACADEMICS" }, { key: "morals", label: "MORALS" }, { key: "school_life", label: "SCHOOL LIFE" }, { key: "home_life", label: "HOME LIFE" }, { key: "street_life", label: "STREET LIFE" }];
 const AUDIENCES = [{ value: "student", label: "Students" }, { value: "student-teacher", label: "Student–Teacher" }, { value: "teacher", label: "Teachers" }, { value: "parent", label: "Parents" }, { value: "pta", label: "Parent–Teacher" }];
 const youtubeId = (value: string) => {
   const raw = value.trim();
   if (/^[A-Za-z0-9_-]{11}$/.test(raw)) return raw;
   return raw.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?v=|embed\/|shorts\/))([A-Za-z0-9_-]{11})/)?.[1] || "";
 };
+const publishedDate = (value: string | null) => value ? new Date(value).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" }) : "Date unavailable";
 
 export function DirectorLessonAdmin() {
   const [topics, setTopics] = useState<Topic[]>([]);
@@ -22,10 +27,20 @@ export function DirectorLessonAdmin() {
   const [videoTitle, setVideoTitle] = useState("");
   const [videoUrl, setVideoUrl] = useState("");
   const [videoTopics, setVideoTopics] = useState<string[]>([]);
+  const [counselingTopics, setCounselingTopics] = useState<string[]>([]);
   const [audiences, setAudiences] = useState<string[]>(["student"]);
+  const [channel, setChannel] = useState<Channel | null>(null);
+  const [channelVideos, setChannelVideos] = useState<DirectorYoutubeVideo[]>([]);
+  const [nextPageToken, setNextPageToken] = useState<string | null>(null);
+  const [search, setSearch] = useState("");
+  const [selectedVideo, setSelectedVideo] = useState<DirectorYoutubeVideo | null>(null);
+  const [channelBusy, setChannelBusy] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [isDirector, setIsDirector] = useState(false);
+  const [videoManagers, setVideoManagers] = useState<VideoManager[]>([]);
+  const [managerBusy, setManagerBusy] = useState(false);
 
   const refresh = useCallback(async () => {
     if (!supabase) return;
@@ -39,7 +54,52 @@ export function DirectorLessonAdmin() {
     setVideos((videoResult.data || []) as LessonVideo[]);
   }, []);
 
+  const loadChannel = useCallback(async (pageToken?: string, append = false) => {
+    setChannelBusy(true); setError("");
+    try {
+      const library = await loadDirectorYoutubeVideos(pageToken);
+      setChannel(library.channel);
+      setChannelVideos((current) => append ? [...current, ...library.videos] : library.videos);
+      setNextPageToken(library.next_page_token);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "The YouTube channel library could not be loaded.");
+    } finally { setChannelBusy(false); }
+  }, []);
+
   useEffect(() => { void refresh().catch((e) => setError(e.message || "Curriculum could not be loaded.")); }, [refresh]);
+  const refreshVideoManagers = useCallback(async () => {
+    if (!supabase) return;
+    const { data: auth } = await supabase.auth.getUser();
+    if (!auth.user) return;
+    const { data: roles, error: roleError } = await supabase.from("user_roles").select("role").eq("user_id", auth.user.id);
+    if (roleError) throw roleError;
+    const director = (roles ?? []).some((row: {role:string}) => row.role === "director");
+    setIsDirector(director);
+    if (!director) return;
+    const { data, error } = await supabase.rpc("mc_list_lesson_video_admins");
+    if (error) throw error;
+    setVideoManagers((data ?? []) as VideoManager[]);
+  }, []);
+  useEffect(() => {
+    void refreshVideoManagers().catch((e) => setError(e.message || "Administrator assignments could not be loaded."));
+  }, [refreshVideoManagers]);
+
+  const setVideoManagerAccess = async (userId: string, enabled: boolean) => {
+    if (!supabase) return;
+    setManagerBusy(true); setError(""); setNotice("");
+    try {
+      const { error } = await supabase.rpc("mc_set_lesson_video_manager", { p_user_id: userId, p_enabled: enabled });
+      if (error) throw error;
+      await refreshVideoManagers();
+      setNotice(enabled ? "YouTube lesson selection assigned to this administrator." : "YouTube lesson selection access revoked.");
+    } catch (e) { setError(e instanceof Error ? e.message : "The administrator assignment could not be saved."); }
+    finally { setManagerBusy(false); }
+  };
+
+  const filteredVideos = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    return query ? channelVideos.filter((video) => video.title.toLowerCase().includes(query) || video.description.toLowerCase().includes(query)) : channelVideos;
+  }, [channelVideos, search]);
 
   const run = async (task: () => Promise<void>, success: string) => {
     setBusy(true); setError(""); setNotice("");
@@ -48,9 +108,15 @@ export function DirectorLessonAdmin() {
     finally { setBusy(false); }
   };
 
+  const chooseVideo = (video: DirectorYoutubeVideo) => {
+    setSelectedVideo(video);
+    setVideoTitle(video.title);
+    setVideoUrl(`https://www.youtube.com/watch?v=${video.id}`);
+  };
+
   const createTopic = () => run(async () => {
     if (!supabase) throw new Error("Secure database connection unavailable.");
-    const title = topicTitle.trim();
+    const title = topicTitle.trim().toLocaleUpperCase();
     if (title.length < 2) throw new Error("Enter a topic name.");
     if (!levels.length) throw new Error("Assign the topic to at least one academic level.");
     const { data: auth } = await supabase.auth.getUser();
@@ -68,7 +134,7 @@ export function DirectorLessonAdmin() {
   const addVideo = () => run(async () => {
     if (!supabase) throw new Error("Secure database connection unavailable.");
     const id = youtubeId(videoUrl);
-    if (!id) throw new Error("Enter a valid YouTube video link or 11-character video ID.");
+    if (!id) throw new Error("Select a channel video or enter a valid YouTube video link.");
     if (!videoTitle.trim()) throw new Error("Enter the video title.");
     if (!videoTopics.length) throw new Error("Link this video to at least one topic.");
     if (!audiences.length) throw new Error("Choose at least one association to share this video with.");
@@ -96,8 +162,14 @@ export function DirectorLessonAdmin() {
     ]);
     if (topicResult.error) throw topicResult.error;
     if (audienceResult.error) throw audienceResult.error;
-    setVideoTitle(""); setVideoUrl(""); setVideoTopics([]); setAudiences(["student"]);
-  }, "Video linked. One YouTube video record is reused across all selected topics and associations.");
+    const { error: counselingDeleteError } = await supabase.from("mc_counseling_video_topics").delete().eq("video_id", videoId);
+    if (counselingDeleteError) throw counselingDeleteError;
+    if (counselingTopics.length) {
+      const { error: counselingInsertError } = await supabase.from("mc_counseling_video_topics").insert(counselingTopics.map((topic_key) => ({ video_id: videoId, topic_key })));
+      if (counselingInsertError) throw counselingInsertError;
+    }
+    setVideoTitle(""); setVideoUrl(""); setVideoTopics([]); setCounselingTopics([]); setAudiences(["student"]); setSelectedVideo(null);
+  }, "Video linked. The same YouTube video record is reused across selected topics and associations.");
 
   const togglePublished = (kind: "topic" | "video", id: string, published: boolean) => run(async () => {
     if (!supabase) throw new Error("Secure database connection unavailable.");
@@ -107,31 +179,70 @@ export function DirectorLessonAdmin() {
   }, published ? "Lesson published." : "Lesson moved back to draft.");
 
   return <div className="space-y-3">
-    <div><h3 className="font-semibold">Director lesson and curriculum desk</h3><p className="mt-1 text-xs text-muted">Create topics, assign one topic to several academic levels, and reuse a single YouTube video across topics and associations. Nothing is published until you publish it.</p></div>
+    <div><h3 className="font-semibold">Lesson and curriculum desk</h3><p className="mt-1 text-xs text-muted">Browse the actual Mathematics Clinic YouTube uploads, preview them, select a lesson, and assign topics, levels and associations. Nothing is published until you publish it.</p></div>
     {error ? <p role="alert" className="rounded-xl border border-miss/30 p-3 text-sm text-miss">{error}</p> : null}
     {notice ? <p role="status" className="rounded-xl border border-line p-3 text-sm">{notice}</p> : null}
+    {isDirector ? <Card>
+      <div className="flex items-center justify-between gap-2"><h4 className="font-semibold">Assign YouTube video selection</h4><Btn tone="ghost" disabled={managerBusy} onClick={() => void refreshVideoManagers()}>Refresh</Btn></div>
+      <p className="mt-1 text-xs text-muted">Only administrators explicitly assigned here can manage lesson videos. Access can be revoked at any time.</p>
+      {videoManagers.length === 0 ? <p className="mt-3 text-sm text-muted">No eligible administrator accounts are registered yet.</p> : videoManagers.map((manager) => <div key={manager.user_id} className="flex items-center justify-between gap-3 border-t border-line py-3">
+        <div className="min-w-0"><p className="truncate text-sm font-semibold">{manager.display_name}</p><p className="text-xs text-muted">{manager.role} · {manager.user_id.slice(0, 8)}…</p></div>
+        <Btn tone={manager.is_assigned ? "miss" : "clinic"} disabled={managerBusy} onClick={() => void setVideoManagerAccess(manager.user_id, !manager.is_assigned)}>{manager.is_assigned ? "Revoke access" : "Assign access"}</Btn>
+      </div>)}
+    </Card> : null}
+
+    <Card>
+      <div className="flex items-center justify-between gap-2">
+        <div><h4 className="font-semibold">Your YouTube channel</h4><p className="text-xs text-muted">Public uploads from the official Mathematics Clinic channel</p></div>
+        <Btn tone="ghost" disabled={channelBusy} onClick={() => void loadChannel()}>{channelBusy ? "Loading…" : channelVideos.length ? "Refresh" : "Load videos"}</Btn>
+      </div>
+      {channel ? <div className="mt-3 flex items-center gap-3 rounded-xl bg-mist p-3">
+        {channel.thumbnail ? <img src={channel.thumbnail} alt="" className="size-12 rounded-full object-cover"/> : <div className="size-12 rounded-full bg-line"/>}
+        <div className="min-w-0"><p className="font-semibold">{channel.title}</p><p className="text-xs text-muted">{channel.handle} · {channelVideos.length} loaded videos</p></div>
+      </div> : <div className="mt-3 rounded-xl border border-line p-3"><p className="text-sm">Browse public videos already uploaded to @mathematicsclinicnigeria. The picker does not upload, edit or delete anything on YouTube.</p></div>}
+      {channel ? <>
+        <Field className="mt-3" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search your uploaded videos…" aria-label="Search YouTube uploads"/>
+        {filteredVideos.length ? <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+          {filteredVideos.map((video) => <button key={video.id} type="button" onClick={() => chooseVideo(video)} className={`overflow-hidden rounded-xl border text-left transition ${selectedVideo?.id === video.id ? "border-clinic ring-2 ring-clinic/30" : "border-line"}`}>
+            <div className="relative aspect-video bg-mist">{video.thumbnail ? <img src={video.thumbnail} alt="" loading="lazy" className="h-full w-full object-cover"/> : <div className="flex h-full items-center justify-center text-sm text-muted">YouTube video</div>}<span className="absolute bottom-2 right-2 rounded bg-black/80 px-2 py-1 text-xs text-white">▶ Select</span></div>
+            <div className="p-3"><p className="line-clamp-2 text-sm font-semibold">{video.title}</p><p className="mt-1 text-xs text-muted">{publishedDate(video.published_at)} · {video.privacy_status}</p></div>
+          </button>)}
+        </div> : <p className="py-5 text-center text-sm text-muted">{search ? "No uploads match that search." : "No videos were returned for this channel."}</p>}
+        {nextPageToken ? <Btn className="mt-3 w-full" tone="ghost" disabled={channelBusy} onClick={() => void loadChannel(nextPageToken, true)}>{channelBusy ? "Loading…" : "Load more videos"}</Btn> : null}
+      </> : null}
+      {selectedVideo ? <div className="mt-4 rounded-xl border border-clinic p-3">
+        <p className="mb-2 text-sm font-semibold">Selected video preview</p>
+        <div className="aspect-video overflow-hidden rounded-lg bg-black"><iframe className="h-full w-full" src={`https://www.youtube-nocookie.com/embed/${selectedVideo.id}`} title={selectedVideo.title} allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowFullScreen/></div>
+        <p className="mt-2 text-sm font-semibold">{selectedVideo.title}</p>
+        <p className="text-xs text-muted">{publishedDate(selectedVideo.published_at)} · {selectedVideo.channel_title}</p>
+      </div> : null}
+    </Card>
+
     <Card>
       <h4 className="font-semibold">Create a topic or subtopic</h4>
-      <Field className="mt-2" value={topicTitle} onChange={(e) => setTopicTitle(e.target.value)} placeholder="Topic or subtopic name" aria-label="Topic name"/>
+      <Field className="mt-2" value={topicTitle} onChange={(e) => setTopicTitle(e.target.value.toLocaleUpperCase())} placeholder="Topic or subtopic name" aria-label="Topic name"/>
       <Field className="mt-2" value={topicDescription} onChange={(e) => setTopicDescription(e.target.value)} placeholder="Description (optional)" aria-label="Topic description"/>
-      <label className="mt-2 block text-xs text-muted">Parent topic (leave blank for a main topic)<select className="mt-1 w-full rounded-xl border border-line bg-card p-3 text-sm" value={parentTopicId} onChange={(e)=>setParentTopicId(e.target.value)}><option value="">Main topic</option>{topics.map((topic)=><option key={topic.id} value={topic.id}>{topic.title}</option>)}</select></label>
+      <label className="mt-2 block text-xs text-muted">Parent topic (leave blank for a main topic)<select className="mt-1 w-full rounded-xl border border-line bg-card p-3 text-sm" value={parentTopicId} onChange={(e)=>setParentTopicId(e.target.value)}><option value="">Main topic</option>{topics.map((topic)=><option key={topic.id} value={topic.id}>{topic.title.toLocaleUpperCase()}</option>)}</select></label>
       <p className="mt-3 text-xs font-semibold">Assign this topic to academic levels</p>
       {LEVELS.map((level) => <label key={level.value} className="flex items-center gap-2 py-2 text-sm"><input type="checkbox" checked={levels.includes(level.value)} onChange={(e) => setLevels((current) => e.target.checked ? [...current, level.value] : current.filter((x) => x !== level.value))}/>{level.label}</label>)}
       <Btn className="mt-2 w-full" disabled={busy} onClick={() => void createTopic()}>Create topic</Btn>
     </Card>
     <Card>
-      <h4 className="font-semibold">Link a YouTube lesson</h4>
+      <h4 className="font-semibold">Link selected YouTube lesson</h4>
+      <p className="mt-1 text-xs text-muted">Choose a video above; its title and video ID will be filled in automatically. You can still paste a link manually if needed.</p>
       <Field className="mt-2" value={videoTitle} onChange={(e) => setVideoTitle(e.target.value)} placeholder="Lesson video title" aria-label="Lesson video title"/>
-      <Field className="mt-2" value={videoUrl} onChange={(e) => setVideoUrl(e.target.value)} placeholder="YouTube URL or video ID" aria-label="YouTube video"/>
+      <Field className="mt-2" value={videoUrl} onChange={(e) => setVideoUrl(e.target.value)} placeholder="Selected YouTube video URL or ID" aria-label="YouTube video"/>
       <p className="mt-3 text-xs font-semibold">Topics covered by this video</p>
-      <div className="max-h-40 space-y-1 overflow-y-auto">{topics.map((topic) => <label key={topic.id} className="flex items-center gap-2 py-1 text-sm"><input type="checkbox" checked={videoTopics.includes(topic.id)} onChange={(e) => setVideoTopics((current) => e.target.checked ? [...current, topic.id] : current.filter((x) => x !== topic.id))}/>{topic.title}{topic.is_published ? "" : " · draft"}</label>)}</div>
+      <div className="max-h-40 space-y-1 overflow-y-auto">{topics.map((topic) => <label key={topic.id} className="flex items-center gap-2 py-1 text-sm"><input type="checkbox" checked={videoTopics.includes(topic.id)} onChange={(e) => setVideoTopics((current) => e.target.checked ? [...current, topic.id] : current.filter((x) => x !== topic.id))}/>{topic.title.toLocaleUpperCase()}{topic.is_published ? "" : " · draft"}</label>)}</div>
+      <p className="mt-3 text-xs font-semibold">Also show this video in Counseling</p>
+      {COUNSELING_TOPICS.map((topic) => <label key={topic.key} className="flex items-center gap-2 py-1 text-sm"><input type="checkbox" checked={counselingTopics.includes(topic.key)} onChange={(e) => setCounselingTopics((current) => e.target.checked ? [...current, topic.key] : current.filter((x) => x !== topic.key))}/>{topic.label}</label>)}
       <p className="mt-3 text-xs font-semibold">Share with associations</p>
       {AUDIENCES.map((audience) => <label key={audience.value} className="flex items-center gap-2 py-1 text-sm"><input type="checkbox" checked={audiences.includes(audience.value)} onChange={(e) => setAudiences((current) => e.target.checked ? [...current, audience.value] : current.filter((x) => x !== audience.value))}/>{audience.label}</label>)}
       <Btn className="mt-3 w-full" disabled={busy || !topics.length} onClick={() => void addVideo()}>Save video links and sharing</Btn>
     </Card>
     <Card>
       <div className="flex items-center justify-between gap-2"><h4 className="font-semibold">Curriculum topics ({topics.length})</h4><Btn tone="ghost" disabled={busy} onClick={() => void refresh().catch((e) => setError(e.message))}>Refresh</Btn></div>
-      {topics.map((topic) => <div key={topic.id} className="flex items-center justify-between gap-2 border-t border-line py-2"><span className="min-w-0 text-sm">{topic.title}<span className="block text-xs text-muted">{topic.is_published ? "Published" : "Draft"}</span></span><Btn tone={topic.is_published ? "ghost" : "paper"} disabled={busy} onClick={() => void togglePublished("topic", topic.id, !topic.is_published)}>{topic.is_published ? "Unpublish" : "Publish"}</Btn></div>)}
+      {topics.map((topic) => <div key={topic.id} className="flex items-center justify-between gap-2 border-t border-line py-2"><span className="min-w-0 text-sm">{topic.title.toLocaleUpperCase()}<span className="block text-xs text-muted">{topic.is_published ? "Published" : "Draft"}</span></span><Btn tone={topic.is_published ? "ghost" : "paper"} disabled={busy} onClick={() => void togglePublished("topic", topic.id, !topic.is_published)}>{topic.is_published ? "Unpublish" : "Publish"}</Btn></div>)}
       <h4 className="mt-4 font-semibold">YouTube lessons ({videos.length})</h4>
       {videos.map((video) => <div key={video.id} className="flex items-center justify-between gap-2 border-t border-line py-2"><span className="min-w-0 text-sm">{video.title}<span className="block truncate text-xs text-muted">{video.youtube_video_id} · {video.is_published ? "Published" : "Draft"}</span></span><Btn tone={video.is_published ? "ghost" : "paper"} disabled={busy} onClick={() => void togglePublished("video", video.id, !video.is_published)}>{video.is_published ? "Unpublish" : "Publish"}</Btn></div>)}
     </Card>
