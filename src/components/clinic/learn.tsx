@@ -20,6 +20,7 @@ import { CHOICES, LEVELS, type Choice, type Level, type Screen } from "@/lib/cli
 import { checkYoutubeSubscriptionForLesson, connectYoutubeSubscriptionAccount, type YoutubeSubscriptionResult } from "@/lib/clinic/youtube";
 import { startCoinTopup } from "@/lib/clinic/server-wallet";
 import { startServerPractice, submitServerPracticeAnswer, type ServerPracticeStart } from "@/lib/clinic/server-practice";
+import { supabase } from "@/lib/auth/supabase-client";
 
 
 export function LiveScreen() {
@@ -516,6 +517,7 @@ function loadYouTubePlayerApi(): Promise<YouTubePlayerApi> {
 export function VideoScreen({ youtubeId, title, audioOverrideEnabled = false }: { youtubeId: string; title: string; audioOverrideEnabled?: boolean }) {
   const consent = useClinic((s) => s.youtubeConsent);
   const setFlag = useClinic((s) => s.setFlag);
+  const markWatched = useClinic((s) => s.markWatched);
   const channel = useClinic((s) => s.channelSource);
   const [full, setFull] = useState(false);
   const [subscription, setSubscription] = useState<YoutubeSubscriptionResult | null>(null);
@@ -524,7 +526,7 @@ export function VideoScreen({ youtubeId, title, audioOverrideEnabled = false }: 
   const playerMount = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
     if (!consent) return;
-    let active = true; let player: YouTubePlayerInstance | null = null; let watchTimer: number | null = null; let recorded = false;
+    let active = true; let player: YouTubePlayerInstance | null = null; let watchTimer: number | null = null; let recorded = false; let watchSessionId: string | null = null; let sessionStarting = false; let lastHeartbeatAt = Date.now();
     void loadYouTubePlayerApi().then((api) => {
       if (!active || !playerMount.current) return;
       player = new api.Player(playerMount.current, {
@@ -532,20 +534,26 @@ export function VideoScreen({ youtubeId, title, audioOverrideEnabled = false }: 
         playerVars: { autoplay: 1, playsinline: 1, rel: 0, mute: audioOverrideEnabled ? 0 : 1, enablejsapi: 1, origin: window.location.origin },
         events: { onStateChange: (event) => {
           if (event.data === api.PlayerState.PLAYING) {
+             if (!watchSessionId && !sessionStarting && supabase) { sessionStarting = true; void supabase.rpc("mc_start_lesson_watch_session", { p_youtube_video_id: youtubeId }).then(({ data, error }) => { if (!error && active && data) { watchSessionId = String(data); lastHeartbeatAt = Date.now(); } sessionStarting = false; }, () => { sessionStarting = false; }); }
             if (watchTimer !== null) window.clearInterval(watchTimer);
             watchTimer = window.setInterval(() => {
               if (!player || recorded) return;
-              const duration = player.getDuration(); const current = player.getCurrentTime();
+              const current = player.getCurrentTime();
+               if (watchSessionId && supabase && Date.now() - lastHeartbeatAt >= 60000) { lastHeartbeatAt = Date.now(); void supabase.rpc("mc_heartbeat_lesson_watch", { p_session_id: watchSessionId, p_player_seconds: Math.floor(current), p_is_playing: true }).then(() => undefined, () => undefined); }
+               const duration = player.getDuration();
               if (duration > 0 && current >= duration * 0.8) {
-                recorded = true; if (watchTimer !== null) window.clearInterval(watchTimer);
-                void recordLearningActivity("lesson_watched", youtubeId, 1, { title }).catch(() => undefined);
-                void recordLearningActivity("new_lesson_viewed", youtubeId, 1, { title }).catch(() => undefined);
+                recorded = true; if (watchTimer !== null) window.clearInterval(watchTimer); markWatched(youtubeId);
+                void recordLearningActivity("lesson_watched", youtubeId, 1, { title }).then(() => undefined, () => undefined);
+                void recordLearningActivity("new_lesson_viewed", youtubeId, 1, { title }).then(() => undefined, () => undefined);
               }
             }, 3000);
-          } else if (watchTimer !== null) { window.clearInterval(watchTimer); watchTimer = null; }
+          } else {
+             if (watchSessionId && supabase && player) void supabase.rpc("mc_heartbeat_lesson_watch", { p_session_id: watchSessionId, p_player_seconds: Math.floor(player.getCurrentTime()), p_is_playing: false }).then(() => undefined, () => undefined);
+             if (watchTimer !== null) { window.clearInterval(watchTimer); watchTimer = null; }
+           }
         } },
       });
-    }).catch(() => undefined);
+    }).then(() => undefined, () => undefined);
     return () => { active = false; if (watchTimer !== null) window.clearInterval(watchTimer); player?.destroy(); };
   }, [consent, youtubeId, title, audioOverrideEnabled]);
   useEffect(() => {
@@ -577,7 +585,7 @@ export function VideoScreen({ youtubeId, title, audioOverrideEnabled = false }: 
       </Card>
       <div className={full ? "fixed inset-0 z-30 bg-ink p-3" : ""}>
         <div ref={playerMount} className={full ? "h-full w-full rounded-2xl" : "aspect-video w-full rounded-2xl"} />
-        <Btn className="mt-3" tone="paper" onClick={() => { setFull((value) => !value); const orientation = screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> }; if (!full) void orientation.lock?.("landscape").catch(() => undefined); else void orientation.unlock?.(); }}>
+        <Btn className="mt-3" tone="paper" onClick={() => { setFull((value) => !value); const orientation = screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> }; if (!full) void orientation.lock?.("landscape").then(() => undefined, () => undefined); else void orientation.unlock?.(); }}>
           {full ? "Leave wide screen" : "Wide screen"}
         </Btn>
       </div>
@@ -594,7 +602,7 @@ export function CoinDesk() {
   const [balance, setBalance] = useState<{ total: number; purchased: number; bonus: number } | null>(null);
   useEffect(() => {
     let active = true;
-    if (me) void loadMyCoinBalanceBreakdown().then((value) => { if (active) setBalance(value); }).catch(() => undefined);
+    if (me) void loadMyCoinBalanceBreakdown().then((value) => { if (active) setBalance(value); }).then(() => undefined, () => undefined);
     return () => { active = false; };
   }, [me?.id]);
   if (!me) return null;

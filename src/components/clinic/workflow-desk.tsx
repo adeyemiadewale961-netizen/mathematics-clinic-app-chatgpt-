@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Btn, Card, Field, Area } from "@/components/clinic/chrome";
 import { useClinic } from "@/lib/clinic/store";
+import { supabase } from "@/lib/auth/supabase-client";
 import {
   acceptClinicInvite, applyAsTeacher, createClinicConversation, createClinicInvite,
   createTeacherAssignment, createCompetition, listAssignmentSubmissions, listClinicConversations, listClinicFinance, listClinicMessages,
@@ -30,7 +31,8 @@ export function WorkflowDesk() {
   const [suspensions, setSuspensions] = useState<Row[]>([]);
   const [practice, setPractice] = useState<Row>({});
   const [competitionTitle, setCompetitionTitle] = useState("");
-  const [competitionTier, setCompetitionTier] = useState<"state"|"interstate_pro"|"national">("state");
+  const [competitionState, setCompetitionState] = useState("");
+  const [competitionTier, setCompetitionTier] = useState<"state"|"interstate_pro"|"national"|"local"|"teacher">("state");
   const [stageCount, setStageCount] = useState(3);
   const [stageId, setStageId] = useState("");
   const [competitionId, setCompetitionId] = useState("");
@@ -48,6 +50,8 @@ export function WorkflowDesk() {
   const [assignmentId, setAssignmentId] = useState("");
   const [answer, setAnswer] = useState("");
   const [teacherName, setTeacherName] = useState("");
+  const [teacherCv, setTeacherCv] = useState<File | null>(null);
+  const [teacherSupportingDocs, setTeacherSupportingDocs] = useState<File[]>([]);
   const [teacherQualification, setTeacherQualification] = useState("");
   const [teacherSubjects, setTeacherSubjects] = useState("Mathematics");
   const [teacherReviewId, setTeacherReviewId] = useState("");
@@ -131,12 +135,13 @@ export function WorkflowDesk() {
         <p className="text-xs text-muted">Create stage plans, schedule stages, pause/restart with a reason, publish qualification and review the live schedule.</p>
         {manager ? <>
           <Field className="mt-2" value={competitionTitle} onChange={(e) => setCompetitionTitle(e.target.value)} placeholder="Competition title" aria-label="Competition title"/>
-          <select className="mt-2 min-h-11 w-full rounded-2xl border border-line bg-card px-3" value={competitionTier} onChange={(e) => setCompetitionTier(e.target.value as typeof competitionTier)}>
-            <option value="state">State tier</option><option value="interstate_pro">Interstate Pro</option><option value="national">National</option>
+          <select className="mt-2 min-h-11 w-full rounded-2xl border border-line bg-card px-3" value={competitionTier} onChange={(e) => { const next=e.target.value as typeof competitionTier; setCompetitionTier(next); setStageCount(next==="national"?6:next==="local"?1:3); }}>
+            <option value="state">State tier</option><option value="interstate_pro">Interstate Pro</option><option value="national">National</option><option value="local">Local competition</option><option value="teacher">Teacher competition</option>
           </select>
+          <Field className="mt-2" value={competitionState} onChange={(e)=>setCompetitionState(e.target.value)} placeholder="State / area (for State or Local competitions)" aria-label="Competition state"/>
           <label className="mt-2 block text-sm">Stages (1–10)<input className="mt-1 min-h-11 w-full rounded-2xl border border-line px-3" type="number" min="1" max="10" value={stageCount} onChange={(e) => setStageCount(Math.max(1,Math.min(10,Number(e.target.value)||1)))}/></label>
-          <Btn className="mt-2" disabled={busy || !competitionTitle.trim()} onClick={() => void run(async () => {
-            await createCompetition({title:competitionTitle,tier:competitionTier,timezone:"Africa/Lagos",settings:{entry_coins:entryCoins},stages:Array.from({length:stageCount},(_,i)=>({title:"Stage "+(i+1),duration_minutes:60,qualification_percent:i===stageCount-1?100:50}))});
+          <Btn className="mt-2" disabled={busy || !competitionTitle.trim() || ((competitionTier==="state"||competitionTier==="local")&&!competitionState.trim())} onClick={() => void run(async () => {
+            await createCompetition({title:competitionTitle,tier:competitionTier,state_code:competitionState.trim()||undefined,timezone:"Africa/Lagos",competition_scope:competitionTier==="local"?"state":"public",settings:{entry_coins:entryCoins},stages:Array.from({length:stageCount},(_,i)=>({title:"Stage "+(i+1),duration_minutes:60,...(i===stageCount-1?{}:{qualification_percent:50})}))});
             setCompetitionTitle("");
           },"Competition and stages created.")}>Create competition</Btn>
           <Field className="mt-3" value={stageId} onChange={(e) => setStageId(e.target.value)} placeholder="Stage UUID for scheduling / qualification" aria-label="Stage ID"/>
@@ -173,7 +178,24 @@ export function WorkflowDesk() {
         <Field className="mt-2" value={teacherName} onChange={(e) => setTeacherName(e.target.value)} placeholder="Teacher display name" aria-label="Teacher name"/>
         <Field className="mt-2" value={teacherQualification} onChange={(e) => setTeacherQualification(e.target.value)} placeholder="Qualification" aria-label="Teacher qualification"/>
         <Field className="mt-2" value={teacherSubjects} onChange={(e) => setTeacherSubjects(e.target.value)} placeholder="Subjects separated by commas" aria-label="Teacher subjects"/>
-        <Btn className="mt-2" disabled={busy || !teacherName.trim()} onClick={() => void run(() => applyAsTeacher({display_name:teacherName,qualification:teacherQualification,subjects:teacherSubjects.split(",").map((x)=>x.trim()).filter(Boolean)}),"Teacher application submitted.")}>Submit teacher application</Btn>
+        <label className="mt-3 block text-xs text-muted">Curriculum Vitae (required; PDF, Word or image, maximum 10 MB)<input className="mt-1 block w-full text-sm" type="file" accept=".pdf,.doc,.docx,.jpg,.jpeg,.png" onChange={(e)=>setTeacherCv(e.target.files?.[0]||null)}/></label>
+        <label className="mt-3 block text-xs text-muted">Supporting documents (optional; select multiple)<input className="mt-1 block w-full text-sm" type="file" multiple accept=".pdf,.doc,.docx,.jpg,.jpeg,.png" onChange={(e)=>setTeacherSupportingDocs(Array.from(e.target.files||[]))}/></label>
+        <Btn className="mt-2" disabled={busy || !teacherName.trim() || !teacherCv} onClick={() => void run(async()=>{
+          const client=supabase;if(!client||!teacherCv)throw new Error("A CV and secure connection are required.");
+          const {data:auth}=await client.auth.getUser();if(!auth.user)throw new Error("Sign in again before submitting your application.");
+          const uploadDocument=async(file:File,documentType:"cv"|"other")=>{
+            if(file.size>10*1024*1024)throw new Error(file.name+" exceeds the 10 MB document limit.");
+            const path=auth.user.id+"/"+crypto.randomUUID()+"-"+file.name.replace(/[^A-Za-z0-9._-]/g,"_");
+            const uploaded=await client.storage.from("mc-teacher-applications").upload(path,file,{upsert:false,contentType:file.type||"application/octet-stream"});
+            if(uploaded.error)throw uploaded.error;
+            const saved=await client.from("mc_teacher_application_documents").insert({user_id:auth.user.id,document_type:documentType,storage_path:path,original_filename:file.name});
+            if(saved.error)throw saved.error;
+          };
+          await applyAsTeacher({display_name:teacherName,qualification:teacherQualification,subjects:teacherSubjects.split(",").map((x)=>x.trim()).filter(Boolean)});
+          await uploadDocument(teacherCv,"cv");
+          for(const file of teacherSupportingDocs)await uploadDocument(file,"other");
+          setTeacherCv(null);setTeacherSupportingDocs([]);
+        },"Teacher application and documents submitted.")}>Submit teacher application</Btn>
         {manager ? <>
           <Field className="mt-3" value={teacherReviewId} onChange={(e)=>setTeacherReviewId(e.target.value)} placeholder="Teacher user UUID" aria-label="Teacher user UUID"/>
           <select className="mt-2 min-h-11 w-full rounded-2xl border border-line bg-card px-3" value={teacherDecision} onChange={(e)=>setTeacherDecision(e.target.value as typeof teacherDecision)}><option value="approved">Approve</option><option value="rejected">Reject</option><option value="suspended">Suspend teacher</option></select>

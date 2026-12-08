@@ -16,7 +16,8 @@ import { useClinic } from "@/lib/clinic/store";
 export function ChatHome() {
   const me = useClinic((state) => state.me());
   const push = useClinic((state) => state.push);
-  const associations = ASSOCS.filter((item) => me && canAccessAssociation(me.role, item.id, Boolean(me.subAdmin)));
+  const primaryAssociation = me?.role === "student" ? "student" : me?.role === "teacher" ? "teacher" : me?.role === "parent" ? "parent" : null;
+  const associations = ASSOCS.filter((item) => me && item.id === primaryAssociation && canAccessAssociation(me.role, item.id, Boolean(me.subAdmin)));
   if (!me) return null;
   return (
     <div className="flex min-h-[65vh] flex-col">
