@@ -26,12 +26,13 @@ import { loadCurrentYoutubeLive, type ClinicLiveBroadcast } from "@/lib/clinic/y
 export function LiveScreen() {
   const live = useClinic((s) => s.liveYoutube);
   const [broadcast, setBroadcast] = useState<ClinicLiveBroadcast | null>(null);
+  const [upcoming, setUpcoming] = useState<ClinicLiveBroadcast | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   useEffect(() => {
     let active = true;
-    void loadCurrentYoutubeLive().then((item) => {
-      if (active) setBroadcast(item);
+    void loadCurrentYoutubeLive().then((state) => {
+      if (active) { setBroadcast(state.live); setUpcoming(state.upcoming); }
     }).catch((reason) => {
       if (active) setError(reason instanceof Error ? reason.message : "Live programme could not be loaded.");
     }).finally(() => {
@@ -49,7 +50,7 @@ export function LiveScreen() {
       ) : (
         <Card>
           <p className="text-lg font-semibold">{loading ? "Checking for a live programme…" : "No live programme ongoing."}</p>
-          {broadcast?.scheduled_start ? <p className="mt-1 text-sm text-muted">Next programme: {new Date(broadcast.scheduled_start).toLocaleString()}</p> : null}
+          {upcoming ? <div className="mt-2"><p className="font-semibold">{upcoming.title}</p><p className="text-sm text-muted">Scheduled: {new Date(upcoming.scheduled_start).toLocaleString()}</p></div> : null}
         </Card>
       )}
       {broadcast ? <Card><p className="font-semibold">{broadcast.title}</p><a className="mt-1 inline-block text-sm text-clinic underline" href={broadcast.watch_url} target="_blank" rel="noreferrer">Open on YouTube</a></Card> : null}
