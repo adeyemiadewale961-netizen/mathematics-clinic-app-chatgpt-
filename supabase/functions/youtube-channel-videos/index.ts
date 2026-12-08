@@ -58,7 +58,12 @@ Deno.serve(async (req: Request) => {
     channelsUrl.searchParams.set("mine", "true");
     const channelData = await youtubeJson(channelsUrl, accessToken, apiKey);
     const channel = channelData?.items?.[0];
-    if (!channel?.id || channel.snippet?.customUrl?.toLowerCase().replace(/^@/, "") !== CHANNEL_HANDLE) {
+    const officialUrl = new URL("https://www.googleapis.com/youtube/v3/channels");
+    officialUrl.searchParams.set("part", "id");
+    officialUrl.searchParams.set("forHandle", CHANNEL_HANDLE);
+    const officialData = await youtubeJson(officialUrl, accessToken, apiKey);
+    const officialChannelId = officialData?.items?.[0]?.id;
+    if (!channel?.id || typeof officialChannelId !== "string" || channel.id !== officialChannelId) {
       return reply({ error: "The connected Google account does not manage the official @mathematicsclinicnigeria channel. Switch to the channel owner's Google account and reconnect." }, 403);
     }
     const uploadsPlaylistId = channel.contentDetails?.relatedPlaylists?.uploads;
