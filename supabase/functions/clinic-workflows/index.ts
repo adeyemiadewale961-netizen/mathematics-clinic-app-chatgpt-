@@ -83,7 +83,7 @@ Deno.serve(async (req: Request) => {
 
   if (action === "competition_reenter_state") {
     if (!isUuid(body.competition_id)) return fail("A valid state competition is required.");
-    const { data, error } = await db.rpc("mc_reenter_state_competition", { p_competition_id: body.competition_id });
+    const { data, error } = await db.rpc("mc_reenter_state_competition", { p_competition_id: body.competition_id, p_user_id: userId });
     if (error) return fail(error.message || "State competition re-entry could not be completed.", error.code === "42501" ? 403 : 400);
     return reply({ ok: true, ...data });
   }
