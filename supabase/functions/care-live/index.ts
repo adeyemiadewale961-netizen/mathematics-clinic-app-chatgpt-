@@ -38,6 +38,10 @@ Deno.serve(async (request: Request) => {
   const userId = auth.user.id;
   const admin = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
   const staff = isStaff(userId);
+  const { data: appSettings, error: settingsError } = await admin.from("mc_app_settings")
+    .select("counselor_calls_enabled").eq("id", true).maybeSingle();
+  if (settingsError) return json({ error: "Calling settings could not be checked" }, 500);
+  const callsEnabled = Boolean(appSettings?.counselor_calls_enabled);
 
   if (request.method === "GET") {
     if (staff) {
@@ -47,16 +51,16 @@ Deno.serve(async (request: Request) => {
         .gt("created_at", new Date(Date.now() - 30 * 60 * 1000).toISOString())
         .order("created_at", { ascending: false }).limit(30);
       if (error) return json({ error: "Customer Care calling is unavailable" }, 500);
-      return json({ staff: true, calls: (data ?? []).map((call) => ({
+      return json({ staff: true, callsEnabled, calls: callsEnabled ? (data ?? []).map((call) => ({
         id: call.id, callerUserId: call.caller_user_id, status: call.status, createdAt: call.created_at,
-      })) });
+      })) : [] });
     }
     const { data, error } = await admin.from("care_live_calls")
       .select("id,status,created_at,answered_at")
       .eq("caller_user_id", userId).in("status", ["ringing", "answered"])
       .order("created_at", { ascending: false }).limit(1).maybeSingle();
     if (error) return json({ error: "Customer Care calling is unavailable" }, 500);
-    return json({ staff: false, call: data ? {
+    return json({ staff: false, callsEnabled, call: callsEnabled && data ? {
       id: data.id, status: data.status, createdAt: data.created_at, answeredAt: data.answered_at,
     } : null });
   }
@@ -67,6 +71,7 @@ Deno.serve(async (request: Request) => {
   if (!body || typeof body !== "object" || Array.isArray(body)) return json({ error: "A JSON object is required" }, 400);
 
   if (body.op === "dial") {
+    if (!callsEnabled) return json({ error: "Customer Care calling is temporarily disabled by the Director" }, 423);
     if (staff) return json({ error: "Staff accounts cannot dial themselves" }, 403);
     const { data: existing, error: lookupError } = await admin.from("care_live_calls")
       .select("id").eq("caller_user_id", userId).in("status", ["ringing", "answered"])
@@ -85,6 +90,7 @@ Deno.serve(async (request: Request) => {
   }
 
   if (body.op === "answer" || body.op === "decline") {
+    if (!callsEnabled) return json({ error: "Customer Care calling is temporarily disabled by the Director" }, 423);
     if (!staff) return json({ error: "Customer Care staff access is required" }, 403);
     const patch = body.op === "answer"
       ? { status: "answered", answered_at: new Date().toISOString(), answered_by_user_id: userId }
@@ -97,6 +103,7 @@ Deno.serve(async (request: Request) => {
   }
 
   if (body.op === "end") {
+    if (!callsEnabled) return json({ error: "Customer Care calling is temporarily disabled by the Director" }, 423);
     const { data, error } = await admin.from("care_live_calls").update({
       status: "ended", ended_at: new Date().toISOString(),
     }).eq("id", body.id).in("status", ["ringing", "answered"])
