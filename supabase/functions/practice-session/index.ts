@@ -83,11 +83,12 @@ Deno.serve(async (request: Request) => {
       if ((attemptsToday ?? 0) >= Number(settings.daily_limit)) return json({ error: "You have reached today's practice limit." }, 429);
     }
     const { data: questions, error } = await db.from("mc_question_bank")
-      .select("id,level,topic,subtopic,prompt,options,exam_type,exam_year,difficulty")
+      .select("id,level,topic,subtopic,prompt,options,exam_type,exam_year,difficulty,tags")
       .eq("status", "approved").eq("level", level).limit(500);
     if (error) return json({ error: "Approved questions could not be loaded." }, 503);
     const safe = (questions ?? []).filter((q) =>
-      typeof q.prompt === "string" && q.prompt.trim()
+      !(Array.isArray(q.tags) && q.tags.includes("x"))
+      && typeof q.prompt === "string" && q.prompt.trim()
       && Array.isArray(q.options) && q.options.length >= 2
       && q.options.every((option: unknown) => typeof option === "string" && option.trim())
     );
@@ -97,8 +98,29 @@ Deno.serve(async (request: Request) => {
     }
     const selected = safe.slice(0, count);
     if (!selected.length) return json({ error: "There are no approved questions available at this level." }, 404);
+    const questionIds = selected.map((question) => question.id);
+    const [bankSettingsResult, writtenSolutionsResult, videoSolutionsResult, chargeControlResult] = await Promise.all([
+      db.from("mc_question_bank_settings").select("written_solutions_released,written_solution_coin_cost").eq("id", true).single(),
+      db.from("mc_question_solutions").select("question_id,status").in("question_id", questionIds).eq("status", "approved"),
+      db.from("mc_video_solutions").select("id,question_id,title,coin_cost").in("question_id", questionIds).eq("is_available", true),
+      db.from("mc_coin_charge_controls").select("charges_enabled").eq("id", true).single(),
+    ]);
+    if (bankSettingsResult.error || writtenSolutionsResult.error || videoSolutionsResult.error || chargeControlResult.error) {
+      return json({ error: "Solution availability could not be checked. Please try again." }, 503);
+    }
+    const writtenReady = new Set((writtenSolutionsResult.data ?? []).map((row) => row.question_id));
+    const videosByQuestion = new Map<string, Array<{id:string;title:string;coin_cost:number}>>();
+    for (const video of videoSolutionsResult.data ?? []) {
+      const list = videosByQuestion.get(video.question_id) ?? [];
+      list.push({ id: video.id, title: video.title, coin_cost: video.coin_cost });
+      videosByQuestion.set(video.question_id, list);
+    }
+    const writtenReleased = Boolean(bankSettingsResult.data?.written_solutions_released);
+    const writtenPrice = bankSettingsResult.data?.written_solution_coin_cost ?? null;
+    const coinChargesEnabled = Boolean(chargeControlResult.data?.charges_enabled);
+
     const { data: attempt, error: attemptError } = await db.from("mc_practice_attempts")
-      .insert({ user_id: userId, question_ids: selected.map((q) => q.id) })
+      .insert({ user_id: userId, question_ids: questionIds })
       .select("id,started_at").single();
     if (attemptError) return json({ error: "Practice attempt could not be started." }, 503);
     const coinCost = Number(settings.coin_cost ?? 0);
@@ -116,9 +138,12 @@ Deno.serve(async (request: Request) => {
     }
     return json({
       attempt: { id: attempt.id, started_at: attempt.started_at, total: selected.length, coin_cost: coinCost },
-      questions: selected.map(({ id, level, topic, subtopic, prompt, options, exam_type, exam_year, difficulty }) =>
-        ({ id, level, topic, subtopic, prompt, options, exam_type, exam_year, difficulty })
-      ),
+      questions: selected.map(({ id, level, topic, subtopic, prompt, options, exam_type, exam_year, difficulty }) => ({
+        id, level, topic, subtopic, prompt, options, exam_type, exam_year, difficulty,
+        written_solution_available: writtenReleased && writtenReady.has(id) && Number.isInteger(writtenPrice) && Number(writtenPrice) > 0,
+        written_solution_coin_cost: coinChargesEnabled ? writtenPrice : 0,
+        video_solutions: (videosByQuestion.get(id) ?? []).map((video) => ({ ...video, coin_cost: coinChargesEnabled ? video.coin_cost : 0 })),
+      })),
     }, 201);
   }
 
