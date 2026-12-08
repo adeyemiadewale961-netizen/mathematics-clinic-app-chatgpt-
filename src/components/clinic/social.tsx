@@ -553,9 +553,9 @@ export function CounselorScreen() {
             </div>
           ))}
         </Card>
-        <Card>
+        {callsEnabled ? <Card>
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div><h3 className="font-semibold">Incoming Customer Care calls</h3><p className="mt-1 text-xs text-muted">Calls appear here as soon as a learner dials.</p></div>
+            <div><h3 className="font-semibold">Incoming student calls</h3><p className="mt-1 text-xs text-muted">Calls appear here as soon as a learner dials.</p></div>
             <div className="flex gap-2"><Btn tone="ghost" onClick={() => { setRingEnabled(true); setSilenced(false); const AudioCtor = window.AudioContext; if (AudioCtor) { ringAudio.current ??= new AudioCtor(); void ringAudio.current.resume(); } }}>{ringEnabled ? "Ringing enabled" : "Enable ringtone"}</Btn><Btn tone="ghost" onClick={() => setSilenced((v) => !v)}>{silenced ? "Unmute alerts" : "Silence ringing"}</Btn></div>
           </div>
           {ringingCalls.length === 0 ? <p className="mt-3 rounded-xl bg-mist p-3 text-sm text-muted">No incoming calls right now.</p> : ringingCalls.map((call) => (
@@ -571,7 +571,7 @@ export function CounselorScreen() {
           ))}
           {answeredCalls.map((call) => <div key={call.id} className="mt-3 rounded-xl bg-mist p-3"><p className="text-sm font-semibold">Connected call · {call.callerUserId}</p><Btn className="mt-2" onClick={() => setActiveCall({ id: call.id, status: "answered" })}>Open call</Btn></div>)}
           <p className="mt-3 text-xs text-muted">Keep this screen open to receive live ringing alerts. Background/closed-app ringing requires production push-notification setup.</p>
-        </Card>
+        </Card> : <Card><h3 className="font-semibold">Calling is locked</h3><p className="mt-1 text-sm text-muted">Incoming and outgoing calls remain disabled until the Director has connected and verified the clinic calling service.</p></Card>}
         </>
       ) : (
         <>
