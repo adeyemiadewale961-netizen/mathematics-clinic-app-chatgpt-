@@ -4,7 +4,8 @@ import { Btn, Card, Field } from "@/components/clinic/chrome";
 type Branch={id:string;branch_code:string;branch_name:string;status:"active"|"archived"};
 type Grant={id:number;user_id:string;role:string;branch_id:string|null};
 type Staff={user_id:string;account:{full_name:string;email:string|null;phone:string|null;account_status:string;state:string|null}|null;grants:Grant[]};
-type Audit={id:number;action:string;target_type:string;target_id:string|null;details:Record<string,unknown>;created_at:string};\ntype Competition={id:string;title:string;competition_tier:string;state_code:string|null;status:string;current_stage:number;scheduled_start:string|null;timezone:string};
+type Audit={id:number;action:string;target_type:string;target_id:string|null;details:Record<string,unknown>;created_at:string};
+type Competition={id:string;title:string;competition_tier:string;state_code:string|null;status:string;current_stage:number;scheduled_start:string|null;timezone:string};
 type Tab="branches"|"staff"|"settings"|"finance"|"competitions"|"audit";
 const labels:Record<string,string>={international_registration_enabled:"International registration",competition_rewards_enabled:"Show competition rewards",motivation_strip_enabled:"Motivation messages",home_advert_strip_enabled:"Home advert strip",group_meetings_enabled:"Group meetings",voice_changer_enabled:"Voice changer",support_payments_enabled:"Support payments",student_adverts_enabled:"Student adverts",parent_teacher_adverts_enabled:"Parent/teacher adverts",student_advert_submission_enabled:"Student advert submissions"};
 export function DirectorControlPanel(){
