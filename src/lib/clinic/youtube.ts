@@ -66,3 +66,31 @@ export async function checkYoutubeSubscriptionForLesson(): Promise<YoutubeSubscr
   }
   return data as YoutubeSubscriptionResult;
 }
+export type DirectorYoutubeVideo = {
+  id: string; title: string; description: string; published_at: string | null;
+  thumbnail: string | null; channel_title: string; privacy_status: string;
+};
+export type DirectorYoutubeLibrary = {
+  ok: true;
+  channel: { id: string; title: string; handle: string; thumbnail: string | null };
+  videos: DirectorYoutubeVideo[];
+  next_page_token: string | null;
+  total_results: number;
+};
+
+/** Load one page of uploads from the official channel using the Director's linked Google identity. */
+export async function loadDirectorYoutubeVideos(pageToken?: string): Promise<DirectorYoutubeLibrary> {
+  if (!supabase) throw new Error("Secure sign-in is not configured.");
+  const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+  if (sessionError) throw sessionError;
+  const accessToken = sessionData.session?.provider_token;
+  if (!accessToken) throw new Error("Connect the Google account that manages the Mathematics Clinic YouTube channel.");
+  const { data, error } = await supabase.functions.invoke("youtube-channel-videos", {
+    body: { access_token: accessToken, ...(pageToken ? { page_token: pageToken } : {}) },
+  });
+  if (error) throw new Error(error.message || "Your YouTube channel library could not be loaded.");
+  if (data?.ok !== true || !Array.isArray(data.videos) || !data.channel) {
+    throw new Error(data?.error || "YouTube returned an invalid channel library.");
+  }
+  return data as DirectorYoutubeLibrary;
+}
