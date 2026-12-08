@@ -78,7 +78,7 @@ export type DirectorYoutubeLibrary = {
   total_results: number;
 };
 
-/** Load one page of uploads from the official channel using the Director's linked Google identity. */
+/** Load one page of public uploads from the official channel for an authorized lesson manager. */
 export async function loadDirectorYoutubeVideos(pageToken?: string): Promise<DirectorYoutubeLibrary> {
   if (!supabase) throw new Error("Secure sign-in is not configured.");
   const { data, error } = await supabase.functions.invoke("youtube-channel-videos", {
