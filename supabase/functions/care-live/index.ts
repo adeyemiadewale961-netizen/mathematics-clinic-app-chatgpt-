@@ -39,9 +39,9 @@ Deno.serve(async (request: Request) => {
   const admin = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
   const staff = isStaff(userId);
   const { data: appSettings, error: settingsError } = await admin.from("mc_app_settings")
-    .select("counselor_calls_enabled").eq("id", true).maybeSingle();
+    .select("counselor_calls_enabled,counselor_calls_provider_ready").eq("id", true).maybeSingle();
   if (settingsError) return json({ error: "Calling settings could not be checked" }, 500);
-  const callsEnabled = Boolean(appSettings?.counselor_calls_enabled);
+  const callsEnabled = Boolean(appSettings?.counselor_calls_enabled && appSettings?.counselor_calls_provider_ready);
 
   if (request.method === "GET") {
     if (staff) {
