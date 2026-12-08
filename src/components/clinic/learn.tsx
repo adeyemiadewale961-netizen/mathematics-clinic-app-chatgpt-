@@ -20,6 +20,7 @@ import { CHOICES, LEVELS, type Choice, type Level, type Screen } from "@/lib/cli
 import { checkYoutubeSubscriptionForLesson, connectYoutubeSubscriptionAccount, type YoutubeSubscriptionResult } from "@/lib/clinic/youtube";
 import { startCoinTopup } from "@/lib/clinic/server-wallet";
 import { startServerPractice, submitServerPracticeAnswer, type ServerPracticeStart } from "@/lib/clinic/server-practice";
+import { purchaseCloudSolution, loadPurchasedWrittenSolution, loadPurchasedVideoSolution } from "@/lib/clinic/question-bank";
 import { supabase } from "@/lib/auth/supabase-client";
 
 
@@ -254,6 +255,19 @@ export function HomeScreen() {
 }
 
 
+function safeYoutubeEmbed(value: string) {
+  try {
+    const url = new URL(value);
+    let id = "";
+    if (url.hostname === "youtu.be") id = url.pathname.slice(1);
+    else if (url.hostname === "youtube.com" || url.hostname.endsWith(".youtube.com")) {
+      if (url.pathname === "/watch") id = url.searchParams.get("v") || "";
+      else if (url.pathname.startsWith("/embed/")) id = url.pathname.split("/")[2] || "";
+    }
+    return /^[A-Za-z0-9_-]{11}$/.test(id) ? "https://www.youtube-nocookie.com/embed/" + id : "";
+  } catch { return ""; }
+}
+
 function CloudPractice({ level }: { level: Level }) {
   const [paper, setPaper] = useState<ServerPracticeStart | null>(null);
   const [cursor, setCursor] = useState(0);
@@ -262,10 +276,15 @@ function CloudPractice({ level }: { level: Level }) {
   const [finalScore, setFinalScore] = useState(0);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [solutionBusy, setSolutionBusy] = useState(false);
+  const [solutionNote, setSolutionNote] = useState("");
+  const [writtenSolution, setWrittenSolution] = useState("");
+  const [videoSolution, setVideoSolution] = useState<{id:string;title:string;video_url:string}|null>(null);
+  const [coinBalance, setCoinBalance] = useState<number|null>(null);
   const question = paper?.questions[cursor];
   const start = async () => {
     setBusy(true); setError("");
-    try { const next = await startServerPractice({level,count:10}); setPaper(next); setCursor(0); setPicked(null); setResult(null); setFinalScore(0); }
+    try { const next = await startServerPractice({level,count:10}); setPaper(next); setCursor(0); setPicked(null); setResult(null); setFinalScore(0); setWrittenSolution(""); setVideoSolution(null); setSolutionNote(""); }
     catch (e) { setError(e instanceof Error ? e.message : "Secure practice could not start."); }
     finally { setBusy(false); }
   };
@@ -275,13 +294,39 @@ function CloudPractice({ level }: { level: Level }) {
     try {
       const checked = await submitServerPracticeAnswer({attemptId:paper.attempt.id,questionId:question.id,choice});
       setResult({correct:checked.is_correct,score:checked.score}); setFinalScore(checked.score);
+      setWrittenSolution(""); setVideoSolution(null); setSolutionNote("");
     } catch (e) { setPicked(null); setError(e instanceof Error ? e.message : "Answer could not be checked."); }
     finally { setBusy(false); }
+  };
+  const unlockWritten = async () => {
+    if (!question) return;
+    setSolutionBusy(true); setSolutionNote("");
+    try {
+      const receipt = await purchaseCloudSolution({question_id:question.id,access_kind:"written"});
+      setCoinBalance(receipt.coin_balance);
+      setWrittenSolution(await loadPurchasedWrittenSolution(question.id));
+      setSolutionNote(receipt.already_owned ? "You already own this solution; no extra coins were deducted." : "Written solution unlocked. " + receipt.coin_cost + " coins charged.");
+    } catch (e) { setSolutionNote(e instanceof Error ? e.message : "Written solution could not be unlocked."); }
+    finally { setSolutionBusy(false); }
+  };
+  const unlockVideo = async (videoId: string) => {
+    if (!question) return;
+    setSolutionBusy(true); setSolutionNote("");
+    try {
+      const receipt = await purchaseCloudSolution({question_id:question.id,access_kind:"video",video_solution_id:videoId});
+      setCoinBalance(receipt.coin_balance);
+      setVideoSolution(await loadPurchasedVideoSolution(videoId));
+      setSolutionNote(receipt.already_owned ? "You already own this video solution; no extra coins were deducted." : "Video solution unlocked. " + receipt.coin_cost + " coins charged.");
+    } catch (e) { setSolutionNote(e instanceof Error ? e.message : "Video solution could not be unlocked."); }
+    finally { setSolutionBusy(false); }
+  };
+  const nextQuestion = () => {
+    setCursor((n)=>n+1); setPicked(null); setResult(null); setWrittenSolution(""); setVideoSolution(null); setSolutionNote("");
   };
   return (
     <Card>
       <h3 className="font-semibold">Secure cloud practice</h3>
-      <p className="mt-1 text-sm text-muted">Practise with questions selected for your level. Your answers are checked automatically.</p>
+      <p className="mt-1 text-sm text-muted">Practise with approved questions for your level. Your answers are checked on the server; solutions are separately unlocked with coins.</p>
       {!paper ? <Btn className="mt-2" disabled={busy} onClick={()=>void start()}>{busy?"Starting…":"Start secure practice"}</Btn> : question ? <>
         <p className="mt-3 text-xs font-semibold text-clinic">Question {cursor+1} of {paper.questions.length}</p>
         <p className="mt-1 font-semibold">{question.prompt}</p>
@@ -289,7 +334,21 @@ function CloudPractice({ level }: { level: Level }) {
           const letter = CHOICES[index] as "A"|"B"|"C"|"D"|"E";
           return <button key={letter} disabled={busy||Boolean(picked)} className="block min-h-11 w-full rounded-xl border border-line p-3 text-left text-sm disabled:opacity-60" onClick={()=>void answer(letter)}>{letter}. {option}</button>;
         })}</div>
-        {result ? <div className="mt-3"><p className="font-semibold">{result.correct?"Correct answer.":"Not correct."} Score: {result.score}</p><Btn className="mt-2" onClick={()=>{setCursor((n)=>n+1);setPicked(null);setResult(null);}}>{cursor===paper.questions.length-1?"Finish paper":"Next question"}</Btn></div>:null}
+        {result ? <div className="mt-3">
+          <p className="font-semibold">{result.correct?"Correct answer.":"Not correct."} Score: {result.score}</p>
+          <div className="mt-3 rounded-xl border border-line p-3">
+            <p className="font-semibold">Solutions</p>
+            <p className="mt-1 text-xs text-muted">Each solution is purchased separately. Your answer and score are already saved.</p>
+            {question.written_solution_available ? <Btn className="mt-2 w-full" disabled={solutionBusy || Boolean(writtenSolution)} onClick={()=>void unlockWritten()}>{question.written_solution_coin_cost===0?"Unlock written solution · coin charges paused":"Unlock written solution · "+question.written_solution_coin_cost+" coins"}</Btn> : null}
+            {question.video_solutions.map((video)=><Btn key={video.id} className="mt-2 w-full" tone="paper" disabled={solutionBusy || videoSolution?.id===video.id} onClick={()=>void unlockVideo(video.id)}>{video.coin_cost===0?"Unlock video solution · coin charges paused":"Unlock video solution · "+video.coin_cost+" coins"}</Btn>)}
+            {!question.written_solution_available && question.video_solutions.length===0 ? <p className="mt-2 text-sm text-muted">No solution has been released for this question yet.</p> : null}
+            {writtenSolution ? <div className="mt-3 rounded-lg bg-mist p-3"><p className="text-sm font-semibold">Written solution</p><p className="mt-2 whitespace-pre-wrap text-sm">{writtenSolution}</p></div> : null}
+            {videoSolution ? <div className="mt-3 rounded-lg border border-line p-3"><p className="text-sm font-semibold">{videoSolution.title}</p>{safeYoutubeEmbed(videoSolution.video_url) ? <div className="mt-2 aspect-video overflow-hidden rounded-lg bg-black"><iframe className="h-full w-full" src={safeYoutubeEmbed(videoSolution.video_url)} title={videoSolution.title} allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowFullScreen/></div> : <a className="mt-2 inline-block text-sm font-semibold underline" href={videoSolution.video_url} target="_blank" rel="noreferrer">Open video solution</a>}</div> : null}
+            {solutionNote ? <p role="status" className="mt-2 text-xs text-muted">{solutionNote}</p> : null}
+            {coinBalance !== null ? <p className="mt-1 text-xs text-muted">Wallet balance after purchase: {coinBalance} coins</p> : null}
+          </div>
+          <Btn className="mt-3" onClick={nextQuestion}>{cursor===paper.questions.length-1?"Finish paper":"Next question"}</Btn>
+        </div> : null}
       </> : <div className="mt-3"><p className="font-semibold">Paper completed.</p><p className="text-sm text-muted">Final score: {finalScore} / {paper.questions.length}</p><Btn className="mt-2" tone="paper" onClick={()=>{setPaper(null);setCursor(0);setResult(null);setPicked(null);setFinalScore(0);}}>Start another paper</Btn></div>}
       {error?<p role="alert" className="mt-2 text-sm text-miss">{error}</p>:null}
     </Card>
@@ -307,10 +366,10 @@ export function PracticeSetup() {
   return (
     <Killed on={kill} label="Drills are paused">
       <div className="space-y-4">
-        <CloudPractice level={level} />
+        {me.role === "student" ? <CloudPractice level={level} /> : null}
         <Card>
-          <h2 className="font-display text-2xl text-navy">Practice today</h2>
-          <p className="mt-1 text-sm text-muted">Costs 20 coins the first time you sit today. One correct letter, A through E. You only see your class and the classes below it.</p>
+          <h2 className="font-display text-2xl text-navy">Offline practice preview</h2>
+          <p className="mt-1 text-sm text-muted">This uses the device local sample questions. For approved Question Bank papers with server-checked answers and coin-based solutions, use Secure cloud practice above.</p>
           <div className="mt-3 flex gap-2">
             {LEVELS.filter((item) => item.id <= me.level || me.role !== "student").map((item) => (
               <button
