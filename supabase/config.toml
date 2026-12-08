@@ -60,6 +60,10 @@ verify_jwt = false
 [functions.youtube-subscription]
 verify_jwt = true
 
+# Director-only browser for the official channel's uploads playlist.
+[functions.youtube-channel-videos]
+verify_jwt = true
+
 # Authenticated multi-domain workflows: competition, scoring, assignments,
 # teacher approvals, parent requests, messaging, notifications and finance.
 [functions.clinic-workflows]
