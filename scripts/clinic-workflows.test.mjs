@@ -25,3 +25,14 @@ test("privileged ledger, suspension and messaging writes are not granted to brow
   assert.match(restrictions, /revoke update on public\.mc_teacher_profiles from authenticated/);
   assert.match(migration, /revoke all on public\.mc_finance_ledger from public, anon, authenticated/);
 });
+
+
+test("competition creation enforces agreed standard stage counts and State scope", () => {
+  assert.match(workflow, /requiredStages = tier === "state" \|\| tier === "interstate_pro" \? 3 : tier === "national" \? 6 : null/);
+  assert.match(workflow, /stages\.length !== requiredStages/);
+  assert.match(workflow, /State\/area is required for this competition/);
+  assert.match(workflow, /State stages 1 and 2 must qualify 50%/);
+  assert.match(workflow, /Interstate Pro stages 1 and 2 must qualify 50%/);
+  assert.match(workflow, /National stages 1 through 5 must qualify 50%/);
+  assert.match(migration, /v_keep:=greatest\(1,ceil\(coalesce\(v_original,v_total\)\*0\.30\)::integer\)/);
+});
