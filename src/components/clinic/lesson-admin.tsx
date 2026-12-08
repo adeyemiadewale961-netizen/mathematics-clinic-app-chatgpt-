@@ -17,6 +17,7 @@ export function DirectorLessonAdmin() {
   const [videos, setVideos] = useState<LessonVideo[]>([]);
   const [topicTitle, setTopicTitle] = useState("");
   const [topicDescription, setTopicDescription] = useState("");
+  const [parentTopicId, setParentTopicId] = useState("");
   const [levels, setLevels] = useState<number[]>([1]);
   const [videoTitle, setVideoTitle] = useState("");
   const [videoUrl, setVideoUrl] = useState("");
@@ -55,13 +56,13 @@ export function DirectorLessonAdmin() {
     const { data: auth } = await supabase.auth.getUser();
     if (!auth.user) throw new Error("Sign in again before managing lessons.");
     const { data, error } = await supabase.from("mc_lesson_topics")
-      .insert({ title, description: topicDescription.trim(), created_by: auth.user.id })
+      .insert({ title, description: topicDescription.trim(), parent_topic_id: parentTopicId || null, created_by: auth.user.id })
       .select("id").single();
     if (error) throw error;
     const links = levels.map((academic_level) => ({ topic_id: data.id, academic_level }));
     const { error: levelError } = await supabase.from("mc_lesson_topic_levels").insert(links);
     if (levelError) throw levelError;
-    setTopicTitle(""); setTopicDescription(""); setLevels([1]);
+    setTopicTitle(""); setTopicDescription(""); setParentTopicId(""); setLevels([1]);
   }, "Topic created. Publish it when it is ready for learners.");
 
   const addVideo = () => run(async () => {
@@ -113,6 +114,7 @@ export function DirectorLessonAdmin() {
       <h4 className="font-semibold">Create a topic or subtopic</h4>
       <Field className="mt-2" value={topicTitle} onChange={(e) => setTopicTitle(e.target.value)} placeholder="Topic or subtopic name" aria-label="Topic name"/>
       <Field className="mt-2" value={topicDescription} onChange={(e) => setTopicDescription(e.target.value)} placeholder="Description (optional)" aria-label="Topic description"/>
+      <label className="mt-2 block text-xs text-muted">Parent topic (leave blank for a main topic)<select className="mt-1 w-full rounded-xl border border-line bg-card p-3 text-sm" value={parentTopicId} onChange={(e)=>setParentTopicId(e.target.value)}><option value="">Main topic</option>{topics.filter((topic)=>!topic.is_published || topic.is_published).map((topic)=><option key={topic.id} value={topic.id}>{topic.title}</option>)}</select></label>
       <p className="mt-3 text-xs font-semibold">Assign this topic to academic levels</p>
       {LEVELS.map((level) => <label key={level.value} className="flex items-center gap-2 py-2 text-sm"><input type="checkbox" checked={levels.includes(level.value)} onChange={(e) => setLevels((current) => e.target.checked ? [...current, level.value] : current.filter((x) => x !== level.value))}/>{level.label}</label>)}
       <Btn className="mt-2 w-full" disabled={busy} onClick={() => void createTopic()}>Create topic</Btn>
