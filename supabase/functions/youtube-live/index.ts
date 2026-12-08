@@ -30,6 +30,19 @@ async function googleRequest(path: string, accessToken: string, init: RequestIni
   return data;
 }
 
+async function recordDirectorAudit(
+  admin: ReturnType<typeof createClient>,
+  actorId: string,
+  action: string,
+  targetId: string,
+  details: Record<string, unknown>,
+) {
+  const { error } = await admin.from("mc_director_audit_log").insert({
+    actor_user_id: actorId, action, target_type: "youtube_live", target_id: targetId, details,
+  });
+  if (error) console.error("youtube-live audit write failed:", error.message);
+}
+
 async function requireYoutubeWriteScope(accessToken: string) {
   if (accessToken.length < 20 || accessToken.length > 4096) throw new Error("Reconnect the Mathematics Clinic YouTube channel.");
   const response = await fetch(`https://oauth2.googleapis.com/tokeninfo?access_token=${encodeURIComponent(accessToken)}`);
@@ -127,6 +140,7 @@ Deno.serve(async (req: Request) => {
         const { data, error } = await admin.from("mc_youtube_live_broadcasts").insert(row)
           .select("id,title,video_id,watch_url,scheduled_start,status").single();
         if (error) throw error;
+        await recordDirectorAudit(admin, auth.user.id, "youtube_live_created", data.id, { title, scheduled_start: scheduledStart.toISOString(), youtube_broadcast_id: broadcast.id });
         return reply({ broadcast: data, stream_ready: true }, 201);
       } catch (error) {
         try { if (stream?.id) await googleRequest(`liveStreams?id=${encodeURIComponent(String(stream.id))}`, accessToken, { method: "DELETE" }); } catch { /* best-effort cleanup */ }
@@ -150,6 +164,7 @@ Deno.serve(async (req: Request) => {
         const item = stream?.items?.[0];
         const ingest = item?.cdn?.ingestionInfo;
         if (!ingest?.ingestionAddress || !ingest?.streamName) throw new Error("YouTube has not returned encoder details for this stream yet.");
+        await recordDirectorAudit(admin, auth.user.id, "youtube_live_stream_details_viewed", id, { title: live.title });
         return reply({ ingestion_address: ingest.ingestionAddress, stream_key: ingest.streamName });
       }
 
@@ -165,6 +180,7 @@ Deno.serve(async (req: Request) => {
         const now = new Date().toISOString();
         const { error } = await admin.from("mc_youtube_live_broadcasts").update({ status: "live", went_live_at: now, updated_at: now }).eq("id", id);
         if (error) throw error;
+        await recordDirectorAudit(admin, auth.user.id, "youtube_live_started", id, { title: live.title, watch_url: live.watch_url });
         return reply({ ok: true, status: "live", watch_url: live.watch_url });
       }
 
@@ -176,6 +192,7 @@ Deno.serve(async (req: Request) => {
       const now = new Date().toISOString();
       const { error } = await admin.from("mc_youtube_live_broadcasts").update({ status: "complete", ended_at: now, updated_at: now }).eq("id", id);
       if (error) throw error;
+      await recordDirectorAudit(admin, auth.user.id, "youtube_live_ended", id, { title: live.title, watch_url: live.watch_url });
       return reply({ ok: true, status: "complete" });
     }
 
