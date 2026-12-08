@@ -20,9 +20,10 @@ Deno.serve(async(req:Request)=>{
  if(body.action==="overview"){
   const [b,r,s,a]=await Promise.all([admin.from("mc_branches").select("id,branch_code,branch_name,status,created_at").order("branch_name"),admin.from("user_roles").select("id,user_id,role,branch_id,assigned_by,created_at").order("created_at",{ascending:false}).limit(250),admin.from("mc_app_settings").select("*").eq("id",true).single(),admin.from("mc_director_audit_log").select("id,actor_user_id,action,target_type,target_id,details,created_at").order("created_at",{ascending:false}).limit(100)]);
   const issue=fail(b.error||r.error||s.error||a.error,"Director overview could not be loaded.");if(issue)return issue;
-  const ids=[...new Set((r.data||[]).map(x=>x.user_id))],links=ids.length?await admin.from("mc_clinic_auth_identities").select("user_id,clinic_id").in("user_id",ids):{data:[],error:null};
-  if(links.error)return reply({error:"Staff identities could not be loaded."},503);
-  const clinicIds=(links.data||[]).map(x=>x.clinic_id),profiles=clinicIds.length?await admin.from("mc_clinic_accounts").select("clinic_id,full_name,email,phone,account_role,account_status,state,country").in("clinic_id",clinicIds):{data:[],error:null};
+  const links=await admin.from("mc_clinic_auth_identities").select("user_id,clinic_id");
+  if(links.error)return reply({error:"Clinic identities could not be loaded."},503);
+  const ids=[...new Set((links.data||[]).map(x=>x.user_id))],clinicIds=[...new Set((links.data||[]).map(x=>x.clinic_id))];
+  const profiles=clinicIds.length?await admin.from("mc_clinic_accounts").select("clinic_id,full_name,email,phone,account_role,account_status,state,country").in("clinic_id",clinicIds):{data:[],error:null};
   if(profiles.error)return reply({error:"Staff profiles could not be loaded."},503);
   const clinicByUser=new Map((links.data||[]).map(x=>[x.user_id,x.clinic_id])),profileByClinic=new Map((profiles.data||[]).map(x=>[x.clinic_id,x]));
   const staff=ids.map(user_id=>({user_id,account:profileByClinic.get(clinicByUser.get(user_id)||"")||null,grants:(r.data||[]).filter(x=>x.user_id===user_id)}));
