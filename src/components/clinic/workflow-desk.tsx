@@ -30,7 +30,7 @@ export function WorkflowDesk() {
   const [suspensions, setSuspensions] = useState<Row[]>([]);
   const [practice, setPractice] = useState<Row>({});
   const [competitionTitle, setCompetitionTitle] = useState("");
-  const [competitionTier, setCompetitionTier] = useState<"state"|"interstate_pro"|"national">("state");
+  const [competitionTier, setCompetitionTier] = useState<"state"|"interstate_pro"|"national"|"local"|"teacher">("state");
   const [stageCount, setStageCount] = useState(3);
   const [stageId, setStageId] = useState("");
   const [competitionId, setCompetitionId] = useState("");
@@ -132,11 +132,11 @@ export function WorkflowDesk() {
         {manager ? <>
           <Field className="mt-2" value={competitionTitle} onChange={(e) => setCompetitionTitle(e.target.value)} placeholder="Competition title" aria-label="Competition title"/>
           <select className="mt-2 min-h-11 w-full rounded-2xl border border-line bg-card px-3" value={competitionTier} onChange={(e) => setCompetitionTier(e.target.value as typeof competitionTier)}>
-            <option value="state">State tier</option><option value="interstate_pro">Interstate Pro</option><option value="national">National</option>
+            <option value="state">State tier</option><option value="interstate_pro">Interstate Pro</option><option value="national">National</option><option value="local">Local competition</option><option value="teacher">Teacher competition</option>
           </select>
           <label className="mt-2 block text-sm">Stages (1–10)<input className="mt-1 min-h-11 w-full rounded-2xl border border-line px-3" type="number" min="1" max="10" value={stageCount} onChange={(e) => setStageCount(Math.max(1,Math.min(10,Number(e.target.value)||1)))}/></label>
           <Btn className="mt-2" disabled={busy || !competitionTitle.trim()} onClick={() => void run(async () => {
-            await createCompetition({title:competitionTitle,tier:competitionTier,timezone:"Africa/Lagos",settings:{entry_coins:entryCoins},stages:Array.from({length:stageCount},(_,i)=>({title:"Stage "+(i+1),duration_minutes:60,qualification_percent:i===stageCount-1?100:50}))});
+            await createCompetition({title:competitionTitle,tier:competitionTier,timezone:"Africa/Lagos",competition_scope:competitionTier==="local"?"branch":"public",settings:{entry_coins:entryCoins},stages:Array.from({length:stageCount},(_,i)=>({title:"Stage "+(i+1),duration_minutes:60,qualification_percent:i===stageCount-1?100:50}))});
             setCompetitionTitle("");
           },"Competition and stages created.")}>Create competition</Btn>
           <Field className="mt-3" value={stageId} onChange={(e) => setStageId(e.target.value)} placeholder="Stage UUID for scheduling / qualification" aria-label="Stage ID"/>
