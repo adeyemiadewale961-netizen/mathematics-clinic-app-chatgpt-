@@ -28,3 +28,17 @@ create index if not exists mc_youtube_live_schedule_idx
 alter table public.mc_youtube_live_broadcasts enable row level security;
 revoke all on public.mc_youtube_live_broadcasts from public, anon, authenticated;
 grant all on public.mc_youtube_live_broadcasts to service_role;
+
+alter table public.mc_director_audit_log
+  drop constraint if exists mc_director_audit_log_target_type_check;
+
+alter table public.mc_director_audit_log
+  add constraint mc_director_audit_log_target_type_check
+  check (target_type = any (array[
+    'branch'::text,
+    'role'::text,
+    'app_setting'::text,
+    'staff'::text,
+    'competition'::text,
+    'youtube_live'::text
+  ]));
