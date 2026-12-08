@@ -56,3 +56,121 @@ with check (public.mc_is_global_director());
 
 -- Ensure authenticated users can reach the RLS-protected counseling classification table.
 grant select, insert, update, delete on public.mc_counseling_video_topics to authenticated;
+
+
+-- Explicit Director-controlled delegation for official YouTube lesson selection.
+create table if not exists public.mc_lesson_video_managers (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  assigned_by uuid not null references auth.users(id) on delete restrict,
+  created_at timestamptz not null default now()
+);
+alter table public.mc_lesson_video_managers enable row level security;
+drop policy if exists "Directors and assignees can read video manager grants" on public.mc_lesson_video_managers;
+create policy "Directors and assignees can read video manager grants"
+on public.mc_lesson_video_managers for select to authenticated
+using (user_id = (select auth.uid()) or public.mc_is_global_director());
+grant select on public.mc_lesson_video_managers to authenticated;
+
+create or replace function public.mc_can_manage_lesson_videos()
+returns boolean
+language sql stable security definer
+set search_path = ''
+as $$
+  select public.mc_is_global_director()
+    or exists (
+      select 1 from public.mc_lesson_video_managers m
+      where m.user_id = (select auth.uid())
+    );
+$$;
+revoke all on function public.mc_can_manage_lesson_videos() from public;
+grant execute on function public.mc_can_manage_lesson_videos() to authenticated;
+
+create or replace function public.mc_list_lesson_video_admins()
+returns table(user_id uuid, display_name text, role text, is_assigned boolean)
+language plpgsql security definer
+set search_path = ''
+as $$
+begin
+  if not public.mc_is_global_director() then
+    raise exception 'Only the Director can manage YouTube video access' using errcode = '42501';
+  end if;
+  return query
+    select distinct on (r.user_id)
+      r.user_id,
+      coalesce(nullif(p.display_name, ''), 'Clinic administrator')::text,
+      r.role,
+      exists (select 1 from public.mc_lesson_video_managers m where m.user_id = r.user_id)
+    from public.user_roles r
+    left join public.user_profiles p on p.user_id = r.user_id
+    where r.role in ('admin', 'lead', 'lead_admin')
+    order by r.user_id, r.role;
+end;
+$$;
+revoke all on function public.mc_list_lesson_video_admins() from public;
+grant execute on function public.mc_list_lesson_video_admins() to authenticated;
+
+create or replace function public.mc_set_lesson_video_manager(p_user_id uuid, p_enabled boolean)
+returns void
+language plpgsql security definer
+set search_path = ''
+as $$
+begin
+  if not public.mc_is_global_director() then
+    raise exception 'Only the Director can assign YouTube video access' using errcode = '42501';
+  end if;
+  if not exists (
+    select 1 from public.user_roles r
+    where r.user_id = p_user_id and r.role in ('admin', 'lead', 'lead_admin')
+  ) then
+    raise exception 'The selected account is not an eligible administrator' using errcode = '22023';
+  end if;
+  if p_enabled then
+    insert into public.mc_lesson_video_managers(user_id, assigned_by)
+    values (p_user_id, (select auth.uid()))
+    on conflict (user_id) do update set assigned_by = excluded.assigned_by;
+  else
+    delete from public.mc_lesson_video_managers where user_id = p_user_id;
+  end if;
+end;
+$$;
+revoke all on function public.mc_set_lesson_video_manager(uuid, boolean) from public;
+grant execute on function public.mc_set_lesson_video_manager(uuid, boolean) to authenticated;
+
+-- Replace Director-only write policies with explicit Director-or-delegate checks.
+drop policy if exists "Director inserts lesson topics" on public.mc_lesson_topics;
+drop policy if exists "Director updates lesson topics" on public.mc_lesson_topics;
+drop policy if exists "Director deletes lesson topics" on public.mc_lesson_topics;
+create policy "Authorized lesson managers insert lesson topics" on public.mc_lesson_topics
+for insert to authenticated with check (public.mc_can_manage_lesson_videos());
+create policy "Authorized lesson managers update lesson topics" on public.mc_lesson_topics
+for update to authenticated using (public.mc_can_manage_lesson_videos()) with check (public.mc_can_manage_lesson_videos());
+create policy "Authorized lesson managers delete lesson topics" on public.mc_lesson_topics
+for delete to authenticated using (public.mc_can_manage_lesson_videos());
+
+drop policy if exists "Director manages topic levels" on public.mc_lesson_topic_levels;
+create policy "Authorized lesson managers manage topic levels" on public.mc_lesson_topic_levels
+for all to authenticated using (public.mc_can_manage_lesson_videos()) with check (public.mc_can_manage_lesson_videos());
+
+drop policy if exists "Director manages video topic links" on public.mc_lesson_video_topics;
+create policy "Authorized lesson managers manage video topic links" on public.mc_lesson_video_topics
+for all to authenticated using (public.mc_can_manage_lesson_videos()) with check (public.mc_can_manage_lesson_videos());
+
+drop policy if exists "Director manages video audiences" on public.mc_lesson_video_audiences;
+create policy "Authorized lesson managers manage video audiences" on public.mc_lesson_video_audiences
+for all to authenticated using (public.mc_can_manage_lesson_videos()) with check (public.mc_can_manage_lesson_videos());
+
+drop policy if exists "Director inserts lesson videos" on public.mc_lesson_videos;
+drop policy if exists "Director updates lesson videos" on public.mc_lesson_videos;
+drop policy if exists "Director deletes lesson videos" on public.mc_lesson_videos;
+create policy "Authorized lesson managers insert lesson videos" on public.mc_lesson_videos
+for insert to authenticated with check (public.mc_can_manage_lesson_videos());
+create policy "Authorized lesson managers update lesson videos" on public.mc_lesson_videos
+for update to authenticated using (public.mc_can_manage_lesson_videos()) with check (public.mc_can_manage_lesson_videos());
+create policy "Authorized lesson managers delete lesson videos" on public.mc_lesson_videos
+for delete to authenticated using (public.mc_can_manage_lesson_videos());
+
+drop policy if exists "Director manages counseling video topics" on public.mc_counseling_video_topics;
+create policy "Authorized lesson managers manage counseling video topics"
+on public.mc_counseling_video_topics for all to authenticated
+using (public.mc_can_manage_lesson_videos())
+with check (public.mc_can_manage_lesson_videos());
