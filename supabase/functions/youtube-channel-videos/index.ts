@@ -9,11 +9,10 @@ const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body)
   status, headers: { ...cors, "Content-Type": "application/json", "Cache-Control": "no-store" },
 });
 const CHANNEL_HANDLE = "mathematicsclinicnigeria";
-const YOUTUBE_READ_SCOPE = "https://www.googleapis.com/auth/youtube.readonly";
 
-async function youtubeJson(url: URL, accessToken: string, apiKey: string) {
+async function youtubeJson(url: URL, apiKey: string) {
   url.searchParams.set("key", apiKey);
-  const response = await fetch(url, { headers: { Authorization: `Bearer ${accessToken}` } });
+  const response = await fetch(url);
   const payload = await response.json().catch(() => null);
   if (!response.ok) throw new Error(payload?.error?.message || `YouTube request failed (${response.status}).`);
   return payload;
@@ -23,7 +22,7 @@ Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return reply({ error: "Method not allowed." }, 405);
   const jwt = req.headers.get("Authorization")?.match(/^Bearer\s+(.+)$/i)?.[1];
-  if (!jwt) return reply({ error: "Sign in with your Director account." }, 401);
+  if (!jwt) return reply({ error: "Please sign in to manage lesson videos." }, 401);
   const url = Deno.env.get("SUPABASE_URL");
   const anon = Deno.env.get("SUPABASE_ANON_KEY");
   const service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
@@ -40,32 +39,16 @@ Deno.serve(async (req: Request) => {
   const authorized = (roles ?? []).some((row: { role: string }) => String(row.role).toLowerCase() === "director") || Boolean(grant);
   if (!authorized) return reply({ error: "The Director has not assigned YouTube lesson management to this account." }, 403);
 
-  let body: { access_token?: unknown; page_token?: unknown };
+  let body: { page_token?: unknown };
   try { body = await req.json(); } catch { return reply({ error: "A valid JSON request is required." }, 400); }
-  const accessToken = typeof body.access_token === "string" ? body.access_token : "";
-  if (accessToken.length < 20 || accessToken.length > 4096) return reply({ error: "Connect the Google account that manages the Mathematics Clinic YouTube channel." }, 400);
-  const tokenInfoUrl = new URL("https://oauth2.googleapis.com/tokeninfo");
-  tokenInfoUrl.searchParams.set("access_token", accessToken);
-  const tokenResponse = await fetch(tokenInfoUrl);
-  const tokenInfo = await tokenResponse.json().catch(() => null);
-  if (!tokenResponse.ok || typeof tokenInfo?.scope !== "string" || !tokenInfo.scope.split(" ").includes(YOUTUBE_READ_SCOPE) || Number(tokenInfo.expires_in) <= 0) {
-    return reply({ error: "Google authorization is expired or does not include YouTube read access. Reconnect the channel account." }, 401);
-  }
 
   try {
-    const channelsUrl = new URL("https://www.googleapis.com/youtube/v3/channels");
-    channelsUrl.searchParams.set("part", "id,snippet,contentDetails");
-    channelsUrl.searchParams.set("mine", "true");
-    const channelData = await youtubeJson(channelsUrl, accessToken, apiKey);
+    const channelUrl = new URL("https://www.googleapis.com/youtube/v3/channels");
+    channelUrl.searchParams.set("part", "id,snippet,contentDetails");
+    channelUrl.searchParams.set("forHandle", CHANNEL_HANDLE);
+    const channelData = await youtubeJson(channelUrl, apiKey);
     const channel = channelData?.items?.[0];
-    const officialUrl = new URL("https://www.googleapis.com/youtube/v3/channels");
-    officialUrl.searchParams.set("part", "id");
-    officialUrl.searchParams.set("forHandle", CHANNEL_HANDLE);
-    const officialData = await youtubeJson(officialUrl, accessToken, apiKey);
-    const officialChannelId = officialData?.items?.[0]?.id;
-    if (!channel?.id || typeof officialChannelId !== "string" || channel.id !== officialChannelId) {
-      return reply({ error: "The connected Google account does not manage the official @mathematicsclinicnigeria channel. Switch to the channel owner's Google account and reconnect." }, 403);
-    }
+    if (!channel?.id) return reply({ error: "The official @mathematicsclinicnigeria channel could not be found." }, 404);
     const uploadsPlaylistId = channel.contentDetails?.relatedPlaylists?.uploads;
     if (!uploadsPlaylistId) return reply({ error: "YouTube did not return the channel's uploads playlist." }, 502);
 
@@ -74,7 +57,7 @@ Deno.serve(async (req: Request) => {
     playlistUrl.searchParams.set("playlistId", uploadsPlaylistId);
     playlistUrl.searchParams.set("maxResults", "50");
     if (typeof body.page_token === "string" && body.page_token.length <= 512) playlistUrl.searchParams.set("pageToken", body.page_token);
-    const playlistData = await youtubeJson(playlistUrl, accessToken, apiKey);
+    const playlistData = await youtubeJson(playlistUrl, apiKey);
     const items = Array.isArray(playlistData.items) ? playlistData.items : [];
     const videos = items.map((item: any) => {
       const snippet = item.snippet ?? {};
@@ -89,7 +72,7 @@ Deno.serve(async (req: Request) => {
         published_at: snippet.publishedAt ?? item.contentDetails?.videoPublishedAt ?? null,
         thumbnail,
         channel_title: snippet.channelTitle ?? channel.snippet.title,
-        privacy_status: snippet.status?.privacyStatus ?? "unknown",
+        privacy_status: "public",
       };
     }).filter(Boolean);
     return reply({
