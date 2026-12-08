@@ -382,7 +382,64 @@ export function CounselorScreen() {
   const [ringEnabled, setRingEnabled] = useState(false);
   const ringAudio = useRef<AudioContext | null>(null);
   const [error, setError] = useState("");
+  const [requestMessage, setRequestMessage] = useState("");
+  const [requests, setRequests] = useState<Array<{id:string;topic:string;message:string;staff_response:string;status:string;created_at:string;user_id?:string}>>([]);
+  const [requestBusy, setRequestBusy] = useState(false);
+  const [replyDrafts, setReplyDrafts] = useState<Record<string,string>>({});
   const lastRing = useRef("");
+
+  const refreshCounselingRequests = useCallback(async () => {
+    if (!supabase) return;
+    const { data: auth } = await supabase.auth.getUser();
+    if (!auth.user) return;
+    let query = supabase.from("mc_counseling_requests")
+      .select("id,user_id,topic,message,staff_response,status,created_at")
+      .order("created_at", { ascending: false }).limit(50);
+    if (!careStaff) query = query.eq("user_id", auth.user.id);
+    const { data, error } = await query;
+    if (error) throw error;
+    setRequests((data ?? []) as typeof requests);
+  }, [careStaff]);
+
+  useEffect(() => {
+    void refreshCounselingRequests().catch((e) => setError(e.message || "Counseling messages could not be loaded."));
+  }, [refreshCounselingRequests]);
+
+  const sendCounselingMessage = async () => {
+    const message = requestMessage.trim();
+    if (message.length < 5) { setError("Please enter a message of at least five characters."); return; }
+    if (!supabase) { setError("Secure database connection unavailable."); return; }
+    setRequestBusy(true); setError("");
+    try {
+      const { data: auth } = await supabase.auth.getUser();
+      if (!auth.user) throw new Error("Please sign in again.");
+      const { error } = await supabase.from("mc_counseling_requests").insert({
+        user_id: auth.user.id, topic: "Student support", message, preferred_time: "",
+      });
+      if (error) throw error;
+      setRequestMessage("");
+      await refreshCounselingRequests();
+    } catch (e) { setError(e instanceof Error ? e.message : "Your message could not be sent."); }
+    finally { setRequestBusy(false); }
+  };
+
+  const replyToCounselingRequest = async (id: string) => {
+    const staff_response = (replyDrafts[id] ?? "").trim();
+    if (!staff_response) return;
+    if (!supabase) return;
+    setRequestBusy(true); setError("");
+    try {
+      const { data: auth } = await supabase.auth.getUser();
+      if (!auth.user) throw new Error("Please sign in again.");
+      const { error } = await supabase.from("mc_counseling_requests").update({
+        staff_response, responded_by: auth.user.id, updated_at: new Date().toISOString(), status: "scheduled",
+      }).eq("id", id);
+      if (error) throw error;
+      setReplyDrafts((current) => ({ ...current, [id]: "" }));
+      await refreshCounselingRequests();
+    } catch (e) { setError(e instanceof Error ? e.message : "The response could not be saved."); }
+    finally { setRequestBusy(false); }
+  };
   const video = films.length ? films[Math.floor(Date.now() / 60000) % films.length] : null;
 
   const act = async (op: "dial" | "answer" | "decline" | "end", id?: string) => {
@@ -455,6 +512,19 @@ export function CounselorScreen() {
     <div className="space-y-4">
       <h2 className="font-display text-3xl text-navy">Customer Care</h2>
       {careStaff ? (
+        <>
+        <Card>
+          <div className="flex items-center justify-between gap-2"><h3 className="font-semibold">Student counselling messages</h3><Btn tone="ghost" onClick={() => void refreshCounselingRequests()}>Refresh</Btn></div>
+          {requests.length === 0 ? <p className="mt-3 text-sm text-muted">No student messages yet.</p> : requests.map((item) => (
+            <div key={item.id} className="mt-3 rounded-xl border border-line p-3">
+              <p className="text-xs text-muted">{item.user_id} · {new Date(item.created_at).toLocaleString()}</p>
+              <p className="mt-1 text-sm whitespace-pre-wrap">{item.message || item.topic}</p>
+              {item.staff_response ? <p className="mt-2 rounded-lg bg-mist p-2 text-sm">Previous response: {item.staff_response}</p> : null}
+              <textarea className="mt-2 w-full rounded-xl border border-line bg-card p-3 text-sm" rows={2} value={replyDrafts[item.id] ?? ""} onChange={(e) => setReplyDrafts((current) => ({ ...current, [item.id]: e.target.value }))} placeholder="Write a response to the student" />
+              <Btn className="mt-2" disabled={requestBusy || !(replyDrafts[item.id] ?? "").trim()} onClick={() => void replyToCounselingRequest(item.id)}>Send response</Btn>
+            </div>
+          ))}
+        </Card>
         <Card>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div><h3 className="font-semibold">Incoming Customer Care calls</h3><p className="mt-1 text-xs text-muted">Calls appear here as soon as a learner dials.</p></div>
@@ -474,9 +544,22 @@ export function CounselorScreen() {
           {answeredCalls.map((call) => <div key={call.id} className="mt-3 rounded-xl bg-mist p-3"><p className="text-sm font-semibold">Connected call · {call.callerUserId}</p><Btn className="mt-2" onClick={() => setActiveCall({ id: call.id, status: "answered" })}>Open call</Btn></div>)}
           <p className="mt-3 text-xs text-muted">Keep this screen open to receive live ringing alerts. Background/closed-app ringing requires production push-notification setup.</p>
         </Card>
+        </>
       ) : (
         <Card>
-          <h3 className="font-semibold">Call the clinic</h3>
+          <h3 className="font-semibold">Speak with a counselor</h3>
+          <p className="mt-1 text-sm text-muted">Send a written message to Customer Care. A staff member can reply here and decide whether to arrange a call.</p>
+          <textarea className="mt-3 w-full rounded-xl border border-line bg-card p-3 text-sm" rows={4} value={requestMessage} onChange={(e) => setRequestMessage(e.target.value)} placeholder="Write your message…" />
+          <Btn className="mt-2 w-full" tone="clinic" disabled={requestBusy || requestMessage.trim().length < 5} onClick={() => void sendCounselingMessage()}>{requestBusy ? "Sending…" : "Send message"}</Btn>
+          <div className="mt-4"><div className="flex items-center justify-between gap-2"><h4 className="font-semibold">Your messages</h4><Btn tone="ghost" onClick={() => void refreshCounselingRequests()}>Refresh</Btn></div>
+            {requests.length === 0 ? <p className="mt-2 text-sm text-muted">Your sent messages and counselor replies will appear here.</p> : requests.map((item) => <div key={item.id} className="mt-2 rounded-xl border border-line p-3"><p className="text-xs text-muted">{new Date(item.created_at).toLocaleString()} · {item.status}</p><p className="mt-1 whitespace-pre-wrap text-sm">{item.message || item.topic}</p>{item.staff_response ? <div className="mt-2 rounded-lg bg-mist p-2"><p className="text-xs font-semibold">Customer Care response</p><p className="mt-1 whitespace-pre-wrap text-sm">{item.staff_response}</p></div> : <p className="mt-2 text-xs text-muted">Awaiting a response</p>}</div>)}
+          </div>
+          <div className="mt-4 border-t border-line pt-3">
+            <h4 className="font-semibold">Call a counselor</h4>
+            <p className="mt-1 text-sm text-muted">Calls are locked for now. The Director can enable them after the calling service is connected.</p>
+            <Btn className="mt-2 w-full" tone="ghost" disabled>Calling locked for now</Btn>
+          </div>
+        </Card>
           <p className="mt-1 text-sm text-muted">Send Customer Care a written message at any time. Live calling will be enabled by the Director when the clinic's calling service is ready.</p>
           {!activeCall ? <Btn className="mt-3" tone="clinic" disabled={busy || !me || !callsEnabled} onClick={() => void act("dial")}>{callsEnabled ? (busy ? "Calling…" : "Call Customer Care") : "Calling locked for now"}</Btn> : (
             <div className="mt-3 rounded-xl bg-mist p-3" aria-live="polite">
