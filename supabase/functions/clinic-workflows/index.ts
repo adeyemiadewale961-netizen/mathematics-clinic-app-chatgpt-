@@ -54,6 +54,14 @@ Deno.serve(async (req: Request) => {
     const tier = asText(body.tier, 40);
     const stages = Array.isArray(body.stages) ? body.stages : [];
     if (!title || !["state", "interstate_pro", "national", "local", "teacher"].includes(tier) || stages.length < 1 || stages.length > 10) return fail("Provide a title, valid competition track, and one to ten stages.");
+    const requiredStages = tier === "state" || tier === "interstate_pro" ? 3 : tier === "national" ? 6 : null;
+    if (requiredStages !== null && stages.length !== requiredStages) return fail("This competition track requires exactly " + requiredStages + " stages.");
+    if ((tier === "state" || tier === "local") && !asText(body.state_code, 30)) return fail("A State/area is required for this competition.");
+    if (tier === "state" && stages.some((stage: Record<string, unknown>, index: number) => index < 2 && Number(stage.qualification_percent ?? 50) !== 50)) return fail("State stages 1 and 2 must qualify 50% of participants.");
+    if (tier === "interstate_pro" && stages.some((stage: Record<string, unknown>, index: number) => index < 2 && Number(stage.qualification_percent ?? 50) !== 50)) return fail("Interstate Pro stages 1 and 2 must qualify 50% of participants.");
+    if (tier === "national" && stages.some((stage: Record<string, unknown>, index: number) => index < 5 && Number(stage.qualification_percent ?? 50) !== 50)) return fail("National stages 1 through 5 must qualify 50% of participants.");
+    if (requiredStages !== null && stages.some((stage: Record<string, unknown>, index: number) => index === requiredStages - 1 && (stage.qualification_percent != null || stage.qualification_limit != null))) return fail("The final standard-track stage uses its built-in podium or qualification rule; do not override it.");
+    if (requiredStages !== null && stages.some((stage: Record<string, unknown>) => stage.qualification_limit != null)) return fail("Standard competition tracks use their built-in qualification limits.");
     const { data: competition, error } = await db.from("mc_competitions").insert({
       title, competition_tier: tier, state_code: asText(body.state_code, 30) || null,
       competition_scope: ["public","private","branch","state"].includes(String(body.competition_scope)) ? body.competition_scope : (tier === "local" ? "branch" : "public"),

@@ -7,6 +7,7 @@ const accountGate = await readFile(new URL("../supabase/functions/clinic-account
 const practice = await readFile(new URL("../supabase/functions/practice-session/index.ts", import.meta.url), "utf8");
 const questionBank = await readFile(new URL("../supabase/functions/question-bank/index.ts", import.meta.url), "utf8");
 const desk = await readFile(new URL("../src/components/clinic/workflow-desk.tsx", import.meta.url), "utf8");
+const compete = await readFile(new URL("../src/components/clinic/compete.tsx", import.meta.url), "utf8");
 const cloudBank = await readFile(new URL("../src/lib/clinic/question-bank.ts", import.meta.url), "utf8");
 const practiceUi = await readFile(new URL("../src/components/clinic/learn.tsx", import.meta.url), "utf8");
 
@@ -52,4 +53,12 @@ test("new workflow files contain no unfinished TODO markers", () => {
   for (const source of [workflow, accountGate, practice, questionBank, desk, cloudBank, practiceUi]) {
     assert.doesNotMatch(source, /\/\/\s*TODO\b|\bTODO\s*:/);
   }
+});
+
+
+test("local and teacher competitions are visible to the intended learner roles", () => {
+  assert.match(compete, /Local and Teacher competitions/);
+  assert.match(compete, /competition\.competition_tier === "local"/);
+  assert.match(compete, /competition\.competition_tier === "teacher" && me\?\.role === "teacher"/);
+  assert.match(compete, /registerForCompetition\(String\(competition\.id\)\)/);
 });
