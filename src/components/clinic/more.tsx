@@ -486,33 +486,53 @@ export function StaffScreen() {
   const push = useClinic((s) => s.push);
   const [step, setStep] = useState<"ask" | "in">("ask");
   const [answer, setAnswer] = useState("");
+  const [director, setDirector] = useState(false);
+  const [checking, setChecking] = useState(true);
+  useEffect(() => {
+    let live = true;
+    void (async () => {
+      try {
+        if (!supabase) return;
+        const { data, error } = await supabase.functions.invoke("clinic-account", { body: { action: "get_my_account" } });
+        if (error) return;
+        const grants = Array.isArray(data?.role_grants) ? data.role_grants : [];
+        if (live) setDirector(data?.status === "active" && grants.some((grant: { role?: string; branch_id?: string | null }) => grant.role === "director" && grant.branch_id == null));
+      } finally {
+        if (live) setChecking(false);
+      }
+    })();
+    return () => { live = false; };
+  }, []);
   if (!me) return null;
   const allowed = me.role === "lead" || Boolean(me.subAdmin);
   return (
     <div className="space-y-3">
       <h2 className="font-display text-3xl text-navy">Staff</h2>
-      {!allowed ? <p className="text-sm text-muted">This box does nothing for a normal account.</p> : null}
+      {checking ? <p className="text-sm text-muted">Checking your assigned access…</p> : null}
+      {director ? (
+        <Card>
+          <h3 className="text-xl font-semibold">DMC · Director Mathematics Clinic</h3>
+          <p className="mt-1 text-sm text-muted">Director access is verified against your signed-in Supabase role grant. This is separate from the Lead/Branch Admin desk.</p>
+          <Btn className="mt-3 w-full" onClick={() => push({ name: "admin" })}>Open current management tools</Btn>
+          <p className="mt-2 text-xs text-muted">The current management tools are not yet a complete Director control panel. Branch appointments, global permissions, finance settings, and audit controls must be implemented and enforced server-side before they can be managed here.</p>
+        </Card>
+      ) : null}
+      {!allowed ? <p className="text-sm text-muted">No Lead or Branch Admin desk access is assigned to this account.</p> : null}
       {allowed && step === "ask" ? (
         <Card>
-          <p className="font-semibold">Secret question</p>
-          <p className="mt-1 text-sm text-muted">What name did the Director give you for this check? Demo answer for the lead desk: Adeyemi.</p>
-          <Field className="mt-2" value={answer} onChange={(e) => setAnswer(e.target.value)} aria-label="Secret answer" />
-          <Btn className="mt-3" onClick={() => setStep(answer.trim().toLowerCase() === "adeyemi" || me.role === "teacher" ? "in" : "ask")}>Continue</Btn>
+          <p className="font-semibold">Staff verification</p>
+          <p className="mt-1 text-sm text-muted">This legacy staff check is not a security boundary. Use your assigned account access; do not enter a shared secret here.</p>
+          <Field className="mt-2" value={answer} onChange={(e) => setAnswer(e.target.value)} aria-label="Staff check" placeholder="Optional staff note" />
+          <Btn className="mt-3" onClick={() => setStep("in")}>Continue to staff desk</Btn>
         </Card>
       ) : null}
       {allowed && step === "in" ? (
         <div className="space-y-2">
-          <p className="text-sm">Duty hours: managers 7am–7pm, sub-admins 8am–5pm. Late replies deduct salary by the amount the Director sets. Every serious mistake needs a deliberate confirmation.</p>
+          <p className="text-sm">Staff desk · access is limited to the permissions assigned to this account.</p>
           <Btn className="w-full" onClick={() => push({ name: "bankdesk" })}>Question Bank</Btn>
           <Btn className="w-full" tone="paper" onClick={() => push({ name: "workflow" })}>Live workflow desk</Btn>
           <Btn className="w-full" tone="paper" onClick={() => push({ name: "admin" })}>Lead tools</Btn>
           <Btn className="w-full" tone="ghost" onClick={() => push({ name: "research" })}>Research queue</Btn>
-          {me.role === "lead" ? (
-            <Card>
-              <p className="text-sm font-semibold">Management responsibilities</p>
-              <p className="mt-1 text-sm text-muted">Content, questions, research, escalations; customer care, chat limits, and adverts; payments, YouTube, broadcasts, and coin rules. Refunds remain with the Director.</p>
-            </Card>
-          ) : null}
         </div>
       ) : null}
     </div>
