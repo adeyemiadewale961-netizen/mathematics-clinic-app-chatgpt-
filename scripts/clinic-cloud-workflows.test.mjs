@@ -33,7 +33,7 @@ test("practice settings control cost, daily limit and private server grading", (
 test("Question Bank cloud actions list questions without exposing answer keys to learners", () => {
   assert.match(questionBank, /list_questions/);
   assert.match(questionBank, /mc_question_answers/);
-  assert.match(questionBank, /Only authorised Mathematics Clinic staff/);
+  assert.match(questionBank, /Only globally authorised Mathematics Clinic staff/);
   assert.match(cloudBank, /listCloudQuestions/);
   assert.match(cloudBank, /reviewCloudQuestion/);
 });
