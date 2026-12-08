@@ -31,22 +31,13 @@ async function googleRequest(path: string, accessToken: string, init: RequestIni
 }
 
 async function verifyMathematicsClinicChannel(accessToken: string) {
-  const apiKey = Deno.env.get("YOUTUBE_API_KEY");
-  if (!apiKey) throw new Error("The official YouTube channel lookup is not configured.");
-  const mineResponse = await fetch(`${YT}/channels?part=id&mine=true`, {
-    headers: { Authorization: `Bearer ${accessToken}` },
-  });
-  const mine = await mineResponse.json().catch(() => null);
-  if (!mineResponse.ok) throw new Error(mine?.error?.message || "The connected YouTube channel could not be checked.");
-  const ownIds = Array.isArray(mine?.items) ? mine.items.map((item: { id?: unknown }) => item.id).filter((id: unknown): id is string => typeof id === "string") : [];
-  const officialUrl = new URL(`${YT}/channels`);
-  officialUrl.searchParams.set("part", "id");
-  officialUrl.searchParams.set("forHandle", "mathematicsclinicnigeria");
-  officialUrl.searchParams.set("key", apiKey);
-  const officialResponse = await fetch(officialUrl);
-  const official = await officialResponse.json().catch(() => null);
+  const mine = await googleRequest("channels?part=id&mine=true", accessToken);
+  const ownIds = Array.isArray(mine?.items)
+    ? mine.items.map((item: { id?: unknown }) => item.id).filter((id: unknown): id is string => typeof id === "string")
+    : [];
+  const official = await googleRequest("channels?part=id&forHandle=mathematicsclinicnigeria", accessToken);
   const officialId = official?.items?.[0]?.id;
-  if (!officialResponse.ok || typeof officialId !== "string") {
+  if (typeof officialId !== "string") {
     throw new Error("The official Mathematics Clinic Nigeria YouTube channel could not be resolved.");
   }
   if (!ownIds.includes(officialId)) {
