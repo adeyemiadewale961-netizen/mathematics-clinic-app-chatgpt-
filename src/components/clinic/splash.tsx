@@ -117,7 +117,7 @@ export function Splash({ onDone }: { onDone: () => void }) {
     const duration = reduce ? 280 : 850;
     const dark = document.documentElement.dataset.theme !== "light";
     const img = new Image();
-    img.src = dark ? "/brand/logo-dark.jpg" : "/brand/logo.jpg";
+    img.src = dark ? `${import.meta.env.BASE_URL}brand/logo-dark.jpg` : `${import.meta.env.BASE_URL}brand/logo.jpg`;
 
     const mask = document.createElement("canvas");
     const paint = (t: number) => {
