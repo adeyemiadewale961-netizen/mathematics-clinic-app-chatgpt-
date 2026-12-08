@@ -27,6 +27,7 @@ import {
 import { BankDesk, DirectorControlPanel, LeaderboardScreen, LessonsScreen, ProgressScreen, ResearchScreen, SettingsScreen, StaffScreen } from "@/components/clinic/more";
 import { useClinic } from "@/lib/clinic/store";
 import { registerOneSignalIdentity } from "@/lib/clinic/onesignal";
+import { YoutubeSubscriptionInvite } from "@/components/clinic/youtube-subscription-invite";
 
 export function ClinicRoot() {
   const [splashDone, setSplashDone] = useState(false);
@@ -72,6 +73,7 @@ function ClinicApp() {
       <Screens />
       <MultiplicationChallenge />
       <NotificationSoundWatcher />
+      <YoutubeSubscriptionInvite clinicUserId={userId} />
     </Shell>
   );
 }
