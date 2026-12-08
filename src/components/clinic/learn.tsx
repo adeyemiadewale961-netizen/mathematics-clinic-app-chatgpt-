@@ -534,7 +534,7 @@ export function VideoScreen({ youtubeId, title, audioOverrideEnabled = false }: 
         playerVars: { autoplay: 1, playsinline: 1, rel: 0, mute: audioOverrideEnabled ? 0 : 1, enablejsapi: 1, origin: window.location.origin },
         events: { onStateChange: (event) => {
           if (event.data === api.PlayerState.PLAYING) {
-             if (!watchSessionId && !sessionStarting && supabase) { sessionStarting = true; void supabase.rpc("mc_start_lesson_watch_session", { p_youtube_video_id: youtubeId }).then(({ data, error }) => { if (!error && active && data) { watchSessionId = String(data); lastHeartbeatAt = Date.now(); } }).finally(() => { sessionStarting = false; }); }
+             if (!watchSessionId && !sessionStarting && supabase) { sessionStarting = true; void supabase.rpc("mc_start_lesson_watch_session", { p_youtube_video_id: youtubeId }).then(({ data, error }) => { if (!error && active && data) { watchSessionId = String(data); lastHeartbeatAt = Date.now(); } sessionStarting = false; }, () => { sessionStarting = false; }); }
             if (watchTimer !== null) window.clearInterval(watchTimer);
             watchTimer = window.setInterval(() => {
               if (!player || recorded) return;
