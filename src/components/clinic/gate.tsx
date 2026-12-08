@@ -112,7 +112,7 @@ export async function restoreVerifiedClinicSession() {
 export function Gate() {
   
   const theme = useClinic((s) => s.theme);
-  const logo = theme === "soft" ? "/brand/logo-dark.jpg" : "/brand/logo.jpg";
+  const logo = theme === "soft" ? `${import.meta.env.BASE_URL}brand/logo-dark.jpg` : `${import.meta.env.BASE_URL}brand/logo.jpg`;
   useEffect(() => { document.documentElement.dataset.theme = theme; }, [theme]);
   const [mode, setMode] = useState<"enter" | "register" | "reset">("enter");
   const [clinicId, setClinicId] = useState("");
@@ -381,7 +381,7 @@ export function LockGate() {
   const remembered = useClinic((s) => s.rememberedId);
   
   const theme = useClinic((s) => s.theme);
-  const logo = theme === "soft" ? "/brand/logo-dark.jpg" : "/brand/logo.jpg";
+  const logo = theme === "soft" ? `${import.meta.env.BASE_URL}brand/logo-dark.jpg` : `${import.meta.env.BASE_URL}brand/logo.jpg`;
   const [phone, setPhone] = useState("");
   const [pin, setPin] = useState("");
   const [error, setError] = useState("");
@@ -413,7 +413,7 @@ export function Away() {
   const setHub = useClinic((s) => s.setHub);
   const me = useClinic((s) => s.me());
   const theme = useClinic((s) => s.theme);
-  const logo = theme === "soft" ? "/brand/logo-dark.jpg" : "/brand/logo.jpg";
+  const logo = theme === "soft" ? `${import.meta.env.BASE_URL}brand/logo-dark.jpg` : `${import.meta.env.BASE_URL}brand/logo.jpg`;
   return (
     <main className="mx-auto flex min-h-dvh max-w-lg flex-col items-center justify-center bg-paper px-6 text-center">
       <img src={logo} alt="" className="h-24 w-auto bg-black object-contain" />
