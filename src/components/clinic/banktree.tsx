@@ -31,6 +31,7 @@ export function LessonsScreen() {
   const questions = useClinic((s) => s.questions);
   const hidden = useClinic((s) => s.hiddenLevels);
   const watched = useClinic((s) => s.watched);
+  const markWatched = useClinic((s) => s.markWatched);
   const setIntro = useClinic((s) => s.setIntro);
   const post = useClinic((s) => s.postMessage);
   const push = useClinic((s) => s.push);
