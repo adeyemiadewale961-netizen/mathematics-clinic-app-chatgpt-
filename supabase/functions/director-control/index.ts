@@ -1,0 +1,58 @@
+import { createClient } from "npm:@supabase/supabase-js@2";
+const cors={"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"authorization, x-client-info, apikey, content-type","Access-Control-Allow-Methods":"POST, OPTIONS"};
+const reply=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status,headers:{...cors,"Content-Type":"application/json","Cache-Control":"no-store"}});
+const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+Deno.serve(async(req:Request)=>{
+ if(req.method==="OPTIONS")return new Response("ok",{headers:cors});
+ if(req.method!=="POST")return reply({error:"Method not allowed."},405);
+ const token=req.headers.get("Authorization")?.match(/^Bearer\s+(.+)$/i)?.[1];if(!token)return reply({error:"Sign in first."},401);
+ const url=Deno.env.get("SUPABASE_URL"),anon=Deno.env.get("SUPABASE_ANON_KEY"),service=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+ if(!url||!anon||!service)return reply({error:"Director service is not configured."},503);
+ const authClient=createClient(url,anon,{auth:{persistSession:false,autoRefreshToken:false}});
+ const {data:auth,error:authError}=await authClient.auth.getUser(token);
+ if(authError||!auth.user)return reply({error:"Your session has expired. Sign in again."},401);
+ const actorId=auth.user.id,admin=createClient(url,service,{auth:{persistSession:false,autoRefreshToken:false}});
+ let body:Record<string,unknown>;try{body=await req.json();}catch{return reply({error:"Invalid request body."},400);}
+ const {data:directorGrant,error:grantError}=await admin.from("user_roles").select("id").eq("user_id",actorId).eq("role","director").is("branch_id",null).maybeSingle();
+ if(grantError)return reply({error:"Director permission could not be verified."},503);
+ if(!directorGrant)return reply({error:"Global Director permission required."},403);
+ const fail=(e:{code?:string;message?:string}|null,fallback:string)=>{if(!e)return null;if(e.code==="42501")return reply({error:"You are not authorised to perform this action."},403);if(e.code==="23505")return reply({error:"That record already exists."},409);if(e.code==="22023")return reply({error:e.message||"The supplied information is invalid."},400);if(e.code==="P0002")return reply({error:"The requested record was not found."},404);return reply({error:fallback},500);};
+ if(body.action==="overview"){
+  const [b,r,s,a]=await Promise.all([admin.from("mc_branches").select("id,branch_code,branch_name,status,created_at").order("branch_name"),admin.from("user_roles").select("id,user_id,role,branch_id,assigned_by,created_at").order("created_at",{ascending:false}).limit(250),admin.from("mc_app_settings").select("*").eq("id",true).single(),admin.from("mc_director_audit_log").select("id,actor_user_id,action,target_type,target_id,details,created_at").order("created_at",{ascending:false}).limit(100)]);
+  const issue=fail(b.error||r.error||s.error||a.error,"Director overview could not be loaded.");if(issue)return issue;
+  const ids=[...new Set((r.data||[]).map(x=>x.user_id))],links=ids.length?await admin.from("mc_clinic_auth_identities").select("user_id,clinic_id").in("user_id",ids):{data:[],error:null};
+  if(links.error)return reply({error:"Staff identities could not be loaded."},503);
+  const clinicIds=(links.data||[]).map(x=>x.clinic_id),profiles=clinicIds.length?await admin.from("mc_clinic_accounts").select("clinic_id,full_name,email,phone,account_role,account_status,state,country").in("clinic_id",clinicIds):{data:[],error:null};
+  if(profiles.error)return reply({error:"Staff profiles could not be loaded."},503);
+  const clinicByUser=new Map((links.data||[]).map(x=>[x.user_id,x.clinic_id])),profileByClinic=new Map((profiles.data||[]).map(x=>[x.clinic_id,x]));
+  const staff=ids.map(user_id=>({user_id,account:profileByClinic.get(clinicByUser.get(user_id)||"")||null,grants:(r.data||[]).filter(x=>x.user_id===user_id)}));
+  return reply({branches:b.data||[],staff,settings:s.data,audit:a.data||[]});
+ }
+ if(body.action==="create_branch"){
+  const code=typeof body.branch_code==="string"?body.branch_code:"",name=typeof body.branch_name==="string"?body.branch_name:"";
+  if(!/^[A-Za-z0-9][A-Za-z0-9_-]{1,31}$/.test(code.trim())||name.trim().length<2||name.trim().length>120)return reply({error:"Enter a valid branch code and branch name."},400);
+  const {data,error}=await admin.rpc("mc_create_branch_with_audit",{p_actor_user_id:actorId,p_branch_code:code,p_branch_name:name}),issue=fail(error,"Branch could not be created.");return issue||reply({branch:data},201);
+ }
+ if(body.action==="update_branch"){
+  const id=typeof body.branch_id==="string"?body.branch_id:"",status=body.status,name=body.branch_name===null?null:typeof body.branch_name==="string"?body.branch_name:null;
+  if(!uuid.test(id)||!["active","archived"].includes(String(status)))return reply({error:"A valid branch and status are required."},400);
+  const {data,error}=await admin.rpc("mc_director_update_branch_with_audit",{p_actor_user_id:actorId,p_branch_id:id,p_branch_name:name,p_status:status}),issue=fail(error,"Branch could not be updated.");return issue||reply({branch:data});
+ }
+ if(body.action==="assign_role"){
+  const userId=typeof body.user_id==="string"?body.user_id:"",role=body.role,branchId=body.branch_id===null?null:typeof body.branch_id==="string"?body.branch_id:null;
+  if(!uuid.test(userId)||!["lead","admin","teacher","student","parent"].includes(String(role))||(branchId!==null&&!uuid.test(branchId)))return reply({error:"Valid staff, role and branch details are required."},400);
+  const {data,error}=await admin.rpc("assign_user_role_with_audit",{p_actor_user_id:actorId,p_target_user_id:userId,p_role:role,p_branch_id:branchId}),issue=fail(error,"Role could not be assigned.");return issue||reply({assignment:data},201);
+ }
+ if(body.action==="revoke_role"){
+  const id=Number(body.assignment_id);if(!Number.isSafeInteger(id)||id<1)return reply({error:"A valid role assignment is required."},400);
+  const {data,error}=await admin.rpc("mc_revoke_user_role_with_audit",{p_actor_user_id:actorId,p_role_assignment_id:id}),issue=fail(error,"Role could not be revoked.");return issue||reply({result:data});
+ }
+ if(body.action==="update_settings"){
+  if(!body.changes||typeof body.changes!=="object"||Array.isArray(body.changes))return reply({error:"Settings changes are required."},400);
+  const {data,error}=await admin.rpc("mc_director_update_app_settings",{p_actor_user_id:actorId,p_changes:body.changes}),issue=fail(error,"App settings could not be saved.");return issue||reply({settings:data});
+ }
+ if(body.action==="audit"){
+  const {data,error}=await admin.from("mc_director_audit_log").select("id,actor_user_id,action,target_type,target_id,details,created_at").order("created_at",{ascending:false}).limit(200),issue=fail(error,"Audit history could not be loaded.");return issue||reply({audit:data||[]});
+ }
+ return reply({error:"Unsupported Director action."},400);
+});
