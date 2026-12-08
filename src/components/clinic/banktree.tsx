@@ -41,16 +41,29 @@ export function LessonsScreen() {
   const [subId, setSubId] = useState<string | null>(null);
   const [note, setNote] = useState("I don’t agree with this. How about you?");
   const [managedAvailable, setManagedAvailable] = useState(false);
+  const [canManageLessonVideos, setCanManageLessonVideos] = useState(false);
   useEffect(() => {
     let active = true;
     if (!supabase || !me) return () => { active = false; };
-    void supabase.from("mc_lesson_topics").select("id", { count: "exact", head: true })
-      .eq("is_published", true).then(({ count, error }) => {
-        if (active && !error) setManagedAvailable((count ?? 0) > 0);
-      });
+    void (async () => {
+      const { data: auth } = await supabase.auth.getUser();
+      if (!auth.user) return;
+      const { data: roles } = await supabase.from("user_roles").select("role").eq("user_id", auth.user.id);
+      const director = (roles ?? []).some((row: {role:string}) => row.role === "director");
+      let assigned = false;
+      if (!director) {
+        const { data: grant } = await supabase.from("mc_lesson_video_managers").select("user_id").eq("user_id", auth.user.id).maybeSingle();
+        assigned = Boolean(grant);
+      }
+      if (active) setCanManageLessonVideos(director || assigned);
+      const { count, error } = await supabase.from("mc_lesson_topics").select("id", { count: "exact", head: true })
+        .eq("is_published", true);
+      if (active && !error) setManagedAvailable((count ?? 0) > 0);
+    })();
     return () => { active = false; };
   }, [me?.id]);
   if (!me) return null;
+  if (canManageLessonVideos) return <DirectorLessonAdmin />;
   if (managedAvailable) return <ManagedLessonsScreen />;
   const staff = me.role === "lead" || Boolean(me.subAdmin);
   const allowed = LEVELS.filter((item) => staff || item.id <= me.level);
