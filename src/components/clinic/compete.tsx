@@ -168,7 +168,17 @@ function ServerCompetitionDetail({ kind }: { kind: CompKind }) {
               } finally {
                 setBusy(false);
               }
-            })()}>Register</Btn> : <p className="mt-3 text-sm font-semibold text-clinic">Live stage · {String(competition.current_stage ?? 1)}</p>}
+            })()}>Register</Btn> : null}
+            {kind === "general" && competition.status !== "completed" ? <Btn className="mt-2" tone="ghost" disabled={busy} onClick={() => void (async () => {
+              setBusy(true); setMessage("");
+              try {
+                const result = await reenterStateCompetition(String(competition.id));
+                setMessage(result.charged ? "Stage 2 re-entry completed. 10 coins were charged." : "Stage 2 re-entry completed. The 10-coin fee is saved but charging is temporarily disabled.");
+                await refresh();
+              } catch (error) { setMessage(error instanceof Error ? error.message : "Re-entry is not available for this account."); }
+              finally { setBusy(false); }
+            })()}>Stage 1 re-entry · 10 coins</Btn> : null}
+            {kind === "spectator" ? <p className="mt-3 text-sm font-semibold text-clinic">Live stage · {String(competition.current_stage ?? 1)}</p> : null}
           </Card>
         );
       })}
