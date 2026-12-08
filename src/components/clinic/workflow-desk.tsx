@@ -140,7 +140,7 @@ export function WorkflowDesk() {
           </select>
           <Field className="mt-2" value={competitionState} onChange={(e)=>setCompetitionState(e.target.value)} placeholder="State / area (for State or Local competitions)" aria-label="Competition state"/>
           <label className="mt-2 block text-sm">Stages (1–10)<input className="mt-1 min-h-11 w-full rounded-2xl border border-line px-3" type="number" min="1" max="10" value={stageCount} onChange={(e) => setStageCount(Math.max(1,Math.min(10,Number(e.target.value)||1)))}/></label>
-          <Btn className="mt-2" disabled={busy || !competitionTitle.trim()} onClick={() => void run(async () => {
+          <Btn className="mt-2" disabled={busy || !competitionTitle.trim() || ((competitionTier==="state"||competitionTier==="local")&&!competitionState.trim())} onClick={() => void run(async () => {
             await createCompetition({title:competitionTitle,tier:competitionTier,state_code:competitionState.trim()||undefined,timezone:"Africa/Lagos",competition_scope:competitionTier==="local"?"state":"public",settings:{entry_coins:entryCoins},stages:Array.from({length:stageCount},(_,i)=>({title:"Stage "+(i+1),duration_minutes:60,...(i===stageCount-1?{}:{qualification_percent:50})}))});
             setCompetitionTitle("");
           },"Competition and stages created.")}>Create competition</Btn>
