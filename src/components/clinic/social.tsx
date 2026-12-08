@@ -374,6 +374,7 @@ export function CounselorScreen() {
   const films = useClinic((s) => s.films);
   const me = useClinic((s) => s.me());
   const [careStaff, setCareStaff] = useState(false);
+  const [callsEnabled, setCallsEnabled] = useState(false);
   const [incoming, setIncoming] = useState<Array<{ id: string; callerUserId: string; status: string; createdAt: string }>>([]);
   const [activeCall, setActiveCall] = useState<{ id: string; status: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -408,9 +409,10 @@ export function CounselorScreen() {
         if (!supabase) return;
         const { data: responseData, error: invokeError } = await supabase.functions.invoke("care-live", { method: "GET" });
         if (invokeError || !responseData) return;
-        const data = responseData as { staff?: boolean; calls?: typeof incoming; call?: { id: string; status: string } | null };
+        const data = responseData as { staff?: boolean; callsEnabled?: boolean; calls?: typeof incoming; call?: { id: string; status: string } | null };
         if (stopped) return;
         setCareStaff(Boolean(data.staff));
+        setCallsEnabled(Boolean(data.callsEnabled));
         if (data.staff) {
           const calls = data.calls ?? []; setIncoming(calls);
           const ringing = calls.find((c) => c.status === "ringing");
@@ -475,8 +477,8 @@ export function CounselorScreen() {
       ) : (
         <Card>
           <h3 className="font-semibold">Call the clinic</h3>
-          <p className="mt-1 text-sm text-muted">Tap once to dial Customer Care. The administrator's device is alerted immediately. If Customer Care is busy, you will hear a waiting message and a counselling or motivational video will play while you wait.</p>
-          {!activeCall ? <Btn className="mt-3" tone="clinic" disabled={busy || !me} onClick={() => void act("dial")}>{busy ? "Calling…" : "Call Customer Care"}</Btn> : (
+          <p className="mt-1 text-sm text-muted">Send Customer Care a written message at any time. Live calling will be enabled by the Director when the clinic's calling service is ready.</p>
+          {!activeCall ? <Btn className="mt-3" tone="clinic" disabled={busy || !me || !callsEnabled} onClick={() => void act("dial")}>{callsEnabled ? (busy ? "Calling…" : "Call Customer Care") : "Calling locked for now"}</Btn> : (
             <div className="mt-3 rounded-xl bg-mist p-3" aria-live="polite">
               <p className="font-semibold">{activeCall.status === "answered" ? "Customer Care answered. Connecting your call…" : "Calling Customer Care…"}</p>
               {activeCall.status === "ringing" ? <><p className="mt-1 text-sm">Kindly wait. Customer Care is busy.</p>{video ? <div className="mt-3"><p className="mb-2 text-sm font-semibold">While you wait: {video.title}</p><div className="aspect-video overflow-hidden rounded-xl bg-black"><iframe className="h-full w-full" src={`https://www.youtube-nocookie.com/embed/${video.id}?autoplay=1&mute=1&rel=0`} title={video.title} allow="autoplay; encrypted-media; picture-in-picture" allowFullScreen /></div></div> : <p className="mt-2 text-sm text-muted">Please stay on the line. A video will play when the approved video library is available.</p>}</> : null}
