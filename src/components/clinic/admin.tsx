@@ -363,6 +363,23 @@ export function AdminScreen() {
   const adverts = useClinic((s) => s.adverts);
   const setAdvert = useClinic((s) => s.setAdvert);
   const push = useClinic((s) => s.push);
+  const [directorAccess, setDirectorAccess] = useState(false);
+  const [directorAccessChecking, setDirectorAccessChecking] = useState(true);
+  useEffect(() => {
+    let live = true;
+    void (async () => {
+      try {
+        if (!supabase) return;
+        const { data, error } = await supabase.functions.invoke("clinic-account", { body: { action: "get_my_account" } });
+        if (error) return;
+        const grants = Array.isArray(data?.role_grants) ? data.role_grants : [];
+        if (live) setDirectorAccess(data?.status === "active" && grants.some((grant: { role?: string; branch_id?: string | null }) => grant.role === "director" && grant.branch_id == null));
+      } finally {
+        if (live) setDirectorAccessChecking(false);
+      }
+    })();
+    return () => { live = false; };
+  }, []);
   const [title, setTitle] = useState("Clinic notice");
   const [body, setBody] = useState("Read this before you continue.");
   const [source, setSource] = useState(channel);
@@ -385,6 +402,13 @@ export function AdminScreen() {
       <p className="text-sm text-muted">
         Manage which features are available and review clinic content.
       </p>
+      {directorAccessChecking ? <Card><p className="text-sm text-muted">Checking Director access…</p></Card> : directorAccess ? (
+        <Card>
+          <h3 className="text-lg font-semibold">Director Mathematics Clinic</h3>
+          <p className="mt-1 text-sm text-muted">Your global Director permission is verified. Open the separate Director control centre here.</p>
+          <Btn className="mt-3 w-full" tone="clinic" onClick={() => push({ name: "dmc" })}>Open Director control centre</Btn>
+        </Card>
+      ) : null}
       <DeskRules lead={lead} />
 
       {lead ? <ClinicSecurityReports /> : null}
