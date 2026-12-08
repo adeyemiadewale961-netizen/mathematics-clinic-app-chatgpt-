@@ -17,7 +17,9 @@ async function invokeClinicWorkflow<T extends Record<string, unknown> = Record<s
 
 export const createCompetition = (input: {
   title: string;
-  tier: "state" | "interstate_pro" | "national";
+  tier: "state" | "interstate_pro" | "national" | "local" | "teacher";
+  competition_scope?: "public" | "private" | "branch" | "state";
+  host_branch_id?: string;
   state_code?: string;
   timezone?: string;
   scheduled_start?: string;
