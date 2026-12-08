@@ -199,6 +199,7 @@ function ManagedLessonsScreen() {
   const visibleTopicIds = new Set(topicLevels.filter((x) => x.academic_level <= selectedLevel).map((x) => x.topic_id));
   const visibleTopics = topics.filter((x) => visibleTopicIds.has(x.id));
   const chosen = visibleTopics.find((x) => x.id === selectedTopic);
+  const childTopics = chosen ? visibleTopics.filter((x) => x.parent_topic_id === chosen.id) : [];
   const linkedVideos = chosen ? videoTopics.filter((x) => x.topic_id === chosen.id)
     .map((x) => videos.find((v) => v.id === x.video_id)).filter((x): x is ManagedVideo => Boolean(x)) : [];
   return <div className="space-y-3">
@@ -206,11 +207,12 @@ function ManagedLessonsScreen() {
     <p className="text-sm text-muted">Your access is cumulative: Level 2 includes Level 1 lessons, and Level 3 includes Levels 1 and 2. Only lessons published and shared with your association appear here.</p>
     {!chosen ? <>
       <div className="flex flex-wrap gap-2">{allowedLevels.map((n) => <Btn key={n} tone={selectedLevel===n?"clinic":"ghost"} onClick={() => {setSelectedLevel(n);setSelectedTopic("");}}>Level {n}</Btn>)}</div>
-      {visibleTopics.map((topic) => <button key={topic.id} className="w-full rounded-xl border border-line bg-card p-3 text-left" onClick={() => setSelectedTopic(topic.id)}><b>{topic.title}</b><span className="mt-1 block text-xs text-muted">{topic.parent_topic_id ? "Subtopic" : "Topic"}</span></button>)}
+      {visibleTopics.filter((topic) => !topic.parent_topic_id).map((topic) => <button key={topic.id} className="w-full rounded-xl border border-line bg-card p-3 text-left" onClick={() => setSelectedTopic(topic.id)}><b>{topic.title}</b><span className="mt-1 block text-xs text-muted">{topic.parent_topic_id ? "Subtopic" : "Topic"}</span></button>)}
       {!visibleTopics.length ? <p className="rounded-xl border border-line p-3 text-sm text-muted">No lessons have been published for this level yet.</p> : null}
     </> : <>
       <Btn tone="ghost" onClick={() => setSelectedTopic("")}>Back to topics</Btn>
       <h3 className="font-semibold">{chosen.title}</h3>
+      {childTopics.map((topic) => <button key={topic.id} className="w-full rounded-xl border border-line bg-card p-3 text-left" onClick={() => setSelectedTopic(topic.id)}><b>{topic.title}</b><span className="mt-1 block text-xs text-muted">Subtopic</span></button>)}
       {linkedVideos.map((video) => <Card key={video.id}>
         <p className="text-sm font-semibold">{watched.includes(video.youtube_video_id) ? "Watched" : "Not watched"}</p>
         <p className="mt-1 font-semibold">{video.title}</p>
