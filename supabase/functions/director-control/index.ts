@@ -43,6 +43,8 @@ Deno.serve(async(req:Request)=>{
  if(body.action==="assign_role"){
   const userId=typeof body.user_id==="string"?body.user_id:"",role=body.role,branchId=body.branch_id===null?null:typeof body.branch_id==="string"?body.branch_id:null;
   if(!uuid.test(userId)||!["lead","admin","teacher","student","parent"].includes(String(role))||(branchId!==null&&!uuid.test(branchId)))return reply({error:"Valid staff, role and branch details are required."},400);
+  if(role==="admin"&&!branchId)return reply({error:"Branch Admin must be assigned to a specific active branch."},400);
+  if(role==="lead"&&branchId)return reply({error:"Lead Admin is a global role; clear the branch selection."},400);
   const {data,error}=await admin.rpc("assign_user_role_with_audit",{p_actor_user_id:actorId,p_target_user_id:userId,p_role:role,p_branch_id:branchId}),issue=fail(error,"Role could not be assigned.");return issue||reply({assignment:data},201);
  }
  if(body.action==="revoke_role"){
