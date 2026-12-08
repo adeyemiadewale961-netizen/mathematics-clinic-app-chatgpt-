@@ -81,6 +81,13 @@ Deno.serve(async (req: Request) => {
     return reply({ ok: true, competition, stages: createdStages }, 201);
   }
 
+  if (action === "competition_reenter_state") {
+    if (!isUuid(body.competition_id)) return fail("A valid state competition is required.");
+    const { data, error } = await db.rpc("mc_reenter_state_competition", { p_competition_id: body.competition_id });
+    if (error) return fail(error.message || "State competition re-entry could not be completed.", error.code === "42501" ? 403 : 400);
+    return reply({ ok: true, ...data });
+  }
+
   if (action === "competition_transition") {
     if (!requireRole(staffRoles)) return fail("Competition administration permission is required.", 403);
     if (!isUuid(body.competition_id) || !isUuid(body.stage_id)) return fail("A valid competition and stage are required.");
