@@ -1,0 +1,29 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+
+const picker = await readFile(new URL("../src/components/clinic/lesson-admin.tsx", import.meta.url), "utf8");
+const client = await readFile(new URL("../src/lib/clinic/youtube.ts", import.meta.url), "utf8");
+const edge = await readFile(new URL("../supabase/functions/youtube-channel-videos/index.ts", import.meta.url), "utf8");
+const config = await readFile(new URL("../supabase/config.toml", import.meta.url), "utf8");
+
+test("Director lesson desk browses channel uploads as thumbnail cards with search, preview and paging", () => {
+  assert.match(picker, /Your YouTube channel/);
+  assert.match(picker, /video\.thumbnail/);
+  assert.match(picker, /Search your uploaded videos/);
+  assert.match(picker, /youtube-nocookie\.com\/embed/);
+  assert.match(picker, /Load more videos/);
+  assert.match(picker, /chooseVideo/);
+});
+
+test("channel browser uses the authenticated Google YouTube read-only token", () => {
+  assert.match(client, /provider_token/);
+  assert.match(client, /youtube-channel-videos/);
+  assert.match(edge, /youtube\.readonly/);
+  assert.match(edge, /playlistItems/);
+  assert.match(edge, /relatedPlaylists\?\.uploads/);
+  assert.match(edge, /user_roles/);
+  assert.match(edge, /Only the Director/);
+  assert.match(edge, /mathematicsclinicnigeria/);
+  assert.match(config, /\[functions\.youtube-channel-videos\]\nverify_jwt = true/);
+});
