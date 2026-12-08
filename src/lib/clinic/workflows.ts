@@ -118,6 +118,7 @@ export const requestParentCoins = (coins: number, note = "") =>
 
 
 export const listCompetitions = () => invokeClinicWorkflow<{ competitions: Array<Record<string, unknown>> }>("competition_list");
+export const reenterStateCompetition = (competition_id: string) => invokeClinicWorkflow<{ entry_id: string; stage_id: string; configured_fee: number; charged: boolean }>("competition_reenter_state", { competition_id });
 export const scheduleCompetitionStage = (input: { stage_id: string; scheduled_start: string; duration_minutes?: number; reason?: string }) =>
   invokeClinicWorkflow<{ stage: Record<string, unknown> }>("competition_schedule", input);
 export const readPracticeSettings = () => invokeClinicWorkflow<{ settings: Record<string, unknown> }>("practice_settings_read");
