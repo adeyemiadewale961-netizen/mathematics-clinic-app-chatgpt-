@@ -40,7 +40,7 @@ export async function connectYoutubeLiveChannel() {
     options: {
       scopes: "https://www.googleapis.com/auth/youtube",
       redirectTo: window.location.href,
-      queryParams: { access_type: "offline", prompt: "consent select_account" },
+      queryParams: { prompt: "consent select_account" },
     },
   });
   if (error) throw error;
