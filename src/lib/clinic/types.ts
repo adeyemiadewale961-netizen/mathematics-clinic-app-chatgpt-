@@ -82,6 +82,7 @@ export type Screen =
   | { name: "sponsor" }
   | { name: "guide" }
   | { name: "admin" }
+  | { name: "dmc" }
   | { name: "profile" }
   | { name: "coins" }
   | { name: "notifications" }
