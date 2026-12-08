@@ -145,6 +145,7 @@ export function WorkflowDesk() {
             setCompetitionTitle("");
           },"Competition and stages created.")}>Create competition</Btn>
           <Field className="mt-3" value={stageId} onChange={(e) => setStageId(e.target.value)} placeholder="Stage UUID for scheduling / qualification" aria-label="Stage ID"/>
+          <p className="mt-2 text-xs text-muted">Agreed weekly starts (Nigeria WAT): State Saturday 12:00, Interstate Pro Saturday 15:00, National Saturday 18:00. Choose the actual date and time below; local and teacher competitions are scheduled by their host.</p>
           <label className="mt-2 block text-sm">Schedule start<input className="mt-1 min-h-11 w-full rounded-2xl border border-line px-3" type="datetime-local" value={schedule} onChange={(e) => setSchedule(e.target.value)}/></label>
           <div className="mt-2 flex flex-wrap gap-2">
             <Btn tone="paper" disabled={busy || !stageId || !schedule} onClick={() => void run(() => scheduleCompetitionStage({stage_id:stageId,scheduled_start:new Date(schedule).toISOString()}),"Stage scheduled.")}>Schedule stage</Btn>
