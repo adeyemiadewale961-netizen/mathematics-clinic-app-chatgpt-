@@ -9,6 +9,12 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
   status,
   headers: { ...corsHeaders, "Content-Type": "application/json", "Cache-Control": "no-store" },
 });
+const rateLimitHash = async (value: string, secret: string) => {
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret),
+    { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const signature = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(value));
+  return Array.from(new Uint8Array(signature), (byte) => byte.toString(16).padStart(2, "0")).join("");
+};
 
 Deno.serve(async (request: Request) => {
   if (request.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
@@ -29,6 +35,22 @@ Deno.serve(async (request: Request) => {
   const admin = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } });
   const publicClient = createClient(url, anon, { auth: { persistSession: false, autoRefreshToken: false } });
 
+  try {
+    const bucketHash = await rateLimitHash("director_password_reset:" + email, service);
+    const { data: limit, error: limitError } = await admin.rpc("mc_consume_auth_rate_limit", {
+      p_bucket_hash: bucketHash,
+      p_action: "director_password_reset",
+      p_max_attempts: 3,
+      p_window_seconds: 3600,
+    });
+    if (limitError || !Array.isArray(limit) || typeof limit[0]?.allowed !== "boolean") {
+      return json({ error: "Password recovery protection is temporarily unavailable." }, 503);
+    }
+    if (!limit[0].allowed) return json({ error: "Too many password setup requests. Please try again later." }, 429);
+  } catch {
+    return json({ error: "Password recovery protection is temporarily unavailable." }, 503);
+  }
+
   const { data: account, error: accountError } = await admin.from("mc_clinic_accounts")
     .select("clinic_id, email").eq("clinic_id", "MCA01").maybeSingle();
   if (accountError) return json({ error: "Director account could not be verified." }, 503);
@@ -40,6 +62,10 @@ Deno.serve(async (request: Request) => {
     .select("user_id, identity_kind").eq("clinic_id", "MCA01").maybeSingle();
   if (identityError || !identity?.user_id || identity.identity_kind !== "google_pin") {
     return json({ error: "Director sign-in identity could not be verified." }, 503);
+  }
+  const { data: authUser, error: authUserError } = await admin.auth.admin.getUserById(identity.user_id);
+  if (authUserError || (authUser.user?.email ?? "").trim().toLowerCase() !== email) {
+    return json({ error: "Director sign-in identity could not be verified." }, 403);
   }
   const { data: grants, error: grantsError } = await admin.from("user_roles")
     .select("role, branch_id").eq("user_id", identity.user_id);
