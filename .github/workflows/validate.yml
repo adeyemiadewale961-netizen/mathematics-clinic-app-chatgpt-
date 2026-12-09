@@ -81,5 +81,5 @@ jobs:
           name: mathematics-clinic-packages-${{ github.sha }}
           path: release/*.zip
           if-no-files-found: warn
-          retention-days: 14
+          retention-days: 90
 
