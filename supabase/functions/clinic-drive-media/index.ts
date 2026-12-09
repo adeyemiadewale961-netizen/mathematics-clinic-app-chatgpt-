@@ -26,6 +26,28 @@ async function driveToken(admin: ReturnType<typeof createClient>) {
   if (error || !data) throw new Error("Google Drive has not been connected.");
   return getAccessToken(await decryptToken(data.refresh_token_ciphertext, data.encryption_iv, Deno.env.get("GOOGLE_TOKEN_ENCRYPTION_KEY")!));
 }
+
+async function ensureDriveFolder(token: string, name: string, parentId?: string) {
+  const escaped = name.replace(/\\\\/g, "\\\\\\\\").replace(/'/g, "\\\\'");
+  const clauses = ["mimeType='application/vnd.google-apps.folder'", "trashed=false", `name='${escaped}'`];
+  if (parentId) clauses.push(`'${parentId}' in parents`);
+  const query = new URLSearchParams({ q: clauses.join(" and "), fields: "files(id,name)", pageSize: "1" });
+  const listed = await fetch(`https://www.googleapis.com/drive/v3/files?${query}`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const found = await listed.json().catch(() => ({})) as { files?: { id?: string }[] };
+  if (!listed.ok) throw new Error("Could not inspect the Mathematics Clinic Drive folders.");
+  if (found.files?.[0]?.id) return found.files[0].id;
+  const created = await fetch("https://www.googleapis.com/drive/v3/files?fields=id,name", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ name, mimeType: "application/vnd.google-apps.folder", ...(parentId ? { parents: [parentId] } : {}) }),
+  });
+  const folder = await created.json().catch(() => ({})) as { id?: string };
+  if (!created.ok || !folder.id) throw new Error("Could not create an automatic Question Bank folder.");
+  return folder.id;
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
   if (req.method !== "POST") return json({ error: "POST required." }, 405);
@@ -41,8 +63,73 @@ Deno.serve(async (req: Request) => {
   const form = await req.formData().catch(() => null);
   if (!form) return json({ error: "Expected multipart form data." }, 400);
   const action = String(form.get("action") ?? "");
-  const { data: roles } = await admin.from("user_roles").select("role").eq("user_id", user.id);
+  const { data: roles } = await admin.from("user_roles").select("role,branch_id").eq("user_id", user.id);
   const staff = (roles ?? []).some((r: {role:string}) => ["director","admin","lead"].includes(r.role));
+
+  if (action === "archive_question_scan") {
+    const globalStaff = (roles ?? []).some((r: {role:string;branch_id?:string|null}) =>
+      ["director","admin","lead"].includes(r.role) && r.branch_id == null);
+    if (!globalStaff) return json({ error: "Only globally authorised Question Bank staff can archive original scan pages." }, 403);
+    const file = form.get("file");
+    const batchId = String(form.get("scan_batch_id") ?? "").trim();
+    if (!(file instanceof File)) return json({ error: "Choose the original page image first." }, 400);
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(batchId)) {
+      return json({ error: "The scan batch reference is invalid." }, 400);
+    }
+    const allowed = ["image/jpeg","image/png","image/webp"];
+    if (!allowed.includes(file.type) || file.size < 1 || file.size > 20 * 1024 * 1024) {
+      return json({ error: "Original scan must be a JPEG, PNG or WebP image under 20 MB." }, 413);
+    }
+    let relatedIds: string[] = [];
+    try {
+      const parsed = JSON.parse(String(form.get("question_ids") ?? "[]"));
+      if (!Array.isArray(parsed) || parsed.length > 100 || parsed.some((x) => typeof x !== "string" ||
+        !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(x))) {
+        return json({ error: "The related question references are invalid." }, 400);
+      }
+      relatedIds = [...new Set(parsed)];
+    } catch { return json({ error: "The related question references are invalid." }, 400); }
+    const { data: prior } = await admin.from("mc_question_scan_assets")
+      .select("id,file_name,mime_type,size_bytes,drive_file_id,related_question_ids")
+      .eq("owner_user_id", user.id).eq("scan_batch_id", batchId).maybeSingle();
+    if (prior) return json({ asset: prior, already_archived: true });
+    const token = await driveToken(admin);
+    const now = new Date();
+    const year = String(now.getUTCFullYear());
+    const month = String(now.getUTCMonth() + 1).padStart(2, "0");
+    let folder = await ensureDriveFolder(token, "Mathematics Clinic");
+    folder = await ensureDriveFolder(token, "Question Bank", folder);
+    folder = await ensureDriveFolder(token, "Original Scans", folder);
+    folder = await ensureDriveFolder(token, year, folder);
+    folder = await ensureDriveFolder(token, month, folder);
+    const extension = file.type === "image/png" ? "png" : file.type === "image/webp" ? "webp" : "jpg";
+    const date = now.toISOString().replace(/[-:]/g, "").replace(/\\.\\d{3}Z$/, "Z");
+    const fileName = `MC-QB-SCAN-${date}-${batchId.slice(0,8)}.${extension}`;
+    const multipart = new FormData();
+    multipart.append("metadata", new Blob([JSON.stringify({
+      name: fileName, mimeType: file.type, parents: [folder],
+      description: "Original Mathematics Clinic Question Bank page scan. Generated and filed automatically by the app.",
+    })], { type: "application/json" }));
+    multipart.append("file", file, fileName);
+    const uploaded = await fetch("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,mimeType,size", {
+      method: "POST", headers: { Authorization: `Bearer ${token}` }, body: multipart,
+    });
+    const driveFile = await uploaded.json().catch(() => ({})) as {id?:string;name?:string;mimeType?:string;size?:string};
+    if (!uploaded.ok || !driveFile.id) return json({ error: "Google Drive could not store the original scan page." }, 502);
+    const { data: asset, error: saveError } = await admin.from("mc_question_scan_assets").insert({
+      owner_user_id: user.id, scan_batch_id: batchId, drive_file_id: driveFile.id,
+      file_name: driveFile.name ?? fileName, mime_type: driveFile.mimeType ?? file.type,
+      size_bytes: Number(driveFile.size ?? file.size), related_question_ids: relatedIds,
+    }).select("id,file_name,mime_type,size_bytes,drive_file_id,related_question_ids").single();
+    if (saveError) {
+      await fetch(`https://www.googleapis.com/drive/v3/files/${driveFile.id}`, {
+        method: "DELETE", headers: { Authorization: `Bearer ${token}` },
+      }).catch(() => {});
+      return json({ error: "The image was uploaded but its secure archive record failed. Please retry." }, 500);
+    }
+    return json({ asset, already_archived: false }, 201);
+  }
+
   if (action === "upload") {
     const file = form.get("file"), kind = String(form.get("kind") ?? "advert_video");
     if (!(file instanceof File)) return json({ error: "A file is required." }, 400);
