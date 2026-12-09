@@ -24,6 +24,7 @@ Deno.serve(async(req:Request)=>{
   const {data:managerRole,error:managerError}=await db.from("user_roles").select("role").eq("user_id",actor).in("role",["manager","admin","lead"]).limit(1).maybeSingle();
   if(managerError)return reply({error:"Department reporting permission could not be checked."},503);
   if(!managerRole)return reply({error:"Only department managers and authorised admins can access staff reports."},403);
+  if(action==="forward_department_report"&&managerRole.role!=="manager")return reply({error:"Only the assigned department manager can forward the monthly report."},403);
  }
  const paystack=Deno.env.get("PAYSTACK_SECRET_KEY");
  const fail=(e:unknown,fallback:string)=>reply({error:e instanceof Error?e.message:fallback},400);
