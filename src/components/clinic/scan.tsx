@@ -40,10 +40,12 @@ function PinchZoomPreview({ file }: { file: File }) {
     reader.readAsDataURL(file);
     return () => reader.abort();
   }, [file]);
-  const distance = (touches: { 0: { clientX: number; clientY: number }; 1: { clientX: number; clientY: number } }) => Math.hypot(
-    touches[0].clientX - touches[1].clientX,
-    touches[0].clientY - touches[1].clientY,
-  );
+  const distance = (touches: { item(index: number): { clientX: number; clientY: number } | null }) => {
+    const first = touches.item(0);
+    const second = touches.item(1);
+    if (!first || !second) return 0;
+    return Math.hypot(first.clientX - second.clientX, first.clientY - second.clientY);
+  };
   return <div className="rounded-2xl border border-line p-2">
     <div className="flex items-center justify-between gap-2 text-xs">
       <span className="font-semibold">Scanned page · pinch with two fingers to zoom</span>
