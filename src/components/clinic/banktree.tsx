@@ -491,8 +491,12 @@ function CloudQuestionBank() {
 
 export function BankDesk() {
   const me = useClinic((s) => s.me());
+  const curriculumTopics = useClinic((s) => s.lessonTopics);
   const [level, setLevel] = useState<Level>(me?.level ?? 1);
-  const [topic, setTopic] = useState("General Mathematics");
+  const [topic, setTopic] = useState("");
+  const [subtopic, setSubtopic] = useState("");
+  const levelTopics = curriculumTopics.filter((item) => item.level === level);
+  const selectedTopic = levelTopics.find((item) => item.name === topic);
   const staff = Boolean(me && (me.role === "lead" || me.subAdmin));
   if (!staff) return <Card><p className="text-sm">The Question Bank is a staff desk. Open it from Staff.</p></Card>;
   return (
@@ -505,11 +509,12 @@ export function BankDesk() {
         <p className="mt-1 text-sm text-muted">Choose the default level and topic for the next scan. You can change the level and topic on a single question before saving.</p>
         <div className="mt-2 grid grid-cols-2 gap-2">
           <label className="text-sm">Level<select className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-2" value={level} onChange={(e)=>setLevel(Number(e.target.value) as Level)}>{LEVELS.map((item)=><option key={item.id} value={item.id}>Level {item.id}</option>)}</select></label>
-          <label className="text-sm">Topic<input className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-3" value={topic} onChange={(e)=>setTopic(e.target.value)} /></label>
+          <label className="text-sm">Topic<select className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-2" value={topic} onChange={(e)=>{setTopic(e.target.value);setSubtopic("");}}><option value="">Select topic</option><option value="Not sure">Not sure</option>{levelTopics.map((item)=><option key={item.id} value={item.name}>{item.name}</option>)}</select></label>
         </div>
+        <label className="mt-2 block text-sm">Subtopic (optional)<select className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-2" value={subtopic} onChange={(e)=>setSubtopic(e.target.value)}><option value="">Not selected</option><option value="Not sure">Not sure</option>{selectedTopic?.subs.map((item)=><option key={item.id} value={item.name}>{item.name}</option>)}</select></label>
       </Card>
-      <SingleScan level={level} topic={topic}/>
-      <MultiScan level={level} topic={topic}/>
+      <SingleScan level={level} topic={topic} subtopic={subtopic} curriculumTopics={curriculumTopics}/>
+      <MultiScan level={level} topic={topic} subtopic={subtopic} curriculumTopics={curriculumTopics}/>
     </div>
   );
 }
