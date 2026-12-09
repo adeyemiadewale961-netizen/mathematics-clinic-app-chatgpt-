@@ -540,32 +540,43 @@ export { DirectorControlPanel } from "@/components/clinic/director-panel";
 export function StaffScreen() {
   const me = useClinic((s) => s.me());
   const push = useClinic((s) => s.push);
-  const [step, setStep] = useState<"ask" | "in">("ask");
-  const [answer, setAnswer] = useState("");
   const [director, setDirector] = useState(false);
+  const [allowed, setAllowed] = useState(false);
   const [canUseDirectorAi, setCanUseDirectorAi] = useState(false);
   const [canManageStoryStudio, setCanManageStoryStudio] = useState(false);
   const [checking, setChecking] = useState(true);
+
   useEffect(() => {
     let live = true;
     void (async () => {
       try {
-        if (!supabase) return;
-        const { data, error } = await supabase.functions.invoke("clinic-account", { body: { action: "get_my_account" } });
-        if (error) return;
-        const grants = Array.isArray(data?.role_grants) ? data.role_grants : [];
-        if (live) setDirector(data?.status === "active" && grants.some((grant: { role?: string; branch_id?: string | null }) => grant.role === "director" && grant.branch_id == null));
+        const access = await getMyClinicStaffAccess();
+        if (live) {
+          setDirector(access.isDirector);
+          setAllowed(access.canAccessLeadDesk);
+        }
+      } catch {
+        if (live) {
+          setDirector(false);
+          setAllowed(false);
+        }
       } finally {
         if (live) setChecking(false);
       }
     })();
     return () => { live = false; };
-  }, []);
+  }, [me?.id]);
+
   useEffect(() => {
     let live = true;
     void (async () => {
+      if (!allowed) {
+        setCanUseDirectorAi(false);
+        setCanManageStoryStudio(false);
+        return;
+      }
       try {
-        if (!supabase || !me || (me.role !== "lead" && !me.subAdmin)) return;
+        if (!supabase) return;
         const [aiResult, storyResult] = await Promise.all([
           supabase.functions.invoke("director-control", { body: { action: "check_ai_access" } }),
           supabase.functions.invoke("director-control", { body: { action: "check_story_access" } }),
@@ -579,13 +590,13 @@ export function StaffScreen() {
       }
     })();
     return () => { live = false; };
-  }, [me?.id, me?.role, me?.subAdmin]);
+  }, [allowed, me?.id]);
+
   if (!me) return null;
-  const allowed = me.role === "lead" || Boolean(me.subAdmin);
   return (
     <div className="space-y-3">
       <h2 className="font-display text-3xl text-navy">Staff</h2>
-      {checking ? <p className="text-sm text-muted">Checking your assigned access…</p> : null}
+      {checking ? <p className="text-sm text-muted">Verifying your assigned Clinic permissions…</p> : null}
       {director ? (
         <Card>
           <h3 className="text-xl font-semibold">DMC · Director Mathematics Clinic</h3>
@@ -594,18 +605,10 @@ export function StaffScreen() {
           <p className="mt-2 text-xs text-muted">The Director control centre includes staff roles, department permissions, finance settings, competition controls, lessons and audit history. Sensitive actions are checked by the backend.</p>
         </Card>
       ) : null}
-      {!allowed ? <p className="text-sm text-muted">No Lead or Branch Admin desk access is assigned to this account.</p> : null}
-      {allowed && step === "ask" ? (
-        <Card>
-          <p className="font-semibold">Staff verification</p>
-          <p className="mt-1 text-sm text-muted">This legacy staff check is not a security boundary. Use your assigned account access; do not enter a shared secret here.</p>
-          <Field className="mt-2" value={answer} onChange={(e) => setAnswer(e.target.value)} aria-label="Staff check" placeholder="Optional staff note" />
-          <Btn className="mt-3" onClick={() => setStep("in")}>Continue to staff desk</Btn>
-        </Card>
-      ) : null}
-      {allowed && step === "in" ? (
+      {!checking && !allowed ? <p className="text-sm text-muted">No Lead or Branch Admin permission is assigned to this signed-in account.</p> : null}
+      {allowed ? (
         <div className="space-y-2">
-          <p className="text-sm">Staff desk · access is limited to the permissions assigned to this account.</p>
+          <p className="text-sm">Staff desk · access is verified from your current Supabase role grants.</p>
           <Btn className="w-full" onClick={() => push({ name: "bankdesk" })}>Question Bank</Btn>
           <Btn className="w-full" tone="paper" onClick={() => push({ name: "staff-tasks" })}>My assigned tasks</Btn>
           {canUseDirectorAi ? <Btn className="w-full" tone="paper" onClick={() => push({ name: "director-ai" })}>Director AI assistant</Btn> : null}
