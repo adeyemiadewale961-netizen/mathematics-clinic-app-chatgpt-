@@ -48,6 +48,147 @@ Deno.serve(async (req: Request) => {
   const action = asText(body.action, 80);
   const fail = (message: string, status = 400) => reply({ error: message }, status);
 
+  if (action === "local_competition_create") {
+    const { data: link, error: linkError } = await db.from("mc_clinic_identity_links")
+      .select("clinic_id").eq("user_id", userId).maybeSingle();
+    if (linkError || !link) return fail("Your Mathematics Clinic account could not be verified.", 403);
+    const { data: account, error: accountError } = await db.from("mc_clinic_accounts")
+      .select("clinic_id,account_role,account_status,state,full_name").eq("clinic_id", link.clinic_id).maybeSingle();
+    if (accountError || !account || account.account_status !== "active" || account.account_role !== "student") {
+      return fail("Only an active student account can host a Local Competition.", 403);
+    }
+    const title = asText(body.title, 120) || "Local Competition";
+    const now = new Date().toISOString();
+    const { data: competition, error: competitionError } = await db.from("mc_competitions").insert({
+      title, competition_tier: "local", state_code: null, competition_scope: "private",
+      host_branch_id: null, created_for_role: "student", status: "active",
+      scheduled_start: now, timezone: "Africa/Lagos",
+      settings: { mode: "normal", invite_only: true, created_from: "friend_invite", host_user_id: userId },
+      created_by: userId,
+    }).select("*").single();
+    if (competitionError || !competition) return fail("Your Local Competition could not be created.", 500);
+    const { data: stage, error: stageError } = await db.from("mc_competition_stages").insert({
+      competition_id: competition.id, stage_number: 1, title: "Local Challenge",
+      status: "active", scheduled_start: now, started_at: now, duration_minutes: 1440,
+      scoring_rules: { mode: "normal", question_count: 20 },
+    }).select("*").single();
+    if (stageError || !stage) {
+      await db.from("mc_competitions").delete().eq("id", competition.id);
+      return fail("The Local Competition room could not be opened.", 500);
+    }
+    const { error: entryError } = await db.from("mc_competition_entries").insert({
+      competition_id: competition.id, stage_id: stage.id, user_id: userId,
+      entry_status: "eligible", entry_coins: 0, score: 0,
+    });
+    if (entryError) {
+      await db.from("mc_competitions").delete().eq("id", competition.id);
+      return fail("Your host entry could not be created.", 500);
+    }
+    return reply({ ok: true, competition, stage, host: { clinic_id: account.clinic_id, full_name: account.full_name } }, 201);
+  }
+
+  if (action === "local_competition_invite") {
+    if (!isUuid(body.competition_id)) return fail("Choose a valid Local Competition.");
+    const contact = asText(body.contact, 80);
+    if (!contact) return fail("Enter your friend's phone number or Clinic ID.");
+    const { data: competition, error: competitionError } = await db.from("mc_competitions")
+      .select("id,title,competition_tier,status,created_by")
+      .eq("id", body.competition_id).eq("competition_tier", "local").eq("created_by", userId).maybeSingle();
+    if (competitionError || !competition || competition.status !== "active") return fail("Only the host can invite friends to an active Local Competition.", 403);
+    let targetAccount: Record<string, unknown> | null = null;
+    const clinicLookup = await db.from("mc_clinic_accounts")
+      .select("clinic_id,full_name,phone,account_role,account_status")
+      .ilike("clinic_id", contact).maybeSingle();
+    if (clinicLookup.data) targetAccount = clinicLookup.data;
+    if (!targetAccount) {
+      const digits = contact.replace(/\\D/g, "");
+      if (digits.length < 7) return fail("Enter a valid phone number or Mathematics Clinic ID.");
+      const phoneLookup = await db.from("mc_clinic_accounts")
+        .select("clinic_id,full_name,phone,account_role,account_status")
+        .ilike("phone", "%" + digits.slice(-10)).limit(3);
+      if (phoneLookup.error) return fail("Friend lookup could not be completed.", 503);
+      if ((phoneLookup.data ?? []).length > 1) return fail("More than one account matched that phone number. Use the friend's Clinic ID instead.", 409);
+      targetAccount = phoneLookup.data?.[0] ?? null;
+    }
+    if (!targetAccount || targetAccount.account_status !== "active" || targetAccount.account_role !== "student") {
+      return fail("No active student account was found. Ask your friend for their Mathematics Clinic ID.", 404);
+    }
+    const { data: targetLink, error: targetLinkError } = await db.from("mc_clinic_identity_links")
+      .select("user_id").eq("clinic_id", String(targetAccount.clinic_id)).maybeSingle();
+    if (targetLinkError || !targetLink?.user_id) return fail("That Clinic account is not ready to receive invitations.", 404);
+    if (targetLink.user_id === userId) return fail("You cannot invite yourself.", 400);
+    const { data: existing } = await db.from("mc_local_competition_invites")
+      .select("id,status").eq("competition_id", competition.id).eq("invitee_user_id", targetLink.user_id).maybeSingle();
+    if (existing?.status === "accepted") return fail("This friend has already joined your competition.", 409);
+    const { data: invite, error: inviteError } = await db.from("mc_local_competition_invites").upsert({
+      competition_id: competition.id, inviter_user_id: userId, invitee_user_id: targetLink.user_id,
+      status: "pending", responded_at: null,
+    }, { onConflict: "competition_id,invitee_user_id" }).select("*").single();
+    if (inviteError || !invite) return fail("The invitation could not be sent.", 500);
+    return reply({ ok: true, invite, friend: { clinic_id: targetAccount.clinic_id, full_name: targetAccount.full_name } }, 201);
+  }
+
+  if (action === "local_competition_invites_list") {
+    const { data: invites, error: invitesError } = await db.from("mc_local_competition_invites")
+      .select("*").or("inviter_user_id.eq." + userId + ",invitee_user_id.eq." + userId)
+      .order("created_at", { ascending: false }).limit(100);
+    if (invitesError) return fail("Local Competition invitations could not be loaded.", 503);
+    const rows = invites ?? [];
+    const competitionIds = [...new Set(rows.map((row: Record<string, unknown>) => String(row.competition_id)))];
+    const userIds = [...new Set(rows.flatMap((row: Record<string, unknown>) => [String(row.inviter_user_id), String(row.invitee_user_id)]))];
+    const { data: competitionsRows } = competitionIds.length
+      ? await db.from("mc_competitions").select("id,title,status,created_by").in("id", competitionIds)
+      : { data: [] };
+    const { data: linksRows } = userIds.length
+      ? await db.from("mc_clinic_identity_links").select("user_id,clinic_id").in("user_id", userIds)
+      : { data: [] };
+    const clinicIds = (linksRows ?? []).map((row: Record<string, unknown>) => String(row.clinic_id));
+    const { data: accountsRows } = clinicIds.length
+      ? await db.from("mc_clinic_accounts").select("clinic_id,full_name").in("clinic_id", clinicIds)
+      : { data: [] };
+    const compMap = new Map((competitionsRows ?? []).map((row: Record<string, unknown>) => [String(row.id), row]));
+    const linkMap = new Map((linksRows ?? []).map((row: Record<string, unknown>) => [String(row.user_id), String(row.clinic_id)]));
+    const accountMap = new Map((accountsRows ?? []).map((row: Record<string, unknown>) => [String(row.clinic_id), row]));
+    const result = rows.map((row: Record<string, unknown>) => {
+      const inviterClinic = linkMap.get(String(row.inviter_user_id));
+      const inviteeClinic = linkMap.get(String(row.invitee_user_id));
+      return {
+        ...row, competition: compMap.get(String(row.competition_id)) ?? null,
+        inviter: accountMap.get(inviterClinic ?? "") ?? null,
+        invitee: accountMap.get(inviteeClinic ?? "") ?? null,
+        direction: row.invitee_user_id === userId ? "incoming" : "outgoing",
+      };
+    });
+    return reply({ ok: true, invitations: result });
+  }
+
+  if (action === "local_competition_invite_respond") {
+    if (!isUuid(body.invite_id) || !["accepted","declined"].includes(String(body.response))) return fail("Choose a valid invitation response.");
+    const { data: invite, error: inviteError } = await db.from("mc_local_competition_invites")
+      .select("*").eq("id", body.invite_id).eq("invitee_user_id", userId).eq("status", "pending").maybeSingle();
+    if (inviteError || !invite) return fail("This invitation is no longer available.", 404);
+    if (body.response === "accepted") {
+      const { data: competition, error: competitionError } = await db.from("mc_competitions")
+        .select("id,status,competition_tier").eq("id", invite.competition_id).maybeSingle();
+      if (competitionError || !competition || competition.competition_tier !== "local" || competition.status !== "active") {
+        return fail("This Local Competition is no longer open.", 409);
+      }
+      const { data: stage, error: stageError } = await db.from("mc_competition_stages")
+        .select("id").eq("competition_id", invite.competition_id).eq("stage_number", 1).eq("status", "active").maybeSingle();
+      if (stageError || !stage) return fail("The Local Competition has already closed.", 409);
+      const { error: entryError } = await db.from("mc_competition_entries").upsert({
+        competition_id: invite.competition_id, stage_id: stage.id, user_id: userId,
+        entry_status: "eligible", entry_coins: 0, score: 0,
+      }, { onConflict: "stage_id,user_id", ignoreDuplicates: true });
+      if (entryError) return fail("You could not join this Local Competition.", 500);
+    }
+    const { data: updated, error: updateError } = await db.from("mc_local_competition_invites")
+      .update({ status: body.response, responded_at: new Date().toISOString() })
+      .eq("id", invite.id).eq("invitee_user_id", userId).eq("status", "pending").select("*").single();
+    if (updateError || !updated) return fail("Your invitation response could not be saved.", 500);
+    return reply({ ok: true, invite: updated });
+  }
+
   if (action === "competition_create") {
     if (!requireRole(staffRoles)) return fail("Competition administration permission is required.", 403);
     const title = asText(body.title, 200);
