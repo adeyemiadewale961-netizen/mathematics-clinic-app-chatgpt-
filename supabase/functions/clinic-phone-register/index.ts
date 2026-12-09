@@ -73,7 +73,28 @@ Deno.serve(async (request: Request) => {
   const level = Number(body.academic_level);
   const state = typeof body.state === "string" ? body.state.trim() : "";
   const country = typeof body.country === "string" ? body.country.trim() : "";
+  const termsVersion = typeof body.terms_version === "string" ? body.terms_version.trim() : "";
+  const privacyVersion = typeof body.privacy_version === "string" ? body.privacy_version.trim() : "";
+  const paymentPolicyVersion = typeof body.payment_policy_version === "string" ? body.payment_policy_version.trim() : "";
+  const guardianConsent = body.guardian_consent === true;
+  const guardianName = typeof body.guardian_name === "string" ? body.guardian_name.trim() : "";
+  const guardianRelationship = typeof body.guardian_relationship === "string" ? body.guardian_relationship.trim() : "";
+  const guardianPhone = phoneDigits(body.guardian_phone);
+  const birthYear = Number(body.birth_year);
+  const birthMonth = Number(body.birth_month);
+  const birthDay = Number(body.birth_day);
+  const minor = Number.isInteger(birthYear) && birthYear > 1900 && birthYear <= new Date().getUTCFullYear() - 18 ? false : Number.isInteger(birthYear) && birthYear > 1900 && birthYear <= new Date().getUTCFullYear();
+
   if (country.length < 2 || country.length > 100) return json({ error: "Enter your country." }, 400);
+  if (!termsVersion || !privacyVersion || !paymentPolicyVersion || termsVersion.length>80 || privacyVersion.length>80 || paymentPolicyVersion.length>80) {
+    return json({ error: "Please review and accept the current Terms of Service, Privacy Policy and Payments Policy before registering." }, 400);
+  }
+  if (minor && (!guardianConsent || guardianName.length<2 || guardianName.length>160 || guardianRelationship.length<2 || guardianRelationship.length>60 || guardianPhone.length<8 || guardianPhone.length>15)) {
+    return json({ error: "A parent or legal guardian must provide their name, relationship and phone number and confirm consent before a minor can register." }, 400);
+  }
+  if (!minor && guardianConsent && (guardianName.length<2 || guardianRelationship.length<2 || guardianPhone.length<8 || guardianPhone.length>15)) {
+    return json({ error: "Complete the parent or guardian details, or leave guardian consent unchecked." }, 400);
+  }
   if (((phone.length > 0 && (phone.length < 8 || phone.length > 15)) || (phone.length === 0 && !email)) || !/^\d{4}$/.test(pin)) {
     return json({ error: "Enter a valid phone number and the same four-digit PIN twice." }, 400);
   }
@@ -142,6 +163,26 @@ Deno.serve(async (request: Request) => {
         ? "This account could not be created because one of its account details conflicts with an existing record."
         : "Your account could not be created. Please check your details and try again.";
       return json({ error: message }, accountError?.code === "23505" ? 409 : 503);
+    }
+
+    const { error: consentError } = await admin.from("mc_policy_acceptances").insert({
+      auth_user_id: created.user.id,
+      clinic_id: account.clinic_id,
+      account_role: role,
+      terms_version: termsVersion,
+      privacy_version: privacyVersion,
+      payment_policy_version: paymentPolicyVersion,
+      accepted_at: new Date().toISOString(),
+      guardian_consent: guardianConsent,
+      guardian_name: guardianConsent ? guardianName : null,
+      guardian_relationship: guardianConsent ? guardianRelationship : null,
+      guardian_phone: guardianConsent ? guardianPhone : null,
+      consent_method: "registration_checkbox"
+    });
+    if (consentError) {
+      console.error("clinic-phone-register policy acceptance insert failed", { code: consentError.code });
+      await admin.auth.admin.deleteUser(created.user.id);
+      return json({ error: "Your policy agreement could not be securely recorded. Please try again." }, 503);
     }
 
     const hashedToken = await issueSessionToken(admin, authEmail);
