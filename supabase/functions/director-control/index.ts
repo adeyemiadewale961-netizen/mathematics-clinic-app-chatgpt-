@@ -43,9 +43,11 @@ Deno.serve(async(req:Request)=>{
   if(!uuid.test(String(body.task_id??"")))return reply({error:"A valid task is required."},400);
   const status=String(body.status??"");
   if(!["in_progress","blocked","completed"].includes(status))return reply({error:"Choose a valid task status."},400);
-  const {data:task,error:taskError}=await admin.from("mc_director_tasks").select("id,assigned_to").eq("id",body.task_id).maybeSingle();
+  const {data:task,error:taskError}=await admin.from("mc_director_tasks").select("id,assigned_to,status,due_at").eq("id",body.task_id).maybeSingle();
   if(taskError||!task)return reply({error:"Task not found."},404);
   if(!isDirector&&task.assigned_to!==actorId)return reply({error:"Only the assigned staff member or Director can update this task."},403);
+  if(!isDirector&&task.status==="completed")return reply({error:"This completed task report is locked. Contact your manager if a correction is required."},409);
+  if(!isDirector&&task.due_at&&Date.parse(task.due_at)<Date.now())return reply({error:"The deadline has passed. This task will remain recorded for the monthly report; contact your manager if an exception is required."},409);
   const {data:updated,error:updateError}=await admin.from("mc_director_tasks").update({
     status,...(typeof body.staff_response==="string"?{staff_response:body.staff_response.trim().slice(0,4000)}:{}),
     updated_at:new Date().toISOString(),completed_at:status==="completed"?new Date().toISOString():null,
