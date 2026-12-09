@@ -3,6 +3,7 @@ import { Btn, Card, Field, Area } from "@/components/clinic/chrome";
 import { MultiScan, SingleScan } from "@/components/clinic/scan";
 import { useClinic } from "@/lib/clinic/store";
 import { supabase } from "@/lib/auth/supabase-client";
+import { getMyClinicStaffAccess } from "@/lib/clinic/backend-auth";
 import { createCloudQuestion, listCloudQuestions, reviewCloudQuestion, submitCloudQuestion, updateCloudQuestion, reviseCloudQuestion, getQuestionBankSettings, setWrittenSolutionPrice, setWrittenSolutionRelease, saveCloudWrittenSolution, submitCloudWrittenSolution, reviewCloudWrittenSolution, saveCloudVideoSolution, type CloudQuestion, type CloudVideoSolution } from "@/lib/clinic/question-bank";
 import { CHOICES, LEVELS, type Choice, type Level } from "@/lib/clinic/types";
 import { DirectorLessonAdmin } from "@/components/clinic/lesson-admin";
@@ -495,10 +496,21 @@ export function BankDesk() {
   const [level, setLevel] = useState<Level>(me?.level ?? 1);
   const [topic, setTopic] = useState("");
   const [subtopic, setSubtopic] = useState("");
+  const [staff, setStaff] = useState(false);
+  const [checkingStaff, setCheckingStaff] = useState(true);
+  useEffect(() => {
+    let live = true;
+    void getMyClinicStaffAccess().then(
+      (access) => { if (live) setStaff(access.canAccessLeadDesk); },
+      () => { if (live) setStaff(false); },
+    ).finally(() => { if (live) setCheckingStaff(false); });
+    return () => { live = false; };
+  }, [me?.id]);
   const levelTopics = curriculumTopics.filter((item) => item.level === level);
   const selectedTopic = levelTopics.find((item) => item.name === topic);
-  const staff = Boolean(me && (me.role === "lead" || me.subAdmin));
-  if (!staff) return <Card><p className="text-sm">The Question Bank is a staff desk. Open it from Staff.</p></Card>;
+  if (!me) return null;
+  if (checkingStaff) return <Card><p className="text-sm">Verifying your Question Bank permissions…</p></Card>;
+  if (!staff) return <Card><p className="text-sm">The Question Bank is a staff desk. Your signed-in account has no authorised staff grant.</p></Card>;
   return (
     <div className="space-y-3">
       <h2 className="font-display text-3xl text-navy">Question Bank</h2>
