@@ -530,16 +530,34 @@ Deno.serve(async (req: Request) => {
 
   if (action === "competition_list") {
     const { data, error } = await db.from("mc_competitions")
-      .select("id,title,competition_tier,state_code,status,timezone,scheduled_start,current_stage,settings,created_at,stages:mc_competition_stages(id,stage_number,title,status,scheduled_start,duration_minutes,qualification_percent,qualification_limit)")
+      .select("id,title,competition_tier,state_code,status,timezone,scheduled_start,current_stage,settings,created_at,created_by,competition_scope,stages:mc_competition_stages(id,stage_number,title,status,scheduled_start,duration_minutes,qualification_percent,qualification_limit)")
       .in("status", ["scheduled","active","paused","completed"]).order("scheduled_start", { ascending: true, nullsFirst: false }).limit(200);
-    return error ? fail("Competition schedule could not be loaded.", 503) : reply({ ok: true, competitions: data ?? [] });
+    if (error) return fail("Competition schedule could not be loaded.", 503);
+    const { data: inviteRows, error: inviteError } = await db.from("mc_local_competition_invites")
+      .select("competition_id").or("inviter_user_id.eq." + userId + ",invitee_user_id.eq." + userId)
+      .in("status", ["pending","accepted"]);
+    if (inviteError) return fail("Private competition access could not be checked.", 503);
+    const { data: entryRows, error: entryError } = await db.from("mc_competition_entries")
+      .select("competition_id").eq("user_id", userId);
+    if (entryError) return fail("Competition membership could not be checked.", 503);
+    const visiblePrivateIds = new Set([
+      ...(inviteRows ?? []).map((row: Record<string, unknown>) => String(row.competition_id)),
+      ...(entryRows ?? []).map((row: Record<string, unknown>) => String(row.competition_id)),
+    ]);
+    const visible = (data ?? []).filter((row: Record<string, unknown>) =>
+      row.competition_scope !== "private" || row.created_by === userId || visiblePrivateIds.has(String(row.id))
+    );
+    return reply({ ok: true, competitions: visible });
   }
 
   if (action === "competition_register") {
     if (!isUuid(body.competition_id)) return fail("A valid competition is required.");
     const { data: competition, error: competitionError } = await db.from("mc_competitions")
-      .select("id,status,current_stage,settings").eq("id", body.competition_id).single();
+      .select("id,status,current_stage,settings,competition_tier,competition_scope").eq("id", body.competition_id).single();
     if (competitionError || !competition || !["scheduled","active"].includes(competition.status)) return fail("This competition is not accepting entries.", 409);
+    if (competition.competition_tier === "local" && competition.competition_scope === "private") {
+      return fail("This is a private friend competition. Accept the invitation from your Competition inbox to join.", 403);
+    }
     const { data: stage, error: stageError } = await db.from("mc_competition_stages")
       .select("id,status").eq("competition_id", competition.id).eq("stage_number", competition.current_stage).single();
     if (stageError || !stage || !["pending","scheduled","active"].includes(stage.status)) return fail("The current competition stage is not open for registration.", 409);
