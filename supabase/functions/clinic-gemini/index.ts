@@ -14,7 +14,7 @@ Deno.serve(async (req: Request) => {
     status: 405, headers: { ...corsHeaders, "Content-Type": "application/json" },
   });
 
-  const token = req.headers.get("Authorization")?.match(/^Bearer\\s+(.+)$/i)?.[1];
+  const token = req.headers.get("Authorization")?.match(/^Bearer\s+(.+)$/i)?.[1];
   if (!token) return new Response(JSON.stringify({ error: "Sign in with an authorised Director account first." }), {
     status: 401, headers: { ...corsHeaders, "Content-Type": "application/json", "Cache-Control": "no-store" },
   });
