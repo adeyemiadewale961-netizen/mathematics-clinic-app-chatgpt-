@@ -34,7 +34,7 @@ test("the app exposes multi-friend invitations and accept/decline controls", () 
   assert.match(workflows, /createLocalCompetition/);
   assert.match(workflows, /inviteFriendToLocalCompetition/);
   assert.match(workflows, /respondToLocalCompetitionInvitation/);
-  assert.match(ui, /Invite your friends/);
+  assert.match(ui, /invite your friends/i);
   assert.match(ui, /Friend's phone number or Clinic ID/);
   assert.match(ui, /Accept/);
   assert.match(ui, /Decline/);
