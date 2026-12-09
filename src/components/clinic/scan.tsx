@@ -4,7 +4,7 @@ import { archiveQuestionScan, detectQuestions } from "@/lib/clinic/scan";
 import { SAMPLE_PAGE, splitPageText, type SplitQuestion } from "@/lib/clinic/split-page";
 import { createCloudQuestion, saveCloudWrittenSolution, submitCloudQuestion, updateCloudQuestion } from "@/lib/clinic/question-bank";
 import { useClinic } from "@/lib/clinic/store";
-import { CHOICES, LEVELS, type Choice, type Level, type ScanBox } from "@/lib/clinic/types";
+import { CHOICES, LEVELS, type Choice, type Level, type ScanBox, type LessonTopic } from "@/lib/clinic/types";
 
 function shrink(file: File) {
   return new Promise<string>((resolve, reject) => {
@@ -33,7 +33,7 @@ function announceBankChange() {
   window.dispatchEvent(new Event("mc-question-bank-updated"));
 }
 
-function toBoxes(found: SplitQuestion[], level: Level, topic: string): ScanBox[] {
+function toBoxes(found: SplitQuestion[], level: Level, topic: string, subtopic: string): ScanBox[] {
   return found.map((q, i) => ({
     id: "scan-" + Date.now() + "-" + i,
     examType: q.examType,
@@ -47,7 +47,7 @@ function toBoxes(found: SplitQuestion[], level: Level, topic: string): ScanBox[]
     crossLevels: [],
     difficulty: null,
     topic,
-    subtopic: "",
+    subtopic,
     kept: true,
     checked: false,
     status: "inbox",
@@ -90,12 +90,13 @@ async function saveBoxToCloud(box: ScanBox, onId: (id: string) => void) {
   return questionId;
 }
 
-export function SingleScan({ level, topic }: { level: Level; topic: string }) {
+export function SingleScan({ level, topic, subtopic, curriculumTopics }: { level: Level; topic: string; subtopic: string; curriculumTopics: LessonTopic[] }) {
   const [item, setItem] = useState<SplitQuestion | null>(null);
   const [cloudId, setCloudId] = useState("");
   const [submitted, setSubmitted] = useState(false);
   const [itemLevel, setItemLevel] = useState<Level>(level);
   const [itemTopic, setItemTopic] = useState(topic);
+  const [itemSubtopic, setItemSubtopic] = useState(subtopic);
   const [originalFile, setOriginalFile] = useState<File | null>(null);
   const [archiveOriginal, setArchiveOriginal] = useState(false);
   const [archiveDone, setArchiveDone] = useState(false);
@@ -119,6 +120,7 @@ export function SingleScan({ level, topic }: { level: Level; topic: string }) {
       setItem(found.questions[0]);
       setItemLevel(level);
       setItemTopic(topic);
+      setItemSubtopic(subtopic);
       setNote("Check the extracted question, answer and separate working before saving a draft.");
     } catch (error) {
       setNote(error instanceof Error ? error.message : "The question could not be scanned.");
@@ -134,7 +136,7 @@ export function SingleScan({ level, topic }: { level: Level; topic: string }) {
     setBusy(true); setNote("");
     try {
       const input = {
-        level: itemLevel, topic: itemTopic.trim(), prompt: item.prompt.trim(),
+        level: itemLevel, topic: itemTopic.trim(), subtopic: itemSubtopic.trim() || undefined, prompt: item.prompt.trim(),
         options: item.options.map((option) => option.trim()),
         ...(item.correct ? { correct_answer: item.correct } : {}),
         exam_type: item.examType || undefined, exam_year: item.year || undefined,
@@ -206,8 +208,9 @@ export function SingleScan({ level, topic }: { level: Level; topic: string }) {
         </label>
         <div className="grid grid-cols-2 gap-2">
           <label className="text-sm">Level<select className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-2" value={itemLevel} disabled={submitted} onChange={(e)=>setItemLevel(Number(e.target.value) as Level)}>{LEVELS.map((x)=><option key={x.id} value={x.id}>Level {x.id}</option>)}</select></label>
-          <label className="text-sm">Topic<input className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-3" value={itemTopic} disabled={submitted} onChange={(e)=>setItemTopic(e.target.value)}/></label>
+          <label className="text-sm">Topic<select className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-2" value={itemTopic} disabled={submitted} onChange={(e)=>{setItemTopic(e.target.value);setItemSubtopic("");}}><option value="">Select topic</option><option value="Not sure">Not sure</option>{curriculumTopics.filter((x)=>x.level===itemLevel).map((x)=><option key={x.id} value={x.name}>{x.name}</option>)}</select></label>
         </div>
+        <label className="block text-sm">Subtopic (optional)<select className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-3" value={itemSubtopic} disabled={submitted} onChange={(e)=>setItemSubtopic(e.target.value)}><option value="">Not selected</option><option value="Not sure">Not sure</option>{curriculumTopics.find((x)=>x.level===itemLevel&&x.name===itemTopic)?.subs.map((x)=><option key={x.id} value={x.name}>{x.name}</option>)}</select></label>
         <details className="rounded-xl border border-line p-3">
           <summary className="cursor-pointer text-sm font-semibold">Separate written solution draft (staff only)</summary>
           <Area className="mt-2" value={item.writtenSolution} disabled={submitted} onChange={(e)=>setItem((old)=>old?{...old,writtenSolution:e.target.value}:old)} aria-label="Written solution draft"/>
@@ -225,7 +228,7 @@ export function SingleScan({ level, topic }: { level: Level; topic: string }) {
   );
 }
 
-export function MultiScan({ level, topic }: { level: Level; topic: string }) {
+export function MultiScan({ level, topic, subtopic, curriculumTopics }: { level: Level; topic: string; subtopic: string; curriculumTopics: LessonTopic[] }) {
   const boxes = useClinic((s) => s.scanBoxes) ?? [];
   const loadScan = useClinic((s) => s.loadScan);
   const patchScan = useClinic((s) => s.patchScan);
@@ -250,7 +253,7 @@ export function MultiScan({ level, topic }: { level: Level; topic: string }) {
       const image = await shrink(file);
       const found = await detectQuestions({ data: { image } });
       if (!found.questions.length) { setNote("No readable questions were found. Try a clearer photo."); return; }
-      loadScan(toBoxes(found.questions, level, topic));
+      loadScan(toBoxes(found.questions, level, topic, subtopic));
       setNote(found.questions.length + " question boxes. Printed working is separated from each question and will be saved as a staff-only draft.");
     } catch (err) { setNote(err instanceof Error ? err.message : "Could not read that page."); }
     finally { setBusy(false); }
@@ -312,10 +315,10 @@ export function MultiScan({ level, topic }: { level: Level; topic: string }) {
       <label className="mt-2 flex items-center gap-2 text-sm"><input type="checkbox" checked={archiveOriginal} disabled={busy || archiveDone} onChange={(e)=>setArchiveOriginal(e.target.checked)}/>Save original scanned page to Google Drive</label>
       {archiveDone ? <p className="text-xs text-clinic">Original page archived automatically in Question Bank / Original Scans.</p> : null}
       <div className="mt-2 flex flex-wrap gap-2">
-        <Btn tone="paper" disabled={busy} onClick={()=>{const found=splitPageText(SAMPLE_PAGE);loadScan(toBoxes(found,level,topic));setNote(found.length + " sample boxes. Save them as drafts to put them in the cloud bank.");}}>Try demo page</Btn>
+        <Btn tone="paper" disabled={busy} onClick={()=>{const found=splitPageText(SAMPLE_PAGE);loadScan(toBoxes(found,level,topic,subtopic));setNote(found.length + " sample boxes. Save them as drafts to put them in the cloud bank.");}}>Try demo page</Btn>
       </div>
       <Area className="mt-2" value={paste} onChange={(e)=>setPaste(e.target.value)} placeholder="Or paste the page text if the photo is hard to read" aria-label="Pasted page"/>
-      <Btn className="mt-2" tone="ghost" disabled={busy} onClick={()=>{const found=splitPageText(paste);if(!found.length){setNote("No numbered exam items were found in that text.");return;}loadScan(toBoxes(found,level,topic));setNote(found.length + " question boxes from the pasted text.");}}>Split pasted text</Btn>
+      <Btn className="mt-2" tone="ghost" disabled={busy} onClick={()=>{const found=splitPageText(paste);if(!found.length){setNote("No numbered exam items were found in that text.");return;}loadScan(toBoxes(found,level,topic,subtopic));setNote(found.length + " question boxes from the pasted text.");}}>Split pasted text</Btn>
       {note ? <p role="status" className="mt-2 text-sm font-semibold">{note}</p> : null}
       {boxes.some((b)=>b.status!=="approved") ? <div className="mt-3 space-y-2">
         <p className="text-sm font-semibold">{boxes.filter((b)=>b.kept&&b.status!=="approved").length} kept · {boxes.filter((b)=>b.status==="pending_review").length} submitted for review</p>
@@ -343,7 +346,9 @@ export function MultiScan({ level, topic }: { level: Level; topic: string }) {
             <select className="min-h-11 w-full rounded-xl border border-line bg-card px-3" value={box.correct} aria-label="Correct letter" onChange={(e)=>patchScan(box.id,{correct:e.target.value as Choice | "",checked:false})}>
               <option value="">Answer not confirmed</option>{box.options.map((_,i)=><option key={CHOICES[i]} value={CHOICES[i]}>Answer {CHOICES[i]}</option>)}
             </select>
-            <select className="min-h-11 w-full rounded-xl border border-line bg-card px-3" value={box.level} aria-label="Level" onChange={(e)=>patchScan(box.id,{level:Number(e.target.value) as Level})}>{LEVELS.map((item)=><option key={item.id} value={item.id}>Level {item.id}</option>)}</select>
+            <select className="min-h-11 w-full rounded-xl border border-line bg-card px-3" value={box.level} aria-label="Level" onChange={(e)=>patchScan(box.id,{level:Number(e.target.value) as Level,checked:false})}>{LEVELS.map((item)=><option key={item.id} value={item.id}>Level {item.id}</option>)}</select>
+            <select className="min-h-11 w-full rounded-xl border border-line bg-card px-3" value={box.topic} aria-label="Topic" onChange={(e)=>patchScan(box.id,{topic:e.target.value,subtopic:"",checked:false})}><option value="">Select topic</option><option value="Not sure">Not sure</option>{curriculumTopics.filter((x)=>x.level===box.level).map((x)=><option key={x.id} value={x.name}>{x.name}</option>)}</select>
+            <select className="min-h-11 w-full rounded-xl border border-line bg-card px-3" value={box.subtopic} aria-label="Subtopic" onChange={(e)=>patchScan(box.id,{subtopic:e.target.value,checked:false})}><option value="">Not selected</option><option value="Not sure">Not sure</option>{curriculumTopics.find((x)=>x.level===box.level&&x.name===box.topic)?.subs.map((x)=><option key={x.id} value={x.name}>{x.name}</option>)}</select>
             
             <details className="rounded-xl border border-line p-3"><summary className="cursor-pointer text-sm font-semibold">Separate written solution draft</summary><Area className="mt-2" value={box.writtenSolution || ""} onChange={(e)=>patchScan(box.id,{writtenSolution:e.target.value})} aria-label="Written solution draft"/><p className="mt-1 text-xs text-muted">Stored separately from the question; not student-visible before review and release.</p></details>
             <Btn disabled={busy || !box.prompt.trim() || box.options.some((x)=>!x.trim()) || box.options.length<2 || !box.correct || CHOICES.indexOf(box.correct)>=box.options.length} onClick={()=>{patchScan(box.id,{checked:true});setOpen(null);flash("Question checked. Save it as a cloud draft before submitting for review.");}}>Mark checked</Btn>
