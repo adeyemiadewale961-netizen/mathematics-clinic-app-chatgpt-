@@ -107,8 +107,6 @@ export function HomeScreen() {
   const bannerAudio = Boolean(currentAdvert?.audio_override_enabled);
 
   const tiles: { feature: typeof import("@/lib/clinic/types").FEATURES[number]["id"]; label: string; icon: typeof Trophy; screen?: Screen; tab?: typeof import("@/lib/clinic/types").TABS[number]["id"] }[] = [
-    { feature: "drill.session", label: "Practice", icon: Sparkles, screen: { name: "practice" } },
-    { feature: "nav.competitions", label: "Competition", icon: Trophy, tab: "competitions" },
     { feature: "nav.assignments", label: "Assignments", icon: BookOpen, tab: "assignments" },
     { feature: "assign.vote", label: "Vote videos", icon: Clapperboard, screen: { name: "videos" } },
     { feature: "nav.chat", label: "Chat", icon: MessagesSquare, tab: "chat" },
