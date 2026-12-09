@@ -4,7 +4,7 @@ import { useClinic } from "@/lib/clinic/store";
 import { FEATURES, LEVELS, type Choice, type DriveVault, type Level, type SubAdmin } from "@/lib/clinic/types";
 import { pullYoutube } from "@/lib/clinic/youtube";
 import { supabase } from "@/lib/auth/supabase-client";
-import { giftClinicCoins, listClinicDriveMedia, loadAdminClinicAdverts, previewClinicDriveMedia, reviewClinicDriveMedia, setClinicAdvertAudioOverride, setClinicCoinGiftPermission, type ClinicAdminAdvert, type ClinicDriveMedia } from "@/lib/clinic/backend-auth";
+import { getMyClinicStaffAccess, giftClinicCoins, listClinicDriveMedia, loadAdminClinicAdverts, previewClinicDriveMedia, reviewClinicDriveMedia, setClinicAdvertAudioOverride, setClinicCoinGiftPermission, type ClinicAdminAdvert, type ClinicDriveMedia } from "@/lib/clinic/backend-auth";
 
 function DriveMediaReview() {
   const [items,setItems]=useState<ClinicDriveMedia[]>([]);
