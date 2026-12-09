@@ -62,6 +62,7 @@ Deno.serve(async (request: Request) => {
     options: Array.isArray(input.options) ? input.options : [],
     exam_type: typeof input.exam_type === "string" ? input.exam_type.trim() : null,
     exam_year: typeof input.exam_year === "string" ? input.exam_year.trim() : null,
+    source_question_number: typeof input.source_question_number === "string" ? input.source_question_number.trim().slice(0, 40) || null : null,
     difficulty: input.difficulty ?? null,
     source_kind: ["manual", "single_scan", "multi_scan", "import"].includes(String(input.source_kind))
       ? input.source_kind : "manual",
@@ -84,7 +85,7 @@ Deno.serve(async (request: Request) => {
     const level = Number(body.level);
     const status = typeof body.status === "string" ? body.status : "";
     let query = db.from("mc_question_bank")
-      .select("id,question_code,level,topic,subtopic,method,tags,parent_question_id,prompt,options,exam_type,exam_year,difficulty,source_kind,status,review_note,created_by,created_at")
+      .select("id,question_code,level,topic,subtopic,method,tags,parent_question_id,prompt,options,exam_type,exam_year,source_question_number,difficulty,source_kind,status,review_note,created_by,created_at")
       .order("created_at", { ascending: false }).limit(500);
     if ([1,2,3].includes(level)) query = query.eq("level", level);
     if (["draft","pending_review","approved","rejected","archived"].includes(status)) query = query.eq("status", status);
@@ -184,7 +185,7 @@ Deno.serve(async (request: Request) => {
   const questionId = typeof body.question_id === "string" ? body.question_id : "";
   if (!questionId) return json({ error: "A question ID is required." }, 400);
   const { data: question, error: questionError } = await db.from("mc_question_bank")
-    .select("id,status,level,topic,subtopic,method,tags,prompt,options,exam_type,exam_year,difficulty,source_kind,question_code,created_by").eq("id", questionId).maybeSingle();
+    .select("id,status,level,topic,subtopic,method,tags,prompt,options,exam_type,exam_year,source_question_number,difficulty,source_kind,question_code,created_by").eq("id", questionId).maybeSingle();
   if (questionError) return json({ error: "Question could not be loaded." }, 500);
   if (!question) return json({ error: "Question not found." }, 404);
   const { data: answerRow, error: answerError } = await db.from("mc_question_answers")
