@@ -1,6 +1,6 @@
 import { useEffect, useState, type ComponentProps } from "react";
 import { Eye, EyeOff } from "lucide-react";
-import { Btn, Field, ThemeSwitch, primeAudio } from "@/components/clinic/chrome";
+import { Btn, Field, Card, ThemeSwitch, primeAudio } from "@/components/clinic/chrome";
 import { compactId } from "@/lib/clinic/cloud";
 import { loadClinicAdverts, loadClinicAssignments, loadClinicVideoClips } from "@/lib/clinic/backend-auth";
 import { useClinic, type RegisterInput } from "@/lib/clinic/store";
@@ -10,6 +10,7 @@ import { LEVELS, type Level } from "@/lib/clinic/types";
 import { beginClinicGoogleSignIn, verifyClinicPinAndEnroll } from "@/lib/auth/clinic-auth";
 import { supabase } from "@/lib/auth/supabase-client";
 import type { Session } from "@supabase/supabase-js";
+import { RegistrationAgreement, CLINIC_TERMS_VERSION, CLINIC_PRIVACY_VERSION } from "@/components/clinic/legal";
 
 
 const COUNTRY_CODES = "AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BV BW BY BZ CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO FR GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GS GT GU GW GY HK HM HN HR HT HU ID IE IL IM IN IO IQ IR IS IT JE JM JO JP KE KG KH KI KM KN KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP MQ MR MS MT MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM PN PR PS PT PW PY QA RE RO RS RU RW SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TF TG TH TJ TK TL TM TN TO TR TT TV TW TZ UA UG UM US UY UZ VA VC VE VG VI VN VU WF WS YE YT ZA ZM ZW".split(" ");
@@ -124,6 +125,11 @@ export function Gate() {
   const [googleSession, setGoogleSession] = useState(false);
   const [googleClinicId, setGoogleClinicId] = useState("");
   const [googlePin, setGooglePin] = useState("");
+  const [policyAccepted,setPolicyAccepted]=useState(false);
+  const [guardianConsent,setGuardianConsent]=useState(false);
+  const [guardianName,setGuardianName]=useState("");
+  const [guardianRelationship,setGuardianRelationship]=useState("");
+  const [guardianPhone,setGuardianPhone]=useState("");
 
   // Resume the Google OAuth callback/session and expose the Clinic PIN step.
   useEffect(() => {
@@ -223,7 +229,7 @@ export function Gate() {
           onSubmit={async (event) => {
             event.preventDefault();
             primeAudio();
-            if (form.pin !== confirmPin) {
+            if (!policyAccepted) { setError("Please read and accept the Terms of Service and Privacy Policy before registering."); return; }\n            if (isMinor && (!guardianConsent || guardianName.trim().length < 2 || guardianRelationship.trim().length < 2 || guardianPhone.replace(/\\D/g,"").length < 8)) { setError("A parent or legal guardian must complete the consent details for a minor."); return; }\n            if (form.pin !== confirmPin) {
               setError("The two PIN entries do not match. Please enter the same PIN twice.");
               return;
             }
@@ -318,6 +324,17 @@ export function Gate() {
               <option value="parent">Parent</option>
             </select>
           </label>
+          {isMinor ? (
+            <Card>
+              <h3 className="font-semibold">Parent or legal guardian consent</h3>
+              <p className="mt-1 text-sm text-muted">Because the date of birth entered indicates that this learner is under 18, a parent or legal guardian must complete this section and confirm that they authorise the learner's registration.</p>
+              <Field className="mt-2" value={guardianName} onChange={e=>setGuardianName(e.target.value)} placeholder="Parent/guardian full name" aria-label="Parent or guardian full name"/>
+              <Field className="mt-2" value={guardianRelationship} onChange={e=>setGuardianRelationship(e.target.value)} placeholder="Relationship to learner (e.g. mother, father, guardian)" aria-label="Relationship to learner"/>
+              <Field className="mt-2" type="tel" value={guardianPhone} onChange={e=>setGuardianPhone(e.target.value)} placeholder="Parent/guardian phone number" aria-label="Parent or guardian phone number"/>
+              <label className="mt-3 flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1 size-4" checked={guardianConsent} onChange={e=>setGuardianConsent(e.target.checked)}/><span>I am the parent or legal guardian named above. I authorise this learner's Mathematics Clinic account and consent to the processing of the learner's information as described in the Privacy Policy.</span></label>
+            </Card>
+          ) : null}
+          <RegistrationAgreement checked={policyAccepted} onChange={setPolicyAccepted}/>
           <label className="block text-sm font-semibold">
             Create 4-digit PIN
             <SecretField className="mt-1" placeholder="Enter PIN" value={form.pin} onChange={(event) => setForm({ ...form, pin: event.target.value.replace(/\D/g, "").slice(0, 4) })} inputMode="numeric" maxLength={4} aria-label="Create 4-digit PIN" />
