@@ -80,7 +80,7 @@ export function RegistrationAgreement({checked,onChange}:{checked:boolean;onChan
     {expanded?<div className="mt-2"><PolicyLibrary/></div>:null}
     <label className="mt-3 flex items-start gap-2 text-sm">
       <input type="checkbox" className="mt-1 size-4" checked={checked} onChange={e=>onChange(e.target.checked)}/>
-      <span>I confirm that I have had the opportunity to read and agree to the Mathematics Clinic Terms of Service and Privacy Policy. If I am registering a minor, I confirm that I am their parent or legal guardian and am authorised to provide the required consent.</span>
+      <span>I confirm that I have had the opportunity to read and agree to the Mathematics Clinic Terms of Service, Privacy Policy, and Payments, Coins & Refund Information. If I am registering a minor, I confirm that I am their parent or legal guardian and am authorised to provide the required consent.</span>
     </label>
   </Card>;
 }
