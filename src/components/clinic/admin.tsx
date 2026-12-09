@@ -357,22 +357,28 @@ export function AdminScreen() {
   const setAdvert = useClinic((s) => s.setAdvert);
   const push = useClinic((s) => s.push);
   const [directorAccess, setDirectorAccess] = useState(false);
+  const [staffAccess, setStaffAccess] = useState(false);
   const [directorAccessChecking, setDirectorAccessChecking] = useState(true);
   useEffect(() => {
     let live = true;
     void (async () => {
       try {
-        if (!supabase) return;
-        const { data, error } = await supabase.functions.invoke("clinic-account", { body: { action: "get_my_account" } });
-        if (error) return;
-        const grants = Array.isArray(data?.role_grants) ? data.role_grants : [];
-        if (live) setDirectorAccess(data?.status === "active" && grants.some((grant: { role?: string; branch_id?: string | null }) => grant.role === "director" && grant.branch_id == null));
+        const access = await getMyClinicStaffAccess();
+        if (live) {
+          setDirectorAccess(access.isDirector);
+          setStaffAccess(access.canAccessLeadDesk);
+        }
+      } catch {
+        if (live) {
+          setDirectorAccess(false);
+          setStaffAccess(false);
+        }
       } finally {
         if (live) setDirectorAccessChecking(false);
       }
     })();
     return () => { live = false; };
-  }, []);
+  }, [me?.id]);
   const [title, setTitle] = useState("Clinic notice");
   const [body, setBody] = useState("Read this before you continue.");
   const [source, setSource] = useState(channel);
@@ -384,10 +390,10 @@ export function AdminScreen() {
   const [correct, setCorrect] = useState<Choice>("C");
   const [level, setLevel] = useState<Level>(2);
 
-  if (!me || (me.role !== "lead" && !me.subAdmin)) {
-    return <Card>The lead desk is closed to this record.</Card>;
-  }
-  const lead = me.role === "lead";
+  if (!me) return <Card>Sign in to access the Lead Desk.</Card>;
+  if (directorAccessChecking) return <Card>Verifying your assigned Clinic permissions…</Card>;
+  if (!staffAccess) return <Card>The Lead Desk is closed because this signed-in account has no authorised staff role grant.</Card>;
+  const lead = me.role === "lead" || directorAccess;
 
   return (
     <div className="space-y-4">
