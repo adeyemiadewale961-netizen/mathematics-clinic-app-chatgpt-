@@ -85,6 +85,7 @@ export type Screen =
   | { name: "dmc" }
   | { name: "director-ai" }
   | { name: "story-studio" }
+  | { name: "share-what-learned" }
   | { name: "staff-tasks" }
   | { name: "profile" }
   | { name: "coins" }
