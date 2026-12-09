@@ -66,8 +66,8 @@ Deno.serve(async (request: Request) => {
     subtopic: typeof input.subtopic === "string" ? input.subtopic.trim() : null,
     prompt: typeof input.prompt === "string" ? input.prompt.trim() : "",
     options: Array.isArray(input.options) ? input.options : [],
-    exam_type: typeof input.exam_type === "string" ? input.exam_type.trim() : null,
-    exam_year: typeof input.exam_year === "string" ? input.exam_year.trim() : null,
+    exam_type: typeof input.exam_type === "string" ? input.exam_type.trim() || null : null,
+    exam_year: typeof input.exam_year === "string" ? input.exam_year.trim() || null : null,
     source_question_number: typeof input.source_question_number === "string" ? input.source_question_number.trim().slice(0, 40) || null : null,
     difficulty: input.difficulty ?? null,
     source_kind: ["manual", "single_scan", "multi_scan", "import"].includes(String(input.source_kind))
