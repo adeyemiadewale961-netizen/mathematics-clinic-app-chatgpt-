@@ -47,7 +47,7 @@ Deno.serve(async(req:Request)=>{
   if(taskError||!task)return reply({error:"Task not found."},404);
   if(!isDirector&&task.assigned_to!==actorId)return reply({error:"Only the assigned staff member or Director can update this task."},403);
   const {data:updated,error:updateError}=await admin.from("mc_director_tasks").update({
-    status,staff_response:typeof body.staff_response==="string"?body.staff_response.trim().slice(0,4000):"",
+    status,...(typeof body.staff_response==="string"?{staff_response:body.staff_response.trim().slice(0,4000)}:{}),
     updated_at:new Date().toISOString(),completed_at:status==="completed"?new Date().toISOString():null,
   }).eq("id",body.task_id).select("*").single();
   if(updateError)return reply({error:"Task update could not be saved."},500);
