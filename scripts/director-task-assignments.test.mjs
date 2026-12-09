@@ -14,7 +14,7 @@ test("Director tasks are private and can only be assigned by the global Director
   assert.match(migration, /enable row level security/i);
   assert.match(migration, /revoke all .* from public,anon,authenticated/i);
   assert.match(endpoint, /if\(body\.action==="task_create"\)/);
-  assert.match(endpoint, /if\(!isDirector\)return reply\(\{error:"Global Director permission required\."\},403\)/);
+  assert.match(endpoint, /else if\(!isDirector\)return reply\(\{error:"Global Director permission required\."\},403\)/);
   assert.match(endpoint, /staff_task_assigned/);
 });
 
