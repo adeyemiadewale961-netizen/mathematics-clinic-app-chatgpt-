@@ -16,12 +16,13 @@ Deno.serve(async(req:Request)=>{
  const {data:directorGrant,error:grantError}=await admin.from("user_roles").select("id").eq("user_id",actorId).eq("role","director").is("branch_id",null).maybeSingle();
  if(grantError)return reply({error:"Director permission could not be verified."},503);
  const isDirector=!!directorGrant;
- const isAiCheck=body.action==="check_ai_access";
- if(isAiCheck){
-  if(isDirector)return reply({can_use_ai:true});
-  const {data:hasPermission,error:permissionError}=await admin.rpc("mc_has_department_permission",{p_user_id:actorId,p_permission_key:"operations_security.use_director_ai"});
-  if(permissionError)return reply({error:"Director AI permission could not be checked."},503);
-  return reply({can_use_ai:Boolean(hasPermission)});
+ const accessChecks:Record<string,string>={check_ai_access:"operations_security.use_director_ai",check_story_access:"advert_media.manage_story_studio"};
+ const accessKey=accessChecks[String(body.action)];
+ if(accessKey){
+  if(isDirector)return reply({allowed:true,can_use_ai:body.action==="check_ai_access",can_manage_story_studio:body.action==="check_story_access"});
+  const {data:hasPermission,error:permissionError}=await admin.rpc("mc_has_department_permission",{p_user_id:actorId,p_permission_key:accessKey});
+  if(permissionError)return reply({error:"The requested staff permission could not be checked."},503);
+  return reply({allowed:Boolean(hasPermission),can_use_ai:body.action==="check_ai_access"&&Boolean(hasPermission),can_manage_story_studio:body.action==="check_story_access"&&Boolean(hasPermission)});
  }
  const isAuditRead=body.action==="audit";
  const financeActions=new Set(["update_finance_settings","set_coin_charging","update_lesson_watch_rewards"]);
