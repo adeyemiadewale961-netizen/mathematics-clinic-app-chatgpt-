@@ -32,6 +32,49 @@ Deno.serve(async (req: Request) => {
       return json({ error: "Invalid webhook signature" }, 401);
     }
     const event = JSON.parse(raw) as { event?: string; data?: { reference?: string; status?: string; amount?: number; currency?: string; id?: number; paid_at?: string } };
+    if (["transfer.success","transfer.failed","transfer.reversed"].includes(String(event.event))) {
+      const transferReference = event.data?.reference;
+      if (!transferReference || event.data?.currency !== "NGN" || !Number.isSafeInteger(event.data.amount)) {
+        return json({ error: "Malformed transfer event" }, 400);
+      }
+      const verificationResponse = await fetch(`https://api.paystack.co/transfer/verify/${encodeURIComponent(transferReference)}`, {
+        headers: { Authorization: `Bearer ${secret}` },
+      });
+      const verifiedTransfer = await verificationResponse.json().catch(() => null);
+      if (!verificationResponse.ok || verifiedTransfer?.status !== true ||
+          verifiedTransfer?.data?.reference !== transferReference ||
+          verifiedTransfer?.data?.currency !== "NGN" ||
+          verifiedTransfer?.data?.amount !== event.data.amount) {
+        return json({ error: "Paystack transfer verification failed" }, 400);
+      }
+      const admin = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } });
+      const finalStatus = event.event === "transfer.success" ? "success" :
+        event.event === "transfer.reversed" ? "reversed" : "failed";
+      const { data: item, error: itemError } = await admin.from("mc_payroll_items")
+        .update({ status: finalStatus, paystack_transfer_code: verifiedTransfer.data.transfer_code ?? null,
+          failure_reason: finalStatus === "failed" ? "Paystack reported that this salary transfer failed." :
+            finalStatus === "reversed" ? "Paystack reversed this salary transfer." : null,
+          paid_at: finalStatus === "success" ? new Date().toISOString() : null,
+          updated_at: new Date().toISOString() })
+        .eq("paystack_reference", transferReference).select("id,payroll_run_id").maybeSingle();
+      if (itemError) throw itemError;
+      if (item) {
+        const { data: items, error: listError } = await admin.from("mc_payroll_items")
+          .select("status").eq("payroll_run_id", item.payroll_run_id);
+        if (listError) throw listError;
+        const statuses = (items ?? []).map((row: { status: string }) => row.status);
+        const successCount = statuses.filter((status: string) => status === "success").length;
+        const queuedCount = statuses.filter((status: string) => status === "queued" || status === "pending").length;
+        const failedCount = statuses.filter((status: string) => status === "failed" || status === "reversed").length;
+        const runStatus = queuedCount > 0 ? "processing" :
+          successCount === statuses.length ? "paid" :
+          successCount > 0 ? "partial" : failedCount > 0 ? "failed" : "partial";
+        await admin.from("mc_payroll_runs").update({ status: runStatus,
+          completed_at: queuedCount ? null : new Date().toISOString(), updated_at: new Date().toISOString() })
+          .eq("id", item.payroll_run_id);
+      }
+      return json({ received: true, transfer_status: finalStatus, payroll_item_updated: Boolean(item) });
+    }
     if (event.event !== "charge.success") return json({ received: true, ignored: true });
     const reference = event.data?.reference;
     if (!reference || event.data?.status !== "success" || !Number.isSafeInteger(event.data.amount) ||
