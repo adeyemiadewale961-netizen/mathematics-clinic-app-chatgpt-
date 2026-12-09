@@ -26,6 +26,7 @@ import {
 } from "@/components/clinic/social";
 import { BankDesk, DirectorControlPanel, LeaderboardScreen, LessonsScreen, ProgressScreen, ResearchScreen, SettingsScreen, StaffScreen } from "@/components/clinic/more";
 import { useClinic } from "@/lib/clinic/store";
+import { supabase } from "@/lib/auth/supabase-client";
 import { registerOneSignalIdentity } from "@/lib/clinic/onesignal";
 import { YoutubeSubscriptionInvite } from "@/components/clinic/youtube-subscription-invite";
 import { DirectorAiAssistant } from "@/components/clinic/director-ai";
@@ -36,6 +37,15 @@ import { StaffTasksScreen } from "@/components/clinic/staff-tasks";
 export function ClinicRoot() {
   const [splashDone, setSplashDone] = useState(false);
   const [booted, setBooted] = useState(false);
+  const [passwordRecovery, setPasswordRecovery] = useState(false);
+
+  useEffect(() => {
+    if (!supabase) return;
+    const { data: listener } = supabase.auth.onAuthStateChange((event) => {
+      if (event === "PASSWORD_RECOVERY") setPasswordRecovery(true);
+    });
+    return () => listener.subscription.unsubscribe();
+  }, []);
 
   useEffect(() => {
     let live = true;
@@ -59,17 +69,17 @@ export function ClinicRoot() {
     return <Splash onDone={() => setSplashDone(true)} />;
   }
 
-  return <ClinicApp />;
+  return <ClinicApp passwordRecovery={passwordRecovery} onPasswordRecoveryComplete={() => setPasswordRecovery(false)} />;
 }
 
-function ClinicApp() {
+function ClinicApp({ passwordRecovery, onPasswordRecoveryComplete }: { passwordRecovery: boolean; onPasswordRecoveryComplete: () => void }) {
   const userId = useClinic((s) => s.sessionUserId);
   const hub = useClinic((s) => s.hubOpen);
   const locked = useClinic((s) => s.locked);
   useEffect(() => {
     if (userId) void registerOneSignalIdentity(userId);
   }, [userId]);
-  if (!userId) return <Gate />;
+  if (passwordRecovery || !userId) return <Gate forcePasswordRecovery={passwordRecovery} onPasswordRecoveryComplete={onPasswordRecoveryComplete} />;
   if (locked) return <LockGate />;
   if (!hub) return <Away />;
   return (
