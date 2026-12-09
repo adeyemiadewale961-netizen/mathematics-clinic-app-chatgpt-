@@ -24,6 +24,41 @@ Deno.serve(async(req:Request)=>{
   if(permissionError)return reply({error:"The requested staff permission could not be checked."},503);
   return reply({allowed:Boolean(hasPermission),can_use_ai:body.action==="check_ai_access"&&Boolean(hasPermission),can_manage_story_studio:body.action==="check_story_access"&&Boolean(hasPermission)});
  }
+ if(body.action==="my_tasks"){
+  const query=admin.from("mc_director_tasks").select("*").order("created_at",{ascending:false}).limit(100);
+  const {data:tasks,error}=isDirector
+    ? await query.or("assigned_by.eq."+actorId+",assigned_to.eq."+actorId)
+    : await query.eq("assigned_to",actorId);
+  if(error)return reply({error:"Your assigned tasks could not be loaded."},503);
+  const ids=[...new Set((tasks??[]).map((task:Record<string,unknown>)=>String(task.assigned_to)))];
+  const links=ids.length?await admin.from("mc_clinic_auth_identities").select("user_id,clinic_id").in("user_id",ids):{data:[],error:null};
+  if(links.error)return reply({error:"Task assignee profiles could not be loaded."},503);
+  const clinicIds=(links.data??[]).map((row:Record<string,unknown>)=>String(row.clinic_id));
+  const profiles=clinicIds.length?await admin.from("mc_clinic_accounts").select("clinic_id,full_name").in("clinic_id",clinicIds):{data:[],error:null};
+  if(profiles.error)return reply({error:"Task assignee names could not be loaded."},503);
+  const profileMap=new Map((links.data??[]).map((row:Record<string,unknown>)=>[String(row.user_id),profiles.data?.find((p:Record<string,unknown>)=>p.clinic_id===row.clinic_id)?.full_name??"Staff member"]));
+  return reply({tasks:(tasks??[]).map((task:Record<string,unknown>)=>({...task,assignee_name:profileMap.get(String(task.assigned_to))??"Staff member"}))});
+ }
+ if(body.action==="task_update"){
+  if(!uuid.test(String(body.task_id??"")))return reply({error:"A valid task is required."},400);
+  const status=String(body.status??"");
+  if(!["in_progress","blocked","completed"].includes(status))return reply({error:"Choose a valid task status."},400);
+  const {data:task,error:taskError}=await admin.from("mc_director_tasks").select("id,assigned_to").eq("id",body.task_id).maybeSingle();
+  if(taskError||!task)return reply({error:"Task not found."},404);
+  if(!isDirector&&task.assigned_to!==actorId)return reply({error:"Only the assigned staff member or Director can update this task."},403);
+  const {data:updated,error:updateError}=await admin.from("mc_director_tasks").update({
+    status,staff_response:typeof body.staff_response==="string"?body.staff_response.trim().slice(0,4000):"",
+    updated_at:new Date().toISOString(),completed_at:status==="completed"?new Date().toISOString():null,
+  }).eq("id",body.task_id).select("*").single();
+  if(updateError)return reply({error:"Task update could not be saved."},500);
+  if(isDirector&&task.assigned_to!==actorId)await admin.from("mc_notifications").insert({
+    user_id:task.assigned_to,category:"staff_task",title:"Task status updated by Director",
+    body:"The Director updated the status of one of your assigned tasks to "+status+".",
+    payload:{task_id:task.id,status},scheduled_for:new Date().toISOString(),sent_at:new Date().toISOString(),
+    idempotency_key:"director-task-update:"+task.id+":"+status+":"+Date.now(),
+  });
+  return reply({task:updated});
+ }
  const isAuditRead=body.action==="audit";
  const financeActions=new Set(["update_finance_settings","set_coin_charging","update_lesson_watch_rewards"]);
  if(!isDirector&&(isAuditRead||financeActions.has(String(body.action)))){
@@ -33,6 +68,52 @@ Deno.serve(async(req:Request)=>{
   if(!hasPermission)return reply({error:"Global Director permission or the required department permission is required."},403);
  }else if(!isDirector)return reply({error:"Global Director permission required."},403);
  const fail=(e:{code?:string;message?:string}|null,fallback:string)=>{if(!e)return null;if(e.code==="42501")return reply({error:"You are not authorised to perform this action."},403);if(e.code==="23505")return reply({error:"That record already exists."},409);if(e.code==="22023")return reply({error:e.message||"The supplied information is invalid."},400);if(e.code==="P0002")return reply({error:"The requested record was not found."},404);if(e.code==="55000")return reply({error:e.message||"The requested state change is not allowed."},409);return reply({error:fallback},500);};
+ if(body.action==="task_assignees"){
+  const {data:roles,error:rolesError}=await admin.from("user_roles").select("user_id,role,branch_id").in("role",["admin","lead","manager"]).order("created_at",{ascending:false});
+  if(rolesError)return reply({error:"Staff list could not be loaded."},503);
+  const ids=[...new Set((roles??[]).map((row:Record<string,unknown>)=>String(row.user_id)))];
+  const links=ids.length?await admin.from("mc_clinic_auth_identities").select("user_id,clinic_id").in("user_id",ids):{data:[],error:null};
+  if(links.error)return reply({error:"Staff identities could not be loaded."},503);
+  const clinicIds=(links.data??[]).map((row:Record<string,unknown>)=>String(row.clinic_id));
+  const profiles=clinicIds.length?await admin.from("mc_clinic_accounts").select("clinic_id,full_name,email,phone,account_status").in("clinic_id",clinicIds):{data:[],error:null};
+  if(profiles.error)return reply({error:"Staff profiles could not be loaded."},503);
+  const profileMap=new Map((profiles.data??[]).map((row:Record<string,unknown>)=>[String(row.clinic_id),row]));
+  const linkMap=new Map((links.data??[]).map((row:Record<string,unknown>)=>[String(row.user_id),String(row.clinic_id)]));
+  const unique=new Map<string,Record<string,unknown>>();
+  for(const row of roles??[]){
+   const userId=String(row.user_id),profile=profileMap.get(linkMap.get(userId)??"");
+   if(!profile||profile.account_status!=="active")continue;
+   const previous=unique.get(userId);
+   unique.set(userId,{user_id:userId,full_name:profile.full_name,email:profile.email,phone:profile.phone,role:previous?.role??row.role,branch_id:row.branch_id??null});
+  }
+  return reply({assignees:[...unique.values()]});
+ }
+ if(body.action==="task_create"){
+  const assignedTo=String(body.assigned_to??"");
+  const title=typeof body.title==="string"?body.title.trim():"";
+  const description=typeof body.description==="string"?body.description.trim():"";
+  if(!uuid.test(assignedTo)||title.length<3||title.length>180||description.length<3||description.length>8000)return reply({error:"Choose a staff member and provide a task title and instruction."},400);
+  const {data:staffRole,error:staffRoleError}=await admin.from("user_roles").select("id").eq("user_id",assignedTo).in("role",["admin","lead","manager"]).limit(1).maybeSingle();
+  if(staffRoleError)return reply({error:"The selected staff permission could not be verified."},503);
+  if(!staffRole)return reply({error:"Tasks can only be assigned to an active manager or authorised staff member."},403);
+  const dueAt=typeof body.due_at==="string"&&body.due_at?new Date(body.due_at):null;
+  if(dueAt&&Number.isNaN(dueAt.getTime()))return reply({error:"The task deadline is invalid."},400);
+  const {data:task,error:insertError}=await admin.from("mc_director_tasks").insert({
+   title,description,assigned_to:assignedTo,assigned_by:actorId,due_at:dueAt?.toISOString()??null,status:"assigned",
+  }).select("*").single();
+  if(insertError)return reply({error:"The task could not be assigned."},500);
+  await admin.from("mc_notifications").insert({
+   user_id:assignedTo,category:"staff_task",title:"New task from the Director",
+   body:title+" — Open your Staff desk to view the instruction.",
+   payload:{task_id:task.id,status:"assigned"},scheduled_for:new Date().toISOString(),sent_at:new Date().toISOString(),
+   idempotency_key:"director-task-created:"+task.id,
+  });
+  await admin.from("mc_director_audit_log").insert({
+   actor_user_id:actorId,action:"staff_task_assigned",target_type:"staff_task",target_id:task.id,
+   details:{assigned_to:assignedTo,title,due_at:task.due_at},
+  });
+  return reply({task},201);
+ }
  if(body.action==="overview"){
   const [b,r,s,a,ra,ba,coin,practice,competitions,qb,coinControls]=await Promise.all([admin.from("mc_branches").select("id,branch_code,branch_name,status,created_at").order("branch_name"),admin.from("user_roles").select("id,user_id,role,branch_id,assigned_by,created_at").order("created_at",{ascending:false}).limit(250),admin.from("mc_app_settings").select("*").eq("id",true).single(),admin.from("mc_director_audit_log").select("id,actor_user_id,action,target_type,target_id,details,created_at").order("created_at",{ascending:false}).limit(100),admin.from("role_audit_log").select("id,actor_user_id,target_user_id,action,details,created_at").order("created_at",{ascending:false}).limit(100),admin.from("mc_branch_audit_log").select("id,actor_user_id,branch_id,action,details,created_at").order("created_at",{ascending:false}).limit(100),admin.from("mc_coin_wallet_settings").select("*").eq("id",true).single(),admin.from("mc_practice_settings").select("*").eq("id",true).single(),admin.from("mc_competitions").select("id,title,competition_tier,state_code,status,current_stage,scheduled_start,timezone").order("created_at",{ascending:false}).limit(100),admin.from("mc_question_bank_settings").select("*").eq("id",true).single(),admin.from("mc_coin_charge_controls").select("*").eq("id",true).single()]);
   const issue=fail(b.error||r.error||s.error||a.error||ra.error||ba.error||coin.error||practice.error||competitions.error||qb.error||coinControls.error,"Director overview could not be loaded.");if(issue)return issue;
