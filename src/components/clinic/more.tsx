@@ -9,6 +9,7 @@ import { listClinicLeaderboard } from "@/lib/clinic/workflows";
 import { supabase } from "@/lib/auth/supabase-client";
 import { changeMyClinicPin } from "@/lib/auth/clinic-auth";
 import { BarChart, Bar, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis, LineChart, Line } from "recharts";
+import { PolicyLibrary } from "@/components/clinic/legal";
 
 export { LessonsScreen, BankDesk } from "@/components/clinic/banktree";
 
@@ -460,6 +461,7 @@ export function SettingsScreen() {
   return (
     <div className="space-y-3">
       <h2 className="font-display text-3xl text-navy">Settings</h2>
+      <PolicyLibrary/>
       <Card>
         <p className="font-semibold">Change your Clinic PIN</p>
         <p className="mt-1 text-sm text-muted">Enter your current four-digit PIN, then choose and confirm a new one. Your PIN is verified and updated securely.</p>
