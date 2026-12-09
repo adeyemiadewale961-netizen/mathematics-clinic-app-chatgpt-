@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Area, Btn, Card, Field } from "@/components/clinic/chrome";
 import { supabase } from "@/lib/auth/supabase-client";
 
@@ -99,7 +99,7 @@ function DirectorTaskAssignment() {
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
 
-  const refresh = async () => {
+  const refresh = useCallback(async () => {
     if (!supabase) return;
     const [taskResult, assigneeResult] = await Promise.all([
       supabase.functions.invoke("director-control", { body: { action: "my_tasks" } }),
@@ -111,11 +111,11 @@ function DirectorTaskAssignment() {
       setAssignees(list);
       if (!selected && list.length) setSelected(list[0].user_id);
     }
-  };
+  }, [selected]);
 
   useEffect(() => {
     void refresh().catch((cause) => setError(cause instanceof Error ? cause.message : "Task assignments could not be loaded."));
-  }, []);
+  }, [refresh]);
 
   const assign = async () => {
     if (!supabase || !selected || !title.trim() || !description.trim() || busy) return;
