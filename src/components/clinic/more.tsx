@@ -8,6 +8,7 @@ import { type Role } from "@/lib/clinic/types";
 import { listClinicLeaderboard } from "@/lib/clinic/workflows";
 import { supabase } from "@/lib/auth/supabase-client";
 import { changeMyClinicPin } from "@/lib/auth/clinic-auth";
+import { getMyClinicStaffAccess } from "@/lib/clinic/backend-auth";
 import { BarChart, Bar, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis, LineChart, Line } from "recharts";
 import { PolicyLibrary } from "@/components/clinic/legal";
 
