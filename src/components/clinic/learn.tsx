@@ -18,7 +18,6 @@ import { playCorrect, playWrong } from "@/lib/clinic/audio";
 import { compLabel, liveSession, useClinic } from "@/lib/clinic/store";
 import { CHOICES, LEVELS, type Choice, type Level, type Screen } from "@/lib/clinic/types";
 import { checkYoutubeSubscriptionForLesson, connectYoutubeSubscriptionAccount, type YoutubeSubscriptionResult } from "@/lib/clinic/youtube";
-import { startCoinTopup } from "@/lib/clinic/server-wallet";
 import { startServerPractice, submitServerPracticeAnswer, type ServerPracticeStart } from "@/lib/clinic/server-practice";
 import { purchaseCloudSolution, loadPurchasedWrittenSolution, loadPurchasedVideoSolution } from "@/lib/clinic/question-bank";
 import { supabase } from "@/lib/auth/supabase-client";
@@ -648,7 +647,6 @@ export function CoinDesk() {
   const ledger = useClinic((s) => s.ledger);
   const redeem = useClinic((s) => s.redeemPoints);
   const [payNote, setPayNote] = useState("");
-  const [payBusy, setPayBusy] = useState(false);
   const [balance, setBalance] = useState<{ total: number; purchased: number; bonus: number } | null>(null);
   useEffect(() => {
     let active = true;
@@ -662,47 +660,11 @@ export function CoinDesk() {
         <p className="text-xs text-clinic">Coin desk</p>
         <p className="font-display text-4xl text-navy tabular-nums">{balance?.total ?? me.coins}</p>
         <div className="mt-2 grid grid-cols-2 gap-2 text-sm">
-          <div className="rounded-xl bg-mist p-2"><p className="font-bold tabular-nums">{balance?.purchased ?? me.coins}</p><p className="text-xs text-muted">Purchased · do not expire</p></div>
+          <div className="rounded-xl bg-mist p-2"><p className="font-bold tabular-nums">{Math.max(0, (balance?.total ?? me.coins) - (balance?.bonus ?? 0))}</p><p className="text-xs text-muted">Earned through learning</p></div>
           <div className="rounded-xl bg-mist p-2"><p className="font-bold tabular-nums">{balance?.bonus ?? 0}</p><p className="text-xs text-muted">Gifted · expire on date shown</p></div>
         </div>
-        <p className="text-sm text-muted">View your coin balance and transaction history. Payments are securely confirmed before coins are added. Assignment questions paid in US dollars remain $3.</p>
-        <div className="mt-3 grid grid-cols-1 gap-2">
-          <div className="rounded-2xl border border-line bg-mist px-3 py-3">
-            <p className="font-bold">100 coins · ₦100</p>
-            <p className="text-sm">Standard coin package</p>
-          </div>
-          <div className="rounded-2xl border border-line bg-mist px-3 py-3">
-            <p className="font-bold">200 coins · ₦190</p>
-            <p className="text-sm">Discounted coin package</p>
-          </div>
-          <div className="rounded-2xl border border-line bg-mist px-3 py-3">
-            <p className="font-bold">Friday promotion · 120 coins per ₦100</p>
-            <p className="text-sm">Available only when the Director enables the promotion.</p>
-          </div>
-        </div>
+        <p className="text-sm text-muted">Coins are earned through approved learning activities and rewards. They are not sold for cash. Eligible earned coins may be used for competition participation under the competition rules. Payments for paid services are made separately.</p>
         <div className="mt-3 flex flex-wrap gap-2">
-          <Btn tone="clinic" disabled={payBusy} onClick={async () => {
-            setPayBusy(true);
-            setPayNote("Opening secure Paystack checkout...");
-            try { await startCoinTopup("small"); }
-            catch (error) {
-              setPayNote(error instanceof Error ? error.message : "Paystack checkout could not be opened.");
-              setPayBusy(false);
-            }
-          }}>
-            Buy 100 coins · ₦100
-          </Btn>
-          <Btn tone="clinic" disabled={payBusy} onClick={async () => {
-            setPayBusy(true);
-            setPayNote("Opening secure Paystack checkout...");
-            try { await startCoinTopup("large"); }
-            catch (error) {
-              setPayNote(error instanceof Error ? error.message : "Paystack checkout could not be opened.");
-              setPayBusy(false);
-            }
-          }}>
-            Buy 200 coins · ₦190
-          </Btn>
           <Btn
             tone="ghost"
             onClick={async () => {
