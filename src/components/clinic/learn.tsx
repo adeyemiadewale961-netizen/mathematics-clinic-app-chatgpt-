@@ -12,6 +12,7 @@ import {
   Sparkles,
   Trophy,
   Users,
+  Video,
 } from "lucide-react";
 import { Area, Btn, Card, Charge, Killed, Shown, SmilePop } from "@/components/clinic/chrome";
 import { playCorrect, playWrong } from "@/lib/clinic/audio";
