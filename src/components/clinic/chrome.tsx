@@ -438,7 +438,7 @@ export function Shell({ children }: { children: ReactNode }) {
           <main
             key={`${activeTab}-${stack.length}-${screen.name}`}
             className="screen-zoom flex-1 px-3 py-4"
-            style={{ transform: `translateX(${drag}px)` }}
+            style={{ transform: `translateX(${drag}px)`, touchAction: "pan-y" }}
             onPointerDown={(event) => {
               start.current = { x: event.clientX, y: event.clientY, lock: null };
             }}
