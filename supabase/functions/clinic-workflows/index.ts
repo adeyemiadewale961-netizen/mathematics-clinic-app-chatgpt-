@@ -94,15 +94,17 @@ Deno.serve(async (req: Request) => {
     }
     const { error: entryError } = await db.from("mc_competition_entries").insert({
       competition_id: competition.id, stage_id: stage.id, user_id: userId,
-      entry_status: "eligible", entry_coins: configuredFee, score: 0,
+      entry_status: "eligible", entry_coins: wallet && wallet.charged === false ? 0 : configuredFee, score: 0,
     });
     if (entryError) {
-      await db.rpc("mc_wallet_post_transaction", {
-        p_user_id: userId, p_coin_delta: configuredFee, p_event_type: "reversal",
-        p_idempotency_key: "local-comp-refund:" + competition.id + ":" + userId,
-        p_actor_user_id: userId, p_source_type: "competition", p_source_id: competition.id,
-        p_metadata: { reason: "host_entry_creation_failed", original_fee: configuredFee },
-      });
+      if (!(wallet && wallet.charged === false)) {
+        await db.rpc("mc_wallet_post_transaction", {
+          p_user_id: userId, p_coin_delta: configuredFee, p_event_type: "reversal",
+          p_idempotency_key: "local-comp-refund:" + competition.id + ":" + userId,
+          p_actor_user_id: userId, p_source_type: "competition", p_source_id: competition.id,
+          p_metadata: { reason: "host_entry_creation_failed", original_fee: configuredFee },
+        });
+      }
       await db.from("mc_competitions").delete().eq("id", competition.id);
       return fail("Your host entry could not be created. Any charged coins have been returned.", 500);
     }
