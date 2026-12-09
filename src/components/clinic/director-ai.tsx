@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Area, Btn, Card } from "@/components/clinic/chrome";
+import { Area, Btn, Card, Field } from "@/components/clinic/chrome";
 import { supabase } from "@/lib/auth/supabase-client";
 
 type Turn = { role: "user" | "assistant"; text: string };
@@ -78,7 +78,87 @@ export function DirectorAiAssistant() {
           ) : null}
         </Card>
       ))}
-      <p className="text-xs text-muted">For now, Gemini advises and drafts; it does not independently send customer messages or change settings. Those controlled actions will be connected to Director permissions and approval workflows.</p>
+      <DirectorTaskAssignment />
+      <p className="text-xs text-muted">Gemini drafts and advises. Assigning a manager task is a separate Director-confirmed action, and the assignee must update its progress.</p>
     </div>
+  );
+}
+
+
+type TaskAssignee = { user_id: string; full_name: string; role: string; branch_id: string | null };
+type DirectorTask = { id: string; title: string; description: string; status: string; due_at: string | null; assignee_name: string; created_at: string };
+
+function DirectorTaskAssignment() {
+  const [assignees, setAssignees] = useState<TaskAssignee[]>([]);
+  const [tasks, setTasks] = useState<DirectorTask[]>([]);
+  const [selected, setSelected] = useState("");
+  const [title, setTitle] = useState("");
+  const [description, setDescription] = useState("");
+  const [dueAt, setDueAt] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+
+  const refresh = async () => {
+    if (!supabase) return;
+    const [taskResult, assigneeResult] = await Promise.all([
+      supabase.functions.invoke("director-control", { body: { action: "my_tasks" } }),
+      supabase.functions.invoke("director-control", { body: { action: "task_assignees" } }),
+    ]);
+    if (!taskResult.error && !taskResult.data?.error) setTasks((taskResult.data?.tasks ?? []) as DirectorTask[]);
+    if (!assigneeResult.error && !assigneeResult.data?.error) {
+      const list = (assigneeResult.data?.assignees ?? []) as TaskAssignee[];
+      setAssignees(list);
+      if (!selected && list.length) setSelected(list[0].user_id);
+    }
+  };
+
+  useEffect(() => {
+    void refresh().catch((cause) => setError(cause instanceof Error ? cause.message : "Task assignments could not be loaded."));
+  }, []);
+
+  const assign = async () => {
+    if (!supabase || !selected || !title.trim() || !description.trim() || busy) return;
+    setBusy(true); setError(""); setMessage("");
+    try {
+      const due = dueAt ? new Date(dueAt + ":00+01:00").toISOString() : undefined;
+      const { data, error: invokeError } = await supabase.functions.invoke("director-control", {
+        body: { action: "task_create", assigned_to: selected, title: title.trim(), description: description.trim(), due_at: due },
+      });
+      if (invokeError) throw new Error(invokeError.message || "The task could not be assigned.");
+      if (data?.error) throw new Error(String(data.error));
+      setMessage("Task assigned. The staff member has been notified.");
+      setTitle(""); setDescription(""); setDueAt("");
+      await refresh();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Task assignment failed.");
+    } finally { setBusy(false); }
+  };
+
+  return (
+    <Card>
+      <h3 className="font-semibold">Assign a task to a manager</h3>
+      <p className="mt-1 text-xs text-muted">Choose an authorised staff member, describe the work, and optionally set a deadline. The Director must confirm by pressing Assign task.</p>
+      {assignees.length ? <>
+        <select className="mt-3 min-h-11 w-full rounded-xl border border-line bg-card px-3 text-sm" value={selected} onChange={(event) => setSelected(event.target.value)} aria-label="Assign task to manager">
+          {assignees.map((person) => <option key={person.user_id} value={person.user_id}>{person.full_name} · {person.role}{person.branch_id ? " · branch staff" : ""}</option>)}
+        </select>
+        <Field className="mt-2" value={title} onChange={(event) => setTitle(event.target.value)} placeholder="Task title" aria-label="Task title" />
+        <Area className="mt-2" rows={4} value={description} onChange={(event) => setDescription(event.target.value)} placeholder="What should this manager do? Include the expected result." aria-label="Task instructions" />
+        <label className="mt-2 block text-xs text-muted">Optional deadline (Nigeria time)</label>
+        <input className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-3 text-sm" type="datetime-local" value={dueAt} onChange={(event) => setDueAt(event.target.value)} />
+        <Btn className="mt-3 w-full" disabled={busy || !title.trim() || !description.trim()} onClick={() => void assign()}>{busy ? "Assigning…" : "Assign task"}</Btn>
+      </> : <p className="mt-3 text-sm text-muted">No active managers or authorised staff accounts are available to receive tasks yet. Assign staff roles first in the Director control panel.</p>}
+      {error ? <p role="alert" className="mt-2 text-sm text-miss">{error}</p> : null}
+      {message ? <p role="status" className="mt-2 text-sm text-clinic">{message}</p> : null}
+      {tasks.length ? <div className="mt-4 border-t border-line pt-3">
+        <p className="font-semibold text-sm">Recent assigned tasks</p>
+        {tasks.slice(0, 8).map((task) => <div key={task.id} className="mt-2 rounded-xl border border-line p-3">
+          <p className="text-sm font-semibold">{task.title}</p>
+          <p className="mt-1 text-xs text-muted">{task.assignee_name} · {task.status.replace("_", " ")}</p>
+          {task.due_at ? <p className="text-xs text-muted">Due {new Intl.DateTimeFormat("en-NG", { dateStyle: "medium", timeStyle: "short", timeZone: "Africa/Lagos" }).format(new Date(task.due_at))} WAT</p> : null}
+        </div>)}
+      </div> : null}
+    </Card>
   );
 }
