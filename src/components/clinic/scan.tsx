@@ -165,7 +165,7 @@ export function SingleScan({ level, topic, subtopic, curriculumTopics }: { level
     setBusy(true); setNote("");
     try {
       await updateCloudQuestion(cloudId, {
-        level: itemLevel, topic: itemTopic.trim(), prompt: item.prompt.trim(),
+        level: itemLevel, topic: itemTopic.trim(), subtopic: itemSubtopic.trim() || undefined, prompt: item.prompt.trim(),
         options: item.options.map((option) => option.trim()), correct_answer: item.correct,
         exam_type: item.examType || undefined, exam_year: item.year || undefined,
         source_question_number: item.sourceQuestionNumber || undefined, source_kind: "single_scan",
