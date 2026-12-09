@@ -15,7 +15,8 @@ function formatCompetitionDate(value: unknown) {
 import {
   acceptClinicInvite, createClinicInvite, createTeacherAssignment, listAssignmentSubmissions,
   listClinicInvites, listCompetitions, listTeacherAssignments, registerForCompetition, reenterStateCompetition,
-  reviewAssignmentSubmission, submitTeacherAssignment,
+  reviewAssignmentSubmission, submitTeacherAssignment, createLocalCompetition,
+  inviteFriendToLocalCompetition, listLocalCompetitionInvitations, respondToLocalCompetitionInvitation,
 } from "@/lib/clinic/workflows";
 import {
   loadClinicVideoClips, moderateClinicVideoClip, requestClinicVideoUpload,
@@ -70,6 +71,7 @@ export function CompeteHome() {
           </Card>
         );
       })}
+      <LocalCompetitionDesk />
       <Card>
         <p className="font-semibold">Local and Teacher competitions</p>
         <p className="mt-1 text-sm text-muted">Register for a local competition or an approved-teacher competition when one is published.</p>
@@ -89,6 +91,106 @@ export function CompeteHome() {
       </Card>
       {!busy && competitions.length === 0 ? <p className="text-sm text-muted">There are no published competitions yet.</p> : null}
     </div>
+  );
+}
+
+function LocalCompetitionDesk() {
+  const [rooms, setRooms] = useState<Array<Record<string, unknown>>>([]);
+  const [invitations, setInvitations] = useState<Array<Record<string, unknown>>>([]);
+  const [title, setTitle] = useState("Local Competition");
+  const [contacts, setContacts] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  const refresh = useCallback(async () => {
+    try {
+      const result = await listLocalCompetitionInvitations();
+      setRooms(result.hosted_competitions ?? []);
+      setInvitations(result.invitations ?? []);
+    } catch (cause) {
+      setMessage(cause instanceof Error ? cause.message : "Local Competition invitations could not be loaded.");
+    }
+  }, []);
+  useEffect(() => { void refresh(); }, [refresh]);
+  const createRoom = async () => {
+    setBusy(true); setMessage("");
+    try {
+      const result = await createLocalCompetition(title.trim() || "Local Competition");
+      setMessage("Your Local Competition is open. Invite friends using their phone number or Clinic ID.");
+      setTitle("Local Competition");
+      await refresh();
+      setContacts((current) => ({ ...current, [String(result.competition.id)]: current[String(result.competition.id)] ?? "" }));
+    } catch (cause) {
+      setMessage(cause instanceof Error ? cause.message : "The Local Competition could not be created.");
+    } finally { setBusy(false); }
+  };
+  const invite = async (competitionId: string) => {
+    const contact = (contacts[competitionId] ?? "").trim();
+    if (!contact) return;
+    setBusy(true); setMessage("");
+    try {
+      const result = await inviteFriendToLocalCompetition(competitionId, contact);
+      setMessage("Invitation sent to " + result.friend.full_name + " (" + result.friend.clinic_id + ").");
+      setContacts((current) => ({ ...current, [competitionId]: "" }));
+      await refresh();
+    } catch (cause) {
+      setMessage(cause instanceof Error ? cause.message : "Friend invitation could not be sent.");
+    } finally { setBusy(false); }
+  };
+  const respond = async (inviteId: string, response: "accepted" | "declined") => {
+    setBusy(true); setMessage("");
+    try {
+      await respondToLocalCompetitionInvitation(inviteId, response);
+      setMessage(response === "accepted" ? "You have joined the Local Competition." : "Invitation declined.");
+      await refresh();
+    } catch (cause) {
+      setMessage(cause instanceof Error ? cause.message : "Your response could not be saved.");
+    } finally { setBusy(false); }
+  };
+  const incoming = invitations.filter((item) => item.direction === "incoming" && item.status === "pending");
+  const outgoing = invitations.filter((item) => item.direction === "outgoing");
+  return (
+    <Card>
+      <div className="flex items-center justify-between gap-2">
+        <p className="font-semibold">Local Competition — invite your friends</p>
+        <span className="rounded-full bg-clinic/10 px-2 py-1 text-xs font-semibold text-clinic">Anytime</span>
+      </div>
+      <p className="mt-1 text-sm text-muted">Create a private challenge whenever you want—even at night or midnight. Invite more than one friend using a Mathematics Clinic ID or phone number.</p>
+      <Field value={title} onChange={(event) => setTitle(event.target.value)} placeholder="Competition name" aria-label="Local Competition name" />
+      <Btn className="mt-2" disabled={busy} onClick={() => void createRoom()}>Create Local Competition</Btn>
+      {rooms.map((room) => {
+        const id = String(room.id);
+        const roomInvites = outgoing.filter((item) => item.competition_id === id);
+        return (
+          <div key={id} className="mt-3 rounded-xl border border-line p-3">
+            <p className="font-semibold text-sm">{String(room.title ?? "Local Competition")}</p>
+            <p className="mt-1 text-xs text-muted">Private friend challenge · {String(room.status)}</p>
+            <Field value={contacts[id] ?? ""} onChange={(event) => setContacts((current) => ({ ...current, [id]: event.target.value }))} placeholder="Friend's phone number or Clinic ID" aria-label="Friend phone number or Clinic ID" />
+            <Btn className="mt-2" disabled={busy || !(contacts[id] ?? "").trim()} onClick={() => void invite(id)}>Invite friend</Btn>
+            {roomInvites.map((item) => {
+              const friend = item.invitee as Record<string, unknown> | null;
+              return <p key={String(item.id)} className="mt-2 text-xs text-muted">{String(friend?.full_name ?? "Friend")} · {String(item.status)}</p>;
+            })}
+          </div>
+        );
+      })}
+      {incoming.length ? <div className="mt-3 border-t border-line pt-3">
+        <p className="font-semibold text-sm">Invitations waiting for you</p>
+        {incoming.map((item) => {
+          const host = item.inviter as Record<string, unknown> | null;
+          const competition = item.competition as Record<string, unknown> | null;
+          return <div key={String(item.id)} className="mt-2 rounded-xl border border-line p-3">
+            <p className="text-sm font-semibold">{String(competition?.title ?? "Local Competition")}</p>
+            <p className="text-xs text-muted">Invited by {String(host?.full_name ?? "a Clinic student")}</p>
+            <div className="mt-2 flex gap-2">
+              <Btn disabled={busy} onClick={() => void respond(String(item.id), "accepted")}>Accept</Btn>
+              <Btn tone="ghost" disabled={busy} onClick={() => void respond(String(item.id), "declined")}>Decline</Btn>
+            </div>
+          </div>;
+        })}
+      </div> : null}
+      {message ? <p role="status" className="mt-2 text-sm text-muted">{message}</p> : null}
+      <Btn className="mt-2" tone="ghost" disabled={busy} onClick={() => void refresh()}>Refresh invitations</Btn>
+    </Card>
   );
 }
 
