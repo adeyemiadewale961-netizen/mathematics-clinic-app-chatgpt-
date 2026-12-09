@@ -36,13 +36,19 @@ Deno.serve(async (req: Request) => {
     status: 503, headers: { ...corsHeaders, "Content-Type": "application/json" },
   });
   if (!directorGrant) {
-    const { data: delegated, error: permissionError } = await admin.rpc("mc_has_department_permission", {
+    const { data: aiPermission, error: aiPermissionError } = await admin.rpc("mc_has_department_permission", {
       p_user_id: auth.user.id, p_permission_key: "operations_security.use_director_ai",
     });
-    if (permissionError) return new Response(JSON.stringify({ error: "Director AI permission could not be checked." }), {
+    if (aiPermissionError) return new Response(JSON.stringify({ error: "Director AI permission could not be checked." }), {
       status: 503, headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
-    if (!delegated) return new Response(JSON.stringify({ error: "Director AI is available only to the Director and staff explicitly authorised by the Director." }), {
+    const { data: storyPermission, error: storyPermissionError } = await admin.rpc("mc_has_department_permission", {
+      p_user_id: auth.user.id, p_permission_key: "advert_media.manage_story_studio",
+    });
+    if (storyPermissionError) return new Response(JSON.stringify({ error: "Story Studio permission could not be checked." }), {
+      status: 503, headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
+    if (!aiPermission && !storyPermission) return new Response(JSON.stringify({ error: "Gemini is available only to the Director and staff explicitly authorised for Director AI or Story Studio." }), {
       status: 403, headers: { ...corsHeaders, "Content-Type": "application/json", "Cache-Control": "no-store" },
     });
   }
