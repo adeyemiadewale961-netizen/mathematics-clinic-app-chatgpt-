@@ -1517,7 +1517,7 @@ export const useClinic = create<Data & Actions>()(
           youtubeId: "",
           examType: b.examType,
           year: b.year,
-          difficulty: b.difficulty,
+          difficulty: b.difficulty ?? undefined,
           crossLevels: b.crossLevels,
           bankStatus: "live",
           notes: "",
