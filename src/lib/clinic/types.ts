@@ -165,6 +165,7 @@ export type ScanBox = {
   examType: string;
   year: string;
   sourceQuestionNumber: string;
+  sourcePart: string;
   prompt: string;
   options: string[];
   correct: Choice | "";
