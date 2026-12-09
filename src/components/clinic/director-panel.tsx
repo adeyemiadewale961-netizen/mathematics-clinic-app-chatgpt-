@@ -22,17 +22,17 @@ function DirectorFeaturePlan(){
  const [busy,setBusy]=useState(false);
  const [error,setError]=useState("");
  const [notice,setNotice]=useState("");
- const invoke=async(action:string,extra:Record<string,unknown>={})=>{
+ const invoke=useCallback(async(action:string,extra:Record<string,unknown>={})=>{
   if(!supabase)throw new Error("Secure Director service unavailable.");
   const {data,error}=await supabase.functions.invoke("director-control",{body:{action,...extra}});
   if(error)throw new Error(error.message);if(data?.error)throw new Error(data.error);return data;
- };
+ },[]);
  const refresh=useCallback(async()=>{
   setBusy(true);setError("");
   try{const d=await invoke("feature_plan_overview");setFeatures(d.features||[]);setPrice(d.subscription?.monthly_price_kobo==null?"":String(Number(d.subscription.monthly_price_kobo)/100));}
   catch(e){setError(e instanceof Error?e.message:"Feature plan could not be loaded.");}
   finally{setBusy(false);}
- },[]);
+ },[invoke]);
  useEffect(()=>{void refresh();},[refresh]);
  const saveTier=async(key:string,tier:"free"|"pro")=>{
   setBusy(true);setError("");setNotice("");
