@@ -58,7 +58,7 @@ export function PolicyLibrary() {
     <h3 className="font-semibold">Policies & agreements</h3>
     <p className="mt-1 text-sm text-muted">Read the current Mathematics Clinic policies. They remain available here after registration.</p>
     <div className="mt-3 flex flex-wrap gap-2">
-      {DOCUMENTS.map(d=><Btn key={d.id} tone={selected===d.id?"clinic":"ghost"} onClick={()=>setSelected(d.id)}>{d.title}</Btn>)}
+      {DOCUMENTS.map(d=><Btn type="button" key={d.id} tone={selected===d.id?"clinic":"ghost"} onClick={()=>setSelected(d.id)}>{d.title}</Btn>)}
     </div>
     <article className="mt-3 max-h-[65dvh] overflow-y-auto rounded-xl border border-line p-3">
       <h4 className="text-lg font-semibold">{doc.title}</h4>
