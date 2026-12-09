@@ -97,8 +97,14 @@ Deno.serve(async (req: Request) => {
       entry_status: "eligible", entry_coins: configuredFee, score: 0,
     });
     if (entryError) {
+      await db.rpc("mc_wallet_post_transaction", {
+        p_user_id: userId, p_coin_delta: configuredFee, p_event_type: "local_competition_create_refund",
+        p_idempotency_key: "local-comp-refund:" + competition.id + ":" + userId,
+        p_actor_user_id: userId, p_source_type: "competition", p_source_id: competition.id,
+        p_metadata: { reason: "host_entry_creation_failed", original_fee: configuredFee },
+      });
       await db.from("mc_competitions").delete().eq("id", competition.id);
-      return fail("Your host entry could not be created.", 500);
+      return fail("Your host entry could not be created. Any charged coins have been returned.", 500);
     }
     return reply({ ok: true, competition, stage, configured_fee: configuredFee,
       charged: !(wallet && wallet.charged === false), wallet,
@@ -143,6 +149,13 @@ Deno.serve(async (req: Request) => {
       status: "pending", responded_at: null,
     }, { onConflict: "competition_id,invitee_user_id" }).select("*").single();
     if (inviteError || !invite) return fail("The invitation could not be sent.", 500);
+    await db.from("mc_notifications").insert({
+      user_id: targetLink.user_id, category: "competition", title: "Local Competition invitation",
+      body: "You have been invited to " + competition.title + ". Open Competition in Mathematics Clinic to accept or decline.",
+      payload: { competition_id: competition.id, invitation_id: invite.id, invitation_type: "local_friend" },
+      scheduled_for: new Date().toISOString(), sent_at: new Date().toISOString(),
+      idempotency_key: "local-comp-invite:" + invite.id,
+    });
     return reply({ ok: true, invite, friend: { clinic_id: targetAccount.clinic_id, full_name: targetAccount.full_name } }, 201);
   }
 
