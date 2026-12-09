@@ -103,9 +103,10 @@ Deno.serve(async (request: Request) => {
   if (!minor && guardianConsent && (guardianName.length<2 || guardianRelationship.length<2 || guardianPhone.length<8 || guardianPhone.length>15)) {
     return json({ error: "Complete the parent or guardian details, or leave guardian consent unchecked." }, 400);
   }
-  if (((phone.length > 0 && (phone.length < 8 || phone.length > 15)) || (phone.length === 0 && !email)) || !/^\d{4}$/.test(pin)) {
-    return json({ error: "Enter a valid phone number and the same four-digit PIN twice." }, 400);
+  if (phone.length < 8 || phone.length > 15 || !/^\d{4}$/.test(pin)) {
+    return json({ error: "A valid phone number and four-digit PIN are required. Email registration is not available." }, 400);
   }
+  if (email) return json({ error: "New Clinic accounts must register with a phone number. Email registration is reserved for the Director account." }, 403);
   if (!fullName || fullName.length > 160 || !["student", "teacher", "parent"].includes(String(role)) ||
       !["Male", "Female"].includes(String(gender)) || !Number.isInteger(age) || age < 5 || age > 99 ||
       ![1, 2, 3].includes(level) ||
@@ -113,13 +114,11 @@ Deno.serve(async (request: Request) => {
       (role === "student" && salutation !== "")) {
     return json({ error: "Please complete all required registration details correctly." }, 400);
   }
-  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-    return json({ error: "Enter a valid email address or leave it blank." }, 400);
-  }
+  
 
  
   try {
-    const identifierLimit = await consumeRateLimit(admin, "phone_registration_identifier", phone || email, 3, 3600);
+    const identifierLimit = await consumeRateLimit(admin, "phone_registration_identifier", phone, 3, 3600);
     if (!identifierLimit.allowed) return json({ error: "Too many registration attempts. Please wait before trying again." }, 429);
     const ip = requestIp(request);
     if (ip) {
@@ -152,8 +151,8 @@ Deno.serve(async (request: Request) => {
       p_user_id: created.user.id,
       p_role: role,
       p_full_name: fullName,
-      p_phone: phone || null,
-      p_email: email || null,
+      p_phone: phone,
+      p_email: null,
       p_gender: gender,
       p_salutation: salutation || null,
       p_age: age,
