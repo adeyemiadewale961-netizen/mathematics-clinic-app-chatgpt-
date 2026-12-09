@@ -178,6 +178,7 @@ export function Gate() {
     birthMonth: undefined,
   });
 
+  const isMinor = Boolean(form.birthYear && calculateAgeFromBirthDate(form.birthYear,form.birthMonth??1,form.birthDay??1) < 18);
 
   return (
     <main className="mx-auto flex min-h-dvh max-w-lg flex-col bg-paper px-4 py-6">
@@ -235,7 +236,9 @@ export function Gate() {
           onSubmit={async (event) => {
             event.preventDefault();
             primeAudio();
-            if (!policyAccepted) { setError("Please read and accept the Terms of Service and Privacy Policy before registering."); return; }\n            if (isMinor && (!guardianConsent || guardianName.trim().length < 2 || guardianRelationship.trim().length < 2 || guardianPhone.replace(/\\D/g,"").length < 8)) { setError("A parent or legal guardian must complete the consent details for a minor."); return; }\n            if (form.pin !== confirmPin) {
+            if (!policyAccepted) { setError("Please read and accept the Terms of Service and Privacy Policy before registering."); return; }
+            if (isMinor && (!guardianConsent || guardianName.trim().length < 2 || guardianRelationship.trim().length < 2 || guardianPhone.replace(/\D/g,"").length < 8)) { setError("A parent or legal guardian must complete the consent details for a minor."); return; }
+            if (form.pin !== confirmPin) {
               setError("The two PIN entries do not match. Please enter the same PIN twice.");
               return;
             }
@@ -264,6 +267,13 @@ export function Gate() {
               academic_level: form.level,
               state: form.state,
               country: form.country,
+              terms_version: CLINIC_TERMS_VERSION,
+              privacy_version: CLINIC_PRIVACY_VERSION,
+              payment_policy_version: "2026-12-09-v1",
+              guardian_consent: isMinor ? guardianConsent : false,
+              guardian_name: isMinor ? guardianName : "",
+              guardian_relationship: isMinor ? guardianRelationship : "",
+              guardian_phone: isMinor ? guardianPhone : "",
             });
             setBusy(false);
             if (!result.ok) { setError(result.error); return; }
