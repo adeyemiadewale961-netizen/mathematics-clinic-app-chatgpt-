@@ -8,6 +8,10 @@ export type CoinWalletSnapshot = { coin_balance: number };
 export type SolutionPurchaseResult = {
   ok: true; already_owned: boolean; grant_id: string; coin_balance: number; coin_cost: number;
 };
+
+function unavailableMessage() {
+  return "Secure coin services are not configured. No coins have been deducted.";
+}
 export async function purchaseServerSolutionAccess(input: {
   questionId: string; accessKind: "written" | "video"; videoSolutionId?: string; idempotencyKey: string;
 }): Promise<SolutionPurchaseResult> {
