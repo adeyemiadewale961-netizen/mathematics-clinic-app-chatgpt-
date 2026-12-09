@@ -17,10 +17,12 @@ Deno.serve(async(req:Request)=>{
  if(grantError)return reply({error:"Director permission could not be verified."},503);
  const isDirector=!!directorGrant;
  const isAuditRead=body.action==="audit";
- if(!isDirector&&isAuditRead){
-  const {data:canViewAudit,error:permissionError}=await admin.rpc("mc_has_department_permission",{p_user_id:actorId,p_permission_key:"operations_security.view_audit"});
-  if(permissionError)return reply({error:"Audit permission could not be verified."},503);
-  if(!canViewAudit)return reply({error:"Global Director permission or audit-view permission required."},403);
+ const financeActions=new Set(["update_finance_settings","set_coin_charging","update_lesson_watch_rewards"]);
+ if(!isDirector&&(isAuditRead||financeActions.has(String(body.action)))){
+  const permissionKey=isAuditRead?"operations_security.view_audit":"finance.manage_coin_controls";
+  const {data:hasPermission,error:permissionError}=await admin.rpc("mc_has_department_permission",{p_user_id:actorId,p_permission_key:permissionKey});
+  if(permissionError)return reply({error:"Department permission could not be verified."},503);
+  if(!hasPermission)return reply({error:"Global Director permission or the required department permission is required."},403);
  }else if(!isDirector)return reply({error:"Global Director permission required."},403);
  const fail=(e:{code?:string;message?:string}|null,fallback:string)=>{if(!e)return null;if(e.code==="42501")return reply({error:"You are not authorised to perform this action."},403);if(e.code==="23505")return reply({error:"That record already exists."},409);if(e.code==="22023")return reply({error:e.message||"The supplied information is invalid."},400);if(e.code==="P0002")return reply({error:"The requested record was not found."},404);if(e.code==="55000")return reply({error:e.message||"The requested state change is not allowed."},409);return reply({error:fallback},500);};
  if(body.action==="overview"){
