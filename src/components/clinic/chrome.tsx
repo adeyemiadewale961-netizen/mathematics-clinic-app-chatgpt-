@@ -318,7 +318,6 @@ export function Shell({ children }: { children: ReactNode }) {
     const next = tabs[index + dir];
     if (next) {
       setTab(next.id);
-      setTabFocused(next.id !== "home");
     }
   };
 
