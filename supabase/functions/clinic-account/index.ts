@@ -38,7 +38,7 @@ Deno.serve(async (request: Request) => {
   // the first PIN; it must never act as a PIN bypass at the account gate.
   const { data: deviceIdentity, error: deviceIdentityError } = await admin
     .from("mc_clinic_auth_identities")
-    .select("clinic_id, user_id")
+    .select("clinic_id, user_id, identity_kind")
     .eq("user_id", auth.user.id)
     .maybeSingle();
 
@@ -88,6 +88,19 @@ Deno.serve(async (request: Request) => {
   // not enter the app with an empty or inferred permission set.
   if (!roleGrants || roleGrants.length === 0) {
     return json({ error: "Your Clinic access has not been assigned yet. Contact the administrator." }, 403);
+  }
+
+  // The only email/password-capable Clinic identity is the original Director
+  // account (MCA01). Every other Clinic account must use its phone-PIN identity.
+  const isDirector = clinicId === "MCA01" &&
+    roleGrants.some((grant) => grant.role === "director" && grant.branch_id === null);
+  if (isDirector) {
+    if (deviceIdentity.identity_kind !== "google_pin" ||
+        (auth.user.email ?? "").toLowerCase() !== (account.email ?? "").toLowerCase()) {
+      return json({ error: "Director identity verification failed." }, 403);
+    }
+  } else if (deviceIdentity.identity_kind !== "phone_pin") {
+    return json({ error: "Only the Director may use email-based sign-in. Use your registered phone number and PIN." }, 403);
   }
 
   return json({
