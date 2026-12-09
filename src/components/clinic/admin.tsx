@@ -186,14 +186,7 @@ function DeskRules({ lead }: { lead: boolean }) {
               </label>
             ))}
           </div>
-          <p className="mt-3 text-sm">Lead actions return to the Director unless double-approved.</p>
-          <div className="mt-2 flex flex-wrap gap-2">
-            <Btn onClick={() => useClinic.getState().doubleApprove("salary")}>Double-approve Pay Salary</Btn>
-            <Btn tone="paper" onClick={() => {
-              const message = useClinic.getState().paySalaries();
-              if (message) useClinic.getState().flash(message);
-            }}>Pay Salary</Btn>
-          </div>
+          <p className="mt-3 text-sm">Salary amounts and actual Paystack transfers are managed in the Director → Payroll desk. Lead/Admin cannot initiate or approve salary transfers from this legacy panel.</p>
         </Card>
       ) : null}
       <Card>
