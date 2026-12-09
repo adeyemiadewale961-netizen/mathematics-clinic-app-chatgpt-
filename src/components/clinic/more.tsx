@@ -562,7 +562,7 @@ export function StaffScreen() {
     let live = true;
     void (async () => {
       try {
-        if (!supabase) return;
+        if (!supabase || !me || (me.role !== "lead" && !me.subAdmin)) return;
         const { data, error } = await supabase.functions.invoke("director-control", { body: { action: "check_ai_access" } });
         if (!error && live) setCanUseDirectorAi(data?.can_use_ai === true);
       } catch {
@@ -570,7 +570,7 @@ export function StaffScreen() {
       }
     })();
     return () => { live = false; };
-  }, []);
+  }, [me?.id, me?.role, me?.subAdmin]);
   if (!me) return null;
   const allowed = me.role === "lead" || Boolean(me.subAdmin);
   return (
@@ -582,7 +582,7 @@ export function StaffScreen() {
           <h3 className="text-xl font-semibold">DMC · Director Mathematics Clinic</h3>
           <p className="mt-1 text-sm text-muted">Director access is verified against your signed-in Supabase role grant. This is separate from the Lead/Branch Admin desk.</p>
           <Btn className="mt-3 w-full" onClick={() => push({ name: "dmc" })}>Open Director control panel</Btn>
-          <p className="mt-2 text-xs text-muted">The current management tools are not yet a complete Director control panel. Branch appointments, global permissions, finance settings, and audit controls must be implemented and enforced server-side before they can be managed here.</p>
+          <p className="mt-2 text-xs text-muted">The Director control centre includes staff roles, department permissions, finance settings, competition controls, lessons and audit history. Sensitive actions are checked by the backend.</p>
         </Card>
       ) : null}
       {!allowed ? <p className="text-sm text-muted">No Lead or Branch Admin desk access is assigned to this account.</p> : null}
