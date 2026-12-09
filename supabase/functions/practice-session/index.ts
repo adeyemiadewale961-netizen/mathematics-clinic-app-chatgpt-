@@ -83,7 +83,7 @@ Deno.serve(async (request: Request) => {
       if ((attemptsToday ?? 0) >= Number(settings.daily_limit)) return json({ error: "You have reached today's practice limit." }, 429);
     }
     const { data: questions, error } = await db.from("mc_question_bank")
-      .select("id,level,topic,subtopic,prompt,options,exam_type,exam_year,source_question_number,difficulty,tags")
+      .select("id,level,topic,subtopic,prompt,options,exam_type,exam_year,source_question_number,source_part,difficulty,tags")
       .eq("status", "approved").or(`level.eq.${level},additional_levels.cs.{${level}}`).limit(500);
     if (error) return json({ error: "Approved questions could not be loaded." }, 503);
     const safe = (questions ?? []).filter((q) =>
@@ -139,7 +139,7 @@ Deno.serve(async (request: Request) => {
     return json({
       attempt: { id: attempt.id, started_at: attempt.started_at, total: selected.length, coin_cost: coinCost },
       questions: selected.map(({ id, level, topic, subtopic, prompt, options, exam_type, exam_year, difficulty }) => ({
-        id, level, topic, subtopic, prompt, options, exam_type, exam_year, source_question_number, difficulty,
+        id, level, topic, subtopic, prompt, options, exam_type, exam_year, source_question_number, source_part, difficulty,
         written_solution_available: writtenReleased && writtenReady.has(id) && Number.isInteger(writtenPrice) && Number(writtenPrice) > 0,
         written_solution_coin_cost: coinChargesEnabled ? writtenPrice : 0,
         video_solutions: (videosByQuestion.get(id) ?? []).map((video) => ({ ...video, coin_cost: coinChargesEnabled ? video.coin_cost : 0 })),
