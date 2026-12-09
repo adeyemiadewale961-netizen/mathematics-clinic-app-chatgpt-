@@ -27,7 +27,7 @@ test("students can host anytime local rooms and invite existing students by Clin
   assert.match(endpoint, /Math\.ceil\(questionCount \/ 20\) \* 10/);
   assert.match(endpoint, /p_event_type: "competition_entry"/);
   assert.match(endpoint, /mc_notifications/);
-  assert.match(endpoint, /mode === "countdown" \? Math\.max/);
+  assert.match(endpoint, /mode === "countdown" \&\& Number\.isInteger/);
 });
 
 test("the app exposes multi-friend invitations and accept/decline controls", () => {
