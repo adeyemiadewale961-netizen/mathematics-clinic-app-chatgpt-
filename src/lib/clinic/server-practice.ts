@@ -10,6 +10,7 @@ export type ServerPracticeQuestion = {
   exam_type: string | null;
   exam_year: string | null;
   source_question_number: string | null;
+  source_part: string | null;
   difficulty: "easy" | "medium" | "hard" | null;
   written_solution_available: boolean;
   written_solution_coin_cost: number | null;
