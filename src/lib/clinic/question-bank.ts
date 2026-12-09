@@ -24,6 +24,7 @@ export type CloudQuestion = {
   exam_type: string | null;
   exam_year: string | null;
   source_question_number: string | null;
+  source_part: string | null;
   difficulty: "easy" | "medium" | "hard" | null;
   source_kind: "manual" | "single_scan" | "multi_scan" | "import";
   status: "draft" | "pending_review" | "approved" | "rejected" | "archived";
@@ -67,7 +68,7 @@ export async function getQuestionBankSettings() {
 export async function createCloudQuestion(input: {
   level: 1|2|3; additional_levels?: number[]; additional_topics?: string[]; topic: string; subtopic?: string; method?: string; tags?: string[];
   prompt: string; options: string[]; correct_answer?: "A"|"B"|"C"|"D"|"E";
-  exam_type?: string; exam_year?: string; source_question_number?: string;
+  exam_type?: string; exam_year?: string; source_question_number?: string; source_part?: string;
   difficulty?: "easy"|"medium"|"hard"; source_kind?: "manual"|"single_scan"|"multi_scan"|"import";
 }) {
   return callQuestionBank<{ ok: true; question: { id: string; status: string } }>({ action: "create_question", question: input });
@@ -84,7 +85,7 @@ export async function reviewCloudQuestion(question_id: string, decision: "approv
 export async function updateCloudQuestion(question_id: string, question: {
   level: 1|2|3; additional_levels?: number[]; additional_topics?: string[]; topic: string; subtopic?: string; method?: string; tags?: string[];
   prompt: string; options: string[]; correct_answer?: "A"|"B"|"C"|"D"|"E";
-  exam_type?: string; exam_year?: string; source_question_number?: string; difficulty?: "easy"|"medium"|"hard"; source_kind?: "manual"|"single_scan"|"multi_scan"|"import";
+  exam_type?: string; exam_year?: string; source_question_number?: string; source_part?: string; difficulty?: "easy"|"medium"|"hard"; source_kind?: "manual"|"single_scan"|"multi_scan"|"import";
 }) {
   return callQuestionBank<{ ok: true }>({ action: "update_question", question_id, question });
 }
@@ -92,7 +93,7 @@ export async function updateCloudQuestion(question_id: string, question: {
 export async function reviseCloudQuestion(question_id: string, question: Partial<{
   level: 1|2|3; additional_levels: number[]; additional_topics: string[]; topic: string; subtopic: string; method: string; tags: string[];
   prompt: string; options: string[]; correct_answer: "A"|"B"|"C"|"D"|"E";
-  exam_type: string; exam_year: string; source_question_number: string; difficulty: "easy"|"medium"|"hard";
+  exam_type: string; exam_year: string; source_question_number: string; source_part: string; difficulty: "easy"|"medium"|"hard";
 }> = {}) {
   return callQuestionBank<{ ok: true; question: { id: string; question_code: string; status: string; parent_question_id: string } }>(
     { action: "revise_question", question_id, question },
