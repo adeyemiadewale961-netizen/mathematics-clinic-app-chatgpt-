@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { Btn, Card } from "@/components/clinic/chrome";
 
-export const CLINIC_TERMS_VERSION = "2026-12-09-v1";
-export const CLINIC_PRIVACY_VERSION = "2026-12-09-v1";
+export const CLINIC_TERMS_VERSION = "2026-12-09-v2";
+export const CLINIC_PRIVACY_VERSION = "2026-12-09-v2";
 
 const DOCUMENTS = [
   {
@@ -62,7 +62,7 @@ export function PolicyLibrary() {
     </div>
     <article className="mt-3 max-h-[65dvh] overflow-y-auto rounded-xl border border-line p-3">
       <h4 className="text-lg font-semibold">{doc.title}</h4>
-      <p className="text-xs text-muted">Version {doc.id==="terms"?CLINIC_TERMS_VERSION:doc.id==="privacy"?CLINIC_PRIVACY_VERSION:"2026-12-09-v1"} · Updated {doc.updated}</p>
+      <p className="text-xs text-muted">Version {doc.id==="terms"?CLINIC_TERMS_VERSION:doc.id==="privacy"?CLINIC_PRIVACY_VERSION:"2026-12-09-v2"} · Updated {doc.updated}</p>
       {doc.sections.map(([heading,body])=><section key={heading} className="mt-4"><h5 className="font-semibold">{heading}</h5><p className="mt-1 whitespace-pre-wrap text-sm leading-6">{body}</p></section>)}
     </article>
     <p className="mt-2 text-xs text-muted">These are working policy drafts. The Clinic must add its verified legal name, contact address, support/privacy email and final jurisdiction-specific details, and obtain a legal/privacy review before public launch.</p>
