@@ -13,12 +13,13 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 
 const PROMPT = `You read one photographed page of a Nigerian maths exam book.
 Return only a JSON object with this shape:
-{"questions":[{"examType":"","year":"","sourceQuestionNumber":"35","prompt":"...","options":["..."],"correct":"A","writtenSolution":"..."}]}
+{"questions":[{"examType":"","year":"","sourceQuestionNumber":"35","sourcePart":"Section A","prompt":"...","options":["..."],"correct":"A","writtenSolution":"..."}]}
 Rules:
 - One object per numbered exam item on the page.
 - examType is optional. Use WAEC, NECO, NABTEB, JAMB, or OTHER only when explicitly identified; otherwise return an empty string. Never infer WAEC from a year or question number.
 - year is the printed exam year, or an empty string if absent.
 - sourceQuestionNumber is the original question number printed by the examination/book (for example 35), or an empty string if it is not clearly printed. Do not use the app's generated question code.
+- sourcePart is the printed paper/book section or part containing the question (for example Section A, Part II), or an empty string if no part heading is present. Do not invent a part label.
 - prompt contains only the question text. Do not include the solution, working, or a "Solution" heading.
 - options must be exactly the A-E choices printed, in order. If the item stops at D, do not invent E. If there are no choices, use [].
 - correct is the answer letter at the END of the solution (often in brackets like (D)). If no answer letter is printed, use an empty string.
@@ -49,6 +50,7 @@ function cleanQuestions(value: unknown) {
       examType: ["WAEC", "NECO", "NABTEB", "JAMB", "OTHER"].includes(exam) ? exam : "",
       year: typeof q.year === "string" || typeof q.year === "number" ? String(q.year).slice(0, 8) : "",
       sourceQuestionNumber: typeof q.sourceQuestionNumber === "string" || typeof q.sourceQuestionNumber === "number" ? String(q.sourceQuestionNumber).trim().slice(0, 40) : "",
+      sourcePart: typeof q.sourcePart === "string" ? q.sourcePart.trim().slice(0, 80) : "",
       prompt: prompt.slice(0, 5000),
       options,
       correct: ["A", "B", "C", "D", "E"].includes(answer) && answer.charCodeAt(0) <= 64 + options.length ? answer : "",
@@ -130,13 +132,14 @@ Deno.serve(async (request: Request) => {
                     examType: { type: "STRING", enum: ["", "WAEC", "NECO", "NABTEB", "JAMB", "OTHER"] },
                     year: { type: "STRING" },
                     sourceQuestionNumber: { type: "STRING" },
+                    sourcePart: { type: "STRING" },
                     prompt: { type: "STRING" },
                     options: { type: "ARRAY", items: { type: "STRING" } },
                     correct: { type: "STRING", enum: ["", "A", "B", "C", "D", "E"] },
                     writtenSolution: { type: "STRING" },
                   },
-                  required: ["examType", "year", "sourceQuestionNumber", "prompt", "options", "correct", "writtenSolution"],
-                  propertyOrdering: ["examType", "year", "sourceQuestionNumber", "prompt", "options", "correct", "writtenSolution"],
+                  required: ["examType", "year", "sourceQuestionNumber", "sourcePart", "prompt", "options", "correct", "writtenSolution"],
+                  propertyOrdering: ["examType", "year", "sourceQuestionNumber", "sourcePart", "prompt", "options", "correct", "writtenSolution"],
                 },
               },
             },
