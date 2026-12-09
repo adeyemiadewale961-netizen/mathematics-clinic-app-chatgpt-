@@ -2,6 +2,16 @@ import { useCallback, useEffect, useState } from "react";
 import { Area, Btn, Card, Field } from "@/components/clinic/chrome";
 import { compLabel, useClinic } from "@/lib/clinic/store";
 import type { CompKind } from "@/lib/clinic/types";
+
+function formatCompetitionDate(value: unknown) {
+  if (typeof value !== "string" || !value) return "Schedule pending";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  return new Intl.DateTimeFormat("en-NG", {
+    weekday: "long", day: "numeric", month: "long", year: "numeric",
+    hour: "numeric", minute: "2-digit", timeZone: "Africa/Lagos",
+  }).format(date);
+}
 import {
   acceptClinicInvite, createClinicInvite, createTeacherAssignment, listAssignmentSubmissions,
   listClinicInvites, listCompetitions, listTeacherAssignments, registerForCompetition, reenterStateCompetition,
@@ -53,7 +63,7 @@ export function CompeteHome() {
             {rows.map((competition) => (
               <button key={String(competition.id)} className="mt-2 w-full rounded-xl border border-line p-3 text-left" onClick={() => push({ name: "comp", kind: item.kind })}>
                 <p className="text-sm font-semibold">{String(competition.title)}</p>
-                <p className="mt-1 text-xs text-muted">{String(competition.status)} · Stage {String(competition.current_stage ?? 1)} · {String(competition.scheduled_start ?? "Schedule pending")}</p>
+                <p className="mt-1 text-xs text-muted">{String(competition.status)} · Stage {String(competition.current_stage ?? 1)} · {formatCompetitionDate(competition.scheduled_start)}</p>
               </button>
             ))}
             {rows.length === 0 ? <p className="mt-2 text-xs text-muted">No {compLabel(item.kind)} competition is currently published.</p> : null}
@@ -66,7 +76,7 @@ export function CompeteHome() {
         {competitions.filter((competition) => competition.competition_tier === "local" || (competition.competition_tier === "teacher" && me?.role === "teacher")).map((competition) => (
           <div key={String(competition.id)} className="mt-2 rounded-xl border border-line p-3">
             <p className="font-semibold text-sm">{String(competition.title)}</p>
-            <p className="mt-1 text-xs text-muted">{String(competition.competition_tier)} · {String(competition.state_code ?? "Area not specified")} · {String(competition.status)} · {String(competition.scheduled_start ?? "Schedule pending")}</p>
+            <p className="mt-1 text-xs text-muted">{String(competition.competition_tier)} · {String(competition.state_code ?? "Area not specified")} · {String(competition.status)} · {formatCompetitionDate(competition.scheduled_start)}</p>
             <Btn className="mt-2" disabled={busy || !["scheduled","active"].includes(String(competition.status))} onClick={() => void (async () => {
               setBusy(true); setError("");
               try { await registerForCompetition(String(competition.id)); setError(""); await refresh(); }
@@ -165,7 +175,7 @@ function ServerCompetitionDetail({ kind }: { kind: CompKind }) {
         return (
           <Card key={String(competition.id)}>
             <p className="font-semibold">{String(competition.title ?? "Competition")}</p>
-            <p className="mt-1 text-sm text-muted">{String(competition.status)} · {String(competition.state_code ?? "All states")} · Starts {String(competition.scheduled_start ?? "To be announced")}</p>
+            <p className="mt-1 text-sm text-muted">{String(competition.status)} · {String(competition.state_code ?? "All states")} · {formatCompetitionDate(competition.scheduled_start)}</p>
             <p className="mt-2 text-sm">Current stage: {String(competition.current_stage ?? 1)}</p>
             <div className="mt-2 space-y-1">
               {stages.map((stage) => (
