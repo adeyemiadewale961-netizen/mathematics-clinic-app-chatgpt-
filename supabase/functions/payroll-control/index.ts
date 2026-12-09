@@ -67,6 +67,7 @@ Deno.serve(async(req:Request)=>{
   const {data:saved,error:saveError}=await db.from("mc_department_monthly_reports").upsert(report,{onConflict:"department_key,period_start,period_end,submitted_by"}).select("*").single();
   if(saveError)return reply({error:"The Director report could not be saved."},500);
   await db.from("mc_director_audit_log").insert({actor_user_id:actor,action:"department_monthly_report_forwarded",target_type:"department_report",target_id:saved.id,details:{department_key:managerProfile.department_key,period_start:periodStart,period_end:periodEnd,staff_reports_received:teamReports.length}});
+  await db.from("mc_notifications").insert({user_id:directorRole.user_id,category:"staff_report",title:"Department monthly report forwarded",body:"A department manager has forwarded a Gemini-assisted monthly performance report.",payload:{report_id:saved.id,department_key:managerProfile.department_key,period_start:periodStart,period_end:periodEnd},scheduled_for:new Date().toISOString(),sent_at:new Date().toISOString(),idempotency_key:"manager-forwarded-report:"+saved.id});
   return reply({ok:true,report:saved},201);
  }
  if(action==="overview"){
