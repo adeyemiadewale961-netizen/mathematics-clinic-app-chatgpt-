@@ -150,6 +150,15 @@ export const listClinicSuspensions = (target_user_id?: string) =>
 export const registerForCompetition = (competition_id: string) =>
   invokeClinicWorkflow<{ entry: Record<string, unknown> }>("competition_register", { competition_id });
 
+export const createLocalCompetition = (title = "Local Competition") =>
+  invokeClinicWorkflow<{ competition: Record<string, unknown>; stage: Record<string, unknown> }>("local_competition_create", { title });
+export const inviteFriendToLocalCompetition = (competition_id: string, contact: string) =>
+  invokeClinicWorkflow<{ invite: Record<string, unknown>; friend: { clinic_id: string; full_name: string } }>("local_competition_invite", { competition_id, contact });
+export const listLocalCompetitionInvitations = () =>
+  invokeClinicWorkflow<{ invitations: Array<Record<string, unknown>>; hosted_competitions: Array<Record<string, unknown>> }>("local_competition_invites_list");
+export const respondToLocalCompetitionInvitation = (invite_id: string, response: "accepted" | "declined") =>
+  invokeClinicWorkflow<{ invite: Record<string, unknown> }>("local_competition_invite_respond", { invite_id, response });
+
 export const reconcileTeacherPayout = (input: {
   teacher_user_id: string;
   gross_amount_minor: number;
