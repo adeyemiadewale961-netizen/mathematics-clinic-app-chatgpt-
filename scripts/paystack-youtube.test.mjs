@@ -10,14 +10,11 @@ const youtubeClient = readFileSync("src/lib/clinic/youtube.ts", "utf8");
 const lesson = readFileSync("src/components/clinic/learn.tsx", "utf8");
 const migration = readFileSync("supabase/migrations/20261205160000_paystack_coin_topups_and_youtube_subscription_status.sql", "utf8");
 
-test("Paystack checkout authenticates the member and calculates packages server-side", () => {
-  assert.match(initialize, /authClient\.auth\.getUser\(token\)/);
-  assert.match(initialize, /PAYSTACK_SECRET_KEY/);
-  assert.match(initialize, /mc_coin_wallet_settings/);
-  assert.match(initialize, /Africa\/Lagos/);
-  assert.match(initialize, /transaction\/initialize/);
-  assert.match(initialize, /request_id/);
-  assert.doesNotMatch(initialize, /SUPABASE_SERVICE_ROLE_KEY\s*\)/);
+test("Coin top-up checkout is deliberately disabled", () => {
+  assert.match(initialize, /COIN_PURCHASES_DISABLED/);
+  assert.match(initialize, /410/);
+  assert.doesNotMatch(initialize, /transaction\/initialize/);
+  assert.doesNotMatch(initialize, /PAYSTACK_SECRET_KEY/);
 });
 
 test("Paystack webhook validates HMAC and verifies transaction with Paystack before crediting", () => {
@@ -32,11 +29,11 @@ test("Paystack webhook validates HMAC and verifies transaction with Paystack bef
   assert.match(migration, /for update/);
 });
 
-test("Paystack client exposes authenticated checkout and Coin Desk purchase actions", () => {
-  assert.match(wallet, /functions\.invoke\("paystack-initialize"/);
-  assert.match(wallet, /window\.location\.assign\(checkout\.authorization_url\)/);
-  assert.match(lesson, /Buy 100 coins/);
-  assert.match(lesson, /Buy 200 coins/);
+test("Coin Desk shows earned coins and no coin-purchase checkout", () => {
+  assert.doesNotMatch(wallet, /paystack-initialize/);
+  assert.doesNotMatch(lesson, /Buy 100 coins/);
+  assert.doesNotMatch(lesson, /Buy 200 coins/);
+  assert.match(lesson, /Coins are earned through approved learning activities/);
 });
 
 test("YouTube verification checks Google OAuth scope and actual channel subscription", () => {
