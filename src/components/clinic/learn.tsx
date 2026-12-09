@@ -107,6 +107,7 @@ export function HomeScreen() {
   const bannerAudio = Boolean(currentAdvert?.audio_override_enabled);
 
   const tiles: { feature: typeof import("@/lib/clinic/types").FEATURES[number]["id"]; label: string; icon: typeof Trophy; screen?: Screen; tab?: typeof import("@/lib/clinic/types").TABS[number]["id"] }[] = [
+    { feature: "nav.home", label: "Share what you learned", icon: Video, screen: { name: "share-what-learned" } },
     { feature: "nav.assignments", label: "Assignments", icon: BookOpen, tab: "assignments" },
     { feature: "assign.vote", label: "Vote videos", icon: Clapperboard, screen: { name: "videos" } },
     { feature: "nav.chat", label: "Chat", icon: MessagesSquare, tab: "chat" },
