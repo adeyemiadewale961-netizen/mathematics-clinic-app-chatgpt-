@@ -200,6 +200,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const graduationForce = useClinic((s) => s.graduationForce);
   const graduate = useClinic((s) => s.graduate);
   const [switcher, setSwitcher] = useState(false);
+  const [tabFocused, setTabFocused] = useState(false);
   const [introOpen, setIntroOpen] = useState(false);
   const [knownAccounts, setKnownAccounts] = useState<Array<{ id: string; fullName: string; photo: string }>>([]);
   const [charge, setCharge] = useState<ChargeRequest | null>(null);
@@ -274,6 +275,11 @@ export function Shell({ children }: { children: ReactNode }) {
   }, [screen, tts, activeTab]);
 
   const leaveOrBack = () => {
+    if (atRoot && tabFocused) {
+      setTab("home");
+      setTabFocused(false);
+      return;
+    }
     pop();
   };
 
@@ -351,15 +357,16 @@ export function Shell({ children }: { children: ReactNode }) {
               {shown("header.coins") ? <button className="inline-flex items-center gap-1 text-xs font-semibold text-clinic tabular-nums" onClick={() => push({ name: "coins" })}><Coins className="size-4" />{me?.coins ?? 0}</button> : null}
             </div>
             <div className="mt-2 flex items-center gap-2">
-              <button
-                className="inline-flex min-h-9 items-center gap-1 rounded-full bg-white/15 px-2 text-xs font-semibold text-white disabled:opacity-40"
-                onClick={leaveOrBack}
-                disabled={!backNeeded}
-                aria-label="Back"
-              >
-                <ChevronLeft className="size-4" />
-                Back
-              </button>
+              {backNeeded || tabFocused ? (
+                <button
+                  className="inline-flex size-9 shrink-0 items-center justify-center rounded-full bg-white/15 text-white"
+                  onClick={leaveOrBack}
+                  aria-label={atRoot && tabFocused ? "Return to Home" : "Back"}
+                  title={atRoot && tabFocused ? "Return to Home" : "Back"}
+                >
+                  <ChevronLeft className="size-5" />
+                </button>
+              ) : null}
               <p className="min-w-0 flex-1 truncate text-sm font-semibold">{title}</p>
               <button className="inline-flex size-9 items-center justify-center rounded-full bg-white/15 text-white" aria-label="Share this screen"
                 onClick={async () => {
@@ -510,7 +517,8 @@ export function Shell({ children }: { children: ReactNode }) {
             {children}
           </main>
 
-          <nav className="sticky bottom-0 z-20 flex gap-1 overflow-x-auto border-t border-line bg-card px-2 py-2">
+          {!tabFocused && atRoot ? (
+            <nav className="sticky bottom-0 z-20 flex gap-1 overflow-x-auto border-t border-line bg-card px-2 py-2">
             {tabs.map((tab) => {
               const Icon = ICONS[tab.id];
               const on = tab.id === activeTab;
@@ -518,7 +526,7 @@ export function Shell({ children }: { children: ReactNode }) {
                 <button
                   key={tab.id}
                   className={`flex min-h-11 min-w-16 flex-1 flex-col items-center justify-center rounded-2xl px-2 text-xs font-bold ${on ? "bg-navy text-paper" : "text-ink"}`}
-                  onClick={() => setTab(tab.id)}
+                  onClick={() => { setTab(tab.id); setTabFocused(tab.id !== "home"); }}
                   aria-label={tab.label}
                 >
                   <Icon className="size-6" strokeWidth={2.4} />
@@ -526,7 +534,8 @@ export function Shell({ children }: { children: ReactNode }) {
                 </button>
               );
             })}
-          </nav>
+            </nav>
+          ) : null}
           {toast ? (
             <div className="fixed bottom-24 left-1/2 z-30 max-w-xs -translate-x-1/2 rounded-full bg-navy px-4 py-2 text-center text-sm text-paper">
               {toast}
