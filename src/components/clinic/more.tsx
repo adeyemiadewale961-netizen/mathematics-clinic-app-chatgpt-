@@ -605,6 +605,7 @@ export function StaffScreen() {
         <div className="space-y-2">
           <p className="text-sm">Staff desk · access is limited to the permissions assigned to this account.</p>
           <Btn className="w-full" onClick={() => push({ name: "bankdesk" })}>Question Bank</Btn>
+          <Btn className="w-full" tone="paper" onClick={() => push({ name: "staff-tasks" })}>My assigned tasks</Btn>
           {canUseDirectorAi ? <Btn className="w-full" tone="paper" onClick={() => push({ name: "director-ai" })}>Director AI assistant</Btn> : null}
           {canManageStoryStudio ? <Btn className="w-full" tone="paper" onClick={() => push({ name: "story-studio" })}>Story Studio</Btn> : null}
           <Btn className="w-full" tone="paper" onClick={() => push({ name: "workflow" })}>Live workflow desk</Btn>
