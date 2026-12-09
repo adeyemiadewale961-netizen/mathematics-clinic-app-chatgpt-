@@ -329,7 +329,7 @@ function CloudPractice({ level }: { level: Level }) {
       <p className="mt-1 text-sm text-muted">Practise with approved questions for your level. Your answers are checked on the server; solutions are separately unlocked with coins.</p>
       {!paper ? <Btn className="mt-2" disabled={busy} onClick={()=>void start()}>{busy?"Starting…":"Start secure practice"}</Btn> : question ? <>
         <p className="mt-3 text-xs font-semibold text-clinic">Question {cursor+1} of {paper.questions.length}</p>
-        <p className="mt-1 text-xs font-semibold text-clinic">{[question.exam_type,question.exam_year,question.source_question_number ? "No. "+question.source_question_number : ""].filter(Boolean).join(" · ") || question.topic}</p>
+        <p className="mt-1 text-xs font-semibold text-clinic">{[question.exam_type,question.exam_year,question.source_question_number ? "No. "+question.source_question_number : "",question.source_part].filter(Boolean).join(" · ") || question.topic}</p>
         <p className="mt-1 font-semibold">{question.prompt}</p>
         <div className="mt-2 space-y-2">{question.options.map((option,index)=>{
           const letter = CHOICES[index] as "A"|"B"|"C"|"D"|"E";
