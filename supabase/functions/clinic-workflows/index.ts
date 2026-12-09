@@ -98,7 +98,7 @@ Deno.serve(async (req: Request) => {
     let targetAccount: Record<string, unknown> | null = null;
     const clinicLookup = await db.from("mc_clinic_accounts")
       .select("clinic_id,full_name,phone,account_role,account_status")
-      .ilike("clinic_id", contact).maybeSingle();
+      .eq("clinic_id", contact.toUpperCase()).maybeSingle();
     if (clinicLookup.data) targetAccount = clinicLookup.data;
     if (!targetAccount) {
       const digits = contact.replace(/\\D/g, "");
