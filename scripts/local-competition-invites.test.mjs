@@ -14,7 +14,7 @@ test("local friend invitations are private, deduplicated, and do not retain raw 
   assert.match(migration, /unique \(competition_id, invitee_user_id\)/);
   assert.match(migration, /enable row level security/i);
   assert.match(migration, /revoke all .* from anon,authenticated/i);
-  assert.match(migration, /raw phone numbers are not retained/i);
+  assert.match(migration, /raw phone numbers are never retained/i);
 });
 
 test("students can host anytime local rooms and invite existing students by Clinic ID or phone", () => {
