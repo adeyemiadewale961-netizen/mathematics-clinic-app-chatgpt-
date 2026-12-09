@@ -100,6 +100,7 @@ function questionInput(box: ScanBox) {
     level: box.level,
     topic: box.topic,
     subtopic: box.subtopic.trim() || undefined,
+    tags: box.topic === "Not sure" ? ["topic-not-sure"] : [],
     prompt: box.prompt.trim(),
     options: box.options.map((option) => option.trim()),
     ...(box.correct ? { correct_answer: box.correct } : {}),
@@ -171,7 +172,8 @@ export function SingleScan({ level, topic, subtopic, curriculumTopics }: { level
     setBusy(true); setNote("");
     try {
       const input = {
-        level: itemLevel, topic: itemTopic.trim(), subtopic: itemSubtopic.trim() || undefined, prompt: item.prompt.trim(),
+        level: itemLevel, topic: itemTopic.trim(), subtopic: itemSubtopic.trim() || undefined,
+        tags: itemTopic === "Not sure" ? ["topic-not-sure"] : [], prompt: item.prompt.trim(),
         options: item.options.map((option) => option.trim()),
         ...(item.correct ? { correct_answer: item.correct } : {}),
         exam_type: item.examType || undefined, exam_year: item.year || undefined,
