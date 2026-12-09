@@ -541,6 +541,7 @@ export function StaffScreen() {
   const [step, setStep] = useState<"ask" | "in">("ask");
   const [answer, setAnswer] = useState("");
   const [director, setDirector] = useState(false);
+  const [canUseDirectorAi, setCanUseDirectorAi] = useState(false);
   const [checking, setChecking] = useState(true);
   useEffect(() => {
     let live = true;
@@ -553,6 +554,19 @@ export function StaffScreen() {
         if (live) setDirector(data?.status === "active" && grants.some((grant: { role?: string; branch_id?: string | null }) => grant.role === "director" && grant.branch_id == null));
       } finally {
         if (live) setChecking(false);
+      }
+    })();
+    return () => { live = false; };
+  }, []);
+  useEffect(() => {
+    let live = true;
+    void (async () => {
+      try {
+        if (!supabase) return;
+        const { data, error } = await supabase.functions.invoke("director-control", { body: { action: "check_ai_access" } });
+        if (!error && live) setCanUseDirectorAi(data?.can_use_ai === true);
+      } catch {
+        if (live) setCanUseDirectorAi(false);
       }
     })();
     return () => { live = false; };
@@ -584,6 +598,7 @@ export function StaffScreen() {
         <div className="space-y-2">
           <p className="text-sm">Staff desk · access is limited to the permissions assigned to this account.</p>
           <Btn className="w-full" onClick={() => push({ name: "bankdesk" })}>Question Bank</Btn>
+          {canUseDirectorAi ? <Btn className="w-full" tone="paper" onClick={() => push({ name: "director-ai" })}>Director AI assistant</Btn> : null}
           <Btn className="w-full" tone="paper" onClick={() => push({ name: "workflow" })}>Live workflow desk</Btn>
           <Btn className="w-full" tone="paper" onClick={() => push({ name: "admin" })}>Lead tools</Btn>
           <Btn className="w-full" tone="ghost" onClick={() => push({ name: "research" })}>Research queue</Btn>
