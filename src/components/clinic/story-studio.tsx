@@ -12,6 +12,16 @@ const destinations = [
   ["other", "Other / choose later"],
 ];
 
+function lagosDateTimeInput(value: string | null) {
+  if (!value) return "";
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Africa/Lagos", year: "numeric", month: "2-digit", day: "2-digit",
+    hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+  }).formatToParts(new Date(value));
+  const part = (key: string) => parts.find((item) => item.type === key)?.value ?? "";
+  return `${part("year")}-${part("month")}-${part("day")}T${part("hour")}:${part("minute")}`;
+}
+
 function saveTextFile(name: string, content: string) {
   const file = new File([content], name, { type: "text/markdown" });
   if (navigator.share && navigator.canShare?.({ files: [file] })) {
@@ -73,7 +83,7 @@ export function StoryStudio() {
       setEpisodeTitle(activeEpisode.title);
       setScript(activeEpisode.script_markdown);
       setPlaylistId(activeEpisode.youtube_playlist_id ?? "");
-      setPublishAt(activeEpisode.scheduled_publish_at ? new Date(activeEpisode.scheduled_publish_at).toISOString().slice(0, 16) : "");
+      setPublishAt(lagosDateTimeInput(activeEpisode.scheduled_publish_at));
     }
   }, [selectedSeriesId, selectedEpisodeId]);
 
@@ -143,7 +153,7 @@ export function StoryStudio() {
 
   const scheduleEpisode = () => run(async () => {
     if (!supabase || !selectedEpisodeId || !publishAt) throw new Error("Choose an episode and its publish date and time.");
-    const instant = new Date(publishAt);
+    const instant = new Date(publishAt + ":00+01:00");
     if (Number.isNaN(instant.getTime()) || instant.getTime() <= Date.now()) throw new Error("Choose a future publish time.");
     const { error: updateError } = await supabase.from("mc_story_episodes").update({
       title: episodeTitle.trim() || "Untitled episode", script_markdown: script,
