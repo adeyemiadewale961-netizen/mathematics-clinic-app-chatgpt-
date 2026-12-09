@@ -24,6 +24,10 @@ test("students can host anytime local rooms and invite existing students by Clin
   assert.match(endpoint, /phoneLookup/);
   assert.match(endpoint, /clinicLookup/);
   assert.match(endpoint, /local_competition_invite_respond/);
+  assert.match(endpoint, /Math\.ceil\(questionCount \/ 20\) \* 10/);
+  assert.match(endpoint, /p_event_type: "competition_entry"/);
+  assert.match(endpoint, /mc_notifications/);
+  assert.match(endpoint, /mode === "countdown" \? Math\.max/);
 });
 
 test("the app exposes multi-friend invitations and accept/decline controls", () => {
@@ -34,4 +38,10 @@ test("the app exposes multi-friend invitations and accept/decline controls", () 
   assert.match(ui, /Friend's phone number or Clinic ID/);
   assert.match(ui, /Accept/);
   assert.match(ui, /Decline/);
+});
+
+test("Normal local competitions remain untimed while Countdown uses its selected duration", async () => {
+  const scheduler = await read("supabase/migrations/20261209160000_local_normal_mode_untimed.sql");
+  assert.match(scheduler, /c\.competition_tier = 'local'/);
+  assert.match(scheduler, /coalesce\(c\.settings->>'mode', 'normal'\) = 'normal'/);
 });
