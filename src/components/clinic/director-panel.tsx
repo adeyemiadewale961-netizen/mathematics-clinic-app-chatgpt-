@@ -10,10 +10,68 @@ type Grant={id:number;user_id:string;role:string;branch_id:string|null};
 type Staff={user_id:string;account:{full_name:string;email:string|null;phone:string|null;account_status:string;state:string|null}|null;grants:Grant[]};
 type Audit={id:number;action:string;target_type:string;target_id:string|null;details:Record<string,unknown>;created_at:string};
 type Competition={id:string;title:string;competition_tier:string;state_code:string|null;status:string;current_stage:number;scheduled_start:string|null;timezone:string};
-type Tab="branches"|"staff"|"permissions"|"settings"|"finance"|"payroll"|"competitions"|"lessons"|"audit"|"ai"|"story";
+type Tab="branches"|"staff"|"permissions"|"settings"|"finance"|"pro"|"payroll"|"competitions"|"lessons"|"audit"|"ai"|"story";
 type AdminPermission={permission_key:string;department_key:string;display_name:string;description:string;sensitive:boolean;active:boolean};
 type AdminPermissionGrant={id:number;user_id:string;permission_key:string;granted_at:string;grant_note:string|null};
 const labels:Record<string,string>={international_registration_enabled:"International registration",competition_rewards_enabled:"Show competition rewards",motivation_strip_enabled:"Motivation messages",home_advert_strip_enabled:"Home advert strip",group_meetings_enabled:"Group meetings",voice_changer_enabled:"Voice changer",support_payments_enabled:"Support payments",student_adverts_enabled:"Student adverts",parent_teacher_adverts_enabled:"Parent/teacher adverts",student_advert_submission_enabled:"Student advert submissions"};
+
+type FeaturePlanItem={feature_key:string;display_name:string;category:string;access_tier:"free"|"pro"};
+function DirectorFeaturePlan(){
+ const [features,setFeatures]=useState<FeaturePlanItem[]>([]);
+ const [price,setPrice]=useState("");
+ const [busy,setBusy]=useState(false);
+ const [error,setError]=useState("");
+ const [notice,setNotice]=useState("");
+ const invoke=async(action:string,extra:Record<string,unknown>={})=>{
+  if(!supabase)throw new Error("Secure Director service unavailable.");
+  const {data,error}=await supabase.functions.invoke("director-control",{body:{action,...extra}});
+  if(error)throw new Error(error.message);if(data?.error)throw new Error(data.error);return data;
+ };
+ const refresh=useCallback(async()=>{
+  setBusy(true);setError("");
+  try{const d=await invoke("feature_plan_overview");setFeatures(d.features||[]);setPrice(d.subscription?.monthly_price_kobo==null?"":String(Number(d.subscription.monthly_price_kobo)/100));}
+  catch(e){setError(e instanceof Error?e.message:"Feature plan could not be loaded.");}
+  finally{setBusy(false);}
+ },[]);
+ useEffect(()=>{void refresh();},[refresh]);
+ const saveTier=async(key:string,tier:"free"|"pro")=>{
+  setBusy(true);setError("");setNotice("");
+  try{await invoke("set_feature_tier",{feature_key:key,access_tier:tier});setNotice("Feature tier saved and recorded in the Director audit.");}
+  catch(e){setError(e instanceof Error?e.message:"Feature tier could not be saved.");}
+  finally{setBusy(false);await refresh();}
+ };
+ const savePrice=async()=>{
+  const amount=price.trim()===""?null:Math.round(Number(price)*100);
+  if(amount!==null&&(!Number.isSafeInteger(amount)||amount<100||amount>100000000)){setError("Enter a valid monthly price in naira or leave it blank.");return;}
+  setBusy(true);setError("");setNotice("");
+  try{await invoke("set_subscription_price",{monthly_price_kobo:amount});setNotice("Monthly price draft saved. Subscription sales remain disabled until Google Play Billing and subscription entitlements are implemented.");}
+  catch(e){setError(e instanceof Error?e.message:"Subscription price could not be saved.");}
+  finally{setBusy(false);}
+ };
+ return <div className="space-y-3">
+  <Card>
+   <h3 className="font-semibold">Director Free / Pro feature plan</h3>
+   <p className="mt-1 text-xs text-muted">Choose which listed features are intended to be Free or Pro. These are plan settings only: Pro access is not yet enforced and subscription checkout is not enabled.</p>
+   <div className="mt-3 space-y-2">
+    {features.map(item=><div key={item.feature_key} className="flex items-center justify-between gap-3 rounded-xl border border-line p-3">
+     <div className="min-w-0"><p className="text-sm font-semibold">{item.display_name}</p><p className="text-xs text-muted">{item.category}</p></div>
+     <select aria-label={item.display_name+" access tier"} className="rounded-xl border border-line bg-card p-2 text-sm" value={item.access_tier} disabled={busy} onChange={e=>void saveTier(item.feature_key,e.target.value as "free"|"pro")}><option value="free">Free</option><option value="pro">Pro</option></select>
+    </div>)}
+   </div>
+   <Btn className="mt-3 w-full" tone="ghost" disabled={busy} onClick={()=>void refresh()}>Refresh feature list</Btn>
+  </Card>
+  <Card>
+   <h3 className="font-semibold">Future monthly subscription price</h3>
+   <p className="mt-1 text-xs text-muted">Save a draft price in naira. This does not activate subscriptions or charge anyone.</p>
+   <label className="mt-3 block text-xs text-muted">Monthly price (₦) · leave blank if undecided<input type="number" min="1" step="1" className="mt-1 w-full rounded-xl border border-line bg-card p-3 text-sm" value={price} onChange={e=>setPrice(e.target.value)} placeholder="Not set"/></label>
+   <Btn className="mt-3 w-full" disabled={busy} onClick={()=>void savePrice()}>Save monthly price draft</Btn>
+   <p className="mt-2 text-xs text-muted">Subscription sales are deliberately disabled until Google Play Billing, server-side subscription verification, renewals, cancellations and Pro entitlement checks are completed.</p>
+  </Card>
+  {error?<p role="alert" className="text-sm text-miss">{error}</p>:null}
+  {notice?<p className="text-sm text-clinic">{notice}</p>:null}
+ </div>;
+}
+
 export function DirectorControlPanel(){
  const [tab,setTab]=useState<Tab>("branches"),[branches,setBranches]=useState<Branch[]>([]),[staff,setStaff]=useState<Staff[]>([]),[settings,setSettings]=useState<Record<string,unknown>>({}),[audit,setAudit]=useState<Audit[]>([]),[competitions,setCompetitions]=useState<Competition[]>([]),[reasons,setReasons]=useState<Record<string,string>>({});
  const [loading,setLoading]=useState(true),[saving,setSaving]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState("");
@@ -25,7 +83,7 @@ export function DirectorControlPanel(){
  useEffect(()=>{void refresh();},[refresh]);
  useEffect(()=>{if(tab!=="permissions"||loading)return;let cancelled=false;void invoke("admin_permissions").then(d=>{if(!cancelled){setPermissionCatalog(d.permissions||[]);setPermissionGrants(d.grants||[]);}}).catch(e=>{if(!cancelled)setError(e instanceof Error?e.message:"Unable to load department permissions.");});return()=>{cancelled=true;};},[tab,loading,invoke]);
  const run=async(work:()=>Promise<unknown>,message:string)=>{setSaving(true);setError("");setNotice("");try{await work();setNotice(message);await refresh();}catch(e){setError(e instanceof Error?e.message:"Operation failed.");}finally{setSaving(false);}};
- const tabs:[Tab,string][]=[["branches","Branches"],["staff","Staff & roles"],["permissions","Department permissions"],["settings","App controls"],["finance","Finance"],["payroll","Payroll"],["competitions","Competitions"],["lessons","Lessons"],["audit","Audit history"],["ai","Director AI"],["story","Story Studio"]];
+ const tabs:[Tab,string][]=[["branches","Branches"],["staff","Staff & roles"],["permissions","Department permissions"],["settings","App controls"],["finance","Finance"],["pro","Free / Pro plan"],["payroll","Payroll"],["competitions","Competitions"],["lessons","Lessons"],["audit","Audit history"],["ai","Director AI"],["story","Story Studio"]];
  return <div className="space-y-3">
   <div className="flex items-start justify-between gap-2"><div><h2 className="font-display text-2xl text-navy">Director Mathematics Clinic</h2><p className="text-xs text-muted">DMC · global Director controls</p></div><Btn tone="ghost" onClick={()=>void refresh()} disabled={loading||saving}>Refresh</Btn></div>
   <div className="grid grid-cols-2 gap-2">{tabs.map(([id,label])=><button key={id} onClick={()=>setTab(id)} className={`rounded-xl border px-3 py-2 text-sm font-semibold ${tab===id?"border-clinic bg-clinic/10 text-clinic":"border-line bg-card text-muted"}`}>{label}</button>)}</div>
@@ -45,6 +103,7 @@ export function DirectorControlPanel(){
    <label className="flex items-center justify-between gap-2 border-b border-line py-3 text-sm"><span>Enable paid practice</span><input type="checkbox" checked={Boolean(financeDraft.practice_enabled)} onChange={e=>setFinanceDraft(v=>({...v,practice_enabled:e.target.checked}))}/></label>
    <Btn className="mt-3 w-full" disabled={saving} onClick={()=>void run(async()=>{const changes:Record<string,unknown>={...financeDraft};for(const k of ["points_required_per_conversion","coins_per_conversion","practice_coin_cost","practice_question_count"])changes[k]=Number(financeDraft[k]);if(financeDraft.practice_daily_limit==="")delete changes.practice_daily_limit;else changes.practice_daily_limit=Number(financeDraft.practice_daily_limit);await invoke("update_finance_settings",{changes});},"Finance settings saved and audited.")}>Save finance settings</Btn>
   </Card>:null}
+  {!loading&&tab==="pro"?<DirectorFeaturePlan/>:null}
   {!loading&&tab==="payroll"?<PayrollDesk/>:null}\n  {!loading&&tab==="competitions"?<Card><h3 className="font-semibold">Competition controls</h3><p className="mt-1 text-xs text-muted">Only the global Director can pause or resume a competition here. A reason is required and an in-app notice is created for participants.</p>{competitions.length?competitions.map(comp=><div key={comp.id} className="mt-3 rounded-xl border border-line p-3"><div className="flex items-start justify-between gap-2"><div><b>{comp.title}</b><p className="text-xs text-muted">{comp.competition_tier.replaceAll("_"," ")}{comp.state_code?" · "+comp.state_code:""} · Stage {comp.current_stage}</p></div><span className="text-xs text-muted">{comp.status}</span></div><textarea className="mt-2 w-full rounded-xl border border-line bg-card p-2 text-sm" rows={2} placeholder="Reason (10–500 characters)" value={reasons[comp.id]||""} onChange={e=>setReasons(v=>({...v,[comp.id]:e.target.value}))}/><Btn className="mt-2 w-full" tone={comp.status==="paused"?"paper":"ghost"} disabled={saving||reasons[comp.id]?.trim().length<10||!["active","scheduled","paused"].includes(comp.status)} onClick={()=>void run(()=>invoke("set_competition_status",{competition_id:comp.id,competition_action:comp.status==="paused"?"resume":"pause",reason:reasons[comp.id]}),comp.status==="paused"?"Competition resumed and participants notified.":"Competition paused and participants notified.")}>{comp.status==="paused"?"Resume competition":"Pause competition"}</Btn></div>):<p className="mt-2 text-sm text-muted">No competitions have been created yet. Once competitions exist, their status and controls will appear here.</p>}</Card>:null}
   {!loading&&tab==="lessons"?<DirectorLessonAdmin/>:null}
   {!loading&&tab==="ai"?<DirectorAiAssistant/>:null}
