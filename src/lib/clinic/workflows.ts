@@ -150,8 +150,15 @@ export const listClinicSuspensions = (target_user_id?: string) =>
 export const registerForCompetition = (competition_id: string) =>
   invokeClinicWorkflow<{ entry: Record<string, unknown> }>("competition_register", { competition_id });
 
-export const createLocalCompetition = (title = "Local Competition") =>
-  invokeClinicWorkflow<{ competition: Record<string, unknown>; stage: Record<string, unknown> }>("local_competition_create", { title });
+export const createLocalCompetition = (input: {
+  title?: string;
+  mode: "normal" | "countdown";
+  question_count: number;
+  duration_minutes?: number;
+}) => invokeClinicWorkflow<{
+  competition: Record<string, unknown>; stage: Record<string, unknown>;
+  configured_fee: number; charged: boolean;
+}>("local_competition_create", input);
 export const inviteFriendToLocalCompetition = (competition_id: string, contact: string) =>
   invokeClinicWorkflow<{ invite: Record<string, unknown>; friend: { clinic_id: string; full_name: string } }>("local_competition_invite", { competition_id, contact });
 export const listLocalCompetitionInvitations = () =>
