@@ -543,6 +543,7 @@ export function StaffScreen() {
   const push = useClinic((s) => s.push);
   const [director, setDirector] = useState(false);
   const [allowed, setAllowed] = useState(false);
+  const [canAccessQuestionBank, setCanAccessQuestionBank] = useState(false);
   const [canUseDirectorAi, setCanUseDirectorAi] = useState(false);
   const [canManageStoryStudio, setCanManageStoryStudio] = useState(false);
   const [checking, setChecking] = useState(true);
@@ -555,11 +556,13 @@ export function StaffScreen() {
         if (live) {
           setDirector(access.isDirector);
           setAllowed(access.canAccessLeadDesk);
+          setCanAccessQuestionBank(access.canAccessQuestionBank);
         }
       } catch {
         if (live) {
           setDirector(false);
           setAllowed(false);
+          setCanAccessQuestionBank(false);
         }
       } finally {
         if (live) setChecking(false);
@@ -610,7 +613,7 @@ export function StaffScreen() {
       {allowed ? (
         <div className="space-y-2">
           <p className="text-sm">Staff desk · access is verified from your current Supabase role grants.</p>
-          <Btn className="w-full" onClick={() => push({ name: "bankdesk" })}>Question Bank</Btn>
+          {canAccessQuestionBank ? <Btn className="w-full" onClick={() => push({ name: "bankdesk" })}>Question Bank</Btn> : null}
           <Btn className="w-full" tone="paper" onClick={() => push({ name: "staff-tasks" })}>My assigned tasks</Btn>
           {canUseDirectorAi ? <Btn className="w-full" tone="paper" onClick={() => push({ name: "director-ai" })}>Director AI assistant</Btn> : null}
           {canManageStoryStudio ? <Btn className="w-full" tone="paper" onClick={() => push({ name: "story-studio" })}>Story Studio</Btn> : null}
