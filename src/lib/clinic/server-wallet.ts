@@ -8,47 +8,6 @@ export type CoinWalletSnapshot = { coin_balance: number };
 export type SolutionPurchaseResult = {
   ok: true; already_owned: boolean; grant_id: string; coin_balance: number; coin_cost: number;
 };
-export type CoinTopupResult = {
-  ok: true; reference: string; authorization_url: string;
-  amount_kobo: number; coins: number; friday_promo?: boolean; reused?: boolean;
-};
-function unavailableMessage() {
-  return "Secure coin services are not configured. No coins have been deducted.";
-}
-export async function getServerCoinBalance(): Promise<CoinWalletSnapshot> {
-  if (!supabase) throw new Error(unavailableMessage());
-  const { data, error } = await supabase.functions.invoke("coin-wallet", { body: { action: "get_balance" } });
-  if (error) throw new Error(error.message || "Coin balance could not be loaded.");
-  const balance = Number(data?.coin_balance);
-  if (!Number.isSafeInteger(balance) || balance < 0) throw new Error("The server returned an invalid coin balance.");
-  return { coin_balance: balance };
-}
-export async function getServerCoinHistory(limit = 50): Promise<CoinLedgerEntry[]> {
-  if (!supabase) throw new Error(unavailableMessage());
-  const safeLimit = Number.isInteger(limit) ? Math.max(1, Math.min(limit, 100)) : 50;
-  const { data, error } = await supabase.functions.invoke("coin-wallet", { body: { action: "get_history", limit: safeLimit } });
-  if (error) throw new Error(error.message || "Coin history could not be loaded.");
-  if (!Array.isArray(data?.entries)) throw new Error("The server returned an invalid coin history.");
-  return data.entries as CoinLedgerEntry[];
-}
-export async function initializeCoinTopup(packageId: "small" | "large", requestId = crypto.randomUUID()): Promise<CoinTopupResult> {
-  if (!supabase) throw new Error(unavailableMessage());
-  const { data, error } = await supabase.functions.invoke("paystack-initialize", {
-    body: { package: packageId, request_id: requestId },
-  });
-  if (error) throw new Error(error.message || "Paystack checkout could not be initialized.");
-  if (data?.ok !== true || typeof data.authorization_url !== "string" ||
-      typeof data.reference !== "string" || !Number.isSafeInteger(data.amount_kobo) ||
-      !Number.isSafeInteger(data.coins)) {
-    throw new Error(data?.error || "The payment service returned an invalid checkout.");
-  }
-  return data as CoinTopupResult;
-}
-export async function startCoinTopup(packageId: "small" | "large") {
-  const checkout = await initializeCoinTopup(packageId);
-  window.location.assign(checkout.authorization_url);
-  return checkout;
-}
 export async function purchaseServerSolutionAccess(input: {
   questionId: string; accessKind: "written" | "video"; videoSolutionId?: string; idempotencyKey: string;
 }): Promise<SolutionPurchaseResult> {
