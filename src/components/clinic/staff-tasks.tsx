@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Area, Btn, Card } from "@/components/clinic/chrome";
 import { supabase } from "@/lib/auth/supabase-client";
+import { ManagerMonthlyReports } from "@/components/clinic/staff-reports";
 
 type Task = {
   id: string; title: string; description: string; status: string; due_at: string | null;
@@ -39,7 +40,7 @@ export function StaffTasksScreen() {
     } finally { setBusy(false); }
   };
   return (
-    <div className="space-y-3">
+    <div className="space-y-3">\n      <ManagerMonthlyReports/>
       <div className="flex items-center justify-between gap-2">
         <h2 className="font-display text-3xl text-navy">My assigned tasks</h2>
         <Btn tone="ghost" disabled={busy} onClick={() => void refresh()}>Refresh</Btn>
