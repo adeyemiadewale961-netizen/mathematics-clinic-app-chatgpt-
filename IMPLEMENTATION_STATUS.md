@@ -209,3 +209,15 @@ routes have been migrated safely.
   client. The old TanStack server function was replaced.
 - YouTube remains the lesson-video host; videos are not copied into Supabase.
 - The function is in source only and has not been deployed or staging-tested.
+
+
+## Lead Desk access hardening — 9 Dec 2026
+
+- Added a shared client access check that requires a live Supabase session and the authenticated `clinic-account` Edge Function to return an active account plus explicit `user_roles` grants.
+- The Staff screen, Lead Desk screen, and direct Question Bank screen now fail closed when the server cannot verify the required grant. Local profile role and locally stored sub-admin flags are no longer sufficient to open those screens.
+- The Question Bank screen additionally requires a global Director, Lead, or Admin grant, matching the existing `mc_is_bank_staff()` database policy. A branch-scoped Admin grant alone does not unlock the global Question Bank.
+- Live account/role inspection: MCA01 remains active with its global `director` grant; MCS01 remains active with only the `student` grant. Read-only tests of the database role helpers returned false for MCS01 on staff and Question Bank checks, and true for MCA01.
+- Existing database policies already reject Student-only grants for staff advert, media-review, and Question Bank operations. No role grants or database policies were changed, and the Director grant was not modified.
+- Corrected swipe navigation so swiping changes the active tab without activating focused-tab mode; tapping a tab still enters focused mode.
+- Remaining security audit: the shared `mc_current_user_has_role()` helper matches role names without checking `branch_id`. Some staff RLS policies therefore need a separate branch-scope review before branch-level isolation can be certified. This update specifically closes the Student/local-role bypass and does not claim the entire branch-permission model is complete.
+- Build/typecheck and final CI verification are still pending. GitHub Actions runs for an earlier intermediate commit were cancelled by later pushes, and no run was returned for the latest source commit. Do not treat deployment or production readiness as verified.
