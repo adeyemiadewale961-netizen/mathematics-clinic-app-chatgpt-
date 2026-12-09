@@ -15,11 +15,19 @@ const registerFunction = await source("../supabase/functions/clinic-phone-regist
 const registerMigration = await source("../supabase/migrations/20261204002500_phone_pin_self_registration.sql");
 const app = await source("../src/components/clinic/app.tsx");
 
-test("registration uses the secure Supabase phone-and-PIN service; email remains optional", () => {
+test("registration is phone-only and the generated Clinic Number is shown before entering the app", () => {
   assert.ok(gate.includes("registerClinicWithPhonePin"));
-  assert.ok(gate.includes('placeholder="Email (optional)"'));
-  assert.ok(gate.includes('placeholder="Phone number (optional if email is provided)"'));
-  assert.ok(gate.includes("Enter either a phone number or an email address."));
+  assert.ok(gate.includes('placeholder="Registered phone number (required)"'));
+  assert.ok(!gate.includes('placeholder="Email (optional)"'));
+  assert.ok(!gate.includes("Email (optional)"));
+  assert.ok(gate.includes("Email registration is not available."));
+  assert.ok(gate.includes("email: \"\""));
+  assert.ok(gate.includes("Your Clinic Number has been created"));
+  assert.ok(gate.includes("{createdClinicId}"));
+  assert.ok(gate.includes("setCreatedClinicId(result.clinic_id ?? \"\""));
+  assert.ok(registerFunction.includes("phone.length < 8 || phone.length > 15"));
+  assert.ok(registerFunction.includes("if (email) return json"));
+  assert.ok(registerFunction.includes("p_email: null"));
   assert.ok(gate.includes("birth_year: form.birthYear ?? 0"));
   assert.ok(gate.includes("birth_day: form.birthDay ?? 0"));
   assert.ok(gate.includes("birth_month: form.birthMonth ?? 0"));
@@ -52,28 +60,38 @@ test("phone and PIN login is verified by the Supabase Edge Function, not the loc
   assert.ok(!gate.includes("const login = useClinic"));
 });
 
-test("Google sign-in uses Supabase OAuth and requires Clinic PIN verification", () => {
-  assert.ok(gate.includes("Phone number"));
-  assert.ok(gate.includes("4-digit PIN"));
+test("only the Director can use email/password; every other account uses phone and PIN", async () => {
+  const accountFunction = await source("../supabase/functions/clinic-account/index.ts");
+  const phoneLogin = await source("../supabase/functions/clinic-phone-login/index.ts");
+  const googleEnroll = await source("../supabase/functions/clinic-pin-enroll/index.ts");
+  assert.ok(gate.includes("loginIdentifierIsEmail"));
+  assert.ok(gate.includes("supabase.auth.signInWithPassword"));
+  assert.ok(gate.includes("Director password"));
+  assert.ok(gate.includes("signInClinicWithPhonePin(clinicId, pin, accountId)"));
   assert.ok(gate.includes("Optional Clinic ID"));
-  assert.ok(gate.includes("signInClinicWithPhonePin(phone, pin, remembered)"));
-  assert.ok(gate.includes('placeholder="Registered phone number"'));
-  assert.ok(gate.includes("Continue with Google"));
-  assert.ok(gate.includes("beginClinicGoogleSignIn"));
-  assert.ok(gate.includes("verifyClinicPinAndEnroll"));
-  assert.ok(!gate.includes("Continue with Facebook"));
-  assert.ok(!gate.includes("finishGoogle"));
-  assert.ok(!gate.includes('enterDesk("MCS 01")'));
+  assert.ok(gate.includes('placeholder="Registered phone number (required)"'));
+  assert.ok(!gate.includes("Continue with Google"));
+  assert.ok(!gate.includes("beginClinicGoogleSignIn"));
+  assert.ok(!gate.includes("verifyClinicPinAndEnroll"));
+  assert.ok(phoneLogin.includes('identifier.includes("@")'));
+  assert.ok(phoneLogin.includes('identity.identity_kind !== "phone_pin" && !isDirector'));
+  assert.ok(phoneLogin.includes('grant.role === "director" && grant.branch_id === null'));
+  assert.ok(accountFunction.includes('clinicId === "MCA01"'));
+  assert.ok(accountFunction.includes('deviceIdentity.identity_kind !== "phone_pin"'));
+  assert.ok(accountFunction.includes("Only the Director may use email-based sign-in"));
+  assert.ok(googleEnroll.includes('clinicId === "MCA01"'));
+  assert.ok(googleEnroll.includes("Google-based Clinic enrollment is reserved for the Director"));
 });
 
-test("PIN recovery preview never generates or displays a local OTP", () => {
+test("PIN-only users get administrator-assisted recovery; Director has a separate password setup flow", () => {
   assert.ok(gate.includes("Free PIN recovery"));
-  assert.ok(gate.includes("one-time code by email"));
-  assert.ok(gate.includes("We will not send SMS messages"));
-  assert.ok(gate.includes("administrator will handle the request"));
-  assert.ok(gate.includes("not connected in this preview yet"));
-  assert.ok(!gate.includes("Math.random"));
+  assert.ok(gate.includes("Clinic administrator must verify the account"));
+  assert.ok(gate.includes("clinic-director-password-reset"));
+  assert.ok(gate.includes("PASSWORD_RECOVERY"));
+  assert.ok(gate.includes("updateUser({ password: newPassword })"));
+  assert.ok(!gate.includes("one-time code by email"));
   assert.ok(!gate.includes("Demo inbox code"));
+  assert.ok(!gate.includes("Math.random"));
 });
 
 test("the shared social sign-in helper supports Google only, not X or Facebook", () => {
