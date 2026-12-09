@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 
 const read = (path) => readFile(new URL("../" + path, import.meta.url), "utf8");
 
-const [scanner, scanUi, questionBank, questionClient, practice, solutionAccess, practiceClient, bankUi, codeMigration] = await Promise.all([
+const [scanner, scanUi, questionBank, questionClient, practice, solutionAccess, practiceClient, bankUi, codeMigration, sourceNumberMigration] = await Promise.all([
   read("supabase/functions/scan-exam-page/index.ts"),
   read("src/components/clinic/scan.tsx"),
   read("supabase/functions/question-bank/index.ts"),
@@ -14,6 +14,7 @@ const [scanner, scanUi, questionBank, questionClient, practice, solutionAccess, 
   read("src/components/clinic/learn.tsx"),
   read("src/components/clinic/banktree.tsx"),
   read("supabase/migrations/20261208172500_question_code_subtopic_order.sql"),
+  read("supabase/migrations/20261209100000_question_source_number.sql"),
 ]);
 
 test("question scanning is pinned to Gemini 2.5 Flash-Lite without a paid model fallback", () => {
@@ -75,4 +76,12 @@ test("Question Bank codes use topic and subtopic, and x-tagged questions are ret
   assert.match(codeMigration, /new\.subtopic/);
   assert.match(codeMigration, /new\.method/);
   assert.match(bankUi, /CANCELLED \/ EXCLUDED FROM PRACTICE/);
+});
+
+test("Question Bank preserves the original examination question number separately from its Clinic code", () => {
+  assert.match(questionBank, /source_question_number/);
+  assert.match(questionClient, /source_question_number/);
+  assert.match(bankUi, /Original question number in the paper\/book/);
+  assert.match(sourceNumberMigration, /source_question_number/);
+  assert.match(sourceNumberMigration, /Original question number from the source examination/);
 });
