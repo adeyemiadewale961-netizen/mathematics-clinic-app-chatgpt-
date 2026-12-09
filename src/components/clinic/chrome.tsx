@@ -316,7 +316,10 @@ export function Shell({ children }: { children: ReactNode }) {
   const goTab = (dir: number) => {
     const index = tabs.findIndex((tab) => tab.id === activeTab);
     const next = tabs[index + dir];
-    if (next) setTab(next.id);
+    if (next) {
+      setTab(next.id);
+      setTabFocused(next.id !== "home");
+    }
   };
 
   const august = new Date().getMonth() === 7 || graduationForce;
