@@ -659,9 +659,10 @@ export function CoinDesk() {
       <Card>
         <p className="text-xs text-clinic">Coin desk</p>
         <p className="font-display text-4xl text-navy tabular-nums">{balance?.total ?? me.coins}</p>
-        <div className="mt-2 grid grid-cols-2 gap-2 text-sm">
-          <div className="rounded-xl bg-mist p-2"><p className="font-bold tabular-nums">{Math.max(0, (balance?.total ?? me.coins) - (balance?.bonus ?? 0))}</p><p className="text-xs text-muted">Earned through learning</p></div>
-          <div className="rounded-xl bg-mist p-2"><p className="font-bold tabular-nums">{balance?.bonus ?? 0}</p><p className="text-xs text-muted">Gifted · expire on date shown</p></div>
+        <div className="mt-2 grid grid-cols-3 gap-2 text-sm">
+          <div className="rounded-xl bg-mist p-2"><p className="font-bold tabular-nums">{Math.max(0, (balance?.total ?? me.coins) - (balance?.purchased ?? 0) - (balance?.bonus ?? 0))}</p><p className="text-xs text-muted">Earned</p></div>
+          <div className="rounded-xl bg-mist p-2"><p className="font-bold tabular-nums">{balance?.bonus ?? 0}</p><p className="text-xs text-muted">Gifted bonus</p></div>
+          <div className="rounded-xl bg-mist p-2"><p className="font-bold tabular-nums">{balance?.purchased ?? 0}</p><p className="text-xs text-muted">Legacy purchases</p></div>
         </div>
         <p className="text-sm text-muted">Coins are earned through approved learning activities and rewards. They are not sold for cash. Eligible earned coins may be used for competition participation under the competition rules. Payments for paid services are made separately.</p>
         <div className="mt-3 flex flex-wrap gap-2">
