@@ -36,7 +36,7 @@ export const FEATURES = [
   { id: "home.grid", label: "Picture-box menu", group: "Home" },
   { id: "live.meet", label: "Live meeting", group: "Home" },
   { id: "drill.session", label: "Practice drills", group: "Learning" },
-  { id: "comp.general", label: "Interstate General", group: "Competitions" },
+  { id: "comp.general", label: "State Competition", group: "Competitions" },
   { id: "comp.pro", label: "Interstate Pro", group: "Competitions" },
   { id: "comp.national", label: "National stage", group: "Competitions" },
   { id: "comp.spectator", label: "Spectator feed", group: "Competitions" },
