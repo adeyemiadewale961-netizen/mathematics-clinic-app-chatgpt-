@@ -126,6 +126,8 @@ function Screens() {
       return <DirectorAiAssistant />;
     case "story-studio":
       return <StoryStudio />;
+    case "share-what-learned":
+      return <ShareWhatYouLearned />;
     case "staff-tasks":
       return <StaffTasksScreen />;
     case "profile":
