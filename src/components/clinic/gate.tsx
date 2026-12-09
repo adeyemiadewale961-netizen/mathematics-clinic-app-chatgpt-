@@ -154,7 +154,7 @@ export function Gate() {
   });
 
   const isMinor = Boolean(form.birthYear && calculateAgeFromBirthDate(form.birthYear,form.birthMonth??1,form.birthDay??1) < 18);
-  const loginIdentifierIsEmail = /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(clinicId.trim());
+  const loginIdentifierIsEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clinicId.trim());
 
   return (
     <main className="mx-auto flex min-h-dvh max-w-lg flex-col bg-paper px-4 py-6">
