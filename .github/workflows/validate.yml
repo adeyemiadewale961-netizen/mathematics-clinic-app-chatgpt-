@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [main, supabase-only-no-grok-no-vercel]
   push:
-    branches: [main, supabase-only-no-grok-no-vercel, advert-audio-override]
+    branches: [main, supabase-only-no-grok-no-vercel, advert-audio-override, admin-departments-tabs]
 
 permissions:
   contents: read
@@ -34,6 +34,16 @@ jobs:
       # Build the production web bundle, but never run database migrations in CI.
       - name: Build production web app without database migrations
         run: npm run build:web
+
+      - name: Check authentication invariants
+        run: |
+          npm run dev > /tmp/mathematics-clinic-dev.log 2>&1 &
+          for attempt in $(seq 1 30); do
+            if curl --silent --fail http://127.0.0.1:8080/__app-env > /dev/null; then break; fi
+            sleep 2
+          done
+          curl --silent --show-error --fail http://127.0.0.1:8080/__app-env > /dev/null
+          npm run check:auth
 
       - name: Type-check
         run: npm run typecheck
@@ -71,5 +81,5 @@ jobs:
           name: mathematics-clinic-packages-${{ github.sha }}
           path: release/*.zip
           if-no-files-found: warn
-          retention-days: 14
+          retention-days: 90
 

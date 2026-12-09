@@ -56,12 +56,19 @@ Deno.serve(async (request: Request) => {
   };
   const questionFields = (input: Record<string, unknown>) => ({
     level: input.level,
+    additional_levels: Array.isArray(input.additional_levels)
+      ? [...new Set(input.additional_levels.map(Number).filter((value) => [1,2,3].includes(value) && value !== Number(input.level)))].slice(0, 2)
+      : [],
+    additional_topics: Array.isArray(input.additional_topics)
+      ? [...new Set(input.additional_topics.filter((value): value is string => typeof value === "string").map((value) => value.trim().slice(0, 120)).filter((value) => value && value.toLowerCase() !== String(input.topic ?? "").trim().toLowerCase()))].slice(0, 20)
+      : [],
     topic: typeof input.topic === "string" ? input.topic.trim() : "",
     subtopic: typeof input.subtopic === "string" ? input.subtopic.trim() : null,
     prompt: typeof input.prompt === "string" ? input.prompt.trim() : "",
     options: Array.isArray(input.options) ? input.options : [],
     exam_type: typeof input.exam_type === "string" ? input.exam_type.trim() : null,
     exam_year: typeof input.exam_year === "string" ? input.exam_year.trim() : null,
+    source_question_number: typeof input.source_question_number === "string" ? input.source_question_number.trim().slice(0, 40) || null : null,
     difficulty: input.difficulty ?? null,
     source_kind: ["manual", "single_scan", "multi_scan", "import"].includes(String(input.source_kind))
       ? input.source_kind : "manual",
@@ -84,19 +91,22 @@ Deno.serve(async (request: Request) => {
     const level = Number(body.level);
     const status = typeof body.status === "string" ? body.status : "";
     let query = db.from("mc_question_bank")
-      .select("id,question_code,level,topic,subtopic,method,tags,parent_question_id,prompt,options,exam_type,exam_year,difficulty,source_kind,status,review_note,created_by,created_at")
+      .select("id,question_code,level,additional_levels,topic,additional_topics,subtopic,method,tags,parent_question_id,prompt,options,exam_type,exam_year,source_question_number,difficulty,source_kind,status,review_note,created_by,created_at")
       .order("created_at", { ascending: false }).limit(500);
-    if ([1,2,3].includes(level)) query = query.eq("level", level);
+    if ([1,2,3].includes(level)) query = query.or(`level.eq.${level},additional_levels.cs.{${level}}`);
     if (["draft","pending_review","approved","rejected","archived"].includes(status)) query = query.eq("status", status);
     const codeSearch = typeof body.code === "string" ? body.code.trim().slice(0, 80) : "";
     const topicSearch = typeof body.topic === "string" ? body.topic.trim().slice(0, 120) : "";
     const tagSearch = typeof body.tag === "string" ? body.tag.trim().toLowerCase().slice(0, 40) : "";
     if (codeSearch) query = query.ilike("question_code", `%${codeSearch}%`);
-    if (topicSearch) query = query.ilike("topic", `%${topicSearch}%`);
     if (tagSearch) query = query.contains("tags", [tagSearch]);
     const { data: questions, error } = await query;
     if (error) return json({ error: "Question Bank records could not be loaded." }, 503);
-    const ids = (questions ?? []).map((q) => q.id);
+    const filteredQuestions = topicSearch
+      ? (questions ?? []).filter((q) => String(q.topic ?? "").toLowerCase().includes(topicSearch.toLowerCase())
+          || (Array.isArray(q.additional_topics) && q.additional_topics.some((value: string) => value.toLowerCase().includes(topicSearch.toLowerCase()))))
+      : (questions ?? []);
+    const ids = filteredQuestions.map((q) => q.id);
     const [answersResult, solutionsResult, videosResult] = ids.length ? await Promise.all([
       db.from("mc_question_answers").select("question_id,correct_answer").in("question_id", ids),
       db.from("mc_question_solutions").select("question_id,written_solution,status,review_note").in("question_id", ids),
@@ -115,7 +125,7 @@ Deno.serve(async (request: Request) => {
       list.push({ id: video.id, title: video.title, video_url: video.video_url, coin_cost: video.coin_cost, is_available: video.is_available });
       videoMap.set(video.question_id, list);
     }
-    return json({ ok: true, questions: (questions ?? []).map((question) => {
+    return json({ ok: true, questions: filteredQuestions.map((question) => {
       const solution = solutionMap.get(question.id);
       return {
         ...question,
@@ -184,7 +194,7 @@ Deno.serve(async (request: Request) => {
   const questionId = typeof body.question_id === "string" ? body.question_id : "";
   if (!questionId) return json({ error: "A question ID is required." }, 400);
   const { data: question, error: questionError } = await db.from("mc_question_bank")
-    .select("id,status,level,topic,subtopic,method,tags,prompt,options,exam_type,exam_year,difficulty,source_kind,question_code,created_by").eq("id", questionId).maybeSingle();
+    .select("id,status,level,topic,subtopic,method,tags,prompt,options,exam_type,exam_year,source_question_number,difficulty,source_kind,question_code,created_by").eq("id", questionId).maybeSingle();
   if (questionError) return json({ error: "Question could not be loaded." }, 500);
   if (!question) return json({ error: "Question not found." }, 404);
   const { data: answerRow, error: answerError } = await db.from("mc_question_answers")

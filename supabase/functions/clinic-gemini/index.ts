@@ -1,3 +1,5 @@
+import { createClient } from "npm:@supabase/supabase-js@2";
+
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 
 const corsHeaders = {
@@ -11,6 +13,39 @@ Deno.serve(async (req: Request) => {
   if (req.method !== "POST") return new Response(JSON.stringify({ error: "Method not allowed" }), {
     status: 405, headers: { ...corsHeaders, "Content-Type": "application/json" },
   });
+
+  const token = req.headers.get("Authorization")?.match(/^Bearer\s+(.+)$/i)?.[1];
+  if (!token) return new Response(JSON.stringify({ error: "Sign in with an authorised Director account first." }), {
+    status: 401, headers: { ...corsHeaders, "Content-Type": "application/json", "Cache-Control": "no-store" },
+  });
+  const supabaseUrl = Deno.env.get("SUPABASE_URL");
+  const anonKey = Deno.env.get("SUPABASE_ANON_KEY");
+  const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  if (!supabaseUrl || !anonKey || !serviceKey) return new Response(JSON.stringify({
+    error: "Director AI authentication is not configured.",
+  }), { status: 503, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+  const authClient = createClient(supabaseUrl, anonKey, { auth: { persistSession: false, autoRefreshToken: false } });
+  const { data: auth, error: authError } = await authClient.auth.getUser(token);
+  if (authError || !auth.user) return new Response(JSON.stringify({ error: "Your session has expired. Sign in again." }), {
+    status: 401, headers: { ...corsHeaders, "Content-Type": "application/json", "Cache-Control": "no-store" },
+  });
+  const admin = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
+  const { data: directorGrant, error: roleError } = await admin.from("user_roles")
+    .select("id").eq("user_id", auth.user.id).eq("role", "director").is("branch_id", null).maybeSingle();
+  if (roleError) return new Response(JSON.stringify({ error: "Director access could not be verified." }), {
+    status: 503, headers: { ...corsHeaders, "Content-Type": "application/json" },
+  });
+  if (!directorGrant) {
+    const { data: delegated, error: permissionError } = await admin.rpc("mc_has_department_permission", {
+      p_user_id: auth.user.id, p_permission_key: "operations_security.use_director_ai",
+    });
+    if (permissionError) return new Response(JSON.stringify({ error: "Director AI permission could not be checked." }), {
+      status: 503, headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
+    if (!delegated) return new Response(JSON.stringify({ error: "Director AI is available only to the Director and staff explicitly authorised by the Director." }), {
+      status: 403, headers: { ...corsHeaders, "Content-Type": "application/json", "Cache-Control": "no-store" },
+    });
+  }
 
   const apiKey = Deno.env.get("GEMINI_API_KEY") ?? Deno.env.get("GOOGLE_API_KEY");
   if (!apiKey) return new Response(JSON.stringify({

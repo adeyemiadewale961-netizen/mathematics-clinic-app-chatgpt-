@@ -15,7 +15,15 @@ Deno.serve(async(req:Request)=>{
  let body:Record<string,unknown>;try{body=await req.json();}catch{return reply({error:"Invalid request body."},400);}
  const {data:directorGrant,error:grantError}=await admin.from("user_roles").select("id").eq("user_id",actorId).eq("role","director").is("branch_id",null).maybeSingle();
  if(grantError)return reply({error:"Director permission could not be verified."},503);
- if(!directorGrant)return reply({error:"Global Director permission required."},403);
+ const isDirector=!!directorGrant;
+ const isAuditRead=body.action==="audit";
+ const financeActions=new Set(["update_finance_settings","set_coin_charging","update_lesson_watch_rewards"]);
+ if(!isDirector&&(isAuditRead||financeActions.has(String(body.action)))){
+  const permissionKey=isAuditRead?"operations_security.view_audit":"finance.manage_coin_controls";
+  const {data:hasPermission,error:permissionError}=await admin.rpc("mc_has_department_permission",{p_user_id:actorId,p_permission_key:permissionKey});
+  if(permissionError)return reply({error:"Department permission could not be verified."},503);
+  if(!hasPermission)return reply({error:"Global Director permission or the required department permission is required."},403);
+ }else if(!isDirector)return reply({error:"Global Director permission required."},403);
  const fail=(e:{code?:string;message?:string}|null,fallback:string)=>{if(!e)return null;if(e.code==="42501")return reply({error:"You are not authorised to perform this action."},403);if(e.code==="23505")return reply({error:"That record already exists."},409);if(e.code==="22023")return reply({error:e.message||"The supplied information is invalid."},400);if(e.code==="P0002")return reply({error:"The requested record was not found."},404);if(e.code==="55000")return reply({error:e.message||"The requested state change is not allowed."},409);return reply({error:fallback},500);};
  if(body.action==="overview"){
   const [b,r,s,a,ra,ba,coin,practice,competitions,qb,coinControls]=await Promise.all([admin.from("mc_branches").select("id,branch_code,branch_name,status,created_at").order("branch_name"),admin.from("user_roles").select("id,user_id,role,branch_id,assigned_by,created_at").order("created_at",{ascending:false}).limit(250),admin.from("mc_app_settings").select("*").eq("id",true).single(),admin.from("mc_director_audit_log").select("id,actor_user_id,action,target_type,target_id,details,created_at").order("created_at",{ascending:false}).limit(100),admin.from("role_audit_log").select("id,actor_user_id,target_user_id,action,details,created_at").order("created_at",{ascending:false}).limit(100),admin.from("mc_branch_audit_log").select("id,actor_user_id,branch_id,action,details,created_at").order("created_at",{ascending:false}).limit(100),admin.from("mc_coin_wallet_settings").select("*").eq("id",true).single(),admin.from("mc_practice_settings").select("*").eq("id",true).single(),admin.from("mc_competitions").select("id,title,competition_tier,state_code,status,current_stage,scheduled_start,timezone").order("created_at",{ascending:false}).limit(100),admin.from("mc_question_bank_settings").select("*").eq("id",true).single(),admin.from("mc_coin_charge_controls").select("*").eq("id",true).single()]);
@@ -75,6 +83,16 @@ Deno.serve(async(req:Request)=>{
   const id=typeof body.competition_id==="string"?body.competition_id:"",action=body.competition_action,reason=typeof body.reason==="string"?body.reason.trim():"";
   if(!uuid.test(id)||!["pause","resume"].includes(String(action))||reason.length<10||reason.length>500)return reply({error:"Select a competition, action and enter a reason of 10 to 500 characters."},400);
   const {data,error}=await admin.rpc("mc_director_set_competition_status",{p_actor_user_id:actorId,p_competition_id:id,p_action:action,p_reason:reason}),issue=fail(error,"Competition control could not be completed.");return issue||reply({result:data});
+ }
+ if(body.action==="admin_permissions"){
+  const [catalog,grants]=await Promise.all([admin.from("mc_admin_permission_catalog").select("permission_key,department_key,display_name,description,sensitive,active").eq("active",true).order("department_key").order("permission_key"),admin.from("mc_admin_permission_grants").select("id,user_id,permission_key,granted_by,granted_at,grant_note").is("revoked_at",null).order("granted_at",{ascending:false})]);
+  const issue=fail(catalog.error||grants.error,"Department permissions could not be loaded.");return issue||reply({permissions:catalog.data||[],grants:grants.data||[]});
+ }
+ if(body.action==="set_admin_permission"){
+  const userId=typeof body.user_id==="string"?body.user_id:"",permissionKey=typeof body.permission_key==="string"?body.permission_key:"",granted=body.granted,note=typeof body.note==="string"?body.note:"";
+  if(!uuid.test(userId)||! /^[a-z][a-z0-9_.]{1,95}$/.test(permissionKey)||typeof granted!=="boolean"||note.length>500)return reply({error:"Valid target, permission, grant state, and optional note are required."},400);
+  const {data,error}=await admin.rpc("mc_director_set_admin_permission",{p_actor_user_id:actorId,p_target_user_id:userId,p_permission_key:permissionKey,p_granted:granted,p_note:note});
+  const issue=fail(error,"Department permission could not be changed.");return issue||reply({permission_grant:data});
  }
  if(body.action==="audit"){
   const [a,r,b]=await Promise.all([admin.from("mc_director_audit_log").select("id,actor_user_id,action,target_type,target_id,details,created_at").order("created_at",{ascending:false}).limit(200),admin.from("role_audit_log").select("id,actor_user_id,target_user_id,action,details,created_at").order("created_at",{ascending:false}).limit(200),admin.from("mc_branch_audit_log").select("id,actor_user_id,branch_id,action,details,created_at").order("created_at",{ascending:false}).limit(200)]);

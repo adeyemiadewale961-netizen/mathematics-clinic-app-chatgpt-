@@ -84,7 +84,7 @@ Deno.serve(async (request: Request) => {
     }
     const { data: questions, error } = await db.from("mc_question_bank")
       .select("id,level,topic,subtopic,prompt,options,exam_type,exam_year,difficulty,tags")
-      .eq("status", "approved").eq("level", level).limit(500);
+      .eq("status", "approved").or(`level.eq.${level},additional_levels.cs.{${level}}`).limit(500);
     if (error) return json({ error: "Approved questions could not be loaded." }, 503);
     const safe = (questions ?? []).filter((q) =>
       !(Array.isArray(q.tags) && q.tags.includes("x"))

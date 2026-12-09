@@ -324,10 +324,15 @@ function CloudQuestionBank() {
   const [rows, setRows] = useState<CloudQuestion[]>([]);
   const [status, setStatus] = useState<CloudQuestion["status"] | "all">("all");
   const [level, setLevel] = useState<Level>(3);
+  const [additionalLevels, setAdditionalLevels] = useState<Level[]>([]);
+  const [additionalTopics, setAdditionalTopics] = useState("");
   const [topic, setTopic] = useState("");
   const [topicFilter, setTopicFilter] = useState("");
   const [subtopic, setSubtopic] = useState("");
   const [method, setMethod] = useState("");
+  const [examType, setExamType] = useState("");
+  const [examYear, setExamYear] = useState("");
+  const [sourceQuestionNumber, setSourceQuestionNumber] = useState("");
   const [tags, setTags] = useState("");
   const [codeSearch, setCodeSearch] = useState("");
   const [tagSearch, setTagSearch] = useState("");
@@ -371,7 +376,10 @@ function CloudQuestionBank() {
       if (cleanOptions.some((value)=>!value)) throw new Error("Remove empty options between the choices.");
       if (cleanOptions.length < 2) throw new Error("Add at least two answer options.");
       const question = {
-        level, topic, subtopic, method, tags: tags.split(",").map((tag) => tag.trim()).filter(Boolean),
+        level, additional_levels: additionalLevels, additional_topics: additionalTopics.split(",").map((value) => value.trim()).filter(Boolean),
+        topic, subtopic, method, exam_type: examType, exam_year: examYear,
+        source_question_number: sourceQuestionNumber,
+        tags: tags.split(",").map((tag) => tag.trim()).filter(Boolean),
         prompt, options: cleanOptions, ...(correct ? { correct_answer: correct } : {}), source_kind: "manual" as const,
       };
       if (revisionSourceId) {
@@ -383,7 +391,7 @@ function CloudQuestionBank() {
       } else {
         await createCloudQuestion(question);
       }
-      setPrompt(""); setOptions(["","","","",""]); setMethod(""); setTags(""); setCorrect(""); await refresh();
+      setPrompt(""); setOptions(["","","","",""]); setMethod(""); setExamType(""); setExamYear(""); setSourceQuestionNumber(""); setAdditionalLevels([]); setAdditionalTopics(""); setTags(""); setCorrect(""); await refresh();
     } catch (e) { setError(e instanceof Error ? e.message : "Question draft could not be saved."); }
     finally { setBusy(false); }
   };
@@ -427,13 +435,26 @@ function CloudQuestionBank() {
         <p className="mt-1 text-xs text-muted">{settings.written_solutions_released ? (settings.coin_charges_enabled ? "Written solutions are released. Students must buy access with coins." : "Written solutions are released, but global coin charges are paused; access is currently free.") : "Written solutions remain hidden from students, including approved solutions."}</p>
       </div> : null}
       <div className="mt-3 grid grid-cols-2 gap-2">
-        <label className="text-sm">Level<select className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-2" value={level} onChange={(e)=>setLevel(Number(e.target.value) as Level)}><option value={1}>Level 1</option><option value={2}>Level 2</option><option value={3}>Level 3</option></select></label>
+        <label className="text-sm">Level<select className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-2" value={level} onChange={(e)=>{const next=Number(e.target.value) as Level;setLevel(next);setAdditionalLevels((old)=>old.filter((value)=>value!==next));}}><option value={1}>Level 1</option><option value={2}>Level 2</option><option value={3}>Level 3</option></select></label>
         <label className="text-sm">Status<select className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-2" value={status} onChange={(e)=>setStatus(e.target.value as typeof status)}><option value="all">All statuses</option><option value="draft">Draft</option><option value="pending_review">Pending review</option><option value="approved">Approved</option><option value="rejected">Rejected</option><option value="archived">Archived</option></select></label>
       </div>
       <Field className="mt-2" value={topicFilter} onChange={(e)=>setTopicFilter(e.target.value)} placeholder="Filter by topic" aria-label="Filter topic"/>
+      <div className="mt-2 rounded-xl border border-line p-3">
+        <p className="text-sm font-semibold">Also assign this same question to</p>
+        <div className="mt-2 flex flex-wrap gap-3 text-sm">
+          {([1,2,3] as Level[]).filter((value)=>value!==level).map((value)=><label key={value} className="flex items-center gap-2"><input type="checkbox" checked={additionalLevels.includes(value)} onChange={(event)=>setAdditionalLevels((old)=>event.target.checked?[...old,value]:old.filter((item)=>item!==value))}/>Level {value}</label>)}
+        </div>
+        <Field className="mt-2" value={additionalTopics} onChange={(e)=>setAdditionalTopics(e.target.value)} placeholder="Additional topics, separated by commas" aria-label="Additional question topics"/>
+        <p className="mt-1 text-xs text-muted">One question record is shared across these levels and topics; it is not duplicated.</p>
+      </div>
       <Field className="mt-2" value={topic} onChange={(e)=>setTopic(e.target.value)} placeholder="New question topic" aria-label="Cloud question topic"/>
       <Field className="mt-2" value={subtopic} onChange={(e)=>setSubtopic(e.target.value)} placeholder="Subtopic" aria-label="Cloud question subtopic"/>
       <Field className="mt-2" value={method} onChange={(e)=>setMethod(e.target.value)} placeholder="Method / technique (optional)" aria-label="Question method"/>
+      <div className="mt-2 grid grid-cols-2 gap-2">
+        <Field value={examType} onChange={(e)=>setExamType(e.target.value)} placeholder="Source exam (WAEC, NECO…)" aria-label="Source examination type"/>
+        <Field value={examYear} onChange={(e)=>setExamYear(e.target.value)} placeholder="Exam year" aria-label="Source examination year"/>
+      </div>
+      <Field className="mt-2" value={sourceQuestionNumber} onChange={(e)=>setSourceQuestionNumber(e.target.value)} placeholder="Original question number in the paper/book" aria-label="Original source question number"/>
       <Field className="mt-2" value={tags} onChange={(e)=>setTags(e.target.value)} placeholder="Tags: ?, ++, +, -, --, x (x cancels / excludes from practice)" aria-label="Question tags"/>
       <Field className="mt-2" value={codeSearch} onChange={(e)=>setCodeSearch(e.target.value)} placeholder="Filter by QB code" aria-label="Filter question code"/>
       <Field className="mt-2" value={tagSearch} onChange={(e)=>setTagSearch(e.target.value)} placeholder="Filter by tag" aria-label="Filter question tag"/>
@@ -447,15 +468,15 @@ function CloudQuestionBank() {
         {rows.map((row)=><div key={row.id} className="rounded-xl border border-line p-3">
           <p className="text-xs font-semibold text-clinic">{row.question_code || row.id} · L{row.level} · {row.status}</p>
           <p className="mt-1 font-semibold">{row.prompt}</p>
-          <p className="text-xs text-muted">{row.topic}{row.subtopic ? " · "+row.subtopic : ""}{row.method ? " · "+row.method : ""} · Correct: {row.correct_answer || "Not set"}</p>
+          <p className="text-xs text-muted">{row.topic}{row.additional_topics?.length ? " + "+row.additional_topics.join(", ") : ""}{row.subtopic ? " · "+row.subtopic : ""}{row.method ? " · "+row.method : ""}{row.additional_levels?.length ? " · Also L"+row.additional_levels.join(", L") : ""} · {row.exam_type || "Source not set"}{row.exam_year ? " / "+row.exam_year : ""}{row.source_question_number ? " / "+row.source_question_number : ""} · Correct: {row.correct_answer || "Not set"}</p>
           <ul className="mt-1 text-sm">{row.options.map((option,index)=><li key={index}>{CHOICES[index]}. {option}</li>)}</ul>
           {row.tags?.length ? <p className="mt-1 text-xs text-muted">Tags: {row.tags.join(", ")}{row.tags.includes("x") ? " · CANCELLED / EXCLUDED FROM PRACTICE" : ""}</p> : null}
           {row.review_note ? <p className="mt-1 text-xs text-muted">Reviewer note: {row.review_note}</p> : null}
           {row.status==="draft" || row.status==="rejected" ? <div className="mt-2 flex flex-wrap gap-2">
-            <Btn tone="paper" disabled={busy} onClick={()=>{setEditId(row.id);setRevisionSourceId("");setTopic(row.topic);setSubtopic(row.subtopic||"");setMethod(row.method||"");setTags((row.tags||[]).join(", "));setPrompt(row.prompt);setOptions([...row.options,"","","","",""].slice(0,5));setCorrect(row.correct_answer||"");}}>Edit draft</Btn>
+            <Btn tone="paper" disabled={busy} onClick={()=>{setEditId(row.id);setRevisionSourceId("");setTopic(row.topic);setAdditionalLevels((row.additional_levels||[]) as Level[]);setAdditionalTopics((row.additional_topics||[]).join(", "));setSubtopic(row.subtopic||"");setMethod(row.method||"");setExamType(row.exam_type||"");setExamYear(row.exam_year||"");setSourceQuestionNumber(row.source_question_number||"");setTags((row.tags||[]).join(", "));setPrompt(row.prompt);setOptions([...row.options,"","","","",""].slice(0,5));setCorrect(row.correct_answer||"");}}>Edit draft</Btn>
             <Btn disabled={busy} onClick={()=>void act(()=>submitCloudQuestion(row.id))}>Submit for review</Btn>
           </div> : null}
-          {row.status==="approved" ? <Btn className="mt-2" tone="paper" disabled={busy} onClick={()=>{setRevisionSourceId(row.id);setEditId("");setTopic(row.topic);setSubtopic(row.subtopic||"");setMethod(row.method||"");setTags((row.tags||[]).join(", "));setPrompt(row.prompt);setOptions([...row.options,"","","","",""].slice(0,5));setCorrect(row.correct_answer||"A");}}>Create revision draft</Btn> : null}
+          {row.status==="approved" ? <Btn className="mt-2" tone="paper" disabled={busy} onClick={()=>{setRevisionSourceId(row.id);setEditId("");setTopic(row.topic);setAdditionalLevels((row.additional_levels||[]) as Level[]);setAdditionalTopics((row.additional_topics||[]).join(", "));setSubtopic(row.subtopic||"");setMethod(row.method||"");setExamType(row.exam_type||"");setExamYear(row.exam_year||"");setSourceQuestionNumber(row.source_question_number||"");setTags((row.tags||[]).join(", "));setPrompt(row.prompt);setOptions([...row.options,"","","","",""].slice(0,5));setCorrect(row.correct_answer||"A");}}>Create revision draft</Btn> : null}
           {row.status==="pending_review" ? <div className="mt-2 space-y-2"><Field value={reviewNotes[row.id] || ""} onChange={(e)=>setReviewNotes((old)=>({...old,[row.id]:e.target.value}))} placeholder="Reviewer note (optional)"/><div className="flex flex-wrap gap-2"><Btn disabled={busy} onClick={()=>void act(()=>reviewCloudQuestion(row.id,"approved",reviewNotes[row.id] || ""))}>Approve</Btn><Btn tone="miss" disabled={busy} onClick={()=>void act(()=>reviewCloudQuestion(row.id,"rejected",reviewNotes[row.id] || ""))}>Reject</Btn></div></div> : null}
           <details className="mt-3 rounded-xl border border-line p-3"><summary className="cursor-pointer text-sm font-semibold">Manage separate solutions</summary>
             <WrittenSolutionEditor row={row} onSaved={()=>{void refresh();}}/>
