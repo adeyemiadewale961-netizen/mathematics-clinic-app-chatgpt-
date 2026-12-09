@@ -501,7 +501,7 @@ export function BankDesk() {
   useEffect(() => {
     let live = true;
     void getMyClinicStaffAccess().then(
-      (access) => { if (live) setStaff(access.canAccessLeadDesk); },
+      (access) => { if (live) setStaff(access.canAccessQuestionBank); },
       () => { if (live) setStaff(false); },
     ).finally(() => { if (live) setCheckingStaff(false); });
     return () => { live = false; };
