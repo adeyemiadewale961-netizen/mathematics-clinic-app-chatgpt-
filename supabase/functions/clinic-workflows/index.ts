@@ -159,7 +159,12 @@ Deno.serve(async (req: Request) => {
         direction: row.invitee_user_id === userId ? "incoming" : "outgoing",
       };
     });
-    return reply({ ok: true, invitations: result });
+    const { data: hostedCompetitions, error: hostedError } = await db.from("mc_competitions")
+      .select("id,title,status,scheduled_start,created_at")
+      .eq("created_by", userId).eq("competition_tier", "local")
+      .order("created_at", { ascending: false }).limit(10);
+    if (hostedError) return fail("Your Local Competition rooms could not be loaded.", 503);
+    return reply({ ok: true, invitations: result, hosted_competitions: hostedCompetitions ?? [] });
   }
 
   if (action === "local_competition_invite_respond") {
