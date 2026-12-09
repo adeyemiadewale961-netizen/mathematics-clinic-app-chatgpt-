@@ -560,3 +560,34 @@ export async function listClinicDriveMedia():Promise<ClinicDriveMedia[]> {
 export async function reviewClinicDriveMedia(id:string,status:"approved"|"rejected",note=""):Promise<void> {
   await clinicDriveMediaAction({action:"review",media_id:id,review_status:status,review_note:note});
 }
+
+
+export type ClinicStaffAccess = {
+  isDirector: boolean;
+  canAccessLeadDesk: boolean;
+};
+
+export async function getMyClinicStaffAccess(): Promise<ClinicStaffAccess> {
+  if (!supabase) throw new Error("Secure sign-in is not configured.");
+  const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+  if (sessionError) throw sessionError;
+  if (!sessionData.session?.user) throw new Error("Sign in to verify staff access.");
+
+  const { data, error } = await supabase.functions.invoke("clinic-account", {
+    body: { action: "get_my_account" },
+  });
+  if (error) throw new Error(errorMessage(error, "Staff permissions could not be verified."));
+  const response = data as AccountResponse;
+  if (response.status !== "active" || !response.account) {
+    throw new Error("Your active Clinic account could not be verified.");
+  }
+
+  const grants = response.role_grants ?? [];
+  const isDirector = grants.some((grant) => grant.role === "director" && grant.branch_id === null);
+  const hasGlobalLeadGrant = grants.some((grant) => grant.role === "lead" && grant.branch_id === null);
+  const hasBranchAdminGrant = grants.some((grant) => grant.role === "admin" && grant.branch_id !== null);
+  return {
+    isDirector,
+    canAccessLeadDesk: isDirector || hasGlobalLeadGrant || hasBranchAdminGrant,
+  };
+}
