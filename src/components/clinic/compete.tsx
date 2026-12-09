@@ -79,12 +79,14 @@ export function CompeteHome() {
           <div key={String(competition.id)} className="mt-2 rounded-xl border border-line p-3">
             <p className="font-semibold text-sm">{String(competition.title)}</p>
             <p className="mt-1 text-xs text-muted">{String(competition.competition_tier)} · {String(competition.state_code ?? "Area not specified")} · {String(competition.status)} · {formatCompetitionDate(competition.scheduled_start)}</p>
-            <Btn className="mt-2" disabled={busy || !["scheduled","active"].includes(String(competition.status))} onClick={() => void (async () => {
-              setBusy(true); setError("");
-              try { await registerForCompetition(String(competition.id)); setError(""); await refresh(); }
-              catch (cause) { setError(cause instanceof Error ? cause.message : "Registration could not be completed."); }
-              finally { setBusy(false); }
-            })()}>Register</Btn>
+            {competition.competition_scope === "private"
+              ? <p className="mt-2 text-xs font-semibold text-clinic">Private friend room · invitation only</p>
+              : <Btn className="mt-2" disabled={busy || !["scheduled","active"].includes(String(competition.status))} onClick={() => void (async () => {
+                setBusy(true); setError("");
+                try { await registerForCompetition(String(competition.id)); setError(""); await refresh(); }
+                catch (cause) { setError(cause instanceof Error ? cause.message : "Registration could not be completed."); }
+                finally { setBusy(false); }
+              })()}>Register</Btn>}
           </div>
         ))}
         {competitions.filter((competition) => competition.competition_tier === "local" || (competition.competition_tier === "teacher" && me?.role === "teacher")).length === 0 ? <p className="mt-2 text-xs text-muted">No local or teacher competitions are currently published.</p> : null}
