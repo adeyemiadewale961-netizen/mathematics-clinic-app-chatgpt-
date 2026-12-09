@@ -83,6 +83,7 @@ export type Screen =
   | { name: "guide" }
   | { name: "admin" }
   | { name: "dmc" }
+  | { name: "director-ai" }
   | { name: "profile" }
   | { name: "coins" }
   | { name: "notifications" }
