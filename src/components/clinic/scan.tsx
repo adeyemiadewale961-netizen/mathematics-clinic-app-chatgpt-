@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Btn, Card, Field, Area } from "@/components/clinic/chrome";
 import { archiveQuestionScan, detectQuestions } from "@/lib/clinic/scan";
 import { SAMPLE_PAGE, splitPageText, type SplitQuestion } from "@/lib/clinic/split-page";
@@ -27,6 +27,39 @@ function shrink(file: File) {
     };
     reader.readAsDataURL(file);
   });
+}
+
+
+function PinchZoomPreview({ file }: { file: File }) {
+  const [src, setSrc] = useState("");
+  const [zoom, setZoom] = useState(1);
+  const lastDistance = useRef(0);
+  useEffect(() => {
+    const reader = new FileReader();
+    reader.onload = () => setSrc(String(reader.result ?? ""));
+    reader.readAsDataURL(file);
+    return () => reader.abort();
+  }, [file]);
+  const distance = (touches: TouchList) => Math.hypot(
+    touches[0].clientX - touches[1].clientX,
+    touches[0].clientY - touches[1].clientY,
+  );
+  return <div className="rounded-2xl border border-line p-2">
+    <div className="flex items-center justify-between gap-2 text-xs">
+      <span className="font-semibold">Scanned page · pinch with two fingers to zoom</span>
+      <button type="button" className="underline" onClick={()=>setZoom(1)}>Reset</button>
+    </div>
+    <div className="mt-2 h-64 overflow-hidden rounded-xl bg-mist" style={{touchAction:"none"}}
+      onTouchStart={(e)=>{if(e.touches.length===2)lastDistance.current=distance(e.touches);}}
+      onTouchMove={(e)=>{if(e.touches.length===2){const next=distance(e.touches);if(lastDistance.current>0)setZoom((z)=>Math.min(4,Math.max(1,z*next/lastDistance.current)));lastDistance.current=next;}}}
+      onTouchEnd={()=>{lastDistance.current=0;}}>
+      {src ? <img src={src} alt="Original scanned question page" draggable={false} className="h-full w-full object-contain" style={{transform:`scale(${zoom})`,transformOrigin:"center",transition:"transform 60ms linear"}}/> : null}
+    </div>
+    <label className="mt-2 flex items-center gap-2 text-xs">Zoom
+      <input aria-label="Zoom scanned page" type="range" min="1" max="4" step="0.1" value={zoom} onChange={(e)=>setZoom(Number(e.target.value))} className="flex-1"/>
+      <span>{zoom.toFixed(1)}×</span>
+    </label>
+  </div>;
 }
 
 function announceBankChange() {
@@ -186,11 +219,13 @@ export function SingleScan({ level, topic, subtopic, curriculumTopics }: { level
     <Card>
       <p className="font-semibold">Single-question scan</p>
       <p className="mt-1 text-sm text-muted">Photograph one question. Gemini 2.5 Flash-Lite extracts the question and keeps printed working in a separate staff-only solution draft.</p>
+      {originalFile ? <PinchZoomPreview file={originalFile}/> : null}
       <label className="mt-3 flex min-h-11 cursor-pointer items-center justify-center rounded-2xl bg-navy px-4 font-semibold text-paper">
         {busy ? "Reading question…" : "Snap or upload one question"}
         <input className="sr-only" type="file" accept="image/*" capture="environment" disabled={busy}
           onChange={(e) => { const file=e.target.files?.[0]; e.target.value=""; void onFile(file); }}/>
       </label>
+      {originalFile ? <PinchZoomPreview file={originalFile}/> : null}
       {item ? <div className="mt-3 space-y-2">
         <p className="text-xs font-semibold text-clinic">{[item.examType,item.year,item.sourceQuestionNumber ? "Original No. "+item.sourceQuestionNumber : ""].filter(Boolean).join(" · ") || "No examination details"} · {item.options.length} options · answer {item.correct || "not read"}</p>
         <div className="grid grid-cols-3 gap-2">
