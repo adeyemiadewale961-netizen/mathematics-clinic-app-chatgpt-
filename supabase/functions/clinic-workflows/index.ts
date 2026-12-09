@@ -83,7 +83,7 @@ Deno.serve(async (req: Request) => {
       return fail("The Local Competition room could not be opened.", 500);
     }
     const { data: wallet, error: walletError } = await db.rpc("mc_wallet_post_transaction", {
-      p_user_id: userId, p_coin_delta: -configuredFee, p_event_type: "local_competition_create",
+      p_user_id: userId, p_coin_delta: -configuredFee, p_event_type: "competition_entry",
       p_idempotency_key: "local-comp-create:" + competition.id + ":" + userId,
       p_actor_user_id: userId, p_source_type: "competition", p_source_id: competition.id,
       p_metadata: { question_count: questionCount, mode, configured_fee: configuredFee },
@@ -98,7 +98,7 @@ Deno.serve(async (req: Request) => {
     });
     if (entryError) {
       await db.rpc("mc_wallet_post_transaction", {
-        p_user_id: userId, p_coin_delta: configuredFee, p_event_type: "local_competition_create_refund",
+        p_user_id: userId, p_coin_delta: configuredFee, p_event_type: "reversal",
         p_idempotency_key: "local-comp-refund:" + competition.id + ":" + userId,
         p_actor_user_id: userId, p_source_type: "competition", p_source_id: competition.id,
         p_metadata: { reason: "host_entry_creation_failed", original_fee: configuredFee },
