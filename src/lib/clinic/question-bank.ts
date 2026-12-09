@@ -90,7 +90,7 @@ export async function updateCloudQuestion(question_id: string, question: {
 export async function reviseCloudQuestion(question_id: string, question: Partial<{
   level: 1|2|3; topic: string; subtopic: string; method: string; tags: string[];
   prompt: string; options: string[]; correct_answer: "A"|"B"|"C"|"D"|"E";
-  exam_type: string; exam_year: string; difficulty: "easy"|"medium"|"hard";
+  exam_type: string; exam_year: string; source_question_number: string; difficulty: "easy"|"medium"|"hard";
 }> = {}) {
   return callQuestionBank<{ ok: true; question: { id: string; question_code: string; status: string; parent_question_id: string } }>(
     { action: "revise_question", question_id, question },
