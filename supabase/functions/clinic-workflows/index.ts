@@ -58,33 +58,51 @@ Deno.serve(async (req: Request) => {
       return fail("Only an active student account can host a Local Competition.", 403);
     }
     const title = asText(body.title, 120) || "Local Competition";
+    const mode = body.mode === "countdown" ? "countdown" : "normal";
+    const questionCount = Number.isInteger(body.question_count) ? Math.max(20, Math.min(200, Number(body.question_count))) : 20;
+    const durationMinutes = mode === "countdown" && Number.isInteger(body.duration_minutes)
+      ? Math.max(1, Math.min(120, Number(body.duration_minutes))) : 1440;
+    const configuredFee = Math.ceil(questionCount / 20) * 10;
     const now = new Date().toISOString();
     const { data: competition, error: competitionError } = await db.from("mc_competitions").insert({
       title, competition_tier: "local", state_code: null, competition_scope: "private",
       host_branch_id: null, created_for_role: "student", status: "active",
       scheduled_start: now, timezone: "Africa/Lagos",
-      settings: { mode: "normal", invite_only: true, created_from: "friend_invite", host_user_id: userId },
+      settings: { mode, question_count: questionCount, duration_minutes: durationMinutes,
+        entry_fee_coins: configuredFee, invite_only: true, created_from: "friend_invite", host_user_id: userId },
       created_by: userId,
     }).select("*").single();
     if (competitionError || !competition) return fail("Your Local Competition could not be created.", 500);
     const { data: stage, error: stageError } = await db.from("mc_competition_stages").insert({
       competition_id: competition.id, stage_number: 1, title: "Local Challenge",
-      status: "active", scheduled_start: now, started_at: now, duration_minutes: 1440,
-      scoring_rules: { mode: "normal", question_count: 20 },
+      status: "active", scheduled_start: now, started_at: now, duration_minutes: durationMinutes,
+      scoring_rules: { mode, question_count: questionCount, duration_minutes: durationMinutes },
     }).select("*").single();
     if (stageError || !stage) {
       await db.from("mc_competitions").delete().eq("id", competition.id);
       return fail("The Local Competition room could not be opened.", 500);
     }
+    const { data: wallet, error: walletError } = await db.rpc("mc_wallet_post_transaction", {
+      p_user_id: userId, p_coin_delta: -configuredFee, p_event_type: "local_competition_create",
+      p_idempotency_key: "local-comp-create:" + competition.id + ":" + userId,
+      p_actor_user_id: userId, p_source_type: "competition", p_source_id: competition.id,
+      p_metadata: { question_count: questionCount, mode, configured_fee: configuredFee },
+    });
+    if (walletError || wallet?.ok === false) {
+      await db.from("mc_competitions").delete().eq("id", competition.id);
+      return fail(walletError?.message || "You do not have enough coins to create this Local Competition.", 402);
+    }
     const { error: entryError } = await db.from("mc_competition_entries").insert({
       competition_id: competition.id, stage_id: stage.id, user_id: userId,
-      entry_status: "eligible", entry_coins: 0, score: 0,
+      entry_status: "eligible", entry_coins: configuredFee, score: 0,
     });
     if (entryError) {
       await db.from("mc_competitions").delete().eq("id", competition.id);
       return fail("Your host entry could not be created.", 500);
     }
-    return reply({ ok: true, competition, stage, host: { clinic_id: account.clinic_id, full_name: account.full_name } }, 201);
+    return reply({ ok: true, competition, stage, configured_fee: configuredFee,
+      charged: !(wallet && wallet.charged === false), wallet,
+      host: { clinic_id: account.clinic_id, full_name: account.full_name } }, 201);
   }
 
   if (action === "local_competition_invite") {
