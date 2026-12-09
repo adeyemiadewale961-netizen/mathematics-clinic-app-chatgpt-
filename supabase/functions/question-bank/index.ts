@@ -69,6 +69,7 @@ Deno.serve(async (request: Request) => {
     exam_type: typeof input.exam_type === "string" ? input.exam_type.trim() || null : null,
     exam_year: typeof input.exam_year === "string" ? input.exam_year.trim() || null : null,
     source_question_number: typeof input.source_question_number === "string" ? input.source_question_number.trim().slice(0, 40) || null : null,
+    source_part: typeof input.source_part === "string" ? input.source_part.trim().slice(0, 80) || null : null,
     difficulty: input.difficulty ?? null,
     source_kind: ["manual", "single_scan", "multi_scan", "import"].includes(String(input.source_kind))
       ? input.source_kind : "manual",
