@@ -14,13 +14,60 @@ Deno.serve(async(req:Request)=>{
  const {data:auth,error:authError}=await authClient.auth.getUser(token);
  if(authError||!auth.user)return reply({error:"Your session has expired."},401);
  const actor=auth.user.id,db=createClient(url,service,{auth:{persistSession:false,autoRefreshToken:false}});
- const {data:director,error:directorError}=await db.from("user_roles").select("id").eq("user_id",actor).eq("role","director").is("branch_id",null).maybeSingle();
- if(directorError)return reply({error:"Director permission could not be checked."},503);
- if(!director)return reply({error:"Only the global Director can manage payroll and approve salary payments."},403);
  let body:Record<string,unknown>;try{body=await req.json();}catch{return reply({error:"Invalid request body."},400);}
  const action=text(body.action,60);
+ const {data:director,error:directorError}=await db.from("user_roles").select("id").eq("user_id",actor).eq("role","director").is("branch_id",null).maybeSingle();
+ if(directorError)return reply({error:"Director permission could not be checked."},503);
+ const isDirector=!!director;
+ if(!isDirector){
+  if(!["reports_list","forward_department_report"].includes(action))return reply({error:"Only the global Director can manage payroll and approve salary payments."},403);
+  const {data:managerRole,error:managerError}=await db.from("user_roles").select("role").eq("user_id",actor).in("role",["manager","admin","lead"]).limit(1).maybeSingle();
+  if(managerError)return reply({error:"Department reporting permission could not be checked."},503);
+  if(!managerRole)return reply({error:"Only department managers and authorised admins can access staff reports."},403);
+ }
  const paystack=Deno.env.get("PAYSTACK_SECRET_KEY");
  const fail=(e:unknown,fallback:string)=>reply({error:e instanceof Error?e.message:fallback},400);
+ if(action==="reports_list"){
+  let query=db.from("mc_department_monthly_reports").select("*").order("period_start",{ascending:false}).order("created_at",{ascending:false}).limit(200);
+  if(!isDirector)query=query.eq("submitted_to",actor);
+  const {data:reports,error}=await query;
+  if(error)return reply({error:"Department reports could not be loaded."},503);
+  return reply({reports:reports??[],is_director:isDirector});
+ }
+ if(action==="forward_department_report"){
+  if(isDirector)return reply({error:"Managers forward their department report; the Director receives it."},403);
+  const {data:managerProfile,error:profileError}=await db.from("mc_employee_profiles").select("department_key,level_code").eq("user_id",actor).maybeSingle();
+  if(profileError||!managerProfile)return reply({error:"Your employee department assignment is required before forwarding a report."},403);
+  const periodStart=text(body.period_start,10),periodEnd=text(body.period_end,10);
+  if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(periodStart)||!/^\\d{4}-\\d{2}-\\d{2}$/.test(periodEnd)||periodEnd<periodStart)return reply({error:"A valid reporting period is required."},400);
+  const {data:teamReports,error:reportsError}=await db.from("mc_department_monthly_reports").select("submitted_by,auto_metrics,manager_notes")
+   .eq("department_key",managerProfile.department_key).eq("period_start",periodStart).eq("period_end",periodEnd).eq("submitted_to",actor);
+  if(reportsError)return reply({error:"Team reports could not be collected."},503);
+  if(!teamReports?.length)return reply({error:"No submitted staff reports were found for this department and period."},404);
+  const totals=teamReports.reduce((acc,row)=>{
+   const m=(row.auto_metrics??{}) as Record<string,number>;
+   acc.tasks_assigned+=Number(m.tasks_assigned??0);acc.tasks_completed+=Number(m.tasks_completed??0);
+   acc.tasks_completed_late+=Number(m.tasks_completed_late??0);acc.tasks_overdue_or_missed+=Number(m.tasks_overdue_or_missed??0);
+   return acc;
+  },{tasks_assigned:0,tasks_completed:0,tasks_completed_late:0,tasks_overdue_or_missed:0});
+  const apiKey=Deno.env.get("GEMINI_API_KEY")??Deno.env.get("GOOGLE_API_KEY");
+  if(!apiKey)return reply({error:"Gemini is not configured; the manager report cannot be forwarded without its required summary."},503);
+  const prompt="Prepare a concise, factual monthly department performance report for the Director of Mathematics Clinic. Do not invent facts or make disciplinary decisions. Highlight completed work, late work, missed deadlines, completion rate, risks and follow-up actions. Metrics: "+JSON.stringify({...totals,staff_reports_received:teamReports.length,completion_rate_percent:totals.tasks_assigned?Math.round(totals.tasks_completed*1000/totals.tasks_assigned)/10:0})+". Manager notes: "+text(body.manager_notes,3000);
+  const model=Deno.env.get("GEMINI_MODEL")??"gemini-2.5-flash";
+  const gemini=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(model)+":generateContent?key="+encodeURIComponent(apiKey),{
+   method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({contents:[{role:"user",parts:[{text:prompt}]}],generationConfig:{temperature:0.2,maxOutputTokens:1200}})
+  });
+  const ai=await gemini.json().catch(()=>null);
+  const summary=ai?.candidates?.[0]?.content?.parts?.map((p:Record<string,unknown>)=>String(p.text??"")).join("\\n")??"";
+  if(!gemini.ok||!summary)return reply({error:ai?.error?.message??"Gemini could not prepare the monthly report."},502);
+  const {data:directorRole,error:directorLookupError}=await db.from("user_roles").select("user_id").eq("role","director").is("branch_id",null).limit(1).maybeSingle();
+  if(directorLookupError||!directorRole)return reply({error:"The Director account could not be identified for report delivery."},503);
+  const report={department_key:managerProfile.department_key,period_start:periodStart,period_end:periodEnd,submitted_by:actor,submitted_to:directorRole.user_id,report_status:"forwarded",auto_metrics:{...totals,staff_reports_received:teamReports.length},manager_notes:text(body.manager_notes,3000),submitted_at:new Date().toISOString(),forwarded_at:new Date().toISOString(),director_summary:{model,summary,generated_at:new Date().toISOString()}};
+  const {data:saved,error:saveError}=await db.from("mc_department_monthly_reports").upsert(report,{onConflict:"department_key,period_start,period_end,submitted_by"}).select("*").single();
+  if(saveError)return reply({error:"The Director report could not be saved."},500);
+  await db.from("mc_director_audit_log").insert({actor_user_id:actor,action:"department_monthly_report_forwarded",target_type:"department_report",target_id:saved.id,details:{department_key:managerProfile.department_key,period_start:periodStart,period_end:periodEnd,staff_reports_received:teamReports.length}});
+  return reply({ok:true,report:saved},201);
+ }
  if(action==="overview"){
   const [deps,levels,employees,schedule,runs,roleRows]=await Promise.all([
    db.from("mc_admin_departments").select("department_key,display_name,active").eq("active",true).order("sort_order"),
