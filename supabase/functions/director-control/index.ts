@@ -102,7 +102,7 @@ Deno.serve(async(req:Request)=>{
    title,description,assigned_to:assignedTo,assigned_by:actorId,due_at:dueAt?.toISOString()??null,status:"assigned",
   }).select("*").single();
   if(insertError)return reply({error:"The task could not be assigned."},500);
-  await admin.from("mc_notifications").insert({
+  const {error:notificationError}=await admin.from("mc_notifications").insert({
    user_id:assignedTo,category:"staff_task",title:"New task from the Director",
    body:title+" — Open your Staff desk to view the instruction.",
    payload:{task_id:task.id,status:"assigned"},scheduled_for:new Date().toISOString(),sent_at:new Date().toISOString(),
@@ -110,9 +110,9 @@ Deno.serve(async(req:Request)=>{
   });
   await admin.from("mc_director_audit_log").insert({
    actor_user_id:actorId,action:"staff_task_assigned",target_type:"staff_task",target_id:task.id,
-   details:{assigned_to:assignedTo,title,due_at:task.due_at},
+   details:{assigned_to:assignedTo,title,due_at:task.due_at,notification_created:!notificationError},
   });
-  return reply({task},201);
+  return reply({task,notification_sent:!notificationError},201);
  }
  if(body.action==="overview"){
   const [b,r,s,a,ra,ba,coin,practice,competitions,qb,coinControls]=await Promise.all([admin.from("mc_branches").select("id,branch_code,branch_name,status,created_at").order("branch_name"),admin.from("user_roles").select("id,user_id,role,branch_id,assigned_by,created_at").order("created_at",{ascending:false}).limit(250),admin.from("mc_app_settings").select("*").eq("id",true).single(),admin.from("mc_director_audit_log").select("id,actor_user_id,action,target_type,target_id,details,created_at").order("created_at",{ascending:false}).limit(100),admin.from("role_audit_log").select("id,actor_user_id,target_user_id,action,details,created_at").order("created_at",{ascending:false}).limit(100),admin.from("mc_branch_audit_log").select("id,actor_user_id,branch_id,action,details,created_at").order("created_at",{ascending:false}).limit(100),admin.from("mc_coin_wallet_settings").select("*").eq("id",true).single(),admin.from("mc_practice_settings").select("*").eq("id",true).single(),admin.from("mc_competitions").select("id,title,competition_tier,state_code,status,current_stage,scheduled_start,timezone").order("created_at",{ascending:false}).limit(100),admin.from("mc_question_bank_settings").select("*").eq("id",true).single(),admin.from("mc_coin_charge_controls").select("*").eq("id",true).single()]);
