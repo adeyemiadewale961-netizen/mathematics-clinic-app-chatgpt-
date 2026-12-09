@@ -39,6 +39,7 @@ function toBoxes(found: SplitQuestion[], level: Level, topic: string, subtopic: 
     examType: q.examType,
     year: q.year,
     sourceQuestionNumber: q.sourceQuestionNumber,
+    sourcePart: q.sourcePart,
     prompt: q.prompt,
     options: q.options,
     correct: q.correct,
@@ -72,6 +73,7 @@ function questionInput(box: ScanBox) {
     exam_type: box.examType || undefined,
     exam_year: box.year || undefined,
     source_question_number: box.sourceQuestionNumber || undefined,
+    source_part: box.sourcePart || undefined,
     difficulty: box.difficulty ?? undefined,
     source_kind: "multi_scan" as const,
   };
@@ -141,6 +143,7 @@ export function SingleScan({ level, topic, subtopic, curriculumTopics }: { level
         ...(item.correct ? { correct_answer: item.correct } : {}),
         exam_type: item.examType || undefined, exam_year: item.year || undefined,
         source_question_number: item.sourceQuestionNumber || undefined,
+        source_part: item.sourcePart || undefined,
         source_kind: "single_scan" as const,
       };
       let id = cloudId;
@@ -168,7 +171,7 @@ export function SingleScan({ level, topic, subtopic, curriculumTopics }: { level
         level: itemLevel, topic: itemTopic.trim(), subtopic: itemSubtopic.trim() || undefined, prompt: item.prompt.trim(),
         options: item.options.map((option) => option.trim()), correct_answer: item.correct,
         exam_type: item.examType || undefined, exam_year: item.year || undefined,
-        source_question_number: item.sourceQuestionNumber || undefined, source_kind: "single_scan",
+        source_question_number: item.sourceQuestionNumber || undefined, source_part: item.sourcePart || undefined, source_kind: "single_scan",
       });
       if (item.writtenSolution.trim()) await saveCloudWrittenSolution(cloudId, item.writtenSolution.trim());
       await submitCloudQuestion(cloudId);
@@ -195,6 +198,7 @@ export function SingleScan({ level, topic, subtopic, curriculumTopics }: { level
           <label className="text-xs">Exam year<input className="mt-1 min-h-10 w-full rounded-xl border border-line bg-card px-2" value={item.year} disabled={submitted} onChange={(e)=>setItem((old)=>old?{...old,year:e.target.value}:old)} placeholder="Optional"/></label>
           <label className="text-xs">Original No.<input className="mt-1 min-h-10 w-full rounded-xl border border-line bg-card px-2" value={item.sourceQuestionNumber} disabled={submitted} onChange={(e)=>setItem((old)=>old?{...old,sourceQuestionNumber:e.target.value}:old)} placeholder="e.g. 35"/></label>
         </div>
+        <Field value={item.sourcePart} disabled={submitted} onChange={(e)=>setItem((old)=>old?{...old,sourcePart:e.target.value}:old)} placeholder="Printed section / part (optional)"/>
         <Area value={item.prompt} disabled={submitted} onChange={(e)=>setItem((old)=>old?{...old,prompt:e.target.value}:old)} aria-label="Scanned question text"/>
         {item.options.map((option,index)=><Field key={index} value={option} disabled={submitted} onChange={(e)=>setItem((old)=>old?{...old,options:old.options.map((v,i)=>i===index?e.target.value:v)}:old)} placeholder={"Option " + CHOICES[index]} aria-label={"Option " + CHOICES[index]}/>)}
         <div className="flex flex-wrap gap-2">
@@ -324,7 +328,7 @@ export function MultiScan({ level, topic, subtopic, curriculumTopics }: { level:
         <p className="text-sm font-semibold">{boxes.filter((b)=>b.kept&&b.status!=="approved").length} kept · {boxes.filter((b)=>b.status==="pending_review").length} submitted for review</p>
         {boxes.filter((b)=>b.status!=="approved").map((box,index)=><article key={box.id} className={"rounded-2xl border p-3 " + (box.kept?"border-line bg-paper":"border-line opacity-50")}>
           <div className="flex items-start justify-between gap-2">
-            <p className="text-xs font-semibold text-clinic">Box {index+1} · {[box.examType,box.year,box.sourceQuestionNumber ? "Original No. "+box.sourceQuestionNumber : ""].filter(Boolean).join(" · ") || "No exam details"} · {box.options.length} options · answer {box.correct||"?"} · {(box.status || "inbox").replace("_"," ")}</p>
+            <p className="text-xs font-semibold text-clinic">Box {index+1} · {[box.examType,box.year,box.sourceQuestionNumber ? "Original No. "+box.sourceQuestionNumber : "",box.sourcePart].filter(Boolean).join(" · ") || "No exam details"} · {box.options.length} options · answer {box.correct||"?"} · {(box.status || "inbox").replace("_"," ")}</p>
             {box.status!=="pending_review" ? <button type="button" className="text-sm font-semibold underline" onClick={()=>patchScan(box.id,{kept:!box.kept})}>{box.kept?"Unbox":"Keep"}</button> : null}
           </div>
           <p className="mt-1 font-semibold">{box.prompt}</p>
@@ -336,6 +340,7 @@ export function MultiScan({ level, topic, subtopic, curriculumTopics }: { level:
               <label className="text-xs">Exam<select className="mt-1 min-h-10 w-full rounded-xl border border-line bg-card px-2" value={box.examType} onChange={(e)=>patchScan(box.id,{examType:e.target.value,checked:false})}><option value="">Not specified</option>{["WAEC","NECO","NABTEB","JAMB","OTHER"].map((x)=><option key={x} value={x}>{x}</option>)}</select></label>
               <label className="text-xs">Year<input className="mt-1 min-h-10 w-full rounded-xl border border-line bg-card px-2" value={box.year} onChange={(e)=>patchScan(box.id,{year:e.target.value,checked:false})}/></label>
               <label className="text-xs">Original No.<input className="mt-1 min-h-10 w-full rounded-xl border border-line bg-card px-2" value={box.sourceQuestionNumber} onChange={(e)=>patchScan(box.id,{sourceQuestionNumber:e.target.value,checked:false})}/></label>
+              <label className="text-xs col-span-3">Part / section<input className="mt-1 min-h-10 w-full rounded-xl border border-line bg-card px-2" value={box.sourcePart} onChange={(e)=>patchScan(box.id,{sourcePart:e.target.value,checked:false})} placeholder="Optional e.g. Section A"/></label>
             </div>
             <Area value={box.prompt} onChange={(e)=>patchScan(box.id,{prompt:e.target.value,checked:false})} aria-label="Question text"/>
             {box.options.map((option,i)=><Field key={box.id+"-opt-"+i} value={option} onChange={(e)=>{const options=[...box.options];options[i]=e.target.value;patchScan(box.id,{options,checked:false});}} placeholder={"Option "+CHOICES[i]} aria-label={"Option "+CHOICES[i]}/>)}
