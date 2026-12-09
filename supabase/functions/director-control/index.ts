@@ -16,6 +16,13 @@ Deno.serve(async(req:Request)=>{
  const {data:directorGrant,error:grantError}=await admin.from("user_roles").select("id").eq("user_id",actorId).eq("role","director").is("branch_id",null).maybeSingle();
  if(grantError)return reply({error:"Director permission could not be verified."},503);
  const isDirector=!!directorGrant;
+ const isAiCheck=body.action==="check_ai_access";
+ if(isAiCheck){
+  if(isDirector)return reply({can_use_ai:true});
+  const {data:hasPermission,error:permissionError}=await admin.rpc("mc_has_department_permission",{p_user_id:actorId,p_permission_key:"operations_security.use_director_ai"});
+  if(permissionError)return reply({error:"Director AI permission could not be checked."},503);
+  return reply({can_use_ai:Boolean(hasPermission)});
+ }
  const isAuditRead=body.action==="audit";
  const financeActions=new Set(["update_finance_settings","set_coin_charging","update_lesson_watch_rewards"]);
  if(!isDirector&&(isAuditRead||financeActions.has(String(body.action)))){
