@@ -104,12 +104,16 @@ Deno.serve(async(req:Request)=>{
   const {data:run,error:runError}=await db.from("mc_payroll_runs").select("*").eq("id",runId).maybeSingle();
   if(runError||!run)return reply({error:"Payroll run not found."},404);
   if(!["awaiting_approval","approved","processing","partial"].includes(run.status))return reply({error:"This payroll run is not awaiting payment approval."},409);
-  const {data:items,error:itemError}=await db.from("mc_payroll_items").select("*,employee:mc_employee_profiles!mc_payroll_items_employee_user_id_fkey(paystack_recipient_code)").eq("payroll_run_id",runId).in("status",["pending","failed"]);
+  const {data:items,error:itemError}=await db.from("mc_payroll_items").select("*").eq("payroll_run_id",runId).in("status",["pending","failed"]);
   if(itemError)return reply({error:"Payroll items could not be loaded."},503);
+  const employeeIds=[...new Set((items??[]).map((item:Record<string,unknown>)=>String(item.employee_user_id)))];
+  const employeeProfiles=employeeIds.length?await db.from("mc_employee_profiles").select("user_id,paystack_recipient_code").in("user_id",employeeIds):{data:[],error:null};
+  if(employeeProfiles.error)return reply({error:"Employee payout details could not be loaded."},503);
+  const recipientByUser=new Map((employeeProfiles.data??[]).map((employee:Record<string,unknown>)=>[String(employee.user_id),employee.paystack_recipient_code]));
   await db.from("mc_payroll_runs").update({status:"processing",approved_by:actor,approved_at:new Date().toISOString(),processed_at:new Date().toISOString(),updated_at:new Date().toISOString()}).eq("id",runId);
   const results=[];
   for(const item of items??[]){
-   const recipient=item.employee?.paystack_recipient_code;
+   const recipient=recipientByUser.get(String(item.employee_user_id));
    if(!recipient||Number(item.net_kobo)<=0){await db.from("mc_payroll_items").update({status:"skipped",failure_reason:!recipient?"Missing verified Paystack beneficiary.":"Net salary is zero.",updated_at:new Date().toISOString()}).eq("id",item.id);results.push({id:item.id,status:"skipped"});continue;}
    const reference=item.paystack_reference||("mc_salary_"+crypto.randomUUID().replaceAll("-",""));
    await db.from("mc_payroll_items").update({status:"queued",paystack_reference:reference,failure_reason:null,updated_at:new Date().toISOString()}).eq("id",item.id);
