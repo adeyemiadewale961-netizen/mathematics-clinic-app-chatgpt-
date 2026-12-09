@@ -12,6 +12,8 @@ export type CloudQuestion = {
   id: string;
   question_code: string | null;
   level: 1 | 2 | 3;
+  additional_levels: number[];
+  additional_topics: string[];
   topic: string;
   subtopic: string | null;
   method: string | null;
@@ -63,7 +65,7 @@ export async function getQuestionBankSettings() {
 }
 
 export async function createCloudQuestion(input: {
-  level: 1|2|3; topic: string; subtopic?: string; method?: string; tags?: string[];
+  level: 1|2|3; additional_levels?: number[]; additional_topics?: string[]; topic: string; subtopic?: string; method?: string; tags?: string[];
   prompt: string; options: string[]; correct_answer?: "A"|"B"|"C"|"D"|"E";
   exam_type?: string; exam_year?: string; source_question_number?: string;
   difficulty?: "easy"|"medium"|"hard"; source_kind?: "manual"|"single_scan"|"multi_scan"|"import";
@@ -80,7 +82,7 @@ export async function reviewCloudQuestion(question_id: string, decision: "approv
 }
 
 export async function updateCloudQuestion(question_id: string, question: {
-  level: 1|2|3; topic: string; subtopic?: string; method?: string; tags?: string[];
+  level: 1|2|3; additional_levels?: number[]; additional_topics?: string[]; topic: string; subtopic?: string; method?: string; tags?: string[];
   prompt: string; options: string[]; correct_answer?: "A"|"B"|"C"|"D"|"E";
   exam_type?: string; exam_year?: string; source_question_number?: string; difficulty?: "easy"|"medium"|"hard"; source_kind?: "manual"|"single_scan"|"multi_scan"|"import";
 }) {
@@ -88,7 +90,7 @@ export async function updateCloudQuestion(question_id: string, question: {
 }
 
 export async function reviseCloudQuestion(question_id: string, question: Partial<{
-  level: 1|2|3; topic: string; subtopic: string; method: string; tags: string[];
+  level: 1|2|3; additional_levels: number[]; additional_topics: string[]; topic: string; subtopic: string; method: string; tags: string[];
   prompt: string; options: string[]; correct_answer: "A"|"B"|"C"|"D"|"E";
   exam_type: string; exam_year: string; source_question_number: string; difficulty: "easy"|"medium"|"hard";
 }> = {}) {
