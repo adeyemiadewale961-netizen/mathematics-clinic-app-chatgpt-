@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Btn, Card, Field, Area } from "@/components/clinic/chrome";
-import { detectQuestions } from "@/lib/clinic/scan";
+import { archiveQuestionScan, detectQuestions } from "@/lib/clinic/scan";
 import { SAMPLE_PAGE, splitPageText, type SplitQuestion } from "@/lib/clinic/split-page";
 import { createCloudQuestion, saveCloudWrittenSolution, submitCloudQuestion, updateCloudQuestion } from "@/lib/clinic/question-bank";
 import { useClinic } from "@/lib/clinic/store";
@@ -38,14 +38,16 @@ function toBoxes(found: SplitQuestion[], level: Level, topic: string): ScanBox[]
     id: "scan-" + Date.now() + "-" + i,
     examType: q.examType,
     year: q.year,
+    sourceQuestionNumber: q.sourceQuestionNumber,
     prompt: q.prompt,
     options: q.options,
     correct: q.correct,
     writtenSolution: q.writtenSolution,
     level,
     crossLevels: [],
-    difficulty: "medium",
+    difficulty: null,
     topic,
+    subtopic: "",
     kept: true,
     checked: false,
     status: "inbox",
@@ -53,6 +55,7 @@ function toBoxes(found: SplitQuestion[], level: Level, topic: string): ScanBox[]
 }
 
 function questionInput(box: ScanBox) {
+  if (!box.topic.trim()) throw new Error("Select the textbook topic before saving.");
   if (!box.prompt.trim() || box.options.length < 2 || box.options.some((option) => !option.trim())) {
     throw new Error("Complete the question and all displayed options before saving.");
   }
@@ -62,12 +65,14 @@ function questionInput(box: ScanBox) {
   return {
     level: box.level,
     topic: box.topic,
+    subtopic: box.subtopic.trim() || undefined,
     prompt: box.prompt.trim(),
     options: box.options.map((option) => option.trim()),
     ...(box.correct ? { correct_answer: box.correct } : {}),
-    exam_type: box.examType,
-    exam_year: box.year,
-    difficulty: box.difficulty,
+    exam_type: box.examType || undefined,
+    exam_year: box.year || undefined,
+    source_question_number: box.sourceQuestionNumber || undefined,
+    difficulty: box.difficulty ?? undefined,
     source_kind: "multi_scan" as const,
   };
 }
@@ -91,12 +96,17 @@ export function SingleScan({ level, topic }: { level: Level; topic: string }) {
   const [submitted, setSubmitted] = useState(false);
   const [itemLevel, setItemLevel] = useState<Level>(level);
   const [itemTopic, setItemTopic] = useState(topic);
+  const [originalFile, setOriginalFile] = useState<File | null>(null);
+  const [archiveOriginal, setArchiveOriginal] = useState(false);
+  const [archiveDone, setArchiveDone] = useState(false);
+  const [scanBatchId, setScanBatchId] = useState("");
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
 
   async function onFile(file: File | undefined) {
     if (!file) return;
     setBusy(true); setNote(""); setItem(null); setCloudId(""); setSubmitted(false);
+    setOriginalFile(file); setArchiveDone(false); setScanBatchId(crypto.randomUUID());
     try {
       const image = await shrink(file);
       const found = await detectQuestions({ data: { image } });
@@ -117,6 +127,7 @@ export function SingleScan({ level, topic }: { level: Level; topic: string }) {
 
   const saveDraft = async () => {
     if (!item || submitted) return;
+    if (!itemTopic.trim()) { setNote("Select the textbook topic before saving."); return; }
     if (!item.prompt.trim() || item.options.length < 2 || item.options.some((option) => !option.trim())) {
       setNote("Complete the question and at least two options before saving."); return;
     }
@@ -126,15 +137,20 @@ export function SingleScan({ level, topic }: { level: Level; topic: string }) {
         level: itemLevel, topic: itemTopic.trim(), prompt: item.prompt.trim(),
         options: item.options.map((option) => option.trim()),
         ...(item.correct ? { correct_answer: item.correct } : {}),
-        exam_type: item.examType, exam_year: item.year,
-        source_kind: "single_scan" as const, difficulty: "medium" as const,
+        exam_type: item.examType || undefined, exam_year: item.year || undefined,
+        source_question_number: item.sourceQuestionNumber || undefined,
+        source_kind: "single_scan" as const,
       };
       let id = cloudId;
       if (id) await updateCloudQuestion(id, input);
       else { const created = await createCloudQuestion(input); id = created.question.id; setCloudId(id); }
       if (item.writtenSolution.trim()) await saveCloudWrittenSolution(id, item.writtenSolution.trim());
+      if (archiveOriginal && originalFile && !archiveDone) {
+        await archiveQuestionScan(originalFile, scanBatchId, [id]);
+        setArchiveDone(true);
+      }
       announceBankChange();
-      setNote("Saved securely as a draft. It is not live and students cannot see it.");
+      setNote(archiveOriginal ? "Draft saved and original page archived in Google Drive." : "Saved securely as a draft. It is not live and students cannot see it.");
     } catch (error) { setNote(error instanceof Error ? error.message : "The draft could not be saved."); }
     finally { setBusy(false); }
   };
@@ -149,7 +165,8 @@ export function SingleScan({ level, topic }: { level: Level; topic: string }) {
       await updateCloudQuestion(cloudId, {
         level: itemLevel, topic: itemTopic.trim(), prompt: item.prompt.trim(),
         options: item.options.map((option) => option.trim()), correct_answer: item.correct,
-        exam_type: item.examType, exam_year: item.year, difficulty: "medium", source_kind: "single_scan",
+        exam_type: item.examType || undefined, exam_year: item.year || undefined,
+        source_question_number: item.sourceQuestionNumber || undefined, source_kind: "single_scan",
       });
       if (item.writtenSolution.trim()) await saveCloudWrittenSolution(cloudId, item.writtenSolution.trim());
       await submitCloudQuestion(cloudId);
@@ -170,7 +187,12 @@ export function SingleScan({ level, topic }: { level: Level; topic: string }) {
           onChange={(e) => { const file=e.target.files?.[0]; e.target.value=""; void onFile(file); }}/>
       </label>
       {item ? <div className="mt-3 space-y-2">
-        <p className="text-xs font-semibold text-clinic">{item.examType} {item.year} · {item.options.length} options · answer {item.correct || "not read"}</p>
+        <p className="text-xs font-semibold text-clinic">{[item.examType,item.year,item.sourceQuestionNumber ? "Original No. "+item.sourceQuestionNumber : ""].filter(Boolean).join(" · ") || "No examination details"} · {item.options.length} options · answer {item.correct || "not read"}</p>
+        <div className="grid grid-cols-3 gap-2">
+          <label className="text-xs">Exam type<select className="mt-1 min-h-10 w-full rounded-xl border border-line bg-card px-2" value={item.examType} disabled={submitted} onChange={(e)=>setItem((old)=>old?{...old,examType:e.target.value}:old)}><option value="">Not specified</option>{["WAEC","NECO","NABTEB","JAMB","OTHER"].map((x)=><option key={x} value={x}>{x}</option>)}</select></label>
+          <label className="text-xs">Exam year<input className="mt-1 min-h-10 w-full rounded-xl border border-line bg-card px-2" value={item.year} disabled={submitted} onChange={(e)=>setItem((old)=>old?{...old,year:e.target.value}:old)} placeholder="Optional"/></label>
+          <label className="text-xs">Original No.<input className="mt-1 min-h-10 w-full rounded-xl border border-line bg-card px-2" value={item.sourceQuestionNumber} disabled={submitted} onChange={(e)=>setItem((old)=>old?{...old,sourceQuestionNumber:e.target.value}:old)} placeholder="e.g. 35"/></label>
+        </div>
         <Area value={item.prompt} disabled={submitted} onChange={(e)=>setItem((old)=>old?{...old,prompt:e.target.value}:old)} aria-label="Scanned question text"/>
         {item.options.map((option,index)=><Field key={index} value={option} disabled={submitted} onChange={(e)=>setItem((old)=>old?{...old,options:old.options.map((v,i)=>i===index?e.target.value:v)}:old)} placeholder={"Option " + CHOICES[index]} aria-label={"Option " + CHOICES[index]}/>)}
         <div className="flex flex-wrap gap-2">
@@ -191,6 +213,8 @@ export function SingleScan({ level, topic }: { level: Level; topic: string }) {
           <Area className="mt-2" value={item.writtenSolution} disabled={submitted} onChange={(e)=>setItem((old)=>old?{...old,writtenSolution:e.target.value}:old)} aria-label="Written solution draft"/>
           <p className="mt-1 text-xs text-muted">This working is stored separately and is not visible to students before approval and release.</p>
         </details>
+        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={archiveOriginal} disabled={busy || archiveDone} onChange={(e)=>setArchiveOriginal(e.target.checked)}/>Save original scanned page to Google Drive</label>
+        {archiveDone ? <p className="text-xs text-clinic">Original page archived automatically in Question Bank / Original Scans.</p> : null}
         <div className="flex flex-wrap gap-2">
           <Btn disabled={busy || submitted || !itemTopic.trim()} onClick={()=>void saveDraft()}>{busy?"Saving…":"Save secure draft"}</Btn>
           <Btn tone="paper" disabled={busy || submitted || !cloudId || !item.correct} onClick={()=>void submitForReview()}>Submit for review</Btn>
@@ -210,6 +234,10 @@ export function MultiScan({ level, topic }: { level: Level; topic: string }) {
   const [note, setNote] = useState("");
   const [open, setOpen] = useState<string | null>(null);
   const [paste, setPaste] = useState("");
+  const [originalFile, setOriginalFile] = useState<File | null>(null);
+  const [archiveOriginal, setArchiveOriginal] = useState(false);
+  const [archiveDone, setArchiveDone] = useState(false);
+  const [scanBatchId, setScanBatchId] = useState("");
 
   const keptBoxes = boxes.filter((b) => b.kept && b.status !== "pending_review" && b.status !== "approved");
   const readyToSubmit = boxes.filter((b) => b.kept && b.checked && b.status === "draft" && Boolean(b.cloudQuestionId));
@@ -217,7 +245,7 @@ export function MultiScan({ level, topic }: { level: Level; topic: string }) {
 
   async function onFile(file: File | undefined) {
     if (!file) return;
-    setBusy(true); setNote("");
+    setBusy(true); setNote(""); setOriginalFile(file); setArchiveDone(false); setScanBatchId(crypto.randomUUID());
     try {
       const image = await shrink(file);
       const found = await detectQuestions({ data: { image } });
@@ -231,18 +259,23 @@ export function MultiScan({ level, topic }: { level: Level; topic: string }) {
   const saveDrafts = async () => {
     if (!keptBoxes.length) { setNote("Keep at least one question box before saving."); return; }
     setBusy(true); setNote("");
-    let saved = 0; const failures: string[] = [];
+    let saved = 0; const savedIds: string[] = []; const failures: string[] = [];
     for (const box of keptBoxes) {
       try {
         const id = await saveBoxToCloud(box, (createdId) => patchScan(box.id, { cloudQuestionId: createdId }));
         patchScan(box.id, { status: "draft", cloudQuestionId: id });
+        savedIds.push(id);
         saved++;
       } catch (error) {
         failures.push("Box " + (boxes.findIndex((x)=>x.id===box.id)+1) + ": " + (error instanceof Error ? error.message : "save failed"));
       }
     }
+    if (saved && archiveOriginal && originalFile && !archiveDone) {
+      try { await archiveQuestionScan(originalFile, scanBatchId, savedIds); setArchiveDone(true); }
+      catch (error) { failures.push("Original page archive: " + (error instanceof Error ? error.message : "Google Drive upload failed")); }
+    }
     if (saved) announceBankChange();
-    setNote(failures.length ? saved + " drafts saved. " + failures.join(" · ") : saved + " question drafts saved securely. None are live; students cannot see them.");
+    setNote(failures.length ? saved + " drafts saved. " + failures.join(" · ") : saved + (archiveOriginal ? " question drafts saved and original page archived in Google Drive." : " question drafts saved securely. None are live; students cannot see them."));
     setBusy(false);
   };
 
@@ -270,12 +303,14 @@ export function MultiScan({ level, topic }: { level: Level; topic: string }) {
     <Card>
       <p className="font-semibold">Multi detector</p>
       <p className="mt-1 text-sm text-muted">Snap a whole page. Each exam item becomes its own question draft. Printed working is kept separately from the question; the answer key remains private.</p>
-      <p className="mt-2 text-sm">Working level {level} · {topic}. Difficulty starts on medium. Confirm every question and answer before review.</p>
+      <p className="mt-2 text-sm">Working level {level} · {topic || "topic not selected"}. Examination details and difficulty are optional. Confirm each question and answer before review.</p>
       <label className="mt-3 flex min-h-11 cursor-pointer items-center justify-center rounded-2xl bg-navy px-4 font-semibold text-paper">
         {busy ? "Reading the page…" : "Snap or upload a page"}
         <input className="sr-only" type="file" accept="image/*" capture="environment" disabled={busy}
           onChange={(e)=>{const file=e.target.files?.[0];e.target.value="";void onFile(file);}}/>
       </label>
+      <label className="mt-2 flex items-center gap-2 text-sm"><input type="checkbox" checked={archiveOriginal} disabled={busy || archiveDone} onChange={(e)=>setArchiveOriginal(e.target.checked)}/>Save original scanned page to Google Drive</label>
+      {archiveDone ? <p className="text-xs text-clinic">Original page archived automatically in Question Bank / Original Scans.</p> : null}
       <div className="mt-2 flex flex-wrap gap-2">
         <Btn tone="paper" disabled={busy} onClick={()=>{const found=splitPageText(SAMPLE_PAGE);loadScan(toBoxes(found,level,topic));setNote(found.length + " sample boxes. Save them as drafts to put them in the cloud bank.");}}>Try demo page</Btn>
       </div>
@@ -286,7 +321,7 @@ export function MultiScan({ level, topic }: { level: Level; topic: string }) {
         <p className="text-sm font-semibold">{boxes.filter((b)=>b.kept&&b.status!=="approved").length} kept · {boxes.filter((b)=>b.status==="pending_review").length} submitted for review</p>
         {boxes.filter((b)=>b.status!=="approved").map((box,index)=><article key={box.id} className={"rounded-2xl border p-3 " + (box.kept?"border-line bg-paper":"border-line opacity-50")}>
           <div className="flex items-start justify-between gap-2">
-            <p className="text-xs font-semibold text-clinic">Box {index+1} · {box.examType} {box.year} · {box.options.length} options · answer {box.correct||"?"} · {(box.status || "inbox").replace("_"," ")}</p>
+            <p className="text-xs font-semibold text-clinic">Box {index+1} · {[box.examType,box.year,box.sourceQuestionNumber ? "Original No. "+box.sourceQuestionNumber : ""].filter(Boolean).join(" · ") || "No exam details"} · {box.options.length} options · answer {box.correct||"?"} · {(box.status || "inbox").replace("_"," ")}</p>
             {box.status!=="pending_review" ? <button type="button" className="text-sm font-semibold underline" onClick={()=>patchScan(box.id,{kept:!box.kept})}>{box.kept?"Unbox":"Keep"}</button> : null}
           </div>
           <p className="mt-1 font-semibold">{box.prompt}</p>
@@ -294,6 +329,11 @@ export function MultiScan({ level, topic }: { level: Level; topic: string }) {
           <p className="mt-1 text-xs text-muted">{(box.writtenSolution || "").trim() ? "Separate written working captured" : "No written working detected"}{box.cloudQuestionId ? " · Saved to cloud" : ""}</p>
           {box.status!=="pending_review" ? <button type="button" className="mt-2 text-sm font-semibold text-navy underline" onClick={()=>setOpen(open===box.id?null:box.id)}>{open===box.id?"Close check":"Check / edit this question"}</button> : null}
           {open===box.id ? <div className="mt-2 space-y-2">
+            <div className="grid grid-cols-3 gap-2">
+              <label className="text-xs">Exam<select className="mt-1 min-h-10 w-full rounded-xl border border-line bg-card px-2" value={box.examType} onChange={(e)=>patchScan(box.id,{examType:e.target.value,checked:false})}><option value="">Not specified</option>{["WAEC","NECO","NABTEB","JAMB","OTHER"].map((x)=><option key={x} value={x}>{x}</option>)}</select></label>
+              <label className="text-xs">Year<input className="mt-1 min-h-10 w-full rounded-xl border border-line bg-card px-2" value={box.year} onChange={(e)=>patchScan(box.id,{year:e.target.value,checked:false})}/></label>
+              <label className="text-xs">Original No.<input className="mt-1 min-h-10 w-full rounded-xl border border-line bg-card px-2" value={box.sourceQuestionNumber} onChange={(e)=>patchScan(box.id,{sourceQuestionNumber:e.target.value,checked:false})}/></label>
+            </div>
             <Area value={box.prompt} onChange={(e)=>patchScan(box.id,{prompt:e.target.value,checked:false})} aria-label="Question text"/>
             {box.options.map((option,i)=><Field key={box.id+"-opt-"+i} value={option} onChange={(e)=>{const options=[...box.options];options[i]=e.target.value;patchScan(box.id,{options,checked:false});}} placeholder={"Option "+CHOICES[i]} aria-label={"Option "+CHOICES[i]}/>)}
             <div className="flex flex-wrap gap-2">
@@ -304,7 +344,7 @@ export function MultiScan({ level, topic }: { level: Level; topic: string }) {
               <option value="">Answer not confirmed</option>{box.options.map((_,i)=><option key={CHOICES[i]} value={CHOICES[i]}>Answer {CHOICES[i]}</option>)}
             </select>
             <select className="min-h-11 w-full rounded-xl border border-line bg-card px-3" value={box.level} aria-label="Level" onChange={(e)=>patchScan(box.id,{level:Number(e.target.value) as Level})}>{LEVELS.map((item)=><option key={item.id} value={item.id}>Level {item.id}</option>)}</select>
-            <select className="min-h-11 w-full rounded-xl border border-line bg-card px-3" value={box.difficulty} aria-label="Difficulty" onChange={(e)=>patchScan(box.id,{difficulty:e.target.value as ScanBox["difficulty"]})}><option value="easy">Easy</option><option value="medium">Medium</option><option value="hard">Hard</option></select>
+            
             <details className="rounded-xl border border-line p-3"><summary className="cursor-pointer text-sm font-semibold">Separate written solution draft</summary><Area className="mt-2" value={box.writtenSolution || ""} onChange={(e)=>patchScan(box.id,{writtenSolution:e.target.value})} aria-label="Written solution draft"/><p className="mt-1 text-xs text-muted">Stored separately from the question; not student-visible before review and release.</p></details>
             <Btn disabled={busy || !box.prompt.trim() || box.options.some((x)=>!x.trim()) || box.options.length<2 || !box.correct || CHOICES.indexOf(box.correct)>=box.options.length} onClick={()=>{patchScan(box.id,{checked:true});setOpen(null);flash("Question checked. Save it as a cloud draft before submitting for review.");}}>Mark checked</Btn>
           </div> : null}
