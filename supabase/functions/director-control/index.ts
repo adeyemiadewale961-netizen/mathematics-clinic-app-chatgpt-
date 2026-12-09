@@ -150,6 +150,26 @@ Deno.serve(async(req:Request)=>{
   const id=Number(body.assignment_id);if(!Number.isSafeInteger(id)||id<1)return reply({error:"A valid role assignment is required."},400);
   const {data,error}=await admin.rpc("mc_revoke_user_role_with_audit",{p_actor_user_id:actorId,p_role_assignment_id:id}),issue=fail(error,"Role could not be revoked.");return issue||reply({result:data});
  }
+ if(body.action==="feature_plan_overview"){
+  const [features,subscription]=await Promise.all([
+   admin.from("mc_feature_plan_settings").select("feature_key,display_name,category,access_tier,updated_at").order("category").order("display_name"),
+   admin.from("mc_subscription_plan_settings").select("monthly_price_kobo,currency,subscriptions_enabled,updated_at").eq("id",true).maybeSingle()
+  ]);
+  const issue=fail(features.error||subscription.error,"Feature plan settings could not be loaded.");
+  return issue||reply({features:features.data||[],subscription:subscription.data||null});
+ }
+ if(body.action==="set_feature_tier"){
+  const key=typeof body.feature_key==="string"?body.feature_key:"",tier=body.access_tier;
+  if(!/^[a-z][a-z0-9_]{1,63}$/.test(key)||!["free","pro"].includes(String(tier)))return reply({error:"Choose a listed feature and either Free or Pro."},400);
+  const {data,error}=await admin.rpc("mc_director_set_feature_tier",{p_actor_user_id:actorId,p_feature_key:key,p_access_tier:tier});
+  const issue=fail(error,"Feature access tier could not be saved.");return issue||reply({feature:data});
+ }
+ if(body.action==="set_subscription_price"){
+  const price=body.monthly_price_kobo;
+  if(price!==null&&(!Number.isSafeInteger(price)||price<100||price>100000000))return reply({error:"Enter a valid monthly subscription price in kobo, or leave it blank."},400);
+  const {data,error}=await admin.rpc("mc_director_set_subscription_price",{p_actor_user_id:actorId,p_monthly_price_kobo:price});
+  const issue=fail(error,"Subscription price draft could not be saved.");return issue||reply({subscription:data});
+ }
  if(body.action==="update_settings"){
   if(!body.changes||typeof body.changes!=="object"||Array.isArray(body.changes))return reply({error:"Settings changes are required."},400);
   const {data,error}=await admin.rpc("mc_director_update_app_settings",{p_actor_user_id:actorId,p_changes:body.changes}),issue=fail(error,"App settings could not be saved.");return issue||reply({settings:data});
