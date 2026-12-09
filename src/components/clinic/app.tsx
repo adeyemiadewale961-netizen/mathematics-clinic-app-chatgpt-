@@ -30,6 +30,7 @@ import { registerOneSignalIdentity } from "@/lib/clinic/onesignal";
 import { YoutubeSubscriptionInvite } from "@/components/clinic/youtube-subscription-invite";
 import { DirectorAiAssistant } from "@/components/clinic/director-ai";
 import { StoryStudio } from "@/components/clinic/story-studio";
+import { StaffTasksScreen } from "@/components/clinic/staff-tasks";
 
 export function ClinicRoot() {
   const [splashDone, setSplashDone] = useState(false);
@@ -124,6 +125,8 @@ function Screens() {
       return <DirectorAiAssistant />;
     case "story-studio":
       return <StoryStudio />;
+    case "staff-tasks":
+      return <StaffTasksScreen />;
     case "profile":
       return <ProfileScreen />;
     case "coins":
