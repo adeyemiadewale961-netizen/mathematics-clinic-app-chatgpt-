@@ -136,7 +136,7 @@ export async function signInClinicWithPhonePin(
     if (!serverMessage) serverMessage = error.message;
   }
   if (error || data?.ok !== true || typeof data?.hashed_token !== "string") {
-    return { ok: false, error: serverMessage || "Phone number/email or PIN is incorrect." };
+    return { ok: false, error: serverMessage || "Phone number or PIN is incorrect." };
   }
   const session = await establishPhonePinSession(data.hashed_token);
   return session.ok ? { ok: true, clinic_id: data.clinic_id } : session;
