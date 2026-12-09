@@ -565,6 +565,7 @@ export async function reviewClinicDriveMedia(id:string,status:"approved"|"reject
 export type ClinicStaffAccess = {
   isDirector: boolean;
   canAccessLeadDesk: boolean;
+  canAccessQuestionBank: boolean;
 };
 
 export async function getMyClinicStaffAccess(): Promise<ClinicStaffAccess> {
@@ -585,9 +586,11 @@ export async function getMyClinicStaffAccess(): Promise<ClinicStaffAccess> {
   const grants = response.role_grants ?? [];
   const isDirector = grants.some((grant) => grant.role === "director" && grant.branch_id === null);
   const hasGlobalLeadGrant = grants.some((grant) => grant.role === "lead" && grant.branch_id === null);
+  const hasGlobalAdminGrant = grants.some((grant) => grant.role === "admin" && grant.branch_id === null);
   const hasBranchAdminGrant = grants.some((grant) => grant.role === "admin" && grant.branch_id !== null);
   return {
     isDirector,
-    canAccessLeadDesk: isDirector || hasGlobalLeadGrant || hasBranchAdminGrant,
+    canAccessLeadDesk: isDirector || hasGlobalLeadGrant || hasGlobalAdminGrant || hasBranchAdminGrant,
+    canAccessQuestionBank: isDirector || hasGlobalLeadGrant || hasGlobalAdminGrant,
   };
 }
