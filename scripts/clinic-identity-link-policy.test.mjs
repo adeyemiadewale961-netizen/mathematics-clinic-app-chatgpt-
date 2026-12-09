@@ -34,9 +34,12 @@ test("the signed-in account endpoint returns only the current user's linked acti
   assert.doesNotMatch(account, /pin_hash|pin_failed_attempts|wallet_balance|coin_balance/);
 });
 
-test("the local Clinic root remains in preview mode until secure identity integration is complete", () => {
+test("the app root restores verified sessions and listens only for the Director password-recovery callback", () => {
   assert.match(app, /useClinic\(\(s\) => s\.sessionUserId\)/);
-  assert.doesNotMatch(app, /get_my_account|supabase\.auth/);
+  assert.match(app, /restoreVerifiedClinicSession/);
+  assert.match(app, /onAuthStateChange/);
+  assert.match(app, /PASSWORD_RECOVERY/);
+  assert.doesNotMatch(app, /get_my_account/);
 });
 
 
