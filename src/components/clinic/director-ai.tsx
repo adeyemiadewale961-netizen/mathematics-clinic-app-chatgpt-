@@ -127,7 +127,7 @@ function DirectorTaskAssignment() {
       });
       if (invokeError) throw new Error(invokeError.message || "The task could not be assigned.");
       if (data?.error) throw new Error(String(data.error));
-      setMessage("Task assigned. The staff member has been notified.");
+      setMessage(data?.notification_sent === true ? "Task assigned and staff notification created." : "Task assigned. The notification could not be created, so ask the staff member to check My assigned tasks.");
       setTitle(""); setDescription(""); setDueAt("");
       await refresh();
     } catch (cause) {
