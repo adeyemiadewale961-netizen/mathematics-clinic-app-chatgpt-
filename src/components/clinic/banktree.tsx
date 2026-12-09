@@ -328,6 +328,9 @@ function CloudQuestionBank() {
   const [topicFilter, setTopicFilter] = useState("");
   const [subtopic, setSubtopic] = useState("");
   const [method, setMethod] = useState("");
+  const [examType, setExamType] = useState("");
+  const [examYear, setExamYear] = useState("");
+  const [sourceQuestionNumber, setSourceQuestionNumber] = useState("");
   const [tags, setTags] = useState("");
   const [codeSearch, setCodeSearch] = useState("");
   const [tagSearch, setTagSearch] = useState("");
@@ -371,7 +374,9 @@ function CloudQuestionBank() {
       if (cleanOptions.some((value)=>!value)) throw new Error("Remove empty options between the choices.");
       if (cleanOptions.length < 2) throw new Error("Add at least two answer options.");
       const question = {
-        level, topic, subtopic, method, tags: tags.split(",").map((tag) => tag.trim()).filter(Boolean),
+        level, topic, subtopic, method, exam_type: examType, exam_year: examYear,
+        source_question_number: sourceQuestionNumber,
+        tags: tags.split(",").map((tag) => tag.trim()).filter(Boolean),
         prompt, options: cleanOptions, ...(correct ? { correct_answer: correct } : {}), source_kind: "manual" as const,
       };
       if (revisionSourceId) {
@@ -383,7 +388,7 @@ function CloudQuestionBank() {
       } else {
         await createCloudQuestion(question);
       }
-      setPrompt(""); setOptions(["","","","",""]); setMethod(""); setTags(""); setCorrect(""); await refresh();
+      setPrompt(""); setOptions(["","","","",""]); setMethod(""); setExamType(""); setExamYear(""); setSourceQuestionNumber(""); setTags(""); setCorrect(""); await refresh();
     } catch (e) { setError(e instanceof Error ? e.message : "Question draft could not be saved."); }
     finally { setBusy(false); }
   };
@@ -434,6 +439,11 @@ function CloudQuestionBank() {
       <Field className="mt-2" value={topic} onChange={(e)=>setTopic(e.target.value)} placeholder="New question topic" aria-label="Cloud question topic"/>
       <Field className="mt-2" value={subtopic} onChange={(e)=>setSubtopic(e.target.value)} placeholder="Subtopic" aria-label="Cloud question subtopic"/>
       <Field className="mt-2" value={method} onChange={(e)=>setMethod(e.target.value)} placeholder="Method / technique (optional)" aria-label="Question method"/>
+      <div className="mt-2 grid grid-cols-2 gap-2">
+        <Field value={examType} onChange={(e)=>setExamType(e.target.value)} placeholder="Source exam (WAEC, NECO…)" aria-label="Source examination type"/>
+        <Field value={examYear} onChange={(e)=>setExamYear(e.target.value)} placeholder="Exam year" aria-label="Source examination year"/>
+      </div>
+      <Field className="mt-2" value={sourceQuestionNumber} onChange={(e)=>setSourceQuestionNumber(e.target.value)} placeholder="Original question number in the paper/book" aria-label="Original source question number"/>
       <Field className="mt-2" value={tags} onChange={(e)=>setTags(e.target.value)} placeholder="Tags: ?, ++, +, -, --, x (x cancels / excludes from practice)" aria-label="Question tags"/>
       <Field className="mt-2" value={codeSearch} onChange={(e)=>setCodeSearch(e.target.value)} placeholder="Filter by QB code" aria-label="Filter question code"/>
       <Field className="mt-2" value={tagSearch} onChange={(e)=>setTagSearch(e.target.value)} placeholder="Filter by tag" aria-label="Filter question tag"/>
@@ -447,12 +457,12 @@ function CloudQuestionBank() {
         {rows.map((row)=><div key={row.id} className="rounded-xl border border-line p-3">
           <p className="text-xs font-semibold text-clinic">{row.question_code || row.id} · L{row.level} · {row.status}</p>
           <p className="mt-1 font-semibold">{row.prompt}</p>
-          <p className="text-xs text-muted">{row.topic}{row.subtopic ? " · "+row.subtopic : ""}{row.method ? " · "+row.method : ""} · Correct: {row.correct_answer || "Not set"}</p>
+          <p className="text-xs text-muted">{row.topic}{row.subtopic ? " · "+row.subtopic : ""}{row.method ? " · "+row.method : ""} · {row.exam_type || "Source not set"}{row.exam_year ? " / "+row.exam_year : ""}{row.source_question_number ? " / "+row.source_question_number : ""} · Correct: {row.correct_answer || "Not set"}</p>
           <ul className="mt-1 text-sm">{row.options.map((option,index)=><li key={index}>{CHOICES[index]}. {option}</li>)}</ul>
           {row.tags?.length ? <p className="mt-1 text-xs text-muted">Tags: {row.tags.join(", ")}{row.tags.includes("x") ? " · CANCELLED / EXCLUDED FROM PRACTICE" : ""}</p> : null}
           {row.review_note ? <p className="mt-1 text-xs text-muted">Reviewer note: {row.review_note}</p> : null}
           {row.status==="draft" || row.status==="rejected" ? <div className="mt-2 flex flex-wrap gap-2">
-            <Btn tone="paper" disabled={busy} onClick={()=>{setEditId(row.id);setRevisionSourceId("");setTopic(row.topic);setSubtopic(row.subtopic||"");setMethod(row.method||"");setTags((row.tags||[]).join(", "));setPrompt(row.prompt);setOptions([...row.options,"","","","",""].slice(0,5));setCorrect(row.correct_answer||"");}}>Edit draft</Btn>
+            <Btn tone="paper" disabled={busy} onClick={()=>{setEditId(row.id);setRevisionSourceId("");setTopic(row.topic);setSubtopic(row.subtopic||"");setMethod(row.method||"");setExamType(row.exam_type||"");setExamYear(row.exam_year||"");setSourceQuestionNumber(row.source_question_number||"");setTags((row.tags||[]).join(", "));setPrompt(row.prompt);setOptions([...row.options,"","","","",""].slice(0,5));setCorrect(row.correct_answer||"");}}>Edit draft</Btn>
             <Btn disabled={busy} onClick={()=>void act(()=>submitCloudQuestion(row.id))}>Submit for review</Btn>
           </div> : null}
           {row.status==="approved" ? <Btn className="mt-2" tone="paper" disabled={busy} onClick={()=>{setRevisionSourceId(row.id);setEditId("");setTopic(row.topic);setSubtopic(row.subtopic||"");setMethod(row.method||"");setTags((row.tags||[]).join(", "));setPrompt(row.prompt);setOptions([...row.options,"","","","",""].slice(0,5));setCorrect(row.correct_answer||"A");}}>Create revision draft</Btn> : null}
