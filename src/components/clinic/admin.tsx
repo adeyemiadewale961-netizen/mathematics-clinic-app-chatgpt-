@@ -118,7 +118,7 @@ function CoinGiftControls() {
   return (
     <Card>
       <h3 className="font-semibold">Gift bonus coins</h3>
-      <p className="mt-1 text-xs text-muted">Gifted coins expire on the date you choose. Coins purchased by learners remain available and do not expire.</p>
+      <p className="mt-1 text-xs text-muted">Gifted coins expire on the date you choose. New coin purchases are disabled. Existing historical balances remain recorded.</p>
       <label className="mt-3 flex items-center gap-2 text-sm font-semibold">
         <input type="checkbox" checked={allActive} onChange={(event) => setAllActive(event.target.checked)} />
         Gift every active account
