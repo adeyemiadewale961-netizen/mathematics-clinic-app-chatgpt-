@@ -7,9 +7,7 @@ import { useClinic, type RegisterInput } from "@/lib/clinic/store";
 import { registerClinicWithPhonePin, signInClinicWithPhonePin, loadVerifiedClinicAccount, loadVerifiedClinicWallet, restoreClinicSession } from "@/lib/auth/clinic-auth";
 import type { Person, Role } from "@/lib/clinic/types";
 import { LEVELS, type Level } from "@/lib/clinic/types";
-import { beginClinicGoogleSignIn, verifyClinicPinAndEnroll } from "@/lib/auth/clinic-auth";
 import { supabase } from "@/lib/auth/supabase-client";
-import type { Session } from "@supabase/supabase-js";
 import { RegistrationAgreement, CLINIC_TERMS_VERSION, CLINIC_PRIVACY_VERSION } from "@/components/clinic/legal";
 
 
@@ -128,38 +126,15 @@ export function Gate() {
   const [confirmPin, setConfirmPin] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [googleSession, setGoogleSession] = useState(false);
-  const [googleClinicId, setGoogleClinicId] = useState("");
-  const [googlePin, setGooglePin] = useState("");
+  const [password, setPassword] = useState("");
+  const [createdClinicId, setCreatedClinicId] = useState("");
+  const [createdClinicPhoto, setCreatedClinicPhoto] = useState("");
   const [policyAccepted,setPolicyAccepted]=useState(false);
   const [guardianConsent,setGuardianConsent]=useState(false);
   const [guardianName,setGuardianName]=useState("");
   const [guardianRelationship,setGuardianRelationship]=useState("");
   const [guardianPhone,setGuardianPhone]=useState("");
 
-  // Resume the Google OAuth callback/session and expose the Clinic PIN step.
-  useEffect(() => {
-    if (!supabase) return;
-    let alive = true;
-    const revealGoogleVerification = (session: Session | null) => {
-      const provider = session?.user?.app_metadata?.provider;
-      const identities = session?.user?.identities ?? [];
-      if (provider === "google" || identities.some((identity) => identity.provider === "google")) {
-        if (alive) {
-          setGoogleSession(true);
-          setError("");
-        }
-      }
-    };
-    void supabase.auth.getSession().then(({ data }) => revealGoogleVerification(data.session));
-    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
-      revealGoogleVerification(session);
-    });
-    return () => {
-      alive = false;
-      listener.subscription.unsubscribe();
-    };
-  }, []);
   const [form, setForm] = useState<RegisterInput>({
     fullName: "",
     phone: "",
@@ -179,6 +154,7 @@ export function Gate() {
   });
 
   const isMinor = Boolean(form.birthYear && calculateAgeFromBirthDate(form.birthYear,form.birthMonth??1,form.birthDay??1) < 18);
+  const loginIdentifierIsEmail = /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(clinicId.trim());
 
   return (
     <main className="mx-auto flex min-h-dvh max-w-lg flex-col bg-paper px-4 py-6">
@@ -189,7 +165,7 @@ export function Gate() {
       <img src={logo} alt="Mathematics Clinic" className="mx-auto h-28 w-auto bg-black object-contain" />
       <h1 className="mt-4 text-center font-display text-4xl text-navy">Mathematics Clinic</h1>
       <p className="mt-2 text-center text-sm text-muted">
-        Sign in with Google, your registered email address, or phone number and 4-digit PIN.
+        Sign in with your registered phone number and 4-digit PIN. The Director may use email and password.
       </p>
 
 
@@ -201,28 +177,44 @@ export function Gate() {
             event.preventDefault();
             primeAudio();
             setBusy(true);
-            const result = await signInClinicWithPhonePin(clinicId, pin, accountId);
-            setBusy(false);
-            if (!result.ok) { setError(result.error); return; }
-            const message = await activateVerifiedAccount();
-            setError(message ?? "");
+            if (loginIdentifierIsEmail) {
+              if (!password.trim()) { setBusy(false); setError("Enter the Director password."); return; }
+              if (!supabase) { setBusy(false); setError("Secure sign-in is not configured."); return; }
+              const { error: passwordError } = await supabase.auth.signInWithPassword({ email: clinicId.trim(), password });
+              if (passwordError) { setBusy(false); setError("Director email or password is incorrect."); return; }
+              const message = await activateVerifiedAccount();
+              setBusy(false);
+              if (message) { await supabase.auth.signOut(); setError(message); return; }
+              setError("");
+            } else {
+              const result = await signInClinicWithPhonePin(clinicId, pin, accountId);
+              setBusy(false);
+              if (!result.ok) { setError(result.error); return; }
+              const message = await activateVerifiedAccount();
+              setError(message ?? "");
+            }
           }}
         >
           <p className="text-center text-xs text-muted">
             Sign in securely with the phone number and 4-digit PIN registered to your Clinic account.
           </p>
           <label className="block text-sm font-semibold">
-            Phone number or email
-            <Field className="mt-1" type="text" value={clinicId} onChange={(event) => setClinicId(event.target.value)} placeholder="Phone number or registered email" aria-label="Phone number or email" />
+            Phone number or Director email
+            <Field className="mt-1" type="text" value={clinicId} onChange={(event) => setClinicId(event.target.value)} placeholder="Registered phone number (or Director email)" aria-label="Phone number or Director email" />
           </label>
-          <label className="block text-sm font-semibold">
-            Clinic ID (only if the phone and PIN identify more than one account)
-            <Field className="mt-1" value={accountId} onChange={(event) => setAccountId(event.target.value.toUpperCase())} placeholder="Optional Clinic ID" aria-label="Optional Clinic ID" />
-          </label>
-          <label className="block text-sm font-semibold">
-            4-digit PIN
-            <SecretField className="mt-1" value={pin} onChange={(event) => setPin(event.target.value.replace(/\D/g, "").slice(0, 4))} inputMode="numeric" maxLength={4} aria-label="4-digit PIN" />
-          </label>
+          {!loginIdentifierIsEmail ? <>
+            <label className="block text-sm font-semibold">
+              Clinic ID (only if the phone and PIN identify more than one account)
+              <Field className="mt-1" value={accountId} onChange={(event) => setAccountId(event.target.value.toUpperCase())} placeholder="Optional Clinic ID" aria-label="Optional Clinic ID" />
+            </label>
+            <label className="block text-sm font-semibold">
+              4-digit PIN
+              <SecretField className="mt-1" value={pin} onChange={(event) => setPin(event.target.value.replace(/\D/g, "").slice(0, 4))} inputMode="numeric" maxLength={4} aria-label="4-digit PIN" />
+            </label>
+          </> : <label className="block text-sm font-semibold">
+            Director password
+            <SecretField className="mt-1" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="current-password" aria-label="Director password" />
+          </label>}
           {error ? <p className="text-sm text-miss">{error}</p> : null}
           <Btn type="submit" className="w-full" disabled={busy}>
             {busy ? "Signing in…" : "Enter the hub"}
@@ -230,7 +222,7 @@ export function Gate() {
         </form>
       ) : null}
 
-      {mode === "register" ? (
+      {mode === "register" && !createdClinicId ? (
         <form
           className="mt-6 space-y-3"
           onSubmit={async (event) => {
@@ -246,7 +238,7 @@ export function Gate() {
               setError("Your PIN must contain exactly 4 digits.");
               return;
             }
-            if (!form.phone.trim() && !form.email.trim()) { setError("Enter either a phone number or an email address."); return; }
+            if (form.phone.replace(/\D/g, "").length < 8 || form.phone.replace(/\D/g, "").length > 15) { setError("Enter a valid phone number. Email registration is not available."); return; }
             if (!form.fullName.trim()) { setError("Enter your full name."); return; }
             const dob = new Date(Date.UTC(form.birthYear ?? 0, (form.birthMonth ?? 0) - 1, form.birthDay ?? 0));
             if (!form.birthYear || !form.birthMonth || !form.birthDay || dob.getUTCFullYear() !== form.birthYear || dob.getUTCMonth() + 1 !== form.birthMonth || dob.getUTCDate() !== form.birthDay || form.birthYear > 2026) { setError("Enter a valid date of birth (day, month and year)."); return; }
@@ -257,7 +249,7 @@ export function Gate() {
               pin: form.pin,
               role: form.role,
               full_name: form.fullName,
-              email: form.email,
+              email: "",
               gender: form.gender as "Male" | "Female",
               salutation: form.salutation,
               age: form.age,
@@ -277,13 +269,12 @@ export function Gate() {
             });
             setBusy(false);
             if (!result.ok) { setError(result.error); return; }
-            const message = await activateVerifiedAccount(form.photo);
-            setError(message ?? "");
+            setCreatedClinicId(result.clinic_id ?? "");
+            setCreatedClinicPhoto(form.photo);
           }}
         >
           <Field placeholder="Full name" value={form.fullName} onChange={(event) => setForm({ ...form, fullName: event.target.value })} aria-label="Full name" />
-          <Field type="email" placeholder="Email (optional)" value={form.email} onChange={(event) => setForm({ ...form, email: event.target.value })} aria-label="Email (optional)" />
-          <Field type="tel" placeholder="Phone number (optional if email is provided)" value={form.phone} onChange={(event) => setForm({ ...form, phone: event.target.value })} aria-label="Phone number" />
+          <Field type="tel" required placeholder="Registered phone number (required)" value={form.phone} onChange={(event) => setForm({ ...form, phone: event.target.value })} aria-label="Phone number" />
           <label className="block text-sm font-semibold">Country<select className="mt-1 min-h-11 w-full rounded-2xl border border-line bg-card px-3 text-sm" value={form.country ?? "Nigeria"} onChange={(event) => setForm({ ...form, country: event.target.value, state: "" })} aria-label="Country" required><option value="">Select your country</option>{COUNTRY_CODES.map((code) => <option key={code} value={COUNTRY_NAMES.of(code) ?? code}>{COUNTRY_NAMES.of(code) ?? code}</option>)}</select></label>
           <label className="block text-sm font-semibold">State / Province / Region<Field className="mt-1" placeholder="Enter your state, province or region" value={form.state ?? ""} onChange={(event) => setForm({ ...form, state: event.target.value })} aria-label="State, province or region" /></label>
           <div className="grid grid-cols-3 gap-2"><label className="block text-sm font-semibold">Day<Field className="mt-1" type="number" min="1" max="31" value={form.birthDay ?? ""} required onChange={(event) => setForm({ ...form, birthDay: Math.max(1, Math.min(31, Number(event.target.value) || 1)), age: form.birthYear ? calculateAgeFromBirthDate(form.birthYear,form.birthMonth??1,Math.max(1,Math.min(31,Number(event.target.value)||1))) : form.age })} /></label><label className="block text-sm font-semibold">Month<Field className="mt-1" type="number" min="1" max="12" value={form.birthMonth ?? ""} required onChange={(event) => setForm({ ...form, birthMonth: Math.max(1, Math.min(12, Number(event.target.value) || 1)), age: form.birthYear ? calculateAgeFromBirthDate(form.birthYear,Math.max(1,Math.min(12,Number(event.target.value)||1)),form.birthDay??1) : form.age })} /></label><label className="block text-sm font-semibold">Year<Field className="mt-1" type="number" min="1900" max="2026" value={form.birthYear ?? ""} required onChange={(event) => { const year = Number(event.target.value); const month = form.birthMonth ?? 1; const day = form.birthDay ?? 1; setForm({ ...form, birthYear: year, age: year ? calculateAgeFromBirthDate(year,month,day) : 0 }); }} /></label></div><p className="text-xs text-muted">Enter your date of birth. Age is calculated from the year.</p>
@@ -381,19 +372,23 @@ export function Gate() {
         </form>
       ) : null}
 
+      {createdClinicId ? <Card>
+        <h2 className="text-lg font-bold">Your Clinic Number has been created</h2>
+        <p className="mt-2 text-sm text-muted">Keep this number safe. Use it together with your registered phone number and four-digit PIN when contacting the Clinic.</p>
+        <p className="my-3 rounded-xl bg-mist px-4 py-3 text-center text-2xl font-bold tracking-widest text-clinic">{createdClinicId}</p>
+        <Btn type="button" className="w-full" disabled={busy} onClick={async () => { setBusy(true); const message = await activateVerifiedAccount(createdClinicPhoto); setBusy(false); setError(message ?? ""); }}>{busy ? "Opening your account…" : "Continue to Mathematics Clinic"}</Btn>
+      </Card> : null}
+
       {mode === "reset" ? (
         <div className="mt-6 space-y-3 rounded-2xl border border-line bg-card p-4">
           <p className="font-semibold">Free PIN recovery</p>
           <p className="text-sm text-muted">
-            Accounts with an email address will receive a one-time code by email. We will not send SMS messages. If the account has no email address, an administrator will handle the request and verify the account manually.
+            Student, teacher and parent accounts use phone number and PIN only. If a phone-only user forgets a PIN, the Clinic administrator must verify the account and assist with recovery. The Director uses a separate email-and-password sign-in.
           </p>
-          <p className="text-sm text-muted">
-            Email OTP delivery and administrator recovery are not connected in this preview yet. No code is generated or displayed by this app, and no PIN is changed here.
-          </p>
+          <p className="text-sm text-muted">PIN recovery is not yet automated in this build.</p>
         </div>
       ) : null}
 
-      {mode === "enter" ? <div className="mt-4 space-y-3"><Btn type="button" tone="paper" className="w-full" onClick={async () => { setBusy(true); const result = await beginClinicGoogleSignIn(); setBusy(false); if (!result.ok) setError(result.error); }}>Continue with Google</Btn>{googleSession ? <div className="space-y-2 rounded-2xl border border-line bg-card p-3"><p className="text-sm font-semibold">Complete Clinic account verification</p><Field placeholder="Clinic ID" value={googleClinicId} onChange={(e) => setGoogleClinicId(e.target.value.toUpperCase())} /><Field placeholder="4-digit Clinic PIN" type="password" inputMode="numeric" value={googlePin} onChange={(e) => setGooglePin(e.target.value.replace(/\D/g, "").slice(0,4))} /><Btn type="button" className="w-full" disabled={busy} onClick={async () => { setBusy(true); const verified = await verifyClinicPinAndEnroll(googleClinicId, googlePin); if (!verified.ok) { setBusy(false); setError(verified.error); return; } const message = await activateVerifiedAccount(); setBusy(false); setError(message ?? ""); }}>Verify and continue</Btn></div> : null}</div> : null}
       <div className="mt-4 flex flex-wrap gap-4 text-sm font-semibold">
         <button className={mode === "enter" ? "rounded-lg bg-mist px-3 py-2 text-clinic underline underline-offset-4" : "rounded-lg px-3 py-2 text-muted"} onClick={() => { setMode("enter"); setError(""); }}>
           Sign in
