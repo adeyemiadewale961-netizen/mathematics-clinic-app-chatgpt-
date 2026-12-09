@@ -63,12 +63,11 @@ Deno.serve(async (request: Request) => {
   let body: Record<string, unknown>;
   try { body = await request.json(); } catch { return json({ error: "Invalid sign-in details." }, 400); }
   const identifier = typeof body.phone === "string" ? body.phone.trim() : "";
-  const isEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(identifier);
   const phone = phoneDigits(identifier);
   const pin = typeof body.pin === "string" ? body.pin : "";
   const clinicId = typeof body.clinic_id === "string" ? body.clinic_id.trim().toUpperCase().replace(/\s+/g, "") : "";
-  if ((!clinicId && !isEmail && (phone.length < 8 || phone.length > 15)) || !/^\d{4}$/.test(pin)) {
-    return json({ error: "Enter your phone number or Clinic ID and four-digit PIN." }, 400);
+  if (phone.length < 8 || phone.length > 15 || !/^\d{4}$/.test(pin)) {
+    return json({ error: "Enter your registered phone number and four-digit PIN. Email sign-in uses the Director password login." }, 400);
   }
   if (clinicId && !/^[A-Z]{2,5}\d{1,12}$/.test(clinicId)) {
     return json({ error: "Enter a valid Clinic ID." }, 400);
@@ -76,7 +75,7 @@ Deno.serve(async (request: Request) => {
 
 
   try {
-    const identifierKey = clinicId || (isEmail ? identifier.toLowerCase() : phone);
+    const identifierKey = clinicId ? `${clinicId}:${phone}` : phone;
     const identifierLimit = await consumeRateLimit(admin, "phone_login_identifier", identifierKey, 10, 900);
     if (!identifierLimit.allowed) return json({ error: "Too many sign-in attempts. Please wait before trying again." }, 429);
     const ip = requestIp(request);
@@ -92,9 +91,8 @@ Deno.serve(async (request: Request) => {
     .from("mc_clinic_accounts")
     .select("clinic_id, pin_hash, pin_hash_scheme, account_status")
     .eq("account_status", "active");
+  accountQuery = accountQuery.in("phone", [phone, `+${phone}`]);
   if (clinicId) accountQuery = accountQuery.eq("clinic_id", clinicId);
-  else if (isEmail) accountQuery = accountQuery.ilike("email", identifier);
-  else accountQuery = accountQuery.in("phone", [phone, `+${phone}`]);
   const { data: accounts, error: accountError } = await accountQuery.limit(20);
   if (accountError) return json({ error: "Sign-in is temporarily unavailable. Please try again." }, 503);
   if (!accounts?.length) return json({ error: "Phone number or PIN is incorrect." }, 401);
@@ -139,13 +137,24 @@ Deno.serve(async (request: Request) => {
   if (clearError) return json({ error: "PIN verified, but sign-in could not be completed. Please try again." }, 503);
   const { data: identity, error: identityError } = await admin
     .from("mc_clinic_auth_identities")
-    .select("user_id")
+    .select("user_id, identity_kind")
     .eq("clinic_id", account.clinic_id)
     .eq("identity_kind", "phone_pin")
     .limit(1)
     .maybeSingle();
   if (identityError || !identity?.user_id) {
     return json({ error: "This account's secure sign-in identity is not available yet." }, 403);
+  }
+  const { data: grants, error: grantsError } = await admin.from("user_roles")
+    .select("role, branch_id").eq("user_id", identity.user_id);
+  if (grantsError) return json({ error: "Account permissions could not be verified." }, 503);
+  const isDirector = account.clinic_id === "MCA01" &&
+    (grants ?? []).some((grant) => grant.role === "director" && grant.branch_id === null);
+  if (identity.identity_kind !== "phone_pin" && !isDirector) {
+    return json({ error: "This account must sign in with its registered phone number and PIN." }, 403);
+  }
+  if (account.clinic_id === "MCA01" && !isDirector) {
+    return json({ error: "Director access could not be verified." }, 403);
   }
   const { data: authUser, error: authUserError } = await admin.auth.admin.getUserById(identity.user_id);
   const authEmail = authUser?.user?.email;
