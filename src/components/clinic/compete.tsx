@@ -71,7 +71,7 @@ export function CompeteHome() {
           </Card>
         );
       })}
-      <LocalCompetitionDesk />
+      {me?.role === "student" ? <LocalCompetitionDesk /> : null}
       <Card>
         <p className="font-semibold">Local and Teacher competitions</p>
         <p className="mt-1 text-sm text-muted">Register for a local competition or an approved-teacher competition when one is published.</p>
