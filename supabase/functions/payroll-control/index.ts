@@ -71,11 +71,11 @@ Deno.serve(async(req:Request)=>{
   return reply({ok:true,account_name:resolution.data.account_name,bank_name:created.data.details?.bank_name??null,last4:accountNumber.slice(-4)});
  }
  if(action==="save_schedule"){
-  const day=Number(body.day_of_month),enabled=body.enabled===true,scope=body.scope_mode==="department"?"department":"all",department=scope==="department"?text(body.department_key,48):null;
-  if(!Number.isInteger(day)||day<1||day>28||(scope==="department"&&!department))return reply({error:"Choose a payroll day between 1 and 28 and a valid scope."},400);
-  const {data,error}=await db.from("mc_payroll_schedules").upsert({schedule_name:"Monthly staff payroll",day_of_month:day,enabled,scope_mode:scope,department_key:department,require_director_approval:true,timezone:"Africa/Lagos",updated_by:actor,updated_at:new Date().toISOString(),created_by:actor},{onConflict:"schedule_name"}).select("*").single();
+  const day=Number(body.day_of_month),enabled=body.enabled===true,scope=body.scope_mode==="department"?"department":"all",department=scope==="department"?text(body.department_key,48):null,tax=Number(body.tax_rate??10);
+  if(!Number.isInteger(day)||day<1||day>28||(scope==="department"&&!department)||!Number.isFinite(tax)||tax<0||tax>100)return reply({error:"Choose a payroll day between 1 and 28, a valid scope and tax rate."},400);
+  const {data,error}=await db.from("mc_payroll_schedules").upsert({schedule_name:"Monthly staff payroll",day_of_month:day,enabled,scope_mode:scope,department_key:department,tax_rate:tax,require_director_approval:true,timezone:"Africa/Lagos",updated_by:actor,updated_at:new Date().toISOString(),created_by:actor},{onConflict:"schedule_name"}).select("*").single();
   if(error)return fail(error,"Payroll schedule could not be saved.");
-  await db.from("mc_director_audit_log").insert({actor_user_id:actor,action:"monthly_payroll_schedule_updated",target_type:"payroll_schedule",target_id:data.id,details:{day_of_month:day,enabled,scope_mode:scope,department_key:department,requires_director_approval:true}});
+  await db.from("mc_director_audit_log").insert({actor_user_id:actor,action:"monthly_payroll_schedule_updated",target_type:"payroll_schedule",target_id:data.id,details:{day_of_month:day,enabled,scope_mode:scope,department_key:department,tax_rate:tax,requires_director_approval:true}});
   return reply({schedule:data});
  }
  if(action==="create_run"){
