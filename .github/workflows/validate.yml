@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [main, supabase-only-no-grok-no-vercel]
   push:
-    branches: [main, supabase-only-no-grok-no-vercel, advert-audio-override]
+    branches: [main, supabase-only-no-grok-no-vercel, advert-audio-override, admin-departments-tabs]
 
 permissions:
   contents: read
@@ -34,6 +34,9 @@ jobs:
       # Build the production web bundle, but never run database migrations in CI.
       - name: Build production web app without database migrations
         run: npm run build:web
+
+      - name: Check authentication invariants
+        run: npm run check:auth
 
       - name: Type-check
         run: npm run typecheck
