@@ -83,9 +83,17 @@ Deno.serve(async (request: Request) => {
   const birthYear = Number(body.birth_year);
   const birthMonth = Number(body.birth_month);
   const birthDay = Number(body.birth_day);
-  const minor = Number.isInteger(birthYear) && birthYear > 1900 && birthYear <= new Date().getUTCFullYear() - 18 ? false : Number.isInteger(birthYear) && birthYear > 1900 && birthYear <= new Date().getUTCFullYear();
+  const birthDate = new Date(Date.UTC(birthYear, birthMonth - 1, birthDay));
+  const today = new Date();
+  let calculatedAge = today.getUTCFullYear() - birthYear;
+  if (today.getUTCMonth() + 1 < birthMonth || (today.getUTCMonth() + 1 === birthMonth && today.getUTCDate() < birthDay)) calculatedAge--;
+  const validBirthDate = Number.isInteger(birthYear) && Number.isInteger(birthMonth) && Number.isInteger(birthDay) &&
+    birthYear >= 1900 && birthYear <= today.getUTCFullYear() && birthMonth >= 1 && birthMonth <= 12 && birthDay >= 1 && birthDay <= 31 &&
+    birthDate.getUTCFullYear() === birthYear && birthDate.getUTCMonth() + 1 === birthMonth && birthDate.getUTCDate() === birthDay;
+  const minor = validBirthDate && calculatedAge < 18;
 
   if (country.length < 2 || country.length > 100) return json({ error: "Enter your country." }, 400);
+  if (!validBirthDate || calculatedAge !== age || age < 5 || age > 99) return json({ error: "Your date of birth and age do not match. Please check the date and try again." }, 400);
   if (!termsVersion || !privacyVersion || !paymentPolicyVersion || termsVersion.length>80 || privacyVersion.length>80 || paymentPolicyVersion.length>80) {
     return json({ error: "Please review and accept the current Terms of Service, Privacy Policy and Payments Policy before registering." }, 400);
   }
