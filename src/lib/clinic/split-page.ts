@@ -54,7 +54,7 @@ function parseChunk(chunk: string): SplitQuestion | null {
   return {
     examType: board === "WASSCE" ? "WAEC" : board === "DEMO" ? "" : board,
     year,
-    sourceQuestionNumber: head.match(/^(?:19|20)\\d{2}\\s*[/#-]\\s*([A-Za-z0-9-]+)/)?.[1] ?? "",
+    sourceQuestionNumber: head.match(/^(?:19|20)\d{2}\s*[/#-]\s*([A-Za-z0-9-]+)/)?.[1] ?? "",
     prompt: stem || head,
     options: packed,
     correct: (letter.toUpperCase() as Choice) || "",
