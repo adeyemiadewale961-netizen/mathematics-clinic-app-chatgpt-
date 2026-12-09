@@ -79,6 +79,12 @@ Deno.serve(async (request: Request) => {
   if (!account || account.account_status !== "active") {
     return json({ error: genericDenied }, 403);
   }
+  const { data: directorGrants, error: directorGrantError } = await admin.from("user_roles")
+    .select("role, branch_id").eq("user_id", auth.user.id);
+  if (directorGrantError) return json({ error: "Director permission could not be verified." }, 503);
+  const isDirector = clinicId === "MCA01" &&
+    (directorGrants ?? []).some((grant) => grant.role === "director" && grant.branch_id === null);
+  if (!isDirector) return json({ error: "Google-based Clinic enrollment is reserved for the Director." }, 403);
   if (!account.email || account.email.trim().toLowerCase() !== auth.user.email.trim().toLowerCase()) {
     // A valid Clinic ID paired with a different Google identity is also a
     // suspicious access attempt. Notify the account's already-enrolled devices.
