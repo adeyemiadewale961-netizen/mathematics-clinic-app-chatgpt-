@@ -22,16 +22,16 @@ Deno.serve(async(req:Request)=>{
  const paystack=Deno.env.get("PAYSTACK_SECRET_KEY");
  const fail=(e:unknown,fallback:string)=>reply({error:e instanceof Error?e.message:fallback},400);
  if(action==="overview"){
-  const [deps,levels,employees,schedule,runs]=await Promise.all([
+  const [deps,levels,employees,schedule,runs,roleRows]=await Promise.all([
    db.from("mc_admin_departments").select("department_key,display_name,active").eq("active",true).order("sort_order"),
    db.from("mc_employee_levels").select("*").eq("active",true).order("sort_order"),
    db.from("mc_employee_profiles").select("*").order("department_key"),
    db.from("mc_payroll_schedules").select("*").order("created_at",{ascending:false}).limit(1),
    db.from("mc_payroll_runs").select("*").order("created_at",{ascending:false}).limit(20)
   ]);
-  const err=deps.error||levels.error||employees.error||schedule.error||runs.error;
+  const err=deps.error||levels.error||employees.error||schedule.error||runs.error||roleRows.error;
   if(err)return reply({error:"Payroll records could not be loaded."},503);
-  const ids=[...new Set((employees.data??[]).map(x=>x.user_id))];
+  const ids=[...new Set([...(employees.data??[]).map(x=>x.user_id),...(roleRows.data??[]).map(x=>x.user_id)])];
   const links=ids.length?await db.from("mc_clinic_auth_identities").select("user_id,clinic_id").in("user_id",ids):{data:[],error:null};
   if(links.error)return reply({error:"Employee identities could not be loaded."},503);
   const cids=(links.data??[]).map(x=>x.clinic_id);
@@ -42,7 +42,7 @@ Deno.serve(async(req:Request)=>{
   const payrollIds=(runs.data??[]).map(x=>x.id);
   const items=payrollIds.length?await db.from("mc_payroll_items").select("id,payroll_run_id,employee_user_id,gross_kobo,tax_kobo,net_kobo,status,failure_reason,paid_at").in("payroll_run_id",payrollIds):{data:[],error:null};
   if(items.error)return reply({error:"Payroll item records could not be loaded."},503);
-  return reply({departments:deps.data,levels:levels.data,employees:(employees.data??[]).map(e=>({...e,full_name:nameByUser.get(e.user_id),email:emailByUser.get(e.user_id)})),schedule:schedule.data?.[0]??null,runs:(runs.data??[]).map(r=>({...r,items:(items.data??[]).filter(i=>i.payroll_run_id===r.id)}))});
+  return reply({departments:deps.data,levels:levels.data,staff:(roleRows.data??[]).map(x=>({user_id:x.user_id,role:x.role,full_name:nameByUser.get(x.user_id),email:emailByUser.get(x.user_id)})),employees:(employees.data??[]).map(e=>({...e,full_name:nameByUser.get(e.user_id),email:emailByUser.get(e.user_id)})),schedule:schedule.data?.[0]??null,runs:(runs.data??[]).map(r=>({...r,items:(items.data??[]).filter(i=>i.payroll_run_id===r.id)}))});
  }
  if(action==="save_employee"){
   const userId=body.user_id,department=text(body.department_key,48),level=text(body.level_code,32),salary=Number(body.monthly_salary_naira);
