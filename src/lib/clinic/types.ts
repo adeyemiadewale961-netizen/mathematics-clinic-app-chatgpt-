@@ -164,6 +164,7 @@ export type ScanBox = {
   id: string;
   examType: string;
   year: string;
+  sourceQuestionNumber: string;
   prompt: string;
   options: string[];
   correct: Choice | "";
@@ -171,8 +172,9 @@ export type ScanBox = {
   cloudQuestionId?: string;
   level: Level;
   crossLevels: Level[];
-  difficulty: "easy" | "medium" | "hard";
+  difficulty: "easy" | "medium" | "hard" | null;
   topic: string;
+  subtopic: string;
   kept: boolean;
   checked: boolean;
   status: "inbox" | "draft" | "pending_review" | "approved";
