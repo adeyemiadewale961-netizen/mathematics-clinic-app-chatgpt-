@@ -21,6 +21,7 @@ export type CloudQuestion = {
   options: string[];
   exam_type: string | null;
   exam_year: string | null;
+  source_question_number: string | null;
   difficulty: "easy" | "medium" | "hard" | null;
   source_kind: "manual" | "single_scan" | "multi_scan" | "import";
   status: "draft" | "pending_review" | "approved" | "rejected" | "archived";
@@ -64,7 +65,7 @@ export async function getQuestionBankSettings() {
 export async function createCloudQuestion(input: {
   level: 1|2|3; topic: string; subtopic?: string; method?: string; tags?: string[];
   prompt: string; options: string[]; correct_answer?: "A"|"B"|"C"|"D"|"E";
-  exam_type?: string; exam_year?: string;
+  exam_type?: string; exam_year?: string; source_question_number?: string;
   difficulty?: "easy"|"medium"|"hard"; source_kind?: "manual"|"single_scan"|"multi_scan"|"import";
 }) {
   return callQuestionBank<{ ok: true; question: { id: string; status: string } }>({ action: "create_question", question: input });
@@ -81,7 +82,7 @@ export async function reviewCloudQuestion(question_id: string, decision: "approv
 export async function updateCloudQuestion(question_id: string, question: {
   level: 1|2|3; topic: string; subtopic?: string; method?: string; tags?: string[];
   prompt: string; options: string[]; correct_answer?: "A"|"B"|"C"|"D"|"E";
-  exam_type?: string; exam_year?: string; difficulty?: "easy"|"medium"|"hard"; source_kind?: "manual"|"single_scan"|"multi_scan"|"import";
+  exam_type?: string; exam_year?: string; source_question_number?: string; difficulty?: "easy"|"medium"|"hard"; source_kind?: "manual"|"single_scan"|"multi_scan"|"import";
 }) {
   return callQuestionBank<{ ok: true }>({ action: "update_question", question_id, question });
 }
