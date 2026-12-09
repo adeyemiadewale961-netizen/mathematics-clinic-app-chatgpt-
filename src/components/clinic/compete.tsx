@@ -98,6 +98,9 @@ function LocalCompetitionDesk() {
   const [rooms, setRooms] = useState<Array<Record<string, unknown>>>([]);
   const [invitations, setInvitations] = useState<Array<Record<string, unknown>>>([]);
   const [title, setTitle] = useState("Local Competition");
+  const [mode, setMode] = useState<"normal" | "countdown">("normal");
+  const [questionCount, setQuestionCount] = useState("20");
+  const [durationMinutes, setDurationMinutes] = useState("10");
   const [contacts, setContacts] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -114,8 +117,8 @@ function LocalCompetitionDesk() {
   const createRoom = async () => {
     setBusy(true); setMessage("");
     try {
-      const result = await createLocalCompetition(title.trim() || "Local Competition");
-      setMessage("Your Local Competition is open. Invite friends using their phone number or Clinic ID.");
+      const result = await createLocalCompetition({ title: title.trim() || "Local Competition", mode, question_count: Number(questionCount), duration_minutes: mode === "countdown" ? Number(durationMinutes) : undefined });
+      setMessage(result.charged ? `Your Local Competition is open. ${result.configured_fee} coins were charged. Invite friends using their phone number or Clinic ID.` : `Your Local Competition is open. The configured ${result.configured_fee}-coin fee was not charged because coin charging is temporarily disabled. Invite your friends.`);
       setTitle("Local Competition");
       await refresh();
       setContacts((current) => ({ ...current, [String(result.competition.id)]: current[String(result.competition.id)] ?? "" }));
@@ -156,6 +159,22 @@ function LocalCompetitionDesk() {
       </div>
       <p className="mt-1 text-sm text-muted">Create a private challenge whenever you want—even at night or midnight. Invite more than one friend using a Mathematics Clinic ID or phone number.</p>
       <Field value={title} onChange={(event) => setTitle(event.target.value)} placeholder="Competition name" aria-label="Local Competition name" />
+      <label className="mt-2 block text-xs font-semibold text-muted">Competition mode</label>
+      <select className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-3 text-sm" value={mode} onChange={(event) => setMode(event.target.value as "normal" | "countdown")} aria-label="Local Competition mode">
+        <option value="normal">Normal · same question count for everyone</option>
+        <option value="countdown">Countdown · answer as many as possible before time ends</option>
+      </select>
+      <label className="mt-2 block text-xs font-semibold text-muted">Question count</label>
+      <select className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-3 text-sm" value={questionCount} onChange={(event) => setQuestionCount(event.target.value)} aria-label="Question count">
+        {[20,40,60,80,100,120,140,160,180,200].map((count) => <option key={count} value={String(count)}>{count} questions · {Math.ceil(count / 20) * 10} coins</option>)}
+      </select>
+      {mode === "countdown" ? <>
+        <label className="mt-2 block text-xs font-semibold text-muted">Countdown duration</label>
+        <select className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-3 text-sm" value={durationMinutes} onChange={(event) => setDurationMinutes(event.target.value)} aria-label="Countdown duration">
+          {[5,10,15,20,30,45,60,90,120].map((minutes) => <option key={minutes} value={String(minutes)}>{minutes} minutes</option>)}
+        </select>
+      </> : null}
+      <p className="mt-2 text-xs text-muted">The host pays {Math.ceil(Number(questionCount) / 20) * 10} coins to open the challenge. Each extra set of 20 questions adds 10 coins.</p>
       <Btn className="mt-2" disabled={busy} onClick={() => void createRoom()}>Create Local Competition</Btn>
       {rooms.map((room) => {
         const id = String(room.id);
