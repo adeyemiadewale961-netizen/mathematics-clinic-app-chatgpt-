@@ -269,7 +269,7 @@ export function Gate() {
               country: form.country,
               terms_version: CLINIC_TERMS_VERSION,
               privacy_version: CLINIC_PRIVACY_VERSION,
-              payment_policy_version: "2026-12-09-v1",
+              payment_policy_version: "2026-12-09-v2",
               guardian_consent: isMinor ? guardianConsent : false,
               guardian_name: isMinor ? guardianName : "",
               guardian_relationship: isMinor ? guardianRelationship : "",
