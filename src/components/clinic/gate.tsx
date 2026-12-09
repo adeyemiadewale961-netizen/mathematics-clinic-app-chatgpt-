@@ -114,12 +114,12 @@ export async function restoreVerifiedClinicSession() {
   if (/expired|not completed|not configured/i.test(restored.error)) clearLocalSession();
 }
 
-export function Gate() {
+export function Gate({ forcePasswordRecovery = false, onPasswordRecoveryComplete }: { forcePasswordRecovery?: boolean; onPasswordRecoveryComplete?: () => void }) {
   
   const theme = useClinic((s) => s.theme);
   const logo = theme === "soft" ? `${import.meta.env.BASE_URL}brand/logo-dark.jpg` : `${import.meta.env.BASE_URL}brand/logo.jpg`;
   useEffect(() => { document.documentElement.dataset.theme = theme; }, [theme]);
-  const [mode, setMode] = useState<"enter" | "register" | "reset" | "set-password">("enter");
+  const [mode, setMode] = useState<"enter" | "register" | "reset" | "set-password">(forcePasswordRecovery ? "set-password" : "enter");
   const [clinicId, setClinicId] = useState("");
   const [accountId, setAccountId] = useState("");
   const [pin, setPin] = useState("");
@@ -410,6 +410,8 @@ export function Gate() {
         const { error: updateError } = await supabase.auth.updateUser({ password: newPassword });
         if (updateError) { setBusy(false); setError("The Director password could not be saved. Please request a new setup link."); return; }
         await supabase.auth.signOut();
+        useClinic.setState({ sessionUserId: null, hubOpen: false, locked: false, liveId: null });
+        onPasswordRecoveryComplete?.();
         setBusy(false);
         setNewPassword("");
         setConfirmNewPassword("");
