@@ -36,7 +36,14 @@ jobs:
         run: npm run build:web
 
       - name: Check authentication invariants
-        run: npm run check:auth
+        run: |
+          npm run dev > /tmp/mathematics-clinic-dev.log 2>&1 &
+          for attempt in $(seq 1 30); do
+            if curl --silent --fail http://127.0.0.1:8080/__app-env > /dev/null; then break; fi
+            sleep 2
+          done
+          curl --silent --show-error --fail http://127.0.0.1:8080/__app-env > /dev/null
+          npm run check:auth
 
       - name: Type-check
         run: npm run typecheck
