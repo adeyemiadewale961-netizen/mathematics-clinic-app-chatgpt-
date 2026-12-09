@@ -119,7 +119,7 @@ export function Gate() {
   const theme = useClinic((s) => s.theme);
   const logo = theme === "soft" ? `${import.meta.env.BASE_URL}brand/logo-dark.jpg` : `${import.meta.env.BASE_URL}brand/logo.jpg`;
   useEffect(() => { document.documentElement.dataset.theme = theme; }, [theme]);
-  const [mode, setMode] = useState<"enter" | "register" | "reset">("enter");
+  const [mode, setMode] = useState<"enter" | "register" | "reset" | "set-password">("enter");
   const [clinicId, setClinicId] = useState("");
   const [accountId, setAccountId] = useState("");
   const [pin, setPin] = useState("");
@@ -127,6 +127,8 @@ export function Gate() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [password, setPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmNewPassword, setConfirmNewPassword] = useState("");
   const [createdClinicId, setCreatedClinicId] = useState("");
   const [createdClinicPhoto, setCreatedClinicPhoto] = useState("");
   const [policyAccepted,setPolicyAccepted]=useState(false);
@@ -134,6 +136,17 @@ export function Gate() {
   const [guardianName,setGuardianName]=useState("");
   const [guardianRelationship,setGuardianRelationship]=useState("");
   const [guardianPhone,setGuardianPhone]=useState("");
+
+  useEffect(() => {
+    if (!supabase) return;
+    const { data: listener } = supabase.auth.onAuthStateChange((event) => {
+      if (event === "PASSWORD_RECOVERY") {
+        setMode("set-password");
+        setError("");
+      }
+    });
+    return () => listener.subscription.unsubscribe();
+  }, []);
 
   const [form, setForm] = useState<RegisterInput>({
     fullName: "",
@@ -215,6 +228,15 @@ export function Gate() {
             Director password
             <SecretField className="mt-1" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="current-password" aria-label="Director password" />
           </label>}
+          {loginIdentifierIsEmail ? <button type="button" className="w-full rounded-xl border border-line px-3 py-2 text-sm font-semibold" disabled={busy || !supabase} onClick={async () => {
+            if (!supabase) return;
+            setBusy(true);
+            setError("");
+            const { data, error: requestError } = await supabase.functions.invoke("clinic-director-password-reset", { body: { email: clinicId.trim() } });
+            setBusy(false);
+            if (requestError || data?.ok !== true) { setError(typeof data?.error === "string" ? data.error : "The Director password setup email could not be sent."); return; }
+            setError("A secure password setup link has been requested for the Director email.");
+          }}>Set or reset Director password by email</button> : null}
           {error ? <p className="text-sm text-miss">{error}</p> : null}
           <Btn type="submit" className="w-full" disabled={busy}>
             {busy ? "Signing in…" : "Enter the hub"}
@@ -378,6 +400,29 @@ export function Gate() {
         <p className="my-3 rounded-xl bg-mist px-4 py-3 text-center text-2xl font-bold tracking-widest text-clinic">{createdClinicId}</p>
         <Btn type="button" className="w-full" disabled={busy} onClick={async () => { setBusy(true); const message = await activateVerifiedAccount(createdClinicPhoto); setBusy(false); setError(message ?? ""); }}>{busy ? "Opening your account…" : "Continue to Mathematics Clinic"}</Btn>
       </Card> : null}
+
+      {mode === "set-password" ? <form className="mt-6 space-y-3 rounded-2xl border border-line bg-card p-4" onSubmit={async (event) => {
+        event.preventDefault();
+        if (newPassword.length < 8) { setError("Choose a password with at least 8 characters."); return; }
+        if (newPassword !== confirmNewPassword) { setError("The two password entries do not match."); return; }
+        if (!supabase) { setError("Secure sign-in is not configured."); return; }
+        setBusy(true);
+        const { error: updateError } = await supabase.auth.updateUser({ password: newPassword });
+        if (updateError) { setBusy(false); setError("The Director password could not be saved. Please request a new setup link."); return; }
+        await supabase.auth.signOut();
+        setBusy(false);
+        setNewPassword("");
+        setConfirmNewPassword("");
+        setPassword("");
+        setMode("enter");
+        setError("Director password saved. Sign in with the Director email and your new password.");
+      }}>
+        <h2 className="font-semibold">Set Director password</h2>
+        <SecretField value={newPassword} onChange={(event) => setNewPassword(event.target.value)} placeholder="New password (at least 8 characters)" aria-label="New Director password" autoComplete="new-password" />
+        <SecretField value={confirmNewPassword} onChange={(event) => setConfirmNewPassword(event.target.value)} placeholder="Confirm new password" aria-label="Confirm Director password" autoComplete="new-password" />
+        {error ? <p className="text-sm text-miss">{error}</p> : null}
+        <Btn type="submit" className="w-full" disabled={busy}>{busy ? "Saving password…" : "Save Director password"}</Btn>
+      </form> : null}
 
       {mode === "reset" ? (
         <div className="mt-6 space-y-3 rounded-2xl border border-line bg-card p-4">
