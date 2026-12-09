@@ -98,6 +98,7 @@ export function HomeScreen() {
   }, [bannerCount, slide, shown]);
 
   if (!me) return null;
+  const roleLabel = me.role === "lead" ? "Director account" : me.role === "student" ? "Student account" : me.role === "parent" ? "Parent account" : "Teacher account";
   const mine = attempts.filter((a) => a.userId === me.id);
   const currentAdvert = publishedAdverts.length ? publishedAdverts[slide % publishedAdverts.length] : null;
   const current = banners[slide % Math.max(banners.length, 1)];
@@ -124,6 +125,10 @@ export function HomeScreen() {
 
   return (
     <div className="space-y-4">
+      <div className="rounded-2xl border border-line bg-card px-4 py-3" aria-label={roleLabel}>
+        <p className="text-xs font-semibold uppercase tracking-wide text-clinic">{roleLabel}</p>
+        <p className="mt-1 text-sm text-muted">Your home is organized for your account.</p>
+      </div>
       {me.role === "teacher" && shown("role.teacher") ? (
         <Card>
           <p className="text-xs font-semibold tracking-wide text-clinic uppercase">Teacher preview</p>
