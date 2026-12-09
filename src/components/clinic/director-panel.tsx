@@ -7,7 +7,9 @@ type Grant={id:number;user_id:string;role:string;branch_id:string|null};
 type Staff={user_id:string;account:{full_name:string;email:string|null;phone:string|null;account_status:string;state:string|null}|null;grants:Grant[]};
 type Audit={id:number;action:string;target_type:string;target_id:string|null;details:Record<string,unknown>;created_at:string};
 type Competition={id:string;title:string;competition_tier:string;state_code:string|null;status:string;current_stage:number;scheduled_start:string|null;timezone:string};
-type Tab="branches"|"staff"|"permissions"|"settings"|"finance"|"competitions"|"lessons"|"audit";\ntype AdminPermission={permission_key:string;department_key:string;display_name:string;description:string;sensitive:boolean;active:boolean};\ntype AdminPermissionGrant={id:number;user_id:string;permission_key:string;granted_at:string;grant_note:string|null};
+type Tab="branches"|"staff"|"permissions"|"settings"|"finance"|"competitions"|"lessons"|"audit";
+type AdminPermission={permission_key:string;department_key:string;display_name:string;description:string;sensitive:boolean;active:boolean};
+type AdminPermissionGrant={id:number;user_id:string;permission_key:string;granted_at:string;grant_note:string|null};
 const labels:Record<string,string>={international_registration_enabled:"International registration",competition_rewards_enabled:"Show competition rewards",motivation_strip_enabled:"Motivation messages",home_advert_strip_enabled:"Home advert strip",group_meetings_enabled:"Group meetings",voice_changer_enabled:"Voice changer",support_payments_enabled:"Support payments",student_adverts_enabled:"Student adverts",parent_teacher_adverts_enabled:"Parent/teacher adverts",student_advert_submission_enabled:"Student advert submissions"};
 export function DirectorControlPanel(){
  const [tab,setTab]=useState<Tab>("branches"),[branches,setBranches]=useState<Branch[]>([]),[staff,setStaff]=useState<Staff[]>([]),[settings,setSettings]=useState<Record<string,unknown>>({}),[audit,setAudit]=useState<Audit[]>([]),[competitions,setCompetitions]=useState<Competition[]>([]),[reasons,setReasons]=useState<Record<string,string>>({});
