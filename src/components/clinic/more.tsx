@@ -542,6 +542,7 @@ export function StaffScreen() {
   const [answer, setAnswer] = useState("");
   const [director, setDirector] = useState(false);
   const [canUseDirectorAi, setCanUseDirectorAi] = useState(false);
+  const [canManageStoryStudio, setCanManageStoryStudio] = useState(false);
   const [checking, setChecking] = useState(true);
   useEffect(() => {
     let live = true;
@@ -563,10 +564,16 @@ export function StaffScreen() {
     void (async () => {
       try {
         if (!supabase || !me || (me.role !== "lead" && !me.subAdmin)) return;
-        const { data, error } = await supabase.functions.invoke("director-control", { body: { action: "check_ai_access" } });
-        if (!error && live) setCanUseDirectorAi(data?.can_use_ai === true);
+        const [aiResult, storyResult] = await Promise.all([
+          supabase.functions.invoke("director-control", { body: { action: "check_ai_access" } }),
+          supabase.functions.invoke("director-control", { body: { action: "check_story_access" } }),
+        ]);
+        if (live) {
+          setCanUseDirectorAi(!aiResult.error && aiResult.data?.can_use_ai === true);
+          setCanManageStoryStudio(!storyResult.error && storyResult.data?.can_manage_story_studio === true);
+        }
       } catch {
-        if (live) setCanUseDirectorAi(false);
+        if (live) { setCanUseDirectorAi(false); setCanManageStoryStudio(false); }
       }
     })();
     return () => { live = false; };
@@ -599,6 +606,7 @@ export function StaffScreen() {
           <p className="text-sm">Staff desk · access is limited to the permissions assigned to this account.</p>
           <Btn className="w-full" onClick={() => push({ name: "bankdesk" })}>Question Bank</Btn>
           {canUseDirectorAi ? <Btn className="w-full" tone="paper" onClick={() => push({ name: "director-ai" })}>Director AI assistant</Btn> : null}
+          {canManageStoryStudio ? <Btn className="w-full" tone="paper" onClick={() => push({ name: "story-studio" })}>Story Studio</Btn> : null}
           <Btn className="w-full" tone="paper" onClick={() => push({ name: "workflow" })}>Live workflow desk</Btn>
           <Btn className="w-full" tone="paper" onClick={() => push({ name: "admin" })}>Lead tools</Btn>
           <Btn className="w-full" tone="ghost" onClick={() => push({ name: "research" })}>Research queue</Btn>
