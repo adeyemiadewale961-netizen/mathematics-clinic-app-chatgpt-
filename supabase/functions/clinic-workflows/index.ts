@@ -212,14 +212,22 @@ Deno.serve(async (req: Request) => {
       const { data: stage, error: stageError } = await db.from("mc_competition_stages")
         .select("id").eq("competition_id", invite.competition_id).eq("stage_number", 1).eq("status", "active").maybeSingle();
       if (stageError || !stage) return fail("The Local Competition has already closed.", 409);
+      const { data: acceptedInvite, error: acceptError } = await db.from("mc_local_competition_invites")
+        .update({ status: "accepted", responded_at: new Date().toISOString() })
+        .eq("id", invite.id).eq("invitee_user_id", userId).eq("status", "pending").select("*").single();
+      if (acceptError || !acceptedInvite) return fail("Your invitation response could not be saved.", 500);
       const { error: entryError } = await db.from("mc_competition_entries").upsert({
         competition_id: invite.competition_id, stage_id: stage.id, user_id: userId,
         entry_status: "eligible", entry_coins: 0, score: 0,
       }, { onConflict: "stage_id,user_id", ignoreDuplicates: true });
-      if (entryError) return fail("You could not join this Local Competition.", 500);
+      if (entryError) {
+        await db.from("mc_local_competition_invites").update({ status: "pending", responded_at: null }).eq("id", invite.id);
+        return fail("You could not join this Local Competition. The invitation remains available.", 500);
+      }
+      return reply({ ok: true, invite: acceptedInvite });
     }
     const { data: updated, error: updateError } = await db.from("mc_local_competition_invites")
-      .update({ status: body.response, responded_at: new Date().toISOString() })
+      .update({ status: "declined", responded_at: new Date().toISOString() })
       .eq("id", invite.id).eq("invitee_user_id", userId).eq("status", "pending").select("*").single();
     if (updateError || !updated) return fail("Your invitation response could not be saved.", 500);
     return reply({ ok: true, invite: updated });
