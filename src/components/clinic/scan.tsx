@@ -40,7 +40,7 @@ function PinchZoomPreview({ file }: { file: File }) {
     reader.readAsDataURL(file);
     return () => reader.abort();
   }, [file]);
-  const distance = (touches: TouchList) => Math.hypot(
+  const distance = (touches: { 0: { clientX: number; clientY: number }; 1: { clientX: number; clientY: number } }) => Math.hypot(
     touches[0].clientX - touches[1].clientX,
     touches[0].clientY - touches[1].clientY,
   );
