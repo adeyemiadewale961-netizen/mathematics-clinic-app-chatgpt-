@@ -43,6 +43,13 @@ export type PhonePinRegistration = {
   academic_level: number;
   state?: string;
   country?: string;
+  terms_version: string;
+  privacy_version: string;
+  payment_policy_version: string;
+  guardian_consent?: boolean;
+  guardian_name?: string;
+  guardian_relationship?: string;
+  guardian_phone?: string;
 };
 
 /**
@@ -80,6 +87,13 @@ export async function registerClinicWithPhonePin(
       academic_level: input.academic_level,
       state: input.state || "",
       country: input.country || "",
+      terms_version: input.terms_version,
+      privacy_version: input.privacy_version,
+      payment_policy_version: input.payment_policy_version,
+      guardian_consent: input.guardian_consent === true,
+      guardian_name: input.guardian_name || "",
+      guardian_relationship: input.guardian_relationship || "",
+      guardian_phone: input.guardian_phone || "",
     },
   });
   let serverMessage = typeof data?.error === "string" ? data.error : "";
