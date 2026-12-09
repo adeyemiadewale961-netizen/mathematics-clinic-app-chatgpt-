@@ -18,7 +18,7 @@ test("phone PIN login rate-limits each identifier and each available network add
 });
 
 test("registration rate-limits contact identifiers and network addresses", () => {
-  assert.match(register, /phone_registration_identifier", phone \|\| email, 3, 3600/);
+  assert.match(register, /phone_registration_identifier", phone, 3, 3600/);
   assert.match(register, /phone_registration_ip", ip, 10, 3600/);
   assert.match(register, /}, 429/);
 });
@@ -40,9 +40,12 @@ test("database rate-limit state is private and RPC execution is service-role onl
   assert.match(migration, /for update/i);
 });
 
-test("phone PIN login resolves only the phone-PIN identity, not an arbitrary Google device", () => {
-  assert.match(login, /\.eq\("identity_kind", "phone_pin"\)/);
-  assert.match(login, /\.eq\("clinic_id", account\.clinic_id\)[\s\S]*?\.eq\("identity_kind", "phone_pin"\)/);
+test("phone PIN login accepts phone-PIN identities and the verified Director identity only", () => {
+  assert.match(login, /identity\.identity_kind !== "phone_pin" && !isDirector/);
+  assert.match(login, /account\.clinic_id === "MCA01"/);
+  assert.match(login, /grant\.role === "director" && grant\.branch_id === null/);
+  assert.doesNotMatch(login, /\.eq\("identity_kind", "phone_pin"\)/);
+  assert.match(login, /identifier\.includes\("@"/);
 });
 
 test("the four-digit PIN and bcrypt verification remain unchanged", () => {
