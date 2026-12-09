@@ -4,6 +4,7 @@ export type SplitQuestion = {
   examType: string;
   year: string;
   sourceQuestionNumber: string;
+  sourcePart: string;
   prompt: string;
   options: string[];
   correct: Choice | "";
@@ -55,6 +56,7 @@ function parseChunk(chunk: string): SplitQuestion | null {
     examType: board === "WASSCE" ? "WAEC" : board === "DEMO" ? "" : board,
     year,
     sourceQuestionNumber: head.match(/^(?:19|20)\d{2}\s*[/#-]\s*([A-Za-z0-9-]+)/)?.[1] ?? "",
+    sourcePart: head.match(/\b(Section\s+[A-Z0-9]+|Part\s+(?:I{1,3}|IV|V|[0-9]+))\b/i)?.[1] ?? "",
     prompt: stem || head,
     options: packed,
     correct: (letter.toUpperCase() as Choice) || "",
