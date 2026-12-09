@@ -30,6 +30,7 @@ import { registerOneSignalIdentity } from "@/lib/clinic/onesignal";
 import { YoutubeSubscriptionInvite } from "@/components/clinic/youtube-subscription-invite";
 import { DirectorAiAssistant } from "@/components/clinic/director-ai";
 import { StoryStudio } from "@/components/clinic/story-studio";
+import { ShareWhatYouLearned } from "@/components/clinic/share-what-you-learned";
 import { StaffTasksScreen } from "@/components/clinic/staff-tasks";
 
 export function ClinicRoot() {
