@@ -28,6 +28,7 @@ import { BankDesk, DirectorControlPanel, LeaderboardScreen, LessonsScreen, Progr
 import { useClinic } from "@/lib/clinic/store";
 import { registerOneSignalIdentity } from "@/lib/clinic/onesignal";
 import { YoutubeSubscriptionInvite } from "@/components/clinic/youtube-subscription-invite";
+import { DirectorAiAssistant } from "@/components/clinic/director-ai";
 
 export function ClinicRoot() {
   const [splashDone, setSplashDone] = useState(false);
@@ -118,6 +119,8 @@ function Screens() {
       return <AdminScreen />;
     case "dmc":
       return <DirectorControlPanel />;
+    case "director-ai":
+      return <DirectorAiAssistant />;
     case "profile":
       return <ProfileScreen />;
     case "coins":
