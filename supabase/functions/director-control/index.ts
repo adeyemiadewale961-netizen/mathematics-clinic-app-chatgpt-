@@ -76,6 +76,12 @@ Deno.serve(async(req:Request)=>{
   if(!uuid.test(id)||!["pause","resume"].includes(String(action))||reason.length<10||reason.length>500)return reply({error:"Select a competition, action and enter a reason of 10 to 500 characters."},400);
   const {data,error}=await admin.rpc("mc_director_set_competition_status",{p_actor_user_id:actorId,p_competition_id:id,p_action:action,p_reason:reason}),issue=fail(error,"Competition control could not be completed.");return issue||reply({result:data});
  }
+ if(body.action==="set_admin_permission"){
+  const userId=typeof body.user_id==="string"?body.user_id:"",permissionKey=typeof body.permission_key==="string"?body.permission_key:"",granted=body.granted,note=typeof body.note==="string"?body.note:"";
+  if(!uuid.test(userId)||! /^[a-z][a-z0-9_.]{1,95}$/.test(permissionKey)||typeof granted!=="boolean"||note.length>500)return reply({error:"Valid target, permission, grant state, and optional note are required."},400);
+  const {data,error}=await admin.rpc("mc_director_set_admin_permission",{p_actor_user_id:actorId,p_target_user_id:userId,p_permission_key:permissionKey,p_granted:granted,p_note:note});
+  const issue=fail(error,"Department permission could not be changed.");return issue||reply({permission_grant:data});
+ }
  if(body.action==="audit"){
   const [a,r,b]=await Promise.all([admin.from("mc_director_audit_log").select("id,actor_user_id,action,target_type,target_id,details,created_at").order("created_at",{ascending:false}).limit(200),admin.from("role_audit_log").select("id,actor_user_id,target_user_id,action,details,created_at").order("created_at",{ascending:false}).limit(200),admin.from("mc_branch_audit_log").select("id,actor_user_id,branch_id,action,details,created_at").order("created_at",{ascending:false}).limit(200)]);
   const issue=fail(a.error||r.error||b.error,"Audit history could not be loaded.");if(issue)return issue;
