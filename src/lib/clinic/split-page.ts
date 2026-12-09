@@ -3,6 +3,7 @@ import type { Choice } from "./types";
 export type SplitQuestion = {
   examType: string;
   year: string;
+  sourceQuestionNumber: string;
   prompt: string;
   options: string[];
   correct: Choice | "";
@@ -25,7 +26,7 @@ export function splitPageText(raw: string): SplitQuestion[] {
 function parseChunk(chunk: string): SplitQuestion | null {
   const head = chunk.split("\n")[0] ?? "";
   const year = head.match(/^(19|20)\d{2}/)?.[0] ?? "";
-  const board = BOARDS.find((b) => new RegExp(b, "i").test(head)) ?? (year ? "WAEC" : "OTHER");
+  const board = BOARDS.find((b) => new RegExp(b, "i").test(head)) ?? "";
   const solutionAt = chunk.search(/\n\s*Solution\b/i);
   const body = solutionAt >= 0 ? chunk.slice(0, solutionAt) : chunk;
   const solution = solutionAt >= 0 ? chunk.slice(solutionAt) : "";
@@ -51,8 +52,9 @@ function parseChunk(chunk: string): SplitQuestion | null {
     [...solution.matchAll(/\b(?:answer|ans\.?)\s*[:-]?\s*([A-E])\b/gi)].at(-1)?.[1] ??
     "";
   return {
-    examType: board === "WASSCE" ? "WAEC" : board,
+    examType: board === "WASSCE" ? "WAEC" : board === "DEMO" ? "" : board,
     year,
+    sourceQuestionNumber: head.match(/^(?:19|20)\\d{2}\\s*[/#-]\\s*([A-Za-z0-9-]+)/)?.[1] ?? "",
     prompt: stem || head,
     options: packed,
     correct: (letter.toUpperCase() as Choice) || "",
