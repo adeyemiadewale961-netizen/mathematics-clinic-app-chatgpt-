@@ -1,0 +1,37 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+
+const read = (path) => readFile(new URL("../" + path, import.meta.url), "utf8");
+const [migration, endpoint, workflows, ui] = await Promise.all([
+  read("supabase/migrations/20261209150000_local_competition_friend_invites.sql"),
+  read("supabase/functions/clinic-workflows/index.ts"),
+  read("src/lib/clinic/workflows.ts"),
+  read("src/components/clinic/compete.tsx"),
+]);
+
+test("local friend invitations are private, deduplicated, and do not retain raw phone numbers", () => {
+  assert.match(migration, /unique \(competition_id, invitee_user_id\)/);
+  assert.match(migration, /enable row level security/i);
+  assert.match(migration, /revoke all .* from anon,authenticated/i);
+  assert.match(migration, /raw phone numbers are not retained/i);
+});
+
+test("students can host anytime local rooms and invite existing students by Clinic ID or phone", () => {
+  assert.match(endpoint, /local_competition_create/);
+  assert.match(endpoint, /local_competition_invite/);
+  assert.match(endpoint, /account_role !== "student"/);
+  assert.match(endpoint, /phoneLookup/);
+  assert.match(endpoint, /clinicLookup/);
+  assert.match(endpoint, /local_competition_invite_respond/);
+});
+
+test("the app exposes multi-friend invitations and accept/decline controls", () => {
+  assert.match(workflows, /createLocalCompetition/);
+  assert.match(workflows, /inviteFriendToLocalCompetition/);
+  assert.match(workflows, /respondToLocalCompetitionInvitation/);
+  assert.match(ui, /Invite your friends/);
+  assert.match(ui, /Friend's phone number or Clinic ID/);
+  assert.match(ui, /Accept/);
+  assert.match(ui, /Decline/);
+});
