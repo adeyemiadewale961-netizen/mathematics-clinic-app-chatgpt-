@@ -140,7 +140,6 @@ Deno.serve(async (request: Request) => {
     .from("mc_clinic_auth_identities")
     .select("user_id, identity_kind")
     .eq("clinic_id", account.clinic_id)
-    .eq("identity_kind", "phone_pin")
     .limit(1)
     .maybeSingle();
   if (identityError || !identity?.user_id) {
