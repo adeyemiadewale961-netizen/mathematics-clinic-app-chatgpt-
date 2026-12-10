@@ -271,18 +271,19 @@ export function Shell({ children }: { children: ReactNode }) {
     document.documentElement.dataset.size = textSize;
   }, [theme, textSize]);
   useEffect(() => {
-    if (!me || !["student", "teacher", "parent"].includes(me.role) || !supabase) return;
-    const channel = supabase
+    const client = supabase;
+    if (!me || !["student", "teacher", "parent"].includes(me.role) || !client) return;
+    const channel = client
       .channel("mc-feature-visibility-" + me.role)
       .on("postgres_changes", { event: "*", schema: "public", table: "mc_feature_audience_settings" }, async () => {
-        const { data, error } = await supabase.from("mc_feature_audience_settings").select("feature_key,audience,enabled");
+        const { data, error } = await client.from("mc_feature_audience_settings").select("feature_key,audience,enabled");
         if (error) return;
         const next: Record<string, boolean> = {};
         for (const row of data ?? []) next[String(row.feature_key) + ":" + String(row.audience)] = Boolean(row.enabled);
         setAudienceVisibility(next);
       })
       .subscribe();
-    return () => { void supabase.removeChannel(channel); };
+    return () => { void client.removeChannel(channel); };
   }, [me?.role, setAudienceVisibility]);
 
   useEffect(() => {
