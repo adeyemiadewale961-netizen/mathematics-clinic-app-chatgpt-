@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, Plus, Trash2, Volume2 } from "lucide-react";
 import { supabase } from "@/lib/auth/supabase-client";
 import { useClinic } from "@/lib/clinic/store";
+import { promptOneSignalPermission } from "@/lib/clinic/onesignal";
 
 type Slot = {
   id: string;
@@ -207,6 +208,12 @@ export function TTTScreen() {
   };
 
   const requestAlarmPermission = async () => {
+    const oneSignalPrompted = await promptOneSignalPermission().catch(() => false);
+    if (oneSignalPrompted) {
+      setAlarmPermission(typeof Notification !== "undefined" ? Notification.permission : "default");
+      setMessage("Allow Mathematics Clinic notifications in the prompt so scheduled tasks can reach this phone.");
+      return;
+    }
     if (typeof Notification === "undefined") { setMessage("This device does not expose browser notifications. Enable app notifications in Android settings."); return; }
     const permission = await Notification.requestPermission();
     setAlarmPermission(permission);
