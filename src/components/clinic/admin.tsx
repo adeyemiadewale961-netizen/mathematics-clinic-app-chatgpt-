@@ -390,6 +390,8 @@ export function AdminScreen() {
   const [correct, setCorrect] = useState<Choice>("C");
   const [level, setLevel] = useState<Level>(2);
   const [deskSection, setDeskSection] = useState<"controls"|"questionBank"|"finance"|"media"|"people">("controls");
+  const deskSections = [["controls","App controls"],["questionBank","Question Bank"],["finance","Finance"],["media","Media & adverts"],["people","People & safety"]] as const;
+  const alphabeticFeatures = [...FEATURES].sort((a,b) => a.label.localeCompare(b.label));
 
   if (!me) return <Card>Sign in to access the Lead Desk.</Card>;
   if (directorAccessChecking) return <Card>Verifying your assigned Clinic permissions…</Card>;
@@ -403,7 +405,7 @@ export function AdminScreen() {
         Manage which features are available and review clinic content.
       </p>
       <div className="grid grid-cols-2 gap-2" role="tablist" aria-label="Lead desk departments">
-        {([["controls","App controls"],["questionBank","Question Bank"],["finance","Finance"],["media","Media & adverts"],["people","People & safety"]] as const).map(([id,label]) => <button key={id} type="button" role="tab" aria-selected={deskSection===id} onClick={() => setDeskSection(id)} className={`min-h-11 rounded-xl border p-3 text-left text-sm font-semibold ${deskSection===id ? "border-clinic bg-clinic/10 text-clinic" : "border-line bg-card"}`}>{label}</button>)}
+        {[...deskSections].sort((a,b) => a[1].localeCompare(b[1])).map(([id,label]) => <button key={id} type="button" role="tab" aria-selected={deskSection===id} onClick={() => setDeskSection(id)} className={`min-h-11 rounded-xl border p-3 text-left text-sm font-semibold ${deskSection===id ? "border-clinic bg-clinic/10 text-clinic" : "border-line bg-card"}`}>{label}</button>)}
       </div>
       <DeskRules lead={lead} />
 
@@ -416,7 +418,7 @@ export function AdminScreen() {
         <div hidden={deskSection !== "controls"}><Card>
           <h3 className="font-semibold">Hide a feature</h3>
           <ul className="mt-3 space-y-2">
-            {FEATURES.map((feature) => {
+            {alphabeticFeatures.map((feature) => {
               const off = hidden.includes(feature.id);
               return (
                 <li key={feature.id} className="flex items-center justify-between gap-3 text-sm">
@@ -580,7 +582,7 @@ export function AdminScreen() {
           </p>
           <p className="mt-1 text-xs text-muted"></p>
           <div className="mt-3 space-y-3">
-            {vaults.map((vault) => (
+            {[...vaults].sort((a,b) => a.label.localeCompare(b.label)).map((vault) => (
               <VaultForm key={vault.id} vault={vault} onSave={saveVault} onRemove={() => removeVault(vault.id)} />
             ))}
             <Btn
@@ -617,6 +619,7 @@ export function AdminScreen() {
           <ul className="mt-2 space-y-2">
             {people
               .filter((person) => person.role !== "lead")
+              .sort((a,b) => a.fullName.localeCompare(b.fullName))
               .map((person) => (
                 <li key={person.id} className="flex items-center justify-between gap-2 text-sm">
                   <button className="text-left" onClick={() => push({ name: "inspector", userId: person.id })}>
@@ -645,7 +648,7 @@ export function AdminScreen() {
       {lead ? (
         <div hidden={deskSection !== "media"}><Card>
           <h3 className="font-semibold">Advert schedule</h3>
-          {adverts.map((ad) => (
+          {[...adverts].sort((a,b) => a.sponsor.localeCompare(b.sponsor)).map((ad) => (
             <div key={ad.id} className="mt-2 flex items-center justify-between gap-2 text-sm">
               <span>{ad.sponsor}</span>
               <select
@@ -687,6 +690,7 @@ export function AdminScreen() {
           <ul className="mt-2 space-y-2 text-sm">
             {messages
               .filter((m) => m.archived)
+              .sort((a,b) => a.text.localeCompare(b.text))
               .map((m) => (
                 <li key={m.id} className="flex items-center justify-between gap-2">
                   <span className="truncate">{m.text}</span>
