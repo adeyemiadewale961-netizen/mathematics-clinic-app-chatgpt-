@@ -836,6 +836,14 @@ export function GuideScreen() {
   );
 }
 
+function profileGender(value: string | undefined) {
+  const normalised = (value ?? "").trim().toLowerCase();
+  if (normalised === "male") return "Male";
+  if (normalised === "female") return "Female";
+  if (normalised === "other") return "Other";
+  return "Prefer not to say";
+}
+
 export function ProfileScreen() {
   const me = useClinic((state) => state.me());
   const logout = useClinic((state) => state.logout);
@@ -846,7 +854,7 @@ export function ProfileScreen() {
   const [details, setDetails] = useState({
     fullName: me?.fullName ?? "",
     phone: me?.phone ?? "",
-    gender: me?.gender ?? "Prefer not to say",
+    gender: profileGender(me?.gender),
     state: me?.state ?? "",
     country: me?.country ?? "",
     birthYear: me?.age ? String(new Date().getFullYear() - me.age) : "",
@@ -869,7 +877,7 @@ export function ProfileScreen() {
     setDetails({
       fullName: me.fullName ?? "",
       phone: me.phone ?? "",
-      gender: me.gender || "Prefer not to say",
+      gender: profileGender(me.gender),
       state: me.state ?? "",
       country: me.country ?? "",
       birthYear: me.age ? String(new Date().getFullYear() - me.age) : "",
@@ -888,7 +896,7 @@ export function ProfileScreen() {
         ...current,
         fullName: typeof data.display_name === "string" && data.display_name ? data.display_name : current.fullName,
         phone: typeof data.phone === "string" ? data.phone : current.phone,
-        gender: typeof data.gender === "string" && data.gender ? data.gender : current.gender,
+        gender: typeof data.gender === "string" && data.gender ? profileGender(data.gender) : current.gender,
         state: typeof data.state === "string" ? data.state : current.state,
         country: typeof data.country === "string" ? data.country : current.country,
         birthYear: typeof data.birth_year === "number" ? String(data.birth_year) : current.birthYear,

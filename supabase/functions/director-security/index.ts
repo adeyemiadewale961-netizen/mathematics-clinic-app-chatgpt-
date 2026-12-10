@@ -69,7 +69,7 @@ Deno.serve(async (request: Request) => {
     return { account, error: null };
   };
 
-  const verifyAnswers = async (answersValue: unknown, email: string) => {
+  const verifyAnswers = async (answersValue: unknown) => {
     if (!Array.isArray(answersValue) || answersValue.length !== 3) return false;
     const answers = answersValue as Array<Record<string, unknown>>;
     const submitted = new Map<string, string>();
@@ -103,17 +103,24 @@ Deno.serve(async (request: Request) => {
 
     const currentPin = typeof body.current_pin === "string" ? body.current_pin : "";
     const answersValue = body.answers;
+    const limited = await rateLimit(auth.user.email ?? auth.user.id, "director_security_enrollment");
+    if (limited.error) return limited.error;
     if (!/^\d{4}$/.test(currentPin) || !Array.isArray(answersValue) || answersValue.length !== 3) {
       return json({ error: "Enter your current four-digit PIN and three security questions with answers." }, 400);
     }
     const { data: account, error: accountError } = await admin.from("mc_clinic_accounts")
-      .select("pin_hash,pin_hash_scheme").eq("clinic_id", "MCA01").maybeSingle();
-    if (accountError || !account?.pin_hash || account.pin_hash_scheme !== "bcrypt") {
+      .select("account_status,pin_hash,pin_hash_scheme").eq("clinic_id", "MCA01").maybeSingle();
+    if (accountError || account?.account_status !== "active" || !account?.pin_hash || account.pin_hash_scheme !== "bcrypt") {
       return json({ error: "Your Director PIN could not be verified." }, 503);
     }
     let pinMatches = false;
     try { pinMatches = await bcrypt.compare(currentPin, account.pin_hash); } catch { pinMatches = false; }
-    if (!pinMatches) return json({ error: "Your current PIN is incorrect." }, 403);
+    if (!pinMatches) {
+      await admin.rpc("mc_clinic_record_pin_failure_with_alert", { p_clinic_id: "MCA01", p_actor_user_id: auth.user.id, p_attempted_phone: null, p_attempted_phone_verified: false });
+      return json({ error: "Your current PIN is incorrect." }, 403);
+    }
+    const { error: clearPinError } = await admin.rpc("mc_clinic_clear_pin_failures", { p_clinic_id: "MCA01" });
+    if (clearPinError) return json({ error: "PIN verified, but the security counter could not be cleared." }, 503);
 
     const rows: Array<{ clinic_id: string; question_key: string; answer_hash: string; updated_by: string }> = [];
     const seen = new Set<string>();
@@ -146,7 +153,7 @@ Deno.serve(async (request: Request) => {
     if (limited.error) return limited.error;
     const { account, error: accountFailure } = await getDirectorAccount(email);
     if (accountFailure || !account) return accountFailure ?? json({ error: "Recovery details could not be verified." }, 403);
-    const verified = await verifyAnswers(body.answers, email);
+    const verified = await verifyAnswers(body.answers);
     if (!verified) return json({ error: "The security answers could not be verified. Please check them and try again." }, 403);
 
     if (action === "reset_pin") {
