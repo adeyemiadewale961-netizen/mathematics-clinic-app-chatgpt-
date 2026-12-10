@@ -80,6 +80,8 @@ export function TTTScreen() {
     try {
       const auth = await supabase.auth.getUser();
       if (auth.error || !auth.data.user) throw new Error("Please sign in again to open your timetable.");
+      const defaults = await supabase.rpc("mc_ttt_ensure_defaults");
+      if (defaults.error) throw defaults.error;
       if (isParent) {
         const result = await supabase.rpc("mc_ttt_list_children");
         if (result.error) throw result.error;
@@ -95,6 +97,8 @@ export function TTTScreen() {
         });
       }
       if (isParent && childId) {
+        const childDefaults = await supabase.rpc("mc_ttt_ensure_child_defaults", { p_child_user_id: childId });
+        if (childDefaults.error) throw childDefaults.error;
         const result = await supabase.rpc("mc_ttt_get_child_slots", { p_child_user_id: childId });
         if (result.error) throw result.error;
         setSlots((result.data ?? []) as Slot[]);
