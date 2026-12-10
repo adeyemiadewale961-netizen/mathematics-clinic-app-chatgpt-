@@ -4,7 +4,6 @@ import { Shell } from "@/components/clinic/chrome";
 import { AssignmentScreens, CompDetail, CompeteHome, VideoVoteScreen } from "@/components/clinic/compete";
 import { Away, Gate, LockGate, restoreVerifiedClinicSession } from "@/components/clinic/gate";
 import { CoinDesk, HomeScreen, LiveScreen, PracticeSetup, ReviewScreen, SessionScreen, VideoScreen } from "@/components/clinic/learn";
-import { Splash } from "@/components/clinic/splash";
 import { MultiplicationChallenge } from "@/components/clinic/multiplication";
 import { WorkflowDesk } from "@/components/clinic/workflow-desk";
 import {
@@ -35,7 +34,6 @@ import { ShareWhatYouLearned } from "@/components/clinic/share-what-you-learned"
 import { StaffTasksScreen } from "@/components/clinic/staff-tasks";
 
 export function ClinicRoot() {
-  const [splashDone, setSplashDone] = useState(false);
   const [booted, setBooted] = useState(false);
   const [passwordRecovery, setPasswordRecovery] = useState(false);
 
@@ -49,25 +47,24 @@ export function ClinicRoot() {
 
   useEffect(() => {
     let live = true;
-    void Promise.resolve(useClinic.persist.rehydrate())
-      .then(async () => {
-        await restoreVerifiedClinicSession();
-      })
-      .finally(() => {
-        if (!live) return;
-        const state = useClinic.getState();
-        if (!state.themeChosen) state.setLook({ theme: "soft", themeChosen: true });
-        document.documentElement.dataset.theme = useClinic.getState().theme;
-        setBooted(true);
+    void Promise.resolve(useClinic.persist.rehydrate()).then(() => {
+      if (!live) return;
+      const state = useClinic.getState();
+      if (!state.themeChosen) state.setLook({ theme: "soft", themeChosen: true });
+      document.documentElement.dataset.theme = useClinic.getState().theme;
+      // Render the saved screen immediately. Verify the existing Supabase session
+      // in the background so a slow network never holds the user at a startup logo.
+      setBooted(true);
+      void restoreVerifiedClinicSession().catch(() => {
+        // The verified-session helper preserves a valid local session on transient outages.
       });
-    return () => {
-      live = false;
-    };
+    }).catch(() => {
+      if (live) setBooted(true);
+    });
+    return () => { live = false; };
   }, []);
 
-  if (!splashDone || !booted) {
-    return <Splash onDone={() => setSplashDone(true)} />;
-  }
+  if (!booted) return <div className="min-h-dvh bg-paper" aria-busy="true" />;
 
   return <ClinicApp passwordRecovery={passwordRecovery} onPasswordRecoveryComplete={() => setPasswordRecovery(false)} />;
 }
