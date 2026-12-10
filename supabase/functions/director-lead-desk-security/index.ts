@@ -104,10 +104,20 @@ Deno.serve(async (request: Request) => {
     let matches = false;
     try { matches = await bcrypt.compare(centrePin, account.pin_hash); } catch { matches = false; }
     if (!matches) return json({ error: "The Director Centre PIN is incorrect." }, 403);
-    const hashes = await Promise.all(answers.map((answer) => bcrypt.hash(answer, 12)));
-    const rows = keys.map((question_key, i) => ({ clinic_id: "MCA01", question_key, answer_hash: hashes[i], updated_by: actorId }));
-    const { error: answerError } = await admin.from("mc_director_security_answers").upsert(rows, { onConflict: "clinic_id,question_key" });
-    if (answerError) return json({ error: "The private entries could not be saved." }, 503);
+    const [{ count: savedAnswerCount, error: savedAnswerError }, { data: existingCredential, error: existingCredentialError }] = await Promise.all([
+      admin.from("mc_director_security_answers").select("question_key", { count: "exact", head: true }).eq("clinic_id", "MCA01"),
+      admin.from("mc_user_pin_credentials").select("user_id").eq("user_id", actorId).eq("credential_scope", "lead_desk").maybeSingle(),
+    ]);
+    if (savedAnswerError || existingCredentialError) return json({ error: "Existing private security setup could not be checked." }, 503);
+    if (existingCredential) return json({ error: "Lead Desk security is already configured. Use the change or recovery process; initial setup cannot overwrite it." }, 409);
+    if (savedAnswerCount && savedAnswerCount !== 8) return json({ error: "A partial private-check setup needs support before it can be safely completed." }, 409);
+    if (savedAnswerCount === 8 && !await verifyAnswers(body.answers)) return json({ error: "The existing private entries do not match. They cannot be replaced through setup." }, 403);
+    const hashes = savedAnswerCount === 8 ? null : await Promise.all(answers.map((answer) => bcrypt.hash(answer, 12)));
+    if (hashes) {
+      const rows = keys.map((question_key, i) => ({ clinic_id: "MCA01", question_key, answer_hash: hashes[i], updated_by: actorId }));
+      const { error: answerError } = await admin.from("mc_director_security_answers").upsert(rows, { onConflict: "clinic_id,question_key" });
+      if (answerError) return json({ error: "The private entries could not be saved." }, 503);
+    }
     const pinHash = await bcrypt.hash(newPin, 12);
     const { error: pinError } = await admin.from("mc_user_pin_credentials").upsert({
       user_id: actorId, credential_scope: "lead_desk", pin_hash: pinHash, pin_hash_scheme: "bcrypt",
@@ -146,10 +156,18 @@ Deno.serve(async (request: Request) => {
     if (limited) return limited;
     const newPin = typeof body.new_pin === "string" ? body.new_pin : "";
     if (!validPin(newPin)) return json({ error: "Choose a less predictable four-digit PIN." }, 400);
-    const lastSignIn = auth.user.last_sign_in_at ? Date.parse(auth.user.last_sign_in_at) : 0;
-    if (!lastSignIn || Date.now() - lastSignIn > 5 * 60 * 1000 || lastSignIn > Date.now() + 60_000) {
-      return json({ error: "Complete email one-time-code verification again before recovery." }, 401);
-    }
+    let jwtPayload: Record<string, unknown> = {};
+    try {
+      const encoded = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+      jwtPayload = JSON.parse(atob(encoded.padEnd(Math.ceil(encoded.length / 4) * 4, "=")));
+    } catch { jwtPayload = {}; }
+    const amr = Array.isArray(jwtPayload.amr) ? jwtPayload.amr as Array<Record<string, unknown>> : [];
+    const nowSeconds = Math.floor(Date.now() / 1000);
+    const recentEmailOtp = amr.some((item) =>
+      item.method === "otp" && typeof item.timestamp === "number" &&
+      nowSeconds - item.timestamp >= 0 && nowSeconds - item.timestamp <= 300
+    );
+    if (!recentEmailOtp) return json({ error: "Complete a fresh email one-time-code verification before recovery." }, 401);
     if (!await verifyAnswers(body.answers)) return json({ error: "The private entries could not be verified." }, 403);
     const pinHash = await bcrypt.hash(newPin, 12);
     const { error: saveError } = await admin.from("mc_user_pin_credentials").upsert({
