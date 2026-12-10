@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Btn, Card, Field, Area } from "@/components/clinic/chrome";
 import { MultiScan, SingleScan } from "@/components/clinic/scan";
 import { useClinic } from "@/lib/clinic/store";
@@ -178,6 +178,19 @@ function ManagedLessonsScreen() {
   const [selectedTopic,setSelectedTopic]=useState("");
   const [error,setError]=useState("");
   const [expandedDefinitions,setExpandedDefinitions]=useState<string[]>([]);
+  const touchStartX = useRef<number | null>(null);
+  const handleLevelSwipeEnd = (endX: number) => {
+    if (chosen) return;
+    const startX = touchStartX.current;
+    touchStartX.current = null;
+    if (startX === null || Math.abs(endX - startX) < 55) return;
+    const currentIndex = allowedLevels.indexOf(selectedLevel);
+    const nextLevel = allowedLevels[currentIndex + (endX < startX ? 1 : -1)];
+    if (nextLevel !== undefined) {
+      setSelectedLevel(nextLevel);
+      setSelectedTopic("");
+    }
+  };
   useEffect(()=>{
     let active=true;
     const load=async()=>{
@@ -215,11 +228,24 @@ function ManagedLessonsScreen() {
     <button type="button" className="text-xs font-semibold underline" onClick={()=>setExpandedDefinitions(old=>old.includes(item.id)?old.filter(id=>id!==item.id):[...old,item.id])}>{expandedDefinitions.includes(item.id)?"Hide definition of terminologies":"Show definition of terminologies"}</button>
     {expandedDefinitions.includes(item.id)?<p className="mt-2 rounded-lg bg-mist p-3 text-sm">{item.description}</p>:null}
   </div>:null;
-  return <div className="space-y-3">
+  return <div
+    className="space-y-3 touch-pan-y"
+    onTouchStart={(event) => {
+      if (!chosen) touchStartX.current = event.changedTouches[0]?.clientX ?? null;
+    }}
+    onTouchEnd={(event) => {
+      const endX = event.changedTouches[0]?.clientX;
+      if (endX !== undefined) handleLevelSwipeEnd(endX);
+    }}
+    aria-label="Swipe left to advance academic level or right to go back"
+  >
     <h2 className="font-display text-3xl text-navy">{me.role==="student"?"Lessons":"Academic Lessons"}</h2>
     <p className="text-sm text-muted">Your access is cumulative. Select a curriculum section, topic, then subtopic. Definitions open independently.</p>
     {!chosen?<>
-      <div className="flex flex-wrap gap-2">{allowedLevels.map(n=><Btn key={n} tone={selectedLevel===n?"clinic":"ghost"} onClick={()=>{setSelectedLevel(n);setSelectedTopic("");}}>Level {n}</Btn>)}</div>
+      <div>
+        <div className="flex flex-nowrap gap-2 overflow-x-auto pb-1">{allowedLevels.map(n=><Btn key={n} tone={selectedLevel===n?"clinic":"ghost"} onClick={()=>{setSelectedLevel(n);setSelectedTopic("");}}>Level {n}</Btn>)}</div>
+        {allowedLevels.length > 1 ? <p className="mt-1 text-xs text-muted">Swipe left for the next level, or right to return. You can also tap a level above.</p> : null}
+      </div>
       {visible.filter(x=>!x.parent_topic_id).map(item=>{
         const sections=["Introduction to Algebraic Expressions (The Most Important and Inevitable Topic That Cuts Across All Topics)","Algebra","Trigonometry","Geometry and Mensuration","Statistics and Probability","Calculus — A-Level / Advanced Level","Additional Topics — WAEC Extension"];
         const index=sections.indexOf(item.title);
