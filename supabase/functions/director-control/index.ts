@@ -68,7 +68,28 @@ Deno.serve(async(req:Request)=>{
   const {data:hasPermission,error:permissionError}=await admin.rpc("mc_has_department_permission",{p_user_id:actorId,p_permission_key:permissionKey});
   if(permissionError)return reply({error:"Department permission could not be verified."},503);
   if(!hasPermission)return reply({error:"Global Director permission or the required department permission is required."},403);
- }else if(!isDirector)return reply({error:"Global Director permission required."},403);
+ 
+}else if(!isDirector)return reply({error:"Global Director permission required."},403);
+ if(body.action==="feature_visibility_overview"){
+  const {data,error}=await admin.from("mc_feature_audience_settings").select("feature_key,audience,enabled,updated_at").order("feature_key");
+  if(error)return reply({error:"Feature visibility settings could not be loaded."},503);
+  return reply({settings:data??[]});
+ }
+ if(body.action==="set_feature_visibility"){
+  const featureKey=String(body.feature_key??"").trim();
+  const audience=String(body.audience??"");
+  if(!/^[a-z][a-z0-9._-]{1,79}$/.test(featureKey)||!["student","teacher","parent"].includes(audience)||typeof body.enabled!=="boolean")
+   return reply({error:"Choose a valid feature, audience and On/Off value."},400);
+  const {data,error}=await admin.from("mc_feature_audience_settings").upsert({
+   feature_key:featureKey,audience,enabled:body.enabled,updated_by:actorId,updated_at:new Date().toISOString()
+  },{onConflict:"feature_key,audience"}).select("feature_key,audience,enabled,updated_at").single();
+  if(error)return reply({error:"Feature visibility could not be saved."},500);
+  await admin.from("mc_director_audit_log").insert({
+   actor_user_id:actorId,action:"feature_audience_visibility_changed",target_type:"feature",
+   target_id:featureKey,details:{audience,enabled:body.enabled}
+  });
+  return reply({setting:data});
+ }
  const fail=(e:{code?:string;message?:string}|null,fallback:string)=>{if(!e)return null;if(e.code==="42501")return reply({error:"You are not authorised to perform this action."},403);if(e.code==="23505")return reply({error:"That record already exists."},409);if(e.code==="22023")return reply({error:e.message||"The supplied information is invalid."},400);if(e.code==="P0002")return reply({error:"The requested record was not found."},404);if(e.code==="55000")return reply({error:e.message||"The requested state change is not allowed."},409);return reply({error:fallback},500);};
  if(body.action==="task_assignees"){
   const {data:roles,error:rolesError}=await admin.from("user_roles").select("user_id,role,branch_id").in("role",["admin","lead","manager"]).is("branch_id",null).order("created_at",{ascending:false});

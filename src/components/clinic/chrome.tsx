@@ -39,6 +39,7 @@ import { compactId } from "@/lib/clinic/cloud";
 import { screenBrief, screenTitle, useClinic } from "@/lib/clinic/store";
 import type { FeatureId, Screen, TabId } from "@/lib/clinic/types";
 import { TABS } from "@/lib/clinic/types";
+import { supabase } from "@/lib/auth/supabase-client";
 
 export function ThemeSwitch() {
   const theme = useClinic((s) => s.theme);
@@ -186,6 +187,7 @@ const ICONS: Record<TabId, typeof Home> = {
 
 export function Shell({ children }: { children: ReactNode }) {
   const me = useClinic((s) => s.me());
+  const setAudienceVisibility = useClinic((s) => s.setAudienceVisibility);
   const shown = useClinic((s) => s.shown);
   const activeTab = useClinic((s) => s.activeTab);
   const stacks = useClinic((s) => s.stacks);
@@ -211,6 +213,9 @@ export function Shell({ children }: { children: ReactNode }) {
   const [noticeOff, setNoticeOff] = useState<Record<string, boolean>>({});
   const noticeHold = useRef<number | null>(null);
   const [staffHint, setStaffHint] = useState(false);
+  const [exitHint, setExitHint] = useState(false);
+  const lastRootBackAt = useRef(0);
+  const exitHintTimer = useRef<number | null>(null);
   const start = useRef<{ x: number; y: number; lock: "x" | "y" | null } | null>(null);
   const hold = useRef<number | null>(null);
   const theme = useClinic((s) => s.theme);
@@ -265,6 +270,21 @@ export function Shell({ children }: { children: ReactNode }) {
     document.documentElement.dataset.theme = theme;
     document.documentElement.dataset.size = textSize;
   }, [theme, textSize]);
+  useEffect(() => {
+    const client = supabase;
+    if (!me || !["student", "teacher", "parent"].includes(me.role) || !client) return;
+    const channel = client
+      .channel("mc-feature-visibility-" + me.role)
+      .on("postgres_changes", { event: "*", schema: "public", table: "mc_feature_audience_settings" }, async () => {
+        const { data, error } = await client.from("mc_feature_audience_settings").select("feature_key,audience,enabled");
+        if (error) return;
+        const next: Record<string, boolean> = {};
+        for (const row of data ?? []) next[String(row.feature_key) + ":" + String(row.audience)] = Boolean(row.enabled);
+        setAudienceVisibility(next);
+      })
+      .subscribe();
+    return () => { void client.removeChannel(channel); };
+  }, [me?.role, setAudienceVisibility]);
 
   useEffect(() => {
     if (!tts || typeof window === "undefined" || !window.speechSynthesis) return;
@@ -280,6 +300,15 @@ export function Shell({ children }: { children: ReactNode }) {
   }, [screen, tts, activeTab]);
 
   const leaveOrBack = () => {
+    if (screen.name === "dmc") {
+      const directorBack = new Event("mc-director-back-request", { cancelable: true });
+      window.dispatchEvent(directorBack);
+      if (directorBack.defaultPrevented) return;
+      pop();
+      setTab("home");
+      setTabFocused(false);
+      return;
+    }
     if (atRoot && tabFocused) {
       setTab("home");
       setTabFocused(false);
@@ -292,6 +321,26 @@ export function Shell({ children }: { children: ReactNode }) {
     const pushState = () => history.pushState({ matsHub: true }, "");
     pushState();
     const onPop = () => {
+      if (atRoot && !tabFocused) {
+        const now = Date.now();
+        if (now - lastRootBackAt.current <= 2000) {
+          lastRootBackAt.current = 0;
+          setExitHint(false);
+          if (exitHintTimer.current !== null) window.clearTimeout(exitHintTimer.current);
+          exitHintTimer.current = null;
+          return;
+        }
+        lastRootBackAt.current = now;
+        setExitHint(true);
+        if (exitHintTimer.current !== null) window.clearTimeout(exitHintTimer.current);
+        exitHintTimer.current = window.setTimeout(() => {
+          lastRootBackAt.current = 0;
+          exitHintTimer.current = null;
+          setExitHint(false);
+        }, 2000);
+        pushState();
+        return;
+      }
       leaveOrBack();
       pushState();
     };
@@ -501,6 +550,11 @@ export function Shell({ children }: { children: ReactNode }) {
                   <Btn onClick={() => { clearCoinNeed(); push({ name: "coins" }); }}>Purchase coins</Btn>
                   <Btn tone="ghost" onClick={clearCoinNeed}>Close</Btn>
                 </div>
+              </div>
+            ) : null}
+            {exitHint ? (
+              <div role="status" className="mb-3 rounded-xl border border-line bg-card px-4 py-3 text-center text-sm font-semibold text-navy">
+                Press Back again within 2 seconds to exit Mathematics Clinic.
               </div>
             ) : null}
             {staffHint ? (
