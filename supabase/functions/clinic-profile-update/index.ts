@@ -86,12 +86,6 @@ Deno.serve(async (request: Request) => {
     if (!["", "Mr", "Miss", "Mrs"].includes(value)) return json({ error: "Choose a valid title or salutation." }, 400);
     accountChanges.salutation = value || null;
   }
-  if (Object.prototype.hasOwnProperty.call(body, "phone")) {
-    const raw = typeof body.phone === "string" ? body.phone.trim() : "";
-    const phone = raw.replace(/[^0-9+]/g, "");
-    if (phone && !/^\+?\d{8,15}$/.test(phone)) return json({ error: "Enter a valid phone number with 8 to 15 digits." }, 400);
-    accountChanges.phone = phone || null; profileChanges.phone = phone || null;
-  }
   if (Object.prototype.hasOwnProperty.call(body, "gender")) {
     const raw = typeof body.gender === "string" ? body.gender.trim().toLowerCase() : "";
     const genderMap: Record<string, string> = { male: "Male", female: "Female", other: "Other", "prefer not to say": "Prefer not to say" };

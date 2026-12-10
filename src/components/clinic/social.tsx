@@ -6,7 +6,7 @@ import { P2PRoom, type PeerInfo } from "@/lib/multiplayer/p2p";
 import { careRoomId } from "@/lib/multiplayer/care-room";
 import { compactId, digestPin } from "@/lib/clinic/cloud";
 import { supabase } from "@/lib/auth/supabase-client";
-import { getParentLinkedChildren, getClinicDirectory, type ClinicDirectoryContact, listParentCoinRequests, respondToParentCoinRequest, postponeParentCoinRequest, type ParentLinkedChild, type ParentCoinRequest, changeMyClinicPin, updateMyClinicProfile } from "@/lib/auth/clinic-auth";
+import { getParentLinkedChildren, getClinicDirectory, type ClinicDirectoryContact, listParentCoinRequests, respondToParentCoinRequest, postponeParentCoinRequest, type ParentLinkedChild, type ParentCoinRequest, changeMyClinicPin, updateMyClinicProfile, updateMyClinicPhone } from "@/lib/auth/clinic-auth";
 import { loadPublishedClinicAdverts, playClinicAdvertVideo, uploadClinicDriveMedia, uploadClinicProfilePhoto, type ClinicPublishedAdvert } from "@/lib/clinic/backend-auth";
 import { createClinicInvite, listClinicInvites, listClinicNotifications, markClinicNotificationRead } from "@/lib/clinic/workflows";
 import { promptOneSignalPermission } from "@/lib/clinic/onesignal";
@@ -925,7 +925,6 @@ export function ProfileScreen() {
     const result = await updateMyClinicProfile({
       full_name: details.fullName.trim(),
       salutation: details.salutation,
-      phone: details.phone.trim(),
       gender: details.gender,
       state: details.state.trim(),
       country: details.country.trim(),
@@ -934,10 +933,21 @@ export function ProfileScreen() {
     });
     setDetailsBusy(false);
     if (!result.ok) { setDetailsError(result.error); return; }
+    const contactPhone = details.phone.trim();
+    let savedPhone = me.phone ?? "";
+    if (contactPhone !== savedPhone.trim()) {
+      const phoneResult = await updateMyClinicPhone(contactPhone);
+      if (!phoneResult.ok) {
+        setDetailsError("Other profile details were saved, but your contact phone number was not: " + phoneResult.error);
+        setDetailsBusy(false);
+        return;
+      }
+      savedPhone = phoneResult.phone;
+    }
     const age = birthYear === null ? me.age : new Date().getFullYear() - birthYear;
     useClinic.setState((state) => ({
       people: state.people.map((person) => person.id === me.id ? {
-        ...person, fullName: details.fullName.trim(), salutation: details.salutation as "Mr" | "Miss" | "Mrs" | "", phone: details.phone.trim(),
+        ...person, fullName: details.fullName.trim(), salutation: details.salutation as "Mr" | "Miss" | "Mrs" | "", phone: savedPhone,
         gender: details.gender, state: details.state.trim(), country: details.country.trim(),
         age, level: level as 1 | 2 | 3,
       } : person),
@@ -1027,7 +1037,8 @@ export function ProfileScreen() {
           </label>
           <label className="mt-3 block text-sm font-semibold">Full name<Field className="mt-1" value={details.fullName} onChange={(event) => setDetails((current) => ({ ...current, fullName: event.target.value }))} autoComplete="name" /></label>
           <label className="mt-3 block text-sm font-semibold">Email address<Field className="mt-1" value={me.email} readOnly aria-label="Email address" /></label>
-          <label className="mt-3 block text-sm font-semibold">Contact phone<Field className="mt-1" type="tel" inputMode="tel" autoComplete="tel" value={details.phone} onChange={(event) => setDetails((current) => ({ ...current, phone: event.target.value }))} /></label>
+          <label className="mt-3 block text-sm font-semibold">Your contact phone number<Field className="mt-1" type="tel" inputMode="tel" autoComplete="tel" value={details.phone} onChange={(event) => setDetails((current) => ({ ...current, phone: event.target.value }))} /></label>
+          <p className="mt-1 text-xs text-muted">Only authorized Mathematics Clinic administrators can see your number and call you.</p>
           <label className="mt-3 block text-sm font-semibold">Gender
             <select className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-3 text-sm" value={details.gender} onChange={(event) => setDetails((current) => ({ ...current, gender: event.target.value }))}>
               <option>Male</option><option>Female</option><option>Other</option><option>Prefer not to say</option>
