@@ -245,6 +245,12 @@ function ManagedLessonsScreen() {
         {question.notes?<details className="mt-3 rounded-lg bg-mist p-3"><summary className="cursor-pointer text-sm font-semibold">Written notes</summary><p className="mt-2 whitespace-pre-wrap text-sm">{question.notes}</p></details>:null}
         {question.youtubeId?<Btn className="mt-3 w-full" onClick={()=>{markWatched(question.id);push({name:"video",youtubeId:question.youtubeId,title:question.prompt});}}>Watch solution</Btn>:null}
       </Card>)}
+      <div className="grid grid-cols-2 gap-2 border-t border-line pt-3">
+        <Btn tone="ghost" onClick={()=>push({name:"practice"})}>Practice</Btn>
+        <Btn tone="ghost" onClick={()=>push({name:"bank"})}>Question Bank</Btn>
+        <Btn tone="ghost" onClick={()=>push({name:"competitions"})}>Competitions</Btn>
+        <Btn tone="ghost" onClick={()=>push({name:"progress"})}>My progress</Btn>
+      </div>
       {!children.length&&!linked.length&&!linkedQuestions.length?<p className="text-sm text-muted">No published subtopics, videos or practice questions are linked here yet.</p>:null}
     </>}
     {error?<p role="alert" className="text-sm text-miss">{error}</p>:null}
