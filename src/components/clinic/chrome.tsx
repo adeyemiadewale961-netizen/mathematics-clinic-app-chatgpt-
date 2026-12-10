@@ -289,7 +289,7 @@ export function Shell({ children }: { children: ReactNode }) {
     const resume = () => {
       if (document.visibilityState !== "visible") return;
       // Re-open the realtime transport after Android/WebView suspends the page.
-      try { supabase?.realtime.connect(); } catch { /* Realtime also retries automatically. */ }
+      try { if (supabase) void supabase.realtime.connect().catch(() => {}); } catch { /* Realtime also retries automatically. */ }
       window.dispatchEvent(new Event("mc-app-resumed"));
     };
     document.addEventListener("visibilitychange", resume);
