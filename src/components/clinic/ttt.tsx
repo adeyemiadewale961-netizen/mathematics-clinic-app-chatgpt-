@@ -343,7 +343,7 @@ export function TTTAlarmWatcher() {
     if (!me || !supabase) return;
     let active = true;
     let slots: Slot[] = [];
-    let channel: ReturnType<typeof supabase.channel> | null = null;
+    let channel: ReturnType<NonNullable<typeof supabase>["channel"]> | null = null;
     const load = async () => {
       const auth = await supabase.auth.getUser();
       if (!active || !auth.data.user) return;
