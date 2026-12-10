@@ -3,6 +3,7 @@ import { Fingerprint, ShieldCheck } from "lucide-react";
 import { Btn, Card, Field } from "@/components/clinic/chrome";
 import { supabase } from "@/lib/auth/supabase-client";
 import { useClinic } from "@/lib/clinic/store";
+import { digestPin } from "@/lib/clinic/cloud";
 
 const QUESTIONS = [
   ["first_school", "What was the name of your first school?"],
@@ -85,6 +86,10 @@ export function DirectorSecuritySettings() {
         ...(action === "reset_pin" ? { new_pin: newPin } : {}),
       });
       setMessage(String(result.message ?? "Recovery request completed."));
+      if (action === "reset_pin") {
+        const pinHash = await digestPin(newPin);
+        useClinic.setState((state) => ({ people: state.people.map((person) => person.id === me.id ? { ...person, pinHash } : person) }));
+      }
       setRecoveryAnswers({});
       setNewPin(""); setConfirmPin("");
     } catch (cause) {

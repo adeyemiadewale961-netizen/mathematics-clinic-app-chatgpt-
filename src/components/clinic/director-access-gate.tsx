@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode, type FormEvent } from "react";
 import { Fingerprint, LockKeyhole } from "lucide-react";
 import { Btn, Card, Field } from "@/components/clinic/chrome";
 import { supabase } from "@/lib/auth/supabase-client";
@@ -47,7 +47,7 @@ export function DirectorAccessGate({ mode, children }: { mode: "staff" | "direct
     };
   }, [unlocked, armIdleLock, lock]);
 
-  const submitPin = async (event: React.FormEvent<HTMLFormElement>) => {
+  const submitPin = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!supabase) { setError("Secure sign-in is not configured."); return; }
     if (!/^\d{4}$/.test(pin)) { setError("Enter your four-digit Clinic PIN."); return; }

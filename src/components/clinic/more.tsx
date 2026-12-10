@@ -8,6 +8,7 @@ import { type Role } from "@/lib/clinic/types";
 import { listClinicLeaderboard } from "@/lib/clinic/workflows";
 import { supabase } from "@/lib/auth/supabase-client";
 import { changeMyClinicPin } from "@/lib/auth/clinic-auth";
+import { digestPin } from "@/lib/clinic/cloud";
 import { getMyClinicStaffAccess } from "@/lib/clinic/backend-auth";
 import { BarChart, Bar, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis, LineChart, Line } from "recharts";
 import { PolicyLibrary } from "@/components/clinic/legal";
@@ -456,6 +457,10 @@ export function SettingsScreen() {
     const result = await changeMyClinicPin(currentPin, newPin);
     setPinBusy(false);
     if (!result.ok) { setPinMessage(result.error); return; }
+    if (me) {
+      const pinHash = await digestPin(newPin);
+      useClinic.setState((state) => ({ people: state.people.map((person) => person.id === me.id ? { ...person, pinHash } : person) }));
+    }
     setCurrentPin(""); setNewPin(""); setConfirmNewPin("");
     setPinMessage("Your PIN has been changed successfully.");
   };
