@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "@/lib/auth/supabase-client";
 import { Btn, Card, Field } from "@/components/clinic/chrome";
 import { DirectorLessonAdmin } from "@/components/clinic/lesson-admin";
@@ -151,6 +151,15 @@ export function DirectorControlPanel(){
  const [financeDraft,setFinanceDraft]=useState<Record<string,string|boolean>>({}),[qbDraft,setQbDraft]=useState<Record<string,string|boolean>>({}),[coinChargingEnabled,setCoinChargingEnabled]=useState(false),[lessonRewardsEnabled,setLessonRewardsEnabled]=useState(true),[lessonRewardRate,setLessonRewardRate]=useState("0");
  const [code,setCode]=useState(""),[name,setName]=useState(""),[target,setTarget]=useState(""),[role,setRole]=useState("admin"),[branchId,setBranchId]=useState(""),[names,setNames]=useState<Record<string,string>>({});
  const [permissionCatalog,setPermissionCatalog]=useState<AdminPermission[]>([]),[permissionGrants,setPermissionGrants]=useState<AdminPermissionGrant[]>([]),[permissionTarget,setPermissionTarget]=useState(""),[permissionKey,setPermissionKey]=useState(""),[permissionNote,setPermissionNote]=useState("");
+ const tabRef=useRef<Tab>(tab);
+ useEffect(()=>{tabRef.current=tab;},[tab]);
+ useEffect(()=>{
+  const handleDirectorBack=(event:Event)=>{
+   if(tabRef.current!=="overview"){event.preventDefault();setTab("overview");}
+  };
+  window.addEventListener("mc-director-back-request",handleDirectorBack);
+  return ()=>window.removeEventListener("mc-director-back-request",handleDirectorBack);
+ },[]);
  const invoke=useCallback(async(action:string,extra:Record<string,unknown>={})=>{if(!supabase)throw new Error("Secure Director service unavailable.");const {data,error}=await supabase.functions.invoke("director-control",{body:{action,...extra}});if(error)throw new Error(error.message);if(data?.error)throw new Error(data.error);return data;},[]);
  const refresh=useCallback(async()=>{setLoading(true);setError("");try{const d=await invoke("overview");setBranches(d.branches||[]);setStaff(d.staff||[]);setSettings(d.settings||{});setAudit(d.audit||[]);const coin=d.finance?.coin_settings||{},practice=d.finance?.practice_settings||{},coinControls=d.finance?.coin_controls||{};setCoinChargingEnabled(Boolean(coinControls.charges_enabled));setLessonRewardsEnabled(Boolean(coinControls.lesson_watch_rewards_enabled));setLessonRewardRate(String(coinControls.lesson_watch_coins_per_hour??0));setCompetitions(d.competitions||[]);setQbDraft({written_solutions_released:Boolean(d.question_bank?.written_solutions_released),written_solution_coin_cost:String(d.question_bank?.written_solution_coin_cost??0)});setFinanceDraft({points_required_per_conversion:String(coin.points_required_per_conversion??1000),coins_per_conversion:String(coin.coins_per_conversion??50),practice_enabled:Boolean(practice.enabled),practice_coin_cost:String(practice.coin_cost??4),practice_question_count:String(practice.question_count??10),practice_daily_limit:practice.daily_limit==null?"":String(practice.daily_limit)});}catch(e){setError(e instanceof Error?e.message:"Unable to load Director records.");}finally{setLoading(false);}},[invoke]);
  useEffect(()=>{void refresh();},[refresh]);
