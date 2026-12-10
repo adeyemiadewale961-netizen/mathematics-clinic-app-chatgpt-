@@ -12,7 +12,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: production-build-${{ github.ref }}
+  group: production-build-\${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -48,7 +48,7 @@ jobs:
         run: npm run build:web
         env:
           VITE_SUPABASE_URL: https://mqykebttvxfwrtcyfpdf.supabase.co
-          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.VITE_SUPABASE_PUBLISHABLE_KEY }}
+          VITE_SUPABASE_PUBLISHABLE_KEY: \${{ secrets.VITE_SUPABASE_PUBLISHABLE_KEY }}
       - name: Prepare compiled WebView dist directory
         if: success()
         run: |
@@ -58,8 +58,6 @@ jobs:
             cp -a .output/public/. dist/
           elif [ -s .vercel/output/static/index.html ]; then
             cp -a .vercel/output/static/. dist/
-          elif [ -s dist/index.html ]; then
-            :
           else
             echo "Build did not produce a non-empty static WebView index.html"
             find . -maxdepth 6 -type f -name index.html -not -path './node_modules/*' -print
@@ -67,29 +65,11 @@ jobs:
           fi
           test -s dist/index.html
           test -d dist/assets
-          find dist/assets -maxdepth 1 -type f | grep -Eq '\\.(js|mjs)
-      - name: Upload production build
-        if: success()
-        uses: actions/upload-artifact@v4
-        with:
-          name: mathematics-clinic-webview-dist
-          path: release/mathematics-clinic-webview-dist.zip
-          if-no-files-found: error
-          retention-days: 14
-
+          find dist/assets -maxdepth 1 -type f | grep -E '\.(js|mjs)$'
           (cd dist && zip -qr ../release/mathematics-clinic-webview-dist.zip .)
           unzip -t release/mathematics-clinic-webview-dist.zip
           unzip -Z1 release/mathematics-clinic-webview-dist.zip | grep -Fx 'index.html'
-          unzip -Z1 release/mathematics-clinic-webview-dist.zip | grep -Eq '^assets/[^/]+\\.(js|mjs)
-      - name: Upload production build
-        if: success()
-        uses: actions/upload-artifact@v4
-        with:
-          name: mathematics-clinic-webview-dist
-          path: release/mathematics-clinic-webview-dist.zip
-          if-no-files-found: error
-          retention-days: 14
-
+          unzip -Z1 release/mathematics-clinic-webview-dist.zip | grep -E '^assets/[^/]+\.(js|mjs)$'
           echo "Verified: index.html and compiled JavaScript assets are at the ZIP root."
       - name: Upload production build
         if: success()
