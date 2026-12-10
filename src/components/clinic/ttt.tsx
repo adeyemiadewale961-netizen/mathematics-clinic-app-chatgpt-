@@ -287,7 +287,7 @@ export function TTTScreen() {
   const addCustomSubject = async () => {
     const value = customSubject.trim();
     if (!value || subjectOptions.includes(value)) return;
-    await savePrefs({ ...prefs, custom_subjects: { ...prefs.custom_subjects, [subjectGroup]: [...(prefs.custom_subjects[subjectGroup] ?? []), value] } });
+    await savePrefs({ ...prefs, custom_subjects: { ...prefs.custom_subjects, [activeSubjectGroup]: [...(prefs.custom_subjects[activeSubjectGroup] ?? []), value] } });
     setSubject(value);
     setCustomSubject("");
   };
