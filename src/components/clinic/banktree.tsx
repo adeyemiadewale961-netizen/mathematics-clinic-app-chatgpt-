@@ -237,7 +237,7 @@ function ManagedLessonsScreen() {
           {definition(item)}
         </div>;
       })}
-      {linked.map(video=><Card key={video.id}><p className="text-sm font-semibold">{watched.includes(video.youtube_video_id)?"Watched":"Not watched"}</p><p className="mt-1 font-semibold">{video.title}</p><Btn className="mt-3 w-full" onClick={()=>push({name:"video",youtubeId:video.youtube_video_id,title:video.title})}>Watch lesson</Btn></Card>)}
+      {linked.map(video=><Card key={video.id}><p className="text-sm font-semibold">{watched.includes(video.youtube_video_id)?"Watched":"Not watched"}</p><p className="mt-1 font-semibold">{video.title}</p><Btn className="mt-3 w-full" onClick={()=>{markWatched(video.youtube_video_id);push({name:"video",youtubeId:video.youtube_video_id,title:video.title});}}>Watch lesson</Btn></Card>)}
       {linkedQuestions.map(question=><Card key={question.id}>
         <p className="text-xs font-semibold text-muted">PRACTICE / QUESTION BANK</p>
         <p className="mt-1 font-semibold">{question.prompt}</p>
