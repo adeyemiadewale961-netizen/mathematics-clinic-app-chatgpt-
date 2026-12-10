@@ -64,6 +64,7 @@ export async function activateVerifiedAccount(photo = "", options: { preserveNav
     salutation: (account.salutation ?? "") as Person["salutation"],
     age: account.age ?? 0,
     level: ([1, 2, 3].includes(Number(account.academic_level)) ? Number(account.academic_level) : 1) as Person["level"],
+    academicTrack: account.academic_track ?? null,
     pinHash: "",
     photo: photo || account.profile_photo_url || "",
     photoStage: account.profile_photo_url ? "assigned" : "cache",
@@ -156,6 +157,7 @@ export function Gate({ forcePasswordRecovery = false, onPasswordRecoveryComplete
     salutation: "",
     age: 14,
     level: 1,
+    academicTrack: "",
     pin: "",
     role: "student",
     photo: "",
@@ -251,6 +253,7 @@ export function Gate({ forcePasswordRecovery = false, onPasswordRecoveryComplete
             event.preventDefault();
             primeAudio();
             if (!policyAccepted) { setError("Please read and accept the Terms of Service and Privacy Policy before registering."); return; }
+            if (form.role === "student" && form.level === 3 && !form.academicTrack) { setError("Choose Science, Commercial or Arts for a Level 3 student."); return; }
             if (isMinor && (!guardianConsent || guardianName.trim().length < 2 || guardianRelationship.trim().length < 2 || guardianPhone.replace(/\D/g,"").length < 8)) { setError("A parent or legal guardian must complete the consent details for a minor."); return; }
             if (form.pin !== confirmPin) {
               setError("The two PIN entries do not match. Please enter the same PIN twice.");
@@ -279,6 +282,7 @@ export function Gate({ forcePasswordRecovery = false, onPasswordRecoveryComplete
               birth_day: form.birthDay ?? 0,
               birth_month: form.birthMonth ?? 0,
               academic_level: form.level,
+              academic_track: form.role === "student" && form.level === 3 ? form.academicTrack as "Science" | "Commercial" | "Arts" : null,
               state: form.state,
               country: form.country,
               terms_version: CLINIC_TERMS_VERSION,
@@ -321,7 +325,7 @@ export function Gate({ forcePasswordRecovery = false, onPasswordRecoveryComplete
             <select
               className="mt-1 min-h-11 w-full rounded-2xl border border-line bg-card px-3 text-sm"
               value={form.level}
-              onChange={(event) => setForm({ ...form, level: Number(event.target.value) as Level })}
+              onChange={(event) => setForm({ ...form, level: Number(event.target.value) as Level, academicTrack: Number(event.target.value) === 3 ? form.academicTrack : "" })}
             >
               {LEVELS.map((level) => (
                 <option key={level.id} value={level.id}>
@@ -330,6 +334,7 @@ export function Gate({ forcePasswordRecovery = false, onPasswordRecoveryComplete
               ))}
             </select>
           </label>
+          {form.role === "student" && form.level === 3 ? <label className="block text-sm font-semibold">Senior secondary field of study<select required className="mt-1 min-h-11 w-full rounded-2xl border border-line bg-card px-3 text-sm" value={form.academicTrack ?? ""} onChange={(event) => setForm({ ...form, academicTrack: event.target.value as RegisterInput["academicTrack"] })}><option value="">Choose your field</option><option value="Science">Science</option><option value="Commercial">Commercial</option><option value="Arts">Arts</option></select></label> : null}
           {(form.role === "teacher" || form.role === "parent") ? (
             <label className="block text-sm font-semibold">
               Title

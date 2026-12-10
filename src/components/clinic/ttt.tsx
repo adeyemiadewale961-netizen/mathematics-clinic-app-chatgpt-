@@ -17,22 +17,26 @@ type Slot = {
   enabled: boolean;
   timezone: string;
 };
-type Child = { child_user_id: string; clinic_id: string; full_name: string; academic_level: number };
+type Child = { child_user_id: string; clinic_id: string; full_name: string; academic_level: number; academic_track: "Science" | "Commercial" | "Arts" | null };
 type Prefs = { custom_activities: string[]; custom_subjects: Record<string, string[]> };
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-const BASE_ACTIVITIES = ["Study", "Wash", "Sleep", "Rest", "School", "Work", "Exercise", "Eat", "Pray", "Read", "Chores", "Travel", "Class", "Break", "Practice", "Family time", "Free time"];
+const BASE_ACTIVITIES = ["Study", "Read", "Rest", "Sleep", "Wash", "School", "Work", "Exercise", "Eat", "Pray", "Chores", "Travel", "Class", "Break", "Practice", "Family time", "Free time"];
+// Federal Ministry of Education / NERDC revised subject offerings, September 2025.
+const PRIMARY_SUBJECTS = ["English Studies", "Mathematics", "Nigerian Languages", "Basic Science", "Basic Science and Technology", "Physical & Health Education", "Christian Religious Studies", "Islamic Studies", "Nigerian History", "Social and Citizenship Studies", "Cultural & Creative Arts", "Basic Digital Literacy", "Pre-vocational Studies", "French", "Arabic Language"];
+const JUNIOR_SUBJECTS = ["English Studies", "Mathematics", "Nigerian Languages", "Intermediate Science", "Physical & Health Education", "Digital Technologies", "Christian Religious Studies", "Islamic Studies", "Nigerian History", "Social and Citizenship Studies", "Cultural & Creative Arts", "Trade Subject", "Solar Photovoltaic Installation and Maintenance", "Fashion Design and Garment Making", "Livestock Farming", "Beauty and Cosmetology", "Computer Hardware and GSM Repairs", "Horticulture and Crop Production", "Business Studies", "French", "Arabic Language"];
+const SENIOR_CORE = ["English Language", "General Mathematics", "One Trade Subject", "Citizenship and Heritage Studies", "Digital Technologies"];
 const SUBJECTS: Record<string, string[]> = {
-  Science: ["Mathematics", "English Language", "Physics", "Chemistry", "Biology", "Further Mathematics", "Agricultural Science", "Computer Studies", "Basic Science", "Basic Technology", "Health Education"],
-  Commercial: ["Mathematics", "English Language", "Economics", "Commerce", "Accounting", "Financial Accounting", "Business Studies", "Government", "Marketing"],
-  Arts: ["Mathematics", "English Language", "Literature in English", "Government", "History", "Christian Religious Studies", "Islamic Religious Studies", "Civic Education", "Geography", "Visual Arts", "Music", "French"],
+  Science: [...SENIOR_CORE, "Biology", "Chemistry", "Physics", "Agriculture", "Further Mathematics", "Physical Education", "Health Education", "Foods & Nutrition", "Geography", "Technical Drawing"],
+  Commercial: [...SENIOR_CORE, "Accounting", "Commerce", "Marketing", "Economics"],
+  Arts: [...SENIOR_CORE, "Nigerian History", "Government", "Christian Religious Studies", "Islamic Studies", "One Nigerian Language", "French", "Arabic", "Visual Arts", "Music", "Literature in English", "Home Management", "Catering Craft"],
 };
 const COLORS = ["#2563eb", "#16a34a", "#9333ea", "#ea580c", "#db2777", "#0891b2", "#64748b", "#ca8a04"];
-const EMPTY_PREFS: Prefs = { custom_activities: [], custom_subjects: { Science: [], Commercial: [], Arts: [] } };
+const EMPTY_PREFS: Prefs = { custom_activities: [], custom_subjects: { Basic: [], Science: [], Commercial: [], Arts: [] } };
 const hourLabel = (hour: number) => {
   const h = hour % 12 || 12;
   return h + (hour < 12 ? " AM" : " PM");
 };
-const isStudyLike = (activity: string) => ["Study", "Class", "Practice", "Read"].includes(activity);
+const isStudyLike = (activity: string) => ["Study", "Class", "Practice"].includes(activity);
 function slotDone(slot: Slot) {
   if (!slot.completed_at) return false;
   const sunday = new Date();
@@ -72,7 +76,18 @@ export function TTTScreen() {
   const isChildView = Boolean(isParent && ownerId);
   const visibleSlots = useMemo(() => slots.filter((slot) => slot.day_of_week === day), [slots, day]);
   const activityOptions = useMemo(() => [...BASE_ACTIVITIES, ...prefs.custom_activities].filter((value, index, all) => all.indexOf(value) === index), [prefs.custom_activities]);
-  const subjectOptions = useMemo(() => [...(SUBJECTS[subjectGroup] ?? []), ...(prefs.custom_subjects[subjectGroup] ?? [])], [prefs.custom_subjects, subjectGroup]);
+  const selectedAcademicLevel = isChildView ? selectedChild?.academic_level : me?.level;
+  const selectedAcademicTrack = isChildView ? selectedChild?.academic_track : me?.academicTrack ?? null;
+  const isBasicStudent = isChildView
+    ? Boolean(selectedChild && selectedChild.academic_level < 3)
+    : me?.role === "student" && Boolean(me.level < 3);
+  const activeSubjectGroup = isBasicStudent ? "Basic" : (selectedAcademicTrack ?? subjectGroup);
+  const subjectOptions = useMemo(() => {
+    const curriculumSubjects = isBasicStudent
+      ? (selectedAcademicLevel === 2 ? JUNIOR_SUBJECTS : PRIMARY_SUBJECTS)
+      : (SUBJECTS[activeSubjectGroup] ?? []);
+    return [...new Set([...curriculumSubjects, ...(prefs.custom_subjects[activeSubjectGroup] ?? [])])];
+  }, [prefs.custom_subjects, activeSubjectGroup, isBasicStudent, selectedAcademicLevel]);
 
   const load = useCallback(async () => {
     if (!supabase || !me) { setMessage("Secure timetable storage is unavailable."); setLoading(false); return; }
@@ -141,7 +156,9 @@ export function TTTScreen() {
   };
 
   const saveSlot = async () => {
-    if (!supabase || !me || !editing || !activity.trim()) return;
+    if (!supabase || !me || !editing) return;
+    if (!activity.trim()) { setMessage(`You have not added a task for ${hourLabel(editing.hour)}. Choose a task before saving.`); return; }
+    if ((activity === "Study" || activity === "Read") && !subject.trim()) { setMessage(activity === "Read" ? "What exactly do you want to read? Enter the title or topic before saving." : "Choose the subject you want to study before saving."); return; }
     setSaving(true);
     setMessage("");
     try {
@@ -151,7 +168,7 @@ export function TTTScreen() {
         day_of_week: editing.day,
         hour_of_day: editing.hour,
         activity: activity.trim(),
-        subject: isStudyLike(activity) ? (subject.trim() || null) : null,
+        subject: (isStudyLike(activity) || activity === "Read") ? (subject.trim() || null) : null,
         color,
         notes: notes.trim(),
         enabled: true,
@@ -269,7 +286,7 @@ export function TTTScreen() {
   const addCustomSubject = async () => {
     const value = customSubject.trim();
     if (!value || subjectOptions.includes(value)) return;
-    await savePrefs({ ...prefs, custom_subjects: { ...prefs.custom_subjects, [subjectGroup]: [...(prefs.custom_subjects[subjectGroup] ?? []), value] } });
+    await savePrefs({ ...prefs, custom_subjects: { ...prefs.custom_subjects, [activeSubjectGroup]: [...(prefs.custom_subjects[activeSubjectGroup] ?? []), value] } });
     setSubject(value);
     setCustomSubject("");
   };
@@ -277,6 +294,10 @@ export function TTTScreen() {
   const dayChange = (direction: number) => setDay((current) => Math.min(6, Math.max(0, current + direction)));
   const currentSlots = visibleSlots;
   const todayLabel = DAYS[day];
+  const missingHours = Array.from({ length: 24 }, (_, hour) => hour).filter((hour) => !currentSlots.some((slot) => slot.hour_of_day === hour && slot.enabled && slot.activity.trim()));
+  const restSlots = currentSlots.filter((slot) => slot.enabled && ["rest", "sleep", "nap"].includes(slot.activity.trim().toLowerCase()));
+  const dayRestHours = restSlots.filter((slot) => slot.hour_of_day >= 6 && slot.hour_of_day < 18).length;
+  const nightRestHours = restSlots.filter((slot) => slot.hour_of_day >= 18 || slot.hour_of_day < 6).length;
 
   return (
     <main className="space-y-4 pb-8" onTouchStart={(event) => { touchStartX.current = event.touches[0]?.clientX ?? null; }} onTouchEnd={(event) => { const end = event.changedTouches[0]?.clientX; if (touchStartX.current !== null && end !== undefined) { const delta = end - touchStartX.current; if (Math.abs(delta) > 60) setDay((current) => Math.min(6, Math.max(0, current + (delta < 0 ? 1 : -1)))); } touchStartX.current = null; }}>
@@ -308,6 +329,19 @@ export function TTTScreen() {
       {isParent && !childId && children.length === 0 ? <section className="rounded-2xl border border-line bg-card p-4 text-sm text-muted">No linked children were found. Your own timetable is ready. A child must first link your registered parent account from their profile.</section> : null}
       {message ? <p role="status" className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">{message}</p> : null}
       {loading ? <p className="p-6 text-center text-sm text-muted">Loading your timetable…</p> : null}
+      {!loading && missingHours.length > 0 ? <section className="rounded-2xl border border-amber-300 bg-amber-50 p-3 text-amber-950">
+        <h2 className="font-semibold">This day's timetable is not complete</h2>
+        <p className="mt-1 text-sm">You have not saved a task for {hourLabel(missingHours[0])}{missingHours.length > 1 ? ` and ${missingHours.length - 1} other hourly slot(s)` : ""}. Every hour needs a task.</p>
+        <button onClick={() => openEditor(day, missingHours[0])} className="mt-2 min-h-10 rounded-xl bg-amber-900 px-3 text-sm font-semibold text-white">Add task for {hourLabel(missingHours[0])}</button>
+      </section> : null}
+      <section className="rounded-2xl border border-line bg-card p-3">
+        <h2 className="font-semibold text-navy">Rest-time summary · {todayLabel}</h2>
+        <div className="mt-2 grid grid-cols-2 gap-2">
+          <div className="rounded-xl bg-paper p-3"><p className="text-xs text-muted">Day rest (6 a.m.–6 p.m.)</p><p className="text-2xl font-bold tabular-nums">{dayRestHours} {dayRestHours === 1 ? "hour" : "hours"}</p></div>
+          <div className="rounded-xl bg-paper p-3"><p className="text-xs text-muted">Night rest (6 p.m.–6 a.m.)</p><p className="text-2xl font-bold tabular-nums">{nightRestHours} {nightRestHours === 1 ? "hour" : "hours"}</p></div>
+        </div>
+        <p className="mt-2 text-xs text-muted">Hours are calculated from saved Rest, Sleep and Nap slots. Add these activities to the relevant hours to build a daily rest record.</p>
+      </section>
 
       <section className="space-y-2">
         <div className="flex items-center justify-between"><h2 className="font-semibold text-navy">{todayLabel} schedule</h2><span className="text-xs text-muted">{currentSlots.length} saved tasks</span></div>
@@ -343,14 +377,15 @@ export function TTTScreen() {
               </select>
             </label>
             <div className="mt-3 flex gap-2"><input className="min-h-11 min-w-0 flex-1 rounded-xl border border-line px-3" value={customActivity} onChange={(event) => setCustomActivity(event.target.value)} placeholder="Add your own activity" /><button onClick={() => void addCustomActivity()} className="rounded-xl bg-navy px-3 text-white"><Plus className="size-5" /></button></div>
+            {activity === "Read" ? <label className="mt-3 block text-sm font-semibold">What exactly do you want to read?<input required className="mt-1 min-h-11 w-full rounded-xl border border-line px-3" value={subject} onChange={(event) => setSubject(event.target.value)} placeholder="Enter the book, chapter or topic" /></label> : null}
             {isStudyLike(activity) ? <div className="mt-3 space-y-2">
-              <label className="block text-sm font-semibold">Subject group<select className="mt-1 min-h-11 w-full rounded-xl border border-line bg-white px-3" value={subjectGroup} onChange={(event) => { setSubjectGroup(event.target.value); setSubject(""); }}><option>Science</option><option>Commercial</option><option>Arts</option></select></label>
-              <label className="block text-sm font-semibold">Subject<select className="mt-1 min-h-11 w-full rounded-xl border border-line bg-white px-3" value={subject} onChange={(event) => setSubject(event.target.value)}><option value="">Choose subject</option>{subjectOptions.map((item) => <option key={item}>{item}</option>)}</select></label>
+              {!isBasicStudent && !selectedAcademicTrack ? <label className="block text-sm font-semibold">Subject group<select className="mt-1 min-h-11 w-full rounded-xl border border-line bg-white px-3" value={subjectGroup} onChange={(event) => { setSubjectGroup(event.target.value); setSubject(""); }}><option>Science</option><option>Commercial</option><option>Arts</option></select></label> : <p className="text-sm font-semibold">Subject list: {activeSubjectGroup === "Basic" ? (selectedAcademicLevel === 2 ? "Junior Secondary" : "Primary") : activeSubjectGroup}</p>}
+              <label className="block text-sm font-semibold">Subject<select required={activity === "Study"} className="mt-1 min-h-11 w-full rounded-xl border border-line bg-white px-3" value={subject} onChange={(event) => setSubject(event.target.value)}><option value="">Choose subject</option>{subjectOptions.map((item) => <option key={item}>{item}</option>)}</select></label>
               <div className="flex gap-2"><input className="min-h-11 min-w-0 flex-1 rounded-xl border border-line px-3" value={customSubject} onChange={(event) => setCustomSubject(event.target.value)} placeholder="Add a subject to this group" /><button onClick={() => void addCustomSubject()} className="rounded-xl bg-navy px-3 text-white"><Plus className="size-5" /></button></div>
             </div> : null}
             <label className="mt-3 block text-sm font-semibold">Task colour<div className="mt-2 flex flex-wrap gap-3">{COLORS.map((swatch) => <button key={swatch} onClick={() => setColor(swatch)} aria-label={`Choose ${swatch}`} className={`size-9 rounded-full border-4 ${color === swatch ? "border-navy" : "border-transparent"}`} style={{ backgroundColor: swatch }} />)}</div></label>
             <label className="mt-3 block text-sm font-semibold">Notes (optional)<textarea className="mt-1 min-h-20 w-full rounded-xl border border-line p-3" value={notes} onChange={(event) => setNotes(event.target.value)} placeholder="Add details…" /></label>
-            <div className="mt-4 flex gap-2"><button disabled={!activity.trim() || saving} onClick={() => void saveSlot()} className="min-h-12 flex-1 rounded-xl bg-clinic px-4 font-semibold text-white disabled:opacity-50">{saving ? "Saving…" : "Save task"}</button><button onClick={() => { void deleteSlot(editing.day, editing.hour); setEditing(null); }} className="min-h-12 rounded-xl border border-line px-3 text-red-600"><Trash2 className="size-5" /></button></div>
+            <div className="mt-4 flex gap-2"><button disabled={saving} onClick={() => void saveSlot()} className="min-h-12 flex-1 rounded-xl bg-clinic px-4 font-semibold text-white disabled:opacity-50">{saving ? "Saving…" : "Save task"}</button><button onClick={() => { void deleteSlot(editing.day, editing.hour); setEditing(null); }} className="min-h-12 rounded-xl border border-line px-3 text-red-600"><Trash2 className="size-5" /></button></div>
           </section>
         </div>
       ) : null}
