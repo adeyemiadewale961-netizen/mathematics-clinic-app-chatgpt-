@@ -4,7 +4,7 @@ import { Btn, Card, Field } from "@/components/clinic/chrome";
 import { loadDirectorYoutubeVideos, type DirectorYoutubeVideo } from "@/lib/clinic/youtube";
 import { SSS3_MATHEMATICS_CURRICULUM } from "@/lib/clinic/sss3-mathematics-curriculum";
 
-type Topic = { id: string; title: string; description?: string | null; is_published: boolean };
+type Topic = { id: string; title: string; description?: string | null; parent_topic_id: string | null; sort_order: number; is_published: boolean };
 type LessonVideo = { id: string; youtube_video_id: string; title: string; is_published: boolean };
 type Channel = { id: string; title: string; handle: string; thumbnail: string | null };
 type VideoManager = { user_id: string; display_name: string; role: string; is_assigned: boolean };
@@ -23,6 +23,7 @@ export function DirectorLessonAdmin() {
   const [videos, setVideos] = useState<LessonVideo[]>([]);
   const [topicTitle, setTopicTitle] = useState("");
   const [topicDefinitions, setTopicDefinitions] = useState<Record<string,string>>({});
+  const [topicTitles, setTopicTitles] = useState<Record<string,string>>({});
   const [topicDescription, setTopicDescription] = useState("");
   const [parentTopicId, setParentTopicId] = useState("");
   const [levels, setLevels] = useState<number[]>([1]);
@@ -47,7 +48,7 @@ export function DirectorLessonAdmin() {
   const refresh = useCallback(async () => {
     if (!supabase) return;
     const [topicResult, videoResult] = await Promise.all([
-      supabase.from("mc_lesson_topics").select("id,title,description,is_published").order("title"),
+      supabase.from("mc_lesson_topics").select("id,title,description,parent_topic_id,sort_order,is_published").order("title"),
       supabase.from("mc_lesson_videos").select("id,youtube_video_id,title,is_published").order("created_at", { ascending: false }),
     ]);
     if (topicResult.error) throw topicResult.error;
@@ -214,6 +215,50 @@ export function DirectorLessonAdmin() {
     const { error } = await supabase.from("mc_lesson_topics").update({ description: (topicDefinitions[topicId] ?? "").trim() }).eq("id", topicId);
     if (error) throw error;
   }, "Definition of terminologies saved.");
+  const saveTopicTitle = (topicId: string) => run(async () => {
+    if (!isDirector) throw new Error("Only the Director can rename curriculum entries.");
+    const title = (topicTitles[topicId] ?? topics.find((topic) => topic.id === topicId)?.title ?? "").trim();
+    if (title.length < 2) throw new Error("Enter a valid curriculum title.");
+    const db = supabase;
+    if (!db) throw new Error("Secure database connection unavailable.");
+    const { error } = await db.from("mc_lesson_topics").update({ title }).eq("id", topicId);
+    if (error) throw error;
+  }, "Curriculum title updated.");
+
+  const moveTopic = (topicId: string, direction: -1 | 1) => run(async () => {
+    if (!isDirector) throw new Error("Only the Director can rearrange curriculum entries.");
+    const current = topics.find((topic) => topic.id === topicId);
+    if (!current) throw new Error("Curriculum entry not found.");
+    const siblings = topics.filter((topic) => topic.parent_topic_id === current.parent_topic_id).sort((x,y) => x.sort_order-y.sort_order);
+    const index = siblings.findIndex((topic) => topic.id === topicId);
+    const next = index + direction;
+    if (next < 0 || next >= siblings.length) return;
+    const reordered = [...siblings];
+    [reordered[index], reordered[next]] = [reordered[next], reordered[index]];
+    const db = supabase;
+    if (!db) throw new Error("Secure database connection unavailable.");
+    for (let i=0;i<reordered.length;i++) {
+      const { error } = await db.from("mc_lesson_topics").update({ sort_order: (i+1)*100 }).eq("id", reordered[i].id);
+      if (error) throw error;
+    }
+  }, "Curriculum order updated.");
+
+  const deleteTopic = (topicId: string) => {
+    if (!isDirector || !window.confirm("Delete this curriculum entry? This cannot be undone. Delete its child entries first.")) return;
+    void run(async () => {
+      const db = supabase;
+      if (!db) throw new Error("Secure database connection unavailable.");
+      const { data: children, error: childError } = await db.from("mc_lesson_topics").select("id").eq("parent_topic_id", topicId).limit(1);
+      if (childError) throw childError;
+      if (children?.length) throw new Error("This entry still has child topics or subtopics. Delete those first.");
+      const { error: linksError } = await db.from("mc_lesson_video_topics").delete().eq("topic_id", topicId);
+      if (linksError) throw linksError;
+      const { error: levelsError } = await db.from("mc_lesson_topic_levels").delete().eq("topic_id", topicId);
+      if (levelsError) throw levelsError;
+      const { error } = await db.from("mc_lesson_topics").delete().eq("id", topicId);
+      if (error) throw error;
+    }, "Curriculum entry deleted.");
+  };
   const togglePublished = (kind: "topic" | "video", id: string, published: boolean) => run(async () => {
     if (!supabase) throw new Error("Secure database connection unavailable.");
     const table = kind === "topic" ? "mc_lesson_topics" : "mc_lesson_videos";
@@ -292,6 +337,10 @@ export function DirectorLessonAdmin() {
       <div className="flex items-center justify-between gap-2"><h4 className="font-semibold">Curriculum topics ({topics.length})</h4><Btn tone="ghost" disabled={busy} onClick={() => void refresh().catch((e) => setError(e.message))}>Refresh</Btn></div>
       {topics.map((topic) => <div key={topic.id} className="border-t border-line py-3">
         <div className="flex items-center justify-between gap-2"><span className="min-w-0 text-sm font-semibold">{topic.title}<span className="block text-xs font-normal text-muted">{topic.is_published ? "Published" : "Draft"}</span></span><Btn tone={topic.is_published ? "ghost" : "paper"} disabled={busy} onClick={() => void togglePublished("topic", topic.id, !topic.is_published)}>{topic.is_published ? "Unpublish" : "Publish"}</Btn></div>
+        {isDirector ? <div className="mt-2 space-y-2">
+          <Field value={topicTitles[topic.id] ?? topic.title} onChange={(e) => setTopicTitles((old) => ({...old,[topic.id]:e.target.value}))} aria-label={`Edit ${topic.title}`}/>
+          <div className="flex flex-wrap gap-2"><Btn tone="ghost" disabled={busy} onClick={() => void saveTopicTitle(topic.id)}>Save title</Btn><Btn tone="ghost" disabled={busy} onClick={() => void moveTopic(topic.id,-1)}>Move up</Btn><Btn tone="ghost" disabled={busy} onClick={() => void moveTopic(topic.id,1)}>Move down</Btn><Btn tone="miss" disabled={busy} onClick={() => deleteTopic(topic.id)}>Delete</Btn></div>
+        </div> : null}
         <label className="mt-2 block text-xs text-muted">Definition of terminologies
           <textarea className="mt-1 w-full rounded-xl border border-line bg-card p-3 text-sm" rows={2} value={topicDefinitions[topic.id] ?? topic.description ?? ""} onChange={(e) => setTopicDefinitions((old) => ({...old,[topic.id]:e.target.value}))} placeholder="Add the definition or explanation learners should see."/>
         </label>
