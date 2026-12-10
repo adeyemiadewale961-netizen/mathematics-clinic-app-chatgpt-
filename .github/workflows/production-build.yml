@@ -64,6 +64,19 @@ jobs:
             exit 1
           fi
           test -s dist/index.html
+          node --input-type=module <<'NODE'
+          import { readFileSync, writeFileSync } from 'node:fs';
+          const path = 'dist/index.html';
+          let html = readFileSync(path, 'utf8');
+          html = html.replaceAll('="/./assets/', '="./assets/');
+          html = html.replaceAll('="/favicon.svg"', '="./favicon.svg"');
+          writeFileSync(path, html);
+          NODE
+          if grep -Eq '(src|href)="/' dist/index.html; then
+            echo "WebView entry page still contains absolute asset paths"
+            grep -Eo '(src|href)="/[^"]+"' dist/index.html || true
+            exit 1
+          fi
           test -d dist/assets
           find dist/assets -maxdepth 1 -type f | grep -E '\.(js|mjs)$'
           (cd dist && zip -qr ../release/mathematics-clinic-webview-dist.zip .)
