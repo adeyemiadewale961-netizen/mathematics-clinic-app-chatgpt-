@@ -78,6 +78,7 @@ export type Stacks = Record<TabId, Screen[]>;
 function emptyStacks(): Stacks {
   return {
     home: [{ name: "home" }],
+    lessons: [{ name: "lessons" }],
     competitions: [{ name: "competitions" }],
     assignments: [{ name: "assignments" }],
     chat: [{ name: "chat" }],
