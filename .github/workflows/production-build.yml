@@ -53,34 +53,38 @@ jobs:
       - name: Prepare compiled WebView dist directory
         if: success()
         run: |
-          rm -rf dist release
-          mkdir -p release dist
-          if [ -s .output/public/index.html ]; then
-            cp -a .output/public/. dist/
+          # Do not delete dist: the Cloudflare Vite plugin writes dist/client and dist/server there.
+          rm -rf release webview-dist
+          mkdir -p release webview-dist
+          if [ -s dist/client/index.html ]; then
+            cp -a dist/client/. webview-dist/
+          elif [ -s .output/public/index.html ]; then
+            cp -a .output/public/. webview-dist/
           elif [ -s .vercel/output/static/index.html ]; then
-            cp -a .vercel/output/static/. dist/
+            cp -a .vercel/output/static/. webview-dist/
           else
             echo "Build did not produce a non-empty static WebView index.html"
-            find . -maxdepth 6 -type f -name index.html -not -path './node_modules/*' -print
+            find . -maxdepth 7 -type f -name index.html -not -path './node_modules/*' -print
             exit 1
           fi
-          test -s dist/index.html
+          test -s webview-dist/index.html
           node --input-type=module <<'NODE'
           import { readFileSync, writeFileSync } from 'node:fs';
-          const path = 'dist/index.html';
+          const path = 'webview-dist/index.html';
           let html = readFileSync(path, 'utf8');
           html = html.replaceAll('="/./assets/', '="./assets/');
+          html = html.replaceAll('="/assets/', '="./assets/');
           html = html.replaceAll('="/favicon.svg"', '="./favicon.svg"');
           writeFileSync(path, html);
           NODE
-          if grep -Eq '(src|href)="/' dist/index.html; then
+          if grep -Eq '(src|href)="/' webview-dist/index.html; then
             echo "WebView entry page still contains absolute asset paths"
-            grep -Eo '(src|href)="/[^"]+"' dist/index.html || true
+            grep -Eo '(src|href)="/[^"]+"' webview-dist/index.html || true
             exit 1
           fi
-          test -d dist/assets
-          find dist/assets -maxdepth 1 -type f | grep -E '\.(js|mjs)$'
-          (cd dist && zip -qr ../release/mathematics-clinic-webview-dist.zip .)
+          test -d webview-dist/assets
+          find webview-dist/assets -maxdepth 1 -type f | grep -E '\.(js|mjs)$'
+          (cd webview-dist && zip -qr ../release/mathematics-clinic-webview-dist.zip .)
           unzip -t release/mathematics-clinic-webview-dist.zip
           unzip -Z1 release/mathematics-clinic-webview-dist.zip | grep -Fx 'index.html'
           unzip -Z1 release/mathematics-clinic-webview-dist.zip | grep -E '^assets/[^/]+\.(js|mjs)$'
