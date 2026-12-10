@@ -355,18 +355,19 @@ export function TTTScreen() {
 export function TTTAlarmWatcher() {
   const me = useClinic((state) => state.me());
   useEffect(() => {
-    if (!me || !supabase) return;
+    const client = supabase;
+    if (!me || !client) return;
     let active = true;
     let slots: Slot[] = [];
-    let channel: ReturnType<NonNullable<typeof supabase>["channel"]> | null = null;
+    let channel: ReturnType<NonNullable<typeof client>["channel"]> | null = null;
     const load = async () => {
-      const auth = await supabase.auth.getUser();
+      const auth = await client.auth.getUser();
       if (!active || !auth.data.user) return;
-      const result = await supabase.from("mc_ttt_slots").select("*").eq("user_id", auth.data.user.id);
+      const result = await client.from("mc_ttt_slots").select("*").eq("user_id", auth.data.user.id);
       if (!active || result.error) return;
       slots = (result.data ?? []) as Slot[];
       if (!channel) {
-        channel = supabase.channel("mc-ttt-alarm-" + auth.data.user.id)
+        channel = client.channel("mc-ttt-alarm-" + auth.data.user.id)
           .on("postgres_changes", { event: "*", schema: "public", table: "mc_ttt_slots", filter: "user_id=eq." + auth.data.user.id }, () => { void load(); })
           .subscribe();
       }
@@ -404,7 +405,7 @@ export function TTTAlarmWatcher() {
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", resume);
       window.removeEventListener("focus", resume);
-      if (channel) void supabase.removeChannel(channel);
+      if (channel) void client.removeChannel(channel);
     };
   }, [me?.id]);
   return null;
