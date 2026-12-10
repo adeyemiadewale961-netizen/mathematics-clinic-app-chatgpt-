@@ -328,6 +328,8 @@ function ClinicSecurityReports() {
 export function AdminScreen() {
   const me = useClinic((s) => s.me());
   const hidden = useClinic((s) => s.hidden);
+  const focusNavigation = useClinic((s) => s.focusNavigation);
+  const setFocusNavigation = useClinic((s) => s.setFocusNavigation);
   const setHidden = useClinic((s) => s.setHidden);
   const killChat = useClinic((s) => s.killChat);
   const killAssignments = useClinic((s) => s.killAssignments);
@@ -415,7 +417,18 @@ export function AdminScreen() {
       <div hidden={deskSection !== "finance"}><CoinGiftControls /></div>
 
       {lead ? (
-        <div hidden={deskSection !== "controls"}><Card>
+        <div hidden={deskSection !== "controls"}>
+          <Card>
+            <h3 className="font-semibold">Focused screen layout</h3>
+            <p className="mt-1 text-sm text-muted">When ON, the bottom tab bar is hidden after opening a section so the content gets more room. Home keeps the tab bar visible. Use the Tabs button in the header to switch sections. Turn this OFF to keep all tabs visible all the time.</p>
+            <button
+              className={`mt-3 min-h-11 rounded-full px-4 text-sm font-bold ${focusNavigation ? "bg-clinic text-paper" : "bg-line text-ink"}`}
+              onClick={() => setFocusNavigation(!focusNavigation)}
+            >
+              Focus mode {focusNavigation ? "ON" : "OFF"}
+            </button>
+          </Card>
+          <Card>
           <h3 className="font-semibold">Hide a feature</h3>
           <ul className="mt-3 space-y-2">
             {alphabeticFeatures.map((feature) => {
