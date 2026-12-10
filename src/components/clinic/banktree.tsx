@@ -313,6 +313,7 @@ function ManagedLessonsScreen({ isDirector = false }: { isDirector?: boolean }) 
         return <div key={item.id} className="rounded-xl border border-line bg-card p-3">
           <button type="button" className="w-full text-left" onClick={()=>setSelectedTopic(item.id)}><b>{item.title}</b><span className="mt-1 block text-xs text-muted">{grandchildren.length?"Open topic / subtopics":"Open lesson"}</span></button>
           {definition(item)}
+          {isDirector ? <div className="mt-2 flex flex-wrap items-center gap-2 text-xs"><Btn tone="ghost" disabled={savingTopic===item.id} onClick={()=>void toggleTopicPublished(item)}>{item.is_published ? "Hide topic" : "Show topic"}</Btn>{[1,2,3].map(n=><label key={n} className="flex items-center gap-1"><input type="checkbox" checked={topicLevels.some(x=>x.topic_id===item.id && x.academic_level===n)} onChange={e=>void toggleTopicLevel(item.id,n,e.target.checked)}/>L{n}</label>)}</div> : null}
         </div>;
       })}
       {linked.map(video=><Card key={video.id}><p className="text-sm font-semibold">{watched.includes(video.youtube_video_id)?"Watched":"Not watched"}</p><p className="mt-1 font-semibold">{video.title}</p><Btn className="mt-3 w-full" onClick={()=>{markWatched(video.youtube_video_id);push({name:"video",youtubeId:video.youtube_video_id,title:video.title});}}>Watch lesson</Btn></Card>)}
