@@ -39,8 +39,8 @@ Deno.serve(async (request: Request) => {
     const { data: auth, error: authError } = await authClient.auth.getUser(token);
     if (authError || !auth.user) return { user: null, error: json({ error: "Your session has expired. Sign in again." }, 401) };
     const { data: identity, error: identityError } = await admin.from("mc_clinic_auth_identities")
-      .select("clinic_id").eq("user_id", auth.user.id).maybeSingle();
-    if (identityError || identity?.clinic_id !== "MCA01") return { user: null, error: json({ error: "Global Director permission is required." }, 403) };
+      .select("clinic_id,identity_kind").eq("user_id", auth.user.id).maybeSingle();
+    if (identityError || identity?.clinic_id !== "MCA01" || identity.identity_kind !== "google_pin") return { user: null, error: json({ error: "Global Director permission is required." }, 403) };
     const { data: grant, error: grantError } = await admin.from("user_roles").select("id")
       .eq("user_id", auth.user.id).eq("role", "director").is("branch_id", null).maybeSingle();
     if (grantError) return { user: null, error: json({ error: "Director permission could not be verified." }, 503) };
