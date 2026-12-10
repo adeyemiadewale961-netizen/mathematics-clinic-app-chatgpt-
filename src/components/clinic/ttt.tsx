@@ -384,7 +384,7 @@ export function TTTAlarmWatcher() {
       if (now.getMinutes() !== 0) return;
       const today = now.getDay();
       const hour = now.getHours();
-      const due = slots.find((slot) => slot.day_of_week === today && slot.hour_of_day === hour && slot.enabled);
+      const due = slots.find((slot) => slot.day_of_week === today && slot.hour_of_day === hour && slot.enabled && slot.activity.toLowerCase() !== "free time");
       if (!due || slotDone(due)) return;
       const key = `mc-ttt-alarm:${due.user_id}:${today}:${hour}:${now.toISOString().slice(0, 10)}`;
       try { if (localStorage.getItem(key)) return; localStorage.setItem(key, "1"); } catch { /* Continue with this reminder. */ }
