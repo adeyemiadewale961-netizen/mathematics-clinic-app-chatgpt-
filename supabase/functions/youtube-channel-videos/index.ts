@@ -33,10 +33,13 @@ Deno.serve(async (req: Request) => {
   const { data: auth, error: authError } = await authClient.auth.getUser(jwt);
   if (authError || !auth.user) return reply({ error: "Your sign-in session has expired." }, 401);
   const db = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } });
-  const { data: roles, error: roleError } = await db.from("user_roles").select("role").eq("user_id", auth.user.id);
+  const { data: roles, error: roleError } = await db.from("user_roles").select("role,branch_id").eq("user_id", auth.user.id);
   const { data: grant, error: grantError } = await db.from("mc_lesson_video_managers").select("user_id").eq("user_id", auth.user.id).maybeSingle();
   if (roleError || grantError) return reply({ error: "Lesson video permissions could not be verified." }, 503);
-  const authorized = (roles ?? []).some((row: { role: string }) => String(row.role).toLowerCase() === "director") || Boolean(grant);
+  const globalDirector = (roles ?? []).some((row: { role: string; branch_id?: string | null }) => String(row.role).toLowerCase() === "director" && row.branch_id == null);
+  const globalVideoAdmin = (roles ?? []).some((row: { role: string; branch_id?: string | null }) =>
+    ["admin", "lead", "lead_admin"].includes(String(row.role).toLowerCase()) && row.branch_id == null);
+  const authorized = globalDirector || (Boolean(grant) && globalVideoAdmin);
   if (!authorized) return reply({ error: "The Director has not assigned YouTube lesson management to this account." }, 403);
 
   let body: { page_token?: unknown };
