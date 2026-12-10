@@ -285,6 +285,22 @@ export function Shell({ children }: { children: ReactNode }) {
       .subscribe();
     return () => { void client.removeChannel(channel); };
   }, [me?.role, setAudienceVisibility]);
+  useEffect(() => {
+    const resume = () => {
+      if (document.visibilityState !== "visible") return;
+      // Re-open the realtime transport after Android/WebView suspends the page.
+      try { supabase?.realtime.connect(); } catch { /* Realtime also retries automatically. */ }
+      window.dispatchEvent(new Event("mc-app-resumed"));
+    };
+    document.addEventListener("visibilitychange", resume);
+    window.addEventListener("focus", resume);
+    window.addEventListener("pageshow", resume);
+    return () => {
+      document.removeEventListener("visibilitychange", resume);
+      window.removeEventListener("focus", resume);
+      window.removeEventListener("pageshow", resume);
+    };
+  }, []);
 
   useEffect(() => {
     if (!tts || typeof window === "undefined" || !window.speechSynthesis) return;
