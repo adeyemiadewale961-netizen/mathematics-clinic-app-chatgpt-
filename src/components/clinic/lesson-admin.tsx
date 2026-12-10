@@ -147,7 +147,8 @@ export function DirectorLessonAdmin() {
     const linked = new Set((levels ?? []).map((row:{topic_id:string})=>row.topic_id));
     let created = 0;
     const ensureNode = async (title:string,parentId:string|null,sortOrder:number) => {
-      let found = existing.find((row)=>row.title===title && row.parent_topic_id===parentId);
+      const normalizedTitle = title.trim().toLocaleUpperCase();
+      let found = existing.find((row)=>row.title.trim().toLocaleUpperCase()===normalizedTitle && row.parent_topic_id===parentId);
       if (!found) {
         const {data,error}=await db.from("mc_lesson_topics").insert({title,parent_topic_id:parentId,description:"",created_by:auth.user!.id,sort_order:sortOrder,is_published:true}).select("id,title,parent_topic_id").single();
         if(error) throw error;
