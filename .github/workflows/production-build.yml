@@ -12,7 +12,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: production-build-\${{ github.ref }}
+  group: production-build-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -48,7 +48,7 @@ jobs:
         run: npm run build:web
         env:
           VITE_SUPABASE_URL: https://mqykebttvxfwrtcyfpdf.supabase.co
-          VITE_SUPABASE_PUBLISHABLE_KEY: \${{ secrets.VITE_SUPABASE_PUBLISHABLE_KEY }}
+          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.VITE_SUPABASE_PUBLISHABLE_KEY }}
       - name: Prepare compiled WebView dist directory
         if: success()
         run: |
