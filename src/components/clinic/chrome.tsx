@@ -283,6 +283,15 @@ export function Shell({ children }: { children: ReactNode }) {
   }, [screen, tts, activeTab]);
 
   const leaveOrBack = () => {
+    if (screen.name === "dmc") {
+      const directorBack = new Event("mc-director-back-request", { cancelable: true });
+      window.dispatchEvent(directorBack);
+      if (directorBack.defaultPrevented) return;
+      pop();
+      setTab("home");
+      setTabFocused(false);
+      return;
+    }
     if (atRoot && tabFocused) {
       setTab("home");
       setTabFocused(false);
