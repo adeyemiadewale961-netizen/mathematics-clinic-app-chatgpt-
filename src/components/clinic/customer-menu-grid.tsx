@@ -10,7 +10,7 @@ export function CustomerMenuGrid({ items, menuKey = "home_tiles", columns = 4 }:
   columns?: number;
 }) {
   const defaultIds = items.map((item) => item.id).join("|");
-  const defaults = defaultIds ? defaultIds.split("|") : [];
+  const defaults = useMemo(() => defaultIds ? defaultIds.split("|") : [], [defaultIds]);
   const [order, setOrder] = useState<string[]>(defaults);
   const [canManage, setCanManage] = useState(false);
   const [editing, setEditing] = useState(false);
