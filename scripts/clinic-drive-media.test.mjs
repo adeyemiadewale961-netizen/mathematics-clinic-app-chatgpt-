@@ -12,8 +12,8 @@ const driveMigration = readFileSync("supabase/migrations/20261210222000_profile_
 
 test("Drive media client actions require a signed-in Supabase session", () => {
   assert.match(backend, /clinicDriveMediaAction/);
-  assert.match(backend, /supabase\\.auth\\.getSession\\(\\)/);
-  assert.match(backend, /functions\\/v1\\/clinic-drive-media/);
+  assert.match(backend, /supabase\.auth\.getSession\(\)/);
+  assert.match(backend, /functions\/v1\/clinic-drive-media/);
   assert.match(backend, /listClinicDriveMedia/);
   assert.match(backend, /reviewClinicDriveMedia/);
 });
@@ -28,16 +28,16 @@ test("admin review desk lists, previews, and records decisions", () => {
 });
 
 test("advert media and profile pictures are stored in Google Drive only", () => {
-  assert.match(social, /uploadClinicDriveMedia\\(mediaFile,\\s*"advert_video",\\s*advertId\\)/);
-  assert.match(social, /uploadClinicProfilePhoto\\(profileImageFile\\)/);
+  assert.match(social, /uploadClinicDriveMedia\(mediaFile,\s*"advert_video",\s*advertId\)/);
+  assert.match(social, /uploadClinicProfilePhoto\(profileImageFile\)/);
   assert.match(backend, /uploadClinicProfilePhoto/);
   assert.match(backend, /loadClinicDriveProfilePhoto/);
-  assert.match(backend, /functions\\/v1\\/clinic-drive-media/);
+  assert.match(backend, /functions\/v1\/clinic-drive-media/);
   assert.match(driveFunction, /upload_profile_photo/);
   assert.match(driveFunction, /get_profile_photo/);
   assert.match(driveFunction, /profile_photo_drive_id/);
-  assert.doesNotMatch(profileFunction, /clinic-profile-photos|createSignedUrl|storage\\.from/);
-  assert.doesNotMatch(accountFunction, /clinic-profile-photos|createSignedUrl|storage\\.from/);
+  assert.doesNotMatch(profileFunction, /clinic-profile-photos|createSignedUrl|storage\.from/);
+  assert.doesNotMatch(accountFunction, /clinic-profile-photos|createSignedUrl|storage\.from/);
   assert.match(accountFunction, /profile_photo_drive_id/);
   assert.match(driveMigration, /profile_photo_drive_id/);
   assert.match(driveMigration, /drop column if exists profile_photo_path/);
@@ -45,13 +45,13 @@ test("advert media and profile pictures are stored in Google Drive only", () => 
 
 test("Drive media endpoint handles browser preflight and returns CORS headers", () => {
   assert.match(driveFunction, /Access-Control-Allow-Origin/);
-  assert.match(driveFunction, /req\\.method === "OPTIONS"/);
+  assert.match(driveFunction, /req\.method === "OPTIONS"/);
   assert.match(driveFunction, /SUPABASE_ANON_KEY/);
 });
 
 test("Drive upload helper enforces media MIME and size limits client-side", () => {
-  assert.match(backend, /8\\*1024\\*1024/);
-  assert.match(backend, /100\\*1024\\*1024/);
-  assert.match(backend, /allowed\\.includes\\(file\\.type\\)/);
-  assert.match(backend, /file\\.size>maxBytes/);
+  assert.match(backend, /8\*1024\*1024/);
+  assert.match(backend, /100\*1024\*1024/);
+  assert.match(backend, /allowed\.includes\(file\.type\)/);
+  assert.match(backend, /file\.size>maxBytes/);
 });
