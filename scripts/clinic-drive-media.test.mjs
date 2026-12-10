@@ -20,6 +20,8 @@ test("Drive media client actions require a signed-in Supabase session", () => {
 
 test("admin review desk lists, previews, and records decisions", () => {
   assert.match(admin, /DriveMediaReview/);
+  assert.match(admin, /Connect App 1 Google Drive/);
+  assert.match(admin, /google-drive-oauth/);
   assert.match(admin, /listClinicDriveMedia/);
   assert.match(admin, /previewClinicDriveMedia/);
   assert.match(admin, /reviewClinicDriveMedia/);
