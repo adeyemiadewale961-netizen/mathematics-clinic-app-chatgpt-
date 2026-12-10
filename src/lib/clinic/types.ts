@@ -127,7 +127,7 @@ export type Person = {
   level: Level;
   pinHash: string;
   photo: string;
-  photoStage: "cache" | "assigned" | "drive";
+  photoStage: "cache" | "assigned" | "drive" | "private";
   photoNote: string;
   points: number;
   coins: number;

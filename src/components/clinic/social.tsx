@@ -949,7 +949,7 @@ export function ProfileScreen() {
       const result = await uploadClinicProfilePhoto(profileImageFile);
       useClinic.setState((state) => ({
         people: state.people.map((person) => person.id === me.id
-          ? { ...person, photo: result.profile_photo_url, photoStage: "drive", photoNote: "Stored securely in private profile storage." }
+          ? { ...person, photo: result.profile_photo_url, photoStage: "private", photoNote: "Stored securely in private profile storage." }
           : person),
       }));
       setProfileImageFile(null);
