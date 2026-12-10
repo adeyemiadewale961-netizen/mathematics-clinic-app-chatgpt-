@@ -32,12 +32,13 @@ Deno.serve(async (request: Request) => {
   // Ordinary members can see and call staff only. There is no member-to-member calling directory.
   const { data: grants, error: grantsError } = await admin
     .from("user_roles")
-    .select("role")
+    .select("role, branch_id")
     .eq("user_id", auth.user.id);
   if (grantsError) return json({ error: "Your Clinic permissions could not be checked." }, 503);
 
   const staffRoles = new Set(["director", "manager", "admin", "lead", "lead_admin"]);
-  const canCallAllMembers = (grants ?? []).some((grant) => staffRoles.has(String(grant.role).toLowerCase()));
+  const canCallAllMembers = (grants ?? []).some((grant: { role: string; branch_id?: string | null }) =>
+    staffRoles.has(String(grant.role).toLowerCase()) && grant.branch_id == null);
 
   const { data, error } = await admin
     .from("mc_clinic_accounts")
