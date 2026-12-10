@@ -75,6 +75,12 @@ jobs:
           html = html.replaceAll('="/./assets/', '="./assets/');
           html = html.replaceAll('="/assets/', '="./assets/');
           html = html.replaceAll('="/favicon.svg"', '="./favicon.svg"');
+          // TanStack's inline router manifest also stores asset URLs as JSON strings.
+          html = html.replaceAll('"/./assets/', '"./assets/');
+          html = html.replaceAll('"/assets/', '"./assets/');
+          if (/["']\/(?:\.\/)?assets\//.test(html)) {
+            throw new Error('WebView HTML still contains root-relative asset URLs');
+          }
           writeFileSync(path, html);
           NODE
           if grep -Eq '(src|href)="/' webview-dist/index.html; then
