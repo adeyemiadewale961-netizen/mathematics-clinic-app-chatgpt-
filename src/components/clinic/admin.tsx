@@ -429,7 +429,7 @@ export function AdminScreen() {
             </button>
           </Card>
           <Card>
-          <h3 className="font-semibold">Hide a feature</h3>
+            <h3 className="font-semibold">Hide a feature</h3>
           <ul className="mt-3 space-y-2">
             {alphabeticFeatures.map((feature) => {
               const off = hidden.includes(feature.id);
@@ -448,8 +448,9 @@ export function AdminScreen() {
                 </li>
               );
             })}
-          </ul>
-        </Card></div>
+            </ul>
+          </Card>
+        </div>
       ) : null}
 
       {lead ? (
