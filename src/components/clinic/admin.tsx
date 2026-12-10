@@ -413,6 +413,12 @@ export function AdminScreen() {
       <DeskRules lead={lead} />
 
       <div hidden={deskSection !== "people"}>{lead ? <ClinicSecurityReports /> : null}</div>
+      {directorAccess ? <div hidden={deskSection !== "media"}><Card>
+        <h3 className="font-semibold">Connect App 1 Google Drive</h3>
+        <p className="mt-1 text-sm text-muted">Profile pictures and approved media are stored in the authorised Google Drive account. Supabase keeps only the Drive file reference, not profile-picture files.</p>
+        <p className="mt-2 text-xs text-muted">Connect the authorised App 1 account: oneapp366@gmail.com.</p>
+        <Btn className="mt-3 w-full" onClick={() => window.location.assign("https://mqykebttvxfwrtcyfpdf.supabase.co/functions/v1/google-drive-oauth")}>Connect Google Drive</Btn>
+      </Card></div> : null}
       <div hidden={deskSection !== "media"}>{lead ? <DriveMediaReview /> : null}</div>
       <div hidden={deskSection !== "media"}>{lead ? <AdvertAudioControls /> : null}</div>
       <div hidden={deskSection !== "finance"}><CoinGiftControls /></div>
