@@ -148,7 +148,7 @@ export function DirectorLessonAdmin() {
     const ensureNode = async (title:string,parentId:string|null,sortOrder:number) => {
       let found = existing.find((row)=>row.title===title && row.parent_topic_id===parentId);
       if (!found) {
-        const {data,error}=await db.from("mc_lesson_topics").insert({title,parent_topic_id:parentId,description:"",created_by:auth.user!.id,sort_order:sortOrder}).select("id,title,parent_topic_id").single();
+        const {data,error}=await db.from("mc_lesson_topics").insert({title,parent_topic_id:parentId,description:"",created_by:auth.user!.id,sort_order:sortOrder,is_published:true}).select("id,title,parent_topic_id").single();
         if(error) throw error;
         found=data as {id:string;title:string;parent_topic_id:string|null};
         existing.push(found); created++;
@@ -167,7 +167,7 @@ export function DirectorLessonAdmin() {
         for(let i=0;i<item.subtopics.length;i++) await ensureNode(item.subtopics[i],topicId,i+1);
       }
     }
-    setNotice(`SSS3 curriculum import complete: ${created} new entries created. Imported entries remain drafts until published.`);
+    setNotice(`SSS3 curriculum import complete: ${created} new entries created. Newly imported curriculum entries are published for Level 3.`);
   }, "SSS3 curriculum reconciliation completed.");
   const addVideo = () => run(async () => {
     if (!supabase) throw new Error("Secure database connection unavailable.");
