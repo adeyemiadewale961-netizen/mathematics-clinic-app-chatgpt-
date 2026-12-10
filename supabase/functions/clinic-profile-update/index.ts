@@ -59,7 +59,7 @@ Deno.serve(async (request: Request) => {
       contentType: photoFile.type, upsert: false, cacheControl: "3600",
     });
     if (uploadError) return json({ error: "Your profile picture could not be stored securely." }, 503);
-    const { data: signed, error: signedError } = await storage.createSignedUrl(path, 3600);
+    const { data: signed, error: signedError } = await storage.createSignedUrl(path, 604800);
     if (signedError || !signed?.signedUrl) {
       await storage.remove([path]);
       return json({ error: "A secure profile picture link could not be created." }, 503);

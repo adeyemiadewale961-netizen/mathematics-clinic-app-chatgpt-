@@ -1074,13 +1074,7 @@ export function ProfileScreen() {
   );
 }
 
-function fileToData(file: File) {
-  return new Promise<string>((resolve) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result));
-    reader.readAsDataURL(file);
-  });
-}
+
 
 type ClinicSecurityNotice = {
   id: string;

@@ -61,7 +61,7 @@ Deno.serve(async (request: Request) => {
   let profilePhotoUrl = account.profile_photo_url;
   if (account.profile_photo_path) {
     const { data: signedPhoto, error: photoError } = await admin.storage
-      .from("clinic-profile-photos").createSignedUrl(account.profile_photo_path, 3600);
+      .from("clinic-profile-photos").createSignedUrl(account.profile_photo_path, 604800);
     if (!photoError && signedPhoto?.signedUrl) profilePhotoUrl = signedPhoto.signedUrl;
   }
 
