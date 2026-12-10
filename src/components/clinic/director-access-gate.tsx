@@ -62,7 +62,15 @@ export function DirectorAccessGate({ mode, children }: { mode: "staff" | "direct
       setPin("");
       armIdleLock();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "PIN verification failed.");
+      let message = cause instanceof Error ? cause.message : "PIN verification failed.";
+      const context = (cause as { context?: Response }).context;
+      if (context) {
+        try {
+          const payload = await context.clone().json();
+          if (typeof payload?.error === "string") message = payload.error;
+        } catch { /* Keep the original error message. */ }
+      }
+      setError(message);
     } finally {
       setBusy(false);
     }

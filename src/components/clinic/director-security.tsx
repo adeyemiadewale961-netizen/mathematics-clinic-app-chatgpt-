@@ -34,7 +34,17 @@ export function DirectorSecuritySettings() {
   const invoke = useCallback(async (action: string, extra: Record<string, unknown> = {}) => {
     if (!supabase) throw new Error("Secure Supabase sign-in is not configured.");
     const { data, error: invokeError } = await supabase.functions.invoke("director-security", { body: { action, ...extra } });
-    if (invokeError) throw new Error(invokeError.message);
+    if (invokeError) {
+      let message = invokeError.message;
+      const context = (invokeError as { context?: Response }).context;
+      if (context) {
+        try {
+          const payload = await context.clone().json();
+          if (typeof payload?.error === "string") message = payload.error;
+        } catch { /* Keep the original error message. */ }
+      }
+      throw new Error(message);
+    }
     if (data?.error) throw new Error(String(data.error));
     return data;
   }, []);
