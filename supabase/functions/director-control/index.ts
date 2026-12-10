@@ -61,10 +61,24 @@ Deno.serve(async(req:Request)=>{
   });
   return reply({task:updated});
  }
+ if(body.action==="customer_menu_layout_get"){
+  const menuKey=String(body.menu_key??"");
+  if(menuKey!=="home_tiles")return reply({error:"Unknown customer menu."},400);
+  const {data,error}=await admin.from("mc_customer_menu_layout").select("item_order,updated_at").eq("menu_key",menuKey).maybeSingle();
+  if(error)return reply({error:"Customer menu order could not be loaded."},503);
+  let canManage=isDirector;
+  if(!canManage){
+   const {data:allowed,error:permissionError}=await admin.rpc("mc_has_department_permission",{p_user_id:actorId,p_permission_key:"operations_security.manage_customer_menu"});
+   if(permissionError)return reply({error:"Menu permission could not be checked."},503);
+   canManage=Boolean(allowed);
+  }
+  return reply({item_order:data?.item_order??null,can_manage:canManage});
+ }
  const isAuditRead=body.action==="audit";
  const financeActions=new Set(["update_finance_settings","set_coin_charging","update_lesson_watch_rewards"]);
- if(!isDirector&&(isAuditRead||financeActions.has(String(body.action)))){
-  const permissionKey=isAuditRead?"operations_security.view_audit":"finance.manage_coin_controls";
+ const isMenuSave=body.action==="customer_menu_layout_save";
+ if(!isDirector&&(isAuditRead||financeActions.has(String(body.action))||isMenuSave)){
+  const permissionKey=isAuditRead?"operations_security.view_audit":isMenuSave?"operations_security.manage_customer_menu":"finance.manage_coin_controls";
   const {data:hasPermission,error:permissionError}=await admin.rpc("mc_has_department_permission",{p_user_id:actorId,p_permission_key:permissionKey});
   if(permissionError)return reply({error:"Department permission could not be verified."},503);
   if(!hasPermission)return reply({error:"Global Director permission or the required department permission is required."},403);
@@ -74,6 +88,17 @@ Deno.serve(async(req:Request)=>{
   const {data,error}=await admin.from("mc_feature_audience_settings").select("feature_key,audience,enabled,updated_at").order("feature_key");
   if(error)return reply({error:"Feature visibility settings could not be loaded."},503);
   return reply({settings:data??[]});
+ }
+ if(body.action==="customer_menu_layout_save"){
+  const menuKey=String(body.menu_key??"");
+  const itemOrder=body.item_order;
+  const allowedIds=new Set(["nav.home","nav.assignments","assign.vote","nav.chat","assoc","nav.counselor","nav.sponsor","home.analytics","comp.spectator","home.tutorials","live.meet","nav.guide","coins.desk"]);
+  if(menuKey!=="home_tiles"||!Array.isArray(itemOrder)||itemOrder.length>30||itemOrder.some((id)=>typeof id!=="string"||!allowedIds.has(id))||new Set(itemOrder).size!==itemOrder.length)
+   return reply({error:"The customer menu order contains invalid or duplicate items."},400);
+  const {data,error}=await admin.from("mc_customer_menu_layout").upsert({menu_key:menuKey,item_order:itemOrder,updated_by:actorId,updated_at:new Date().toISOString()},{onConflict:"menu_key"}).select("menu_key,item_order,updated_at").single();
+  if(error)return reply({error:"Customer menu order could not be saved."},500);
+  await admin.from("mc_director_audit_log").insert({actor_user_id:actorId,action:"customer_menu_reordered",target_type:"customer_menu",target_id:menuKey,details:{item_order:itemOrder}});
+  return reply({layout:data});
  }
  if(body.action==="set_feature_visibility"){
   const featureKey=String(body.feature_key??"").trim();
