@@ -66,6 +66,21 @@ Deno.serve(async (request: Request) => {
     if (!account || account.account_status !== "active" || (account.email ?? "").trim().toLowerCase() !== email) {
       return { account: null, error: json({ error: "The recovery details could not be verified." }, 403) };
     }
+    const { data: identity, error: identityError } = await admin.from("mc_clinic_auth_identities")
+      .select("user_id,identity_kind").eq("clinic_id", "MCA01").maybeSingle();
+    if (identityError || !identity?.user_id || identity.identity_kind !== "google_pin") {
+      return { account: null, error: json({ error: "Director sign-in identity could not be verified." }, 403) };
+    }
+    const { data: authUser, error: authUserError } = await admin.auth.admin.getUserById(identity.user_id);
+    if (authUserError || (authUser.user?.email ?? "").trim().toLowerCase() !== email) {
+      return { account: null, error: json({ error: "Director sign-in identity could not be verified." }, 403) };
+    }
+    const { data: grants, error: grantsError } = await admin.from("user_roles")
+      .select("role,branch_id").eq("user_id", identity.user_id);
+    if (grantsError) return { account: null, error: json({ error: "Director permissions could not be verified." }, 503) };
+    if (!(grants ?? []).some((grant) => grant.role === "director" && grant.branch_id === null)) {
+      return { account: null, error: json({ error: "Director permissions could not be verified." }, 403) };
+    }
     return { account, error: null };
   };
 
