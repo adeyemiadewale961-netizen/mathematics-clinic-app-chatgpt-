@@ -71,7 +71,7 @@ Deno.serve(async(req:Request)=>{
  }else if(!isDirector)return reply({error:"Global Director permission required."},403);
  const fail=(e:{code?:string;message?:string}|null,fallback:string)=>{if(!e)return null;if(e.code==="42501")return reply({error:"You are not authorised to perform this action."},403);if(e.code==="23505")return reply({error:"That record already exists."},409);if(e.code==="22023")return reply({error:e.message||"The supplied information is invalid."},400);if(e.code==="P0002")return reply({error:"The requested record was not found."},404);if(e.code==="55000")return reply({error:e.message||"The requested state change is not allowed."},409);return reply({error:fallback},500);};
  if(body.action==="task_assignees"){
-  const {data:roles,error:rolesError}=await admin.from("user_roles").select("user_id,role,branch_id").in("role",["admin","lead","manager"]).order("created_at",{ascending:false});
+  const {data:roles,error:rolesError}=await admin.from("user_roles").select("user_id,role,branch_id").in("role",["admin","lead","manager"]).is("branch_id",null).order("created_at",{ascending:false});
   if(rolesError)return reply({error:"Staff list could not be loaded."},503);
   const ids=[...new Set((roles??[]).map((row:Record<string,unknown>)=>String(row.user_id)))];
   const links=ids.length?await admin.from("mc_clinic_auth_identities").select("user_id,clinic_id").in("user_id",ids):{data:[],error:null};
@@ -95,7 +95,7 @@ Deno.serve(async(req:Request)=>{
   const title=typeof body.title==="string"?body.title.trim():"";
   const description=typeof body.description==="string"?body.description.trim():"";
   if(!uuid.test(assignedTo)||title.length<3||title.length>180||description.length<3||description.length>8000)return reply({error:"Choose a staff member and provide a task title and instruction."},400);
-  const {data:staffRole,error:staffRoleError}=await admin.from("user_roles").select("id").eq("user_id",assignedTo).in("role",["admin","lead","manager"]).limit(1).maybeSingle();
+  const {data:staffRole,error:staffRoleError}=await admin.from("user_roles").select("id").eq("user_id",assignedTo).in("role",["admin","lead","manager"]).is("branch_id",null).limit(1).maybeSingle();
   if(staffRoleError)return reply({error:"The selected staff permission could not be verified."},503);
   if(!staffRole)return reply({error:"Tasks can only be assigned to an active manager or authorised staff member."},403);
   const dueAt=typeof body.due_at==="string"&&body.due_at?new Date(body.due_at):null;
