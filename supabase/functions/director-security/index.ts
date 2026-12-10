@@ -106,6 +106,9 @@ Deno.serve(async (request: Request) => {
   };
 
   const action = typeof body.action === "string" ? body.action : "";
+  if (["get_questions", "save_questions", "reset_pin", "password_reset_email"].includes(action)) {
+    return json({ error: "This legacy recovery route has been retired. Use the separate Director Lead Desk security controls in Profile." }, 410);
+  }
   if (action === "get_questions" || action === "save_questions") {
     const auth = await requireDirector();
     if (auth.error || !auth.user) return auth.error ?? json({ error: "Director authentication required." }, 401);
