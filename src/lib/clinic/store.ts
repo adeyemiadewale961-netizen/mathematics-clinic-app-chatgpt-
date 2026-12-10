@@ -851,7 +851,15 @@ export const useClinic = create<Data & Actions>()(
         }
         set({ sessions });
       },
-      setAudienceVisibility: (settings) => set({ audienceVisibility: settings }),
+      setAudienceVisibility: (settings) => set((state) => {
+        const audience = state.me()?.role;
+        const currentTab = TABS.find((tab) => tab.id === state.activeTab);
+        if (currentTab && audience && settings[currentTab.feature + ":" + audience] === false) {
+          const fallback = TABS.find((tab) => !state.hidden.includes(tab.feature) && settings[tab.feature + ":" + audience] !== false);
+          return { audienceVisibility: settings, activeTab: fallback?.id ?? "home" };
+        }
+        return { audienceVisibility: settings };
+      }),
       setHidden: (id, hide) => {
         const hidden = new Set(get().hidden);
         if (hide) hidden.add(id);
