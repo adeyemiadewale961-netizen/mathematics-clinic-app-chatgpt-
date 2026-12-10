@@ -162,71 +162,76 @@ export function LessonsScreen() {
 }
 
 
-type ManagedTopic = { id: string; title: string; parent_topic_id: string | null };
+type ManagedTopic = { id: string; title: string; parent_topic_id: string | null; description?: string | null };
 type ManagedVideo = { id: string; youtube_video_id: string; title: string };
 function ManagedLessonsScreen() {
   const me = useClinic((s) => s.me());
   const push = useClinic((s) => s.push);
   const watched = useClinic((s) => s.watched);
-
-  const [topics, setTopics] = useState<ManagedTopic[]>([]);
-  const [videos, setVideos] = useState<ManagedVideo[]>([]);
-  const [topicLevels, setTopicLevels] = useState<Array<{topic_id:string;academic_level:number}>>([]);
-  const [videoTopics, setVideoTopics] = useState<Array<{video_id:string;topic_id:string}>>([]);
-  const [selectedLevel, setSelectedLevel] = useState<number>(me?.level ?? 1);
-  const [selectedTopic, setSelectedTopic] = useState<string>("");
-  const [error, setError] = useState("");
-  useEffect(() => {
-    let active = true;
-    const load = async () => {
-      if (!supabase) throw new Error("Lessons service is unavailable.");
-      const [topicResult, levelResult, videoResult] = await Promise.all([
-        supabase.from("mc_lesson_topics").select("id,title,parent_topic_id").eq("is_published", true).order("sort_order").order("title"),
+  const [topics,setTopics]=useState<ManagedTopic[]>([]);
+  const [videos,setVideos]=useState<ManagedVideo[]>([]);
+  const [topicLevels,setTopicLevels]=useState<Array<{topic_id:string;academic_level:number}>>([]);
+  const [videoTopics,setVideoTopics]=useState<Array<{video_id:string;topic_id:string}>>([]);
+  const [selectedLevel,setSelectedLevel]=useState<number>(me?.level??1);
+  const [selectedTopic,setSelectedTopic]=useState("");
+  const [error,setError]=useState("");
+  const [expandedDefinitions,setExpandedDefinitions]=useState<string[]>([]);
+  useEffect(()=>{
+    let active=true;
+    const load=async()=>{
+      if(!supabase) throw new Error("Lessons service is unavailable.");
+      const [topicResult,levelResult,videoResult]=await Promise.all([
+        supabase.from("mc_lesson_topics").select("id,title,parent_topic_id,description").eq("is_published",true).order("sort_order").order("title"),
         supabase.from("mc_lesson_topic_levels").select("topic_id,academic_level"),
-        supabase.from("mc_lesson_videos").select("id,youtube_video_id,title").eq("is_published", true).order("title"),
+        supabase.from("mc_lesson_videos").select("id,youtube_video_id,title").eq("is_published",true).order("title")
       ]);
-      if (topicResult.error) throw topicResult.error;
-      if (levelResult.error) throw levelResult.error;
-      if (videoResult.error) throw videoResult.error;
-      const linksResult = await supabase.from("mc_lesson_video_topics").select("video_id,topic_id");
-      if (linksResult.error) throw linksResult.error;
-      if (!active) return;
-      setTopics((topicResult.data || []) as ManagedTopic[]);
-      setTopicLevels((levelResult.data || []) as Array<{topic_id:string;academic_level:number}>);
-      setVideos((videoResult.data || []) as ManagedVideo[]);
-      setVideoTopics((linksResult.data || []) as Array<{video_id:string;topic_id:string}>);
+      if(topicResult.error) throw topicResult.error;
+      if(levelResult.error) throw levelResult.error;
+      if(videoResult.error) throw videoResult.error;
+      const links=await supabase.from("mc_lesson_video_topics").select("video_id,topic_id");
+      if(links.error) throw links.error;
+      if(!active)return;
+      setTopics((topicResult.data||[]) as ManagedTopic[]);
+      setTopicLevels((levelResult.data||[]) as Array<{topic_id:string;academic_level:number}>);
+      setVideos((videoResult.data||[]) as ManagedVideo[]);
+      setVideoTopics((links.data||[]) as Array<{video_id:string;topic_id:string}>);
     };
-    void load().catch((e) => { if (active) setError(e instanceof Error ? e.message : "Published lessons could not be loaded."); });
-    return () => { active = false; };
-  }, [me?.id]);
-  if (!me) return null;
-  const maximumLevel = me.role === "student" ? me.level : 3;
-  const allowedLevels = [1,2,3].filter((n) => n <= maximumLevel);
-  const visibleTopicIds = new Set(topicLevels.filter((x) => x.academic_level <= selectedLevel).map((x) => x.topic_id));
-  const visibleTopics = topics.filter((x) => visibleTopicIds.has(x.id));
-  const chosen = visibleTopics.find((x) => x.id === selectedTopic);
-  const childTopics = chosen ? visibleTopics.filter((x) => x.parent_topic_id === chosen.id) : [];
-  const linkedVideos = chosen ? videoTopics.filter((x) => x.topic_id === chosen.id)
-    .map((x) => videos.find((v) => v.id === x.video_id)).filter((x): x is ManagedVideo => Boolean(x)) : [];
+    void load().catch(e=>{if(active)setError(e instanceof Error?e.message:"Published lessons could not be loaded.");});
+    return()=>{active=false;};
+  },[me?.id]);
+  if(!me)return null;
+  const maxLevel=me.role==="student"?me.level:3;
+  const allowedLevels=[1,2,3].filter(n=>n<=maxLevel);
+  const visibleIds=new Set(topicLevels.filter(x=>x.academic_level<=selectedLevel).map(x=>x.topic_id));
+  const visible=topics.filter(x=>visibleIds.has(x.id));
+  const chosen=visible.find(x=>x.id===selectedTopic);
+  const children=chosen?visible.filter(x=>x.parent_topic_id===chosen.id):[];
+  const linked=chosen?videoTopics.filter(x=>x.topic_id===chosen.id).map(x=>videos.find(v=>v.id===x.video_id)).filter((x):x is ManagedVideo=>Boolean(x)):[];
+  const definition=(item:ManagedTopic)=>item.description?.trim()?<div className="mt-2">
+    <button type="button" className="text-xs font-semibold underline" onClick={()=>setExpandedDefinitions(old=>old.includes(item.id)?old.filter(id=>id!==item.id):[...old,item.id])}>{expandedDefinitions.includes(item.id)?"Hide definition of terminologies":"Show definition of terminologies"}</button>
+    {expandedDefinitions.includes(item.id)?<p className="mt-2 rounded-lg bg-mist p-3 text-sm">{item.description}</p>:null}
+  </div>:null;
   return <div className="space-y-3">
-    <h2 className="font-display text-3xl text-navy">Lessons</h2>
-    <p className="text-sm text-muted">Your access is cumulative: Level 2 includes Level 1 lessons, and Level 3 includes Levels 1 and 2. Only lessons published and shared with your association appear here.</p>
-    {!chosen ? <>
-      <div className="flex flex-wrap gap-2">{allowedLevels.map((n) => <Btn key={n} tone={selectedLevel===n?"clinic":"ghost"} onClick={() => {setSelectedLevel(n);setSelectedTopic("");}}>Level {n}</Btn>)}</div>
-      {visibleTopics.filter((topic) => !topic.parent_topic_id).map((topic) => <button key={topic.id} className="w-full rounded-xl border border-line bg-card p-3 text-left" onClick={() => setSelectedTopic(topic.id)}><b>{topic.title}</b><span className="mt-1 block text-xs text-muted">{topic.parent_topic_id ? "Subtopic" : "Topic"}</span></button>)}
-      {!visibleTopics.length ? <p className="rounded-xl border border-line p-3 text-sm text-muted">No lessons have been published for this level yet.</p> : null}
-    </> : <>
-      <Btn tone="ghost" onClick={() => setSelectedTopic("")}>Back to topics</Btn>
-      <h3 className="font-semibold">{chosen.title}</h3>
-      {childTopics.map((topic) => <button key={topic.id} className="w-full rounded-xl border border-line bg-card p-3 text-left" onClick={() => setSelectedTopic(topic.id)}><b>{topic.title}</b><span className="mt-1 block text-xs text-muted">Subtopic</span></button>)}
-      {linkedVideos.map((video) => <Card key={video.id}>
-        <p className="text-sm font-semibold">{watched.includes(video.youtube_video_id) ? "Watched" : "Not watched"}</p>
-        <p className="mt-1 font-semibold">{video.title}</p>
-        <Btn className="mt-3 w-full" onClick={() => push({name:"video",youtubeId:video.youtube_video_id,title:video.title})}>Watch lesson</Btn>
-      </Card>)}
-      {!linkedVideos.length ? <p className="text-sm text-muted">No published video has been linked to this topic yet.</p> : null}
+    <h2 className="font-display text-3xl text-navy">{me.role==="student"?"Lessons":"Academic Lessons"}</h2>
+    <p className="text-sm text-muted">Your access is cumulative. Select a curriculum section, topic, then subtopic. Definitions open independently.</p>
+    {!chosen?<>
+      <div className="flex flex-wrap gap-2">{allowedLevels.map(n=><Btn key={n} tone={selectedLevel===n?"clinic":"ghost"} onClick={()=>{setSelectedLevel(n);setSelectedTopic("");}}>Level {n}</Btn>)}</div>
+      {visible.filter(x=>!x.parent_topic_id).map(item=><button key={item.id} className="w-full rounded-xl border border-line bg-card p-3 text-left" onClick={()=>setSelectedTopic(item.id)}><b>{item.title}</b><span className="mt-1 block text-xs text-muted">Curriculum section</span>{definition(item)}</button>)}
+      {!visible.length?<p className="rounded-xl border border-line p-3 text-sm text-muted">No lessons have been published for this level yet.</p>:null}
+    </>:<>
+      <Btn tone="ghost" onClick={()=>{const parent=visible.find(x=>x.id===chosen.parent_topic_id);setSelectedTopic(parent?.parent_topic_id?parent.id:"");}}>Back</Btn>
+      <h3 className="font-semibold">{chosen.title}</h3>{definition(chosen)}
+      {children.map(item=>{
+        const grandchildren=visible.filter(child=>child.parent_topic_id===item.id);
+        return <div key={item.id} className="rounded-xl border border-line bg-card p-3">
+          <button type="button" className="w-full text-left" onClick={()=>setSelectedTopic(item.id)}><b>{item.title}</b><span className="mt-1 block text-xs text-muted">{grandchildren.length?"Open topic / subtopics":"Open lesson"}</span></button>
+          {definition(item)}
+        </div>;
+      })}
+      {linked.map(video=><Card key={video.id}><p className="text-sm font-semibold">{watched.includes(video.youtube_video_id)?"Watched":"Not watched"}</p><p className="mt-1 font-semibold">{video.title}</p><Btn className="mt-3 w-full" onClick={()=>push({name:"video",youtubeId:video.youtube_video_id,title:video.title})}>Watch lesson</Btn></Card>)}
+      {!children.length&&!linked.length?<p className="text-sm text-muted">No published subtopics or videos are linked here yet.</p>:null}
     </>}
-    {error ? <p role="alert" className="text-sm text-miss">{error}</p> : null}
+    {error?<p role="alert" className="text-sm text-miss">{error}</p>:null}
   </div>;
 }
 
