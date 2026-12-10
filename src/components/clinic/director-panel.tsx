@@ -72,6 +72,77 @@ function DirectorFeaturePlan(){
  </div>;
 }
 
+
+type StatePopulation={state_name:string;registered_students:number;registered_parents:number;registered_teachers:number;branch_id:string|null;branch_status:string|null};
+
+function StateBranchManagement({branches,onRefresh,saving}:{branches:Branch[];onRefresh:()=>Promise<void>;saving:boolean}){
+ const [enabled,setEnabled]=useState(false),[rows,setRows]=useState<StatePopulation[]>([]);
+ const [loading,setLoading]=useState(true),[busy,setBusy]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState("");
+ const stateBranches=branches.filter(branch=>branch.branch_code.startsWith("NG-"));
+ const refresh=useCallback(async()=>{
+  if(!supabase)return;
+  setLoading(true);setError("");
+  try{
+   const [settingResult,populationResult]=await Promise.all([
+    supabase.from("mc_app_settings").select("branch_mode_enabled").eq("id",true).single(),
+    supabase.rpc("mc_director_get_state_population")
+   ]);
+   if(settingResult.error)throw settingResult.error;
+   if(populationResult.error)throw populationResult.error;
+   setEnabled(Boolean(settingResult.data?.branch_mode_enabled));
+   setRows((populationResult.data||[]) as StatePopulation[]);
+  }catch(cause){setError(cause instanceof Error?cause.message:"State branch information could not be loaded.");}
+  finally{setLoading(false);}
+ },[]);
+ useEffect(()=>{void refresh();},[refresh]);
+ const toggleMode=async(next:boolean)=>{
+  if(!supabase)return;
+  setBusy(true);setError("");setNotice("");
+  try{
+   const {error}=await supabase.rpc("mc_director_set_branch_mode",{p_enabled:next});
+   if(error)throw error;
+   setEnabled(next);
+   setNotice(next?"State branch mode enabled. Only activated states will receive new registrations.":"State branch mode switched off. The country remains under the national hub.");
+   await refresh();
+  }catch(cause){setError(cause instanceof Error?cause.message:"Branch mode could not be changed.");}
+  finally{setBusy(false);}
+ };
+ const setStateStatus=async(branch:Branch)=>{
+  if(!supabase)return;
+  setBusy(true);setError("");setNotice("");
+  try{
+   const {data,error}=await supabase.functions.invoke("director-control",{body:{action:"update_branch",branch_id:branch.id,status:branch.status==="active"?"archived":"active"}});
+   if(error)throw error;if(data?.error)throw new Error(data.error);
+   setNotice(branch.status==="active"?branch.branch_name+" paused.":" "+branch.branch_name+" activated.");
+   await onRefresh();await refresh();
+  }catch(cause){setError(cause instanceof Error?cause.message:"The state branch could not be updated.");}
+  finally{setBusy(false);}
+ };
+ return <div className="space-y-3">
+  <Card>
+   <h3 className="font-semibold">National hub and state branches</h3>
+   <p className="mt-1 text-sm text-muted">The country continues to work as one team while this switch is OFF. The 36 states and FCT are prepared in the background; no one is separated into state teams until you turn this ON.</p>
+   <div className="mt-3 flex items-center justify-between gap-3 rounded-xl border border-line p-3">
+    <div><b className="text-sm">State branch mode</b><p className="text-xs text-muted">{enabled?"ON · activated states are separate":"OFF · everyone works under the national hub"}</p></div>
+    <Btn tone={enabled?"miss":"clinic"} disabled={busy||loading} onClick={()=>void toggleMode(!enabled)}>{busy?"Saving…":enabled?"Turn OFF":"Turn ON"}</Btn>
+   </div>
+   <p className="mt-2 text-xs text-muted">When ON, new registrations are assigned automatically to their selected state only if that state has been activated. Dormant states remain part of the national hub. Turning this OFF returns the app to one national operating mode without deleting branch records.</p>
+   {notice?<p role="status" className="mt-2 text-sm text-clinic">{notice}</p>:null}
+   {error?<p role="alert" className="mt-2 text-sm text-miss">{error}</p>:null}
+  </Card>
+  <Card>
+   <div className="flex items-center justify-between gap-2"><h3 className="font-semibold">State population</h3><Btn tone="ghost" disabled={loading||busy} onClick={()=>void refresh()}>Refresh</Btn></div>
+   <p className="mt-1 text-xs text-muted">Use these figures to decide when a state has enough learners to open a branch. Counts are registered accounts, not estimates.</p>
+   {loading?<p className="mt-3 text-sm text-muted">Loading state figures…</p>:<div className="mt-2 space-y-2">{rows.map(row=><div key={row.state_name} className="rounded-xl border border-line p-3"><div className="flex items-center justify-between gap-2"><b className="text-sm">{row.state_name}</b><span className="text-xs text-muted">{row.branch_status==="active"?"Branch active":"National hub"}</span></div><div className="mt-2 grid grid-cols-3 gap-2 text-center"><div><b className="text-lg tabular-nums">{row.registered_students}</b><p className="text-[11px] text-muted">Students</p></div><div><b className="text-lg tabular-nums">{row.registered_parents}</b><p className="text-[11px] text-muted">Parents</p></div><div><b className="text-lg tabular-nums">{row.registered_teachers}</b><p className="text-[11px] text-muted">Teachers</p></div></div></div>)}</div>}
+  </Card>
+  <Card>
+   <h3 className="font-semibold">Activate states gradually ({stateBranches.filter(branch=>branch.status==="active").length}/37 active)</h3>
+   <p className="mt-1 text-xs text-muted">You can prepare or pause each state separately. Activating a state does not automatically create staff accounts or move existing users.</p>
+   <div className="mt-3 space-y-2">{stateBranches.map(branch=><div key={branch.id} className="flex items-center justify-between gap-3 rounded-xl border border-line p-3"><div className="min-w-0"><b className="text-sm">{branch.branch_name}</b><p className="text-xs text-muted">{branch.branch_code}</p></div><Btn tone={branch.status==="active"?"miss":"paper"} disabled={busy||saving} onClick={()=>void setStateStatus(branch)}>{branch.status==="active"?"Pause":"Activate"}</Btn></div>)}</div>
+  </Card>
+ </div>;
+}
+
 export function DirectorControlPanel(){
  const [tab,setTab]=useState<Tab>("branches"),[branches,setBranches]=useState<Branch[]>([]),[staff,setStaff]=useState<Staff[]>([]),[settings,setSettings]=useState<Record<string,unknown>>({}),[audit,setAudit]=useState<Audit[]>([]),[competitions,setCompetitions]=useState<Competition[]>([]),[reasons,setReasons]=useState<Record<string,string>>({});
  const [loading,setLoading]=useState(true),[saving,setSaving]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState("");
@@ -88,7 +159,7 @@ export function DirectorControlPanel(){
   <div className="flex items-start justify-between gap-2"><div><h2 className="font-display text-2xl text-navy">Director Mathematics Clinic</h2><p className="text-xs text-muted">DMC · global Director controls</p></div><Btn tone="ghost" onClick={()=>void refresh()} disabled={loading||saving}>Refresh</Btn></div>
   <div className="grid grid-cols-2 gap-2">{tabs.map(([id,label])=><button key={id} onClick={()=>setTab(id)} className={`rounded-xl border px-3 py-2 text-sm font-semibold ${tab===id?"border-clinic bg-clinic/10 text-clinic":"border-line bg-card text-muted"}`}>{label}</button>)}</div>
   {error?<p role="alert" className="rounded-xl bg-miss/10 p-3 text-sm text-miss">{error}</p>:null}{notice?<p role="status" className="rounded-xl border border-line p-3 text-sm">{notice}</p>:null}{loading?<p className="text-sm text-muted">Loading Director records…</p>:null}
-  {!loading&&tab==="branches"?<div className="space-y-3"><Card><h3 className="font-semibold">Create branch</h3><Field className="mt-2" value={code} onChange={e=>setCode(e.target.value.toUpperCase())} placeholder="Branch code e.g. PHC01" aria-label="Branch code"/><Field className="mt-2" value={name} onChange={e=>setName(e.target.value)} placeholder="Branch name" aria-label="Branch name"/><Btn className="mt-3 w-full" disabled={saving||code.trim().length<2||name.trim().length<2} onClick={()=>void run(async()=>{await invoke("create_branch",{branch_code:code,branch_name:name});setCode("");setName("");},"Branch created and audited.")}>Create branch</Btn></Card>
+  {!loading&&tab==="branches"?<div className="space-y-3"><StateBranchManagement branches={branches} onRefresh={refresh} saving={saving}/><Card><h3 className="font-semibold">Create branch</h3><Field className="mt-2" value={code} onChange={e=>setCode(e.target.value.toUpperCase())} placeholder="Branch code e.g. PHC01" aria-label="Branch code"/><Field className="mt-2" value={name} onChange={e=>setName(e.target.value)} placeholder="Branch name" aria-label="Branch name"/><Btn className="mt-3 w-full" disabled={saving||code.trim().length<2||name.trim().length<2} onClick={()=>void run(async()=>{await invoke("create_branch",{branch_code:code,branch_name:name});setCode("");setName("");},"Branch created and audited.")}>Create branch</Btn></Card>
   <Card><h3 className="font-semibold">Registered branches ({branches.length})</h3>{branches.map(b=><div key={b.id} className="mt-3 rounded-xl border border-line p-3"><div className="flex justify-between gap-2"><b>{b.branch_name}</b><span className="text-xs text-muted">{b.status}</span></div><p className="text-xs text-muted">{b.branch_code}</p><Field className="mt-2" value={names[b.id]??b.branch_name} onChange={e=>setNames(v=>({...v,[b.id]:e.target.value}))} aria-label="Branch name"/><div className="mt-2 flex flex-wrap gap-2"><Btn tone="paper" disabled={saving||!names[b.id]?.trim()} onClick={()=>void run(()=>invoke("update_branch",{branch_id:b.id,branch_name:names[b.id],status:b.status}),"Branch name updated and audited.")}>Save name</Btn>{b.status==="active"?<Btn tone="ghost" disabled={saving} onClick={()=>void run(()=>invoke("update_branch",{branch_id:b.id,status:"archived"}),"Branch archived; records preserved.")}>Archive</Btn>:<Btn disabled={saving} onClick={()=>void run(()=>invoke("update_branch",{branch_id:b.id,status:"active"}),"Branch reactivated.")}>Reactivate</Btn>}</div></div>)}</Card></div>:null}
   {!loading&&tab==="staff"?<div className="space-y-3"><Card><h3 className="font-semibold">Assign role</h3><label className="mt-2 block text-xs">Account</label><select className="mt-1 w-full rounded-xl border border-line bg-card p-3 text-sm" value={target} onChange={e=>setTarget(e.target.value)}><option value="">Choose account</option>{staff.map(s=><option key={s.user_id} value={s.user_id}>{s.account?.full_name||s.user_id} · {s.account?.email||s.account?.phone||"No contact"}</option>)}</select><label className="mt-2 block text-xs">Role</label><select className="mt-1 w-full rounded-xl border border-line bg-card p-3 text-sm" value={role} onChange={e=>setRole(e.target.value)}>{["lead","admin","teacher","student","parent"].map(r=><option key={r}>{r}</option>)}</select><label className="mt-2 block text-xs">Branch scope</label><select className="mt-1 w-full rounded-xl border border-line bg-card p-3 text-sm" value={branchId} onChange={e=>setBranchId(e.target.value)}><option value="">Global scope</option>{branches.filter(b=>b.status==="active").map(b=><option key={b.id} value={b.id}>{b.branch_name}</option>)}</select><Btn className="mt-3 w-full" disabled={saving||!target||(role==="admin"&&!branchId)||(role==="lead"&&!!branchId)} onClick={()=>void run(()=>invoke("assign_role",{user_id:target,role,branch_id:branchId||null}),"Role assigned and audited.")}>Assign role</Btn><p className="mt-2 text-xs text-muted">Director grants are protected. Branch Admin roles should be assigned to a specific active branch.</p></Card>
   <Card><h3 className="font-semibold">Assigned staff ({staff.length})</h3>{staff.map(s=><div key={s.user_id} className="mt-3 rounded-xl border border-line p-3"><b>{s.account?.full_name||"Unlinked account"}</b><p className="text-xs text-muted">{s.account?.email||s.account?.phone||s.user_id} · {s.account?.account_status||"Auth account"}</p>{s.grants.map(g=><div key={g.id} className="flex items-center justify-between gap-2 border-t border-line py-2 text-sm"><span>{g.role} · {g.branch_id?branches.find(b=>b.id===g.branch_id)?.branch_name||"Branch":"Global"}</span>{g.role!=="director"?<button className="text-xs text-miss underline" disabled={saving} onClick={()=>void run(()=>invoke("revoke_role",{assignment_id:g.id}),"Role revoked and audited.")}>Revoke</button>:<span className="text-xs text-muted">Protected</span>}</div>)}</div>)}</Card></div>:null}
