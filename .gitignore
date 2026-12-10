@@ -14,3 +14,7 @@ coverage/
 *.db
 *.sqlite
 *.log
+
+# Cloudflare local state and secrets
+.wrangler/
+.dev.vars*
