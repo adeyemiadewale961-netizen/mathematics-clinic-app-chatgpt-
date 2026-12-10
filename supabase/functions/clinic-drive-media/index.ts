@@ -64,7 +64,10 @@ Deno.serve(async (req: Request) => {
   if (!form) return json({ error: "Expected multipart form data." }, 400);
   const action = String(form.get("action") ?? "");
   const { data: roles } = await admin.from("user_roles").select("role,branch_id").eq("user_id", user.id);
-  const staff = (roles ?? []).some((r: {role:string}) => ["director","admin","lead"].includes(r.role));
+  // This endpoint manages shared/global Drive media. Branch-scoped roles are
+  // deliberately excluded until media records have explicit branch ownership.
+  const staff = (roles ?? []).some((r: {role:string;branch_id?:string|null}) =>
+    ["director","admin","lead","lead_admin","manager"].includes(r.role) && r.branch_id == null);
 
   if (action === "archive_question_scan") {
     const globalStaff = (roles ?? []).some((r: {role:string;branch_id?:string|null}) =>
@@ -182,12 +185,13 @@ Deno.serve(async (req: Request) => {
     }
     const [{ data: identity }, { data: roleRows }] = await Promise.all([
       admin.from("mc_clinic_auth_identities").select("clinic_id").eq("user_id", user.id).maybeSingle(),
-      admin.from("user_roles").select("role").eq("user_id", user.id),
+      admin.from("user_roles").select("role,branch_id").eq("user_id", user.id),
     ]);
     const { data: account } = identity
       ? await admin.from("mc_clinic_accounts").select("account_role").eq("clinic_id", identity.clinic_id).maybeSingle()
       : { data: null };
-    const staff = (roleRows ?? []).some((r: { role: string }) => ["director", "manager", "admin", "lead", "lead_admin"].includes(r.role));
+    const staff = (roleRows ?? []).some((r: { role: string; branch_id?: string | null }) =>
+      ["director", "manager", "admin", "lead", "lead_admin"].includes(r.role) && r.branch_id == null);
     const role = staff ? "teacher" : String(account?.account_role ?? "");
     const audience = String(advert.audience ?? "all");
     const audienceAllowed =
