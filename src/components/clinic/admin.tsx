@@ -389,6 +389,7 @@ export function AdminScreen() {
   const [options, setOptions] = useState("10,20,30,40,50");
   const [correct, setCorrect] = useState<Choice>("C");
   const [level, setLevel] = useState<Level>(2);
+  const [deskSection, setDeskSection] = useState<"controls"|"questionBank"|"finance"|"media"|"people">("controls");
 
   if (!me) return <Card>Sign in to access the Lead Desk.</Card>;
   if (directorAccessChecking) return <Card>Verifying your assigned Clinic permissions…</Card>;
@@ -401,6 +402,9 @@ export function AdminScreen() {
       <p className="text-sm text-muted">
         Manage which features are available and review clinic content.
       </p>
+      <div className="grid grid-cols-2 gap-2" role="tablist" aria-label="Lead desk departments">
+        {([["controls","App controls"],["questionBank","Question Bank"],["finance","Finance"],["media","Media & adverts"],["people","People & safety"]] as const).map(([id,label]) => <button key={id} type="button" role="tab" aria-selected={deskSection===id} onClick={() => setDeskSection(id)} className={`min-h-11 rounded-xl border p-3 text-left text-sm font-semibold ${deskSection===id ? "border-clinic bg-clinic/10 text-clinic" : "border-line bg-card"}`}>{label}</button>)}
+      </div>
       {directorAccessChecking ? <Card><p className="text-sm text-muted">Checking Director access…</p></Card> : directorAccess ? (
         <Card>
           <h3 className="text-lg font-semibold">Director Mathematics Clinic</h3>
@@ -410,13 +414,13 @@ export function AdminScreen() {
       ) : null}
       <DeskRules lead={lead} />
 
-      {lead ? <ClinicSecurityReports /> : null}
-      {lead ? <DriveMediaReview /> : null}
-      {lead ? <AdvertAudioControls /> : null}
-      <CoinGiftControls />
+      <div hidden={deskSection !== "people"}>{lead ? <ClinicSecurityReports /> : null}</div>
+      <div hidden={deskSection !== "media"}>{lead ? <DriveMediaReview /> : null}</div>
+      <div hidden={deskSection !== "media"}>{lead ? <AdvertAudioControls /> : null}</div>
+      <div hidden={deskSection !== "finance"}><CoinGiftControls /></div>
 
       {lead ? (
-        <Card>
+        <div hidden={deskSection !== "controls"}><Card>
           <h3 className="font-semibold">Hide a feature</h3>
           <ul className="mt-3 space-y-2">
             {FEATURES.map((feature) => {
@@ -437,11 +441,11 @@ export function AdminScreen() {
               );
             })}
           </ul>
-        </Card>
+        </Card></div>
       ) : null}
 
       {lead ? (
-        <Card>
+        <div hidden={deskSection !== "controls"}><Card>
           <h3 className="font-semibold">Kill switch</h3>
           <div className="mt-3 flex flex-wrap gap-2">
             <Btn tone={killChat ? "miss" : "ghost"} onClick={() => setKill("killChat", !killChat)}>
@@ -460,11 +464,11 @@ export function AdminScreen() {
               Messages {chatSuspended ? "suspended" : "open"}
             </Btn>
           </div>
-        </Card>
+        </Card></div>
       ) : null}
 
       {lead ? (
-        <Card>
+        <div hidden={deskSection !== "controls"}><Card>
           <h3 className="font-semibold">Critical overlay</h3>
           <form
             className="mt-3 space-y-2"
@@ -480,10 +484,10 @@ export function AdminScreen() {
           <Btn className="mt-3" tone="ghost" onClick={() => setFlag("graduationForce", !graduationForce)}>
             {graduationForce ? "Hide graduation prompt" : "Preview August graduation"}
           </Btn>
-        </Card>
+        </Card></div>
       ) : null}
 
-      <Card>
+      <div hidden={deskSection !== "media"}><Card>
         <h3 className="font-semibold">YouTube auto-pick</h3>
         <p className="mt-1 text-sm text-muted">Paste a channel id, @name, or playlist. The app reads the public film list and attaches films to questions that do not have one yet.</p>
         <form
@@ -533,10 +537,10 @@ export function AdminScreen() {
             </label>
           ))}
         </div>
-      </Card>
+      </Card></div>
 
       {lead || me.subAdmin === "creator" ? (
-        <Card>
+        <div hidden={deskSection !== "questionBank"}><Card>
           <h3 className="font-semibold">Question bank</h3>
           <form
             className="mt-3 space-y-2"
@@ -572,11 +576,11 @@ export function AdminScreen() {
             </select>
             <Btn type="submit">Add to the bank</Btn>
           </form>
-        </Card>
+        </Card></div>
       ) : null}
 
       {lead ? (
-        <Card>
+        <div hidden={deskSection !== "media"}><Card>
           <h3 className="font-semibold">Google Drive vaults</h3>
           <p className="mt-1 text-sm text-muted">
             Choose the available storage locations for uploaded clinic files.
@@ -611,11 +615,11 @@ export function AdminScreen() {
             </div>
             {sim ? <p className="text-sm">{sim}</p> : null}
           </div>
-        </Card>
+        </Card></div>
       ) : null}
 
       {lead ? (
-        <Card>
+        <div hidden={deskSection !== "people"}><Card>
           <h3 className="font-semibold">Sub-admins</h3>
           <ul className="mt-2 space-y-2">
             {people
@@ -642,11 +646,11 @@ export function AdminScreen() {
           <Btn className="mt-3" tone="paper" onClick={() => push({ name: "directory" })}>
             Open directory
           </Btn>
-        </Card>
+        </Card></div>
       ) : null}
 
       {lead ? (
-        <Card>
+        <div hidden={deskSection !== "media"}><Card>
           <h3 className="font-semibold">Advert schedule</h3>
           {adverts.map((ad) => (
             <div key={ad.id} className="mt-2 flex items-center justify-between gap-2 text-sm">
@@ -681,11 +685,11 @@ export function AdminScreen() {
             </div>
           ))}
           <p className="mt-2 text-xs text-muted">Advert sound is OFF by default. Only an administrator can turn it on for an individual advert, after its Drive video has been approved. It never switches on automatically.</p>
-        </Card>
+        </Card></div>
       ) : null}
 
       {lead ? (
-        <Card>
+        <div hidden={deskSection !== "people"}><Card>
           <h3 className="font-semibold">Soft archive</h3>
           <ul className="mt-2 space-y-2 text-sm">
             {messages
@@ -703,7 +707,7 @@ export function AdminScreen() {
             Monthly cleaner
           </Btn>
           <p className="mt-2 text-xs text-muted">Drops old notices and archived chat. Profiles, scores, and the coin ledger stay.</p>
-        </Card>
+        </Card></div>
       ) : null}
     </div>
   );
