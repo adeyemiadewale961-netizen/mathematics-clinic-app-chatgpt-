@@ -279,7 +279,7 @@ export function TTTScreen() {
   const todayLabel = DAYS[day];
 
   return (
-    <main className="space-y-4 pb-8">
+    <main className="space-y-4 pb-8" onTouchStart={(event) => { touchStartX.current = event.touches[0]?.clientX ?? null; }} onTouchEnd={(event) => { const end = event.changedTouches[0]?.clientX; if (touchStartX.current !== null && end !== undefined) { const delta = end - touchStartX.current; if (Math.abs(delta) > 60) setDay((current) => Math.min(6, Math.max(0, current + (delta < 0 ? 1 : -1)))); } touchStartX.current = null; }}>
       <header className="rounded-3xl bg-navy p-4 text-white">
         <div className="flex items-center gap-2"><CalendarDays className="size-5" /><span className="text-sm font-semibold">Time / Task Timetable</span></div>
         <h1 className="mt-2 font-display text-3xl">Your week, organised.</h1>
