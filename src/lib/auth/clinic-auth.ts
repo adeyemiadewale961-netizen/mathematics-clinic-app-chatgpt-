@@ -445,7 +445,7 @@ export type ClinicProfileUpdate = {
   gender: string;
   state: string;
   country: string;
-  birth_year: number | null;
+  birth_year?: number | null;
   academic_level: number;
 };
 

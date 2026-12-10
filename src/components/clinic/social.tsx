@@ -926,12 +926,12 @@ export function ProfileScreen() {
       gender: details.gender,
       state: details.state.trim(),
       country: details.country.trim(),
-      birth_year: birthYear,
+      ...(birthYear !== null ? { birth_year: birthYear } : {}),
       academic_level: level,
     });
     setDetailsBusy(false);
     if (!result.ok) { setDetailsError(result.error); return; }
-    const age = birthYear === null ? 0 : new Date().getFullYear() - birthYear;
+    const age = birthYear === null ? me.age : new Date().getFullYear() - birthYear;
     useClinic.setState((state) => ({
       people: state.people.map((person) => person.id === me.id ? {
         ...person, fullName: details.fullName.trim(), phone: details.phone.trim(),
