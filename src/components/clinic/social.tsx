@@ -12,6 +12,7 @@ import { createClinicInvite, listClinicInvites, listClinicNotifications, markCli
 import { promptOneSignalPermission } from "@/lib/clinic/onesignal";
 import { ASSOCS, canAccessAssociation } from "@/lib/clinic/seed";
 import { useClinic } from "@/lib/clinic/store";
+import { DirectorLeadDeskSecurity } from "@/components/clinic/director-lead-desk-security";
 
 export function ChatHome() {
   const me = useClinic((state) => state.me());
@@ -849,7 +850,7 @@ export function ProfileScreen() {
   const logout = useClinic((state) => state.logout);
   const logoutOthers = useClinic((state) => state.logoutOthers);
   const push = useClinic((state) => state.push);
-  const [view, setView] = useState<"menu" | "details" | "photo" | "pin" | "account">("menu");
+  const [view, setView] = useState<"menu" | "details" | "photo" | "pin" | "lead-desk" | "account">("menu");
   const [details, setDetails] = useState({
     fullName: me?.fullName ?? "",
     salutation: me?.salutation ?? "",
@@ -1002,7 +1003,7 @@ export function ProfileScreen() {
     <div className="space-y-3">
       <div className="flex items-center gap-2">
         {view !== "menu" ? <button type="button" className="min-h-10 rounded-xl border border-line px-3 text-sm font-semibold" onClick={() => setView("menu")}>← Profile</button> : null}
-        <h2 className="font-display text-3xl text-navy">{view === "menu" ? "Profile" : view === "details" ? "Personal information" : view === "photo" ? "Profile picture" : view === "pin" ? "Change PIN" : "Account access"}</h2>
+        <h2 className="font-display text-3xl text-navy">{view === "menu" ? "Profile" : view === "details" ? "Personal information" : view === "photo" ? "Profile picture" : view === "pin" ? (me.id === "MCA01" ? "Director Centre PIN" : "Change login PIN") : view === "lead-desk" ? "Protected access" : "Account access"}</h2>
       </div>
 
       {view === "menu" ? (
@@ -1020,7 +1021,8 @@ export function ProfileScreen() {
           <div className="space-y-2">
             {entry("Personal information", "View and edit your name, contact and academic details.", "details")}
             {entry("Profile picture", "Submit a new profile picture for review.", "photo")}
-            {entry("Change four-digit PIN", "Update the PIN used for your Clinic account.", "pin")}
+            {entry(me.id === "MCA01" ? "Director Centre PIN" : "Change login PIN", "Update only this account PIN.", "pin")
+            {me.id === "MCA01" ? entry("Protected access", "Manage your separate Lead Desk PIN.", "lead-desk") : null}}
             {entry("Account access", "Switch accounts, sign out or sign out other devices.", "account")}
             {me.id === "MCA01" ? <button type="button" onClick={() => push({ name: "dmc" })} className="flex min-h-16 w-full items-center justify-between gap-3 rounded-xl border border-line bg-card p-3 text-left"><span><span className="block text-sm font-semibold">Director Management Centre</span><span className="mt-1 block text-xs text-muted">Open the separately protected Director area.</span></span><span aria-hidden="true">›</span></button> : null}
           </div>
@@ -1079,6 +1081,8 @@ export function ProfileScreen() {
           <Btn className="mt-3 w-full" disabled={pinBusy} onClick={() => void submitPinChange()}>{pinBusy ? "Changing PIN…" : "Change PIN"}</Btn>
         </Card>
       ) : null}
+
+      {view === "lead-desk" ? <DirectorLeadDeskSecurity /> : null}
 
       {view === "account" ? (
         <Card>
