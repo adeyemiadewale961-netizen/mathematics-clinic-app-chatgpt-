@@ -62,9 +62,17 @@ export function NotificationSoundWatcher() {
         // A missed check is retried on the next interval.
       }
     };
+    const onResume = () => { void poll(); };
     void poll();
     const timer = window.setInterval(() => void poll(), 20000);
-    return () => { active = false; window.clearInterval(timer); };
+    window.addEventListener("mc-app-resumed", onResume);
+    window.addEventListener("focus", onResume);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      window.removeEventListener("mc-app-resumed", onResume);
+      window.removeEventListener("focus", onResume);
+    };
   }, [me?.id]);
   return null;
 }
