@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, Clock3, Plus, Trash2, Volume2 } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, Plus, Trash2, Volume2 } from "lucide-react";
 import { supabase } from "@/lib/auth/supabase-client";
 import { useClinic } from "@/lib/clinic/store";
 
@@ -19,7 +19,7 @@ type Slot = {
 type Child = { child_user_id: string; clinic_id: string; full_name: string; academic_level: number };
 type Prefs = { custom_activities: string[]; custom_subjects: Record<string, string[]> };
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-const BASE_ACTIVITIES = ["Study", "Wash", "Sleep", "Rest", "School", "Work", "Exercise", "Eat", "Pray", "Read", "Chores", "Travel", "Class", "Break", "Practice", "Family time"];
+const BASE_ACTIVITIES = ["Study", "Wash", "Sleep", "Rest", "School", "Work", "Exercise", "Eat", "Pray", "Read", "Chores", "Travel", "Class", "Break", "Practice", "Family time", "Free time"];
 const SUBJECTS: Record<string, string[]> = {
   Science: ["Mathematics", "English Language", "Physics", "Chemistry", "Biology", "Further Mathematics", "Agricultural Science", "Computer Studies", "Basic Science", "Basic Technology", "Health Education"],
   Commercial: ["Mathematics", "English Language", "Economics", "Commerce", "Accounting", "Financial Accounting", "Business Studies", "Government", "Marketing"],
@@ -56,6 +56,7 @@ export function TTTScreen() {
   const [customSubject, setCustomSubject] = useState("");
   const [alarmPermission, setAlarmPermission] = useState(typeof Notification !== "undefined" ? Notification.permission : "unsupported");
   const [saving, setSaving] = useState(false);
+  const touchStartX = useRef<number | null>(null);
   const isParent = me?.role === "parent";
   const selectedChild = children.find((child) => child.child_user_id === childId) ?? null;
   const ownerId = selectedChild?.child_user_id ?? null;
@@ -213,7 +214,9 @@ export function TTTScreen() {
       if (!due) return;
       const key = `mc-ttt-alarm:${due.user_id}:${today}:${hour}:${now.toISOString().slice(0, 10)}`;
       try { if (localStorage.getItem(key)) return; localStorage.setItem(key, "1"); } catch { /* Continue with the current reminder. */ }
-      const spoken = `It is time to ${due.activity}${due.subject ? " " + due.subject : ""}. Were you able to complete this task?`;
+      const nextTask = slots.filter((item) => item.day_of_week === today && item.hour_of_day > hour && item.enabled).sort((a, b) => a.hour_of_day - b.hour_of_day)[0];
+      const nextText = nextTask ? ` Next, ${nextTask.activity}${nextTask.subject ? " " + nextTask.subject : ""} is scheduled for ${hourLabel(nextTask.hour_of_day)}.` : "";
+      const spoken = `It is time to ${due.activity}${due.subject ? " " + due.subject : ""}. Were you able to complete this task?${nextText}`;
       if ("vibrate" in navigator) navigator.vibrate([500, 250, 500]);
       if ("speechSynthesis" in window) {
         window.speechSynthesis.cancel();
