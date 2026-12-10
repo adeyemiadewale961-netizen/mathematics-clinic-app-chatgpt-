@@ -168,6 +168,7 @@ function ManagedLessonsScreen() {
   const me = useClinic((s) => s.me());
   const push = useClinic((s) => s.push);
   const watched = useClinic((s) => s.watched);
+  const questions = useClinic((s) => s.questions);
   const [topics,setTopics]=useState<ManagedTopic[]>([]);
   const [videos,setVideos]=useState<ManagedVideo[]>([]);
   const [topicLevels,setTopicLevels]=useState<Array<{topic_id:string;academic_level:number}>>([]);
@@ -207,6 +208,8 @@ function ManagedLessonsScreen() {
   const chosen=visible.find(x=>x.id===selectedTopic);
   const children=chosen?visible.filter(x=>x.parent_topic_id===chosen.id):[];
   const linked=chosen?videoTopics.filter(x=>x.topic_id===chosen.id).map(x=>videos.find(v=>v.id===x.video_id)).filter((x):x is ManagedVideo=>Boolean(x)):[];
+  const parentTopic=chosen?.parent_topic_id?visible.find(x=>x.id===chosen.parent_topic_id):undefined;
+  const linkedQuestions=chosen && parentTopic ? questions.filter(q=>q.topic===parentTopic.title && q.subtopic===chosen.title && q.bankStatus!=="draft" && (q.level<=selectedLevel || (q.crossLevels??[]).includes(selectedLevel as 1|2|3))) : [];
   const definition=(item:ManagedTopic)=>item.description?.trim()?<div className="mt-2">
     <button type="button" className="text-xs font-semibold underline" onClick={()=>setExpandedDefinitions(old=>old.includes(item.id)?old.filter(id=>id!==item.id):[...old,item.id])}>{expandedDefinitions.includes(item.id)?"Hide definition of terminologies":"Show definition of terminologies"}</button>
     {expandedDefinitions.includes(item.id)?<p className="mt-2 rounded-lg bg-mist p-3 text-sm">{item.description}</p>:null}
@@ -234,7 +237,14 @@ function ManagedLessonsScreen() {
         </div>;
       })}
       {linked.map(video=><Card key={video.id}><p className="text-sm font-semibold">{watched.includes(video.youtube_video_id)?"Watched":"Not watched"}</p><p className="mt-1 font-semibold">{video.title}</p><Btn className="mt-3 w-full" onClick={()=>push({name:"video",youtubeId:video.youtube_video_id,title:video.title})}>Watch lesson</Btn></Card>)}
-      {!children.length&&!linked.length?<p className="text-sm text-muted">No published subtopics or videos are linked here yet.</p>:null}
+      {linkedQuestions.map(question=><Card key={question.id}>
+        <p className="text-xs font-semibold text-muted">PRACTICE / QUESTION BANK</p>
+        <p className="mt-1 font-semibold">{question.prompt}</p>
+        <ul className="mt-2 space-y-1 text-sm">{question.options.map((option,index)=><li key={index}>{CHOICES[index]}. {option}</li>)}</ul>
+        {question.notes?<details className="mt-3 rounded-lg bg-mist p-3"><summary className="cursor-pointer text-sm font-semibold">Written notes</summary><p className="mt-2 whitespace-pre-wrap text-sm">{question.notes}</p></details>:null}
+        {question.youtubeId?<Btn className="mt-3 w-full" onClick={()=>{markWatched(question.id);push({name:"video",youtubeId:question.youtubeId,title:question.prompt});}}>Watch solution</Btn>:null}
+      </Card>)}
+      {!children.length&&!linked.length&&!linkedQuestions.length?<p className="text-sm text-muted">No published subtopics, videos or practice questions are linked here yet.</p>:null}
     </>}
     {error?<p role="alert" className="text-sm text-miss">{error}</p>:null}
   </div>;
