@@ -216,11 +216,16 @@ function ManagedLessonsScreen() {
     <p className="text-sm text-muted">Your access is cumulative. Select a curriculum section, topic, then subtopic. Definitions open independently.</p>
     {!chosen?<>
       <div className="flex flex-wrap gap-2">{allowedLevels.map(n=><Btn key={n} tone={selectedLevel===n?"clinic":"ghost"} onClick={()=>{setSelectedLevel(n);setSelectedTopic("");}}>Level {n}</Btn>)}</div>
-      {visible.filter(x=>!x.parent_topic_id).map(item=><button key={item.id} className="w-full rounded-xl border border-line bg-card p-3 text-left" onClick={()=>setSelectedTopic(item.id)}><b>{item.title}</b><span className="mt-1 block text-xs text-muted">Curriculum section</span>{definition(item)}</button>)}
+      {visible.filter(x=>!x.parent_topic_id).map(item=>{
+        const sections=["Introduction to Algebraic Expressions (The Most Important and Inevitable Topic That Cuts Across All Topics)","Algebra","Trigonometry","Geometry and Mensuration","Statistics and Probability","Calculus — A-Level / Advanced Level","Additional Topics — WAEC Extension"];
+        const index=sections.indexOf(item.title);
+        const style=index>=0 && index%2===1 ? "border-black bg-black text-white" : "border-gray-300 bg-white text-black";
+        return <button key={item.id} className={"w-full rounded-xl border p-3 text-left "+style} onClick={()=>setSelectedTopic(item.id)}><b className="font-bold">{item.title}</b><span className="mt-1 block text-xs opacity-75">Curriculum section</span>{definition(item)}</button>;
+      })}
       {!visible.length?<p className="rounded-xl border border-line p-3 text-sm text-muted">No lessons have been published for this level yet.</p>:null}
     </>:<>
       <Btn tone="ghost" onClick={()=>{const parent=visible.find(x=>x.id===chosen.parent_topic_id);setSelectedTopic(parent?.parent_topic_id?parent.id:"");}}>Back</Btn>
-      <h3 className="font-semibold">{chosen.title}</h3>{definition(chosen)}
+      <h3 className="font-bold">{chosen.title}</h3>{definition(chosen)}
       {children.map(item=>{
         const grandchildren=visible.filter(child=>child.parent_topic_id===item.id);
         return <div key={item.id} className="rounded-xl border border-line bg-card p-3">
