@@ -299,6 +299,7 @@ export type RegisterInput = {
   salutation?: "Mr" | "Miss" | "Mrs" | "";
   age: number;
   level: Level;
+  academicTrack?: "Science" | "Commercial" | "Arts" | "";
   pin: string;
   role: Exclude<Role, "lead">;
   photo: string;
