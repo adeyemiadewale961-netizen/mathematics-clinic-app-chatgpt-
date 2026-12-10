@@ -4,7 +4,7 @@ import { Btn, Card, Field } from "@/components/clinic/chrome";
 import { loadDirectorYoutubeVideos, type DirectorYoutubeVideo } from "@/lib/clinic/youtube";
 import { SSS3_MATHEMATICS_CURRICULUM } from "@/lib/clinic/sss3-mathematics-curriculum";
 
-type Topic = { id: string; title: string; is_published: boolean };
+type Topic = { id: string; title: string; description?: string | null; is_published: boolean };
 type LessonVideo = { id: string; youtube_video_id: string; title: string; is_published: boolean };
 type Channel = { id: string; title: string; handle: string; thumbnail: string | null };
 type VideoManager = { user_id: string; display_name: string; role: string; is_assigned: boolean };
@@ -22,6 +22,7 @@ export function DirectorLessonAdmin() {
   const [topics, setTopics] = useState<Topic[]>([]);
   const [videos, setVideos] = useState<LessonVideo[]>([]);
   const [topicTitle, setTopicTitle] = useState("");
+  const [topicDefinitions, setTopicDefinitions] = useState<Record<string,string>>({});
   const [topicDescription, setTopicDescription] = useState("");
   const [parentTopicId, setParentTopicId] = useState("");
   const [levels, setLevels] = useState<number[]>([1]);
@@ -46,7 +47,7 @@ export function DirectorLessonAdmin() {
   const refresh = useCallback(async () => {
     if (!supabase) return;
     const [topicResult, videoResult] = await Promise.all([
-      supabase.from("mc_lesson_topics").select("id,title,is_published").order("title"),
+      supabase.from("mc_lesson_topics").select("id,title,description,is_published").order("title"),
       supabase.from("mc_lesson_videos").select("id,youtube_video_id,title,is_published").order("created_at", { ascending: false }),
     ]);
     if (topicResult.error) throw topicResult.error;
@@ -208,6 +209,11 @@ export function DirectorLessonAdmin() {
     setVideoTitle(""); setVideoUrl(""); setVideoTopics([]); setCounselingTopics([]); setAudiences(["student"]); setSelectedVideo(null);
   }, "Video linked. The same YouTube video record is reused across selected topics and associations.");
 
+  const saveTopicDefinition = (topicId: string) => run(async () => {
+    if (!supabase) throw new Error("Secure database connection unavailable.");
+    const { error } = await supabase.from("mc_lesson_topics").update({ description: (topicDefinitions[topicId] ?? "").trim() }).eq("id", topicId);
+    if (error) throw error;
+  }, "Definition of terminologies saved.");
   const togglePublished = (kind: "topic" | "video", id: string, published: boolean) => run(async () => {
     if (!supabase) throw new Error("Secure database connection unavailable.");
     const table = kind === "topic" ? "mc_lesson_topics" : "mc_lesson_videos";
@@ -284,7 +290,13 @@ export function DirectorLessonAdmin() {
     </Card>
     <Card>
       <div className="flex items-center justify-between gap-2"><h4 className="font-semibold">Curriculum topics ({topics.length})</h4><Btn tone="ghost" disabled={busy} onClick={() => void refresh().catch((e) => setError(e.message))}>Refresh</Btn></div>
-      {topics.map((topic) => <div key={topic.id} className="flex items-center justify-between gap-2 border-t border-line py-2"><span className="min-w-0 text-sm">{topic.title.toLocaleUpperCase()}<span className="block text-xs text-muted">{topic.is_published ? "Published" : "Draft"}</span></span><Btn tone={topic.is_published ? "ghost" : "paper"} disabled={busy} onClick={() => void togglePublished("topic", topic.id, !topic.is_published)}>{topic.is_published ? "Unpublish" : "Publish"}</Btn></div>)}
+      {topics.map((topic) => <div key={topic.id} className="border-t border-line py-3">
+        <div className="flex items-center justify-between gap-2"><span className="min-w-0 text-sm font-semibold">{topic.title}<span className="block text-xs font-normal text-muted">{topic.is_published ? "Published" : "Draft"}</span></span><Btn tone={topic.is_published ? "ghost" : "paper"} disabled={busy} onClick={() => void togglePublished("topic", topic.id, !topic.is_published)}>{topic.is_published ? "Unpublish" : "Publish"}</Btn></div>
+        <label className="mt-2 block text-xs text-muted">Definition of terminologies
+          <textarea className="mt-1 w-full rounded-xl border border-line bg-card p-3 text-sm" rows={2} value={topicDefinitions[topic.id] ?? topic.description ?? ""} onChange={(e) => setTopicDefinitions((old) => ({...old,[topic.id]:e.target.value}))} placeholder="Add the definition or explanation learners should see."/>
+        </label>
+        <Btn className="mt-2" size="sm" tone="ghost" disabled={busy} onClick={() => void saveTopicDefinition(topic.id)}>Save definition</Btn>
+      </div>)}
       <h4 className="mt-4 font-semibold">YouTube lessons ({videos.length})</h4>
       {videos.map((video) => <div key={video.id} className="flex items-center justify-between gap-2 border-t border-line py-2"><span className="min-w-0 text-sm">{video.title}<span className="block truncate text-xs text-muted">{video.youtube_video_id} · {video.is_published ? "Published" : "Draft"}</span></span><Btn tone={video.is_published ? "ghost" : "paper"} disabled={busy} onClick={() => void togglePublished("video", video.id, !video.is_published)}>{video.is_published ? "Unpublish" : "Publish"}</Btn></div>)}
     </Card>
