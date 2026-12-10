@@ -1,15 +1,16 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode, type PointerEvent as ReactPointerEvent } from "react";
 import { GripVertical, ArrowUp, ArrowDown } from "lucide-react";
 import { supabase } from "@/lib/auth/supabase-client";
 
-export type CustomerMenuItem = { id: string; label: string; content: ReactNode };
+export type CustomerMenuItem = { id: string; label: string; content: ReactNode; visible?: boolean };
 
 export function CustomerMenuGrid({ items, menuKey = "home_tiles", columns = 4 }: {
   items: CustomerMenuItem[];
   menuKey?: "home_tiles";
   columns?: number;
 }) {
-  const defaults = useMemo(() => items.map((item) => item.id), [items]);
+  const defaultIds = items.map((item) => item.id).join("|");
+  const defaults = defaultIds ? defaultIds.split("|") : [];
   const [order, setOrder] = useState<string[]>(defaults);
   const [canManage, setCanManage] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -33,13 +34,13 @@ export function CustomerMenuGrid({ items, menuKey = "home_tiles", columns = 4 }:
       .on("postgres_changes", { event: "*", schema: "public", table: "mc_customer_menu_layout", filter: "menu_key=eq." + menuKey }, () => { void load(); })
       .subscribe();
     return () => { active = false; if (channel && supabase) void supabase.removeChannel(channel); };
-  }, [defaults, menuKey]);
+  }, [defaultIds, menuKey]);
 
   const ordered = useMemo(() => {
     const byId = new Map(items.map((item) => [item.id, item]));
     const saved = order.map((id) => byId.get(id)).filter((item): item is CustomerMenuItem => Boolean(item));
     const missing = items.filter((item) => !order.includes(item.id));
-    return [...saved, ...missing];
+    return [...saved, ...missing].filter((item) => item.visible !== false);
   }, [items, order]);
 
   const persistMove = async (fromId: string, toId: string) => {
@@ -62,7 +63,7 @@ export function CustomerMenuGrid({ items, menuKey = "home_tiles", columns = 4 }:
     } finally { setSaving(false); }
   };
 
-  const startDrag = (event: React.PointerEvent<HTMLButtonElement>, id: string) => {
+  const startDrag = (event: ReactPointerEvent<HTMLButtonElement>, id: string) => {
     if (!editing) return;
     event.preventDefault();
     event.currentTarget.setPointerCapture(event.pointerId);
@@ -70,7 +71,7 @@ export function CustomerMenuGrid({ items, menuKey = "home_tiles", columns = 4 }:
     current.timer = window.setTimeout(() => { current.started = true; setDragging(id); }, 240);
     dragRef.current = current;
   };
-  const moveDrag = (event: React.PointerEvent<HTMLButtonElement>) => {
+  const moveDrag = (event: ReactPointerEvent<HTMLButtonElement>) => {
     const current = dragRef.current;
     if (!current || current.pointerId !== event.pointerId || !current.started) return;
     const target = document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>("[data-menu-order-id]");
