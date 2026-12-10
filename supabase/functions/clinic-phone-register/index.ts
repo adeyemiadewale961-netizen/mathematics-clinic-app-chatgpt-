@@ -94,6 +94,8 @@ Deno.serve(async (request: Request) => {
   const minor = validBirthDate && calculatedAge < 18;
 
   if (country.length < 2 || country.length > 100) return json({ error: "Enter your country." }, 400);
+  if (role === "student" && level === 3 && !["Science", "Commercial", "Arts"].includes(String(academicTrack))) return json({ error: "Choose Science, Commercial or Arts for a Level 3 student." }, 400);
+  if (!(role === "student" && level === 3) && academicTrack !== null) return json({ error: "A senior-secondary field is only valid for a Level 3 student." }, 400);
   if (!validBirthDate || calculatedAge !== age || age < 5 || age > 99) return json({ error: "Your date of birth and age do not match. Please check the date and try again." }, 400);
   if (termsVersion !== "2026-12-09-v2" || privacyVersion !== "2026-12-09-v1" || paymentPolicyVersion !== "2026-12-09-v2") {
     return json({ error: "Your policy versions are out of date. Refresh the app, review the current Terms of Service, Privacy Policy and Payments Policy, then register again." }, 400);
@@ -148,7 +150,7 @@ Deno.serve(async (request: Request) => {
 
   try {
     const pinHash = await bcrypt.hash(pin, 12);
-    const { data: account, error: accountError } = await admin.rpc("mc_register_phone_pin_account", {
+    const { data: account, error: accountError } = await admin.rpc("mc_register_phone_pin_account_with_track", {
       p_user_id: created.user.id,
       p_role: role,
       p_full_name: fullName,
@@ -161,6 +163,7 @@ Deno.serve(async (request: Request) => {
       p_birth_day: Number(body.birth_day),
       p_birth_month: Number(body.birth_month),
       p_academic_level: level,
+      p_academic_track: academicTrack,
       p_state: state || null,
       p_country: country,
       p_pin_hash: pinHash,
