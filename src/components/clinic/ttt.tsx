@@ -214,7 +214,8 @@ export function TTTScreen() {
       setMessage("Allow Mathematics Clinic notifications in the prompt so scheduled tasks can reach this phone.");
       return;
     }
-    if (typeof Notification === "undefined") { setMessage("This device does not expose browser notifications. Enable app notifications in Android settings."); return; }
+    if (!oneSignalPrompted) setMessage("Background TTT push alerts are not configured yet. The administrator must add ONESIGNAL_APP_ID and ONESIGNAL_REST_API_KEY in Supabase. The spoken reminder works while the app is open.");
+    if (typeof Notification === "undefined") { setMessage("This device does not expose browser notifications. Background alerts also require OneSignal setup in Supabase."); return; }
     const permission = await Notification.requestPermission();
     setAlarmPermission(permission);
     if (permission === "granted") {
@@ -327,7 +328,7 @@ export function TTTScreen() {
 
       <section className="rounded-2xl border border-line bg-card p-4">
         <h2 className="font-semibold text-navy">Task reminders</h2>
-        <p className="mt-1 text-sm text-muted">At the scheduled hour, the Clinic sends a phone notification. When the app is open, it also reads the task aloud and vibrates. Allow notifications for the most reliable reminder delivery.</p>
+        <p className="mt-1 text-sm text-muted">When the app is open, the Clinic reads the task aloud and vibrates at the scheduled hour. Background phone alerts require OneSignal to be configured in Supabase and notifications allowed on the device.</p>
         <button onClick={() => void requestAlarmPermission()} className="mt-3 inline-flex min-h-11 items-center gap-2 rounded-xl bg-clinic px-4 text-sm font-semibold text-white"><Volume2 className="size-4" />{alarmPermission === "granted" ? "Notifications enabled" : "Enable alarm notifications"}</button>
         <p className="mt-2 text-xs text-muted">For a task that has passed, mark it complete from its timetable entry. The app will ask about completion in its spoken reminder.</p>
       </section>
