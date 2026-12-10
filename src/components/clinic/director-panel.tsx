@@ -146,7 +146,7 @@ function StateBranchManagement({branches,onRefresh,saving}:{branches:Branch[];on
 }
 
 export function DirectorControlPanel(){
- const [tab,setTab]=useState<Tab>("overview"),[branches,setBranches]=useState<Branch[]>([]),[staff,setStaff]=useState<Staff[]>([]),[settings,setSettings]=useState<Record<string,unknown>>({}),[audit,setAudit]=useState<Audit[]>([]),[competitions,setCompetitions]=useState<Competition[]>([]),[reasons,setReasons]=useState<Record<string,string>>({});
+ const [tab,setTab]=useState<Tab>("overview"),[visitedTabs,setVisitedTabs]=useState<Set<Tab>>(()=>new Set<Tab>(["overview"])),[branches,setBranches]=useState<Branch[]>([]),[staff,setStaff]=useState<Staff[]>([]),[settings,setSettings]=useState<Record<string,unknown>>({}),[audit,setAudit]=useState<Audit[]>([]),[competitions,setCompetitions]=useState<Competition[]>([]),[reasons,setReasons]=useState<Record<string,string>>({});
  const [loading,setLoading]=useState(true),[saving,setSaving]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState("");
  const [financeDraft,setFinanceDraft]=useState<Record<string,string|boolean>>({}),[qbDraft,setQbDraft]=useState<Record<string,string|boolean>>({}),[coinChargingEnabled,setCoinChargingEnabled]=useState(false),[lessonRewardsEnabled,setLessonRewardsEnabled]=useState(true),[lessonRewardRate,setLessonRewardRate]=useState("0");
  const [code,setCode]=useState(""),[name,setName]=useState(""),[target,setTarget]=useState(""),[role,setRole]=useState("admin"),[branchId,setBranchId]=useState(""),[names,setNames]=useState<Record<string,string>>({});
