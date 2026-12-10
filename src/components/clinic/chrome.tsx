@@ -211,6 +211,9 @@ export function Shell({ children }: { children: ReactNode }) {
   const [noticeOff, setNoticeOff] = useState<Record<string, boolean>>({});
   const noticeHold = useRef<number | null>(null);
   const [staffHint, setStaffHint] = useState(false);
+  const [exitHint, setExitHint] = useState(false);
+  const lastRootBackAt = useRef(0);
+  const exitHintTimer = useRef<number | null>(null);
   const start = useRef<{ x: number; y: number; lock: "x" | "y" | null } | null>(null);
   const hold = useRef<number | null>(null);
   const theme = useClinic((s) => s.theme);
@@ -292,6 +295,26 @@ export function Shell({ children }: { children: ReactNode }) {
     const pushState = () => history.pushState({ matsHub: true }, "");
     pushState();
     const onPop = () => {
+      if (atRoot && !tabFocused) {
+        const now = Date.now();
+        if (now - lastRootBackAt.current <= 2000) {
+          lastRootBackAt.current = 0;
+          setExitHint(false);
+          if (exitHintTimer.current !== null) window.clearTimeout(exitHintTimer.current);
+          exitHintTimer.current = null;
+          return;
+        }
+        lastRootBackAt.current = now;
+        setExitHint(true);
+        if (exitHintTimer.current !== null) window.clearTimeout(exitHintTimer.current);
+        exitHintTimer.current = window.setTimeout(() => {
+          lastRootBackAt.current = 0;
+          exitHintTimer.current = null;
+          setExitHint(false);
+        }, 2000);
+        pushState();
+        return;
+      }
       leaveOrBack();
       pushState();
     };
@@ -501,6 +524,11 @@ export function Shell({ children }: { children: ReactNode }) {
                   <Btn onClick={() => { clearCoinNeed(); push({ name: "coins" }); }}>Purchase coins</Btn>
                   <Btn tone="ghost" onClick={clearCoinNeed}>Close</Btn>
                 </div>
+              </div>
+            ) : null}
+            {exitHint ? (
+              <div role="status" className="mb-3 rounded-xl border border-line bg-card px-4 py-3 text-center text-sm font-semibold text-navy">
+                Press Back again within 2 seconds to exit Mathematics Clinic.
               </div>
             ) : null}
             {staffHint ? (
