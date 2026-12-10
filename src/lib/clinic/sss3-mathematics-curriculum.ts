@@ -3,8 +3,8 @@
  *
  * The six NERDC/WAEC sections and their 41 topics/subtopics are transcribed
  * from the curriculum supplied by the Director. The five foundational topics
- * are intentionally left without subtopics until their exact breakdown is
- * approved; no curriculum content is invented here.
+ * retain only subtopics explicitly supplied by the Director; no curriculum
+ * content is invented here.
  */
 export type Sss3CurriculumTopic = {
   number: number;
@@ -31,7 +31,7 @@ export const SSS3_MATHEMATICS_CURRICULUM: readonly Sss3CurriculumSection[] = [
     title: "Introduction to Algebraic Expressions (The Most Important and Inevitable Topic That Cuts Across All Topics)",
     background: "white",
     topics: [
-      topic(1, "Introduction to Algebraic Expressions"),
+      topic(1, "Introduction to Algebraic Expressions", "Definition of Terminologies"),
       topic(2, "Fraction"),
       topic(3, "LCM"),
       topic(4, "HCF"),
