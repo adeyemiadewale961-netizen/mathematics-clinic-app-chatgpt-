@@ -73,11 +73,12 @@ jobs:
             '<meta http-equiv="Pragma" content="no-cache">',
             '<meta http-equiv="Expires" content="0">'
           ].join('');
-          const headClose = html.search(/<\\/head\\s*>/i);
+          const lowerHtml = html.toLowerCase();
+          const headClose = lowerHtml.indexOf('</head>');
           if (headClose >= 0) {
             html = html.slice(0, headClose) + freshness + html.slice(headClose);
           } else {
-            const htmlOpen = html.search(/<html[^>]*>/i);
+            const htmlOpen = lowerHtml.indexOf('<html');
             if (htmlOpen < 0) throw new Error('The built entry page has no HTML document root.');
             const rootEnd = html.indexOf('>', htmlOpen) + 1;
             html = html.slice(0, rootEnd) + '<head>' + freshness + '</head>' + html.slice(rootEnd);
