@@ -33,6 +33,7 @@ import { DirectorAiAssistant } from "@/components/clinic/director-ai";
 import { StoryStudio } from "@/components/clinic/story-studio";
 import { ShareWhatYouLearned } from "@/components/clinic/share-what-you-learned";
 import { StaffTasksScreen } from "@/components/clinic/staff-tasks";
+import { TTTScreen } from "@/components/clinic/ttt";
 
 export function ClinicRoot() {
   const [booted, setBooted] = useState(false);
@@ -178,6 +179,8 @@ function Screens() {
       return <WorkflowDesk />;
     case "videos":
       return <VideoVoteScreen />;
+    case "ttt":
+      return <TTTScreen />;
     default:
       return <HomeScreen />;
   }
