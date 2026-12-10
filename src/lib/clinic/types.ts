@@ -128,6 +128,7 @@ export type Person = {
   salutation?: "Mr" | "Miss" | "Mrs" | "";
   age: number;
   level: Level;
+  academicTrack?: "Science" | "Commercial" | "Arts" | null;
   pinHash: string;
   photo: string;
   photoStage: "cache" | "assigned" | "drive" | "private";
