@@ -222,7 +222,13 @@ function ManagedLessonsScreen() {
       setVideos((videoResult.data||[]) as ManagedVideo[]);
       setVideoTopics((links.data||[]) as Array<{video_id:string;topic_id:string}>);
     };
-    void load().catch(e=>{if(active)setError(e instanceof Error?e.message:"Published lessons could not be loaded.");});
+    void load().catch((e: unknown) => {
+      if (!active) return;
+      const message = e && typeof e === "object" && "message" in e
+        ? String((e as { message: unknown }).message)
+        : "The published lesson catalogue could not be loaded. Check lesson-table permissions and try again.";
+      setError(message);
+    });
     return()=>{active=false;};
   },[me?.id]);
   if(!me)return null;
