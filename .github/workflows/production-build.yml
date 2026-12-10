@@ -6,6 +6,7 @@ on:
       - supabase-only-no-grok-no-vercel
       - advert-audio-override
       - dmc-complete-work
+      - cloudflare-workers-migration
   workflow_dispatch:
 
 permissions:
