@@ -1021,7 +1021,7 @@ export function ProfileScreen() {
         <Card>
           <p className="text-sm text-muted">Your email address is read-only. Other profile details can be edited here.</p>
           <label className="mt-3 block text-sm font-semibold">Title / salutation
-            <select className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-3 text-sm" value={details.salutation} onChange={(event) => setDetails((current) => ({ ...current, salutation: event.target.value }))}>
+            <select className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-3 text-sm" value={details.salutation} onChange={(event) => setDetails((current) => ({ ...current, salutation: event.target.value as "Mr" | "Miss" | "Mrs" | "" }))}>
               <option value="">No title</option><option value="Mr">Mr</option><option value="Miss">Miss</option><option value="Mrs">Mrs</option>
             </select>
           </label>

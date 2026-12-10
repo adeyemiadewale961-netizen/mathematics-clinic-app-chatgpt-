@@ -87,6 +87,7 @@ function emptyStacks(): Stacks {
     sponsor: [{ name: "sponsor" }],
     guide: [{ name: "guide" }],
     notifications: [{ name: "notifications" }],
+    leaderboard: [{ name: "leaderboard" }],
   };
 }
 

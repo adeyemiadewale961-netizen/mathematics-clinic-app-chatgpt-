@@ -442,6 +442,7 @@ export async function changeMyClinicPin(currentPin: string, newPin: string): Pro
 
 export type ClinicProfileUpdate = {
   full_name: string;
+  salutation?: "Mr" | "Miss" | "Mrs" | "";
   phone: string;
   gender: string;
   state: string;
