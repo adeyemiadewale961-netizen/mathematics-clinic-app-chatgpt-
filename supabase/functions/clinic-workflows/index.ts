@@ -27,9 +27,12 @@ Deno.serve(async (req: Request) => {
   if (authError || !auth.user) return reply({ error: "Your session has expired." }, 401);
   const userId = auth.user.id;
   const db = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } });
-  const { data: roleRows, error: roleError } = await db.from("user_roles").select("role").eq("user_id", userId);
+  const { data: roleRows, error: roleError } = await db.from("user_roles").select("role,branch_id").eq("user_id", userId);
   if (roleError) return reply({ error: "Account permissions could not be verified." }, 503);
-  const roles = new Set((roleRows ?? []).map((r: { role: string }) => r.role.toLowerCase()));
+  const roles = new Set((roleRows ?? []).filter((r: { role: string; branch_id?: string | null }) => {
+    const role = r.role.toLowerCase();
+    return !["director", "admin", "lead", "manager", "lead_admin", "finance"].includes(role) || r.branch_id == null;
+  }).map((r: { role: string }) => r.role.toLowerCase()));
   const hasRole = (allowed: string[]) => allowed.some((role) => roles.has(role));
   const requireRole = (allowed: string[]) => hasRole(allowed);
   if (!hasRole(["director","admin"])) {
