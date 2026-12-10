@@ -34,7 +34,7 @@ export function CustomerMenuGrid({ items, menuKey = "home_tiles", columns = 4 }:
       .on("postgres_changes", { event: "*", schema: "public", table: "mc_customer_menu_layout", filter: "menu_key=eq." + menuKey }, () => { void load(); })
       .subscribe();
     return () => { active = false; if (channel && supabase) void supabase.removeChannel(channel); };
-  }, [defaultIds, menuKey]);
+  }, [defaults, menuKey]);
 
   const ordered = useMemo(() => {
     const byId = new Map(items.map((item) => [item.id, item]));
