@@ -10,6 +10,7 @@ export type ClinicAccountProfile = {
   salutation: "Mr" | "Miss" | "Mrs" | null;
   age: number | null;
   academic_level: 1 | 2 | 3 | null;
+  academic_track: "Science" | "Commercial" | "Arts" | null;
   state: string | null;
   country: string | null;
   profile_photo_url: string | null;
@@ -62,7 +63,8 @@ export async function getMyClinicAccount(): Promise<ClinicAccountResolution> {
     !nullableString(account.country) ||
     !nullableString(account.profile_photo_url) ||
     !(account.age === null || (Number.isInteger(account.age) && account.age >= 5 && account.age <= 99)) ||
-    !(account.academic_level === null || [1, 2, 3].includes(account.academic_level))
+    !(account.academic_level === null || [1, 2, 3].includes(account.academic_level)) ||
+    !(account.academic_track === null || ["Science", "Commercial", "Arts"].includes(account.academic_track))
   ) {
     throw new Error("The Clinic account service returned an invalid or incomplete active profile.");
   }
