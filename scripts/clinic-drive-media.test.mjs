@@ -8,8 +8,7 @@ const social = readFileSync("src/components/clinic/social.tsx", "utf8");
 const driveFunction = readFileSync("supabase/functions/clinic-drive-media/index.ts", "utf8");
 const profileFunction = readFileSync("supabase/functions/clinic-profile-update/index.ts", "utf8");
 const accountFunction = readFileSync("supabase/functions/clinic-account/index.ts", "utf8");
-const photoMigration = readFileSync("supabase/migrations/20261210205346_private_profile_photo_storage.sql", "utf8");
-const driveFunction = readFileSync("supabase/functions/clinic-drive-media/index.ts", "utf8");
+const driveMigration = readFileSync("supabase/migrations/20261210222000_profile_pictures_google_drive_only.sql", "utf8");
 
 test("Drive media client actions require a signed-in Supabase session", () => {
   assert.match(backend, /clinicDriveMediaAction/);
@@ -28,12 +27,13 @@ test("admin review desk lists, previews, and records decisions", () => {
   assert.match(admin, /Reject/);
 });
 
-test("advert media use Drive while profile pictures use private Supabase Storage", () => {
+test("advert media and profile pictures are stored in Google Drive only", () => {
   assert.match(social, /uploadClinicDriveMedia\(mediaFile,\s*"advert_video",\s*advertId\)/);
   assert.match(social, /Video attached to advert and submitted for review/);
   assert.match(social, /selected video will upload securely and be linked to this advert request/);
   assert.match(social, /uploadClinicProfilePhoto\(profileImageFile\)/);
   assert.match(backend, /uploadClinicProfilePhoto/);
+  assert.match(backend, /loadClinicDriveProfilePhoto/);
   assert.match(backend, /functions\/v1\/clinic-profile-update/);
   assert.doesNotMatch(profileFunction, /clinic-profile-photos/);
   assert.match(driveFunction, /upload_profile_photo/);
