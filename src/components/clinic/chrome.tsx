@@ -12,6 +12,7 @@ import {
 import {
   Bell,
   BookOpen,
+  CalendarDays,
   Check,
   ChevronLeft,
   ClipboardCheck,
@@ -185,6 +186,7 @@ const ICONS: Record<TabId, typeof Home> = {
   sponsor: Megaphone,
   guide: BookOpen,
   leaderboard: Trophy,
+  ttt: CalendarDays,
 };
 
 export function Shell({ children }: { children: ReactNode }) {
