@@ -84,12 +84,13 @@ jobs:
             html = html.slice(0, rootEnd) + '<head>' + freshness + '</head>' + html.slice(rootEnd);
           }
           writeFileSync(file, html);
+          if (!html.includes('no-cache, no-store, must-revalidate')) throw new Error('Cache-control marker was not inserted into the Pages entry document.');
+          console.log('Prepared Pages entry document:', html.length, 'bytes; cache policy verified.');
           copyFileSync(file, '.output/public/404.html');
           NODE
           test -s .output/public/index.html
           test -s .output/public/404.html
-          grep -q 'no-cache, no-store, must-revalidate' .output/public/index.html
-          echo "SPA entry and 404 fallback are present."
+          node --input-type=module -e "import { readFileSync, statSync } from 'node:fs'; const html = readFileSync('.output/public/index.html', 'utf8'); if (!html.includes('no-cache, no-store, must-revalidate')) throw new Error('Cache policy missing from index.html'); if (statSync('.output/public/404.html').size === 0) throw new Error('404 fallback is empty'); console.log('SPA entry and 404 fallback are present.');"
 
       - name: Upload GitHub Pages artifact
         uses: actions/upload-pages-artifact@v3
