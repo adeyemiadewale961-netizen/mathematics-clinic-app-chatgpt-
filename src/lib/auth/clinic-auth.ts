@@ -384,6 +384,7 @@ export async function updateMyClinicPhone(phone: string): Promise<
 export type ClinicDirectoryContact = {
   clinic_id: string;
   full_name: string;
+  salutation?: "Mr" | "Miss" | "Mrs" | "";
   phone: string;
   role: string;
   state: string | null;

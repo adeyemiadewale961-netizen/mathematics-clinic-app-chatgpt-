@@ -81,6 +81,11 @@ Deno.serve(async (request: Request) => {
     if (value.length < 2 || value.length > 100) return json({ error: "Enter a name between 2 and 100 characters." }, 400);
     accountChanges.full_name = value; profileChanges.display_name = value;
   }
+  if (Object.prototype.hasOwnProperty.call(body, "salutation")) {
+    const value = typeof body.salutation === "string" ? body.salutation.trim() : "";
+    if (!["", "Mr", "Miss", "Mrs"].includes(value)) return json({ error: "Choose a valid title or salutation." }, 400);
+    accountChanges.salutation = value || null;
+  }
   if (Object.prototype.hasOwnProperty.call(body, "phone")) {
     const raw = typeof body.phone === "string" ? body.phone.trim() : "";
     const phone = raw.replace(/[^0-9+]/g, "");

@@ -852,6 +852,7 @@ export function ProfileScreen() {
   const [view, setView] = useState<"menu" | "details" | "photo" | "pin" | "account">("menu");
   const [details, setDetails] = useState({
     fullName: me?.fullName ?? "",
+    salutation: me?.salutation ?? "",
     phone: me?.phone ?? "",
     gender: profileGender(me?.gender),
     state: me?.state ?? "",
@@ -875,6 +876,7 @@ export function ProfileScreen() {
     if (!me) return;
     setDetails({
       fullName: me.fullName ?? "",
+      salutation: me.salutation ?? "",
       phone: me.phone ?? "",
       gender: profileGender(me.gender),
       state: me.state ?? "",
@@ -922,6 +924,7 @@ export function ProfileScreen() {
     }
     const result = await updateMyClinicProfile({
       full_name: details.fullName.trim(),
+      salutation: details.salutation,
       phone: details.phone.trim(),
       gender: details.gender,
       state: details.state.trim(),
@@ -934,7 +937,7 @@ export function ProfileScreen() {
     const age = birthYear === null ? me.age : new Date().getFullYear() - birthYear;
     useClinic.setState((state) => ({
       people: state.people.map((person) => person.id === me.id ? {
-        ...person, fullName: details.fullName.trim(), phone: details.phone.trim(),
+        ...person, fullName: details.fullName.trim(), salutation: details.salutation as "Mr" | "Miss" | "Mrs" | "", phone: details.phone.trim(),
         gender: details.gender, state: details.state.trim(), country: details.country.trim(),
         age, level: level as 1 | 2 | 3,
       } : person),
@@ -1017,6 +1020,11 @@ export function ProfileScreen() {
       {view === "details" ? (
         <Card>
           <p className="text-sm text-muted">Your email address is read-only. Other profile details can be edited here.</p>
+          <label className="mt-3 block text-sm font-semibold">Title / salutation
+            <select className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-3 text-sm" value={details.salutation} onChange={(event) => setDetails((current) => ({ ...current, salutation: event.target.value }))}>
+              <option value="">No title</option><option value="Mr">Mr</option><option value="Miss">Miss</option><option value="Mrs">Mrs</option>
+            </select>
+          </label>
           <label className="mt-3 block text-sm font-semibold">Full name<Field className="mt-1" value={details.fullName} onChange={(event) => setDetails((current) => ({ ...current, fullName: event.target.value }))} autoComplete="name" /></label>
           <label className="mt-3 block text-sm font-semibold">Email address<Field className="mt-1" value={me.email} readOnly aria-label="Email address" /></label>
           <label className="mt-3 block text-sm font-semibold">Contact phone<Field className="mt-1" type="tel" inputMode="tel" autoComplete="tel" value={details.phone} onChange={(event) => setDetails((current) => ({ ...current, phone: event.target.value }))} /></label>
