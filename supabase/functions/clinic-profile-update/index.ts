@@ -23,8 +23,18 @@ Deno.serve(async (request: Request) => {
   const { data: auth, error: authError } = await authClient.auth.getUser(token);
   if (authError || !auth.user) return json({ error: "Your session has expired. Sign in again." }, 401);
 
-  let body: Record<string, unknown>;
-  try { body = await request.json(); } catch { return json({ error: "Invalid profile update." }, 400); }
+  let body: Record<string, unknown> = {};
+  let photoFile: File | null = null;
+  try {
+    if ((request.headers.get("Content-Type") ?? "").toLowerCase().includes("multipart/form-data")) {
+      const form = await request.formData();
+      body.action = String(form.get("action") ?? "");
+      const uploaded = form.get("file");
+      if (uploaded instanceof File) photoFile = uploaded;
+    } else {
+      body = await request.json();
+    }
+  } catch { return json({ error: "Invalid profile update." }, 400); }
   const admin = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } });
   const { data: identity, error: identityError } = await admin.from("mc_clinic_auth_identities")
     .select("clinic_id").eq("user_id", auth.user.id).maybeSingle();
@@ -35,6 +45,34 @@ Deno.serve(async (request: Request) => {
     .eq("clinic_id", identity.clinic_id).maybeSingle();
   if (accountError) return json({ error: "Your Clinic profile could not be loaded." }, 503);
   if (!account || account.account_status !== "active") return json({ error: "Your Clinic account is not active." }, 403);
+
+  if (body.action === "upload_photo") {
+    if (!photoFile) return json({ error: "Choose a profile picture to upload." }, 400);
+    const allowed = ["image/jpeg", "image/png", "image/webp"];
+    if (!allowed.includes(photoFile.type) || photoFile.size < 1 || photoFile.size > 8 * 1024 * 1024) {
+      return json({ error: "Choose a JPEG, PNG or WebP image up to 8 MB." }, 400);
+    }
+    const extension = photoFile.type === "image/png" ? "png" : photoFile.type === "image/webp" ? "webp" : "jpg";
+    const path = identity.clinic_id + "/" + crypto.randomUUID() + "." + extension;
+    const storage = admin.storage.from("clinic-profile-photos");
+    const { error: uploadError } = await storage.upload(path, photoFile, {
+      contentType: photoFile.type, upsert: false, cacheControl: "3600",
+    });
+    if (uploadError) return json({ error: "Your profile picture could not be stored securely." }, 503);
+    const { data: signed, error: signedError } = await storage.createSignedUrl(path, 3600);
+    if (signedError || !signed?.signedUrl) {
+      await storage.remove([path]);
+      return json({ error: "A secure profile picture link could not be created." }, 503);
+    }
+    const { error: photoUpdateError } = await admin.from("mc_clinic_accounts").update({
+      profile_photo_path: path, profile_photo_url: null, updated_at: new Date().toISOString(),
+    }).eq("clinic_id", identity.clinic_id);
+    if (photoUpdateError) {
+      await storage.remove([path]);
+      return json({ error: "Your Clinic profile picture could not be saved." }, 503);
+    }
+    return json({ ok: true, profile_photo_url: signed.signedUrl });
+  }
 
   const accountChanges: Record<string, unknown> = { updated_at: new Date().toISOString() };
   const profileChanges: Record<string, unknown> = { user_id: auth.user.id, updated_at: new Date().toISOString() };

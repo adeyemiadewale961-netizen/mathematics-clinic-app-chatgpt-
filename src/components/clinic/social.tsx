@@ -7,7 +7,7 @@ import { careRoomId } from "@/lib/multiplayer/care-room";
 import { compactId, digestPin } from "@/lib/clinic/cloud";
 import { supabase } from "@/lib/auth/supabase-client";
 import { getParentLinkedChildren, getClinicDirectory, type ClinicDirectoryContact, listParentCoinRequests, respondToParentCoinRequest, postponeParentCoinRequest, type ParentLinkedChild, type ParentCoinRequest, changeMyClinicPin, updateMyClinicProfile } from "@/lib/auth/clinic-auth";
-import { loadPublishedClinicAdverts, playClinicAdvertVideo, uploadClinicDriveMedia, type ClinicPublishedAdvert } from "@/lib/clinic/backend-auth";
+import { loadPublishedClinicAdverts, playClinicAdvertVideo, uploadClinicDriveMedia, uploadClinicProfilePhoto, type ClinicPublishedAdvert } from "@/lib/clinic/backend-auth";
 import { createClinicInvite, listClinicInvites, listClinicNotifications, markClinicNotificationRead } from "@/lib/clinic/workflows";
 import { promptOneSignalPermission } from "@/lib/clinic/onesignal";
 import { ASSOCS, canAccessAssociation } from "@/lib/clinic/seed";
@@ -848,7 +848,6 @@ export function ProfileScreen() {
   const me = useClinic((state) => state.me());
   const logout = useClinic((state) => state.logout);
   const logoutOthers = useClinic((state) => state.logoutOthers);
-  const ingest = useClinic((state) => state.ingestPhoto);
   const push = useClinic((state) => state.push);
   const [view, setView] = useState<"menu" | "details" | "photo" | "pin" | "account">("menu");
   const [details, setDetails] = useState({
@@ -947,11 +946,14 @@ export function ProfileScreen() {
     if (!profileImageFile) return;
     setProfileImageBusy(true); setProfileImageMessage("");
     try {
-      const result = await uploadClinicDriveMedia(profileImageFile, "profile_photo");
-      await ingest(await fileToData(profileImageFile));
+      const result = await uploadClinicProfilePhoto(profileImageFile);
+      useClinic.setState((state) => ({
+        people: state.people.map((person) => person.id === me.id
+          ? { ...person, photo: result.profile_photo_url, photoStage: "drive", photoNote: "Stored securely in private profile storage." }
+          : person),
+      }));
       setProfileImageFile(null);
-      setProfileImageMessage("Your new photo has been submitted for review. A preview is now shown on this phone.");
-      if (result.file_name) setProfileImageMessage("Submitted for review: " + result.file_name + ". A preview is now shown on this phone.");
+      setProfileImageMessage("Your profile picture has been updated and stored securely.");
     } catch (cause) {
       setProfileImageMessage(cause instanceof Error ? cause.message : "The profile photo could not be submitted.");
     } finally { setProfileImageBusy(false); }
@@ -1039,12 +1041,12 @@ export function ProfileScreen() {
 
       {view === "photo" ? (
         <Card>
-          <div className="flex items-center gap-3"><img src={me.photo} alt="" className="size-20 rounded-full border border-line object-cover" /><div><p className="font-semibold">Current picture</p><p className="text-xs text-muted">New pictures are reviewed before they become the approved account portrait.</p></div></div>
+          <div className="flex items-center gap-3"><img src={me.photo} alt="" className="size-20 rounded-full border border-line object-cover" /><div><p className="font-semibold">Current picture</p><p className="text-xs text-muted">Your picture is stored in private account storage. Only signed-in app sessions receive a temporary display link.</p></div></div>
           <label className="mt-4 block text-sm font-semibold">Choose a new picture
             <input className="mt-2 block w-full text-sm" type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => setProfileImageFile(event.target.files?.[0] ?? null)} />
           </label>
           {profileImageMessage ? <p role="status" className="mt-3 text-sm text-muted">{profileImageMessage}</p> : null}
-          <Btn className="mt-3 w-full" disabled={!profileImageFile || profileImageBusy} onClick={() => void savePhoto()}>{profileImageBusy ? "Submitting…" : "Submit new picture"}</Btn>
+          <Btn className="mt-3 w-full" disabled={!profileImageFile || profileImageBusy} onClick={() => void savePhoto()}>{profileImageBusy ? "Submitting…" : "Save new picture"}</Btn>
         </Card>
       ) : null}
 

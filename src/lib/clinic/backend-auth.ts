@@ -594,3 +594,25 @@ export async function getMyClinicStaffAccess(): Promise<ClinicStaffAccess> {
     canAccessQuestionBank: isDirector || hasGlobalLeadGrant || hasGlobalAdminGrant,
   };
 }
+
+export async function uploadClinicProfilePhoto(file: File): Promise<{ profile_photo_url: string }> {
+  if (!["image/jpeg", "image/png", "image/webp"].includes(file.type) || file.size < 1 || file.size > 8 * 1024 * 1024) {
+    throw new Error("Choose a JPEG, PNG, or WebP image up to 8 MB.");
+  }
+  if (!supabase) throw new Error("Profile photo service is not configured.");
+  const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+  if (sessionError) throw sessionError;
+  const token = sessionData.session?.access_token;
+  if (!token) throw new Error("Sign in before changing your profile picture.");
+  const form = new FormData();
+  form.set("action", "upload_photo");
+  form.set("file", file);
+  const response = await fetch(`${import.meta.env.VITE_SUPABASE_URL?.trim() || "https://mqykebttvxfwrtcyfpdf.supabase.co"}/functions/v1/clinic-profile-update`, {
+    method: "POST", headers: { Authorization: `Bearer ${token}` }, body: form,
+  });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok || typeof result.profile_photo_url !== "string") {
+    throw new Error(result.error ?? "Your profile picture could not be updated.");
+  }
+  return { profile_photo_url: result.profile_photo_url };
+}

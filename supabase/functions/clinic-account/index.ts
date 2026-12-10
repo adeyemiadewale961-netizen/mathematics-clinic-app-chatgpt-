@@ -51,12 +51,18 @@ Deno.serve(async (request: Request) => {
 
   const { data: account, error: accountError } = await admin
     .from("mc_clinic_accounts")
-    .select("clinic_id, account_role, full_name, email, phone, gender, salutation, age, academic_level, state, country, profile_photo_url, account_status")
+    .select("clinic_id, account_role, full_name, email, phone, gender, salutation, age, academic_level, state, country, profile_photo_url, profile_photo_path, account_status")
     .eq("clinic_id", clinicId).maybeSingle();
   if (accountError) return json({ error: "Your Clinic account could not be loaded." }, 503);
   if (!account) return json({ account: null, status: "awaiting_account_review" });
   if (account.account_status !== "active") {
     return json({ account: null, status: account.account_status });
+  }
+  let profilePhotoUrl = account.profile_photo_url;
+  if (account.profile_photo_path) {
+    const { data: signedPhoto, error: photoError } = await admin.storage
+      .from("clinic-profile-photos").createSignedUrl(account.profile_photo_path, 3600);
+    if (!photoError && signedPhoto?.signedUrl) profilePhotoUrl = signedPhoto.signedUrl;
   }
 
   const { data: suspension, error: suspensionError } = await admin.from("mc_account_suspensions")
@@ -117,7 +123,7 @@ Deno.serve(async (request: Request) => {
       academic_level: account.academic_level,
       state: account.state,
       country: account.country,
-      profile_photo_url: account.profile_photo_url,
+      profile_photo_url: profilePhotoUrl,
     },
     role_grants: (roleGrants ?? []).map((grant) => ({
       role: grant.role,
