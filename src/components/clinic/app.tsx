@@ -52,12 +52,12 @@ export function ClinicRoot() {
       const state = useClinic.getState();
       if (!state.themeChosen) state.setLook({ theme: "soft", themeChosen: true });
       document.documentElement.dataset.theme = useClinic.getState().theme;
-      // Render the saved screen immediately. Verify the existing Supabase session
-      // in the background so a slow network never holds the user at a startup logo.
-      setBooted(true);
-      void restoreVerifiedClinicSession().catch(() => {
+      // Verify the saved Supabase session before rendering private account content.
+      // Keep the startup surface plain and logo-free while verification runs.
+      try { await restoreVerifiedClinicSession(); } catch {
         // The verified-session helper preserves a valid local session on transient outages.
-      });
+      }
+      if (live) setBooted(true);
     }).catch(() => {
       if (live) setBooted(true);
     });
