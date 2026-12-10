@@ -23,7 +23,6 @@ function DirectorFeaturePlan(){
  const [busy,setBusy]=useState(false);
  const [error,setError]=useState("");
  const [notice,setNotice]=useState("");
- const openTab=(next:Tab)=>{setTab(next);setVisitedTabs(previous=>new Set(previous).add(next));};
  const invoke=useCallback(async(action:string,extra:Record<string,unknown>={})=>{
   if(!supabase)throw new Error("Secure Director service unavailable.");
   const {data,error}=await supabase.functions.invoke("director-control",{body:{action,...extra}});
@@ -160,6 +159,7 @@ export function DirectorControlPanel(){
   window.addEventListener("mc-director-back-request",handleDirectorBack);
   return ()=>window.removeEventListener("mc-director-back-request",handleDirectorBack);
  },[]);
+ const openTab=(next:Tab)=>{setTab(next);setVisitedTabs(previous=>new Set(previous).add(next));};
  const invoke=useCallback(async(action:string,extra:Record<string,unknown>={})=>{if(!supabase)throw new Error("Secure Director service unavailable.");const {data,error}=await supabase.functions.invoke("director-control",{body:{action,...extra}});if(error)throw new Error(error.message);if(data?.error)throw new Error(data.error);return data;},[]);
  const refresh=useCallback(async()=>{setLoading(true);setError("");try{const d=await invoke("overview");setBranches(d.branches||[]);setStaff(d.staff||[]);setSettings(d.settings||{});setAudit(d.audit||[]);const coin=d.finance?.coin_settings||{},practice=d.finance?.practice_settings||{},coinControls=d.finance?.coin_controls||{};setCoinChargingEnabled(Boolean(coinControls.charges_enabled));setLessonRewardsEnabled(Boolean(coinControls.lesson_watch_rewards_enabled));setLessonRewardRate(String(coinControls.lesson_watch_coins_per_hour??0));setCompetitions(d.competitions||[]);setFinanceDraft({points_required_per_conversion:String(coin.points_required_per_conversion??1000),coins_per_conversion:String(coin.coins_per_conversion??50),practice_enabled:Boolean(practice.enabled),practice_coin_cost:String(practice.coin_cost??4),practice_question_count:String(practice.question_count??10),practice_daily_limit:practice.daily_limit==null?"":String(practice.daily_limit)});}catch(e){setError(e instanceof Error?e.message:"Unable to load Director records.");}finally{setLoading(false);}},[invoke]);
  useEffect(()=>{void refresh();},[refresh]);
