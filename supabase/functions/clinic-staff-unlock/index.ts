@@ -33,7 +33,7 @@ Deno.serve(async (request: Request) => {
   const admin = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } });
   const actorId = auth.user.id;
   const { data: identity, error: identityError } = await admin.from("mc_clinic_auth_identities")
-    .select("clinic_id").eq("user_id", actorId).maybeSingle();
+    .select("clinic_id,identity_kind").eq("user_id", actorId).maybeSingle();
   if (identityError || !identity?.clinic_id) return json({ error: "Your verified Clinic account could not be found." }, 403);
 
   const { data: grants, error: grantsError } = await admin.from("user_roles")
@@ -45,7 +45,9 @@ Deno.serve(async (request: Request) => {
   const hasGlobalLead = roles.some((grant) => grant.role === "lead" && grant.branch_id === null);
   const hasGlobalAdmin = roles.some((grant) => grant.role === "admin" && grant.branch_id === null);
   const hasBranchAdmin = roles.some((grant) => grant.role === "admin" && grant.branch_id !== null);
-  if (mode === "director" && !isDirector) return json({ error: "Global Director permission is required." }, 403);
+  if (mode === "director" && (!isDirector || identity.identity_kind !== "google_pin")) return json({ error: "Global Director permission is required." }, 403);
+  if (mode === "staff" && isDirector && identity.identity_kind !== "google_pin") return json({ error: "Director identity verification failed." }, 403);
+  if (mode === "staff" && !isDirector && identity.identity_kind !== "phone_pin") return json({ error: "Staff identity verification failed." }, 403);
   if (mode === "staff" && !(isDirector || hasGlobalLead || hasGlobalAdmin || hasBranchAdmin)) {
     return json({ error: "This account has no authorised Lead Desk role." }, 403);
   }
