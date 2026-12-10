@@ -9,6 +9,7 @@ const driveFunction = readFileSync("supabase/functions/clinic-drive-media/index.
 const profileFunction = readFileSync("supabase/functions/clinic-profile-update/index.ts", "utf8");
 const accountFunction = readFileSync("supabase/functions/clinic-account/index.ts", "utf8");
 const photoMigration = readFileSync("supabase/migrations/20261210205346_private_profile_photo_storage.sql", "utf8");
+const driveFunction = readFileSync("supabase/functions/clinic-drive-media/index.ts", "utf8");
 
 test("Drive media client actions require a signed-in Supabase session", () => {
   assert.match(backend, /clinicDriveMediaAction/);
@@ -34,9 +35,13 @@ test("advert media use Drive while profile pictures use private Supabase Storage
   assert.match(social, /uploadClinicProfilePhoto\(profileImageFile\)/);
   assert.match(backend, /uploadClinicProfilePhoto/);
   assert.match(backend, /functions\/v1\/clinic-profile-update/);
-  assert.match(profileFunction, /clinic-profile-photos/);
+  assert.doesNotMatch(profileFunction, /clinic-profile-photos/);
+  assert.match(driveFunction, /upload_profile_photo/);
+  assert.match(driveFunction, /get_profile_photo/);
+  assert.match(driveFunction, /profile_photo_drive_id/);
   assert.match(profileFunction, /createSignedUrl/);
-  assert.match(accountFunction, /createSignedUrl/);
+  assert.doesNotMatch(accountFunction, /createSignedUrl/);
+  assert.match(accountFunction, /profile_photo_drive_id/);
   assert.match(photoMigration, /public = false/);
   assert.match(social, /video\/mp4,video\/webm,video\/quicktime/);
   assert.match(social, /image\/jpeg,image\/png,image\/webp/);
