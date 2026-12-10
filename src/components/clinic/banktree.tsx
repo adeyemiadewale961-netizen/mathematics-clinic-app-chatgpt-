@@ -228,7 +228,7 @@ function ManagedLessonsScreen() {
       })}
       {!visible.length?<p className="rounded-xl border border-line p-3 text-sm text-muted">No lessons have been published for this level yet.</p>:null}
     </>:<>
-      <Btn tone="ghost" onClick={()=>{const parent=visible.find(x=>x.id===chosen.parent_topic_id);setSelectedTopic(parent?.parent_topic_id?parent.id:"");}}>Back</Btn>
+      <Btn tone="ghost" onClick={()=>{const parent=visible.find(x=>x.id===chosen.parent_topic_id);setSelectedTopic(parent?.id??"");}}>Back</Btn>
       <h3 className="font-bold">{chosen.title}</h3>{definition(chosen)}
       {children.map(item=>{
         const grandchildren=visible.filter(child=>child.parent_topic_id===item.id);
