@@ -334,3 +334,63 @@ export function TTTScreen() {
     </main>
   );
 }
+
+
+/** Keeps reminders active while the user is on any Clinic screen. */
+export function TTTAlarmWatcher() {
+  const me = useClinic((state) => state.me());
+  useEffect(() => {
+    if (!me || !supabase) return;
+    let active = true;
+    let slots: Slot[] = [];
+    let channel: ReturnType<typeof supabase.channel> | null = null;
+    const load = async () => {
+      const auth = await supabase.auth.getUser();
+      if (!active || !auth.data.user) return;
+      const result = await supabase.from("mc_ttt_slots").select("*").eq("user_id", auth.data.user.id);
+      if (!active || result.error) return;
+      slots = (result.data ?? []) as Slot[];
+      if (!channel) {
+        channel = supabase.channel("mc-ttt-alarm-" + auth.data.user.id)
+          .on("postgres_changes", { event: "*", schema: "public", table: "mc_ttt_slots", filter: "user_id=eq." + auth.data.user.id }, () => { void load(); })
+          .subscribe();
+      }
+    };
+    const announce = () => {
+      const now = new Date();
+      if (now.getMinutes() !== 0) return;
+      const today = now.getDay();
+      const hour = now.getHours();
+      const due = slots.find((slot) => slot.day_of_week === today && slot.hour_of_day === hour && slot.enabled);
+      if (!due) return;
+      const key = `mc-ttt-alarm:${due.user_id}:${today}:${hour}:${now.toISOString().slice(0, 10)}`;
+      try { if (localStorage.getItem(key)) return; localStorage.setItem(key, "1"); } catch { /* Continue with this reminder. */ }
+      const nextTask = slots.filter((item) => item.day_of_week === today && item.hour_of_day > hour && item.enabled).sort((a, b) => a.hour_of_day - b.hour_of_day)[0];
+      const nextText = nextTask ? ` Next, ${nextTask.activity}${nextTask.subject ? " " + nextTask.subject : ""} is scheduled for ${hourLabel(nextTask.hour_of_day)}.` : "";
+      const spoken = `It is time to ${due.activity}${due.subject ? " " + due.subject : ""}. Were you able to complete this task?${nextText}`;
+      if ("vibrate" in navigator) navigator.vibrate([500, 250, 500]);
+      if ("speechSynthesis" in window) {
+        window.speechSynthesis.cancel();
+        const utterance = new SpeechSynthesisUtterance(spoken);
+        utterance.rate = 0.9;
+        window.speechSynthesis.speak(utterance);
+      }
+      if (typeof Notification !== "undefined" && Notification.permission === "granted") {
+        try { new Notification("Mathematics Clinic TTT", { body: spoken, tag: key }); } catch { /* Scheduled push remains available. */ }
+      }
+    };
+    void load();
+    const timer = window.setInterval(announce, 15000);
+    const resume = () => { void load(); announce(); };
+    document.addEventListener("visibilitychange", resume);
+    window.addEventListener("focus", resume);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", resume);
+      window.removeEventListener("focus", resume);
+      if (channel) void supabase.removeChannel(channel);
+    };
+  }, [me?.id]);
+  return null;
+}
