@@ -63,7 +63,13 @@ jobs:
 
       - name: Prepare GitHub Pages site, SPA fallback and fresh-document policy
         run: |
-          test -f .output/public/index.html
+          mkdir -p .output/public
+          if [ -s dist/client/index.html ]; then
+            cp -a dist/client/. .output/public/
+          elif [ -s .vercel/output/static/index.html ]; then
+            cp -a .vercel/output/static/. .output/public/
+          fi
+          test -s .output/public/index.html
           node --input-type=module <<'NODE'
           import { readFileSync, writeFileSync, copyFileSync } from 'node:fs';
           const file = '.output/public/index.html';
