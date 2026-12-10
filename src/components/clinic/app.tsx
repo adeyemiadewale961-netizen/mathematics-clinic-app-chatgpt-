@@ -47,7 +47,7 @@ export function ClinicRoot() {
 
   useEffect(() => {
     let live = true;
-    void Promise.resolve(useClinic.persist.rehydrate()).then(() => {
+    void Promise.resolve(useClinic.persist.rehydrate()).then(async () => {
       if (!live) return;
       const state = useClinic.getState();
       if (!state.themeChosen) state.setLook({ theme: "soft", themeChosen: true });
