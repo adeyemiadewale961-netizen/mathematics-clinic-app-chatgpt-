@@ -39,6 +39,7 @@ import { compactId } from "@/lib/clinic/cloud";
 import { screenBrief, screenTitle, useClinic } from "@/lib/clinic/store";
 import type { FeatureId, Screen, TabId } from "@/lib/clinic/types";
 import { TABS } from "@/lib/clinic/types";
+import { supabase } from "@/lib/auth/supabase-client";
 
 export function ThemeSwitch() {
   const theme = useClinic((s) => s.theme);
@@ -186,6 +187,7 @@ const ICONS: Record<TabId, typeof Home> = {
 
 export function Shell({ children }: { children: ReactNode }) {
   const me = useClinic((s) => s.me());
+  const setAudienceVisibility = useClinic((s) => s.setAudienceVisibility);
   const shown = useClinic((s) => s.shown);
   const activeTab = useClinic((s) => s.activeTab);
   const stacks = useClinic((s) => s.stacks);
@@ -268,6 +270,20 @@ export function Shell({ children }: { children: ReactNode }) {
     document.documentElement.dataset.theme = theme;
     document.documentElement.dataset.size = textSize;
   }, [theme, textSize]);
+  useEffect(() => {
+    if (!me || !["student", "teacher", "parent"].includes(me.role) || !supabase) return;
+    const channel = supabase
+      .channel("mc-feature-visibility-" + me.role)
+      .on("postgres_changes", { event: "*", schema: "public", table: "mc_feature_audience_settings" }, async () => {
+        const { data, error } = await supabase.from("mc_feature_audience_settings").select("feature_key,audience,enabled");
+        if (error) return;
+        const next: Record<string, boolean> = {};
+        for (const row of data ?? []) next[String(row.feature_key) + ":" + String(row.audience)] = Boolean(row.enabled);
+        setAudienceVisibility(next);
+      })
+      .subscribe();
+    return () => { void supabase.removeChannel(channel); };
+  }, [me?.role, setAudienceVisibility]);
 
   useEffect(() => {
     if (!tts || typeof window === "undefined" || !window.speechSynthesis) return;
