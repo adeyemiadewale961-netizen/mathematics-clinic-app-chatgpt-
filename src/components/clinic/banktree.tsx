@@ -179,18 +179,6 @@ function ManagedLessonsScreen() {
   const [error,setError]=useState("");
   const [expandedDefinitions,setExpandedDefinitions]=useState<string[]>([]);
   const touchStartX = useRef<number | null>(null);
-  const handleLevelSwipeEnd = (endX: number) => {
-    if (chosen) return;
-    const startX = touchStartX.current;
-    touchStartX.current = null;
-    if (startX === null || Math.abs(endX - startX) < 55) return;
-    const currentIndex = allowedLevels.indexOf(selectedLevel);
-    const nextLevel = allowedLevels[currentIndex + (endX < startX ? 1 : -1)];
-    if (nextLevel !== undefined) {
-      setSelectedLevel(nextLevel);
-      setSelectedTopic("");
-    }
-  };
   useEffect(()=>{
     let active=true;
     const load=async()=>{
@@ -220,6 +208,18 @@ function ManagedLessonsScreen() {
   const visibleIds=new Set(topicLevels.filter(x=>x.academic_level<=selectedLevel).map(x=>x.topic_id));
   const visible=topics.filter(x=>visibleIds.has(x.id));
   const chosen=visible.find(x=>x.id===selectedTopic);
+  const handleLevelSwipeEnd = (endX: number) => {
+    if (chosen) return;
+    const startX = touchStartX.current;
+    touchStartX.current = null;
+    if (startX === null || Math.abs(endX - startX) < 55) return;
+    const currentIndex = allowedLevels.indexOf(selectedLevel);
+    const nextLevel = allowedLevels[currentIndex + (endX < startX ? 1 : -1)];
+    if (nextLevel !== undefined) {
+      setSelectedLevel(nextLevel);
+      setSelectedTopic("");
+    }
+  };
   const children=chosen?visible.filter(x=>x.parent_topic_id===chosen.id):[];
   const linked=chosen?videoTopics.filter(x=>x.topic_id===chosen.id).map(x=>videos.find(v=>v.id===x.video_id)).filter((x):x is ManagedVideo=>Boolean(x)):[];
   const parentTopic=chosen?.parent_topic_id?visible.find(x=>x.id===chosen.parent_topic_id):undefined;
