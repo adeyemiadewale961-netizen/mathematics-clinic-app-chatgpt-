@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { supabase } from "@/lib/auth/supabase-client";
 import { Btn, Card, Field } from "@/components/clinic/chrome";
 import { loadDirectorYoutubeVideos, type DirectorYoutubeVideo } from "@/lib/clinic/youtube";
+import { SSS3_MATHEMATICS_CURRICULUM } from "@/lib/clinic/sss3-mathematics-curriculum";
 
 type Topic = { id: string; title: string; is_published: boolean };
 type LessonVideo = { id: string; youtube_video_id: string; title: string; is_published: boolean };
@@ -131,6 +132,41 @@ export function DirectorLessonAdmin() {
     setTopicTitle(""); setTopicDescription(""); setParentTopicId(""); setLevels([1]);
   }, "Topic created. Publish it when it is ready for learners.");
 
+  const importSss3Curriculum = () => run(async () => {
+    if (!supabase) throw new Error("Secure database connection unavailable.");
+    const { data: auth } = await supabase.auth.getUser();
+    if (!auth.user) throw new Error("Sign in again before importing the curriculum.");
+    const { data: rows, error: rowsError } = await supabase.from("mc_lesson_topics").select("id,title,parent_topic_id");
+    if (rowsError) throw rowsError;
+    const existing = (rows ?? []) as Array<{id:string;title:string;parent_topic_id:string|null}>;
+    const { data: levels, error: levelsError } = await supabase.from("mc_lesson_topic_levels").select("topic_id").eq("academic_level",3);
+    if (levelsError) throw levelsError;
+    const linked = new Set((levels ?? []).map((row:{topic_id:string})=>row.topic_id));
+    let created = 0;
+    const ensureNode = async (title:string,parentId:string|null,sortOrder:number) => {
+      let found = existing.find((row)=>row.title===title && row.parent_topic_id===parentId);
+      if (!found) {
+        const {data,error}=await supabase.from("mc_lesson_topics").insert({title,parent_topic_id:parentId,description:"",created_by:auth.user!.id,sort_order:sortOrder}).select("id,title,parent_topic_id").single();
+        if(error) throw error;
+        found=data as {id:string;title:string;parent_topic_id:string|null};
+        existing.push(found); created++;
+      }
+      if(!linked.has(found.id)) {
+        const {error}=await supabase.from("mc_lesson_topic_levels").insert({topic_id:found.id,academic_level:3});
+        if(error) throw error;
+        linked.add(found.id);
+      }
+      return found.id;
+    };
+    for(const section of SSS3_MATHEMATICS_CURRICULUM) {
+      const sectionId=await ensureNode(section.title,null,section.number*10000);
+      for(const item of section.topics) {
+        const topicId=await ensureNode(item.title,sectionId,item.number*100);
+        for(let i=0;i<item.subtopics.length;i++) await ensureNode(item.subtopics[i],topicId,i+1);
+      }
+    }
+    setNotice(`SSS3 curriculum import complete: ${created} new entries created. Imported entries remain drafts until published.`);
+  }, "SSS3 curriculum reconciliation completed.");
   const addVideo = () => run(async () => {
     if (!supabase) throw new Error("Secure database connection unavailable.");
     const id = youtubeId(videoUrl);
@@ -218,6 +254,11 @@ export function DirectorLessonAdmin() {
       </div> : null}
     </Card>
 
+    <Card>
+      <h4 className="font-semibold">SSS3 Mathematics curriculum</h4>
+      <p className="mt-1 text-xs text-muted">Import or reconcile the seven-section, 46-topic curriculum into the existing lesson system. Matching entries are reused. New entries remain drafts until published.</p>
+      <Btn className="mt-3 w-full" tone="ghost" disabled={busy} onClick={() => void importSss3Curriculum()}>Import / reconcile SSS3 curriculum</Btn>
+    </Card>
     <Card>
       <h4 className="font-semibold">Create a topic or subtopic</h4>
       <Field className="mt-2" value={topicTitle} onChange={(e) => setTopicTitle(e.target.value.toLocaleUpperCase())} placeholder="Topic or subtopic name" aria-label="Topic name"/>
