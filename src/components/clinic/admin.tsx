@@ -403,6 +403,7 @@ export function AdminScreen() {
   return (
     <div className="space-y-4">
       <h2 className="font-display text-3xl text-navy">Lead desk</h2>
+      {directorAccess ? <Card><h3 className="font-semibold">Director Management Centre</h3><p className="mt-1 text-sm text-muted">The Director has a separate protected management area for global administration, security, finance and audit history.</p><Btn className="mt-3 w-full" onClick={() => push({ name: "dmc" })}>Open Director Management Centre</Btn></Card> : null}
       <p className="text-sm text-muted">
         Manage which features are available and review clinic content.
       </p>

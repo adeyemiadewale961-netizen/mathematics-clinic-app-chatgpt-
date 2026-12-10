@@ -184,6 +184,7 @@ const ICONS: Record<TabId, typeof Home> = {
   counselor: HeartHandshake,
   sponsor: Megaphone,
   guide: BookOpen,
+  leaderboard: Trophy,
 };
 
 export function Shell({ children }: { children: ReactNode }) {
@@ -233,6 +234,12 @@ export function Shell({ children }: { children: ReactNode }) {
   const [switchTarget, setSwitchTarget] = useState<string | null>(null);
   const focusNavigation = useClinic((s) => s.focusNavigation);
   const staffTriggered = useRef(false);
+
+  useEffect(() => {
+    const openSwitcher = () => setSwitcher(true);
+    window.addEventListener("mc-open-account-switcher", openSwitcher);
+    return () => window.removeEventListener("mc-open-account-switcher", openSwitcher);
+  }, []);
 
   const tabs = TABS.filter((tab) => shown(tab.feature)).map((tab) =>
     tab.id === "lessons"
@@ -428,7 +435,7 @@ export function Shell({ children }: { children: ReactNode }) {
               <ThemeSwitch />
             </div>
             <div className="mt-2 flex items-center gap-2">
-              <button className="size-9 shrink-0 overflow-hidden rounded-full border border-white/30 bg-white/10" aria-label="Profile and account options" onClick={() => setSwitcher(true)}>
+              <button className="size-9 shrink-0 overflow-hidden rounded-full border border-white/30 bg-white/10" aria-label="Profile and account options" onClick={() => push({ name: "profile" })}>
                 <img src={me?.photo || logo} alt="" className="size-9 object-cover" />
               </button>
               <button className="min-w-0 flex-1 text-left" onClick={() => push({ name: "profile" })}>
@@ -623,12 +630,12 @@ export function Shell({ children }: { children: ReactNode }) {
               return (
                 <button
                   key={tab.id}
-                  className={`flex min-h-11 min-w-16 flex-1 flex-col items-center justify-center rounded-2xl px-2 text-xs font-bold ${on ? "bg-navy text-paper" : "text-ink"}`}
+                  className={`flex min-h-11 min-w-[72px] shrink-0 flex-col items-center justify-center rounded-2xl px-2 text-xs font-bold ${on ? "bg-navy text-paper" : "text-ink"}`}
                   onClick={() => { setTab(tab.id); setTabFocused(focusNavigation && tab.id !== "home"); setTabsPickerOpen(false); }}
                   aria-label={tab.label}
                 >
                   <Icon className="size-6" strokeWidth={2.4} />
-                  {tab.label}
+                  <span className="max-w-full whitespace-normal break-words text-center leading-tight">{tab.label}</span>
                 </button>
               );
             })}

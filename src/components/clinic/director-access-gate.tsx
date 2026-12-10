@@ -1,0 +1,116 @@
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { Fingerprint, LockKeyhole } from "lucide-react";
+import { Btn, Card, Field } from "@/components/clinic/chrome";
+import { supabase } from "@/lib/auth/supabase-client";
+
+export function DirectorAccessGate({ mode, children }: { mode: "staff" | "director"; children: ReactNode }) {
+  const [unlocked, setUnlocked] = useState(false);
+  const [pin, setPin] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [note, setNote] = useState("");
+  const timer = useRef<number | null>(null);
+  const title = mode === "director" ? "Director Management Centre" : "Lead Desk";
+
+  const lock = useCallback(() => {
+    if (timer.current !== null) window.clearTimeout(timer.current);
+    timer.current = null;
+    setUnlocked(false);
+    setPin("");
+    setNote("");
+  }, []);
+
+  const armIdleLock = useCallback(() => {
+    if (timer.current !== null) window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(lock, 15_000);
+  }, [lock]);
+
+  useEffect(() => {
+    if (!unlocked) return;
+    const activity = () => armIdleLock();
+    const visibility = () => {
+      if (document.visibilityState !== "visible") lock();
+      else armIdleLock();
+    };
+    for (const eventName of ["pointerdown", "keydown", "touchstart", "click"]) {
+      document.addEventListener(eventName, activity, { passive: true });
+    }
+    document.addEventListener("visibilitychange", visibility);
+    armIdleLock();
+    return () => {
+      for (const eventName of ["pointerdown", "keydown", "touchstart", "click"]) {
+        document.removeEventListener(eventName, activity);
+      }
+      document.removeEventListener("visibilitychange", visibility);
+      if (timer.current !== null) window.clearTimeout(timer.current);
+      timer.current = null;
+    };
+  }, [unlocked, armIdleLock, lock]);
+
+  const submitPin = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!supabase) { setError("Secure sign-in is not configured."); return; }
+    if (!/^\d{4}$/.test(pin)) { setError("Enter your four-digit Clinic PIN."); return; }
+    setBusy(true); setError("");
+    try {
+      const { data, error: invokeError } = await supabase.functions.invoke("clinic-staff-unlock", {
+        body: { mode, pin },
+      });
+      if (invokeError) throw new Error(invokeError.message);
+      if (data?.ok !== true) throw new Error(typeof data?.error === "string" ? data.error : "The desk could not be unlocked.");
+      setUnlocked(true);
+      setPin("");
+      armIdleLock();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "PIN verification failed.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const tryPasskey = async () => {
+    if (!supabase) return;
+    setBusy(true); setError(""); setNote("");
+    try {
+      const { data: before, error: beforeError } = await supabase.auth.getSession();
+      if (beforeError || !before.session) throw new Error("Your sign-in session has expired. Sign in again.");
+      const previous = before.session;
+      const { data, error: passkeyError } = await supabase.auth.signInWithPasskey();
+      if (passkeyError) throw passkeyError;
+      if (data.user?.id !== previous.user.id) {
+        await supabase.auth.setSession({ access_token: previous.access_token, refresh_token: previous.refresh_token });
+        throw new Error("That fingerprint/passkey belongs to a different account. Use the PIN for this account.");
+      }
+      setUnlocked(true);
+      armIdleLock();
+    } catch (cause) {
+      setNote(cause instanceof Error ? cause.message : "Fingerprint unlock is unavailable. Use your PIN.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (unlocked) return <>{children}</>;
+  return (
+    <div className="mx-auto flex min-h-[58vh] w-full max-w-lg items-center">
+      <Card className="w-full">
+        <div className="mx-auto flex size-14 items-center justify-center rounded-full bg-mist text-navy"><LockKeyhole className="size-7" /></div>
+        <h2 className="mt-3 text-center font-display text-2xl text-navy">{title}</h2>
+        <p className="mt-2 text-center text-sm text-muted">Enter your Clinic PIN to open this protected area. It locks automatically after 15 seconds without activity or when the app is put in the background.</p>
+        <form className="mt-4 space-y-3" onSubmit={(event) => void submitPin(event)}>
+          <Field autoFocus type="password" inputMode="numeric" autoComplete="current-password" maxLength={4} value={pin}
+            onChange={(event) => setPin(event.target.value.replace(/\D/g, "").slice(0, 4))}
+            placeholder="4-digit Clinic PIN" aria-label="4-digit Clinic PIN" />
+          {error ? <p role="alert" className="text-sm text-miss">{error}</p> : null}
+          {note ? <p role="status" className="text-xs text-muted">{note}</p> : null}
+          <Btn className="w-full" type="submit" disabled={busy || pin.length !== 4}>{busy ? "Verifying…" : "Unlock"}</Btn>
+        </form>
+        <button type="button" disabled={busy} onClick={() => void tryPasskey()}
+          className="mt-3 flex min-h-11 w-full items-center justify-center gap-2 rounded-2xl border border-line px-3 text-sm font-semibold disabled:opacity-50">
+          <Fingerprint className="size-5" /> Use fingerprint / device passkey
+        </button>
+        <p className="mt-2 text-center text-[11px] text-muted">Fingerprint unlock requires a passkey registered for this account and enabled in Supabase. The four-digit PIN remains available.</p>
+      </Card>
+    </div>
+  );
+}

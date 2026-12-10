@@ -11,7 +11,8 @@ export type TabId =
   | "counselor"
   | "sponsor"
   | "guide"
-  | "notifications";
+  | "notifications"
+  | "leaderboard";
 
 export const CHOICES: Choice[] = ["A", "B", "C", "D", "E"];
 
@@ -31,6 +32,7 @@ export const FEATURES = [
   { id: "nav.sponsor", label: "Advert wing", group: "Navigation" },
   { id: "nav.guide", label: "How to use", group: "Navigation" },
   { id: "nav.notifications", label: "Notifications", group: "Navigation" },
+  { id: "nav.leaderboard", label: "Leaderboard", group: "Navigation" },
   { id: "home.banner", label: "YouTube banner", group: "Home" },
   { id: "home.analytics", label: "Analytics summary", group: "Home" },
   { id: "home.tutorials", label: "Featured tutorials", group: "Home" },
@@ -409,4 +411,5 @@ export const TABS: { id: TabId; label: string; feature: FeatureId; root: Screen 
   { id: "sponsor", label: "Ads", feature: "nav.sponsor", root: { name: "sponsor" } },
   { id: "guide", label: "Guide", feature: "nav.guide", root: { name: "guide" } },
   { id: "notifications", label: "Notifications", feature: "nav.notifications", root: { name: "notifications" } },
+  { id: "leaderboard", label: "Leaderboard", feature: "nav.leaderboard", root: { name: "leaderboard" } },
 ];

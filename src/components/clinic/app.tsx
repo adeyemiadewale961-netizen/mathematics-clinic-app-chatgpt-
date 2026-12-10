@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { AdminScreen } from "@/components/clinic/admin";
+import { DirectorAccessGate } from "@/components/clinic/director-access-gate";
 import { Shell } from "@/components/clinic/chrome";
 import { AssignmentScreens, CompDetail, CompeteHome, VideoVoteScreen } from "@/components/clinic/compete";
 import { Away, Gate, LockGate, restoreVerifiedClinicSession } from "@/components/clinic/gate";
@@ -126,9 +127,9 @@ function Screens() {
     case "guide":
       return <GuideScreen />;
     case "admin":
-      return <AdminScreen />;
+      return <DirectorAccessGate mode="staff"><AdminScreen /></DirectorAccessGate>;
     case "dmc":
-      return <DirectorControlPanel />;
+      return <DirectorAccessGate mode="director"><DirectorControlPanel /></DirectorAccessGate>;
     case "director-ai":
       return <DirectorAiAssistant />;
     case "story-studio":
