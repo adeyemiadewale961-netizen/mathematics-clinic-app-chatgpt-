@@ -6,7 +6,7 @@
 - Supabase persistence, custom activities and subjects, task colours, notes and weekly completion state.
 - Reading tasks require a specific book, chapter or topic. Study tasks require a selected subject.
 - Parents can manage their personal timetable and each linked child's timetable through authenticated, link-checked RPCs. The child list includes the child's academic track so the right subject catalogue is used.
-- Rest, Sleep and Nap slots are counted as rest time. Each day's report separates daytime rest (6 a.m.-6 p.m.) from night rest (6 p.m.-6 a.m.).
+- Rest, Sleep and Nap slots are counted as rest time. Each day's report separates daytime rest (6 a.m.-6 p.m.) from night rest (6 p.m.-6 a.m.). Supabase maintains a protected per-user, per-weekday summary automatically from saved slots; parents can read a linked child's summaries through a link-checked RPC.
 - Level 3 student registration requires Science, Commercial or Arts. The choice is saved to the trusted Clinic account and used by TTT.
 - Level 1 and 2 TTT subject lists use the revised Primary and Junior Secondary curriculum; Level 3 uses the revised senior-secondary core and the chosen Science / Business (Commercial) / Humanities (Arts) options. Custom subjects remain available.
 
