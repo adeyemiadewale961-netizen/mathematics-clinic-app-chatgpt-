@@ -295,7 +295,7 @@ export function DirectorLessonAdmin() {
         <label className="mt-2 block text-xs text-muted">Definition of terminologies
           <textarea className="mt-1 w-full rounded-xl border border-line bg-card p-3 text-sm" rows={2} value={topicDefinitions[topic.id] ?? topic.description ?? ""} onChange={(e) => setTopicDefinitions((old) => ({...old,[topic.id]:e.target.value}))} placeholder="Add the definition or explanation learners should see."/>
         </label>
-        <Btn className="mt-2" size="sm" tone="ghost" disabled={busy} onClick={() => void saveTopicDefinition(topic.id)}>Save definition</Btn>
+        <Btn className="mt-2" tone="ghost" disabled={busy} onClick={() => void saveTopicDefinition(topic.id)}>Save definition</Btn>
       </div>)}
       <h4 className="mt-4 font-semibold">YouTube lessons ({videos.length})</h4>
       {videos.map((video) => <div key={video.id} className="flex items-center justify-between gap-2 border-t border-line py-2"><span className="min-w-0 text-sm">{video.title}<span className="block truncate text-xs text-muted">{video.youtube_video_id} · {video.is_published ? "Published" : "Draft"}</span></span><Btn tone={video.is_published ? "ghost" : "paper"} disabled={busy} onClick={() => void togglePublished("video", video.id, !video.is_published)}>{video.is_published ? "Unpublish" : "Publish"}</Btn></div>)}
