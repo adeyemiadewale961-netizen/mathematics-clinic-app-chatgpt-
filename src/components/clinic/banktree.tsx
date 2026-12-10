@@ -34,27 +34,50 @@ export function LessonsScreen() {
   const [note, setNote] = useState("I don’t agree with this. How about you?");
   const [managedAvailable, setManagedAvailable] = useState(false);
   const [canManageLessonVideos, setCanManageLessonVideos] = useState(false);
+  const [lessonAccessResolved, setLessonAccessResolved] = useState(false);
+  const [lessonAccessError, setLessonAccessError] = useState("");
   useEffect(() => {
     let active = true;
-    if (!supabase || !me) return () => { active = false; };
+    setLessonAccessResolved(false);
+    setLessonAccessError("");
+    if (!supabase || !me) {
+      setLessonAccessError("The secure Lessons service is unavailable. Please sign in again.");
+      setLessonAccessResolved(true);
+      return () => { active = false; };
+    }
     void (async () => {
-      const { data: auth } = await supabase.auth.getUser();
-      if (!auth.user) return;
-      const { data: roles } = await supabase.from("user_roles").select("role").eq("user_id", auth.user.id);
+      const { data: auth, error: authError } = await supabase.auth.getUser();
+      if (authError) throw authError;
+      if (!auth.user) throw new Error("Your secure session has expired. Sign in again to open Lessons.");
+      const { data: roles, error: rolesError } = await supabase.from("user_roles").select("role").eq("user_id", auth.user.id);
+      if (rolesError) throw rolesError;
       const director = (roles ?? []).some((row: {role:string}) => row.role === "director");
       let assigned = false;
       if (!director) {
-        const { data: grant } = await supabase.from("mc_lesson_video_managers").select("user_id").eq("user_id", auth.user.id).maybeSingle();
+        const { data: grant, error: grantError } = await supabase.from("mc_lesson_video_managers").select("user_id").eq("user_id", auth.user.id).maybeSingle();
+        if (grantError) throw grantError;
         assigned = Boolean(grant);
       }
-      if (active) setCanManageLessonVideos(director || assigned);
-      const { count, error } = await supabase.from("mc_lesson_topics").select("id", { count: "exact", head: true })
+      const { count, error: countError } = await supabase.from("mc_lesson_topics").select("id", { count: "exact", head: true })
         .eq("is_published", true);
-      if (active && !error) setManagedAvailable((count ?? 0) > 0);
-    })();
+      if (countError) throw countError;
+      if (!active) return;
+      setCanManageLessonVideos(director || assigned);
+      setManagedAvailable((count ?? 0) > 0);
+    })().catch((error: unknown) => {
+      if (!active) return;
+      const message = error && typeof error === "object" && "message" in error
+        ? String((error as { message: unknown }).message)
+        : "The published lesson catalogue could not be checked.";
+      setLessonAccessError(message);
+    }).finally(() => {
+      if (active) setLessonAccessResolved(true);
+    });
     return () => { active = false; };
   }, [me?.id]);
   if (!me) return null;
+  if (!lessonAccessResolved) return <div className="space-y-3"><h2 className="font-display text-3xl text-navy">Lessons</h2><Card><p className="text-sm">Loading your published lesson catalogue…</p></Card></div>;
+  if (lessonAccessError) return <div className="space-y-3"><h2 className="font-display text-3xl text-navy">Lessons</h2><Card><p role="alert" className="text-sm text-miss">Lessons could not be opened: {lessonAccessError}</p><Btn className="mt-3" tone="ghost" onClick={() => window.location.reload()}>Retry Lessons</Btn></Card></div>;
   if (canManageLessonVideos) return <DirectorLessonAdmin />;
   if (managedAvailable) return <ManagedLessonsScreen />;
   const staff = me.role === "lead" || Boolean(me.subAdmin);
