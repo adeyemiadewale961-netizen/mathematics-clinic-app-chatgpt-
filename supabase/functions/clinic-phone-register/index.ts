@@ -71,6 +71,7 @@ Deno.serve(async (request: Request) => {
   const salutation = typeof body.salutation === "string" ? body.salutation : "";
   const age = Number(body.age);
   const level = Number(body.academic_level);
+  const academicTrack = typeof body.academic_track === "string" ? body.academic_track : null;
   const state = typeof body.state === "string" ? body.state.trim() : "";
   const country = typeof body.country === "string" ? body.country.trim() : "";
   const termsVersion = typeof body.terms_version === "string" ? body.terms_version.trim() : "";
