@@ -1,0 +1,333 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, Clock3, Plus, Trash2, Volume2 } from "lucide-react";
+import { supabase } from "@/lib/auth/supabase-client";
+import { useClinic } from "@/lib/clinic/store";
+
+type Slot = {
+  id: string;
+  user_id: string;
+  day_of_week: number;
+  hour_of_day: number;
+  activity: string;
+  subject: string | null;
+  color: string;
+  notes: string;
+  completed_at: string | null;
+  enabled: boolean;
+  timezone: string;
+};
+type Child = { child_user_id: string; clinic_id: string; full_name: string; academic_level: number };
+type Prefs = { custom_activities: string[]; custom_subjects: Record<string, string[]> };
+const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const BASE_ACTIVITIES = ["Study", "Wash", "Sleep", "Rest", "School", "Work", "Exercise", "Eat", "Pray", "Read", "Chores", "Travel", "Class", "Break", "Practice", "Family time"];
+const SUBJECTS: Record<string, string[]> = {
+  Science: ["Mathematics", "English Language", "Physics", "Chemistry", "Biology", "Further Mathematics", "Agricultural Science", "Computer Studies", "Basic Science", "Basic Technology", "Health Education"],
+  Commercial: ["Mathematics", "English Language", "Economics", "Commerce", "Accounting", "Financial Accounting", "Business Studies", "Government", "Marketing"],
+  Arts: ["Mathematics", "English Language", "Literature in English", "Government", "History", "Christian Religious Studies", "Islamic Religious Studies", "Civic Education", "Geography", "Visual Arts", "Music", "French"],
+};
+const COLORS = ["#2563eb", "#16a34a", "#9333ea", "#ea580c", "#db2777", "#0891b2", "#64748b", "#ca8a04"];
+const EMPTY_PREFS: Prefs = { custom_activities: [], custom_subjects: { Science: [], Commercial: [], Arts: [] } };
+const hourLabel = (hour: number) => {
+  const h = hour % 12 || 12;
+  return h + (hour < 12 ? " AM" : " PM");
+};
+const isStudyLike = (activity: string) => ["Study", "Class", "Practice", "Read"].includes(activity);
+const defaultActivity = (role: string, day: number, hour: number) => {
+  if (day >= 1 && day <= 5 && hour >= 7 && hour < 15) return role === "parent" ? "Work" : "School";
+  return "";
+};
+
+export function TTTScreen() {
+  const me = useClinic((s) => s.me());
+  const [day, setDay] = useState(new Date().getDay());
+  const [slots, setSlots] = useState<Slot[]>([]);
+  const [children, setChildren] = useState<Child[]>([]);
+  const [childId, setChildId] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [message, setMessage] = useState("");
+  const [prefs, setPrefs] = useState<Prefs>(EMPTY_PREFS);
+  const [editing, setEditing] = useState<{ day: number; hour: number } | null>(null);
+  const [activity, setActivity] = useState("");
+  const [subject, setSubject] = useState("");
+  const [subjectGroup, setSubjectGroup] = useState("Science");
+  const [color, setColor] = useState(COLORS[0]);
+  const [notes, setNotes] = useState("");
+  const [customActivity, setCustomActivity] = useState("");
+  const [customSubject, setCustomSubject] = useState("");
+  const [alarmPermission, setAlarmPermission] = useState(typeof Notification !== "undefined" ? Notification.permission : "unsupported");
+  const [saving, setSaving] = useState(false);
+  const isParent = me?.role === "parent";
+  const selectedChild = children.find((child) => child.child_user_id === childId) ?? null;
+  const ownerId = selectedChild?.child_user_id ?? null;
+  const isChildView = Boolean(isParent && ownerId);
+  const visibleSlots = useMemo(() => slots.filter((slot) => slot.day_of_week === day), [slots, day]);
+  const activityOptions = useMemo(() => [...BASE_ACTIVITIES, ...prefs.custom_activities].filter((value, index, all) => all.indexOf(value) === index), [prefs.custom_activities]);
+  const subjectOptions = useMemo(() => [...(SUBJECTS[subjectGroup] ?? []), ...(prefs.custom_subjects[subjectGroup] ?? [])], [prefs.custom_subjects, subjectGroup]);
+
+  const load = useCallback(async () => {
+    if (!supabase || !me) { setMessage("Secure timetable storage is unavailable."); setLoading(false); return; }
+    setLoading(true);
+    setMessage("");
+    try {
+      const auth = await supabase.auth.getUser();
+      if (auth.error || !auth.data.user) throw new Error("Please sign in again to open your timetable.");
+      if (isParent) {
+        const result = await supabase.rpc("mc_ttt_list_children");
+        if (result.error) throw result.error;
+        const linked = (result.data ?? []) as Child[];
+        setChildren(linked);
+        if (childId && !linked.some((child) => child.child_user_id === childId)) setChildId("");
+      }
+      const prefResult = await supabase.from("mc_ttt_preferences").select("custom_activities,custom_subjects").eq("user_id", auth.data.user.id).maybeSingle();
+      if (!prefResult.error && prefResult.data) {
+        setPrefs({
+          custom_activities: prefResult.data.custom_activities ?? [],
+          custom_subjects: { ...EMPTY_PREFS.custom_subjects, ...(prefResult.data.custom_subjects ?? {}) },
+        });
+      }
+      if (isParent && childId) {
+        const result = await supabase.rpc("mc_ttt_get_child_slots", { p_child_user_id: childId });
+        if (result.error) throw result.error;
+        setSlots((result.data ?? []) as Slot[]);
+      } else {
+        const result = await supabase.from("mc_ttt_slots").select("*").eq("user_id", auth.data.user.id).order("day_of_week").order("hour_of_day");
+        if (result.error) throw result.error;
+        setSlots((result.data ?? []) as Slot[]);
+      }
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Could not load the timetable.");
+    } finally {
+      setLoading(false);
+    }
+  }, [me?.id, me?.role, isParent, childId]);
+
+  useEffect(() => { void load(); }, [load]);
+
+  const savePrefs = async (next: Prefs) => {
+    setPrefs(next);
+    if (!supabase || !me) return;
+    const auth = await supabase.auth.getUser();
+    if (!auth.data.user) return;
+    const { error } = await supabase.from("mc_ttt_preferences").upsert({
+      user_id: auth.data.user.id,
+      custom_activities: next.custom_activities,
+      custom_subjects: next.custom_subjects,
+      updated_at: new Date().toISOString(),
+    });
+    if (error) setMessage("Your custom choices could not be saved: " + error.message);
+  };
+
+  const openEditor = (slotDay: number, slotHour: number) => {
+    const current = slots.find((slot) => slot.day_of_week === slotDay && slot.hour_of_day === slotHour);
+    setEditing({ day: slotDay, hour: slotHour });
+    setActivity(current?.activity ?? defaultActivity(me?.role ?? "student", slotDay, slotHour));
+    setSubject(current?.subject ?? "");
+    setColor(current?.color ?? COLORS[0]);
+    setNotes(current?.notes ?? "");
+  };
+
+  const saveSlot = async () => {
+    if (!supabase || !me || !editing || !activity.trim()) return;
+    setSaving(true);
+    setMessage("");
+    try {
+      const auth = await supabase.auth.getUser();
+      if (auth.error || !auth.data.user) throw new Error("Please sign in again.");
+      const values = {
+        day_of_week: editing.day,
+        hour_of_day: editing.hour,
+        activity: activity.trim(),
+        subject: isStudyLike(activity) ? (subject.trim() || null) : null,
+        color,
+        notes: notes.trim(),
+        enabled: true,
+        timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "Africa/Lagos",
+        updated_at: new Date().toISOString(),
+      };
+      if (isChildView && ownerId) {
+        const { error } = await supabase.rpc("mc_ttt_upsert_child_slot", {
+          p_child_user_id: ownerId, p_day: values.day_of_week, p_hour: values.hour_of_day,
+          p_activity: values.activity, p_subject: values.subject, p_color: values.color,
+          p_notes: values.notes, p_enabled: true, p_timezone: values.timezone,
+        });
+        if (error) throw error;
+      } else {
+        const { error } = await supabase.from("mc_ttt_slots").upsert({ ...values, user_id: auth.data.user.id }, { onConflict: "user_id,day_of_week,hour_of_day" });
+        if (error) throw error;
+      }
+      setEditing(null);
+      await load();
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "The task could not be saved.");
+    } finally { setSaving(false); }
+  };
+
+  const deleteSlot = async (slotDay: number, slotHour: number) => {
+    if (!supabase || !me) return;
+    try {
+      if (isChildView && ownerId) {
+        const { error } = await supabase.rpc("mc_ttt_delete_child_slot", { p_child_user_id: ownerId, p_day: slotDay, p_hour: slotHour });
+        if (error) throw error;
+      } else {
+        const auth = await supabase.auth.getUser();
+        if (!auth.data.user) throw new Error("Please sign in again.");
+        const { error } = await supabase.from("mc_ttt_slots").delete().eq("user_id", auth.data.user.id).eq("day_of_week", slotDay).eq("hour_of_day", slotHour);
+        if (error) throw error;
+      }
+      await load();
+    } catch (error) { setMessage(error instanceof Error ? error.message : "Could not remove the task."); }
+  };
+
+  const markDone = async (slot: Slot) => {
+    if (!supabase || !me) return;
+    const done = !slot.completed_at;
+    try {
+      if (isChildView && ownerId) {
+        const { error } = await supabase.rpc("mc_ttt_mark_child_done", { p_child_user_id: ownerId, p_day: slot.day_of_week, p_hour: slot.hour_of_day, p_done: done });
+        if (error) throw error;
+      } else {
+        const { error } = await supabase.from("mc_ttt_slots").update({ completed_at: done ? new Date().toISOString() : null, updated_at: new Date().toISOString() }).eq("id", slot.id);
+        if (error) throw error;
+      }
+      await load();
+    } catch (error) { setMessage(error instanceof Error ? error.message : "Could not update completion."); }
+  };
+
+  const requestAlarmPermission = async () => {
+    if (typeof Notification === "undefined") { setMessage("This device does not expose browser notifications. Enable app notifications in Android settings."); return; }
+    const permission = await Notification.requestPermission();
+    setAlarmPermission(permission);
+    if (permission === "granted") {
+      try { new Notification("TTT alarm is ready", { body: "Your timetable reminders are enabled." }); } catch { /* WebView may restrict foreground notifications. */ }
+    }
+  };
+
+  useEffect(() => {
+    if (!me || !slots.length) return;
+    const announce = () => {
+      const now = new Date();
+      if (now.getMinutes() !== 0) return;
+      const today = now.getDay();
+      const hour = now.getHours();
+      const due = slots.find((slot) => slot.day_of_week === today && slot.hour_of_day === hour && slot.enabled);
+      if (!due) return;
+      const key = `mc-ttt-alarm:${due.user_id}:${today}:${hour}:${now.toISOString().slice(0, 10)}`;
+      try { if (localStorage.getItem(key)) return; localStorage.setItem(key, "1"); } catch { /* Continue with the current reminder. */ }
+      const spoken = `It is time to ${due.activity}${due.subject ? " " + due.subject : ""}. Were you able to complete this task?`;
+      if ("vibrate" in navigator) navigator.vibrate([500, 250, 500]);
+      if ("speechSynthesis" in window) {
+        window.speechSynthesis.cancel();
+        const utterance = new SpeechSynthesisUtterance(spoken);
+        utterance.rate = 0.9;
+        window.speechSynthesis.speak(utterance);
+      }
+      if (typeof Notification !== "undefined" && Notification.permission === "granted") {
+        try { new Notification("Mathematics Clinic TTT", { body: spoken, tag: key }); } catch { /* Notification dispatch is handled by the server-side push schedule too. */ }
+      }
+    };
+    announce();
+    const timer = window.setInterval(announce, 15000);
+    const resume = () => announce();
+    document.addEventListener("visibilitychange", resume);
+    window.addEventListener("focus", resume);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", resume);
+      window.removeEventListener("focus", resume);
+    };
+  }, [me?.id, slots]);
+
+  const addCustomActivity = async () => {
+    const value = customActivity.trim();
+    if (!value || activityOptions.includes(value)) return;
+    await savePrefs({ ...prefs, custom_activities: [...prefs.custom_activities, value] });
+    setCustomActivity("");
+  };
+  const addCustomSubject = async () => {
+    const value = customSubject.trim();
+    if (!value || subjectOptions.includes(value)) return;
+    await savePrefs({ ...prefs, custom_subjects: { ...prefs.custom_subjects, [subjectGroup]: [...(prefs.custom_subjects[subjectGroup] ?? []), value] } });
+    setSubject(value);
+    setCustomSubject("");
+  };
+
+  const dayChange = (direction: number) => setDay((current) => Math.min(6, Math.max(0, current + direction)));
+  const currentSlots = visibleSlots;
+  const todayLabel = DAYS[day];
+
+  return (
+    <main className="space-y-4 pb-8">
+      <header className="rounded-3xl bg-navy p-4 text-white">
+        <div className="flex items-center gap-2"><CalendarDays className="size-5" /><span className="text-sm font-semibold">Time / Task Timetable</span></div>
+        <h1 className="mt-2 font-display text-3xl">Your week, organised.</h1>
+        <p className="mt-1 text-sm text-white/80">Choose a day, open any hour, and set what needs to happen. Your timetable is saved to your Clinic account.</p>
+        {isParent ? (
+          <label className="mt-4 block text-sm font-semibold">Viewing timetable
+            <select className="mt-1 min-h-11 w-full rounded-xl bg-white px-3 text-ink" value={childId} onChange={(event) => setChildId(event.target.value)}>
+              <option value="">My personal timetable</option>
+              {children.map((child) => <option key={child.child_user_id} value={child.child_user_id}>{child.full_name} · {child.clinic_id}</option>)}
+            </select>
+          </label>
+        ) : null}
+      </header>
+
+      <section className="rounded-2xl border border-line bg-card p-3">
+        <div className="flex items-center justify-between gap-2">
+          <button className="rounded-xl border border-line p-2 disabled:opacity-30" onClick={() => dayChange(-1)} disabled={day === 0} aria-label="Previous day"><ChevronLeft className="size-5" /></button>
+          <div className="text-center"><p className="font-semibold">{todayLabel}</p><p className="text-xs text-muted">Day {day + 1} of 7</p></div>
+          <button className="rounded-xl border border-line p-2 disabled:opacity-30" onClick={() => dayChange(1)} disabled={day === 6} aria-label="Next day"><ChevronRight className="size-5" /></button>
+        </div>
+        <div className="mt-3 flex snap-x gap-2 overflow-x-auto pb-1">
+          {DAYS.map((name, index) => <button key={name} onClick={() => setDay(index)} className={`min-w-20 snap-start rounded-xl px-3 py-2 text-sm font-semibold ${day === index ? "bg-clinic text-white" : "bg-paper text-ink"}`}>{name.slice(0, 3)}</button>)}
+        </div>
+      </section>
+
+      {isParent && !childId && children.length === 0 ? <section className="rounded-2xl border border-line bg-card p-4 text-sm text-muted">No linked children were found. Your own timetable is ready. A child must first link your registered parent account from their profile.</section> : null}
+      {message ? <p role="status" className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">{message}</p> : null}
+      {loading ? <p className="p-6 text-center text-sm text-muted">Loading your timetable…</p> : null}
+
+      <section className="space-y-2">
+        <div className="flex items-center justify-between"><h2 className="font-semibold text-navy">{todayLabel} schedule</h2><span className="text-xs text-muted">{currentSlots.length} saved tasks</span></div>
+        {Array.from({ length: 24 }, (_, hour) => {
+          const slot = currentSlots.find((item) => item.hour_of_day === hour);
+          const fallback = !slot ? defaultActivity(isChildView ? "student" : (me?.role ?? "student"), day, hour) : "";
+          const title = slot ? slot.activity + (slot.subject ? " · " + slot.subject : "") : fallback;
+          return <button key={hour} onClick={() => openEditor(day, hour)} className="flex min-h-[68px] w-full items-center gap-3 rounded-2xl border border-line bg-card p-3 text-left" style={{ borderLeft: `6px solid ${slot?.color ?? (fallback ? "#64748b" : "#e2e8f0")}` }}>
+            <span className="w-16 shrink-0 text-sm font-bold tabular-nums text-navy">{hourLabel(hour)}</span>
+            <span className="min-w-0 flex-1"><span className="block font-semibold">{title || "＋ Add an activity"}</span><span className="text-xs text-muted">{slot?.notes || (fallback ? "Default schedule · tap to edit" : "Tap to choose a task")}</span></span>
+            {slot?.completed_at ? <Check className="size-5 text-green-600" /> : <ChevronDown className="size-4 text-muted" />}
+          </button>;
+        })}
+      </section>
+
+      <section className="rounded-2xl border border-line bg-card p-4">
+        <h2 className="font-semibold text-navy">Task reminders</h2>
+        <p className="mt-1 text-sm text-muted">At the scheduled hour, the Clinic sends a phone notification. When the app is open, it also reads the task aloud and vibrates. Allow notifications for the most reliable reminder delivery.</p>
+        <button onClick={() => void requestAlarmPermission()} className="mt-3 inline-flex min-h-11 items-center gap-2 rounded-xl bg-clinic px-4 text-sm font-semibold text-white"><Volume2 className="size-4" />{alarmPermission === "granted" ? "Notifications enabled" : "Enable alarm notifications"}</button>
+        <p className="mt-2 text-xs text-muted">For a task that has passed, mark it complete from its timetable entry. The app will ask about completion in its spoken reminder.</p>
+      </section>
+
+      {editing ? (
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-3 sm:items-center">
+          <section className="max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-3xl bg-card p-4">
+            <div className="mb-3 flex items-center justify-between"><h2 className="font-display text-2xl text-navy">Edit {DAYS[editing.day]} · {hourLabel(editing.hour)}</h2><button onClick={() => setEditing(null)} className="rounded-xl border border-line px-3 py-2">Close</button></div>
+            <label className="block text-sm font-semibold">Activity
+              <select className="mt-1 min-h-11 w-full rounded-xl border border-line bg-white px-3" value={activity} onChange={(event) => { setActivity(event.target.value); if (!isStudyLike(event.target.value)) setSubject(""); }}>
+                <option value="">Choose an activity</option>{activityOptions.map((item) => <option key={item}>{item}</option>)}
+              </select>
+            </label>
+            <div className="mt-3 flex gap-2"><input className="min-h-11 min-w-0 flex-1 rounded-xl border border-line px-3" value={customActivity} onChange={(event) => setCustomActivity(event.target.value)} placeholder="Add your own activity" /><button onClick={() => void addCustomActivity()} className="rounded-xl bg-navy px-3 text-white"><Plus className="size-5" /></button></div>
+            {isStudyLike(activity) ? <div className="mt-3 space-y-2">
+              <label className="block text-sm font-semibold">Subject group<select className="mt-1 min-h-11 w-full rounded-xl border border-line bg-white px-3" value={subjectGroup} onChange={(event) => { setSubjectGroup(event.target.value); setSubject(""); }}><option>Science</option><option>Commercial</option><option>Arts</option></select></label>
+              <label className="block text-sm font-semibold">Subject<select className="mt-1 min-h-11 w-full rounded-xl border border-line bg-white px-3" value={subject} onChange={(event) => setSubject(event.target.value)}><option value="">Choose subject</option>{subjectOptions.map((item) => <option key={item}>{item}</option>)}</select></label>
+              <div className="flex gap-2"><input className="min-h-11 min-w-0 flex-1 rounded-xl border border-line px-3" value={customSubject} onChange={(event) => setCustomSubject(event.target.value)} placeholder="Add a subject to this group" /><button onClick={() => void addCustomSubject()} className="rounded-xl bg-navy px-3 text-white"><Plus className="size-5" /></button></div>
+            </div> : null}
+            <label className="mt-3 block text-sm font-semibold">Task colour<div className="mt-2 flex flex-wrap gap-3">{COLORS.map((swatch) => <button key={swatch} onClick={() => setColor(swatch)} aria-label={`Choose ${swatch}`} className={`size-9 rounded-full border-4 ${color === swatch ? "border-navy" : "border-transparent"}`} style={{ backgroundColor: swatch }} />)}</div></label>
+            <label className="mt-3 block text-sm font-semibold">Notes (optional)<textarea className="mt-1 min-h-20 w-full rounded-xl border border-line p-3" value={notes} onChange={(event) => setNotes(event.target.value)} placeholder="Add details…" /></label>
+            <div className="mt-4 flex gap-2"><button disabled={!activity.trim() || saving} onClick={() => void saveSlot()} className="min-h-12 flex-1 rounded-xl bg-clinic px-4 font-semibold text-white disabled:opacity-50">{saving ? "Saving…" : "Save task"}</button><button onClick={() => { void deleteSlot(editing.day, editing.hour); setEditing(null); }} className="min-h-12 rounded-xl border border-line px-3 text-red-600"><Trash2 className="size-5" /></button></div>
+          </section>
+        </div>
+      ) : null}
+    </main>
+  );
+}
