@@ -45,4 +45,7 @@ test("database migration secures and persists the academic track and parent chil
   assert.match(migration, /mc_register_phone_pin_account_with_track/);
   assert.match(migration, /revoke all on function public\.mc_register_phone_pin_account_with_track[\s\S]*grant execute[\s\S]*to service_role/);
   assert.match(migration, /academic_track text[\s\S]*return query[\s\S]*c\.academic_track/);
+  assert.match(migration, /create table if not exists public\.mc_ttt_rest_summary/);
+  assert.match(migration, /mc_ttt_slots_refresh_rest_summary/);
+  assert.match(migration, /mc_ttt_get_child_rest_summary/);
 });
