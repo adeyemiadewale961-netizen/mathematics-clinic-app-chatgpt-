@@ -36,6 +36,7 @@ export function LessonsScreen() {
   const [canManageLessonVideos, setCanManageLessonVideos] = useState(false);
   const [lessonAccessResolved, setLessonAccessResolved] = useState(false);
   const [lessonAccessError, setLessonAccessError] = useState("");
+  const [isDirector, setIsDirector] = useState(false);
   useEffect(() => {
     let active = true;
     setLessonAccessResolved(false);
@@ -62,6 +63,7 @@ export function LessonsScreen() {
         .eq("is_published", true);
       if (countError) throw countError;
       if (!active) return;
+      setIsDirector(director);
       setCanManageLessonVideos(director || assigned);
       setManagedAvailable((count ?? 0) > 0);
     })().catch((error: unknown) => {
@@ -78,8 +80,8 @@ export function LessonsScreen() {
   if (!me) return null;
   if (!lessonAccessResolved) return <div className="space-y-3"><h2 className="font-display text-3xl text-navy">Lessons</h2><Card><p className="text-sm">Loading your published lesson catalogue…</p></Card></div>;
   if (lessonAccessError) return <div className="space-y-3"><h2 className="font-display text-3xl text-navy">Lessons</h2><Card><p role="alert" className="text-sm text-miss">Lessons could not be opened: {lessonAccessError}</p><Btn className="mt-3" tone="ghost" onClick={() => window.location.reload()}>Retry Lessons</Btn></Card></div>;
+  if (managedAvailable || isDirector) return <ManagedLessonsScreen isDirector={isDirector} />;
   if (canManageLessonVideos) return <DirectorLessonAdmin />;
-  if (managedAvailable) return <ManagedLessonsScreen />;
   const staff = me.role === "lead" || Boolean(me.subAdmin);
   const allowed = LEVELS.filter((item) => staff || item.id <= me.level);
   const topic = topics.find((item) => item.id === topicId) ?? null;
@@ -185,9 +187,9 @@ export function LessonsScreen() {
 }
 
 
-type ManagedTopic = { id: string; title: string; parent_topic_id: string | null; description?: string | null };
+type ManagedTopic = { id: string; title: string; parent_topic_id: string | null; description?: string | null; is_published?: boolean; sort_order?: number };
 type ManagedVideo = { id: string; youtube_video_id: string; title: string };
-function ManagedLessonsScreen() {
+function ManagedLessonsScreen({ isDirector = false }: { isDirector?: boolean }) {
   const me = useClinic((s) => s.me());
   const push = useClinic((s) => s.push);
   const watched = useClinic((s) => s.watched);
@@ -200,6 +202,8 @@ function ManagedLessonsScreen() {
   const [selectedLevel,setSelectedLevel]=useState<number>(me?.level??1);
   const [selectedTopic,setSelectedTopic]=useState("");
   const [error,setError]=useState("");
+  const [directorToolsOpen,setDirectorToolsOpen]=useState(false);
+  const [savingTopic,setSavingTopic]=useState<string | null>(null);
   const [expandedDefinitions,setExpandedDefinitions]=useState<string[]>([]);
   const touchStartX = useRef<number | null>(null);
   useEffect(()=>{
@@ -207,7 +211,7 @@ function ManagedLessonsScreen() {
     const load=async()=>{
       if(!supabase) throw new Error("Lessons service is unavailable.");
       const [topicResult,levelResult,videoResult]=await Promise.all([
-        supabase.from("mc_lesson_topics").select("id,title,parent_topic_id,description").eq("is_published",true).order("sort_order").order("title"),
+        supabase.from("mc_lesson_topics").select("id,title,parent_topic_id,description,is_published,sort_order").order("sort_order").order("title"),
         supabase.from("mc_lesson_topic_levels").select("topic_id,academic_level"),
         supabase.from("mc_lesson_videos").select("id,youtube_video_id,title").eq("is_published",true).order("title")
       ]);
@@ -235,7 +239,7 @@ function ManagedLessonsScreen() {
   const maxLevel=me.role==="student"?me.level:3;
   const allowedLevels=[1,2,3].filter(n=>n<=maxLevel);
   const visibleIds=new Set(topicLevels.filter(x=>x.academic_level<=selectedLevel).map(x=>x.topic_id));
-  const visible=topics.filter(x=>visibleIds.has(x.id));
+  const visible=topics.filter(x=>visibleIds.has(x.id) && (isDirector || x.is_published !== false));
   const chosen=visible.find(x=>x.id===selectedTopic);
   const handleLevelSwipeEnd = (endX: number) => {
     if (chosen) return;
@@ -253,6 +257,24 @@ function ManagedLessonsScreen() {
   const linked=chosen?videoTopics.filter(x=>x.topic_id===chosen.id).map(x=>videos.find(v=>v.id===x.video_id)).filter((x):x is ManagedVideo=>Boolean(x)):[];
   const parentTopic=chosen?.parent_topic_id?visible.find(x=>x.id===chosen.parent_topic_id):undefined;
   const linkedQuestions=chosen && parentTopic ? questions.filter(q=>q.topic===parentTopic.title && q.subtopic===chosen.title && q.bankStatus!=="draft" && (q.level<=selectedLevel || (q.crossLevels??[]).includes(selectedLevel as 1|2|3))) : [];
+  const toggleTopicPublished = async (item: ManagedTopic) => {
+    if (!isDirector || !supabase) return;
+    setSavingTopic(item.id);
+    const { error: saveError } = await supabase.from("mc_lesson_topics").update({ is_published: !item.is_published }).eq("id", item.id);
+    if (saveError) setError(saveError.message);
+    else setTopics(old => old.map(topic => topic.id === item.id ? { ...topic, is_published: !item.is_published } : topic));
+    setSavingTopic(null);
+  };
+  const toggleTopicLevel = async (topicId: string, academicLevel: number, checked: boolean) => {
+    if (!isDirector || !supabase) return;
+    setSavingTopic(topicId);
+    const result = checked
+      ? await supabase.from("mc_lesson_topic_levels").upsert({ topic_id: topicId, academic_level: academicLevel }, { onConflict: "topic_id,academic_level" })
+      : await supabase.from("mc_lesson_topic_levels").delete().eq("topic_id", topicId).eq("academic_level", academicLevel);
+    if (result.error) setError(result.error.message);
+    else setTopicLevels(old => checked ? [...old.filter(x => !(x.topic_id === topicId && x.academic_level === academicLevel)), { topic_id: topicId, academic_level: academicLevel }] : old.filter(x => !(x.topic_id === topicId && x.academic_level === academicLevel)));
+    setSavingTopic(null);
+  };
   const definition=(item:ManagedTopic)=>item.description?.trim()?<div className="mt-2">
     <button type="button" className="text-xs font-semibold underline" onClick={()=>setExpandedDefinitions(old=>old.includes(item.id)?old.filter(id=>id!==item.id):[...old,item.id])}>{expandedDefinitions.includes(item.id)?"Hide definition of terminologies":"Show definition of terminologies"}</button>
     {expandedDefinitions.includes(item.id)?<p className="mt-2 rounded-lg bg-mist p-3 text-sm">{item.description}</p>:null}
@@ -268,7 +290,8 @@ function ManagedLessonsScreen() {
     }}
     aria-label="Swipe left to advance academic level or right to go back"
   >
-    <h2 className="font-display text-3xl text-navy">{me.role==="student"?"Lessons":"Academic Lessons"}</h2>
+    <div className="flex items-center justify-between gap-2"><h2 className="font-display text-3xl text-navy">{me.role==="student"?"Lessons":"Academic Lessons"}</h2>{isDirector ? <Btn onClick={()=>setDirectorToolsOpen(v=>!v)}>{directorToolsOpen ? "Close director tools" : "+ Director tools"}</Btn> : null}</div>
+    {isDirector && directorToolsOpen ? <div className="space-y-2 rounded-xl border border-clinic p-3"><p className="text-sm font-semibold">Director controls</p><p className="text-xs text-muted">Manage the curriculum here, without leaving the Lessons tab.</p><DirectorLessonAdmin /></div> : null}
     <p className="text-sm text-muted">Your access is cumulative. Select a curriculum section, topic, then subtopic. Definitions open independently.</p>
     {!chosen?<>
       <div>
@@ -279,7 +302,7 @@ function ManagedLessonsScreen() {
         const sections=["Introduction to Algebraic Expressions (The Most Important and Inevitable Topic That Cuts Across All Topics)","Algebra","Trigonometry","Geometry and Mensuration","Statistics and Probability","Calculus — A-Level / Advanced Level","Additional Topics — WAEC Extension"];
         const index=sections.indexOf(item.title);
         const style=index>=0 && index%2===1 ? "border-black bg-black text-white" : "border-gray-300 bg-white text-black";
-        return <button key={item.id} className={"w-full rounded-xl border p-3 text-left "+style} onClick={()=>setSelectedTopic(item.id)}><b className="font-bold">{item.title}</b><span className="mt-1 block text-xs opacity-75">Curriculum section</span>{definition(item)}</button>;
+        return <div key={item.id} className={"w-full rounded-xl border p-3 "+style}><button className="w-full text-left" onClick={()=>setSelectedTopic(item.id)}><b className="font-bold">{item.title}</b><span className="mt-1 block text-xs opacity-75">Curriculum section</span></button>{definition(item)}{isDirector ? <div className="mt-2 flex flex-wrap items-center gap-2 text-xs"><Btn tone="ghost" disabled={savingTopic===item.id} onClick={()=>void toggleTopicPublished(item)}>{item.is_published ? "Hide section" : "Show section"}</Btn>{[1,2,3].map(n=><label key={n} className="flex items-center gap-1"><input type="checkbox" checked={topicLevels.some(x=>x.topic_id===item.id && x.academic_level===n)} onChange={e=>void toggleTopicLevel(item.id,n,e.target.checked)}/>L{n}</label>)}</div> : null}</div>;
       })}
       {!visible.length?<p className="rounded-xl border border-line p-3 text-sm text-muted">No lessons have been published for this level yet.</p>:null}
     </>:<>
