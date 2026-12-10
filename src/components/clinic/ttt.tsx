@@ -295,11 +295,14 @@ export function TTTScreen() {
           const slot = currentSlots.find((item) => item.hour_of_day === hour);
           const fallback = !slot ? defaultActivity(isChildView ? "student" : (me?.role ?? "student"), day, hour) : "";
           const title = slot ? slot.activity + (slot.subject ? " · " + slot.subject : "") : fallback;
-          return <button key={hour} onClick={() => openEditor(day, hour)} className="flex min-h-[68px] w-full items-center gap-3 rounded-2xl border border-line bg-card p-3 text-left" style={{ borderLeft: `6px solid ${slot?.color ?? (fallback ? "#64748b" : "#e2e8f0")}` }}>
-            <span className="w-16 shrink-0 text-sm font-bold tabular-nums text-navy">{hourLabel(hour)}</span>
-            <span className="min-w-0 flex-1"><span className="block font-semibold">{title || "＋ Add an activity"}</span><span className="text-xs text-muted">{slot?.notes || (fallback ? "Default schedule · tap to edit" : "Tap to choose a task")}</span></span>
-            {slot?.completed_at ? <Check className="size-5 text-green-600" /> : <ChevronDown className="size-4 text-muted" />}
-          </button>;
+          return <div key={hour} className="flex min-h-[68px] items-center gap-2 rounded-2xl border border-line bg-card p-2" style={{ borderLeft: `6px solid ${slot?.color ?? (fallback ? "#64748b" : "#e2e8f0")}` }}>
+            <button onClick={() => openEditor(day, hour)} className="flex min-w-0 flex-1 items-center gap-3 p-1 text-left">
+              <span className="w-16 shrink-0 text-sm font-bold tabular-nums text-navy">{hourLabel(hour)}</span>
+              <span className="min-w-0 flex-1"><span className="block font-semibold">{title || "＋ Add an activity"}</span><span className="text-xs text-muted">{slot?.notes || (fallback ? "Default schedule · tap to edit" : "Tap to choose a task")}</span></span>
+              <ChevronDown className="size-4 shrink-0 text-muted" />
+            </button>
+            {slot ? <button onClick={() => void markDone(slot)} className={`min-h-10 shrink-0 rounded-xl px-3 text-xs font-semibold ${slot.completed_at ? "bg-green-100 text-green-800" : "bg-paper text-navy"}`} aria-label={slot.completed_at ? "Mark task incomplete" : "Mark task complete"}>{slot.completed_at ? <Check className="size-4" /> : "Done"}</button> : null}
+          </div>;
         })}
       </section>
 
