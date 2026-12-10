@@ -405,13 +405,6 @@ export function AdminScreen() {
       <div className="grid grid-cols-2 gap-2" role="tablist" aria-label="Lead desk departments">
         {([["controls","App controls"],["questionBank","Question Bank"],["finance","Finance"],["media","Media & adverts"],["people","People & safety"]] as const).map(([id,label]) => <button key={id} type="button" role="tab" aria-selected={deskSection===id} onClick={() => setDeskSection(id)} className={`min-h-11 rounded-xl border p-3 text-left text-sm font-semibold ${deskSection===id ? "border-clinic bg-clinic/10 text-clinic" : "border-line bg-card"}`}>{label}</button>)}
       </div>
-      {directorAccessChecking ? <Card><p className="text-sm text-muted">Checking Director access…</p></Card> : directorAccess ? (
-        <Card>
-          <h3 className="text-lg font-semibold">Director Mathematics Clinic</h3>
-          <p className="mt-1 text-sm text-muted">Your global Director permission is verified. Open the separate Director control centre here.</p>
-          <Btn className="mt-3 w-full" tone="clinic" onClick={() => push({ name: "dmc" })}>Open Director control centre</Btn>
-        </Card>
-      ) : null}
       <DeskRules lead={lead} />
 
       <div hidden={deskSection !== "people"}>{lead ? <ClinicSecurityReports /> : null}</div>
