@@ -174,6 +174,7 @@ export function Charge({
 
 const ICONS: Record<TabId, typeof Home> = {
   home: Home,
+  lessons: BookOpen,
   competitions: Trophy,
   notifications: Bell,
   assignments: ClipboardCheck,
@@ -225,7 +226,11 @@ export function Shell({ children }: { children: ReactNode }) {
   const [switchTarget, setSwitchTarget] = useState<string | null>(null);
   const staffTriggered = useRef(false);
 
-  const tabs = TABS.filter((tab) => shown(tab.feature));
+  const tabs = TABS.filter((tab) => shown(tab.feature)).map((tab) =>
+    tab.id === "lessons"
+      ? { ...tab, label: me?.role === "student" ? "Lessons" : "Academic Lessons" }
+      : tab,
+  );
   const stack = stacks[activeTab];
   const screen = stack[stack.length - 1] ?? { name: "home" as const };
   const atRoot = stack.length < 2;
