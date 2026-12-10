@@ -32,6 +32,14 @@ const hourLabel = (hour: number) => {
   return h + (hour < 12 ? " AM" : " PM");
 };
 const isStudyLike = (activity: string) => ["Study", "Class", "Practice", "Read"].includes(activity);
+function slotDone(slot: Slot) {
+  if (!slot.completed_at) return false;
+  const sunday = new Date();
+  sunday.setDate(sunday.getDate() - sunday.getDay());
+  sunday.setHours(0, 0, 0, 0);
+  sunday.setDate(sunday.getDate() + slot.day_of_week);
+  return new Date(slot.completed_at).toDateString() === sunday.toDateString();
+}
 const defaultActivity = (role: string, day: number, hour: number) => {
   if (day >= 1 && day <= 5 && hour >= 7 && hour < 15) return role === "parent" ? "Work" : "School";
   return "";
@@ -181,7 +189,7 @@ export function TTTScreen() {
 
   const markDone = async (slot: Slot) => {
     if (!supabase || !me) return;
-    const done = !slot.completed_at;
+    const done = !slotDone(slot);
     try {
       if (isChildView && ownerId) {
         const { error } = await supabase.rpc("mc_ttt_mark_child_done", { p_child_user_id: ownerId, p_day: slot.day_of_week, p_hour: slot.hour_of_day, p_done: done });
@@ -211,7 +219,7 @@ export function TTTScreen() {
       const today = now.getDay();
       const hour = now.getHours();
       const due = slots.find((slot) => slot.day_of_week === today && slot.hour_of_day === hour && slot.enabled);
-      if (!due) return;
+      if (!due || slotDone(due)) return;
       const key = `mc-ttt-alarm:${due.user_id}:${today}:${hour}:${now.toISOString().slice(0, 10)}`;
       try { if (localStorage.getItem(key)) return; localStorage.setItem(key, "1"); } catch { /* Continue with the current reminder. */ }
       const nextTask = slots.filter((item) => item.day_of_week === today && item.hour_of_day > hour && item.enabled).sort((a, b) => a.hour_of_day - b.hour_of_day)[0];
@@ -301,7 +309,7 @@ export function TTTScreen() {
               <span className="min-w-0 flex-1"><span className="block font-semibold">{title || "＋ Add an activity"}</span><span className="text-xs text-muted">{slot?.notes || (fallback ? "Default schedule · tap to edit" : "Tap to choose a task")}</span></span>
               <ChevronDown className="size-4 shrink-0 text-muted" />
             </button>
-            {slot ? <button onClick={() => void markDone(slot)} className={`min-h-10 shrink-0 rounded-xl px-3 text-xs font-semibold ${slot.completed_at ? "bg-green-100 text-green-800" : "bg-paper text-navy"}`} aria-label={slot.completed_at ? "Mark task incomplete" : "Mark task complete"}>{slot.completed_at ? <Check className="size-4" /> : "Done"}</button> : null}
+            {slot ? <button onClick={() => void markDone(slot)} className={`min-h-10 shrink-0 rounded-xl px-3 text-xs font-semibold ${slotDone(slot) ? "bg-green-100 text-green-800" : "bg-paper text-navy"}`} aria-label={slotDone(slot) ? "Mark task incomplete" : "Mark task complete"}>{slotDone(slot) ? <Check className="size-4" /> : "Done"}</button> : null}
           </div>;
         })}
       </section>
@@ -365,7 +373,7 @@ export function TTTAlarmWatcher() {
       const today = now.getDay();
       const hour = now.getHours();
       const due = slots.find((slot) => slot.day_of_week === today && slot.hour_of_day === hour && slot.enabled);
-      if (!due) return;
+      if (!due || slotDone(due)) return;
       const key = `mc-ttt-alarm:${due.user_id}:${today}:${hour}:${now.toISOString().slice(0, 10)}`;
       try { if (localStorage.getItem(key)) return; localStorage.setItem(key, "1"); } catch { /* Continue with this reminder. */ }
       const nextTask = slots.filter((item) => item.day_of_week === today && item.hour_of_day > hour && item.enabled).sort((a, b) => a.hour_of_day - b.hour_of_day)[0];
