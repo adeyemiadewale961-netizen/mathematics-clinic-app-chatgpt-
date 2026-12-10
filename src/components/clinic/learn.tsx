@@ -17,6 +17,7 @@ import {
 import { Area, Btn, Card, Charge, Killed, Shown, SmilePop } from "@/components/clinic/chrome";
 import { playCorrect, playWrong } from "@/lib/clinic/audio";
 import { compLabel, liveSession, useClinic } from "@/lib/clinic/store";
+import { CustomerMenuGrid } from "@/components/clinic/customer-menu-grid";
 import { CHOICES, LEVELS, type Choice, type Level, type Screen } from "@/lib/clinic/types";
 import { checkYoutubeSubscriptionForLesson, connectYoutubeSubscriptionAccount, type YoutubeSubscriptionResult } from "@/lib/clinic/youtube";
 import { startServerPractice, submitServerPracticeAnswer, type ServerPracticeStart } from "@/lib/clinic/server-practice";
