@@ -335,7 +335,7 @@ export function Shell({ children }: { children: ReactNode }) {
       setTabFocused(false);
       return;
     }
-    if (atRoot && tabFocused) {
+    if (atRoot && (tabFocused || (focusNavigation && activeTab !== "home"))) {
       setTab("home");
       setTabFocused(false);
       return;
@@ -347,7 +347,7 @@ export function Shell({ children }: { children: ReactNode }) {
     const pushState = () => history.pushState({ matsHub: true }, "");
     pushState();
     const onPop = () => {
-      if (atRoot && !tabFocused) {
+      if (atRoot && !(tabFocused || (focusNavigation && activeTab !== "home"))) {
         const now = Date.now();
         if (now - lastRootBackAt.current <= 2000) {
           lastRootBackAt.current = 0;
@@ -374,7 +374,7 @@ export function Shell({ children }: { children: ReactNode }) {
     return () => window.removeEventListener("popstate", onPop);
     // The listener should stay with the latest stack.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [atRoot, activeTab, stack.length]);
+  }, [atRoot, activeTab, stack.length, focusNavigation, tabFocused]);
 
   const liveId = useClinic((s) => s.liveId);
   const sessions = useClinic((s) => s.sessions);
@@ -439,12 +439,12 @@ export function Shell({ children }: { children: ReactNode }) {
               {shown("header.coins") ? <button className="inline-flex items-center gap-1 text-xs font-semibold text-clinic tabular-nums" onClick={() => push({ name: "coins" })}><Coins className="size-4" />{me?.coins ?? 0}</button> : null}
             </div>
             <div className="mt-2 flex items-center gap-2">
-              {backNeeded || tabFocused ? (
+              {backNeeded || tabFocused || (focusNavigation && activeTab !== "home" && atRoot) ? (
                 <button
                   className="inline-flex size-9 shrink-0 items-center justify-center rounded-full bg-white/15 text-white"
                   onClick={leaveOrBack}
-                  aria-label={atRoot && tabFocused ? "Return to Home" : "Back"}
-                  title={atRoot && tabFocused ? "Return to Home" : "Back"}
+                  aria-label={atRoot && (tabFocused || (focusNavigation && activeTab !== "home")) ? "Return to Home" : "Back"}
+                  title={atRoot && (tabFocused || (focusNavigation && activeTab !== "home")) ? "Return to Home" : "Back"}
                 >
                   <ChevronLeft className="size-5" />
                 </button>
@@ -615,7 +615,7 @@ export function Shell({ children }: { children: ReactNode }) {
             {children}
           </main>
 
-          {atRoot && (!focusNavigation || activeTab === "home" || tabsPickerOpen) ? (
+          {(atRoot || tabsPickerOpen) && (!focusNavigation || activeTab === "home" || tabsPickerOpen) ? (
             <nav aria-label="Main sections" className="sticky bottom-0 z-20 flex gap-1 overflow-x-auto border-t border-line bg-card px-2 py-2">
             {tabs.map((tab) => {
               const Icon = ICONS[tab.id];
