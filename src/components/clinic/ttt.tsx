@@ -151,7 +151,6 @@ export function TTTScreen() {
     setEditing({ day: slotDay, hour: slotHour });
     setActivity(current?.activity ?? defaultActivity(me?.role ?? "student", slotDay, slotHour));
     setSubject(current?.subject ?? "");
-    setSubjectGroup(selectedAcademicTrack ?? "Science");
     setColor(current?.color ?? COLORS[0]);
     setNotes(current?.notes ?? "");
   };
