@@ -20,7 +20,7 @@ function calculateAgeFromBirthDate(year:number,month:number,day:number) {
   return Math.max(0,age);
 }
 
-export async function activateVerifiedAccount(photo = ""): Promise<string | null> {
+export async function activateVerifiedAccount(photo = "", options: { preserveNavigation?: boolean } = {}): Promise<string | null> {
   const loaded = await loadVerifiedClinicAccount();
   if (!loaded.ok) return loaded.error;
   if (loaded.result.status !== "active" || !loaded.result.account) {
@@ -88,7 +88,7 @@ export async function activateVerifiedAccount(photo = ""): Promise<string | null
     hubOpen: true,
     locked: false,
     rememberedId: id,
-    activeTab: "home",
+    activeTab: options.preserveNavigation ? state.activeTab : "home",
   });
   return null;
 }
@@ -105,7 +105,7 @@ export async function restoreVerifiedClinicSession() {
       clearLocalSession();
       return;
     }
-    const message = await activateVerifiedAccount();
+    const message = await activateVerifiedAccount("", { preserveNavigation: true });
     if (message) clearLocalSession();
     return;
   }
