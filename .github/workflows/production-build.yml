@@ -52,22 +52,45 @@ jobs:
       - name: Prepare compiled WebView dist directory
         if: success()
         run: |
-          rm -rf release
-          mkdir -p dist release
-          if [ -f .output/public/index.html ]; then
+          rm -rf dist release
+          mkdir -p release dist
+          if [ -s .output/public/index.html ]; then
             cp -a .output/public/. dist/
-          elif [ -f .vercel/output/static/index.html ]; then
+          elif [ -s .vercel/output/static/index.html ]; then
             cp -a .vercel/output/static/. dist/
-          elif [ -f dist/index.html ]; then
+          elif [ -s dist/index.html ]; then
             :
           else
-            echo "Build did not produce a static WebView index.html"
-            find . -maxdepth 5 -type f -name index.html -not -path './node_modules/*' -print
+            echo "Build did not produce a non-empty static WebView index.html"
+            find . -maxdepth 6 -type f -name index.html -not -path './node_modules/*' -print
             exit 1
           fi
-          test -f dist/index.html
+          test -s dist/index.html
+          test -d dist/assets
+          find dist/assets -maxdepth 1 -type f | grep -Eq '\\.(js|mjs)
+      - name: Upload production build
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mathematics-clinic-webview-dist
+          path: release/mathematics-clinic-webview-dist.zip
+          if-no-files-found: error
+          retention-days: 14
+
           (cd dist && zip -qr ../release/mathematics-clinic-webview-dist.zip .)
-          unzip -l release/mathematics-clinic-webview-dist.zip | grep -E '(^|[[:space:]])index.html$'
+          unzip -t release/mathematics-clinic-webview-dist.zip
+          unzip -Z1 release/mathematics-clinic-webview-dist.zip | grep -Fx 'index.html'
+          unzip -Z1 release/mathematics-clinic-webview-dist.zip | grep -Eq '^assets/[^/]+\\.(js|mjs)
+      - name: Upload production build
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mathematics-clinic-webview-dist
+          path: release/mathematics-clinic-webview-dist.zip
+          if-no-files-found: error
+          retention-days: 14
+
+          echo "Verified: index.html and compiled JavaScript assets are at the ZIP root."
       - name: Upload production build
         if: success()
         uses: actions/upload-artifact@v4
