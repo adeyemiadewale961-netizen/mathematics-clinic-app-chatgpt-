@@ -296,7 +296,7 @@ export function TTTScreen() {
   const currentSlots = visibleSlots;
   const todayLabel = DAYS[day];
   const missingHours = Array.from({ length: 24 }, (_, hour) => hour).filter((hour) => !currentSlots.some((slot) => slot.hour_of_day === hour && slot.enabled && slot.activity.trim()));
-  const restSlots = currentSlots.filter((slot) => ["rest", "sleep", "nap"].includes(slot.activity.trim().toLowerCase()));
+  const restSlots = currentSlots.filter((slot) => slot.enabled && ["rest", "sleep", "nap"].includes(slot.activity.trim().toLowerCase()));
   const dayRestHours = restSlots.filter((slot) => slot.hour_of_day >= 6 && slot.hour_of_day < 18).length;
   const nightRestHours = restSlots.filter((slot) => slot.hour_of_day >= 18 || slot.hour_of_day < 6).length;
 
