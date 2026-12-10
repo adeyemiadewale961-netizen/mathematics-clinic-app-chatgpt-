@@ -160,15 +160,12 @@ export function HomeScreen() {
       <Shown id="home.grid">
         <p className="mb-2 text-sm font-semibold">Services</p>
         <CustomerMenuGrid
-          items={tiles
-            .filter((tile) => shown(tile.feature))
-            .filter((tile) => (tile.feature === "role.teacher" ? me.role === "teacher" || me.role === "lead" : true))
-            .filter((tile) => (tile.feature === "role.parent" ? me.role === "parent" || me.role === "lead" : true))
-            .map((tile) => {
+          items={tiles.map((tile) => {
               const Icon = tile.icon;
               return {
                 id: tile.feature,
                 label: tile.label,
+                visible: shown(tile.feature) && (tile.feature !== "role.teacher" || me.role === "teacher" || me.role === "lead") && (tile.feature !== "role.parent" || me.role === "parent" || me.role === "lead"),
                 content: (
                   <Charge text={tile.label} label={tile.label} screen={tile.screen ?? { name: "home" }}>
                     <button
