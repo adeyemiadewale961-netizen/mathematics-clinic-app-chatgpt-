@@ -55,6 +55,7 @@ import type {
   VideoClip,
 } from "./types";
 import { TABS } from "./types";
+import { supabase } from "@/lib/auth/supabase-client";
 
 const memory = {
   getItem: () => null,
@@ -86,6 +87,8 @@ function emptyStacks(): Stacks {
     sponsor: [{ name: "sponsor" }],
     guide: [{ name: "guide" }],
     notifications: [{ name: "notifications" }],
+    leaderboard: [{ name: "leaderboard" }],
+    ttt: [{ name: "ttt" }],
   };
 }
 
@@ -118,6 +121,9 @@ type Data = {
   requests: CounselingRequest[];
   pins: Pin[];
   hidden: FeatureId[];
+  /** Lead-controlled compact navigation preference for this app installation. */
+  focusNavigation: boolean;
+  audienceVisibility: Record<string, boolean>;
   killChat: boolean;
   killAssignments: boolean;
   killDrills: boolean;
@@ -197,6 +203,8 @@ type Actions = {
   answer: (choice: Choice) => { correct: boolean; done: boolean } | null;
   advance: () => void;
   setHidden: (id: FeatureId, hide: boolean) => void;
+  setFocusNavigation: (enabled: boolean) => void;
+  setAudienceVisibility: (settings: Record<string, boolean>) => void;
   setKill: (key: "killChat" | "killAssignments" | "killDrills", value: boolean) => void;
   setFlag: (key: "uploadsSuspended" | "chatSuspended" | "youtubeConsent" | "coachSeen" | "graduationForce", value: boolean) => void;
   saveVault: (vault: DriveVault) => void;
@@ -351,6 +359,8 @@ function fresh(): Data {
     requests: [],
     pins: [],
     hidden: [],
+    focusNavigation: true,
+    audienceVisibility: {},
     killChat: false,
     killAssignments: false,
     killDrills: false,
@@ -419,7 +429,12 @@ export const useClinic = create<Data & Actions>()(
     (set, get) => ({
       ...fresh(),
       me: () => get().people.find((p) => p.id === get().sessionUserId) ?? null,
-      shown: (id) => !get().hidden.includes(id),
+      shown: (id) => {
+        const state = get();
+        const person = state.me();
+        const audience = person?.role;
+        return !state.hidden.includes(id) && (!audience || state.audienceVisibility[id + ":" + audience] !== false);
+      },
       flash: (text) => {
         set({ toast: text });
         window.setTimeout(() => {
@@ -430,7 +445,15 @@ export const useClinic = create<Data & Actions>()(
         if (!/^\d{4}$/.test(pin.trim())) return "The PIN is 4 digits.";
         try {
           const person = await signInWithClinicPin(code, pin.trim());
+          let audienceVisibility: Record<string, boolean> = {};
+          if (supabase) {
+            try {
+              const { data } = await supabase.from("mc_feature_audience_settings").select("feature_key,audience,enabled");
+              for (const row of data ?? []) audienceVisibility[String(row.feature_key) + ":" + String(row.audience)] = Boolean(row.enabled);
+            } catch { audienceVisibility = {}; }
+          }
           set({
+            audienceVisibility,
             people: [...get().people.filter((p) => p.id !== person.id), person],
             ledger: await loadMyWalletLedger(person.id),
             assignments: await loadClinicAssignments(),
@@ -834,6 +857,15 @@ export const useClinic = create<Data & Actions>()(
         }
         set({ sessions });
       },
+      setAudienceVisibility: (settings) => set((state) => {
+        const audience = state.me()?.role;
+        const currentTab = TABS.find((tab) => tab.id === state.activeTab);
+        if (currentTab && audience && settings[currentTab.feature + ":" + audience] === false) {
+          const fallback = TABS.find((tab) => !state.hidden.includes(tab.feature) && settings[tab.feature + ":" + audience] !== false);
+          return { audienceVisibility: settings, activeTab: fallback?.id ?? "home" };
+        }
+        return { audienceVisibility: settings };
+      }),
       setHidden: (id, hide) => {
         const hidden = new Set(get().hidden);
         if (hide) hidden.add(id);
@@ -844,6 +876,7 @@ export const useClinic = create<Data & Actions>()(
         if (!visible.some((tab) => tab.id === activeTab) && visible[0]) activeTab = visible[0].id;
         set({ hidden: next, activeTab });
       },
+      setFocusNavigation: (enabled) => set({ focusNavigation: enabled }),
       setKill: (key, value) => set({ [key]: value }),
       setFlag: (key, value) => set({ [key]: value }),
       saveVault: (vault) => {
@@ -1659,6 +1692,7 @@ export const useClinic = create<Data & Actions>()(
           answer: _answer,
           advance: _advance,
           setHidden: _setHidden,
+          setFocusNavigation: _setFocusNavigation,
           setKill: _setKill,
           setFlag: _setFlag,
           saveVault: _saveVault,
@@ -1776,6 +1810,8 @@ export function screenTitle(screen: Screen) {
       return "Question bank";
     case "videos":
       return "Video votes";
+    case "ttt":
+      return "Time / Task Timetable";
     default:
       return "Clinic";
   }

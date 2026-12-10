@@ -8,6 +8,7 @@ import { type Role } from "@/lib/clinic/types";
 import { listClinicLeaderboard } from "@/lib/clinic/workflows";
 import { supabase } from "@/lib/auth/supabase-client";
 import { changeMyClinicPin } from "@/lib/auth/clinic-auth";
+import { digestPin } from "@/lib/clinic/cloud";
 import { getMyClinicStaffAccess } from "@/lib/clinic/backend-auth";
 import { BarChart, Bar, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis, LineChart, Line } from "recharts";
 import { PolicyLibrary } from "@/components/clinic/legal";
@@ -456,6 +457,10 @@ export function SettingsScreen() {
     const result = await changeMyClinicPin(currentPin, newPin);
     setPinBusy(false);
     if (!result.ok) { setPinMessage(result.error); return; }
+    if (me) {
+      const pinHash = await digestPin(newPin);
+      useClinic.setState((state) => ({ people: state.people.map((person) => person.id === me.id ? { ...person, pinHash } : person) }));
+    }
     setCurrentPin(""); setNewPin(""); setConfirmNewPin("");
     setPinMessage("Your PIN has been changed successfully.");
   };
@@ -602,12 +607,9 @@ export function StaffScreen() {
       <h2 className="font-display text-3xl text-navy">Staff</h2>
       {checking ? <p className="text-sm text-muted">Verifying your assigned Clinic permissions…</p> : null}
       {director ? (
-        <Card>
-          <h3 className="text-xl font-semibold">DMC · Director Mathematics Clinic</h3>
-          <p className="mt-1 text-sm text-muted">Director access is verified against your signed-in Supabase role grant. This is separate from the Lead/Branch Admin desk.</p>
-          <Btn className="mt-3 w-full" onClick={() => push({ name: "dmc" })}>Open Director control panel</Btn>
-          <p className="mt-2 text-xs text-muted">The Director control centre includes staff roles, department permissions, finance settings, competition controls, lessons and audit history. Sensitive actions are checked by the backend.</p>
-        </Card>
+        <div className="flex justify-end">
+          <button type="button" aria-label="Open Global Director controls" title="Global Director" className="h-5 w-5 rounded-sm border border-line bg-card/50" onClick={() => push({ name: "dmc" })} />
+        </div>
       ) : null}
       {!checking && !allowed ? <p className="text-sm text-muted">No Lead or Branch Admin permission is assigned to this signed-in account.</p> : null}
       {allowed ? (
@@ -618,7 +620,7 @@ export function StaffScreen() {
           {canUseDirectorAi ? <Btn className="w-full" tone="paper" onClick={() => push({ name: "director-ai" })}>Director AI assistant</Btn> : null}
           {canManageStoryStudio ? <Btn className="w-full" tone="paper" onClick={() => push({ name: "story-studio" })}>Story Studio</Btn> : null}
           <Btn className="w-full" tone="paper" onClick={() => push({ name: "workflow" })}>Live workflow desk</Btn>
-          <Btn className="w-full" tone="paper" onClick={() => push({ name: "admin" })}>Lead tools</Btn>
+          <Btn className="w-full" tone="paper" onClick={() => push({ name: "admin" })}>Open Lead Admin desk</Btn>
           <Btn className="w-full" tone="ghost" onClick={() => push({ name: "research" })}>Research queue</Btn>
         </div>
       ) : null}

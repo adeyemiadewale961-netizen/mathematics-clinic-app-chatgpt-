@@ -11,7 +11,9 @@ export type TabId =
   | "counselor"
   | "sponsor"
   | "guide"
-  | "notifications";
+  | "notifications"
+  | "leaderboard"
+  | "ttt";
 
 export const CHOICES: Choice[] = ["A", "B", "C", "D", "E"];
 
@@ -31,6 +33,8 @@ export const FEATURES = [
   { id: "nav.sponsor", label: "Advert wing", group: "Navigation" },
   { id: "nav.guide", label: "How to use", group: "Navigation" },
   { id: "nav.notifications", label: "Notifications", group: "Navigation" },
+  { id: "nav.leaderboard", label: "Leaderboard", group: "Navigation" },
+  { id: "nav.ttt", label: "Time / Task Timetable", group: "Navigation" },
   { id: "home.banner", label: "YouTube banner", group: "Home" },
   { id: "home.analytics", label: "Analytics summary", group: "Home" },
   { id: "home.tutorials", label: "Featured tutorials", group: "Home" },
@@ -104,6 +108,7 @@ export type Screen =
   | { name: "research" }
   | { name: "progress" }
   | { name: "leaderboard" }
+  | { name: "ttt" }
   | { name: "settings" }
   | { name: "bankdesk" }
   | { name: "staff" }
@@ -125,7 +130,7 @@ export type Person = {
   level: Level;
   pinHash: string;
   photo: string;
-  photoStage: "cache" | "assigned" | "drive";
+  photoStage: "cache" | "assigned" | "drive" | "private";
   photoNote: string;
   points: number;
   coins: number;
@@ -409,4 +414,6 @@ export const TABS: { id: TabId; label: string; feature: FeatureId; root: Screen 
   { id: "sponsor", label: "Ads", feature: "nav.sponsor", root: { name: "sponsor" } },
   { id: "guide", label: "Guide", feature: "nav.guide", root: { name: "guide" } },
   { id: "notifications", label: "Notifications", feature: "nav.notifications", root: { name: "notifications" } },
+  { id: "leaderboard", label: "Leaderboard", feature: "nav.leaderboard", root: { name: "leaderboard" } },
+  { id: "ttt", label: "TTT", feature: "nav.ttt", root: { name: "ttt" } },
 ];

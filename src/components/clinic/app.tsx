@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
 import { AdminScreen } from "@/components/clinic/admin";
+import { DirectorAccessGate } from "@/components/clinic/director-access-gate";
 import { Shell } from "@/components/clinic/chrome";
 import { AssignmentScreens, CompDetail, CompeteHome, VideoVoteScreen } from "@/components/clinic/compete";
 import { Away, Gate, LockGate, restoreVerifiedClinicSession } from "@/components/clinic/gate";
 import { CoinDesk, HomeScreen, LiveScreen, PracticeSetup, ReviewScreen, SessionScreen, VideoScreen } from "@/components/clinic/learn";
-import { Splash } from "@/components/clinic/splash";
 import { MultiplicationChallenge } from "@/components/clinic/multiplication";
 import { WorkflowDesk } from "@/components/clinic/workflow-desk";
 import {
@@ -33,9 +33,9 @@ import { DirectorAiAssistant } from "@/components/clinic/director-ai";
 import { StoryStudio } from "@/components/clinic/story-studio";
 import { ShareWhatYouLearned } from "@/components/clinic/share-what-you-learned";
 import { StaffTasksScreen } from "@/components/clinic/staff-tasks";
+import { TTTAlarmWatcher, TTTScreen } from "@/components/clinic/ttt";
 
 export function ClinicRoot() {
-  const [splashDone, setSplashDone] = useState(false);
   const [booted, setBooted] = useState(false);
   const [passwordRecovery, setPasswordRecovery] = useState(false);
 
@@ -49,25 +49,24 @@ export function ClinicRoot() {
 
   useEffect(() => {
     let live = true;
-    void Promise.resolve(useClinic.persist.rehydrate())
-      .then(async () => {
-        await restoreVerifiedClinicSession();
-      })
-      .finally(() => {
-        if (!live) return;
-        const state = useClinic.getState();
-        if (!state.themeChosen) state.setLook({ theme: "soft", themeChosen: true });
-        document.documentElement.dataset.theme = useClinic.getState().theme;
-        setBooted(true);
-      });
-    return () => {
-      live = false;
-    };
+    void Promise.resolve(useClinic.persist.rehydrate()).then(async () => {
+      if (!live) return;
+      const state = useClinic.getState();
+      if (!state.themeChosen) state.setLook({ theme: "soft", themeChosen: true });
+      document.documentElement.dataset.theme = useClinic.getState().theme;
+      // Verify the saved Supabase session before rendering private account content.
+      // Keep the startup surface plain and logo-free while verification runs.
+      try { await restoreVerifiedClinicSession(); } catch {
+        // The verified-session helper preserves a valid local session on transient outages.
+      }
+      if (live) setBooted(true);
+    }).catch(() => {
+      if (live) setBooted(true);
+    });
+    return () => { live = false; };
   }, []);
 
-  if (!splashDone || !booted) {
-    return <Splash onDone={() => setSplashDone(true)} />;
-  }
+  if (!booted) return <div className="min-h-dvh bg-paper" aria-busy="true" />;
 
   return <ClinicApp passwordRecovery={passwordRecovery} onPasswordRecoveryComplete={() => setPasswordRecovery(false)} />;
 }
@@ -87,6 +86,7 @@ function ClinicApp({ passwordRecovery, onPasswordRecoveryComplete }: { passwordR
       <Screens />
       <MultiplicationChallenge />
       <NotificationSoundWatcher />
+      <TTTAlarmWatcher />
       <YoutubeSubscriptionInvite clinicUserId={userId} />
     </Shell>
   );
@@ -129,9 +129,9 @@ function Screens() {
     case "guide":
       return <GuideScreen />;
     case "admin":
-      return <AdminScreen />;
+      return <DirectorAccessGate mode="staff"><AdminScreen /></DirectorAccessGate>;
     case "dmc":
-      return <DirectorControlPanel />;
+      return <DirectorAccessGate mode="director"><DirectorControlPanel /></DirectorAccessGate>;
     case "director-ai":
       return <DirectorAiAssistant />;
     case "story-studio":
@@ -180,6 +180,8 @@ function Screens() {
       return <WorkflowDesk />;
     case "videos":
       return <VideoVoteScreen />;
+    case "ttt":
+      return <TTTScreen />;
     default:
       return <HomeScreen />;
   }

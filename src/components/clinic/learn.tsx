@@ -17,6 +17,7 @@ import {
 import { Area, Btn, Card, Charge, Killed, Shown, SmilePop } from "@/components/clinic/chrome";
 import { playCorrect, playWrong } from "@/lib/clinic/audio";
 import { compLabel, liveSession, useClinic } from "@/lib/clinic/store";
+import { CustomerMenuGrid } from "@/components/clinic/customer-menu-grid";
 import { CHOICES, LEVELS, type Choice, type Level, type Screen } from "@/lib/clinic/types";
 import { checkYoutubeSubscriptionForLesson, connectYoutubeSubscriptionAccount, type YoutubeSubscriptionResult } from "@/lib/clinic/youtube";
 import { startServerPractice, submitServerPracticeAnswer, type ServerPracticeStart } from "@/lib/clinic/server-practice";
@@ -159,29 +160,30 @@ export function HomeScreen() {
 
       <Shown id="home.grid">
         <p className="mb-2 text-sm font-semibold">Services</p>
-        <div className="grid grid-cols-4 gap-2">
-          {tiles
-            .filter((tile) => shown(tile.feature))
-            .filter((tile) => (tile.feature === "role.teacher" ? me.role === "teacher" || me.role === "lead" : true))
-            .filter((tile) => (tile.feature === "role.parent" ? me.role === "parent" || me.role === "lead" : true))
-            .map((tile) => {
+        <CustomerMenuGrid
+          items={tiles.map((tile) => {
               const Icon = tile.icon;
-              return (
-                <Charge key={tile.label} text={tile.label} label={tile.label} screen={tile.screen ?? { name: "home" }}>
-                  <button
-                    className="flex min-h-20 w-full flex-col items-center justify-center gap-1 rounded-2xl bg-mist px-1 py-2 text-ink"
-                    onClick={() => {
-                      if (tile.tab) setTab(tile.tab);
-                      else if (tile.screen) push(tile.screen);
-                    }}
-                  >
-                    <Icon className="size-5 text-clinic" strokeWidth={2} />
-                    <span className="line-clamp-2 text-center text-xs leading-tight font-semibold">{tile.label}</span>
-                  </button>
-                </Charge>
-              );
+              return {
+                id: tile.feature,
+                label: tile.label,
+                visible: shown(tile.feature) && (tile.feature !== "role.teacher" || me.role === "teacher" || me.role === "lead") && (tile.feature !== "role.parent" || me.role === "parent" || me.role === "lead"),
+                content: (
+                  <Charge text={tile.label} label={tile.label} screen={tile.screen ?? { name: "home" }}>
+                    <button
+                      className="flex min-h-20 min-w-0 w-full flex-col items-center justify-center gap-1 rounded-2xl border border-line bg-card px-2 py-2 text-center text-ink"
+                      onClick={() => {
+                        if (tile.tab) setTab(tile.tab);
+                        else if (tile.screen) push(tile.screen);
+                      }}
+                    >
+                      <Icon className="size-5 text-clinic" strokeWidth={2} />
+                      <span className="line-clamp-2 max-w-full break-words text-center text-xs leading-tight font-semibold">{tile.label}</span>
+                    </button>
+                  </Charge>
+                ),
+              };
             })}
-        </div>
+        />
       </Shown>
 
       <Shown id="home.banner">

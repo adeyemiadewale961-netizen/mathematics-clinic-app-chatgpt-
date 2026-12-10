@@ -12,6 +12,7 @@ import {
 import {
   Bell,
   BookOpen,
+  CalendarDays,
   Check,
   ChevronLeft,
   ClipboardCheck,
@@ -24,6 +25,7 @@ import {
   Home,
   Lock,
   LogOut,
+  LayoutGrid,
   Megaphone,
   MessagesSquare,
   Pin,
@@ -39,6 +41,7 @@ import { compactId } from "@/lib/clinic/cloud";
 import { screenBrief, screenTitle, useClinic } from "@/lib/clinic/store";
 import type { FeatureId, Screen, TabId } from "@/lib/clinic/types";
 import { TABS } from "@/lib/clinic/types";
+import { supabase } from "@/lib/auth/supabase-client";
 
 export function ThemeSwitch() {
   const theme = useClinic((s) => s.theme);
@@ -182,10 +185,13 @@ const ICONS: Record<TabId, typeof Home> = {
   counselor: HeartHandshake,
   sponsor: Megaphone,
   guide: BookOpen,
+  leaderboard: Trophy,
+  ttt: CalendarDays,
 };
 
 export function Shell({ children }: { children: ReactNode }) {
   const me = useClinic((s) => s.me());
+  const setAudienceVisibility = useClinic((s) => s.setAudienceVisibility);
   const shown = useClinic((s) => s.shown);
   const activeTab = useClinic((s) => s.activeTab);
   const stacks = useClinic((s) => s.stacks);
@@ -202,6 +208,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const graduate = useClinic((s) => s.graduate);
   const [switcher, setSwitcher] = useState(false);
   const [tabFocused, setTabFocused] = useState(false);
+  const [tabsPickerOpen, setTabsPickerOpen] = useState(false);
   const [introOpen, setIntroOpen] = useState(false);
   const [knownAccounts, setKnownAccounts] = useState<Array<{ id: string; fullName: string; photo: string }>>([]);
   const [charge, setCharge] = useState<ChargeRequest | null>(null);
@@ -211,6 +218,9 @@ export function Shell({ children }: { children: ReactNode }) {
   const [noticeOff, setNoticeOff] = useState<Record<string, boolean>>({});
   const noticeHold = useRef<number | null>(null);
   const [staffHint, setStaffHint] = useState(false);
+  const [exitHint, setExitHint] = useState(false);
+  const lastRootBackAt = useRef(0);
+  const exitHintTimer = useRef<number | null>(null);
   const start = useRef<{ x: number; y: number; lock: "x" | "y" | null } | null>(null);
   const hold = useRef<number | null>(null);
   const theme = useClinic((s) => s.theme);
@@ -224,7 +234,14 @@ export function Shell({ children }: { children: ReactNode }) {
   const clearCoinNeed = useClinic((s) => s.clearCoinNeed);
   const [switchPin, setSwitchPin] = useState("");
   const [switchTarget, setSwitchTarget] = useState<string | null>(null);
+  const focusNavigation = useClinic((s) => s.focusNavigation);
   const staffTriggered = useRef(false);
+
+  useEffect(() => {
+    const openSwitcher = () => setSwitcher(true);
+    window.addEventListener("mc-open-account-switcher", openSwitcher);
+    return () => window.removeEventListener("mc-open-account-switcher", openSwitcher);
+  }, []);
 
   const tabs = TABS.filter((tab) => shown(tab.feature)).map((tab) =>
     tab.id === "lessons"
@@ -235,6 +252,13 @@ export function Shell({ children }: { children: ReactNode }) {
   const screen = stack[stack.length - 1] ?? { name: "home" as const };
   const atRoot = stack.length < 2;
   const title = screenTitle(screen);
+
+  useEffect(() => {
+    if (!focusNavigation) {
+      setTabFocused(false);
+      setTabsPickerOpen(false);
+    }
+  }, [focusNavigation]);
 
   useEffect(() => {
     try {
@@ -265,6 +289,37 @@ export function Shell({ children }: { children: ReactNode }) {
     document.documentElement.dataset.theme = theme;
     document.documentElement.dataset.size = textSize;
   }, [theme, textSize]);
+  useEffect(() => {
+    const client = supabase;
+    if (!me || !["student", "teacher", "parent"].includes(me.role) || !client) return;
+    const channel = client
+      .channel("mc-feature-visibility-" + me.role)
+      .on("postgres_changes", { event: "*", schema: "public", table: "mc_feature_audience_settings" }, async () => {
+        const { data, error } = await client.from("mc_feature_audience_settings").select("feature_key,audience,enabled");
+        if (error) return;
+        const next: Record<string, boolean> = {};
+        for (const row of data ?? []) next[String(row.feature_key) + ":" + String(row.audience)] = Boolean(row.enabled);
+        setAudienceVisibility(next);
+      })
+      .subscribe();
+    return () => { void client.removeChannel(channel); };
+  }, [me?.role, setAudienceVisibility]);
+  useEffect(() => {
+    const resume = () => {
+      if (document.visibilityState !== "visible") return;
+      // Re-open the realtime transport after Android/WebView suspends the page.
+      try { supabase?.realtime.connect(); } catch { /* Realtime also retries automatically. */ }
+      window.dispatchEvent(new Event("mc-app-resumed"));
+    };
+    document.addEventListener("visibilitychange", resume);
+    window.addEventListener("focus", resume);
+    window.addEventListener("pageshow", resume);
+    return () => {
+      document.removeEventListener("visibilitychange", resume);
+      window.removeEventListener("focus", resume);
+      window.removeEventListener("pageshow", resume);
+    };
+  }, []);
 
   useEffect(() => {
     if (!tts || typeof window === "undefined" || !window.speechSynthesis) return;
@@ -280,7 +335,16 @@ export function Shell({ children }: { children: ReactNode }) {
   }, [screen, tts, activeTab]);
 
   const leaveOrBack = () => {
-    if (atRoot && tabFocused) {
+    if (screen.name === "dmc") {
+      const directorBack = new Event("mc-director-back-request", { cancelable: true });
+      window.dispatchEvent(directorBack);
+      if (directorBack.defaultPrevented) return;
+      pop();
+      setTab("home");
+      setTabFocused(false);
+      return;
+    }
+    if (atRoot && (tabFocused || (focusNavigation && activeTab !== "home"))) {
       setTab("home");
       setTabFocused(false);
       return;
@@ -292,6 +356,26 @@ export function Shell({ children }: { children: ReactNode }) {
     const pushState = () => history.pushState({ matsHub: true }, "");
     pushState();
     const onPop = () => {
+      if (atRoot && !(tabFocused || (focusNavigation && activeTab !== "home"))) {
+        const now = Date.now();
+        if (now - lastRootBackAt.current <= 2000) {
+          lastRootBackAt.current = 0;
+          setExitHint(false);
+          if (exitHintTimer.current !== null) window.clearTimeout(exitHintTimer.current);
+          exitHintTimer.current = null;
+          return;
+        }
+        lastRootBackAt.current = now;
+        setExitHint(true);
+        if (exitHintTimer.current !== null) window.clearTimeout(exitHintTimer.current);
+        exitHintTimer.current = window.setTimeout(() => {
+          lastRootBackAt.current = 0;
+          exitHintTimer.current = null;
+          setExitHint(false);
+        }, 2000);
+        pushState();
+        return;
+      }
       leaveOrBack();
       pushState();
     };
@@ -299,7 +383,7 @@ export function Shell({ children }: { children: ReactNode }) {
     return () => window.removeEventListener("popstate", onPop);
     // The listener should stay with the latest stack.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [atRoot, activeTab, stack.length]);
+  }, [atRoot, activeTab, stack.length, focusNavigation, tabFocused]);
 
   const liveId = useClinic((s) => s.liveId);
   const sessions = useClinic((s) => s.sessions);
@@ -353,7 +437,7 @@ export function Shell({ children }: { children: ReactNode }) {
               <ThemeSwitch />
             </div>
             <div className="mt-2 flex items-center gap-2">
-              <button className="size-9 shrink-0 overflow-hidden rounded-full border border-white/30 bg-white/10" aria-label="Profile and account options" onClick={() => setSwitcher(true)}>
+              <button className="size-9 shrink-0 overflow-hidden rounded-full border border-white/30 bg-white/10" aria-label="Profile and account options" onClick={() => push({ name: "profile" })}>
                 <img src={me?.photo || logo} alt="" className="size-9 object-cover" />
               </button>
               <button className="min-w-0 flex-1 text-left" onClick={() => push({ name: "profile" })}>
@@ -364,17 +448,28 @@ export function Shell({ children }: { children: ReactNode }) {
               {shown("header.coins") ? <button className="inline-flex items-center gap-1 text-xs font-semibold text-clinic tabular-nums" onClick={() => push({ name: "coins" })}><Coins className="size-4" />{me?.coins ?? 0}</button> : null}
             </div>
             <div className="mt-2 flex items-center gap-2">
-              {backNeeded || tabFocused ? (
+              {backNeeded || tabFocused || (focusNavigation && activeTab !== "home" && atRoot) ? (
                 <button
                   className="inline-flex size-9 shrink-0 items-center justify-center rounded-full bg-white/15 text-white"
                   onClick={leaveOrBack}
-                  aria-label={atRoot && tabFocused ? "Return to Home" : "Back"}
-                  title={atRoot && tabFocused ? "Return to Home" : "Back"}
+                  aria-label={atRoot && (tabFocused || (focusNavigation && activeTab !== "home")) ? "Return to Home" : "Back"}
+                  title={atRoot && (tabFocused || (focusNavigation && activeTab !== "home")) ? "Return to Home" : "Back"}
                 >
                   <ChevronLeft className="size-5" />
                 </button>
               ) : null}
               <p className="min-w-0 flex-1 truncate text-sm font-semibold">{title}</p>
+              {focusNavigation && activeTab !== "home" ? (
+                <button
+                  className="inline-flex min-h-9 items-center gap-1 rounded-full bg-white/15 px-3 text-xs font-bold text-white"
+                  aria-label={tabsPickerOpen ? "Hide tabs" : "Show tabs"}
+                  aria-expanded={tabsPickerOpen}
+                  onClick={() => setTabsPickerOpen((open) => !open)}
+                >
+                  <LayoutGrid className="size-4" />
+                  {tabsPickerOpen ? "Close" : "Tabs"}
+                </button>
+              ) : null}
               <button className="inline-flex size-9 items-center justify-center rounded-full bg-white/15 text-white" aria-label="Share this screen"
                 onClick={async () => {
                   const shareText = "Mathematics Clinic · " + title + "\n" + screenBrief(screen);
@@ -503,6 +598,11 @@ export function Shell({ children }: { children: ReactNode }) {
                 </div>
               </div>
             ) : null}
+            {exitHint ? (
+              <div role="status" className="mb-3 rounded-xl border border-line bg-card px-4 py-3 text-center text-sm font-semibold text-navy">
+                Press Back again within 2 seconds to exit Mathematics Clinic.
+              </div>
+            ) : null}
             {staffHint ? (
               <div className="mb-4 rounded-card border border-line bg-card p-4">
                 <p className="text-sm font-semibold">Staff gate</p>
@@ -524,20 +624,20 @@ export function Shell({ children }: { children: ReactNode }) {
             {children}
           </main>
 
-          {!tabFocused && atRoot ? (
-            <nav className="sticky bottom-0 z-20 flex gap-1 overflow-x-auto border-t border-line bg-card px-2 py-2">
+          {(atRoot || tabsPickerOpen) && (!focusNavigation || activeTab === "home" || tabsPickerOpen) ? (
+            <nav aria-label="Main sections" className="sticky bottom-0 z-20 flex gap-1 overflow-x-auto border-t border-line bg-card px-2 py-2">
             {tabs.map((tab) => {
               const Icon = ICONS[tab.id];
               const on = tab.id === activeTab;
               return (
                 <button
                   key={tab.id}
-                  className={`flex min-h-11 min-w-16 flex-1 flex-col items-center justify-center rounded-2xl px-2 text-xs font-bold ${on ? "bg-navy text-paper" : "text-ink"}`}
-                  onClick={() => { setTab(tab.id); setTabFocused(tab.id !== "home"); }}
+                  className={`flex min-h-11 min-w-[72px] shrink-0 flex-col items-center justify-center rounded-2xl px-2 text-xs font-bold ${on ? "bg-navy text-paper" : "text-ink"}`}
+                  onClick={() => { setTab(tab.id); setTabFocused(focusNavigation && tab.id !== "home"); setTabsPickerOpen(false); }}
                   aria-label={tab.label}
                 >
                   <Icon className="size-6" strokeWidth={2.4} />
-                  {tab.label}
+                  <span className="max-w-full whitespace-normal break-words text-center leading-tight">{tab.label}</span>
                 </button>
               );
             })}

@@ -20,7 +20,7 @@ function calculateAgeFromBirthDate(year:number,month:number,day:number) {
   return Math.max(0,age);
 }
 
-export async function activateVerifiedAccount(photo = ""): Promise<string | null> {
+export async function activateVerifiedAccount(photo = "", options: { preserveNavigation?: boolean } = {}): Promise<string | null> {
   const loaded = await loadVerifiedClinicAccount();
   if (!loaded.ok) return loaded.error;
   if (loaded.result.status !== "active" || !loaded.result.account) {
@@ -40,19 +40,19 @@ export async function activateVerifiedAccount(photo = ""): Promise<string | null
       ? account.role
       : "student";
   const id = account.clinic_id.replace(/\s+/g, "").toUpperCase();
-  const wallet = await loadVerifiedClinicWallet(id);
+  const [wallet, assignmentsResult, advertsResult, videosResult] = await Promise.all([
+    loadVerifiedClinicWallet(id),
+    loadClinicAssignments().catch(() => null),
+    loadClinicAdverts().catch(() => null),
+    loadClinicVideoClips(id).catch(() => null),
+  ]);
   if (!wallet.ok) return wallet.error;
-  let assignments: Awaited<ReturnType<typeof loadClinicAssignments>> = [];
-  let assignmentsWarning = "";
-  let adverts: Awaited<ReturnType<typeof loadClinicAdverts>> = [];
-  let videos: Awaited<ReturnType<typeof loadClinicVideoClips>> = [];
-  try {
-    assignments = await loadClinicAssignments();
-    adverts = await loadClinicAdverts();
-    videos = await loadClinicVideoClips(id);
-  } catch {
-    assignmentsWarning = "Your account is active, but some shared records could not be refreshed. Check your connection."; 
-  }
+  const assignments: Awaited<ReturnType<typeof loadClinicAssignments>> = assignmentsResult ?? [];
+  const adverts: Awaited<ReturnType<typeof loadClinicAdverts>> = advertsResult ?? [];
+  const videos: Awaited<ReturnType<typeof loadClinicVideoClips>> = videosResult ?? [];
+  const assignmentsWarning = assignmentsResult === null || advertsResult === null || videosResult === null
+    ? "Your account is active, but some shared records could not be refreshed. Check your connection."
+    : "";
   const person: Person = {
     id,
     role,
@@ -88,7 +88,7 @@ export async function activateVerifiedAccount(photo = ""): Promise<string | null
     hubOpen: true,
     locked: false,
     rememberedId: id,
-    activeTab: "home",
+    activeTab: options.preserveNavigation ? state.activeTab : "home",
   });
   return null;
 }
@@ -105,7 +105,7 @@ export async function restoreVerifiedClinicSession() {
       clearLocalSession();
       return;
     }
-    const message = await activateVerifiedAccount();
+    const message = await activateVerifiedAccount("", { preserveNavigation: true });
     if (message) clearLocalSession();
     return;
   }

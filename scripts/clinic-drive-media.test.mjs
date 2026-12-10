@@ -6,6 +6,9 @@ const backend = readFileSync("src/lib/clinic/backend-auth.ts", "utf8");
 const admin = readFileSync("src/components/clinic/admin.tsx", "utf8");
 const social = readFileSync("src/components/clinic/social.tsx", "utf8");
 const driveFunction = readFileSync("supabase/functions/clinic-drive-media/index.ts", "utf8");
+const profileFunction = readFileSync("supabase/functions/clinic-profile-update/index.ts", "utf8");
+const accountFunction = readFileSync("supabase/functions/clinic-account/index.ts", "utf8");
+const driveMigration = readFileSync("supabase/migrations/20261210222000_profile_pictures_google_drive_only.sql", "utf8");
 
 test("Drive media client actions require a signed-in Supabase session", () => {
   assert.match(backend, /clinicDriveMediaAction/);
@@ -17,6 +20,8 @@ test("Drive media client actions require a signed-in Supabase session", () => {
 
 test("admin review desk lists, previews, and records decisions", () => {
   assert.match(admin, /DriveMediaReview/);
+  assert.match(admin, /Connect App 1 Google Drive/);
+  assert.match(admin, /google-drive-oauth/);
   assert.match(admin, /listClinicDriveMedia/);
   assert.match(admin, /previewClinicDriveMedia/);
   assert.match(admin, /reviewClinicDriveMedia/);
@@ -24,13 +29,20 @@ test("admin review desk lists, previews, and records decisions", () => {
   assert.match(admin, /Reject/);
 });
 
-test("advert and profile media use the secure Drive upload endpoint", () => {
+test("advert media and profile pictures are stored in Google Drive only", () => {
   assert.match(social, /uploadClinicDriveMedia\(mediaFile,\s*"advert_video",\s*advertId\)/);
-  assert.match(social, /Video attached to advert and submitted for review/);
-  assert.match(social, /selected video will upload securely and be linked to this advert request/);
-  assert.match(social, /uploadClinicDriveMedia\(profileImageFile,\s*"profile_photo"\)/);
-  assert.match(social, /video\/mp4,video\/webm,video\/quicktime/);
-  assert.match(social, /image\/jpeg,image\/png,image\/webp/);
+  assert.match(social, /uploadClinicProfilePhoto\(profileImageFile\)/);
+  assert.match(backend, /uploadClinicProfilePhoto/);
+  assert.match(backend, /loadClinicDriveProfilePhoto/);
+  assert.match(backend, /functions\/v1\/clinic-drive-media/);
+  assert.match(driveFunction, /upload_profile_photo/);
+  assert.match(driveFunction, /get_profile_photo/);
+  assert.match(driveFunction, /profile_photo_drive_id/);
+  assert.doesNotMatch(profileFunction, /clinic-profile-photos|createSignedUrl|storage\.from/);
+  assert.doesNotMatch(accountFunction, /clinic-profile-photos|createSignedUrl|storage\.from/);
+  assert.match(accountFunction, /profile_photo_drive_id/);
+  assert.match(driveMigration, /profile_photo_drive_id/);
+  assert.match(driveMigration, /drop column if exists profile_photo_path/);
 });
 
 test("Drive media endpoint handles browser preflight and returns CORS headers", () => {

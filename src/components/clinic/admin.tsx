@@ -328,6 +328,8 @@ function ClinicSecurityReports() {
 export function AdminScreen() {
   const me = useClinic((s) => s.me());
   const hidden = useClinic((s) => s.hidden);
+  const focusNavigation = useClinic((s) => s.focusNavigation);
+  const setFocusNavigation = useClinic((s) => s.setFocusNavigation);
   const setHidden = useClinic((s) => s.setHidden);
   const killChat = useClinic((s) => s.killChat);
   const killAssignments = useClinic((s) => s.killAssignments);
@@ -389,6 +391,9 @@ export function AdminScreen() {
   const [options, setOptions] = useState("10,20,30,40,50");
   const [correct, setCorrect] = useState<Choice>("C");
   const [level, setLevel] = useState<Level>(2);
+  const [deskSection, setDeskSection] = useState<"controls"|"questionBank"|"finance"|"media"|"people">("controls");
+  const deskSections = [["controls","App controls"],["questionBank","Question Bank"],["finance","Finance"],["media","Media & adverts"],["people","People & safety"]] as const;
+  const alphabeticFeatures = [...FEATURES].sort((a,b) => a.label.localeCompare(b.label));
 
   if (!me) return <Card>Sign in to access the Lead Desk.</Card>;
   if (directorAccessChecking) return <Card>Verifying your assigned Clinic permissions…</Card>;
@@ -398,28 +403,42 @@ export function AdminScreen() {
   return (
     <div className="space-y-4">
       <h2 className="font-display text-3xl text-navy">Lead desk</h2>
+      {directorAccess ? <Card><h3 className="font-semibold">Director Management Centre</h3><p className="mt-1 text-sm text-muted">The Director has a separate protected management area for global administration, security, finance and audit history.</p><Btn className="mt-3 w-full" onClick={() => push({ name: "dmc" })}>Open Director Management Centre</Btn></Card> : null}
       <p className="text-sm text-muted">
         Manage which features are available and review clinic content.
       </p>
-      {directorAccessChecking ? <Card><p className="text-sm text-muted">Checking Director access…</p></Card> : directorAccess ? (
-        <Card>
-          <h3 className="text-lg font-semibold">Director Mathematics Clinic</h3>
-          <p className="mt-1 text-sm text-muted">Your global Director permission is verified. Open the separate Director control centre here.</p>
-          <Btn className="mt-3 w-full" tone="clinic" onClick={() => push({ name: "dmc" })}>Open Director control centre</Btn>
-        </Card>
-      ) : null}
+      <div className="grid grid-cols-2 gap-2" role="tablist" aria-label="Lead desk departments">
+        {[...deskSections].sort((a,b) => a[1].localeCompare(b[1])).map(([id,label]) => <button key={id} type="button" role="tab" aria-selected={deskSection===id} onClick={() => setDeskSection(id)} className={`min-h-11 rounded-xl border p-3 text-left text-sm font-semibold ${deskSection===id ? "border-clinic bg-clinic/10 text-clinic" : "border-line bg-card"}`}>{label}</button>)}
+      </div>
       <DeskRules lead={lead} />
 
-      {lead ? <ClinicSecurityReports /> : null}
-      {lead ? <DriveMediaReview /> : null}
-      {lead ? <AdvertAudioControls /> : null}
-      <CoinGiftControls />
+      <div hidden={deskSection !== "people"}>{lead ? <ClinicSecurityReports /> : null}</div>
+      {directorAccess ? <div hidden={deskSection !== "media"}><Card>
+        <h3 className="font-semibold">Connect App 1 Google Drive</h3>
+        <p className="mt-1 text-sm text-muted">Profile pictures and approved media are stored in the authorised Google Drive account. Supabase keeps only the Drive file reference, not profile-picture files.</p>
+        <p className="mt-2 text-xs text-muted">Connect the authorised App 1 account: oneapp366@gmail.com.</p>
+        <Btn className="mt-3 w-full" onClick={() => window.location.assign("https://mqykebttvxfwrtcyfpdf.supabase.co/functions/v1/google-drive-oauth")}>Connect Google Drive</Btn>
+      </Card></div> : null}
+      <div hidden={deskSection !== "media"}>{lead ? <DriveMediaReview /> : null}</div>
+      <div hidden={deskSection !== "media"}>{lead ? <AdvertAudioControls /> : null}</div>
+      <div hidden={deskSection !== "finance"}><CoinGiftControls /></div>
 
       {lead ? (
-        <Card>
-          <h3 className="font-semibold">Hide a feature</h3>
+        <div hidden={deskSection !== "controls"}>
+          <Card>
+            <h3 className="font-semibold">Focused screen layout</h3>
+            <p className="mt-1 text-sm text-muted">When ON, the bottom tab bar is hidden after opening a section so the content gets more room. Home keeps the tab bar visible. Use the Tabs button in the header to switch sections. Turn this OFF to keep all tabs visible all the time.</p>
+            <button
+              className={`mt-3 min-h-11 rounded-full px-4 text-sm font-bold ${focusNavigation ? "bg-clinic text-paper" : "bg-line text-ink"}`}
+              onClick={() => setFocusNavigation(!focusNavigation)}
+            >
+              Focus mode {focusNavigation ? "ON" : "OFF"}
+            </button>
+          </Card>
+          <Card>
+            <h3 className="font-semibold">Hide a feature</h3>
           <ul className="mt-3 space-y-2">
-            {FEATURES.map((feature) => {
+            {alphabeticFeatures.map((feature) => {
               const off = hidden.includes(feature.id);
               return (
                 <li key={feature.id} className="flex items-center justify-between gap-3 text-sm">
@@ -436,12 +455,13 @@ export function AdminScreen() {
                 </li>
               );
             })}
-          </ul>
-        </Card>
+            </ul>
+          </Card>
+        </div>
       ) : null}
 
       {lead ? (
-        <Card>
+        <div hidden={deskSection !== "controls"}><Card>
           <h3 className="font-semibold">Kill switch</h3>
           <div className="mt-3 flex flex-wrap gap-2">
             <Btn tone={killChat ? "miss" : "ghost"} onClick={() => setKill("killChat", !killChat)}>
@@ -460,11 +480,11 @@ export function AdminScreen() {
               Messages {chatSuspended ? "suspended" : "open"}
             </Btn>
           </div>
-        </Card>
+        </Card></div>
       ) : null}
 
       {lead ? (
-        <Card>
+        <div hidden={deskSection !== "controls"}><Card>
           <h3 className="font-semibold">Critical overlay</h3>
           <form
             className="mt-3 space-y-2"
@@ -480,10 +500,10 @@ export function AdminScreen() {
           <Btn className="mt-3" tone="ghost" onClick={() => setFlag("graduationForce", !graduationForce)}>
             {graduationForce ? "Hide graduation prompt" : "Preview August graduation"}
           </Btn>
-        </Card>
+        </Card></div>
       ) : null}
 
-      <Card>
+      <div hidden={deskSection !== "media"}><Card>
         <h3 className="font-semibold">YouTube auto-pick</h3>
         <p className="mt-1 text-sm text-muted">Paste a channel id, @name, or playlist. The app reads the public film list and attaches films to questions that do not have one yet.</p>
         <form
@@ -533,10 +553,10 @@ export function AdminScreen() {
             </label>
           ))}
         </div>
-      </Card>
+      </Card></div>
 
       {lead || me.subAdmin === "creator" ? (
-        <Card>
+        <div hidden={deskSection !== "questionBank"}><Card>
           <h3 className="font-semibold">Question bank</h3>
           <form
             className="mt-3 space-y-2"
@@ -572,18 +592,18 @@ export function AdminScreen() {
             </select>
             <Btn type="submit">Add to the bank</Btn>
           </form>
-        </Card>
+        </Card></div>
       ) : null}
 
       {lead ? (
-        <Card>
+        <div hidden={deskSection !== "media"}><Card>
           <h3 className="font-semibold">Google Drive vaults</h3>
           <p className="mt-1 text-sm text-muted">
             Choose the available storage locations for uploaded clinic files.
           </p>
           <p className="mt-1 text-xs text-muted"></p>
           <div className="mt-3 space-y-3">
-            {vaults.map((vault) => (
+            {[...vaults].sort((a,b) => a.label.localeCompare(b.label)).map((vault) => (
               <VaultForm key={vault.id} vault={vault} onSave={saveVault} onRemove={() => removeVault(vault.id)} />
             ))}
             <Btn
@@ -611,15 +631,16 @@ export function AdminScreen() {
             </div>
             {sim ? <p className="text-sm">{sim}</p> : null}
           </div>
-        </Card>
+        </Card></div>
       ) : null}
 
       {lead ? (
-        <Card>
+        <div hidden={deskSection !== "people"}><Card>
           <h3 className="font-semibold">Sub-admins</h3>
           <ul className="mt-2 space-y-2">
             {people
               .filter((person) => person.role !== "lead")
+              .sort((a,b) => a.fullName.localeCompare(b.fullName))
               .map((person) => (
                 <li key={person.id} className="flex items-center justify-between gap-2 text-sm">
                   <button className="text-left" onClick={() => push({ name: "inspector", userId: person.id })}>
@@ -642,13 +663,13 @@ export function AdminScreen() {
           <Btn className="mt-3" tone="paper" onClick={() => push({ name: "directory" })}>
             Open directory
           </Btn>
-        </Card>
+        </Card></div>
       ) : null}
 
       {lead ? (
-        <Card>
+        <div hidden={deskSection !== "media"}><Card>
           <h3 className="font-semibold">Advert schedule</h3>
-          {adverts.map((ad) => (
+          {[...adverts].sort((a,b) => a.sponsor.localeCompare(b.sponsor)).map((ad) => (
             <div key={ad.id} className="mt-2 flex items-center justify-between gap-2 text-sm">
               <span>{ad.sponsor}</span>
               <select
@@ -681,15 +702,16 @@ export function AdminScreen() {
             </div>
           ))}
           <p className="mt-2 text-xs text-muted">Advert sound is OFF by default. Only an administrator can turn it on for an individual advert, after its Drive video has been approved. It never switches on automatically.</p>
-        </Card>
+        </Card></div>
       ) : null}
 
       {lead ? (
-        <Card>
+        <div hidden={deskSection !== "people"}><Card>
           <h3 className="font-semibold">Soft archive</h3>
           <ul className="mt-2 space-y-2 text-sm">
             {messages
               .filter((m) => m.archived)
+              .sort((a,b) => a.text.localeCompare(b.text))
               .map((m) => (
                 <li key={m.id} className="flex items-center justify-between gap-2">
                   <span className="truncate">{m.text}</span>
@@ -703,7 +725,7 @@ export function AdminScreen() {
             Monthly cleaner
           </Btn>
           <p className="mt-2 text-xs text-muted">Drops old notices and archived chat. Profiles, scores, and the coin ledger stay.</p>
-        </Card>
+        </Card></div>
       ) : null}
     </div>
   );

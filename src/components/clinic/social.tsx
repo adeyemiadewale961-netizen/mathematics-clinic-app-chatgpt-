@@ -4,14 +4,15 @@ import { Area, Btn, Card, Field, Shown, useSensitive } from "@/components/clinic
 import { audioContext, playNotification } from "@/lib/clinic/audio";
 import { P2PRoom, type PeerInfo } from "@/lib/multiplayer/p2p";
 import { careRoomId } from "@/lib/multiplayer/care-room";
-import { compactId } from "@/lib/clinic/cloud";
+import { compactId, digestPin } from "@/lib/clinic/cloud";
 import { supabase } from "@/lib/auth/supabase-client";
-import { getParentLinkedChildren, getStudentParentPhone, setStudentParentPhone, updateMyClinicPhone, getClinicDirectory, type ClinicDirectoryContact, requestParentCoins, listParentCoinRequests, respondToParentCoinRequest, postponeParentCoinRequest, type ParentLinkedChild, type ParentCoinRequest } from "@/lib/auth/clinic-auth";
-import { loadPublishedClinicAdverts, playClinicAdvertVideo, uploadClinicDriveMedia, type ClinicPublishedAdvert } from "@/lib/clinic/backend-auth";
+import { getParentLinkedChildren, getClinicDirectory, type ClinicDirectoryContact, listParentCoinRequests, respondToParentCoinRequest, postponeParentCoinRequest, type ParentLinkedChild, type ParentCoinRequest, changeMyClinicPin, updateMyClinicProfile, updateMyClinicPhone } from "@/lib/auth/clinic-auth";
+import { loadPublishedClinicAdverts, playClinicAdvertVideo, uploadClinicDriveMedia, uploadClinicProfilePhoto, type ClinicPublishedAdvert } from "@/lib/clinic/backend-auth";
 import { createClinicInvite, listClinicInvites, listClinicNotifications, markClinicNotificationRead } from "@/lib/clinic/workflows";
 import { promptOneSignalPermission } from "@/lib/clinic/onesignal";
 import { ASSOCS, canAccessAssociation } from "@/lib/clinic/seed";
 import { useClinic } from "@/lib/clinic/store";
+import { DirectorLeadDeskSecurity } from "@/components/clinic/director-lead-desk-security";
 
 export function ChatHome() {
   const me = useClinic((state) => state.me());
@@ -62,9 +63,17 @@ export function NotificationSoundWatcher() {
         // A missed check is retried on the next interval.
       }
     };
+    const onResume = () => { void poll(); };
     void poll();
     const timer = window.setInterval(() => void poll(), 20000);
-    return () => { active = false; window.clearInterval(timer); };
+    window.addEventListener("mc-app-resumed", onResume);
+    window.addEventListener("focus", onResume);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      window.removeEventListener("mc-app-resumed", onResume);
+      window.removeEventListener("focus", onResume);
+    };
   }, [me?.id]);
   return null;
 }
@@ -828,147 +837,267 @@ export function GuideScreen() {
   );
 }
 
+function profileGender(value: string | undefined) {
+  const normalised = (value ?? "").trim().toLowerCase();
+  if (normalised === "male") return "Male";
+  if (normalised === "female") return "Female";
+  if (normalised === "other") return "Other";
+  return "Prefer not to say";
+}
+
 export function ProfileScreen() {
-  const me = useClinic((s) => s.me());
-  const logout = useClinic((s) => s.logout);
-  const logoutOthers = useClinic((s) => s.logoutOthers);
-  const ingest = useClinic((s) => s.ingestPhoto);
-  const people = useClinic((s) => s.people);
-  const [contactPhone, setContactPhone] = useState("");
-  const [phoneState, setPhoneState] = useState<"ready" | "saving" | "error">("ready");
-  const [phoneMessage, setPhoneMessage] = useState("");
-  const [parentPhone, setParentPhone] = useState("");
-  const [parentLinkState, setParentLinkState] = useState<"loading" | "ready" | "saving" | "error">("loading");
-  const [parentLinkMessage, setParentLinkMessage] = useState("");
-  const [coinRequestAmount, setCoinRequestAmount] = useState("100");
-  const [coinRequestNote, setCoinRequestNote] = useState("");
-  const [coinRequestMessage, setCoinRequestMessage] = useState("");
-  const [coinRequestBusy, setCoinRequestBusy] = useState(false);
-  const [profileImageFile,setProfileImageFile]=useState<File|null>(null);
-  const [profileImageBusy,setProfileImageBusy]=useState(false);
-  const [profileImageMessage,setProfileImageMessage]=useState("");
+  const me = useClinic((state) => state.me());
+  const logout = useClinic((state) => state.logout);
+  const logoutOthers = useClinic((state) => state.logoutOthers);
+  const push = useClinic((state) => state.push);
+  const [view, setView] = useState<"menu" | "details" | "photo" | "pin" | "lead-desk" | "account">("menu");
+  const [details, setDetails] = useState({
+    fullName: me?.fullName ?? "",
+    salutation: me?.salutation ?? "",
+    phone: me?.phone ?? "",
+    gender: profileGender(me?.gender),
+    state: me?.state ?? "",
+    country: me?.country ?? "",
+    birthYear: me?.age ? String(new Date().getFullYear() - me.age) : "",
+    level: String(me?.level ?? 1),
+  });
+  const [detailsBusy, setDetailsBusy] = useState(false);
+  const [detailsMessage, setDetailsMessage] = useState("");
+  const [detailsError, setDetailsError] = useState("");
+  const [profileImageFile, setProfileImageFile] = useState<File | null>(null);
+  const [profileImageBusy, setProfileImageBusy] = useState(false);
+  const [profileImageMessage, setProfileImageMessage] = useState("");
+  const [currentPin, setCurrentPin] = useState("");
+  const [newPin, setNewPin] = useState("");
+  const [confirmPin, setConfirmPin] = useState("");
+  const [pinBusy, setPinBusy] = useState(false);
+  const [pinMessage, setPinMessage] = useState("");
+
   useEffect(() => {
-    if (me?.role !== "student") return;
-    let active = true;
-    void getStudentParentPhone().then((result) => {
-      if (!active) return;
-      if (result.ok) {
-        setParentPhone(result.parent_phone);
-        setParentLinkState("ready");
-      } else {
-        setParentLinkState("error");
-        setParentLinkMessage(result.error);
-      }
+    if (!me) return;
+    setDetails({
+      fullName: me.fullName ?? "",
+      salutation: me.salutation ?? "",
+      phone: me.phone ?? "",
+      gender: profileGender(me.gender),
+      state: me.state ?? "",
+      country: me.country ?? "",
+      birthYear: me.age ? String(new Date().getFullYear() - me.age) : "",
+      level: String(me.level ?? 1),
     });
+    let active = true;
+    void (async () => {
+      if (!supabase) return;
+      const { data: auth } = await supabase.auth.getUser();
+      if (!auth.user) return;
+      const { data } = await supabase.from("user_profiles")
+        .select("display_name,phone,gender,state,country,birth_year,academic_level")
+        .eq("user_id", auth.user.id).maybeSingle();
+      if (!active || !data) return;
+      setDetails((current) => ({
+        ...current,
+        fullName: typeof data.display_name === "string" && data.display_name ? data.display_name : current.fullName,
+        phone: typeof data.phone === "string" ? data.phone : current.phone,
+        gender: typeof data.gender === "string" && data.gender ? profileGender(data.gender) : current.gender,
+        state: typeof data.state === "string" ? data.state : current.state,
+        country: typeof data.country === "string" ? data.country : current.country,
+        birthYear: typeof data.birth_year === "number" ? String(data.birth_year) : current.birthYear,
+        level: typeof data.academic_level === "number" ? String(data.academic_level) : current.level,
+      }));
+    })();
     return () => { active = false; };
-  }, [me?.id, me?.role]);
-  useEffect(() => { setContactPhone(me?.phone ?? ""); }, [me?.id, me?.phone]);
+  }, [me?.id]);
+
   if (!me) return null;
-  const ward = people.find((p) => p.id === me.wardId);
+
+  const saveDetails = async () => {
+    setDetailsBusy(true); setDetailsError(""); setDetailsMessage("");
+    const birthYear = details.birthYear.trim() ? Number(details.birthYear) : null;
+    const level = Number(details.level);
+    if (details.fullName.trim().length < 2) {
+      setDetailsBusy(false); setDetailsError("Enter your full name."); return;
+    }
+    if (birthYear !== null && (!Number.isInteger(birthYear) || birthYear < 1900 || birthYear > new Date().getFullYear())) {
+      setDetailsBusy(false); setDetailsError("Enter a valid year of birth."); return;
+    }
+    if (![1, 2, 3].includes(level)) {
+      setDetailsBusy(false); setDetailsError("Choose an academic level."); return;
+    }
+    const result = await updateMyClinicProfile({
+      full_name: details.fullName.trim(),
+      salutation: details.salutation,
+      gender: details.gender,
+      state: details.state.trim(),
+      country: details.country.trim(),
+      ...(birthYear !== null ? { birth_year: birthYear } : {}),
+      academic_level: level,
+    });
+    setDetailsBusy(false);
+    if (!result.ok) { setDetailsError(result.error); return; }
+    const contactPhone = details.phone.trim();
+    let savedPhone = me.phone ?? "";
+    if (contactPhone !== savedPhone.trim()) {
+      const phoneResult = await updateMyClinicPhone(contactPhone);
+      if (!phoneResult.ok) {
+        setDetailsError("Other profile details were saved, but your contact phone number was not: " + phoneResult.error);
+        setDetailsBusy(false);
+        return;
+      }
+      savedPhone = phoneResult.phone;
+    }
+    const age = birthYear === null ? me.age : new Date().getFullYear() - birthYear;
+    useClinic.setState((state) => ({
+      people: state.people.map((person) => person.id === me.id ? {
+        ...person, fullName: details.fullName.trim(), salutation: details.salutation as "Mr" | "Miss" | "Mrs" | "", phone: savedPhone,
+        gender: details.gender, state: details.state.trim(), country: details.country.trim(),
+        age, level: level as 1 | 2 | 3,
+      } : person),
+    }));
+    setDetailsMessage("Your personal information has been saved.");
+  };
+
+  const savePhoto = async () => {
+    if (!profileImageFile) return;
+    setProfileImageBusy(true); setProfileImageMessage("");
+    try {
+      const result = await uploadClinicProfilePhoto(profileImageFile);
+      useClinic.setState((state) => ({
+        people: state.people.map((person) => person.id === me.id
+          ? { ...person, photo: result.profile_photo_url, photoStage: "drive", photoNote: "Stored securely in your connected Google Drive." }
+          : person),
+      }));
+      setProfileImageFile(null);
+      setProfileImageMessage("Your profile picture has been updated and stored securely.");
+    } catch (cause) {
+      setProfileImageMessage(cause instanceof Error ? cause.message : "The profile photo could not be submitted.");
+    } finally { setProfileImageBusy(false); }
+  };
+
+  const submitPinChange = async () => {
+    setPinMessage("");
+    if (!/^\d{4}$/.test(currentPin) || !/^\d{4}$/.test(newPin)) { setPinMessage("Enter four digits for each PIN."); return; }
+    if (newPin !== confirmPin) { setPinMessage("The new PIN entries do not match."); return; }
+    if (currentPin === newPin) { setPinMessage("Choose a different new PIN."); return; }
+    setPinBusy(true);
+    const result = await changeMyClinicPin(currentPin, newPin);
+    if (result.ok) {
+      const pinHash = await digestPin(newPin);
+      useClinic.setState((state) => ({ people: state.people.map((person) => person.id === me.id ? { ...person, pinHash } : person) }));
+      setCurrentPin(""); setNewPin(""); setConfirmPin("");
+      setPinMessage("Your Clinic PIN has been changed successfully.");
+    } else {
+      setPinMessage(result.error);
+    }
+    setPinBusy(false);
+  };
+
+  const entry = (title: string, description: string, next: typeof view) => (
+    <button key={title} type="button" onClick={() => setView(next)}
+      className="flex min-h-16 w-full items-center justify-between gap-3 rounded-xl border border-line bg-card p-3 text-left">
+      <span className="min-w-0"><span className="block text-sm font-semibold">{title}</span><span className="mt-1 block text-xs text-muted">{description}</span></span>
+      <span className="shrink-0 text-lg text-muted" aria-hidden="true">›</span>
+    </button>
+  );
+
   return (
     <div className="space-y-3">
-      <Card>
-        <img src={me.photo} alt="" className="size-20 rounded-full object-cover" />
-        <h2 className="mt-3 font-display text-3xl text-navy">{me.fullName}</h2>
-        <p className="text-sm text-muted">
-          {compactId(me.id)} · Level {me.level} · {me.role}
-          {me.subAdmin ? ` · ${me.subAdmin}` : ""}
-        </p>
-        <div className="mt-4 rounded-2xl border border-line bg-card p-3">
-          <p className="font-semibold">Your contact phone number</p>
-          <p className="mt-1 text-xs text-muted">Add or update the number people can use to call you. Only authorized Mathematics Clinic administrators can see your number and call you. You can also call an administrator.</p>
-          <Field className="mt-3" type="tel" inputMode="tel" autoComplete="tel" value={contactPhone} onChange={(event) => setContactPhone(event.target.value)} placeholder="Your phone number" aria-label="Your contact phone number" />
-          {phoneMessage ? <p role="status" className="mt-2 text-xs text-muted">{phoneMessage}</p> : null}
-          <Btn className="mt-3" disabled={phoneState === "saving" || contactPhone.trim() === (me.phone ?? "").trim()} onClick={async () => {
-            setPhoneState("saving");
-            setPhoneMessage("");
-            const result = await updateMyClinicPhone(contactPhone);
-            if (result.ok) {
-              useClinic.setState((state) => ({ people: state.people.map((person) => person.id === me.id ? { ...person, phone: result.phone } : person) }));
-              setPhoneState("ready");
-              setPhoneMessage("Your contact phone number has been saved.");
-            } else {
-              setPhoneState("error");
-              setPhoneMessage(result.error);
-            }
-          }}>{phoneState === "saving" ? "Saving…" : "Save contact phone"}</Btn>
-        </div>
-        <div className="mt-3 rounded-xl border border-line p-3">
-          <p className="text-sm font-semibold">Submit profile photo for review</p>
-          <input className="mt-2 block w-full text-sm" type="file" accept="image/jpeg,image/png,image/webp" onChange={e=>setProfileImageFile(e.target.files?.[0]??null)} />
-          <Btn className="mt-2" type="button" tone="paper" disabled={!profileImageFile||profileImageBusy} onClick={async()=>{if(!profileImageFile)return;setProfileImageBusy(true);setProfileImageMessage("");try{const result=await uploadClinicDriveMedia(profileImageFile,"profile_photo");setProfileImageMessage(`Submitted for review: ${result.file_name}`);setProfileImageFile(null);}catch(e){setProfileImageMessage(e instanceof Error?e.message:"Upload failed.");}finally{setProfileImageBusy(false);}}}>{profileImageBusy?"Uploading…":"Submit photo"}</Btn>
-          {profileImageMessage?<p className="mt-2 text-xs text-muted" role="status">{profileImageMessage}</p>:null}
-        </div>
-        <p className="mt-2 text-sm text-muted">{me.photoNote}</p>
-        {ward ? <p className="mt-2 text-sm">Ward: {ward.fullName} · {ward.id}</p> : null}
-        {me.role === "student" ? (
-          <div className="mt-4 rounded-2xl border border-line bg-card p-3">
-            <p className="font-semibold">Parent's phone number</p>
-            <p className="mt-1 text-xs text-muted">Add or change your parent's registered phone number at any time. When it matches a parent account, that parent can view the child information made available through the family link.</p>
-            <Field className="mt-3" value={parentPhone} onChange={(event) => setParentPhone(event.target.value)} placeholder="Parent's phone number" aria-label="Parent's phone number" inputMode="tel" />
-            {parentLinkMessage ? <p className="mt-2 text-xs text-miss">{parentLinkMessage}</p> : null}
-            <Btn className="mt-3" disabled={parentLinkState === "saving" || parentLinkState === "loading"} onClick={async () => {
-              setParentLinkState("saving");
-              setParentLinkMessage("");
-              const result = await setStudentParentPhone(parentPhone);
-              if (result.ok) {
-                setParentLinkState("ready");
-                setParentLinkMessage(parentPhone.trim() ? "Parent account linked successfully." : "Parent link removed.");
-              } else {
-                setParentLinkState("error");
-                setParentLinkMessage(result.error);
-              }
-            }}>{parentLinkState === "saving" ? "Saving…" : "Save parent's phone"}</Btn>
+      <div className="flex items-center gap-2">
+        {view !== "menu" ? <button type="button" className="min-h-10 rounded-xl border border-line px-3 text-sm font-semibold" onClick={() => setView("menu")}>← Profile</button> : null}
+        <h2 className="font-display text-3xl text-navy">{view === "menu" ? "Profile" : view === "details" ? "Personal information" : view === "photo" ? "Profile picture" : view === "pin" ? (me.id === "MCA01" ? "Director Centre PIN" : "Change login PIN") : view === "lead-desk" ? "Protected access" : "Account access"}</h2>
+      </div>
+
+      {view === "menu" ? (
+        <>
+          <Card>
+            <div className="flex items-center gap-3">
+              <img src={me.photo} alt="" className="size-20 shrink-0 rounded-full border border-line object-cover" />
+              <div className="min-w-0">
+                <h3 className="break-words text-lg font-bold">{me.fullName}</h3>
+                <p className="text-sm text-muted">{compactId(me.id)} · Level {me.level} · {me.role}</p>
+                <p className="break-all text-xs text-muted">{me.email}</p>
+              </div>
+            </div>
+          </Card>
+          <div className="space-y-2">
+            {entry("Personal information", "View and edit your name, contact and academic details.", "details")}
+            {entry("Profile picture", "Submit a new profile picture for review.", "photo")}
+            {entry(me.id === "MCA01" ? "Director Centre PIN" : "Change login PIN", "Update only this account PIN.", "pin")}
+            {me.id === "MCA01" ? entry("Protected access", "Manage your separate Lead Desk PIN.", "lead-desk") : null}
+            {entry("Account access", "Switch accounts, sign out or sign out other devices.", "account")}
+            {me.id === "MCA01" ? <button type="button" onClick={() => push({ name: "dmc" })} className="flex min-h-16 w-full items-center justify-between gap-3 rounded-xl border border-line bg-card p-3 text-left"><span><span className="block text-sm font-semibold">Director Management Centre</span><span className="mt-1 block text-xs text-muted">Open the separately protected Director area.</span></span><span aria-hidden="true">›</span></button> : null}
           </div>
-        ) : null}
-        {me.role === "student" ? (
-          <div className="mt-4 rounded-2xl border border-line bg-card p-3">
-            <p className="font-semibold">Request coins from your parent</p>
-            <p className="mt-1 text-xs text-muted">Your linked parent will receive this request. Coins are not added until the parent completes a verified purchase for your account.</p>
-            <Field className="mt-3" type="number" min="1" max="100000" value={coinRequestAmount} onChange={(event) => setCoinRequestAmount(event.target.value)} placeholder="Number of coins" aria-label="Number of coins requested" />
-            <Field className="mt-2" value={coinRequestNote} onChange={(event) => setCoinRequestNote(event.target.value)} placeholder="Optional note" aria-label="Note to parent" />
-            <Btn className="mt-3" disabled={coinRequestBusy || !/^\d+$/.test(coinRequestAmount) || Number(coinRequestAmount) < 1 || Number(coinRequestAmount) > 100000} onClick={async () => {
-              setCoinRequestBusy(true);
-              setCoinRequestMessage("");
-              const result = await requestParentCoins(Number(coinRequestAmount), coinRequestNote);
-              setCoinRequestBusy(false);
-              setCoinRequestMessage(result.ok ? "Your coin request has been sent to your parent." : result.error);
-            }}>{coinRequestBusy ? "Sending…" : "Send coin request"}</Btn>
-            {coinRequestMessage ? <p className="mt-2 text-xs text-muted">{coinRequestMessage}</p> : null}
-          </div>
-        ) : null}
-        <label className="mt-3 block text-sm font-semibold">
-          Replace portrait
-          <input
-            className="mt-1 block w-full text-sm"
-            type="file"
-            accept="image/*"
-            onChange={async (event) => {
-              const file = event.target.files?.[0];
-              if (!file) return;
-              const data = await fileToData(file);
-              await ingest(data);
-            }}
-          />
-        </label>
-        <Btn className="mt-4" tone="ghost" onClick={() => logoutOthers()}>
-          Log out of other phones
-        </Btn>
-        <Btn className="mt-2" tone="paper" onClick={() => logout()}>
-          Sign out
-        </Btn>
-      </Card>
+        </>
+      ) : null}
+
+      {view === "details" ? (
+        <Card>
+          <p className="text-sm text-muted">Your email address is read-only. Other profile details can be edited here.</p>
+          <label className="mt-3 block text-sm font-semibold">Title / salutation
+            <select className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-3 text-sm" value={details.salutation} onChange={(event) => setDetails((current) => ({ ...current, salutation: event.target.value as "Mr" | "Miss" | "Mrs" | "" }))}>
+              <option value="">No title</option><option value="Mr">Mr</option><option value="Miss">Miss</option><option value="Mrs">Mrs</option>
+            </select>
+          </label>
+          <label className="mt-3 block text-sm font-semibold">Full name<Field className="mt-1" value={details.fullName} onChange={(event) => setDetails((current) => ({ ...current, fullName: event.target.value }))} autoComplete="name" /></label>
+          <label className="mt-3 block text-sm font-semibold">Email address<Field className="mt-1" value={me.email} readOnly aria-label="Email address" /></label>
+          <label className="mt-3 block text-sm font-semibold">Your contact phone number<Field className="mt-1" type="tel" inputMode="tel" autoComplete="tel" value={details.phone} onChange={(event) => setDetails((current) => ({ ...current, phone: event.target.value }))} /></label>
+          <p className="mt-1 text-xs text-muted">Only authorized Mathematics Clinic administrators can see your number and call you.</p>
+          <label className="mt-3 block text-sm font-semibold">Gender
+            <select className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-3 text-sm" value={details.gender} onChange={(event) => setDetails((current) => ({ ...current, gender: event.target.value }))}>
+              <option>Male</option><option>Female</option><option>Other</option><option>Prefer not to say</option>
+            </select>
+          </label>
+          <label className="mt-3 block text-sm font-semibold">Year of birth<Field className="mt-1" type="number" min="1900" max={new Date().getFullYear()} value={details.birthYear} onChange={(event) => setDetails((current) => ({ ...current, birthYear: event.target.value }))} /></label>
+          <label className="mt-3 block text-sm font-semibold">Country<Field className="mt-1" value={details.country} onChange={(event) => setDetails((current) => ({ ...current, country: event.target.value }))} /></label>
+          <label className="mt-3 block text-sm font-semibold">State / region<Field className="mt-1" value={details.state} onChange={(event) => setDetails((current) => ({ ...current, state: event.target.value }))} /></label>
+          <label className="mt-3 block text-sm font-semibold">Academic level
+            <select className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-3 text-sm" value={details.level} onChange={(event) => setDetails((current) => ({ ...current, level: event.target.value }))}>
+              <option value="1">Level 1</option><option value="2">Level 2</option><option value="3">Level 3</option>
+            </select>
+          </label>
+          {detailsError ? <p role="alert" className="mt-3 text-sm text-miss">{detailsError}</p> : null}
+          {detailsMessage ? <p role="status" className="mt-3 text-sm text-clinic">{detailsMessage}</p> : null}
+          <Btn className="mt-4 w-full" disabled={detailsBusy} onClick={() => void saveDetails()}>{detailsBusy ? "Saving…" : "Save personal information"}</Btn>
+        </Card>
+      ) : null}
+
+      {view === "photo" ? (
+        <Card>
+          <div className="flex items-center gap-3"><img src={me.photo} alt="" className="size-20 rounded-full border border-line object-cover" /><div><p className="font-semibold">Current picture</p><p className="text-xs text-muted">Your picture is stored in private account storage. Only signed-in app sessions receive a temporary display link.</p></div></div>
+          <label className="mt-4 block text-sm font-semibold">Choose a new picture
+            <input className="mt-2 block w-full text-sm" type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => setProfileImageFile(event.target.files?.[0] ?? null)} />
+          </label>
+          {profileImageMessage ? <p role="status" className="mt-3 text-sm text-muted">{profileImageMessage}</p> : null}
+          <Btn className="mt-3 w-full" disabled={!profileImageFile || profileImageBusy} onClick={() => void savePhoto()}>{profileImageBusy ? "Submitting…" : "Save new picture"}</Btn>
+        </Card>
+      ) : null}
+
+      {view === "pin" ? (
+        <Card>
+          <p className="text-sm text-muted">Keep your existing four-digit PIN until you choose a new one. Your current PIN is verified securely by Supabase.</p>
+          <label className="mt-3 block text-sm font-semibold">Current PIN<Field className="mt-1" type="password" inputMode="numeric" maxLength={4} value={currentPin} onChange={(event) => setCurrentPin(event.target.value.replace(/\D/g, "").slice(0, 4))} /></label>
+          <label className="mt-3 block text-sm font-semibold">New PIN<Field className="mt-1" type="password" inputMode="numeric" maxLength={4} value={newPin} onChange={(event) => setNewPin(event.target.value.replace(/\D/g, "").slice(0, 4))} /></label>
+          <label className="mt-3 block text-sm font-semibold">Confirm new PIN<Field className="mt-1" type="password" inputMode="numeric" maxLength={4} value={confirmPin} onChange={(event) => setConfirmPin(event.target.value.replace(/\D/g, "").slice(0, 4))} /></label>
+          {pinMessage ? <p role="status" className="mt-3 text-sm text-muted">{pinMessage}</p> : null}
+          <Btn className="mt-3 w-full" disabled={pinBusy} onClick={() => void submitPinChange()}>{pinBusy ? "Changing PIN…" : "Change PIN"}</Btn>
+        </Card>
+      ) : null}
+
+      {view === "lead-desk" ? <DirectorLeadDeskSecurity /> : null}
+
+      {view === "account" ? (
+        <Card>
+          <h3 className="font-semibold">Account access</h3>
+          <p className="mt-1 text-sm text-muted">Switching accounts requires the other account's four-digit PIN.</p>
+          <Btn className="mt-3 w-full" tone="ghost" onClick={() => window.dispatchEvent(new Event("mc-open-account-switcher"))}>Switch account</Btn>
+          <Btn className="mt-2 w-full" tone="ghost" onClick={() => logoutOthers()}>Sign out of other devices</Btn>
+          <Btn className="mt-2 w-full" tone="paper" onClick={() => logout()}>Sign out of this account</Btn>
+        </Card>
+      ) : null}
     </div>
   );
 }
 
-function fileToData(file: File) {
-  return new Promise<string>((resolve) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result));
-    reader.readAsDataURL(file);
-  });
-}
+
 
 type ClinicSecurityNotice = {
   id: string;
