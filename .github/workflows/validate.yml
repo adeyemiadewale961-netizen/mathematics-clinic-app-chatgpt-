@@ -69,6 +69,9 @@ jobs:
           elif [ -d .output ]; then
             cd .output
             zip -qr ../release/mathematics-clinic-web-build.zip .
+          elif [ -d dist ]; then
+            cd dist
+            zip -qr ../release/mathematics-clinic-web-build.zip .
           else
             echo "Expected .vercel/output or .output was not created by build:web"
             exit 1
