@@ -57,7 +57,18 @@ Deno.serve(async (request: Request) => {
     .eq("clinic_id", identity.clinic_id).maybeSingle();
   if (accountError) return json({ error: "Your Clinic PIN could not be checked." }, 503);
   if (!account || account.account_status !== "active") return json({ error: "Your Clinic account is not active." }, 403);
-  if (!account.pin_hash || account.pin_hash_scheme !== "bcrypt") {
+  let credentialHash = account.pin_hash;
+  let credentialScheme = account.pin_hash_scheme;
+  if (mode === "staff" && isDirector) {
+    const { data: leadDeskCredential, error: leadDeskError } = await admin.from("mc_user_pin_credentials")
+      .select("pin_hash,pin_hash_scheme").eq("user_id", actorId).eq("credential_scope", "lead_desk").maybeSingle();
+    if (leadDeskError) return json({ error: "The separate Lead Desk PIN could not be checked." }, 503);
+    credentialHash = leadDeskCredential?.pin_hash ?? null;
+    credentialScheme = leadDeskCredential?.pin_hash_scheme ?? null;
+    if (!credentialHash || credentialScheme !== "bcrypt") {
+      return json({ error: "The Director must configure the separate Lead Desk PIN in Profile before opening this desk." }, 409);
+    }
+  } else if (!credentialHash || credentialScheme !== "bcrypt") {
     return json({ error: "This account needs a secure PIN setup before the desk can be unlocked." }, 409);
   }
 
@@ -69,7 +80,7 @@ Deno.serve(async (request: Request) => {
   }
 
   let matches = false;
-  try { matches = await bcrypt.compare(pin, account.pin_hash); } catch { matches = false; }
+  try { matches = await bcrypt.compare(pin, credentialHash); } catch { matches = false; }
   if (!matches) {
     const { data: failure, error: failureError } = await admin.rpc("mc_clinic_record_pin_failure_with_alert", {
       p_clinic_id: identity.clinic_id,
@@ -88,7 +99,7 @@ Deno.serve(async (request: Request) => {
   const { error: clearError } = await admin.rpc("mc_clinic_clear_pin_failures", { p_clinic_id: identity.clinic_id });
   if (clearError) return json({ error: "PIN verified, but the security counter could not be cleared." }, 503);
   const { error: auditError } = await admin.from("mc_clinic_pin_security_audit").insert({
-    clinic_id: identity.clinic_id, actor_user_id: actorId, action: "pin_login_succeeded",
+    clinic_id: identity.clinic_id, actor_user_id: actorId, action: mode === "staff" && isDirector ? "director_lead_desk_unlock_succeeded" : "pin_login_succeeded",
   });
   if (auditError) return json({ error: "PIN verified, but the security audit could not be saved." }, 503);
   return json({ ok: true, mode, idle_lock_seconds: 15 });
