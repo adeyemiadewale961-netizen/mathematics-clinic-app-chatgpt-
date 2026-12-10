@@ -38,7 +38,7 @@ Deno.serve(async (request: Request) => {
   const userId = auth.user.id;
   const admin = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
   const { data: staffGrant, error: staffGrantError } = await admin.from("user_roles")
-    .select("user_id").eq("user_id", userId).in("role", ["director", "admin", "lead", "lead_admin"]).limit(1);
+    .select("user_id").eq("user_id", userId).in("role", ["director", "admin", "lead", "lead_admin"]).is("branch_id", null).limit(1);
   if (staffGrantError) return json({ error: "Customer Care permissions could not be checked" }, 500);
   const staff = isStaff(userId) || Boolean(staffGrant?.length);
   const { data: appSettings, error: settingsError } = await admin.from("mc_app_settings")
