@@ -24,6 +24,7 @@ import {
   Home,
   Lock,
   LogOut,
+  LayoutGrid,
   Megaphone,
   MessagesSquare,
   Pin,
@@ -204,6 +205,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const graduate = useClinic((s) => s.graduate);
   const [switcher, setSwitcher] = useState(false);
   const [tabFocused, setTabFocused] = useState(false);
+  const [tabsPickerOpen, setTabsPickerOpen] = useState(false);
   const [introOpen, setIntroOpen] = useState(false);
   const [knownAccounts, setKnownAccounts] = useState<Array<{ id: string; fullName: string; photo: string }>>([]);
   const [charge, setCharge] = useState<ChargeRequest | null>(null);
@@ -229,6 +231,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const clearCoinNeed = useClinic((s) => s.clearCoinNeed);
   const [switchPin, setSwitchPin] = useState("");
   const [switchTarget, setSwitchTarget] = useState<string | null>(null);
+  const focusNavigation = useClinic((s) => s.focusNavigation);
   const staffTriggered = useRef(false);
 
   const tabs = TABS.filter((tab) => shown(tab.feature)).map((tab) =>
@@ -240,6 +243,13 @@ export function Shell({ children }: { children: ReactNode }) {
   const screen = stack[stack.length - 1] ?? { name: "home" as const };
   const atRoot = stack.length < 2;
   const title = screenTitle(screen);
+
+  useEffect(() => {
+    if (!focusNavigation) {
+      setTabFocused(false);
+      setTabsPickerOpen(false);
+    }
+  }, [focusNavigation]);
 
   useEffect(() => {
     try {
@@ -440,6 +450,17 @@ export function Shell({ children }: { children: ReactNode }) {
                 </button>
               ) : null}
               <p className="min-w-0 flex-1 truncate text-sm font-semibold">{title}</p>
+              {focusNavigation && activeTab !== "home" ? (
+                <button
+                  className="inline-flex min-h-9 items-center gap-1 rounded-full bg-white/15 px-3 text-xs font-bold text-white"
+                  aria-label={tabsPickerOpen ? "Hide tabs" : "Show tabs"}
+                  aria-expanded={tabsPickerOpen}
+                  onClick={() => setTabsPickerOpen((open) => !open)}
+                >
+                  <LayoutGrid className="size-4" />
+                  {tabsPickerOpen ? "Close" : "Tabs"}
+                </button>
+              ) : null}
               <button className="inline-flex size-9 items-center justify-center rounded-full bg-white/15 text-white" aria-label="Share this screen"
                 onClick={async () => {
                   const shareText = "Mathematics Clinic · " + title + "\n" + screenBrief(screen);
@@ -594,8 +615,8 @@ export function Shell({ children }: { children: ReactNode }) {
             {children}
           </main>
 
-          {!tabFocused && atRoot ? (
-            <nav className="sticky bottom-0 z-20 flex gap-1 overflow-x-auto border-t border-line bg-card px-2 py-2">
+          {atRoot && (!focusNavigation || activeTab === "home" || tabsPickerOpen) ? (
+            <nav aria-label="Main sections" className="sticky bottom-0 z-20 flex gap-1 overflow-x-auto border-t border-line bg-card px-2 py-2">
             {tabs.map((tab) => {
               const Icon = ICONS[tab.id];
               const on = tab.id === activeTab;
@@ -603,7 +624,7 @@ export function Shell({ children }: { children: ReactNode }) {
                 <button
                   key={tab.id}
                   className={`flex min-h-11 min-w-16 flex-1 flex-col items-center justify-center rounded-2xl px-2 text-xs font-bold ${on ? "bg-navy text-paper" : "text-ink"}`}
-                  onClick={() => { setTab(tab.id); setTabFocused(tab.id !== "home"); }}
+                  onClick={() => { setTab(tab.id); setTabFocused(focusNavigation && tab.id !== "home"); setTabsPickerOpen(false); }}
                   aria-label={tab.label}
                 >
                   <Icon className="size-6" strokeWidth={2.4} />
