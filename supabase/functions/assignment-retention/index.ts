@@ -85,10 +85,16 @@ Deno.serve(async (request) => {
 
       const stamp = new Date().toISOString();
       if (job.object_type === "assignment_order") {
-        const { error } = await db.from("mc_assignment_orders").update({
+        const { data: orderRow, error: orderReadError } = await db.from("mc_assignment_orders")
+          .select("delivery_channel").eq("id", job.object_id).maybeSingle();
+        if (orderReadError) throw new Error("assignment_metadata_read_failed");
+        const orderPurge: Record<string, unknown> = {
           question_text: null, drive_question_file_ids: [], drive_solution_file_ids: [], attachment_paths: [],
-          private_drive_file_id: null, delivery_url: null, content_deleted_at: stamp,
-        }).eq("id", job.object_id);
+          private_drive_file_id: null, content_deleted_at: stamp,
+        };
+        // A delivered YouTube solution remains on the official channel; do not erase its link.
+        if (orderRow?.delivery_channel !== "youtube_link") orderPurge.delivery_url = null;
+        const { error } = await db.from("mc_assignment_orders").update(orderPurge).eq("id", job.object_id);
         if (error) throw new Error("assignment_text_purge_failed");
         const { error: solutionError } = await db.from("mc_assignment_solution_submissions").update({
           solution_text: null, attachment_paths: [], drive_solution_file_ids: [], content_deleted_at: stamp,
