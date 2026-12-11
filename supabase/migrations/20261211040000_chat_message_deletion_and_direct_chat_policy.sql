@@ -499,3 +499,222 @@ end;
 $$;
 revoke all on function public.mc_list_my_linked_parent_clinic_ids() from public,anon;
 grant execute on function public.mc_list_my_linked_parent_clinic_ids() to authenticated;
+
+
+-- Parent/guardian control of a learner's group-chat access. Existing learners
+-- remain enabled by default; a linked parent can disable access at any time.
+create table if not exists public.mc_child_social_controls (
+  child_clinic_id text primary key references public.mc_clinic_accounts(clinic_id) on delete cascade,
+  group_chat_enabled boolean not null default true,
+  updated_by uuid references auth.users(id) on delete set null,
+  updated_at timestamptz not null default now()
+);
+alter table public.mc_child_social_controls enable row level security;
+revoke all on public.mc_child_social_controls from public,anon,authenticated;
+grant all on public.mc_child_social_controls to service_role;
+
+create or replace function public.mc_student_group_chat_enabled()
+returns boolean
+language plpgsql
+security definer
+stable
+set search_path = ''
+as $$
+declare
+  v_clinic_id text;
+  v_role text;
+  v_enabled boolean;
+begin
+  select l.clinic_id,a.account_role into v_clinic_id,v_role
+  from public.mc_clinic_identity_links l
+  join public.mc_clinic_accounts a on a.clinic_id=l.clinic_id
+  where l.user_id=auth.uid() and a.account_status='active';
+  if v_role<>'student' or v_clinic_id is null then return false; end if;
+  select c.group_chat_enabled into v_enabled
+  from public.mc_child_social_controls c where c.child_clinic_id=v_clinic_id;
+  return coalesce(v_enabled,true);
+end;
+$$;
+
+create or replace function public.mc_set_child_social_chat_enabled(
+  p_child_clinic_id text,
+  p_enabled boolean
+) returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_parent_clinic_id text;
+  v_role text;
+begin
+  if auth.uid() is null then raise exception 'Sign in as the linked parent or guardian'; end if;
+  select l.clinic_id,a.account_role into v_parent_clinic_id,v_role
+  from public.mc_clinic_identity_links l
+  join public.mc_clinic_accounts a on a.clinic_id=l.clinic_id
+  where l.user_id=auth.uid() and a.account_status='active';
+  if v_role<>'parent' or v_parent_clinic_id is null then
+    raise exception 'Only a linked parent or guardian can manage this setting';
+  end if;
+  if not exists(select 1 from public.mc_parent_child_links f
+    where f.parent_clinic_id=v_parent_clinic_id and f.child_clinic_id=upper(trim(p_child_clinic_id))) then
+    raise exception 'This learner is not linked to your parent account';
+  end if;
+  insert into public.mc_child_social_controls(child_clinic_id,group_chat_enabled,updated_by,updated_at)
+    values(upper(trim(p_child_clinic_id)),p_enabled,auth.uid(),now())
+    on conflict(child_clinic_id) do update
+      set group_chat_enabled=excluded.group_chat_enabled,updated_by=excluded.updated_by,updated_at=now();
+  return true;
+end;
+$$;
+
+create or replace function public.mc_list_my_child_social_chat_controls()
+returns table(child_clinic_id text,child_name text,group_chat_enabled boolean)
+language plpgsql
+security definer
+stable
+set search_path = ''
+as $$
+declare
+  v_parent_clinic_id text;
+begin
+  select l.clinic_id into v_parent_clinic_id
+  from public.mc_clinic_identity_links l
+  join public.mc_clinic_accounts a on a.clinic_id=l.clinic_id
+  where l.user_id=auth.uid() and a.account_role='parent' and a.account_status='active';
+  if v_parent_clinic_id is null then return; end if;
+  return query
+    select f.child_clinic_id,a.full_name,coalesce(c.group_chat_enabled,true)
+    from public.mc_parent_child_links f
+    join public.mc_clinic_accounts a on a.clinic_id=f.child_clinic_id
+    left join public.mc_child_social_controls c on c.child_clinic_id=f.child_clinic_id
+    where f.parent_clinic_id=v_parent_clinic_id
+    order by a.full_name;
+end;
+$$;
+
+create or replace function public.mc_open_association_conversation(p_association_id text)
+returns uuid
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_user uuid := auth.uid();
+  v_role text;
+  v_status text;
+  v_title text;
+  v_conversation uuid;
+begin
+  if v_user is null then raise exception 'Sign in to open this conversation'; end if;
+  select a.account_role,a.account_status into v_role,v_status
+  from public.mc_clinic_identity_links l
+  join public.mc_clinic_accounts a on a.clinic_id=l.clinic_id
+  where l.user_id=v_user;
+  if v_role is null or v_status <> 'active' then raise exception 'Your account is not active'; end if;
+  if v_role='student' and not public.mc_student_group_chat_enabled() then
+    raise exception 'Your parent or guardian has turned off group chat for this account';
+  end if;
+  if not (
+    (v_role='student' and p_association_id in ('student','student-teacher'))
+    or (v_role='teacher' and p_association_id in ('teacher','student-teacher','pta'))
+    or (v_role='parent' and p_association_id in ('parent','pta'))
+    or (v_role in ('lead','director','lead_admin') and p_association_id in ('student','student-teacher','teacher','pta','parent'))
+  ) then raise exception 'This association is not available to your account'; end if;
+  v_title := case p_association_id
+    when 'student' then 'Student Association'
+    when 'student-teacher' then 'Student–Teacher Association'
+    when 'teacher' then 'Teacher Association'
+    when 'pta' then 'Parent–Teacher Association'
+    when 'parent' then 'Parent Association'
+    else null end;
+  if v_title is null then raise exception 'Unknown association'; end if;
+  insert into public.mc_conversations(conversation_type,title,created_by,association_id)
+  values('group',v_title,v_user,p_association_id)
+  on conflict(association_id) where association_id is not null do nothing;
+  select id into v_conversation from public.mc_conversations where association_id=p_association_id;
+  insert into public.mc_conversation_members(conversation_id,user_id,member_role)
+  values(v_conversation,v_user,v_role)
+  on conflict(conversation_id,user_id) do nothing;
+  return v_conversation;
+end;
+$$;
+
+create or replace function public.mc_send_association_message(
+  p_association_id text,
+  p_body text default '',
+  p_voice_path text default null,
+  p_voice_seconds integer default null,
+  p_idempotency_key text default null
+) returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_user uuid := auth.uid();
+  v_role text;
+  v_conversation uuid;
+  v_fee integer := 0;
+  v_message public.mc_messages%rowtype;
+  v_wallet jsonb;
+  v_key text;
+  v_body text := coalesce(p_body,'');
+begin
+  if v_user is null then raise exception 'Sign in to send a message'; end if;
+  v_conversation := public.mc_open_association_conversation(p_association_id);
+  select a.account_role into v_role
+  from public.mc_clinic_identity_links l
+  join public.mc_clinic_accounts a on a.clinic_id=l.clinic_id
+  where l.user_id=v_user;
+  if v_role='student' and (
+    v_body ~* '[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}'
+    or v_body ~* '(https?://|www\.)'
+    or length(regexp_replace(v_body,'[^0-9]','','g')) between 10 and 15
+  ) then
+    raise exception 'For your safety, do not share phone numbers, email addresses or external links in group chat. Ask your parent or guardian for help.';
+  end if;
+  if length(trim(v_body))=0 and p_voice_path is null then
+    raise exception 'Write a message or record a voice note';
+  end if;
+  if p_voice_path is not null then
+    if p_voice_seconds is null or p_voice_seconds<1 or p_voice_seconds>60 then
+      raise exception 'Voice notes can be up to one minute';
+    end if;
+    if split_part(p_voice_path,'/',1)<>v_conversation::text
+      or split_part(p_voice_path,'/',2)<>v_user::text then
+      raise exception 'Invalid voice note';
+    end if;
+    v_fee := greatest(1,ceil(p_voice_seconds*10.0/60.0)::integer);
+    if not coalesce((select charges_enabled from public.mc_coin_charge_controls where id=true),false) then v_fee:=0; end if;
+  end if;
+  v_key := coalesce(nullif(trim(p_idempotency_key),''),'association-message:'||gen_random_uuid()::text);
+  if length(v_key)<8 or length(v_key)>200 then raise exception 'Invalid message reference'; end if;
+  select * into v_message from public.mc_messages
+    where sender_user_id=v_user and idempotency_key=v_key;
+  if found then return jsonb_build_object('id',v_message.id,'duplicate',true); end if;
+  if v_fee>0 then
+    v_wallet := public.mc_wallet_post_transaction(
+      v_user,-v_fee,'chat_voice_message','chat-voice:'||v_key,v_user,
+      'association_chat',v_conversation::text,
+      jsonb_build_object('voice_seconds',p_voice_seconds,'rate_per_minute',10)
+    );
+  end if;
+  insert into public.mc_messages(room_id,sender_user_id,body,voice_path,voice_seconds,voice_coins,idempotency_key)
+  values(v_conversation::text,v_user,v_body,p_voice_path,p_voice_seconds,v_fee,v_key)
+  returning * into v_message;
+  return jsonb_build_object('id',v_message.id,'duplicate',false,'voice_coins',v_fee,
+    'wallet_balance',case when v_wallet is null then null else v_wallet->'balance' end);
+end;
+$$;
+
+revoke all on function public.mc_student_group_chat_enabled() from public,anon;
+revoke all on function public.mc_set_child_social_chat_enabled(text,boolean) from public,anon;
+revoke all on function public.mc_list_my_child_social_chat_controls() from public,anon;
+revoke all on function public.mc_open_association_conversation(text) from public,anon;
+revoke all on function public.mc_send_association_message(text,text,text,integer,text) from public,anon;
+grant execute on function public.mc_student_group_chat_enabled() to authenticated;
+grant execute on function public.mc_set_child_social_chat_enabled(text,boolean) to authenticated;
+grant execute on function public.mc_list_my_child_social_chat_controls() to authenticated;
+grant execute on function public.mc_open_association_conversation(text) to authenticated;
+grant execute on function public.mc_send_association_message(text,text,text,integer,text) to authenticated;
