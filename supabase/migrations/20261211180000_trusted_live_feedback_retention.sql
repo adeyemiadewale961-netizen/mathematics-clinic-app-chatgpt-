@@ -78,7 +78,7 @@ create trigger mc_live_booking_trusted_teacher_guard
   for each row execute function public.mc_enforce_trusted_live_teacher();
 drop trigger if exists mc_live_offer_trusted_teacher_guard on public.mc_live_session_teacher_offers;
 create trigger mc_live_offer_trusted_teacher_guard
-  before insert or update of teacher_user_id on public.mc_live_session_teacher_offers
+  before insert or update of teacher_user_id, offer_status on public.mc_live_session_teacher_offers
   for each row execute function public.mc_enforce_trusted_live_teacher();
 
 -- Feedback supports each assignment, live session, recorded video, lesson and section.
