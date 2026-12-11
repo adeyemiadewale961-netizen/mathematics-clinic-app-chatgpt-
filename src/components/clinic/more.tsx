@@ -47,7 +47,7 @@ export function ResearchScreen() {
             <input type="checkbox" checked={audioOn} onChange={(e) => setAudioOn(e.target.checked)} />
             Attach a voice note · extra ₦{audioFee}
           </label>
-          {audioOn ? <VoiceNote disabled={false} onSave={setVoice} /> : null}
+          {audioOn ? <VoiceNote disabled={true} onSave={setVoice} /> : null}
           {voice && audioOn ? <audio controls src={voice} className="mt-2 w-full" /> : null}
           {error ? <p className="mt-2 text-sm text-miss">{error}</p> : null}
           <Btn
