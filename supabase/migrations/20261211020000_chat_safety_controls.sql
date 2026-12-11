@@ -20,6 +20,7 @@ create table if not exists public.mc_chat_message_reports (
   message_id uuid not null,
   reported_by uuid not null references auth.users(id) on delete cascade,
   reported_user_id uuid not null,
+  message_excerpt text not null default '',
   reason text not null check (reason in ('harassment','bullying','spam','inappropriate','threats','other')),
   details text not null default '',
   status text not null default 'open' check (status in ('open','reviewing','actioned','dismissed')),
@@ -97,6 +98,10 @@ begin
   if char_length(trim(coalesce(p_details,''))) < 5 or char_length(trim(coalesce(p_details,''))) > 1000 then
     raise exception 'Report details must be between 5 and 1000 characters';
   end if;
+  if (select count(*) from public.mc_chat_message_reports r
+      where r.reported_by = v_user and r.created_at > now() - interval '24 hours') >= 20 then
+    raise exception 'You have reached the daily message-report limit';
+  end if;
   select * into v_message from public.mc_messages where id = p_message_id;
   if not found or v_message.sender_user_id = v_user then
     raise exception 'This message cannot be reported';
@@ -107,8 +112,8 @@ begin
   ) then
     raise exception 'You cannot report a message outside your chat';
   end if;
-  insert into public.mc_chat_message_reports(message_id, reported_by, reported_user_id, reason, details)
-  values (p_message_id, v_user, v_message.sender_user_id, p_reason, trim(p_details))
+  insert into public.mc_chat_message_reports(message_id, reported_by, reported_user_id, message_excerpt, reason, details)
+  values (p_message_id, v_user, v_message.sender_user_id, left(v_message.body,1000), p_reason, trim(p_details))
   on conflict (message_id, reported_by) do nothing
   returning id into v_id;
   if v_id is null then
@@ -138,8 +143,14 @@ begin
       'id',m.id,
       'sender_user_id',m.sender_user_id,
       'sender_name',coalesce(a.full_name,'Member'),
-      'body',m.body,
-      'voice_path',m.voice_path,
+      'body',case when exists(
+        select 1 from public.mc_chat_user_blocks b
+        where b.blocker_user_id=v_user and b.blocked_user_id=m.sender_user_id
+      ) then '' else m.body end,
+      'voice_path',case when exists(
+        select 1 from public.mc_chat_user_blocks b
+        where b.blocker_user_id=v_user and b.blocked_user_id=m.sender_user_id
+      ) then null else m.voice_path end,
       'voice_seconds',m.voice_seconds,
       'voice_coins',m.voice_coins,
       'blocked_by_me',exists(
