@@ -418,6 +418,12 @@ export function SettingsScreen() {
   const [deletionConfirmation, setDeletionConfirmation] = useState("");
   const [deletionBusy, setDeletionBusy] = useState(false);
   const [deletionMessage, setDeletionMessage] = useState("");
+  const [deletionRequests, setDeletionRequests] = useState<Array<{
+    id: string; clinic_id: string; full_name: string; phone: string; email: string;
+    request_channel: string; status: string; requested_at: string;
+  }>>([]);
+  const [deletionQueueMessage, setDeletionQueueMessage] = useState("");
+  const [deletionQueueBusy, setDeletionQueueBusy] = useState(false);
   useEffect(() => {
     let active = true;
     void (async () => {
@@ -437,6 +443,45 @@ export function SettingsScreen() {
     })();
     return () => { active = false; };
   }, []);
+  const refreshDeletionRequests = async () => {
+    if (!supabase || !isClinicDirector) return;
+    setDeletionQueueBusy(true);
+    setDeletionQueueMessage("");
+    try {
+      const { data, error } = await supabase.functions.invoke("clinic-account-deletion", { body: { action: "list_requests" } });
+      if (error) throw error;
+      if (data?.ok !== true || !Array.isArray(data.requests)) throw new Error(data?.error ?? "The deletion request queue could not be loaded.");
+      setDeletionRequests(data.requests);
+    } catch (cause) {
+      setDeletionQueueMessage(cause instanceof Error ? cause.message : "The deletion request queue could not be loaded.");
+    } finally {
+      setDeletionQueueBusy(false);
+    }
+  };
+
+  const updateDeletionRequest = async (requestId: string, status: "reviewing" | "denied") => {
+    if (!supabase || !isClinicDirector) return;
+    if (status === "denied" && !window.confirm("Decline this account deletion request?")) return;
+    setDeletionQueueBusy(true);
+    setDeletionQueueMessage("");
+    try {
+      const { data, error } = await supabase.functions.invoke("clinic-account-deletion", {
+        body: { action: "update_request", request_id: requestId, status },
+      });
+      if (error) throw error;
+      if (data?.ok !== true) throw new Error(data?.error ?? "The request could not be updated.");
+      await refreshDeletionRequests();
+    } catch (cause) {
+      setDeletionQueueMessage(cause instanceof Error ? cause.message : "The request could not be updated.");
+    } finally {
+      setDeletionQueueBusy(false);
+    }
+  };
+
+  useEffect(() => {
+    if (isClinicDirector) void refreshDeletionRequests();
+  }, [isClinicDirector, me?.id]);
+
   const updateCounselorCallControl = async (enabled: boolean) => {
     if (!supabase || !isClinicDirector) return;
     setCallControlBusy(true); setCallControlMessage("");
@@ -509,6 +554,34 @@ export function SettingsScreen() {
         <Btn className="mt-3" tone="clinic" disabled={pinBusy} onClick={() => void submitPinChange()}>{pinBusy ? "Changing PIN…" : "Change PIN"}</Btn>
       </Card>
 
+      {isClinicDirector ? (
+        <Card>
+          <div className="flex items-center justify-between gap-2">
+            <p className="font-semibold">Account deletion requests</p>
+            <Btn size="sm" tone="ghost" disabled={deletionQueueBusy} onClick={() => void refreshDeletionRequests()}>
+              {deletionQueueBusy ? "Loading…" : "Refresh"}
+            </Btn>
+          </div>
+          <p className="mt-1 text-xs text-muted">Verified requests awaiting review. Start review or decline. Permanent deletion is not automated until dependent education, safeguarding and financial records have been checked.</p>
+          {deletionQueueMessage ? <p role="alert" className="mt-2 text-sm text-miss">{deletionQueueMessage}</p> : null}
+          {deletionRequests.length === 0 && !deletionQueueBusy
+            ? <p className="mt-2 text-sm text-muted">No pending deletion requests.</p>
+            : null}
+          <div className="mt-2 space-y-2">
+            {deletionRequests.map((request) => (
+              <div key={request.id} className="rounded-xl border border-line p-3">
+                <p className="font-semibold">{request.full_name} · {request.clinic_id}</p>
+                <p className="mt-1 text-xs text-muted">{request.phone} {request.email ? "· " + request.email : ""}</p>
+                <p className="mt-1 text-xs text-muted">Requested {new Date(request.requested_at).toLocaleString()} · {request.request_channel} · {request.status}</p>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {request.status === "pending" ? <Btn size="sm" disabled={deletionQueueBusy} onClick={() => void updateDeletionRequest(request.id, "reviewing")}>Start review</Btn> : null}
+                  <Btn size="sm" tone="miss" disabled={deletionQueueBusy} onClick={() => void updateDeletionRequest(request.id, "denied")}>Decline</Btn>
+                </div>
+              </div>
+            ))}
+          </div>
+        </Card>
+      ) : null}
       {isClinicDirector ? (
         <Card>
           <p className="font-semibold">Counselor calling control</p>
