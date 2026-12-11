@@ -47,7 +47,7 @@ export function AssignmentSolutionOrders() {
     const { data, error } = await supabase
       .from("mc_assignment_orders")
       .select("id,service_type,amount_kobo,currency,status,created_at")
-      .eq("customer_user_id", me.id)
+      .or(`customer_user_id.eq.${me.id},learner_user_id.eq.${me.id}`)
       .order("created_at", { ascending: false })
       .limit(30);
     if (error) {
