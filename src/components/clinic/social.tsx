@@ -818,7 +818,7 @@ export function GuideScreen() {
     { title: "Drills", body: "Choose A to E. A correct letter sounds within half a second. The review holds a film for every question.", action: "Practice", run: () => push({ name: "practice" }) },
     { title: "Competition", body: "Open Competition to take part in scheduled rounds and view standings.", action: "Competition", run: () => setTab("competitions") },
     { title: "Chat", body: "Open Chat to join the association conversations available to your role. Send a text message or a voice note. File and photo attachments are currently unavailable.", action: "Chat", run: () => setTab("chat") },
-    { title: "Associations", body: "Students have Student Association and Student–Teacher Association. Teachers have Teacher Association, Student–Teacher Association and Parent–Teacher Association. Parents have Parent Association and Parent–Teacher Association. Voice notes cost 10 coins per minute, calculated by recording length. File and photo attachments are unavailable.", action: "Associations", run: () => push({ name: "associations" }) },
+    { title: "Associations", body: "Students have Student Association and Student–Teacher Association. Teachers have Teacher Association, Student–Teacher Association and Parent–Teacher Association. Parents have Parent Association and Parent–Teacher Association. Voice notes are temporarily turned off and will be tested after Cloudflare is activated.", action: "Associations", run: () => push({ name: "associations" }) },
     { title: "August", body: "From 1 to 31 August the clinic asks you to stay or advance a level.", action: "Notices", run: () => push({ name: "notifications" }) },
   ];
   return (
@@ -1410,6 +1410,7 @@ type AssociationMessage = {
   voice_seconds: number | null;
   created_at: string;
   voice_url?: string;
+  blocked_by_me?: boolean;
 };
 
 export function AssocScreen({ id }: { id: string }) {
@@ -1419,10 +1420,10 @@ export function AssocScreen({ id }: { id: string }) {
   const [conversationId, setConversationId] = useState("");
   const [userId, setUserId] = useState("");
   const [text, setText] = useState("");
-  const [voiceClip, setVoiceClip] = useState<{ data: string; seconds: number } | null>(null);
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
+  const [blockedUserIds, setBlockedUserIds] = useState<string[]>([]);
   const listEnd = useRef<HTMLDivElement | null>(null);
 
   const refresh = useCallback(async () => {
@@ -1431,6 +1432,12 @@ export function AssocScreen({ id }: { id: string }) {
     const { data: auth, error: authError } = await client.auth.getUser();
     if (authError || !auth.user) throw new Error("Sign in to open this chat.");
     setUserId(auth.user.id);
+    const { data: blockRows, error: blockError } = await client
+      .from("mc_chat_user_blocks")
+      .select("blocked_user_id")
+      .eq("blocker_user_id", auth.user.id);
+    if (blockError) throw blockError;
+    setBlockedUserIds((blockRows ?? []).map((row) => String(row.blocked_user_id)));
     const { data: room, error: roomError } = await client.rpc("mc_open_association_conversation", { p_association_id: id });
     if (roomError) throw roomError;
     const roomId = String(room);
@@ -1469,30 +1476,59 @@ export function AssocScreen({ id }: { id: string }) {
   useEffect(() => { listEnd.current?.scrollIntoView({ behavior: "smooth" }); }, [messages.length]);
 
   const sendMessage = async () => {
-    if (!supabase || sending || (!text.trim() && !voiceClip) || !conversationId) return;
+    if (!supabase || sending || !text.trim() || !conversationId) return;
     setSending(true);
     setError("");
-    let uploadedPath: string | null = null;
     try {
-      if (voiceClip) {
-        const blob = await (await fetch(voiceClip.data)).blob();
-        uploadedPath = conversationId + "/" + userId + "/" + crypto.randomUUID() + ".webm";
-        const uploaded = await supabase.storage.from("mc-chat-voice").upload(uploadedPath, blob, { contentType: blob.type || "audio/webm", upsert: false });
-        if (uploaded.error) throw uploaded.error;
-      }
       const { error: sendError } = await supabase.rpc("mc_send_association_message", {
-        p_association_id: id, p_body: text.trim(), p_voice_path: uploadedPath,
-        p_voice_seconds: voiceClip?.seconds ?? null,
+        p_association_id: id, p_body: text.trim(), p_voice_path: null,
+        p_voice_seconds: null,
         p_idempotency_key: "association-message:" + crypto.randomUUID(),
       });
       if (sendError) throw sendError;
       setText("");
-      setVoiceClip(null);
       await refresh();
     } catch (cause) {
-      if (uploadedPath && supabase) await supabase.storage.from("mc-chat-voice").remove([uploadedPath]);
       setError(cause instanceof Error ? cause.message : "Your message could not be sent.");
     } finally { setSending(false); }
+  };
+
+  const toggleBlock = async (targetUserId: string, targetName: string) => {
+    if (!supabase || targetUserId === userId) return;
+    const blocked = blockedUserIds.includes(targetUserId);
+    if (!window.confirm(blocked ? `Unblock ${targetName}?` : `Block ${targetName}? Their messages will be hidden from you in this chat.`)) return;
+    try {
+      const { error: blockError } = await supabase.rpc("mc_block_chat_user", {
+        p_blocked_user_id: targetUserId,
+        p_blocked: !blocked,
+      });
+      if (blockError) throw blockError;
+      setBlockedUserIds((current) => blocked ? current.filter((id) => id !== targetUserId) : [...current, targetUserId]);
+      await refresh();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "The block setting could not be saved.");
+    }
+  };
+
+  const reportMessage = async (messageId: string) => {
+    if (!supabase) return;
+    const details = window.prompt("Briefly explain why this message should be reviewed. Do not include private information.");
+    if (details === null) return;
+    if (details.trim().length < 5) {
+      setError("Please provide at least five characters so the moderation team can understand the report.");
+      return;
+    }
+    try {
+      const { error: reportError } = await supabase.rpc("mc_report_chat_message", {
+        p_message_id: messageId,
+        p_reason: "other",
+        p_details: details.trim(),
+      });
+      if (reportError) throw reportError;
+      window.alert("Your report has been sent to the moderation team.");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "The report could not be submitted.");
+    }
   };
 
   if (!me || !canAccessAssociation(me.role, id, Boolean(me.subAdmin))) return <Card>This association is not available to your account.</Card>;
@@ -1509,8 +1545,18 @@ export function AssocScreen({ id }: { id: string }) {
             <div key={message.id} className={mine ? "flex justify-end" : "flex justify-start"}>
               <div className={`max-w-[85%] rounded-2xl px-3 py-2 shadow-sm ${mine ? "rounded-br-sm bg-clinic text-white" : "rounded-bl-sm border border-line bg-card text-ink"}`}>
                 {!mine ? <p className="mb-1 text-[11px] font-bold text-clinic">{message.sender_name}</p> : null}
-                {message.body ? <p className="whitespace-pre-wrap break-words text-sm">{message.body}</p> : null}
-                {message.voice_url ? <audio controls preload="none" src={message.voice_url} className="mt-1 max-w-full" /> : null}
+                {message.blocked_by_me && !mine
+                  ? <p className="text-xs opacity-80">You blocked this member. Their messages are hidden.</p>
+                  : <>
+                      {message.body ? <p className="whitespace-pre-wrap break-words text-sm">{message.body}</p> : null}
+                      {message.voice_path ? <p className="mt-1 text-xs opacity-80">Voice notes are temporarily disabled.</p> : null}
+                    </>}
+                {!mine ? <div className="mt-2 flex gap-3 border-t border-current/15 pt-2 text-[10px]">
+                  <button type="button" className="underline" onClick={() => void reportMessage(message.id)}>Report</button>
+                  <button type="button" className="underline" onClick={() => void toggleBlock(message.sender_user_id, message.sender_name)}>
+                    {message.blocked_by_me || blockedUserIds.includes(message.sender_user_id) ? "Unblock" : "Block"}
+                  </button>
+                </div> : null}
                 <p className={`mt-1 text-right text-[10px] ${mine ? "text-white/70" : "text-muted"}`}>{new Date(message.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</p>
               </div>
             </div>
@@ -1519,13 +1565,11 @@ export function AssocScreen({ id }: { id: string }) {
         <div ref={listEnd} />
       </div>
       {error ? <p role="alert" className="mb-2 text-xs text-miss">{error}</p> : null}
-      {voiceClip ? <div className="mb-2 flex items-center justify-between rounded-xl bg-mist px-3 py-2 text-xs"><span>Voice note ready · {voiceClip.seconds}s · {Math.max(1, Math.ceil(voiceClip.seconds * 10 / 60))} coins</span><button onClick={() => setVoiceClip(null)} className="font-bold text-miss">Remove</button></div> : null}
       <div className="sticky bottom-0 flex items-end gap-2 border-t border-line bg-paper pt-3">
         <Field value={text} onChange={(event) => setText(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void sendMessage(); } }} placeholder="Message" aria-label="Message" />
-        <VoiceNote compact disabled={false} onSave={(data, seconds) => setVoiceClip({ data, seconds: seconds ?? 1 })} />
-        <Btn className="size-11 shrink-0 px-0" tone="clinic" disabled={sending || (!text.trim() && !voiceClip)} onClick={() => void sendMessage()} aria-label="Send message"><Send className="size-4" /></Btn>
+        <Btn className="size-11 shrink-0 px-0" tone="clinic" disabled={sending || !text.trim()} onClick={() => void sendMessage()} aria-label="Send message"><Send className="size-4" /></Btn>
       </div>
-      <p className="mt-1 text-[10px] text-muted">Voice notes cost 10 coins per minute, calculated by recording length. File and photo attachments are unavailable.</p>
+      <p className="mt-1 text-[10px] text-muted">Voice notes are temporarily turned off. Existing recordings are retained securely; recording and playback will be tested after Cloudflare is activated.</p>
     </div>
   );
 }
