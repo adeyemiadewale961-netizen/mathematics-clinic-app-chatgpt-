@@ -332,7 +332,7 @@ create trigger mc_customer_feedback_cleanup_trigger
 create table if not exists public.mc_director_controls_audit (
   id bigint generated always as identity primary key,
   actor_user_id uuid not null references auth.users(id) on delete restrict,
-  action text not null check (action in ('live_teacher_trusted','live_teacher_untrusted','content_retention_settings_changed')),
+  action text not null check (action in ('live_teacher_trusted','live_teacher_untrusted','live_teacher_assigned','content_retention_settings_changed')),
   target_user_id uuid references auth.users(id) on delete set null,
   details jsonb not null default '{}'::jsonb,
   created_at timestamptz not null default now()
