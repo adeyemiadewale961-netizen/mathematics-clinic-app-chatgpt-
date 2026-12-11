@@ -33,7 +33,7 @@ Deno.serve(async (request: Request) => {
   let body: Record<string, unknown>;
   try { body = await request.json(); } catch { return json({ error: "Invalid request." }, 400); }
   const admin = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } });
-  const token = request.headers.get("Authorization")?.match(/^Bearer\\s+(.+)$/i)?.[1] ?? "";
+  const token = request.headers.get("Authorization")?.match(/^Bearer\s+(.+)$/i)?.[1] ?? "";
 
   if (body.action === "list_requests" || body.action === "update_request") {
     if (!token) return json({ error: "Sign in as the Director." }, 401);
@@ -79,7 +79,7 @@ Deno.serve(async (request: Request) => {
     return json({ error: "Confirm the deletion request exactly as instructed." }, 400);
   }
   const pin = typeof body.pin === "string" ? body.pin : "";
-  if (!/^\\d{4}$/.test(pin)) return json({ error: "Enter your existing four-digit Clinic PIN." }, 400);
+  if (!/^\d{4}$/.test(pin)) return json({ error: "Enter your existing four-digit Clinic PIN." }, 400);
 
   let requesterUserId: string | null = null;
   let clinicId = typeof body.clinic_id === "string" ? body.clinic_id.trim().toUpperCase().replace(/\s+/g, "") : "";
@@ -142,19 +142,6 @@ Deno.serve(async (request: Request) => {
       .select("user_id").eq("clinic_id", clinicId).limit(1).maybeSingle();
     if (identityError || !identity?.user_id) return json({ error: "The Clinic ID, phone number or PIN could not be verified." }, 403);
     requesterUserId = identity.user_id;
-  }
-
-  try {
-    const accountHash = await rateLimitHash("account_delete_request_account", `${clinicId}:${requesterUserId}`, service);
-    const { data: accountLimit, error: accountLimitError } = await admin.rpc("mc_consume_auth_rate_limit", {
-      p_bucket_hash: accountHash, p_action: "account_delete_request_account", p_max_attempts: 5, p_window_seconds: 900,
-    });
-    if (accountLimitError || !Array.isArray(accountLimit) || typeof accountLimit[0]?.allowed !== "boolean") {
-      throw new Error("Account rate limiting unavailable");
-    }
-    if (!accountLimit[0].allowed) return json({ error: "Too many deletion verification attempts. Wait 15 minutes and try again." }, 429);
-  } catch {
-    return json({ error: "Deletion request protection is temporarily unavailable. Try again shortly." }, 503);
   }
 
   try {
