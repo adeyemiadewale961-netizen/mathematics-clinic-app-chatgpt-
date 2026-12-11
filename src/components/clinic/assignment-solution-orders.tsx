@@ -36,7 +36,7 @@ export function AssignmentSolutionOrders() {
   const me = useClinic((s) => s.me());
   const [orders, setOrders] = useState<SolutionOrder[]>([]);
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState("");
+  const [message, setMessage] = useState("");\n  const [deliveries,setDeliveries]=useState<Record<string,Delivery>>({});\n  const [deliveryBusy,setDeliveryBusy]=useState<Record<string,boolean>>({});\n  const [deliveryErrors,setDeliveryErrors]=useState<Record<string,string>>({});
   const refresh = useCallback(async () => {
     if (!supabase || !me) {
       setMessage("Secure order history is not available right now.");
@@ -58,7 +58,7 @@ export function AssignmentSolutionOrders() {
     }
     setBusy(false);
   }, [me?.id]);
-  useEffect(() => { void refresh(); }, [refresh]);
+  const loadDelivery=async(orderId:string)=>{if(!supabase)return;setDeliveryBusy(v=>({...v,[orderId]:true}));setDeliveryErrors(v=>({...v,[orderId]:""}));try{const {data,error}=await supabase.functions.invoke("assignment-orders",{body:{action:"get_solution",order_id:orderId}});if(error)throw error;if(data?.error)throw new Error(data.error);setDeliveries(v=>({...v,[orderId]:data.solution as Delivery}));}catch(e){setDeliveryErrors(v=>({...v,[orderId]:e instanceof Error?e.message:"Approved solution could not be loaded."}));}finally{setDeliveryBusy(v=>({...v,[orderId]:false}));}};\n  useEffect(() => { void refresh(); }, [refresh]);
 
   if (!me || !["student", "parent"].includes(me.role)) return null;
   return (
@@ -83,7 +83,7 @@ export function AssignmentSolutionOrders() {
                 <span className="rounded-full bg-mist px-2 py-1 text-xs font-semibold">{statusNames[order.status] ?? "Status update pending"}</span>
               </div>
               <p className="mt-1 text-xs text-muted">₦{(order.amount_kobo / 100).toLocaleString("en-NG")} · {new Date(order.created_at).toLocaleString("en-NG")}</p>
-              {order.status === "completed" ? <p className="mt-2 text-sm text-clinic">Your solution is marked ready. The approved delivery will appear here when the secure player is connected.</p> : null}
+              {order.status === "completed" ? <div className="mt-2"><p className="text-sm text-clinic">Your solution has been approved and is ready.</p><button type="button" className="mt-2 min-h-10 rounded-xl border border-line px-3 text-sm font-semibold" disabled={Boolean(deliveryBusy[order.id])} onClick={()=>void loadDelivery(order.id)}>{deliveryBusy[order.id]?"Loading secure solution…":deliveries[order.id]?"Refresh secure solution":"Open approved solution"}</button>{deliveryErrors[order.id]?<p role="alert" className="mt-2 text-xs text-miss">{deliveryErrors[order.id]}</p>:null}{deliveries[order.id]?<div className="mt-3 rounded-xl bg-mist p-3"><p className="text-xs font-semibold">Approved worked solution · #{deliveries[order.id].submission_number}</p><p className="mt-2 whitespace-pre-wrap text-sm">{deliveries[order.id].solution_text}</p>{deliveries[order.id].attachments.map((a,i)=>a.preview_url?<a key={a.path} href={a.preview_url} target="_blank" rel="noreferrer" className="mt-2 block text-sm font-semibold text-clinic underline">Open solution file {i+1}</a>:null)}<p className="mt-2 text-[11px] text-muted">Private file links expire after five minutes. Reopen the solution to refresh them.</p></div>:null}</div> : null}
               <p className="mt-1 text-xs text-muted">Reference: {order.id.slice(0, 8).toUpperCase()}</p>
             </article>
           ))}
