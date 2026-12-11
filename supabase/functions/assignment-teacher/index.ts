@@ -39,7 +39,7 @@ Deno.serve(async r=>{
    const {data:offers,error}=await db.from("mc_live_session_teacher_offers").select("id,booking_id,offered_at,offer_status").eq("teacher_user_id",actor).eq("offer_status","offered").order("offered_at",{ascending:true}).limit(20);
    if(error)return out({error:"Could not load live-session offers."},503);
    const bookings=await Promise.all((offers??[]).map(async(offer)=>{
-    const {data:booking}=await db.from("mc_live_session_bookings").select("id,academic_level,academic_stream,subject,topic,session_count,preferred_slots,attachment_drive_file_ids,booking_status").eq("id",offer.booking_id).eq("assigned_teacher_user_id",actor).maybeSingle();
+    const {data:booking}=await db.from("mc_live_session_bookings").select("id,academic_level,academic_stream,subject,topic,session_count,preferred_slots,attachment_drive_file_ids,booking_status,media_mode").eq("id",offer.booking_id).eq("assigned_teacher_user_id",actor).maybeSingle();
     return booking?{offer,booking}:null;
    }));
    return out({offers:bookings.filter(Boolean)});
