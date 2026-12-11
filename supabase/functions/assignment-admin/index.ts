@@ -9,7 +9,7 @@ if(!url||!anon||!service)return out({error:"Backend configuration incomplete"},5
 const token=r.headers.get("Authorization")?.match(/^Bearer\s+(.+)$/i)?.[1];if(!token)return out({error:"Sign in first."},401);
 const userClient=createClient(url,anon,{auth:{persistSession:false,autoRefreshToken:false},global:{headers:{Authorization:`Bearer ${token}`}}});
 const {data:userData,error:userError}=await userClient.auth.getUser(token);if(userError||!userData.user)return out({error:"Session expired."},401);
-const {data:isDirector,error:roleError}=await userClient.rpc("mc_current_user_has_role",{p_roles:["director"]});
+const {data:isDirector,error:roleError}=await userClient.rpc("mc_current_user_has_role",{p_roles:["director","lead"]});
 if(roleError||isDirector!==true)return out({error:"Director permission required."},403);
 const db=createClient(url,service,{auth:{persistSession:false,autoRefreshToken:false}});
 let b:Record<string,unknown>;try{b=await r.json()}catch{return out({error:"Invalid request."},400)}
