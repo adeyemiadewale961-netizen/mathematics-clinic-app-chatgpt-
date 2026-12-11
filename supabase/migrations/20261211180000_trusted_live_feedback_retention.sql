@@ -1,3 +1,10 @@
+-- An approved solution is still Pending for the customer until delivery is complete.
+alter table public.mc_assignment_orders
+  drop constraint if exists mc_assignment_orders_status_check;
+alter table public.mc_assignment_orders
+  add constraint mc_assignment_orders_status_check
+  check (status in ('awaiting_payment','payment_pending','paid','queued','assigned','in_progress','review','approved_pending_delivery','completed','cancelled','refunded','payment_failed'));
+
 -- Director-controlled trust, customer feedback and private-content retention.
 -- This migration is additive and does not open assignment checkout.
 
