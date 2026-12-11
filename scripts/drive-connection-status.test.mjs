@@ -10,7 +10,8 @@ test("Director can inspect Drive connection status without exposing refresh toke
   assert.match(endpoint, /action === "connection_status"/);
   assert.match(endpoint, /if \(!staff\) return json\(\{ error: "Director access required\." \}, 403\)/);
   assert.match(endpoint, /select\("google_email,connected_at,updated_at"\)/);
-  assert.doesNotMatch(endpoint, /select\("refresh_token_ciphertext/);
+  const statusAction = endpoint.slice(endpoint.indexOf('if (action === "connection_status")'), endpoint.indexOf('if (action === "upload_profile_photo")'));
+  assert.doesNotMatch(statusAction, /refresh_token_ciphertext|encryption_iv/);
   assert.match(director, /Google Drive connection/);
   assert.match(director, /Check status/);
 });
