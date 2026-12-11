@@ -241,3 +241,17 @@ drop trigger if exists mc_customer_feedback_cleanup_trigger on public.mc_custome
 create trigger mc_customer_feedback_cleanup_trigger
   after insert or update of feedback_text on public.mc_customer_feedback
   for each row execute function public.mc_feedback_advance_cleanup();
+
+-- Director-only operational audit for trust and retention controls.
+create table if not exists public.mc_director_controls_audit (
+  id bigint generated always as identity primary key,
+  actor_user_id uuid not null references auth.users(id) on delete restrict,
+  action text not null check (action in ('live_teacher_trusted','live_teacher_untrusted','content_retention_settings_changed')),
+  target_user_id uuid references auth.users(id) on delete set null,
+  details jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default now()
+);
+create index if not exists mc_director_controls_audit_created_idx
+  on public.mc_director_controls_audit(created_at desc);
+alter table public.mc_director_controls_audit enable row level security;
+revoke all on public.mc_director_controls_audit from anon, authenticated;
