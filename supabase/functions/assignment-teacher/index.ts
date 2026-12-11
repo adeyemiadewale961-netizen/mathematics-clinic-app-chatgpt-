@@ -18,11 +18,43 @@ Deno.serve(async r=>{
  const {data:isTeacher,error:roleError}=await userClient.rpc("mc_current_user_has_role",{p_roles:["teacher"]});
  if(roleError||isTeacher!==true)return out({error:"Approved teacher account required."},403);
  const db=createClient(url,service,{auth:{persistSession:false,autoRefreshToken:false}});
+ let b:Record<string,unknown>;try{b=await r.json()}catch{return out({error:"Invalid request."},400)}
+ const action=str(b.action,40);
+ if(action==="list_live_offers"||action==="respond_live_offer"){
+  const {data:trust,error:trustError}=await db.from("mc_trusted_live_teachers").select("teacher_user_id").eq("teacher_user_id",actor).eq("trusted",true).is("revoked_at",null).maybeSingle();
+  if(trustError)return out({error:"Could not verify live-session trust."},503);
+  if(!trust)return out({error:"Only Director-trusted teachers can receive live-session offers."},403);
+  if(action==="list_live_offers"){
+   const {data:offers,error}=await db.from("mc_live_session_teacher_offers").select("id,booking_id,offered_at,offer_status").eq("teacher_user_id",actor).eq("offer_status","offered").order("offered_at",{ascending:true}).limit(20);
+   if(error)return out({error:"Could not load live-session offers."},503);
+   const bookings=await Promise.all((offers??[]).map(async(offer)=>{
+    const {data:booking}=await db.from("mc_live_session_bookings").select("id,academic_level,academic_stream,subject,topic,session_count,preferred_slots,attachment_drive_file_ids,booking_status").eq("id",offer.booking_id).eq("assigned_teacher_user_id",actor).maybeSingle();
+    return booking?{offer,booking}:null;
+   }));
+   return out({offers:bookings.filter(Boolean)});
+  }
+  const offerId=str(b.offer_id,64),decision=str(b.decision,20);
+  if(!uuid(offerId)||!["accept","decline"].includes(decision))return out({error:"Choose a valid live offer response."},400);
+  const {data:offer,error:offerError}=await db.from("mc_live_session_teacher_offers").select("id,booking_id,offer_status").eq("id",offerId).eq("teacher_user_id",actor).maybeSingle();
+  if(offerError)return out({error:"Could not load this live offer."},503);
+  if(!offer||offer.offer_status!=="offered")return out({error:"This live offer is no longer available."},409);
+  const {data:booking,error:bookingError}=await db.from("mc_live_session_bookings").select("id,booking_status,attachment_drive_file_ids").eq("id",offer.booking_id).eq("assigned_teacher_user_id",actor).maybeSingle();
+  if(bookingError)return out({error:"Could not load live-session details."},503);
+  if(!booking||booking.booking_status!=="awaiting_teacher")return out({error:"This live request is no longer awaiting your response."},409);
+  if(decision==="accept"&&(booking.attachment_drive_file_ids??[]).length>0)return out({error:"Please wait for the Clinic to provide secure question previews before accepting. Your offer remains open."},409);
+  const stamp=new Date().toISOString();
+  const {error:responseError}=await db.from("mc_live_session_teacher_offers").update({offer_status:decision==="accept"?"accepted":"declined",responded_at:stamp}).eq("id",offerId).eq("offer_status","offered");
+  if(responseError)return out({error:"Your live-session response could not be saved."},503);
+  const {error:updateError}=await db.from("mc_live_session_bookings").update({
+   booking_status:decision==="accept"?"awaiting_customer_slot":"awaiting_director_selection",
+   assigned_teacher_user_id:decision==="accept"?actor:null,updated_at:stamp,
+  }).eq("id",booking.id).eq("booking_status","awaiting_teacher");
+  if(updateError)return out({error:"Your response was saved, but the booking status could not be updated. Contact the Clinic."},503);
+  return out({ok:true,decision,booking_status:decision==="accept"?"awaiting_customer_slot":"awaiting_director_selection"});
+ }
  const {data:permission,error:permissionError}=await db.from("mc_assignment_teacher_permissions").select("allowed_levels").eq("teacher_user_id",actor).is("revoked_at",null).maybeSingle();
  if(permissionError)return out({error:"Could not verify assignment eligibility."},503);
  if(!permission)return out({error:"You are not currently approved for paid assignment work."},403);
- let b:Record<string,unknown>;try{b=await r.json()}catch{return out({error:"Invalid request."},400)}
- const action=str(b.action,40);
  const getOrder=async(id:string)=>{
   if(!uuid(id))return {order:null,error:"Invalid order reference."};
   const {data:order,error}=await db.from("mc_assignment_orders").select("id,service_type,level,amount_kobo,status,created_at,assigned_teacher_user_id").eq("id",id).eq("assigned_teacher_user_id",actor).maybeSingle();
