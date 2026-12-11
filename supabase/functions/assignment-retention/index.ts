@@ -130,15 +130,17 @@ Deno.serve(async (request) => {
       processed++;
       outcomes.push({ id: job.id, status: "deleted" });
     } catch (error) {
-      const attempts = Number(job.attempts ?? 0) + 1;
       const code = safeError(error);
+      const setupPending = ["drive_connection_missing","drive_oauth_configuration_missing","drive_encryption_key_invalid","drive_token_refresh_failed"].includes(code);
+      const attempts = Number(job.attempts ?? 0) + (setupPending ? 0 : 1);
+      const failed = !setupPending && attempts >= 8;
       await db.from("mc_private_content_cleanup_queue").update({
-        cleanup_status: attempts >= 8 ? "failed" : "pending",
+        cleanup_status: failed ? "failed" : "pending",
         attempts,
         last_error_code: code,
-        due_at: new Date(Date.now() + 10 * 60 * 1000).toISOString(),
+        due_at: new Date(Date.now() + (setupPending ? 30 : 10) * 60 * 1000).toISOString(),
       }).eq("id", job.id);
-      outcomes.push({ id: job.id, status: attempts >= 8 ? "failed" : "retrying" });
+      outcomes.push({ id: job.id, status: failed ? "failed" : "retrying" });
     }
   }
   return json({ ok: true, paused: false, processed, outcomes });
