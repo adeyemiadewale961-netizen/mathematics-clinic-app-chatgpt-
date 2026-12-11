@@ -1409,7 +1409,6 @@ type AssociationMessage = {
   voice_path: string | null;
   voice_seconds: number | null;
   created_at: string;
-  voice_url?: string;
   blocked_by_me?: boolean;
 };
 
@@ -1507,6 +1506,13 @@ export function AssocScreen({ id }: { id: string }) {
 
   const reportMessage = async (messageId: string) => {
     if (!supabase) return;
+    const reasonInput = window.prompt("Report reason: harassment, bullying, spam, inappropriate, threats, or other.", "other");
+    if (reasonInput === null) return;
+    const reason = reasonInput.trim().toLowerCase();
+    if (!["harassment", "bullying", "spam", "inappropriate", "threats", "other"].includes(reason)) {
+      setError("Choose one of the listed report reasons.");
+      return;
+    }
     const details = window.prompt("Briefly explain why this message should be reviewed. Do not include private information.");
     if (details === null) return;
     if (details.trim().length < 5) {
@@ -1516,7 +1522,7 @@ export function AssocScreen({ id }: { id: string }) {
     try {
       const { error: reportError } = await supabase.rpc("mc_report_chat_message", {
         p_message_id: messageId,
-        p_reason: "other",
+        p_reason: reason,
         p_details: details.trim(),
       });
       if (reportError) throw reportError;
