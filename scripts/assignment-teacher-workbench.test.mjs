@@ -15,13 +15,15 @@ test("Teacher workbench submissions are private and limited to the assigned teac
  assert.match(migration,/revoke all .* from anon,authenticated/i);
  assert.match(endpoint,/mc_current_user_has_role/);
  assert.match(endpoint,/assigned_teacher_user_id",actor/);
- assert.match(endpoint,/createSignedUploadUrl/);
+ assert.doesNotMatch(endpoint,/storage\.from\(/);
  assert.match(endpoint,/status!=="revision_requested"/);
  assert.match(endpoint,/status:"review"/);
  assert.match(teacherUi,/Paid assignment workbench/);
  assert.match(teacherUi,/list_my_orders/);
  assert.match(teacherUi,/submit_solution/);
  assert.doesNotMatch(teacherUi,/customer_user_id/);
+ assert.doesNotMatch(teacherUi,/storage\\.from\\(/);
+ assert.match(teacherUi,/Google Drive account/);
 });
 test("Director can approve a submitted solution or return it with guidance",()=>{
  assert.match(directorUi,/review_solution/);
