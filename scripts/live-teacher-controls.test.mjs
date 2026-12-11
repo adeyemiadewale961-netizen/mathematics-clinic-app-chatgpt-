@@ -9,12 +9,14 @@ const directorUi = await readFile(new URL("../src/components/clinic/director-ass
 const teacherUi = await readFile(new URL("../src/components/clinic/assignment-teacher-workbench.tsx", import.meta.url), "utf8");
 const terms = await readFile(new URL("../src/components/clinic/legal.tsx", import.meta.url), "utf8");
 
-test("Teacher approval and teaching work require Director-verified lapel microphone", () => {
+test("Lapel microphone is optional for ordinary teaching and required only for video services", () => {
   assert.match(migration, /lapel_microphone_owned boolean not null default false/);
   assert.match(migration, /lapel_microphone_verified_at/);
   assert.match(migration, /mc_require_verified_teacher_lapel_mic/);
-  assert.match(admin, /Director-verified lapel microphone is mandatory for all Clinic teaching work/);
-  assert.match(teacher, /Teacher work is available only after Director approval and lapel microphone verification/);
+  assert.doesNotMatch(admin, /required before live trust can be granted/);
+  assert.doesNotMatch(admin, /Permanent live teachers must be approved and have a Director-verified lapel microphone/);
+  assert.match(teacher, /Teacher work is available only after Director approval/);
+  assert.match(teacherUi, /required only if you want to provide recorded-video lessons or live-video lessons/);
   assert.match(teacherUi, /Mandatory teacher equipment/);
   assert.match(directorUi, /Verify lapel microphone/);
 });
@@ -24,6 +26,7 @@ test("Live sessions are manually assigned only to trusted, microphone-verified t
   assert.match(admin, /manual_director/);
   assert.match(admin, /cancel_live_booking/);
   assert.match(admin, /explicitly trusted by the Director/);
+  assert.match(migration, /media_mode/);
   assert.match(migration, /mc_trusted_live_teachers/);
 });
 
