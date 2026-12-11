@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
 const migration = await readFile(new URL("../supabase/migrations/20261211180000_trusted_live_feedback_retention.sql", import.meta.url), "utf8");
+const directorApi = await readFile(new URL("../supabase/functions/assignment-admin/index.ts", import.meta.url), "utf8");
+const teacherApi = await readFile(new URL("../supabase/functions/assignment-teacher/index.ts", import.meta.url), "utf8");
 
 test("Live sessions require explicit Director trust and manual assignment", () => {
   assert.match(migration, /mc_trusted_live_teachers/);
@@ -35,4 +37,14 @@ test("Private question and solution text can be erased without deleting payment 
   assert.match(migration, /alter column solution_text drop not null/);
   assert.match(migration, /drive_solution_file_ids text\[\]/);
   assert.doesNotMatch(migration, /bytea|storage\.from\(/i);
+});
+
+test("Live assignment is Director-selected and teacher acceptance is trust-gated", () => {
+  assert.match(directorApi, /action==="assign_live_teacher"/);
+  assert.match(directorApi, /Only the Director can assign live sessions/);
+  assert.match(directorApi, /assignment_method:"manual_director"/);
+  assert.match(teacherApi, /action==="list_live_offers"/);
+  assert.match(teacherApi, /action==="respond_live_offer"/);
+  assert.match(teacherApi, /Only Director-trusted teachers can receive live-session offers/);
+  assert.match(teacherApi, /awaiting_customer_slot/);
 });
