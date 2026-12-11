@@ -26,4 +26,13 @@ test("Director can approve a submitted solution or return it with guidance",()=>
  assert.match(directorUi,/Approve solution/);
  assert.match(directorUi,/Request correction/);
 });
-\ntest("Approved solutions are delivered only to the customer or linked learner",()=>{\n assert.match(customerEndpoint,/action==="get_solution"/);\n assert.match(customerEndpoint,/order.customer_user_id,order.learner_user_id/);\n assert.match(customerEndpoint,/order.status!=="completed"/);\n assert.match(customerEndpoint,/status","approved"/);\n assert.match(customerEndpoint,/createSignedUrl/);\n assert.match(customerUi,/Open approved solution/);\n assert.match(customerUi,/Private file links expire after five minutes/);\n});\n
+
+test("Approved solutions are delivered only to the customer or linked learner",()=>{
+ assert.match(customerEndpoint,/action==="get_solution"/);
+ assert.match(customerEndpoint,/order.customer_user_id,order.learner_user_id/);
+ assert.match(customerEndpoint,/order.status!=="completed"/);
+ assert.match(customerEndpoint,/status","approved"/);
+ assert.match(customerEndpoint,/createSignedUrl/);
+ assert.match(customerUi,/Open approved solution/);
+ assert.match(customerUi,/Private file links expire after five minutes/);
+});
