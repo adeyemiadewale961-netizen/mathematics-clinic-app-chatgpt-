@@ -106,7 +106,7 @@ if(action==="get_live_settings"){
 if(action==="set_live_settings"){
  if(!(await directorOnly()))return out({error:"Only the Director can change live booking settings."},403);
  const price=Number(b.price_per_30_min_kobo),cutoff=str(b.public_booking_cutoff,5),warning=b.gentle_warning_enabled,observation=b.director_observation_enabled;
- if(!Number.isSafeInteger(price)||price<100||price>100000000||!/^([01]\\d|2[0-3]):(00|30)$/.test(cutoff)||typeof warning!=="boolean"||typeof observation!=="boolean")return out({error:"Invalid live booking settings. Price must be per 30 minutes and cutoff must be on the hour or half-hour."},400);
+ if(!Number.isSafeInteger(price)||price<100||price>100000000||!/^([01]\d|2[0-3]):(00|30)$/.test(cutoff)||typeof warning!=="boolean"||typeof observation!=="boolean")return out({error:"Invalid live booking settings. Price must be per 30 minutes and cutoff must be on the hour or half-hour."},400);
  const {data,error}=await db.from("mc_live_session_settings").update({price_per_30_min_kobo:price,public_booking_cutoff:cutoff+":00",gentle_warning_enabled:warning,director_observation_enabled:observation,updated_by:actor,updated_at:new Date().toISOString()}).eq("singleton",true).select("price_per_30_min_kobo,public_booking_cutoff,warning_minutes,gentle_warning_enabled,director_observation_enabled").single();
  if(error)return out({error:"Could not save live booking settings."},503);
  await db.from("mc_assignment_service_prices").update({amount_kobo:price,enabled:false,updated_by:actor,updated_at:new Date().toISOString()}).eq("service_type","live");
