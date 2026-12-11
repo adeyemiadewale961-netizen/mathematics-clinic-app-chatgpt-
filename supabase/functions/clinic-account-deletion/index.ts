@@ -32,14 +32,55 @@ Deno.serve(async (request: Request) => {
 
   let body: Record<string, unknown>;
   try { body = await request.json(); } catch { return json({ error: "Invalid request." }, 400); }
+  const admin = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } });
+  const token = request.headers.get("Authorization")?.match(/^Bearer\\s+(.+)$/i)?.[1] ?? "";
+
+  if (body.action === "list_requests" || body.action === "update_request") {
+    if (!token) return json({ error: "Sign in as the Director." }, 401);
+    const authClient = createClient(url, anon, { auth: { persistSession: false, autoRefreshToken: false } });
+    const { data: auth, error: authError } = await authClient.auth.getUser(token);
+    if (authError || !auth.user) return json({ error: "Your session has expired." }, 401);
+    const { data: director, error: directorError } = await admin.from("user_roles").select("user_id")
+      .eq("user_id", auth.user.id).eq("role", "director").is("branch_id", null).maybeSingle();
+    if (directorError || !director) return json({ error: "Only the global Director can manage deletion requests." }, 403);
+
+    if (body.action === "list_requests") {
+      const { data: rows, error: listError } = await admin.from("mc_account_deletion_requests")
+        .select("id,clinic_id,request_channel,status,requested_at,reviewed_at,admin_note")
+        .in("status", ["pending", "reviewing"]).order("requested_at", { ascending: true }).limit(100);
+      if (listError) return json({ error: "The deletion request queue could not be loaded." }, 503);
+      const clinicIds = (rows ?? []).map((row) => row.clinic_id);
+      const { data: accounts, error: accountListError } = clinicIds.length
+        ? await admin.from("mc_clinic_accounts").select("clinic_id,full_name,phone,email").in("clinic_id", clinicIds)
+        : { data: [], error: null };
+      if (accountListError) return json({ error: "Deletion request profiles could not be loaded." }, 503);
+      return json({ ok: true, requests: (rows ?? []).map((row) => ({
+        ...row,
+        full_name: accounts?.find((account) => account.clinic_id === row.clinic_id)?.full_name ?? "Member",
+        phone: accounts?.find((account) => account.clinic_id === row.clinic_id)?.phone ?? "",
+        email: accounts?.find((account) => account.clinic_id === row.clinic_id)?.email ?? "",
+      })) });
+    }
+
+    const requestId = typeof body.request_id === "string" ? body.request_id : "";
+    const nextStatus = body.status;
+    const note = typeof body.admin_note === "string" ? body.admin_note.trim().slice(0, 1000) : "";
+    if (!requestId || !["reviewing", "denied"].includes(String(nextStatus))) {
+      return json({ error: "Choose a valid deletion request and review action." }, 400);
+    }
+    const { data: updated, error: updateError } = await admin.from("mc_account_deletion_requests")
+      .update({ status: nextStatus, reviewed_by: auth.user.id, reviewed_at: new Date().toISOString(), admin_note: note || null })
+      .eq("id", requestId).in("status", ["pending", "reviewing"]).select("id,status").maybeSingle();
+    if (updateError || !updated) return json({ error: "The deletion request could not be updated." }, 409);
+    return json({ ok: true, request: updated });
+  }
+
   if (body.action !== "request" || body.confirmation !== "DELETE MY ACCOUNT") {
     return json({ error: "Confirm the deletion request exactly as instructed." }, 400);
   }
   const pin = typeof body.pin === "string" ? body.pin : "";
-  if (!/^\d{4}$/.test(pin)) return json({ error: "Enter your existing four-digit Clinic PIN." }, 400);
+  if (!/^\\d{4}$/.test(pin)) return json({ error: "Enter your existing four-digit Clinic PIN." }, 400);
 
-  const admin = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } });
-  const token = request.headers.get("Authorization")?.match(/^Bearer\s+(.+)$/i)?.[1] ?? "";
   let requesterUserId: string | null = null;
   let clinicId = typeof body.clinic_id === "string" ? body.clinic_id.trim().toUpperCase().replace(/\s+/g, "") : "";
   let channel: "in_app" | "web" = "web";
@@ -86,7 +127,7 @@ Deno.serve(async (request: Request) => {
   const { data: account, error: accountError } = await admin.from("mc_clinic_accounts")
     .select("clinic_id, account_status, phone, pin_hash, pin_hash_scheme")
     .eq("clinic_id", clinicId).maybeSingle();
-  if (accountError || !account || account.account_status !== "active" || !account.pin_hash || account.pin_hash_scheme !== "bcrypt") {
+  if (accountError || !account || !["active", "suspended"].includes(account.account_status) || !account.pin_hash || account.pin_hash_scheme !== "bcrypt") {
     return json({ error: "The Clinic ID, phone number or PIN could not be verified." }, 403);
   }
   if (!token && digits(account.phone) !== digits(body.phone)) {
@@ -101,6 +142,19 @@ Deno.serve(async (request: Request) => {
       .select("user_id").eq("clinic_id", clinicId).limit(1).maybeSingle();
     if (identityError || !identity?.user_id) return json({ error: "The Clinic ID, phone number or PIN could not be verified." }, 403);
     requesterUserId = identity.user_id;
+  }
+
+  try {
+    const accountHash = await rateLimitHash("account_delete_request_account", `${clinicId}:${requesterUserId}`, service);
+    const { data: accountLimit, error: accountLimitError } = await admin.rpc("mc_consume_auth_rate_limit", {
+      p_bucket_hash: accountHash, p_action: "account_delete_request_account", p_max_attempts: 5, p_window_seconds: 900,
+    });
+    if (accountLimitError || !Array.isArray(accountLimit) || typeof accountLimit[0]?.allowed !== "boolean") {
+      throw new Error("Account rate limiting unavailable");
+    }
+    if (!accountLimit[0].allowed) return json({ error: "Too many deletion verification attempts. Wait 15 minutes and try again." }, 429);
+  } catch {
+    return json({ error: "Deletion request protection is temporarily unavailable. Try again shortly." }, 503);
   }
 
   let pinMatches = false;
