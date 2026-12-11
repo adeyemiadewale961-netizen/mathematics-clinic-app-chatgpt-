@@ -25,14 +25,14 @@ Deno.serve(async r=>{
  const action=str(b.action,40);
  const getOrder=async(id:string)=>{
   if(!uuid(id))return {order:null,error:"Invalid order reference."};
-  const {data:order,error}=await db.from("mc_assignment_orders").select("id,service_type,question_text,level,amount_kobo,status,created_at,attachment_paths,assigned_teacher_user_id").eq("id",id).eq("assigned_teacher_user_id",actor).maybeSingle();
+  const {data:order,error}=await db.from("mc_assignment_orders").select("id,service_type,level,amount_kobo,status,created_at,assigned_teacher_user_id").eq("id",id).eq("assigned_teacher_user_id",actor).maybeSingle();
   if(error)return {order:null,error:"Could not load assigned work."};
   if(!order)return {order:null,error:"This order is not assigned to your account."};
   if(!permission.allowed_levels.includes(order.level))return {order:null,error:"Your current eligibility does not cover this level."};
   return {order,error:null};
  };
  if(action==="list_my_orders"){
-  const {data:orders,error}=await db.from("mc_assignment_orders").select("id,service_type,question_text,level,amount_kobo,status,created_at,attachment_paths").eq("assigned_teacher_user_id",actor).in("status",["assigned","in_progress","review"]).order("updated_at",{ascending:false}).limit(50);
+  const {data:orders,error}=await db.from("mc_assignment_orders").select("id,service_type,level,amount_kobo,status,created_at").eq("assigned_teacher_user_id",actor).in("status",["assigned","in_progress","review"]).order("updated_at",{ascending:false}).limit(50);
   if(error)return out({error:"Could not load your assignment queue."},503);
   const enriched=await Promise.all((orders??[]).map(async(order)=>{
    const attachments: {path:string;preview_url:null}[]=[];
@@ -46,24 +46,7 @@ Deno.serve(async r=>{
   return out({error:"Solution media uploads are paused until the Google Drive-only workflow is ready. No file has been uploaded to Supabase."},410);
  }
  if(action==="submit_solution"){
-  const id=str(b.order_id,64),solution=str(b.solution_text,12000);
-  const paths=Array.isArray(b.attachment_paths)?b.attachment_paths.slice(0,5).map(x=>str(x,500)):[];
-  const {order,error}=await getOrder(id);if(error)return out({error},404);
-  if(!["assigned","in_progress"].includes(order.status))return out({error:"This job is not ready for solution submission."},409);
-  if(solution.length<20)return out({error:"Write at least 20 characters explaining the solution."},400);
-  const prefix=`${actor}/${id}/teacher/`;
-  if(paths.some(p=>!p.startsWith(prefix)||p.includes("..")||p.includes("\\\\")))return out({error:"A solution attachment path is invalid."},400);
-  if(paths.length)return out({error:"Solution files must be uploaded to Google Drive, not Supabase Storage. Drive-only file submission is not yet released."},410);
-  const {data:previous,error:previousError}=await db.from("mc_assignment_solution_submissions").select("submission_number,status").eq("order_id",id).eq("teacher_user_id",actor).order("submission_number",{ascending:false}).limit(1).maybeSingle();
-  if(previousError)return out({error:"Could not check your previous submission."},503);
-  if(previous&&previous.status!=="revision_requested")return out({error:"A solution is already awaiting review or has been approved."},409);
-  const number=(previous?.submission_number??0)+1;
-  const {data:submission,error:insertError}=await db.from("mc_assignment_solution_submissions").insert({order_id:id,teacher_user_id:actor,submission_number:number,solution_text:solution,attachment_paths:paths,status:"submitted"}).select("id,submission_number,status,created_at").single();
-  if(insertError)return out({error:"Your solution could not be submitted."},503);
-  const {error:updateError}=await db.from("mc_assignment_orders").update({status:"review",updated_at:new Date().toISOString()}).eq("id",id).eq("assigned_teacher_user_id",actor).in("status",["assigned","in_progress"]);
-  if(updateError){await db.from("mc_assignment_solution_submissions").delete().eq("id",submission.id);return out({error:"Submission could not be queued for review."},503)}
-  await db.from("mc_assignment_order_audit").insert({order_id:id,actor_user_id:actor,action:"review_submitted",metadata:{submission_id:submission.id,submission_number:number}});
-  return out({submission});
+  return out({error:"Teacher solution submission is paused until private Google Drive upload, review and delivery are ready. No solution text or file has been stored."},503);
  }
  return out({error:"Unknown action."},400);
 });
