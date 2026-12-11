@@ -215,23 +215,28 @@ language plpgsql
 security definer
 set search_path = public, pg_temp
 as $$
-declare target uuid;
+declare target uuid; retention public.mc_content_retention_settings%rowtype;
 begin
+  select * into retention from public.mc_content_retention_settings where singleton=true;
   if new.target_type in ('assignment','recorded_video') and new.target_key ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$' then
     target := new.target_key::uuid;
     update public.mc_assignment_orders set feedback_received_at=coalesce(feedback_received_at,now()),cleanup_due_at=now()
       where id=target and status='completed';
-    update public.mc_private_content_cleanup_queue set due_at=now()
-      where object_type='assignment_order' and object_id=target and cleanup_status='pending';
-    update public.mc_private_content_cleanup_queue q set due_at=now()
-      from public.mc_assignment_solution_submissions s
-      where q.object_type='solution_submission' and q.object_id=s.id and s.order_id=target and q.cleanup_status='pending';
+    if coalesce(retention.delete_after_feedback,true) then
+      update public.mc_private_content_cleanup_queue set due_at=now()
+        where object_type='assignment_order' and object_id=target and cleanup_status='pending';
+      update public.mc_private_content_cleanup_queue q set due_at=now()
+        from public.mc_assignment_solution_submissions s
+        where q.object_type='solution_submission' and q.object_id=s.id and s.order_id=target and q.cleanup_status='pending';
+    end if;
   elsif new.target_type='live_session' and new.target_key ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$' then
     target := new.target_key::uuid;
     update public.mc_live_session_bookings set feedback_received_at=coalesce(feedback_received_at,now()),cleanup_due_at=now()
       where id=target and booking_status='completed';
-    update public.mc_private_content_cleanup_queue set due_at=now()
-      where object_type='live_session' and object_id=target and cleanup_status='pending';
+    if coalesce(retention.delete_after_feedback,true) then
+      update public.mc_private_content_cleanup_queue set due_at=now()
+        where object_type='live_session' and object_id=target and cleanup_status='pending';
+    end if;
   end if;
   return new;
 end;
