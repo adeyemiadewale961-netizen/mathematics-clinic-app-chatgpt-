@@ -22,6 +22,7 @@ test("Teacher approval and teaching work require Director-verified lapel microph
 test("Live sessions are manually assigned only to trusted, microphone-verified teachers", () => {
   assert.match(admin, /Only the Director can assign live sessions/);
   assert.match(admin, /manual_director/);
+  assert.match(admin, /cancel_live_booking/);
   assert.match(admin, /explicitly trusted by the Director/);
   assert.match(migration, /mc_trusted_live_teachers/);
 });
@@ -44,6 +45,7 @@ test("Live booking settings use 30-minute increments, WAT cutoff and five-minute
   assert.match(admin, /set_live_settings/);
   assert.match(directorUi, /Price per 30 minutes/);
   assert.match(directorUi, /Gentle sound warning 5 minutes/);
+  assert.match(admin, /observation!==false/);
 });
 
 test("Live supervision is disclosed and is not described as recording", () => {
