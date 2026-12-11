@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#ffffff">
+  <title>Request Mathematics Clinic Account Deletion</title>
+  <style>
+    :root{font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:#172033;background:#fff}
+    body{max-width:620px;margin:28px auto;padding:0 18px;line-height:1.55}
+    h1{font-size:1.7rem;line-height:1.2}
+    p{color:#465268}
+    form{display:grid;gap:14px;margin-top:22px}
+    label{display:grid;gap:6px;font-weight:650}
+    input{box-sizing:border-box;width:100%;padding:12px;border:1px solid #aab3c2;border-radius:9px;font:inherit}
+    button{padding:13px 16px;border:0;border-radius:9px;background:#173b78;color:white;font:inherit;font-weight:700}
+    button:disabled{opacity:.6}
+    .notice{padding:12px;border:1px solid #d2d8e2;border-radius:9px;background:#f8fafc}
+    #result{min-height:24px;font-weight:600}
+    a{color:#173b78}
+  </style>
+</head>
+<body>
+  <h1>Request account deletion</h1>
+  <p>Use this page if you no longer have access to the Mathematics Clinic app. We verify the Clinic ID, registered phone number and your existing four-digit PIN before accepting a request.</p>
+  <div class="notice">
+    <strong>Your PIN is not stored.</strong> It is sent securely to Mathematics Clinic's verification service for checking only. Do not share your PIN with anyone or submit it on any other website.
+  </div>
+  <form id="deletion-form">
+    <label>Clinic ID
+      <input name="clinic_id" autocomplete="off" required maxlength="16" placeholder="e.g. MCS1234">
+    </label>
+    <label>Registered phone number
+      <input name="phone" type="tel" inputmode="tel" autocomplete="tel" required maxlength="24">
+    </label>
+    <label>Existing four-digit Clinic PIN
+      <input name="pin" type="password" inputmode="numeric" autocomplete="off" pattern="[0-9]{4}" minlength="4" maxlength="4" required>
+    </label>
+    <label>Type DELETE MY ACCOUNT to confirm
+      <input name="confirmation" autocomplete="off" required placeholder="DELETE MY ACCOUNT">
+    </label>
+    <button id="submit" type="submit">Submit deletion request</button>
+    <p id="result" role="status" aria-live="polite"></p>
+  </form>
+  <p>A request is reviewed before permanent deletion. Your account remains active until the review and deletion process is completed. Certain records may need to be retained or anonymised for legal, safeguarding, educational or financial reasons.</p>
+  <p><a href="./privacy-policy.html">Read the Mathematics Clinic Privacy Policy</a></p>
+  <script>
+    const endpoint = "https://mqykebttvxfwrtcyfpdf.supabase.co/functions/v1/clinic-account-deletion";
+    const publishableKey = "sb_publishable_rbB9VnA8ZsOdySTYApSXxA_-JXWYtR1";
+    const form = document.getElementById("deletion-form");
+    const button = document.getElementById("submit");
+    const result = document.getElementById("result");
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      result.textContent = "";
+      button.disabled = true;
+      button.textContent = "Submitting…";
+      const fields = new FormData(form);
+      const payload = Object.fromEntries(fields.entries());
+      payload.action = "request";
+      try {
+        const response = await fetch(endpoint, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "apikey": publishableKey },
+          body: JSON.stringify(payload)
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok || data.ok !== true) throw new Error(data.error || "The request could not be submitted. Check your details and try again.");
+        result.textContent = data.duplicate
+          ? "A deletion request for this Clinic account is already awaiting review."
+          : "Your deletion request has been received for review. Your account remains active until the review and deletion process is completed.";
+        form.reset();
+      } catch (error) {
+        result.textContent = error instanceof Error ? error.message : "The request could not be submitted. Try again later.";
+      } finally {
+        button.disabled = false;
+        button.textContent = "Submit deletion request";
+      }
+    });
+  </script>
+</body>
+</html>
