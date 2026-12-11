@@ -20,6 +20,17 @@ Deno.serve(async r=>{
  const db=createClient(url,service,{auth:{persistSession:false,autoRefreshToken:false}});
  let b:Record<string,unknown>;try{b=await r.json()}catch{return out({error:"Invalid request."},400)}
  const action=str(b.action,40);
+ if(action==="get_lapel_microphone_status"||action==="declare_lapel_microphone"){
+  const {data:profile,error}=await db.from("mc_teacher_profiles").select("lapel_microphone_owned,lapel_microphone_verified_at,lapel_microphone_note,status").eq("user_id",actor).maybeSingle();
+  if(error)return out({error:"Could not load your teacher equipment declaration."},503);
+  if(!profile)return out({error:"Complete your teacher profile first."},404);
+  if(action==="get_lapel_microphone_status")return out({microphone:profile});
+  if(b.owned!==true)return out({error:"A lapel microphone is a mandatory requirement for Mathematics Clinic teachers. Obtain one before continuing."},409);
+  const note=str(b.note,500);
+  const {data,error:updateError}=await db.from("mc_teacher_profiles").update({lapel_microphone_owned:true,lapel_microphone_verified_at:null,lapel_microphone_verified_by:null,lapel_microphone_note:note}).eq("user_id",actor).select("lapel_microphone_owned,lapel_microphone_verified_at,lapel_microphone_note").single();
+  if(updateError)return out({error:"Could not save your lapel microphone declaration."},503);
+  return out({microphone:data,message:"Declaration saved. The Director must verify the lapel microphone before teacher approval."});
+ }
  if(action==="list_live_offers"||action==="respond_live_offer"){
   const {data:trust,error:trustError}=await db.from("mc_trusted_live_teachers").select("teacher_user_id").eq("teacher_user_id",actor).eq("trusted",true).is("revoked_at",null).maybeSingle();
   if(trustError)return out({error:"Could not verify live-session trust."},503);
