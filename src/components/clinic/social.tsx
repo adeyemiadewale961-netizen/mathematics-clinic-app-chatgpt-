@@ -1298,6 +1298,7 @@ export function DirectoryScreen() {
   const [contactsState, setContactsState] = useState<"loading" | "ready" | "error">("loading");
   const [contactsError, setContactsError] = useState("");
   const [linkedChildIds, setLinkedChildIds] = useState<string[]>([]);
+  const [linkedParentIds, setLinkedParentIds] = useState<string[]>([]);
   const [directChatControls, setDirectChatControls] = useState({ teacher_to_teacher_enabled: false, parent_to_parent_enabled: false });
   useEffect(() => {
     let active = true;
@@ -1326,6 +1327,9 @@ export function DirectoryScreen() {
       if (me.role === "parent") {
         const result = await getParentLinkedChildren();
         if (active && result.ok) setLinkedChildIds(result.children.map((child) => child.clinic_id));
+      } else if (me.role === "student") {
+        const { data: parents } = await supabase.rpc("mc_list_my_linked_parent_clinic_ids");
+        if (active && Array.isArray(parents)) setLinkedParentIds(parents.map((row: { parent_clinic_id: string }) => row.parent_clinic_id));
       }
     })();
     return () => { active = false; };
@@ -1360,6 +1364,7 @@ export function DirectoryScreen() {
                 {me && (
                   (me.role === "teacher" && contact.role === "teacher" && directChatControls.teacher_to_teacher_enabled) ||
                   (me.role === "parent" && contact.role === "student" && linkedChildIds.includes(contact.clinic_id)) ||
+                  (me.role === "student" && contact.role === "parent" && linkedParentIds.includes(contact.clinic_id)) ||
                   (me.role === "parent" && contact.role === "parent" && directChatControls.parent_to_parent_enabled)
                 ) ? (
                   <button type="button" className="rounded-xl border border-clinic px-3 py-2 text-sm font-semibold text-clinic" onClick={() => push({ name: "assoc", id: "direct:" + contact.clinic_id })}>Message</button>
