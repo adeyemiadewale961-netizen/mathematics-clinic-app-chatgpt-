@@ -100,8 +100,9 @@ Deno.serve(async (request) => {
           solution_text: null, attachment_paths: [], drive_solution_file_ids: [], content_deleted_at: stamp,
         }).eq("order_id", job.object_id);
         if (solutionError) throw new Error("solution_text_purge_failed");
-        await db.from("mc_customer_feedback").update({ feedback_text: null, content_deleted_at: stamp })
+        const { error: feedbackError } = await db.from("mc_customer_feedback").update({ feedback_text: null, content_deleted_at: stamp })
           .in("target_type", ["assignment", "recorded_video"]).eq("target_key", job.object_id);
+        if (feedbackError) throw new Error("feedback_text_purge_failed");
       } else if (job.object_type === "solution_submission") {
         const { error } = await db.from("mc_assignment_solution_submissions").update({
           solution_text: null, attachment_paths: [], drive_solution_file_ids: [], content_deleted_at: stamp,
@@ -112,15 +113,17 @@ Deno.serve(async (request) => {
           answer_text: null, feedback: null, attachment_path: null, drive_file_ids: [], content_deleted_at: stamp,
         }).eq("id", job.object_id);
         if (error) throw new Error("homework_text_purge_failed");
-        await db.from("mc_customer_feedback").update({ feedback_text: null, content_deleted_at: stamp })
+        const { error: feedbackError } = await db.from("mc_customer_feedback").update({ feedback_text: null, content_deleted_at: stamp })
           .eq("target_type", "assignment").eq("target_key", job.object_id);
+        if (feedbackError) throw new Error("feedback_text_purge_failed");
       } else if (job.object_type === "live_session") {
         const { error } = await db.from("mc_live_session_bookings").update({
           attachment_drive_file_ids: [], content_deleted_at: stamp,
         }).eq("id", job.object_id);
         if (error) throw new Error("live_session_content_purge_failed");
-        await db.from("mc_customer_feedback").update({ feedback_text: null, content_deleted_at: stamp })
+        const { error: feedbackError } = await db.from("mc_customer_feedback").update({ feedback_text: null, content_deleted_at: stamp })
           .eq("target_type", "live_session").eq("target_key", job.object_id);
+        if (feedbackError) throw new Error("feedback_text_purge_failed");
       }
 
       const { error: doneError } = await db.from("mc_private_content_cleanup_queue").update({
