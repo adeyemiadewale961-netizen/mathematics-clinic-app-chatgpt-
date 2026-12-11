@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
 const migration = await readFile(new URL("../supabase/migrations/20261211190000_live_teacher_assignment_controls.sql", import.meta.url), "utf8");
+const videoPolicy = await readFile(new URL("../supabase/migrations/20261211220000_video_only_lapel_microphone_requirement.sql", import.meta.url), "utf8");
 const admin = await readFile(new URL("../supabase/functions/assignment-admin/index.ts", import.meta.url), "utf8");
 const teacher = await readFile(new URL("../supabase/functions/assignment-teacher/index.ts", import.meta.url), "utf8");
 const directorUi = await readFile(new URL("../src/components/clinic/director-assignment-desk.tsx", import.meta.url), "utf8");
@@ -12,7 +13,9 @@ const terms = await readFile(new URL("../src/components/clinic/legal.tsx", impor
 test("Lapel microphone is optional for ordinary teaching and required only for video services", () => {
   assert.match(migration, /lapel_microphone_owned boolean not null default false/);
   assert.match(migration, /lapel_microphone_verified_at/);
-  assert.match(migration, /mc_require_verified_teacher_lapel_mic/);
+  assert.match(videoPolicy, /drop trigger if exists mc_teacher_lapel_mic_approval_guard/);
+  assert.match(videoPolicy, /media_mode text not null default 'audio'/);
+  assert.match(videoPolicy, /new.media_mode = 'video'/);
   assert.doesNotMatch(admin, /required before live trust can be granted/);
   assert.doesNotMatch(admin, /Permanent live teachers must be approved and have a Director-verified lapel microphone/);
   assert.match(teacher, /Teacher work is available only after Director approval/);
@@ -28,6 +31,7 @@ test("Live sessions are manually assigned only to trusted, microphone-verified t
   assert.match(admin, /explicitly trusted by the Director/);
   assert.match(migration, /media_mode/);
   assert.match(migration, /mc_trusted_live_teachers/);
+  assert.match(videoPolicy, /Live-video teaching requires a Director-verified lapel microphone/);
 });
 
 test("One active permanent teacher relationship per learner is enforced", () => {
