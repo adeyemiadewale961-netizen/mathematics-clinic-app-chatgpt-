@@ -11,8 +11,6 @@ type SolutionOrder = {
   currency: "NGN";
   status: string;
   created_at: string;
-  youtube_video_id: string | null;
-  public_release_status: string;
 };
 
 const serviceNames: Record<SolutionOrder["service_type"], string> = {
@@ -48,7 +46,7 @@ export function AssignmentSolutionOrders() {
     setMessage("");
     const { data, error } = await supabase
       .from("mc_assignment_orders")
-      .select("id,service_type,amount_kobo,currency,status,created_at,youtube_video_id,public_release_status")
+      .select("id,service_type,amount_kobo,currency,status,created_at")
       .eq("customer_user_id", me.id)
       .order("created_at", { ascending: false })
       .limit(30);
@@ -85,7 +83,7 @@ export function AssignmentSolutionOrders() {
                 <span className="rounded-full bg-mist px-2 py-1 text-xs font-semibold">{statusNames[order.status] ?? "Status update pending"}</span>
               </div>
               <p className="mt-1 text-xs text-muted">₦{(order.amount_kobo / 100).toLocaleString("en-NG")} · {new Date(order.created_at).toLocaleString("en-NG")}</p>
-              {order.status === "completed" && order.youtube_video_id ? <p className="mt-2 text-sm text-clinic">Your solution is ready. Sign in to the Clinic lesson player to view the approved delivery.</p> : null}
+              {order.status === "completed" ? <p className="mt-2 text-sm text-clinic">Your solution is marked ready. The approved delivery will appear here when the secure player is connected.</p> : null}
               <p className="mt-1 text-xs text-muted">Reference: {order.id.slice(0, 8).toUpperCase()}</p>
             </article>
           ))}
