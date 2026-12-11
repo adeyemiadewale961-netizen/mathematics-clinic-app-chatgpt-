@@ -453,3 +453,24 @@ revoke all on function public.mc_send_direct_message(uuid,text,text) from public
 grant execute on function public.mc_open_direct_conversation(text) to authenticated;
 grant execute on function public.mc_list_direct_messages(uuid) to authenticated;
 grant execute on function public.mc_send_direct_message(uuid,text,text) to authenticated;
+
+
+-- The private undo snapshot contains original message text/media references only
+-- for the short undo window. Purge expired snapshots automatically.
+do $$
+declare
+  v_job_id bigint;
+begin
+  select jobid into v_job_id from cron.job
+  where jobname='mc-clean-expired-message-delete-undo'
+  limit 1;
+  if v_job_id is not null then
+    perform cron.unschedule(v_job_id);
+  end if;
+  perform cron.schedule(
+    'mc-clean-expired-message-delete-undo',
+    '* * * * *',
+    'delete from public.mc_message_delete_undo where expires_at < now()'
+  );
+end;
+$$;
