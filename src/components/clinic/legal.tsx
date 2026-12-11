@@ -57,6 +57,7 @@ export function PolicyLibrary() {
   return <Card>
     <h3 className="font-semibold">Policies & agreements</h3>
     <p className="mt-1 text-sm text-muted">Read the current Mathematics Clinic policies. They remain available here after registration.</p>
+    <p className="mt-2 text-sm"><a className="font-semibold text-clinic underline" href={`${import.meta.env.BASE_URL}community-guidelines.html`}>Read the public Community Guidelines and Child Safety Rules</a></p>
     <div className="mt-3 flex flex-wrap gap-2">
       {DOCUMENTS.map(d=><Btn type="button" key={d.id} tone={selected===d.id?"clinic":"ghost"} onClick={()=>setSelected(d.id)}>{d.title}</Btn>)}
     </div>
