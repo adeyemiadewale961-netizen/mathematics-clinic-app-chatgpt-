@@ -34,7 +34,18 @@ test("Approved solutions are delivered only to the customer or linked learner",(
  assert.match(customerEndpoint,/order.customer_user_id,order.learner_user_id/);
  assert.match(customerEndpoint,/order.status!=="completed"/);
  assert.match(customerEndpoint,/status","approved"/);
- assert.match(customerEndpoint,/createSignedUrl/);
- assert.match(customerUi,/Open approved solution/);
- assert.match(customerUi,/Private file links expire after five minutes/);
+ assert.match(customerEndpoint,/Assignment intake is paused until the Google Drive-only submission workflow is ready/);
+ assert.doesNotMatch(customerEndpoint,/createSignedUrl\(/);
+ assert.match(customerUi,/Google Drive-only/);
+ assert.doesNotMatch(customerUi,/Private file links expire after five minutes/);
+});
+
+test("Assignment portal never sends customer question text or files to Supabase before Drive-only intake is released",()=>{
+ const portal=readFile(new URL("../public/assignments/index.html",import.meta.url),"utf8");
+ return portal.then(html=>{
+  assert.match(html,/Google Drive-only upload and review route is ready/);
+  assert.doesNotMatch(html,/sb\\.storage\\.from\\(/);
+  assert.doesNotMatch(html,/question_text:question/);
+  assert.match(html,/Submissions are temporarily paused/);
+ });
 });
