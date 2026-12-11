@@ -669,6 +669,7 @@ begin
   if v_role='student' and (
     v_body ~* '[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}'
     or v_body ~* '(https?://|www\.)'
+    or v_body ~* '(my (home )?address is|i live at|my location is|meet me at|my phone number is|my email is|my social media)'
     or length(regexp_replace(v_body,'[^0-9]','','g')) between 10 and 15
   ) then
     raise exception 'For your safety, do not share phone numbers, email addresses or external links in group chat. Ask your parent or guardian for help.';
