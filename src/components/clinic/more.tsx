@@ -430,6 +430,9 @@ export function SettingsScreen() {
   }>>([]);
   const [chatModerationMessage, setChatModerationMessage] = useState("");
   const [chatModerationBusy, setChatModerationBusy] = useState(false);
+  const [directChatControls, setDirectChatControls] = useState({ teacher_to_teacher_enabled: false, parent_to_parent_enabled: false });
+  const [directChatControlBusy, setDirectChatControlBusy] = useState(false);
+  const [directChatControlMessage, setDirectChatControlMessage] = useState("");
   useEffect(() => {
     let active = true;
     void (async () => {
@@ -446,9 +449,31 @@ export function SettingsScreen() {
         setCounselorCallsProviderReady(Boolean(settings?.counselor_calls_provider_ready));
         setCounselorCallsEnabled(Boolean(settings?.counselor_calls_enabled && settings?.counselor_calls_provider_ready));
       }
+      const { data: chatControls } = await supabase.from("mc_direct_chat_controls")
+        .select("teacher_to_teacher_enabled,parent_to_parent_enabled").eq("id", true).maybeSingle();
+      if (active && chatControls) setDirectChatControls({
+        teacher_to_teacher_enabled: Boolean(chatControls.teacher_to_teacher_enabled),
+        parent_to_parent_enabled: Boolean(chatControls.parent_to_parent_enabled),
+      });
     })();
     return () => { active = false; };
   }, []);
+  const updateDirectChatControl = async (relation: "teacher_to_teacher" | "parent_to_parent", enabled: boolean) => {
+    if (!supabase || !isClinicDirector) return;
+    setDirectChatControlBusy(true);
+    setDirectChatControlMessage("");
+    try {
+      const { error } = await supabase.rpc("mc_set_direct_chat_control", { p_relation: relation, p_enabled: enabled });
+      if (error) throw error;
+      setDirectChatControls((current) => ({ ...current, [relation === "teacher_to_teacher" ? "teacher_to_teacher_enabled" : "parent_to_parent_enabled"]: enabled }));
+      setDirectChatControlMessage("Private-chat setting saved.");
+    } catch (cause) {
+      setDirectChatControlMessage(cause instanceof Error ? cause.message : "The private-chat setting could not be saved.");
+    } finally {
+      setDirectChatControlBusy(false);
+    }
+  };
+
   const refreshDeletionRequests = useCallback(async () => {
     if (!supabase || !isClinicDirector) return;
     setDeletionQueueBusy(true);
@@ -627,6 +652,21 @@ export function SettingsScreen() {
               </div>
             ))}
           </div>
+        </Card>
+      ) : null}
+      {isClinicDirector ? (
+        <Card>
+          <p className="font-semibold">Private one-to-one chat permissions</p>
+          <p className="mt-1 text-xs text-muted">Both peer-chat options start OFF. Parent–child/guardian messaging is separately restricted to verified family links. Student–student private chat is never permitted.</p>
+          <label className="mt-3 flex items-center justify-between gap-3 text-sm">
+            <span>Teacher to teacher</span>
+            <input type="checkbox" checked={directChatControls.teacher_to_teacher_enabled} disabled={directChatControlBusy} onChange={(event) => void updateDirectChatControl("teacher_to_teacher", event.target.checked)} />
+          </label>
+          <label className="mt-2 flex items-center justify-between gap-3 text-sm">
+            <span>Parent to parent</span>
+            <input type="checkbox" checked={directChatControls.parent_to_parent_enabled} disabled={directChatControlBusy} onChange={(event) => void updateDirectChatControl("parent_to_parent", event.target.checked)} />
+          </label>
+          {directChatControlMessage ? <p role="status" className="mt-2 text-xs text-muted">{directChatControlMessage}</p> : null}
         </Card>
       ) : null}
       {isClinicDirector ? (
