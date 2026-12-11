@@ -122,7 +122,7 @@ create policy "director controls content retention" on public.mc_content_retenti
 -- Queue stores only references needed by the private cleanup worker, never file bytes or question text.
 create table if not exists public.mc_private_content_cleanup_queue (
   id uuid primary key default gen_random_uuid(),
-  object_type text not null check (object_type in ('assignment_order','solution_submission','live_session')),
+  object_type text not null check (object_type in ('assignment_order','solution_submission','assignment_submission','live_session')),
   object_id uuid not null,
   drive_file_ids text[] not null default '{}',
   due_at timestamptz not null,
@@ -156,6 +156,16 @@ alter table public.mc_assignment_solution_submissions
 -- the relevant cleanup deadline forward to now; a Director can pause the worker.
 alter table public.mc_assignment_solution_submissions
   add column if not exists drive_solution_file_ids text[] not null default '{}';
+
+-- Ordinary teacher-set homework also follows the same short-lived private-content policy.
+alter table public.mc_assignment_submissions
+  alter column answer_text drop not null,
+  alter column feedback drop not null,
+  add column if not exists drive_file_ids text[] not null default '{}',
+  add column if not exists approved_at timestamptz,
+  add column if not exists feedback_received_at timestamptz,
+  add column if not exists content_deleted_at timestamptz,
+  add column if not exists cleanup_due_at timestamptz;
 
 create or replace function public.mc_queue_approved_assignment_cleanup()
 returns trigger
@@ -209,6 +219,32 @@ create trigger mc_live_booking_cleanup_schedule
   after insert or update of booking_status on public.mc_live_session_bookings
   for each row execute function public.mc_queue_approved_assignment_cleanup();
 
+create or replace function public.mc_queue_marked_assignment_submission_cleanup()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $
+declare retention public.mc_content_retention_settings%rowtype; due timestamptz;
+begin
+  select * into retention from public.mc_content_retention_settings where singleton=true;
+  if not coalesce(retention.auto_delete_enabled,false) then return new; end if;
+  if new.status='marked' and (tg_op='INSERT' or old.status is distinct from new.status) then
+    due := now() + make_interval(hours => retention.fallback_hours);
+    update public.mc_assignment_submissions set approved_at=coalesce(approved_at,now()),cleanup_due_at=due where id=new.id;
+    insert into public.mc_private_content_cleanup_queue(object_type,object_id,drive_file_ids,due_at)
+      values ('assignment_submission',new.id,coalesce(new.drive_file_ids,'{}'),due)
+      on conflict (object_type,object_id) do update set drive_file_ids=excluded.drive_file_ids,due_at=least(mc_private_content_cleanup_queue.due_at,excluded.due_at),cleanup_status='pending';
+  end if;
+  return new;
+end;
+$;
+revoke all on function public.mc_queue_marked_assignment_submission_cleanup() from public, anon, authenticated;
+drop trigger if exists mc_assignment_submission_cleanup_schedule on public.mc_assignment_submissions;
+create trigger mc_assignment_submission_cleanup_schedule
+  after insert or update of status on public.mc_assignment_submissions
+  for each row execute function public.mc_queue_marked_assignment_submission_cleanup();
+
 create or replace function public.mc_feedback_advance_cleanup()
 returns trigger
 language plpgsql
@@ -222,6 +258,13 @@ begin
     target := new.target_key::uuid;
     update public.mc_assignment_orders set feedback_received_at=coalesce(feedback_received_at,now()),cleanup_due_at=now()
       where id=target and status='completed';
+    update public.mc_assignment_submissions set feedback_received_at=coalesce(feedback_received_at,now()),cleanup_due_at=now()
+      where id=target and status='marked';
+    if coalesce(retention.delete_after_feedback,true) then
+      update public.mc_private_content_cleanup_queue set due_at=now()
+        where object_type='assignment_submission' and object_id=target and cleanup_status='pending';
+    end if;
+
     if coalesce(retention.delete_after_feedback,true) then
       update public.mc_private_content_cleanup_queue set due_at=now()
         where object_type='assignment_order' and object_id=target and cleanup_status='pending';
