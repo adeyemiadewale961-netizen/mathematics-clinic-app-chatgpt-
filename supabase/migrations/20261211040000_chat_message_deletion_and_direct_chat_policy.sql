@@ -37,8 +37,7 @@ drop policy if exists "conversation members read messages" on public.mc_messages
 create policy "conversation members read visible messages"
   on public.mc_messages for select to authenticated
   using (
-    (sender_user_id=(select auth.uid())
-      or public.mc_current_user_has_role(array['director','manager','admin','lead','lead_admin'])
+    (public.mc_current_user_has_role(array['director','manager','admin','lead','lead_admin'])
       or exists(select 1 from public.mc_conversation_members cm
         where cm.conversation_id::text=mc_messages.room_id and cm.user_id=(select auth.uid())))
     and not exists(select 1 from public.mc_message_user_deletions d
