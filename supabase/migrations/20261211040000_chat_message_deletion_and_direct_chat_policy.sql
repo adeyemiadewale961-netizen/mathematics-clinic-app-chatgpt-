@@ -258,3 +258,129 @@ grant execute on function public.mc_list_association_messages(text) to authentic
 grant execute on function public.mc_review_chat_message_report(uuid,text,text) to authenticated;
 grant execute on function public.mc_set_direct_chat_control(text,boolean) to authenticated;
 grant execute on function public.mc_can_start_direct_chat(uuid) to authenticated;
+
+
+-- Direct one-to-one conversations are limited to family-linked parent/child
+-- pairs or peer roles explicitly enabled by the Director.
+alter table public.mc_conversations add column if not exists direct_pair_key text;
+create unique index if not exists mc_conversations_direct_pair_key_uidx
+  on public.mc_conversations(direct_pair_key) where direct_pair_key is not null;
+
+create or replace function public.mc_open_direct_conversation(p_target_clinic_id text)
+returns uuid
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_user uuid := auth.uid();
+  v_target_user uuid;
+  v_pair_key text;
+  v_conversation uuid;
+begin
+  if v_user is null then raise exception 'Sign in to start a private chat'; end if;
+  select l.user_id into v_target_user
+  from public.mc_clinic_identity_links l
+  join public.mc_clinic_accounts a on a.clinic_id=l.clinic_id
+  where l.clinic_id=upper(trim(p_target_clinic_id)) and a.account_status='active'
+  limit 1;
+  if v_target_user is null or v_target_user=v_user then raise exception 'This contact is not available for private chat'; end if;
+  if not public.mc_can_start_direct_chat(v_target_user) then
+    raise exception 'Private messaging is not enabled for these account roles or family link';
+  end if;
+  if exists(select 1 from public.mc_chat_user_blocks b where
+      (b.blocker_user_id=v_user and b.blocked_user_id=v_target_user)
+      or (b.blocker_user_id=v_target_user and b.blocked_user_id=v_user)) then
+    raise exception 'Private chat is unavailable because one member has blocked the other';
+  end if;
+  v_pair_key := least(v_user::text,v_target_user::text)||':'||greatest(v_user::text,v_target_user::text);
+  insert into public.mc_conversations(conversation_type,title,created_by,direct_pair_key)
+    values('direct','Private chat',v_user,v_pair_key)
+    on conflict(direct_pair_key) where direct_pair_key is not null do nothing;
+  select id into v_conversation from public.mc_conversations where direct_pair_key=v_pair_key;
+  insert into public.mc_conversation_members(conversation_id,user_id,member_role)
+    select v_conversation,v_user,'member'
+    union all select v_conversation,v_target_user,'member'
+    on conflict(conversation_id,user_id) do nothing;
+  return v_conversation;
+end;
+$$;
+
+create or replace function public.mc_list_direct_messages(p_conversation_id uuid)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_user uuid := auth.uid();
+begin
+  if v_user is null then raise exception 'Sign in to view private messages'; end if;
+  if not exists(select 1 from public.mc_conversation_members cm where cm.conversation_id=p_conversation_id and cm.user_id=v_user)
+     or not exists(select 1 from public.mc_conversations c where c.id=p_conversation_id and c.direct_pair_key is not null) then
+    raise exception 'This private conversation is not available to you';
+  end if;
+  return coalesce((
+    select jsonb_agg(jsonb_build_object(
+      'id',m.id,'sender_user_id',m.sender_user_id,'sender_name',coalesce(a.full_name,'Member'),
+      'body',case when m.deleted_for_everyone_at is not null or exists(
+        select 1 from public.mc_chat_user_blocks b where b.blocker_user_id=v_user and b.blocked_user_id=m.sender_user_id
+      ) then '' else m.body end,
+      'voice_path',case when m.deleted_for_everyone_at is not null then null else m.voice_path end,
+      'voice_seconds',m.voice_seconds,'voice_coins',m.voice_coins,
+      'blocked_by_me',exists(select 1 from public.mc_chat_user_blocks b where b.blocker_user_id=v_user and b.blocked_user_id=m.sender_user_id),
+      'deleted_for_everyone',m.deleted_for_everyone_at is not null,
+      'created_at',m.created_at
+    ) order by m.created_at asc)
+    from public.mc_messages m
+    left join public.mc_clinic_identity_links l on l.user_id=m.sender_user_id
+    left join public.mc_clinic_accounts a on a.clinic_id=l.clinic_id
+    where m.room_id=p_conversation_id::text and m.archived_at is null
+      and not exists(select 1 from public.mc_message_user_deletions d where d.message_id=m.id and d.user_id=v_user)
+  ),'[]'::jsonb);
+end;
+$$;
+
+create or replace function public.mc_send_direct_message(
+  p_conversation_id uuid,
+  p_body text,
+  p_idempotency_key text
+) returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_user uuid := auth.uid();
+  v_body text := trim(coalesce(p_body,''));
+  v_key text := trim(coalesce(p_idempotency_key,''));
+  v_message public.mc_messages%rowtype;
+begin
+  if v_user is null then raise exception 'Sign in to send a private message'; end if;
+  if length(v_body)=0 or length(v_body)>4000 then raise exception 'Messages must contain 1 to 4000 characters'; end if;
+  if length(v_key)<8 or length(v_key)>200 then raise exception 'Invalid message reference'; end if;
+  if not exists(select 1 from public.mc_conversations c join public.mc_conversation_members cm on cm.conversation_id=c.id
+    where c.id=p_conversation_id and c.direct_pair_key is not null and cm.user_id=v_user) then
+    raise exception 'This private conversation is not available to you';
+  end if;
+  if exists(select 1 from public.mc_conversation_members other
+    join public.mc_chat_user_blocks b on
+      (b.blocker_user_id=v_user and b.blocked_user_id=other.user_id)
+      or (b.blocker_user_id=other.user_id and b.blocked_user_id=v_user)
+    where other.conversation_id=p_conversation_id and other.user_id<>v_user) then
+    raise exception 'This private chat is unavailable because one member has blocked the other';
+  end if;
+  select * into v_message from public.mc_messages where sender_user_id=v_user and idempotency_key=v_key;
+  if found then return jsonb_build_object('id',v_message.id,'duplicate',true); end if;
+  insert into public.mc_messages(room_id,sender_user_id,body,idempotency_key)
+    values(p_conversation_id::text,v_user,v_body,v_key) returning * into v_message;
+  return jsonb_build_object('id',v_message.id,'duplicate',false);
+end;
+$$;
+
+revoke all on function public.mc_open_direct_conversation(text) from public,anon;
+revoke all on function public.mc_list_direct_messages(uuid) from public,anon;
+revoke all on function public.mc_send_direct_message(uuid,text,text) from public,anon;
+grant execute on function public.mc_open_direct_conversation(text) to authenticated;
+grant execute on function public.mc_list_direct_messages(uuid) to authenticated;
+grant execute on function public.mc_send_direct_message(uuid,text,text) to authenticated;
