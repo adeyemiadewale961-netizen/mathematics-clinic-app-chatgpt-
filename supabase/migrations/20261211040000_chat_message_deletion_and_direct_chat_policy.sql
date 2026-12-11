@@ -15,6 +15,36 @@ alter table public.mc_message_user_deletions enable row level security;
 revoke all on public.mc_message_user_deletions from public, anon, authenticated;
 grant all on public.mc_message_user_deletions to service_role;
 
+create table if not exists public.mc_message_delete_undo (
+  message_id uuid primary key references public.mc_messages(id) on delete cascade,
+  deleted_by uuid not null references auth.users(id) on delete cascade,
+  original_body text not null,
+  original_voice_path text,
+  original_voice_seconds smallint,
+  expires_at timestamptz not null
+);
+alter table public.mc_message_delete_undo enable row level security;
+revoke all on public.mc_message_delete_undo from public, anon, authenticated;
+grant all on public.mc_message_delete_undo to service_role;
+
+-- Clients must use the secured RPCs; direct table writes would bypass role,
+-- block, idempotency, deletion and moderation rules.
+drop policy if exists "conversation members send messages" on public.mc_messages;
+drop policy if exists "sender or staff archive messages" on public.mc_messages;
+revoke insert, update, delete on public.mc_messages from public, anon, authenticated;
+grant select on public.mc_messages to authenticated;
+drop policy if exists "conversation members read messages" on public.mc_messages;
+create policy "conversation members read visible messages"
+  on public.mc_messages for select to authenticated
+  using (
+    (sender_user_id=(select auth.uid())
+      or public.mc_current_user_has_role(array['director','manager','admin','lead','lead_admin'])
+      or exists(select 1 from public.mc_conversation_members cm
+        where cm.conversation_id::text=mc_messages.room_id and cm.user_id=(select auth.uid())))
+    and not exists(select 1 from public.mc_message_user_deletions d
+      where d.message_id=mc_messages.id and d.user_id=(select auth.uid()))
+  );
+
 create or replace function public.mc_delete_association_message(
   p_message_id uuid,
   p_scope text
@@ -52,8 +82,22 @@ begin
   if v_message.deleted_for_everyone_at is not null then
     raise exception 'This message has already been deleted for everyone';
   end if;
+  insert into public.mc_message_delete_undo(
+    message_id,deleted_by,original_body,original_voice_path,original_voice_seconds,expires_at
+  ) values(
+    p_message_id,v_user,v_message.body,v_message.voice_path,v_message.voice_seconds,now()+interval '10 seconds'
+  )
+  on conflict(message_id) do update set
+    deleted_by=excluded.deleted_by,
+    original_body=excluded.original_body,
+    original_voice_path=excluded.original_voice_path,
+    original_voice_seconds=excluded.original_voice_seconds,
+    expires_at=excluded.expires_at;
   update public.mc_messages
-    set deleted_for_everyone_at=now(),
+    set body='',
+        voice_path=null,
+        voice_seconds=null,
+        deleted_for_everyone_at=now(),
         deleted_for_everyone_by=v_user,
         deleted_for_everyone_undo_until=now()+interval '10 seconds'
     where id=p_message_id;
@@ -79,14 +123,22 @@ begin
     if not found then raise exception 'The three-second undo period has expired'; end if;
     return true;
   elsif p_scope='everyone' then
-    update public.mc_messages
-      set deleted_for_everyone_at=null,
+    perform 1 from public.mc_messages
+      where id=p_message_id and deleted_for_everyone_by=v_user
+        and deleted_for_everyone_undo_until>=now() for update;
+    if not found then raise exception 'The three-second undo period has expired'; end if;
+    update public.mc_messages m
+      set body=u.original_body,
+          voice_path=u.original_voice_path,
+          voice_seconds=u.original_voice_seconds,
+          deleted_for_everyone_at=null,
           deleted_for_everyone_by=null,
           deleted_for_everyone_undo_until=null
-    where id=p_message_id
-      and deleted_for_everyone_by=v_user
-      and deleted_for_everyone_undo_until>=now();
+    from public.mc_message_delete_undo u
+    where m.id=p_message_id and u.message_id=m.id
+      and u.deleted_by=v_user and u.expires_at>=now();
     if not found then raise exception 'The three-second undo period has expired'; end if;
+    delete from public.mc_message_delete_undo where message_id=p_message_id and deleted_by=v_user;
     return true;
   end if;
   raise exception 'Choose a valid deletion option';
@@ -156,7 +208,9 @@ begin
   select message_id into v_message_id from public.mc_chat_message_reports where id=p_report_id;
   if not found then raise exception 'The chat report was not found'; end if;
   if p_status='actioned' then
-    update public.mc_messages set archived_at=coalesce(archived_at,now()) where id=v_message_id;
+    update public.mc_messages
+      set archived_at=coalesce(archived_at,now()),body='',voice_path=null,voice_seconds=null
+      where id=v_message_id;
   end if;
   update public.mc_chat_message_reports
     set status=p_status,reviewed_by=v_user,reviewed_at=now(),review_note=trim(coalesce(p_review_note,''))
