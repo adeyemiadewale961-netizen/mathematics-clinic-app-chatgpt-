@@ -21,11 +21,13 @@ create table if not exists public.mc_chat_message_reports (
   reported_by uuid not null references auth.users(id) on delete cascade,
   reported_user_id uuid not null,
   message_excerpt text not null default '',
+  reported_user_name text not null default 'Member',
   reason text not null check (reason in ('harassment','bullying','spam','inappropriate','threats','other')),
   details text not null default '',
   status text not null default 'open' check (status in ('open','reviewing','actioned','dismissed')),
   reviewed_by uuid,
   reviewed_at timestamptz,
+  review_note text not null default '',
   created_at timestamptz not null default now(),
   unique (message_id, reported_by),
   constraint mc_chat_report_details_length check (char_length(details) between 5 and 1000)
@@ -90,6 +92,7 @@ declare
   v_message public.mc_messages%rowtype;
   v_id uuid;
   v_duplicate boolean := false;
+  v_reported_name text := 'Member';
 begin
   if v_user is null then raise exception 'Sign in to report a message'; end if;
   if p_reason not in ('harassment','bullying','spam','inappropriate','threats','other') then
@@ -106,14 +109,19 @@ begin
   if not found or v_message.sender_user_id = v_user then
     raise exception 'This message cannot be reported';
   end if;
+  select coalesce(a.full_name,'Member') into v_reported_name
+  from public.mc_clinic_identity_links l
+  join public.mc_clinic_accounts a on a.clinic_id=l.clinic_id
+  where l.user_id=v_message.sender_user_id;
+
   if not exists (
     select 1 from public.mc_conversation_members m
     where m.conversation_id::text = v_message.room_id and m.user_id = v_user
   ) then
     raise exception 'You cannot report a message outside your chat';
   end if;
-  insert into public.mc_chat_message_reports(message_id, reported_by, reported_user_id, message_excerpt, reason, details)
-  values (p_message_id, v_user, v_message.sender_user_id, left(v_message.body,1000), p_reason, trim(p_details))
+  insert into public.mc_chat_message_reports(message_id, reported_by, reported_user_id, message_excerpt, reported_user_name, reason, details)
+  values (p_message_id, v_user, v_message.sender_user_id, left(v_message.body,1000), coalesce(v_reported_name,'Member'), p_reason, trim(p_details))
   on conflict (message_id, reported_by) do nothing
   returning id into v_id;
   if v_id is null then
@@ -166,6 +174,44 @@ begin
   ),'[]'::jsonb);
 end;
 $$;
+
+
+create or replace function public.mc_review_chat_message_report(
+  p_report_id uuid,
+  p_status text,
+  p_review_note text default ''
+)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $
+declare
+  v_user uuid := auth.uid();
+begin
+  if v_user is null then raise exception 'Sign in to review chat reports'; end if;
+  if not public.mc_current_user_has_role(array['director','manager','admin','lead','lead_admin']) then
+    raise exception 'You are not authorised to review chat reports';
+  end if;
+  if p_status not in ('reviewing','actioned','dismissed') then
+    raise exception 'Choose a valid moderation status';
+  end if;
+  if char_length(coalesce(p_review_note,'')) > 1000 then
+    raise exception 'The moderation note is too long';
+  end if;
+  update public.mc_chat_message_reports
+  set status=p_status,
+      reviewed_by=v_user,
+      reviewed_at=now(),
+      review_note=trim(coalesce(p_review_note,''))
+  where id=p_report_id;
+  if not found then raise exception 'The chat report was not found'; end if;
+  return true;
+end;
+$;
+
+revoke all on function public.mc_review_chat_message_report(uuid,text,text) from public, anon;
+grant execute on function public.mc_review_chat_message_report(uuid,text,text) to authenticated;
 
 revoke all on function public.mc_block_chat_user(uuid,boolean) from public, anon;
 revoke all on function public.mc_report_chat_message(uuid,text,text) from public, anon;
