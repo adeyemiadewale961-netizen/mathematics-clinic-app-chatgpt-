@@ -49,10 +49,6 @@ begin
   if v_message.sender_user_id<>v_user and not v_is_moderator then
     raise exception 'Only the sender or an authorised moderator can delete this message for everyone';
   end if;
-  if v_message.sender_user_id=v_user and not v_is_moderator
-     and v_message.created_at < now()-interval '15 minutes' then
-    raise exception 'You can delete your message for everyone only within 15 minutes';
-  end if;
   if v_message.deleted_for_everyone_at is not null then
     raise exception 'This message has already been deleted for everyone';
   end if;
