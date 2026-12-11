@@ -12,6 +12,7 @@ import { createClinicInvite, listClinicInvites, listClinicNotifications, markCli
 import { promptOneSignalPermission } from "@/lib/clinic/onesignal";
 import { ASSOCS, canAccessAssociation } from "@/lib/clinic/seed";
 import { useClinic } from "@/lib/clinic/store";
+import { AssignmentTeacherWorkbench } from "@/components/clinic/assignment-teacher-workbench";
 import { AssignmentSolutionOrders } from "@/components/clinic/assignment-solution-orders";
 import { DirectorLeadDeskSecurity } from "@/components/clinic/director-lead-desk-security";
 
@@ -1537,6 +1538,7 @@ export function TeacherScreen() {
     <div className="space-y-3">
       <p className="text-xs font-semibold tracking-wide text-clinic uppercase">Under development</p>
       <h2 className="font-display text-3xl text-navy">Teacher studio</h2>
+      <AssignmentTeacherWorkbench />
       <Card>
         <h3 className="font-semibold">Peer interaction</h3>
         <p className="text-sm text-muted">The level floors are the peer hub for now.</p>
