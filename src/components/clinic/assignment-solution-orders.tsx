@@ -36,7 +36,10 @@ export function AssignmentSolutionOrders() {
   const me = useClinic((s) => s.me());
   const [orders, setOrders] = useState<SolutionOrder[]>([]);
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState("");\n  const [deliveries,setDeliveries]=useState<Record<string,Delivery>>({});\n  const [deliveryBusy,setDeliveryBusy]=useState<Record<string,boolean>>({});\n  const [deliveryErrors,setDeliveryErrors]=useState<Record<string,string>>({});
+  const [message, setMessage] = useState("");
+  const [deliveries,setDeliveries]=useState<Record<string,Delivery>>({});
+  const [deliveryBusy,setDeliveryBusy]=useState<Record<string,boolean>>({});
+  const [deliveryErrors,setDeliveryErrors]=useState<Record<string,string>>({});
   const refresh = useCallback(async () => {
     if (!supabase || !me) {
       setMessage("Secure order history is not available right now.");
@@ -58,7 +61,8 @@ export function AssignmentSolutionOrders() {
     }
     setBusy(false);
   }, [me?.id]);
-  const loadDelivery=async(orderId:string)=>{if(!supabase)return;setDeliveryBusy(v=>({...v,[orderId]:true}));setDeliveryErrors(v=>({...v,[orderId]:""}));try{const {data,error}=await supabase.functions.invoke("assignment-orders",{body:{action:"get_solution",order_id:orderId}});if(error)throw error;if(data?.error)throw new Error(data.error);setDeliveries(v=>({...v,[orderId]:data.solution as Delivery}));}catch(e){setDeliveryErrors(v=>({...v,[orderId]:e instanceof Error?e.message:"Approved solution could not be loaded."}));}finally{setDeliveryBusy(v=>({...v,[orderId]:false}));}};\n  useEffect(() => { void refresh(); }, [refresh]);
+  const loadDelivery=async(orderId:string)=>{if(!supabase)return;setDeliveryBusy(v=>({...v,[orderId]:true}));setDeliveryErrors(v=>({...v,[orderId]:""}));try{const {data,error}=await supabase.functions.invoke("assignment-orders",{body:{action:"get_solution",order_id:orderId}});if(error)throw error;if(data?.error)throw new Error(data.error);setDeliveries(v=>({...v,[orderId]:data.solution as Delivery}));}catch(e){setDeliveryErrors(v=>({...v,[orderId]:e instanceof Error?e.message:"Approved solution could not be loaded."}));}finally{setDeliveryBusy(v=>({...v,[orderId]:false}));}};
+  useEffect(() => { void refresh(); }, [refresh]);
 
   if (!me || !["student", "parent"].includes(me.role)) return null;
   return (
