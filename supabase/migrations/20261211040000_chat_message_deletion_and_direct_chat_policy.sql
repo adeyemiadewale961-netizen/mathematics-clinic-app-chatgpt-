@@ -180,6 +180,9 @@ create table if not exists public.mc_direct_chat_controls (
 );
 insert into public.mc_direct_chat_controls(id) values(true) on conflict(id) do nothing;
 alter table public.mc_direct_chat_controls enable row level security;
+drop policy if exists "Authenticated users read private-chat availability" on public.mc_direct_chat_controls;
+create policy "Authenticated users read private-chat availability" on public.mc_direct_chat_controls
+  for select to authenticated using (true);
 revoke all on public.mc_direct_chat_controls from public, anon, authenticated;
 grant select on public.mc_direct_chat_controls to authenticated;
 
