@@ -9,6 +9,7 @@ const teacher = await readFile(new URL("../supabase/functions/assignment-teacher
 const directorUi = await readFile(new URL("../src/components/clinic/director-assignment-desk.tsx", import.meta.url), "utf8");
 const teacherUi = await readFile(new URL("../src/components/clinic/assignment-teacher-workbench.tsx", import.meta.url), "utf8");
 const terms = await readFile(new URL("../src/components/clinic/legal.tsx", import.meta.url), "utf8");
+const rtc = await readFile(new URL("../supabase/functions/rtc/index.ts", import.meta.url), "utf8");
 
 test("Lapel microphone is optional for ordinary teaching and required only for video services", () => {
   assert.match(migration, /lapel_microphone_owned boolean not null default false/);
@@ -35,6 +36,16 @@ test("Live sessions are manually assigned only to approved, Director-trusted tea
   assert.match(videoPolicy, /media_mode/);
   assert.match(migration, /mc_trusted_live_teachers/);
   assert.match(videoPolicy, /Live-video teaching requires a Director-verified lapel microphone/);
+});
+
+test("Paid live lessons use private two-person rooms with learner/teacher-only access", () => {
+  assert.match(rtc, /room\.startsWith\("live-"\)/);
+  assert.match(rtc, /booking\.booking_status !== "in_progress"/);
+  assert.match(rtc, /booking\.payment_status !== "paid"/);
+  assert.match(rtc, /userId !== learnerId && userId !== booking\.assigned_teacher_user_id/);
+  assert.match(rtc, /room\.startsWith\("live-"\) \? 2 : 8/);
+  assert.match(rtc, /booking\.media_mode === "video"/);
+  assert.match(rtc, /Director-verified teacher lapel microphone/);
 });
 
 test("One active permanent teacher relationship per learner is enforced", () => {
