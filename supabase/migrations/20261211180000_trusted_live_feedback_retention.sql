@@ -1,0 +1,150 @@
+-- Director-controlled trust, customer feedback and private-content retention.
+-- This migration is additive and does not open assignment checkout.
+
+create table if not exists public.mc_trusted_live_teachers (
+  teacher_user_id uuid primary key references auth.users(id) on delete restrict,
+  trusted boolean not null default true,
+  trust_note text not null default '' check (length(trust_note) <= 500),
+  trusted_by uuid not null references auth.users(id),
+  trusted_at timestamptz not null default now(),
+  revoked_by uuid references auth.users(id),
+  revoked_at timestamptz,
+  check ((trusted and revoked_at is null and revoked_by is null)
+      or (not trusted and revoked_at is not null and revoked_by is not null))
+);
+alter table public.mc_trusted_live_teachers enable row level security;
+revoke all on public.mc_trusted_live_teachers from anon, authenticated;
+grant select, insert, update, delete on public.mc_trusted_live_teachers to authenticated;
+create policy "teachers see own live trust status" on public.mc_trusted_live_teachers
+  for select to authenticated using (teacher_user_id = auth.uid());
+create policy "director manages trusted live teachers" on public.mc_trusted_live_teachers
+  for all to authenticated
+  using (public.mc_current_user_has_role(array['director']))
+  with check (public.mc_current_user_has_role(array['director']));
+
+-- Live selection is manual only. A teacher must be explicitly trusted by the Director.
+alter table public.mc_live_session_bookings
+  alter column booking_status set default 'awaiting_director_selection',
+  add column if not exists assignment_method text not null default 'manual_director'
+    check (assignment_method = 'manual_director'),
+  add column if not exists approved_at timestamptz,
+  add column if not exists feedback_received_at timestamptz,
+  add column if not exists content_deleted_at timestamptz,
+  add column if not exists cleanup_due_at timestamptz;
+alter table public.mc_live_session_bookings
+  drop constraint if exists mc_live_session_bookings_booking_status_check;
+alter table public.mc_live_session_bookings
+  add constraint mc_live_session_bookings_booking_status_check
+  check (booking_status in ('awaiting_director_selection','awaiting_teacher','awaiting_customer_slot','confirmed','in_progress','completed','cancelled','reschedule_required'));
+
+create or replace function public.mc_enforce_trusted_live_teacher()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+begin
+  if new.assigned_teacher_user_id is not null and not exists (
+    select 1 from public.mc_trusted_live_teachers t
+    where t.teacher_user_id = new.assigned_teacher_user_id
+      and t.trusted = true and t.revoked_at is null
+  ) then
+    raise exception 'Live sessions may only be assigned to a Director-trusted teacher.';
+  end if;
+  if tg_table_name = 'mc_live_session_teacher_offers' and not exists (
+    select 1 from public.mc_trusted_live_teachers t
+    where t.teacher_user_id = new.teacher_user_id
+      and t.trusted = true and t.revoked_at is null
+  ) then
+    raise exception 'Live-session offers may only be sent to Director-trusted teachers.';
+  end if;
+  return new;
+end;
+$$;
+revoke all on function public.mc_enforce_trusted_live_teacher() from public, anon, authenticated;
+drop trigger if exists mc_live_booking_trusted_teacher_guard on public.mc_live_session_bookings;
+create trigger mc_live_booking_trusted_teacher_guard
+  before insert or update of assigned_teacher_user_id on public.mc_live_session_bookings
+  for each row execute function public.mc_enforce_trusted_live_teacher();
+drop trigger if exists mc_live_offer_trusted_teacher_guard on public.mc_live_session_teacher_offers;
+create trigger mc_live_offer_trusted_teacher_guard
+  before insert or update of teacher_user_id on public.mc_live_session_teacher_offers
+  for each row execute function public.mc_enforce_trusted_live_teacher();
+
+-- Feedback supports each assignment, live session, recorded video, lesson and section.
+-- target_key accepts UUIDs or stable YouTube/content identifiers without storing media.
+create table if not exists public.mc_customer_feedback (
+  id uuid primary key default gen_random_uuid(),
+  customer_user_id uuid not null references auth.users(id) on delete cascade,
+  target_type text not null check (target_type in ('assignment','live_session','recorded_video','lesson','section')),
+  target_key text not null check (length(btrim(target_key)) between 1 and 160),
+  feedback_text text not null check (length(btrim(feedback_text)) between 1 and 4000),
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique(customer_user_id,target_type,target_key)
+);
+create index if not exists mc_customer_feedback_target_idx
+  on public.mc_customer_feedback(target_type,target_key,created_at desc);
+alter table public.mc_customer_feedback enable row level security;
+revoke all on public.mc_customer_feedback from anon, authenticated;
+grant select, insert, update on public.mc_customer_feedback to authenticated;
+create policy "customers manage own feedback" on public.mc_customer_feedback
+  for all to authenticated
+  using (customer_user_id = auth.uid())
+  with check (customer_user_id = auth.uid());
+create policy "director reads customer feedback" on public.mc_customer_feedback
+  for select to authenticated
+  using (public.mc_current_user_has_role(array['director']));
+
+-- The Director can pause/resume automated deletion globally. Default is ON:
+-- delete immediately after feedback following approval, otherwise after 24 hours.
+create table if not exists public.mc_content_retention_settings (
+  singleton boolean primary key default true check (singleton),
+  auto_delete_enabled boolean not null default true,
+  delete_after_feedback boolean not null default true,
+  fallback_hours integer not null default 24 check (fallback_hours between 1 and 720),
+  updated_by uuid references auth.users(id),
+  updated_at timestamptz not null default now()
+);
+insert into public.mc_content_retention_settings(singleton)
+values (true) on conflict (singleton) do nothing;
+alter table public.mc_content_retention_settings enable row level security;
+revoke all on public.mc_content_retention_settings from anon, authenticated;
+grant select, update on public.mc_content_retention_settings to authenticated;
+create policy "director controls content retention" on public.mc_content_retention_settings
+  for all to authenticated
+  using (public.mc_current_user_has_role(array['director']))
+  with check (public.mc_current_user_has_role(array['director']));
+
+-- Queue stores only references needed by the private cleanup worker, never file bytes or question text.
+create table if not exists public.mc_private_content_cleanup_queue (
+  id uuid primary key default gen_random_uuid(),
+  object_type text not null check (object_type in ('assignment_order','solution_submission','live_session')),
+  object_id uuid not null,
+  drive_file_ids text[] not null default '{}',
+  due_at timestamptz not null,
+  cleanup_status text not null default 'pending' check (cleanup_status in ('pending','processing','deleted','failed','cancelled')),
+  attempts integer not null default 0 check (attempts >= 0),
+  last_error_code text,
+  created_at timestamptz not null default now(),
+  completed_at timestamptz,
+  unique(object_type,object_id)
+);
+create index if not exists mc_private_cleanup_due_idx
+  on public.mc_private_content_cleanup_queue(due_at) where cleanup_status='pending';
+alter table public.mc_private_content_cleanup_queue enable row level security;
+revoke all on public.mc_private_content_cleanup_queue from anon, authenticated;
+
+-- Once a customer has downloaded/received the answer, the service can erase source text.
+-- Keep only payment, order status, timestamps and Drive identifiers/audit metadata.
+alter table public.mc_assignment_orders
+  alter column question_text drop not null,
+  drop constraint if exists mc_assignment_orders_question_text_check,
+  add column if not exists approved_at timestamptz,
+  add column if not exists feedback_received_at timestamptz,
+  add column if not exists content_deleted_at timestamptz,
+  add column if not exists cleanup_due_at timestamptz;
+alter table public.mc_assignment_solution_submissions
+  alter column solution_text drop not null,
+  drop constraint if exists mc_assignment_solution_submissions_solution_text_check,
+  add column if not exists content_deleted_at timestamptz;
