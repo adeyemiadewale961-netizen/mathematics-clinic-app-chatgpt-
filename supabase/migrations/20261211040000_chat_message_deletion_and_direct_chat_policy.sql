@@ -474,3 +474,28 @@ begin
   );
 end;
 $$;
+
+
+create or replace function public.mc_list_my_linked_parent_clinic_ids()
+returns table(parent_clinic_id text)
+language plpgsql
+security definer
+stable
+set search_path = ''
+as $$
+declare
+  v_clinic_id text;
+  v_role text;
+begin
+  select l.clinic_id,a.account_role into v_clinic_id,v_role
+  from public.mc_clinic_identity_links l
+  join public.mc_clinic_accounts a on a.clinic_id=l.clinic_id
+  where l.user_id=auth.uid() and a.account_status='active';
+  if v_role<>'student' or v_clinic_id is null then return; end if;
+  return query select f.parent_clinic_id
+    from public.mc_parent_child_links f
+    where f.child_clinic_id=v_clinic_id;
+end;
+$$;
+revoke all on function public.mc_list_my_linked_parent_clinic_ids() from public,anon;
+grant execute on function public.mc_list_my_linked_parent_clinic_ids() to authenticated;
