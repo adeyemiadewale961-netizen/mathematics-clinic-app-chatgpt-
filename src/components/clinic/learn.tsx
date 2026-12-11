@@ -24,6 +24,7 @@ import { checkYoutubeSubscriptionForLesson, connectYoutubeSubscriptionAccount, t
 import { startServerPractice, submitServerPracticeAnswer, type ServerPracticeStart } from "@/lib/clinic/server-practice";
 import { purchaseCloudSolution, loadPurchasedWrittenSolution, loadPurchasedVideoSolution } from "@/lib/clinic/question-bank";
 import { supabase } from "@/lib/auth/supabase-client";
+import { CustomerContentFeedback } from "@/components/clinic/customer-content-feedback";
 
 
 export function LiveScreen() {
@@ -649,6 +650,7 @@ export function VideoScreen({ youtubeId, title, audioOverrideEnabled = false }: 
           {full ? "Leave wide screen" : "Wide screen"}
         </Btn>
       </div>
+      <CustomerContentFeedback targetType="recorded_video" targetKey={youtubeId} label="Feedback on this video" />
     </div>
   );
 }
