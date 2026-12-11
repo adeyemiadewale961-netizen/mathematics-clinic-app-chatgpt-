@@ -1410,6 +1410,7 @@ type AssociationMessage = {
   voice_seconds: number | null;
   created_at: string;
   blocked_by_me?: boolean;
+  deleted_for_everyone?: boolean;
 };
 
 export function AssocScreen({ id }: { id: string }) {
@@ -1423,6 +1424,8 @@ export function AssocScreen({ id }: { id: string }) {
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
   const [blockedUserIds, setBlockedUserIds] = useState<string[]>([]);
+  const [undoDelete, setUndoDelete] = useState<{ messageId: string; scope: "me" | "everyone"; label: string } | null>(null);
+  const undoTimer = useRef<number | null>(null);
   const listEnd = useRef<HTMLDivElement | null>(null);
 
   const refresh = useCallback(async () => {
@@ -1504,6 +1507,47 @@ export function AssocScreen({ id }: { id: string }) {
     }
   };
 
+  const deleteMessage = async (messageId: string, scope: "me" | "everyone") => {
+    if (!supabase) return;
+    if (scope === "everyone" && !window.confirm("Delete this message for everyone in the group?")) return;
+    setError("");
+    try {
+      const { data, error: deleteError } = await supabase.rpc("mc_delete_association_message", {
+        p_message_id: messageId,
+        p_scope: scope,
+      });
+      if (deleteError) throw deleteError;
+      await refresh();
+      if (undoTimer.current !== null) window.clearTimeout(undoTimer.current);
+      setUndoDelete({ messageId, scope, label: scope === "everyone" ? "Message deleted for everyone." : "Message deleted for you." });
+      undoTimer.current = window.setTimeout(() => setUndoDelete(null), 3000);
+      if (data?.ok !== true) throw new Error("The message deletion could not be confirmed.");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "The message could not be deleted.");
+    }
+  };
+
+  const undoMessageDelete = async () => {
+    if (!supabase || !undoDelete) return;
+    const current = undoDelete;
+    if (undoTimer.current !== null) window.clearTimeout(undoTimer.current);
+    setUndoDelete(null);
+    try {
+      const { error: undoError } = await supabase.rpc("mc_undo_association_message_delete", {
+        p_message_id: current.messageId,
+        p_scope: current.scope,
+      });
+      if (undoError) throw undoError;
+      await refresh();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "The three-second undo period has expired.");
+    }
+  };
+
+  useEffect(() => () => {
+    if (undoTimer.current !== null) window.clearTimeout(undoTimer.current);
+  }, []);
+
   const reportMessage = async (messageId: string) => {
     if (!supabase) return;
     const reasonInput = window.prompt("Report reason: harassment, bullying, spam, inappropriate, threats, or other.", "other");
@@ -1546,18 +1590,22 @@ export function AssocScreen({ id }: { id: string }) {
             <div key={message.id} className={mine ? "flex justify-end" : "flex justify-start"}>
               <div className={`max-w-[85%] rounded-2xl px-3 py-2 shadow-sm ${mine ? "rounded-br-sm bg-clinic text-white" : "rounded-bl-sm border border-line bg-card text-ink"}`}>
                 {!mine ? <p className="mb-1 text-[11px] font-bold text-clinic">{message.sender_name}</p> : null}
-                {message.blocked_by_me && !mine
-                  ? <p className="text-xs opacity-80">You blocked this member. Their messages are hidden.</p>
-                  : <>
-                      {message.body ? <p className="whitespace-pre-wrap break-words text-sm">{message.body}</p> : null}
-                      {message.voice_path ? <p className="mt-1 text-xs opacity-80">Voice notes are temporarily disabled.</p> : null}
-                    </>}
-                {!mine ? <div className="mt-2 flex gap-3 border-t border-current/15 pt-2 text-[10px]">
-                  <button type="button" className="underline" onClick={() => void reportMessage(message.id)}>Report</button>
-                  <button type="button" className="underline" onClick={() => void toggleBlock(message.sender_user_id, message.sender_name)}>
+                {message.deleted_for_everyone
+                  ? <p className="text-xs italic opacity-80">This message was deleted.</p>
+                  : message.blocked_by_me && !mine
+                    ? <p className="text-xs opacity-80">You blocked this member. Their messages are hidden.</p>
+                    : <>
+                        {message.body ? <p className="whitespace-pre-wrap break-words text-sm">{message.body}</p> : null}
+                        {message.voice_path ? <p className="mt-1 text-xs opacity-80">Voice notes are temporarily disabled.</p> : null}
+                      </>}
+                <div className="mt-2 flex flex-wrap gap-3 border-t border-current/15 pt-2 text-[10px]">
+                  {!message.deleted_for_everyone ? <button type="button" className="underline" onClick={() => void deleteMessage(message.id, "me")}>Delete for me</button> : null}
+                  {!message.deleted_for_everyone && mine ? <button type="button" className="underline" onClick={() => void deleteMessage(message.id, "everyone")}>Delete for everyone</button> : null}
+                  {!mine && !message.deleted_for_everyone ? <button type="button" className="underline" onClick={() => void reportMessage(message.id)}>Report</button> : null}
+                  {!mine && !message.deleted_for_everyone ? <button type="button" className="underline" onClick={() => void toggleBlock(message.sender_user_id, message.sender_name)}>
                     {message.blocked_by_me || blockedUserIds.includes(message.sender_user_id) ? "Unblock" : "Block"}
-                  </button>
-                </div> : null}
+                  </button> : null}
+                </div>
                 <p className={`mt-1 text-right text-[10px] ${mine ? "text-white/70" : "text-muted"}`}>{new Date(message.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</p>
               </div>
             </div>
@@ -1566,6 +1614,10 @@ export function AssocScreen({ id }: { id: string }) {
         <div ref={listEnd} />
       </div>
       {error ? <p role="alert" className="mb-2 text-xs text-miss">{error}</p> : null}
+      {undoDelete ? <div className="mb-2 flex items-center justify-between gap-2 rounded-xl border border-line bg-card px-3 py-2 text-xs" role="status">
+        <span>{undoDelete.label}</span>
+        <button type="button" className="font-bold text-clinic underline" onClick={() => void undoMessageDelete()}>Undo · 3s</button>
+      </div> : null}
       <div className="sticky bottom-0 flex items-end gap-2 border-t border-line bg-paper pt-3">
         <Field value={text} onChange={(event) => setText(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void sendMessage(); } }} placeholder="Message" aria-label="Message" />
         <Btn className="size-11 shrink-0 px-0" tone="clinic" disabled={sending || !text.trim()} onClick={() => void sendMessage()} aria-label="Send message"><Send className="size-4" /></Btn>
