@@ -1297,6 +1297,8 @@ export function DirectoryScreen() {
   const [clinicContacts, setClinicContacts] = useState<ClinicDirectoryContact[]>([]);
   const [contactsState, setContactsState] = useState<"loading" | "ready" | "error">("loading");
   const [contactsError, setContactsError] = useState("");
+  const [linkedChildIds, setLinkedChildIds] = useState<string[]>([]);
+  const [directChatControls, setDirectChatControls] = useState({ teacher_to_teacher_enabled: false, parent_to_parent_enabled: false });
   useEffect(() => {
     let active = true;
     void getClinicDirectory().then((result) => {
@@ -1311,6 +1313,23 @@ export function DirectoryScreen() {
     });
     return () => { active = false; };
   }, []);
+  useEffect(() => {
+    let active = true;
+    if (!me || !supabase) return;
+    void (async () => {
+      const { data: controls } = await supabase.from("mc_direct_chat_controls")
+        .select("teacher_to_teacher_enabled,parent_to_parent_enabled").eq("id", true).maybeSingle();
+      if (active && controls) setDirectChatControls({
+        teacher_to_teacher_enabled: Boolean(controls.teacher_to_teacher_enabled),
+        parent_to_parent_enabled: Boolean(controls.parent_to_parent_enabled),
+      });
+      if (me.role === "parent") {
+        const result = await getParentLinkedChildren();
+        if (active && result.ok) setLinkedChildIds(result.children.map((child) => child.clinic_id));
+      }
+    })();
+    return () => { active = false; };
+  }, [me?.id, me?.role]);
   const needle = query.trim().toLowerCase();
   const compactNeedle = needle.replace(/\s+/g, "");
   const contactRows = clinicContacts.filter((contact) =>
@@ -1338,7 +1357,11 @@ export function DirectoryScreen() {
                   <p className="text-xs text-muted">{contact.clinic_id} · {contact.role}{contact.state ? ` · ${contact.state}` : ""}</p>
                   <p className="mt-1 text-sm tabular-nums">{contact.phone}</p>
                 </div>
-                {me && ((me.role === "teacher" && contact.role === "teacher") || (me.role === "parent" && ["parent","student"].includes(contact.role))) ? (
+                {me && (
+                  (me.role === "teacher" && contact.role === "teacher" && directChatControls.teacher_to_teacher_enabled) ||
+                  (me.role === "parent" && contact.role === "student" && linkedChildIds.includes(contact.clinic_id)) ||
+                  (me.role === "parent" && contact.role === "parent" && directChatControls.parent_to_parent_enabled)
+                ) ? (
                   <button type="button" className="rounded-xl border border-clinic px-3 py-2 text-sm font-semibold text-clinic" onClick={() => push({ name: "assoc", id: "direct:" + contact.clinic_id })}>Message</button>
                 ) : null}
                 <a className="rounded-xl border border-clinic px-3 py-2 text-sm font-semibold text-clinic" href={`tel:${contact.phone.replace(/[^0-9+]/g, "")}`} aria-label={`Call ${contact.full_name}`}>Call</a>
