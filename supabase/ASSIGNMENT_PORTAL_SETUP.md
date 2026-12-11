@@ -21,7 +21,7 @@ Deployed Edge Functions:
 - `paystack-webhook` — validates Paystack's HMAC signature and independently verifies the transaction before marking an assignment order paid. Existing coin and payroll handling is preserved.
 
 ## Paystack configuration
-Set `PAYSTACK_SECRET_KEY` as a Supabase Edge Function secret. Do not put it in GitHub, the HTML page, or Android app assets. Use the same Paystack mode (test or live) for the secret and merchant dashboard.
+Set `PAYSTACK_SECRET_KEY` as a Supabase Edge Function secret. Also set `ASSIGNMENT_CHECKOUT_ENABLED=true` only after the merchant webhook, secret, authentication, terms and full test payment have been verified. This release flag defaults to off; the backend refuses to initialize any payment while it is off. Do not put it in GitHub, the HTML page, or Android app assets. Use the same Paystack mode (test or live) for the secret and merchant dashboard.
 
 Configure the Paystack webhook endpoint as:
 `https://mqykebttvxfwrtcyfpdf.supabase.co/functions/v1/paystack-webhook`
