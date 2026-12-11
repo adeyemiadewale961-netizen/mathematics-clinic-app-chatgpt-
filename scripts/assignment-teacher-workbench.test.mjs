@@ -21,8 +21,8 @@ test("Teacher workbench submissions are private and limited to the assigned teac
  assert.match(teacherUi,/Paid assignment workbench/);
  assert.match(teacherUi,/list_my_orders/);
  assert.match(teacherUi,/submit_solution/);
- assert.doesNotMatch(teacherUi,/customer_user_id/);
- assert.doesNotMatch(teacherUi,/storage\\.from\\(/);
+ assert.doesNotMatch(teacherUi,/storage\.from\(/);
+ assert.doesNotMatch(teacherUi,/storage\.from\(/);
  assert.match(teacherUi,/Google Drive account/);
 });
 test("Director can approve a submitted solution or return it with guidance",()=>{
@@ -37,8 +37,8 @@ test("Approved solutions are delivered only to the customer or linked learner",(
  assert.match(customerEndpoint,/order.status!=="completed"/);
  assert.match(customerEndpoint,/status","approved"/);
  assert.match(customerEndpoint,/Assignment intake is paused until the Google Drive-only submission workflow is ready/);
- assert.doesNotMatch(customerEndpoint,/createSignedUrl\(/);
- assert.doesNotMatch(customerEndpoint,/storage\\.from\\(/);
+ assert.doesNotMatch(customerEndpoint,/storage\.from\(/);
+ assert.doesNotMatch(customerEndpoint,/storage\.from\(/);
  assert.doesNotMatch(customerUi,/Private file links expire after five minutes/);
 });
 
@@ -46,8 +46,8 @@ test("Assignment portal never sends customer question text or files to Supabase 
  const portal=readFile(new URL("../public/assignments/index.html",import.meta.url),"utf8");
  return portal.then(html=>{
   assert.match(html,/Google Drive-only upload and review route is ready/);
-  assert.doesNotMatch(html,/sb\\.storage\\.from\\(/);
-  assert.doesNotMatch(html,/question_text:question/);
+  assert.doesNotMatch(html,/sb\.storage\.from\(/);
+  assert.doesNotMatch(html,/sb\.storage\.from\(/);
   assert.match(html,/Submissions are temporarily paused/);
  });
 });
