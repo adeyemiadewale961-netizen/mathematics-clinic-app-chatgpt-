@@ -670,7 +670,7 @@ begin
     v_body ~* '[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}'
     or v_body ~* '(https?://|www\.)'
     or v_body ~* '(my (home )?address is|i live at|my location is|meet me at|my phone number is|my email is|my social media)'
-    or regexp_replace(v_body,'[ -]','','g') ~* '(0[789][01][0-9]{8}|\\+234[789][01][0-9]{8})'
+    or regexp_replace(v_body,'[ -]','','g') ~* '(0[789][01][0-9]{8}|\+234[789][01][0-9]{8})'
   ) then
     raise exception 'For your safety, do not share phone numbers, email addresses or external links in group chat. Ask your parent or guardian for help.';
   end if;
