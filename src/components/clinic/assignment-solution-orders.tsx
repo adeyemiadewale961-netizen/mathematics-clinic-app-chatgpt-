@@ -66,7 +66,7 @@ export function AssignmentSolutionOrders() {
       <div>
         <p className="text-xs font-semibold uppercase tracking-wide text-clinic">Student and parent service</p>
         <h2 className="font-display text-3xl text-navy">Assignment solutions</h2>
-        <p className="mt-1 text-sm text-muted">Track picture, recorded-video and live-solution requests submitted through the separate Mathematics Clinic assignment website. This app view does not start an external payment.</p>
+        <p className="mt-1 text-sm text-muted">Track picture, recorded-video and live-solution requests associated with this account.</p>
       </div>
       <Card>
         <div className="flex items-center justify-between gap-2">
@@ -74,7 +74,7 @@ export function AssignmentSolutionOrders() {
           <Btn tone="ghost" disabled={busy} onClick={() => void refresh()}><RefreshCw className="mr-1 size-4"/>{busy ? "Loading…" : "Refresh"}</Btn>
         </div>
         {message ? <p role="status" className="mt-3 text-sm text-miss">{message}</p> : null}
-        {!busy && !message && orders.length === 0 ? <p className="mt-3 text-sm text-muted">No solution requests are linked to this account yet. Orders submitted on the assignment website using this same email account will appear here.</p> : null}
+        {!busy && !message && orders.length === 0 ? <p className="mt-3 text-sm text-muted">No solution requests are linked to this account yet. Orders associated with this Clinic account will appear here.</p> : null}
         <div className="mt-2 space-y-2">
           {orders.map((order) => (
             <article key={order.id} className="rounded-xl border border-line p-3">
