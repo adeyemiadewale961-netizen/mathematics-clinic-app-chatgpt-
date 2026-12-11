@@ -7,6 +7,8 @@ const [migration,endpoint,teacherUi,directorUi,customerEndpoint,customerUi]=awai
  read("supabase/functions/assignment-teacher/index.ts"),
  read("src/components/clinic/assignment-teacher-workbench.tsx"),
  read("src/components/clinic/director-assignment-desk.tsx"),
+ read("supabase/functions/assignment-orders/index.ts"),
+ read("src/components/clinic/assignment-solution-orders.tsx"),
 ]);
 test("Teacher workbench submissions are private and limited to the assigned teacher",()=>{
  assert.match(migration,/enable row level security/i);
