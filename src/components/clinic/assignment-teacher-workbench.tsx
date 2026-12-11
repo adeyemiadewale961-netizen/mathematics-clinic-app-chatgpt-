@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
-import { FileText, RefreshCw } from "lucide-react";
-import { Btn, Card, Area } from "@/components/clinic/chrome";
+import { RefreshCw } from "lucide-react";
+import { Btn, Card } from "@/components/clinic/chrome";
 import { supabase } from "@/lib/auth/supabase-client";
 
 type Attachment={path:string;preview_url:string|null};
@@ -10,20 +10,13 @@ type LiveOffer={offer:{id:string;booking_id:string;offered_at:string};booking:{i
 const names:Record<string,string>={picture:"Picture solution",recorded_video:"Recorded video solution",live:"Interactive live solution"};
 const formatMoney=(kobo:number)=>"₦"+(kobo/100).toLocaleString("en-NG");
 export function AssignmentTeacherWorkbench(){
- const [orders,setOrders]=useState<WorkOrder[]>([]),[liveOffers,setLiveOffers]=useState<LiveOffer[]>([]),[drafts,setDrafts]=useState<Record<string,string>>({});
+ const [orders,setOrders]=useState<WorkOrder[]>([]),[liveOffers,setLiveOffers]=useState<LiveOffer[]>([]);
  const [busy,setBusy]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState("");
  const invoke=useCallback(async(action:string,extra:Record<string,unknown>={})=>{if(!supabase)throw new Error("Secure assignment service unavailable.");const {data,error}=await supabase.functions.invoke("assignment-teacher",{body:{action,...extra}});if(error)throw new Error(error.message);if(data?.error)throw new Error(data.error);return data;},[]);
  const refresh=useCallback(async()=>{setBusy(true);setError("");const [work,live]=await Promise.allSettled([invoke("list_my_orders"),invoke("list_live_offers")]);if(work.status==="fulfilled")setOrders(work.value.orders||[]);else setOrders([]);if(live.status==="fulfilled")setLiveOffers(live.value.offers||[]);else setLiveOffers([]);if(work.status==="rejected"&&live.status==="rejected")setError("Your teacher work queues could not be loaded. Check your approved teacher access and try again.");setBusy(false);},[invoke]);
  useEffect(()=>{void refresh();},[refresh]);
  const respondLive=async(offer:LiveOffer,decision:"accept"|"decline")=>{setBusy(true);setError("");setNotice("");try{await invoke("respond_live_offer",{offer_id:offer.offer.id,decision});setNotice(decision==="accept"?"You accepted the live-session invitation. The customer will be asked to choose a time; payment is not taken yet.":"You declined the invitation. The request returns to the Director for manual reassignment.");await refresh();}catch(e){setError(e instanceof Error?e.message:"Your live-session response could not be saved.");}finally{setBusy(false);}};
- const submit=async(order:WorkOrder)=>{
-  setBusy(true);setError("");setNotice("");
-  try{
-   await invoke("submit_solution",{order_id:order.id,solution_text:drafts[order.id]??"",attachment_paths:[]});
-   setDrafts(v=>({...v,[order.id]:""}));setNotice("Solution submitted to the Director's quality-review queue.");await refresh();
-  }catch(e){setError(e instanceof Error?e.message:"Solution submission failed.");}
-  finally{setBusy(false);}
- };
+
  return <div className="space-y-3">
   <div><p className="text-xs font-semibold uppercase tracking-wide text-clinic">Teacher-only workspace</p><h2 className="font-display text-3xl text-navy">Paid assignment workbench</h2><p className="mt-1 text-sm text-muted">Only jobs assigned to your approved teacher account appear here. Student and parent identities are not shown.</p></div>
   <Card><h3 className="font-semibold">Live-session invitations ({liveOffers.length})</h3><p className="mt-1 text-xs text-muted">These invitations were personally assigned by the Director. Your profile is anonymised from the customer until the Clinic confirms the booking. Live calls are not recorded.</p>
