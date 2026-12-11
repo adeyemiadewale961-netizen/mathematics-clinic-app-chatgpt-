@@ -4,6 +4,7 @@ import {
   BarChart3,
   BookOpen,
   Clapperboard,
+  ClipboardList,
   Coins,
   HeartHandshake,
   Megaphone,
@@ -111,6 +112,7 @@ export function HomeScreen() {
   const tiles: { feature: typeof import("@/lib/clinic/types").FEATURES[number]["id"]; label: string; icon: typeof Trophy; screen?: Screen; tab?: typeof import("@/lib/clinic/types").TABS[number]["id"] }[] = [
     { feature: "nav.home", label: "Share what you learned", icon: Video, screen: { name: "share-what-learned" } },
     { feature: "nav.assignments", label: "Assignments", icon: BookOpen, tab: "assignments" },
+    { feature: "assign.hub", label: "Assignment solutions", icon: ClipboardList, screen: { name: "solution-orders" } },
     { feature: "assign.vote", label: "Vote videos", icon: Clapperboard, screen: { name: "videos" } },
     { feature: "nav.chat", label: "Chat", icon: MessagesSquare, tab: "chat" },
     { feature: "assoc", label: "Associations", icon: Users, screen: { name: "associations" } },
@@ -166,7 +168,7 @@ export function HomeScreen() {
               return {
                 id: tile.feature,
                 label: tile.label,
-                visible: shown(tile.feature) && (tile.feature !== "role.teacher" || me.role === "teacher" || me.role === "lead") && (tile.feature !== "role.parent" || me.role === "parent" || me.role === "lead"),
+                visible: shown(tile.feature) && (tile.feature !== "role.teacher" || me.role === "teacher" || me.role === "lead") && (tile.feature !== "role.parent" || me.role === "parent" || me.role === "lead") && (tile.feature !== "assign.hub" || me.role === "student" || me.role === "parent"),
                 content: (
                   <Charge text={tile.label} label={tile.label} screen={tile.screen ?? { name: "home" }}>
                     <button
