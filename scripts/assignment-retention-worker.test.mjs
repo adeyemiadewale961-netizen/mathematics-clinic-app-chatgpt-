@@ -5,7 +5,7 @@ import { readFile } from "node:fs/promises";
 const worker = await readFile(new URL("../supabase/functions/assignment-retention/index.ts", import.meta.url), "utf8");
 
 test("Retention worker authenticates a private cron secret and honours the Director pause switch", () => {
-  assert.match(worker, /ASSIGNMENT_RETENTION_CRON_SECRET/);
+  assert.match(worker, /mc_get_assignment_retention_secret/);
   assert.match(worker, /x-assignment-retention-secret/);
   assert.match(worker, /auto_delete_enabled/);
   assert.match(worker, /paused: true/);
