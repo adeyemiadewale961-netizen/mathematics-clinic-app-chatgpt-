@@ -1534,11 +1534,11 @@ export function AssocScreen({ id }: { id: string }) {
         p_scope: scope,
       });
       if (deleteError) throw deleteError;
-      await refresh();
+      if (data?.ok !== true) throw new Error("The message deletion could not be confirmed.");
       if (undoTimer.current !== null) window.clearTimeout(undoTimer.current);
       setUndoDelete({ messageId, scope, label: scope === "everyone" ? "Message deleted for everyone." : "Message deleted for you." });
       undoTimer.current = window.setTimeout(() => setUndoDelete(null), 3000);
-      if (data?.ok !== true) throw new Error("The message deletion could not be confirmed.");
+      await refresh();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "The message could not be deleted.");
     }
