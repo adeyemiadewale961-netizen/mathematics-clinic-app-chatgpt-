@@ -1291,6 +1291,8 @@ export function NoticeScreen() {
 }
 
 export function DirectoryScreen() {
+  const me = useClinic((s) => s.me());
+  const push = useClinic((s) => s.push);
   const [query, setQuery] = useState("");
   const [clinicContacts, setClinicContacts] = useState<ClinicDirectoryContact[]>([]);
   const [contactsState, setContactsState] = useState<"loading" | "ready" | "error">("loading");
@@ -1336,6 +1338,9 @@ export function DirectoryScreen() {
                   <p className="text-xs text-muted">{contact.clinic_id} · {contact.role}{contact.state ? ` · ${contact.state}` : ""}</p>
                   <p className="mt-1 text-sm tabular-nums">{contact.phone}</p>
                 </div>
+                {me && ((me.role === "teacher" && contact.role === "teacher") || (me.role === "parent" && ["parent","student"].includes(contact.role))) ? (
+                  <button type="button" className="rounded-xl border border-clinic px-3 py-2 text-sm font-semibold text-clinic" onClick={() => push({ name: "assoc", id: "direct:" + contact.clinic_id })}>Message</button>
+                ) : null}
                 <a className="rounded-xl border border-clinic px-3 py-2 text-sm font-semibold text-clinic" href={`tel:${contact.phone.replace(/[^0-9+]/g, "")}`} aria-label={`Call ${contact.full_name}`}>Call</a>
               </div>
             ))}
@@ -1415,6 +1420,8 @@ type AssociationMessage = {
 
 export function AssocScreen({ id }: { id: string }) {
   const me = useClinic((s) => s.me());
+  const isDirect = id.startsWith("direct:");
+  const targetClinicId = isDirect ? id.slice("direct:".length) : "";
   const assoc = ASSOCS.find((item) => item.id === id);
   const [messages, setMessages] = useState<AssociationMessage[]>([]);
   const [conversationId, setConversationId] = useState("");
@@ -1440,25 +1447,29 @@ export function AssocScreen({ id }: { id: string }) {
       .eq("blocker_user_id", auth.user.id);
     if (blockError) throw blockError;
     setBlockedUserIds((blockRows ?? []).map((row) => String(row.blocked_user_id)));
-    const { data: room, error: roomError } = await client.rpc("mc_open_association_conversation", { p_association_id: id });
+    const { data: room, error: roomError } = isDirect
+      ? await client.rpc("mc_open_direct_conversation", { p_target_clinic_id: targetClinicId })
+      : await client.rpc("mc_open_association_conversation", { p_association_id: id });
     if (roomError) throw roomError;
     const roomId = String(room);
     setConversationId(roomId);
-    const { data, error: messagesError } = await client.rpc("mc_list_association_messages", { p_association_id: id });
+    const { data, error: messagesError } = isDirect
+      ? await client.rpc("mc_list_direct_messages", { p_conversation_id: roomId })
+      : await client.rpc("mc_list_association_messages", { p_association_id: id });
     if (messagesError) throw messagesError;
     const rows = (Array.isArray(data) ? data : []) as AssociationMessage[];
     setMessages(rows);
-  }, [id]);
+  }, [id, isDirect, targetClinicId]);
 
   useEffect(() => {
-    if (!me || !canAccessAssociation(me.role, id, Boolean(me.subAdmin))) return;
+    if (!me || (!isDirect && !canAccessAssociation(me.role, id, Boolean(me.subAdmin)))) return;
     let active = true;
     setLoading(true);
     void refresh().then(() => { if (active) setError(""); })
       .catch((cause) => { if (active) setError(cause instanceof Error ? cause.message : "Chat could not be opened."); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [me?.id, id, refresh]);
+  }, [me?.id, id, isDirect, refresh]);
 
   useEffect(() => {
     const client = supabase;
@@ -1477,11 +1488,17 @@ export function AssocScreen({ id }: { id: string }) {
     setSending(true);
     setError("");
     try {
-      const { error: sendError } = await supabase.rpc("mc_send_association_message", {
-        p_association_id: id, p_body: text.trim(), p_voice_path: null,
-        p_voice_seconds: null,
-        p_idempotency_key: "association-message:" + crypto.randomUUID(),
-      });
+      const { error: sendError } = isDirect
+        ? (await supabase.rpc("mc_send_direct_message", {
+            p_conversation_id: conversationId,
+            p_body: text.trim(),
+            p_idempotency_key: "direct-message:" + crypto.randomUUID(),
+          }))
+        : (await supabase.rpc("mc_send_association_message", {
+            p_association_id: id, p_body: text.trim(), p_voice_path: null,
+            p_voice_seconds: null,
+            p_idempotency_key: "association-message:" + crypto.randomUUID(),
+          }));
       if (sendError) throw sendError;
       setText("");
       await refresh();
@@ -1576,11 +1593,11 @@ export function AssocScreen({ id }: { id: string }) {
     }
   };
 
-  if (!me || !canAccessAssociation(me.role, id, Boolean(me.subAdmin))) return <Card>This association is not available to your account.</Card>;
-  if (!assoc) return <Card>Association not found.</Card>;
+  if (!me || (!isDirect && !canAccessAssociation(me.role, id, Boolean(me.subAdmin)))) return <Card>This conversation is not available to your account.</Card>;
+  if (!isDirect && !assoc) return <Card>Association not found.</Card>;
   return (
     <div className="flex h-[calc(100dvh-190px)] min-h-[420px] flex-col">
-      <div className="border-b border-line pb-3"><h2 className="font-display text-2xl text-navy">{assoc.title}</h2></div>
+      <div className="border-b border-line pb-3"><h2 className="font-display text-2xl text-navy">{isDirect ? "Private conversation" : assoc?.title}</h2></div>
       <div className="flex-1 space-y-2 overflow-y-auto py-3">
         {loading ? <p className="text-center text-sm text-muted">Loading messages…</p> : null}
         {!loading && messages.length === 0 ? <p className="pt-10 text-center text-sm text-muted">No messages yet. Start the conversation.</p> : null}
