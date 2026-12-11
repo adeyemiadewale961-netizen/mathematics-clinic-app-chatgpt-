@@ -90,3 +90,19 @@ verify_jwt = true
 # Account loading signs private profile-photo URLs server-side.
 [functions.clinic-account]
 verify_jwt = true
+
+# Assignment orders authenticate the user's bearer token inside the handler.
+[functions.assignment-orders]
+verify_jwt = false
+
+# Director-only assignment pricing, teacher eligibility and allocation controls.
+[functions.assignment-admin]
+verify_jwt = false
+
+# Private scheduled worker: authenticates with its own cron secret header.
+[functions.assignment-retention]
+verify_jwt = false
+
+# Teacher assignment and trusted live-offer inbox; bearer token is verified in code.
+[functions.assignment-teacher]
+verify_jwt = false

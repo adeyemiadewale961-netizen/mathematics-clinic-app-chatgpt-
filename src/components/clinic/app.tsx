@@ -34,6 +34,7 @@ import { StoryStudio } from "@/components/clinic/story-studio";
 import { ShareWhatYouLearned } from "@/components/clinic/share-what-you-learned";
 import { StaffTasksScreen } from "@/components/clinic/staff-tasks";
 import { TTTAlarmWatcher, TTTScreen } from "@/components/clinic/ttt";
+import { AssignmentSolutionOrders } from "@/components/clinic/assignment-solution-orders";
 
 export function ClinicRoot() {
   const [booted, setBooted] = useState(false);
@@ -114,6 +115,8 @@ function Screens() {
       return <CompDetail kind={screen.kind} />;
     case "assignments":
       return <AssignmentScreens />;
+    case "solution-orders":
+      return <AssignmentSolutionOrders />;
     case "assignment":
       return <AssignmentScreens id={screen.id} />;
     case "chat":
