@@ -43,7 +43,10 @@ if(action==="verify_teacher_lapel_mic"||action==="revoke_teacher_lapel_mic"){
  }
  const {data,error:updateError}=await db.from("mc_teacher_profiles").update({lapel_microphone_verified_at:null,lapel_microphone_verified_by:null,lapel_microphone_note:note}).eq("user_id",teacher).select("user_id,lapel_microphone_owned,lapel_microphone_verified_at").single();
  if(updateError)return out({error:"Could not revoke microphone verification."},503);
- await db.from("mc_trusted_live_teachers").update({trusted:false,revoked_by:actor,revoked_at:stamp}).eq("teacher_user_id",teacher).eq("trusted",true);
+ const {data:videoBookings}=await db.from("mc_live_session_bookings").select("id").eq("assigned_teacher_user_id",teacher).eq("media_mode","video").in("booking_status",["awaiting_teacher","awaiting_customer_slot"]);
+ const videoBookingIds=(videoBookings??[]).map((x:{id:string})=>x.id);
+ if(videoBookingIds.length){await db.from("mc_live_session_teacher_offers").update({offer_status:"withdrawn",responded_at:stamp}).in("booking_id",videoBookingIds).eq("teacher_user_id",teacher).eq("offer_status","offered");await db.from("mc_live_session_bookings").update({assigned_teacher_user_id:null,booking_status:"awaiting_director_selection",updated_at:stamp}).in("id",videoBookingIds);}
+ await db.from("mc_assignment_orders").update({assigned_teacher_user_id:null,status:"queued",updated_at:stamp}).eq("assigned_teacher_user_id",teacher).eq("service_type","recorded_video").eq("status","assigned");
  await db.from("mc_director_controls_audit").insert({actor_user_id:actor,action:"teacher_lapel_microphone_verification_revoked",target_user_id:teacher,details:{note}});
  return out({microphone:data});
 }
