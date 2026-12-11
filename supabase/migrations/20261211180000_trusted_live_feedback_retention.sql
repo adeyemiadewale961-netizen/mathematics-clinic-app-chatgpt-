@@ -196,7 +196,7 @@ begin
     update public.mc_assignment_orders set approved_at=coalesce(approved_at,now()), cleanup_due_at=due
       where id=new.id;
     insert into public.mc_private_content_cleanup_queue(object_type,object_id,drive_file_ids,due_at)
-      values ('assignment_order',new.id,coalesce(new.drive_question_file_ids,'{}') || coalesce(new.drive_solution_file_ids,'{}'),due)
+      values ('assignment_order',new.id,coalesce(new.drive_question_file_ids,'{}') || coalesce(new.drive_solution_file_ids,'{}') || case when new.private_drive_file_id is null then '{}'::text[] else array[new.private_drive_file_id] end,due)
       on conflict (object_type,object_id) do update set drive_file_ids=excluded.drive_file_ids,due_at=least(mc_private_content_cleanup_queue.due_at,excluded.due_at),cleanup_status='pending';
     for submission in
       select id,drive_solution_file_ids from public.mc_assignment_solution_submissions
@@ -255,7 +255,7 @@ create trigger mc_assignment_submission_cleanup_schedule
 
 -- Backfill any already-approved records so enabling the worker later does not miss them.
 insert into public.mc_private_content_cleanup_queue(object_type,object_id,drive_file_ids,due_at)
-select 'assignment_order',o.id,coalesce(o.drive_question_file_ids,'{}') || coalesce(o.drive_solution_file_ids,'{}'),
+select 'assignment_order',o.id,coalesce(o.drive_question_file_ids,'{}') || coalesce(o.drive_solution_file_ids,'{}') || case when o.private_drive_file_id is null then '{}'::text[] else array[o.private_drive_file_id] end,
        coalesce(o.cleanup_due_at,now()+interval '24 hours')
 from public.mc_assignment_orders o
 where o.status='completed' and o.content_deleted_at is null
