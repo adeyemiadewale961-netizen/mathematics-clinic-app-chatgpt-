@@ -9,15 +9,17 @@ The portal is not linked from Android app navigation. It uses the existing Mathe
 ## Supabase
 Project: `mqykebttvxfwrtcyfpdf`
 
-The assignment foundation migration creates:
+The assignment migrations create:
 - `mc_assignment_orders` with RLS enabled; customers can read only their own orders, while authorised Clinic staff can review orders.
 - `mc_assignment_service_prices` with RLS enabled.
+- Teacher eligibility, interest, reviewer, refund, earnings and restricted order-audit tables. Teachers can see only anonymised, level-matched paid orders; customer/learner identity columns are not granted to ordinary authenticated users.
 - Picture solution price: NGN 500 (50,000 kobo), enabled.
 - Recorded video solution price: NGN 1,500 (150,000 kobo), enabled.
 - Live solution: disabled until the Director sets a price and the live-service safeguards are implemented.
 
 Deployed Edge Functions:
-- `assignment-orders` — verifies the signed-in user, creates an order using the server-side configured price, and starts Paystack checkout.
+- `assignment-orders` — verifies the signed-in user, creates an order using the server-side configured price, and starts Paystack checkout only after the release flag is enabled.
+- `assignment-admin` — Director-only pricing, teacher allow-list/revocation and teacher assignment controls. It verifies the Director role against the authenticated session before using the service-role client.
 - `paystack-webhook` — validates Paystack's HMAC signature and independently verifies the transaction before marking an assignment order paid. Existing coin and payroll handling is preserved.
 
 ## Paystack configuration
