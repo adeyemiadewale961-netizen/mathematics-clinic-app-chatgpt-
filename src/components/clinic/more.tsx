@@ -443,7 +443,7 @@ export function SettingsScreen() {
     })();
     return () => { active = false; };
   }, []);
-  const refreshDeletionRequests = async () => {
+  const refreshDeletionRequests = useCallback(async () => {
     if (!supabase || !isClinicDirector) return;
     setDeletionQueueBusy(true);
     setDeletionQueueMessage("");
@@ -457,7 +457,7 @@ export function SettingsScreen() {
     } finally {
       setDeletionQueueBusy(false);
     }
-  };
+  }, [isClinicDirector]);
 
   const updateDeletionRequest = async (requestId: string, status: "reviewing" | "denied") => {
     if (!supabase || !isClinicDirector) return;
@@ -480,7 +480,7 @@ export function SettingsScreen() {
 
   useEffect(() => {
     if (isClinicDirector) void refreshDeletionRequests();
-  }, [isClinicDirector, me?.id]);
+  }, [isClinicDirector, me?.id, refreshDeletionRequests]);
 
   const updateCounselorCallControl = async (enabled: boolean) => {
     if (!supabase || !isClinicDirector) return;
@@ -558,7 +558,7 @@ export function SettingsScreen() {
         <Card>
           <div className="flex items-center justify-between gap-2">
             <p className="font-semibold">Account deletion requests</p>
-            <Btn size="sm" tone="ghost" disabled={deletionQueueBusy} onClick={() => void refreshDeletionRequests()}>
+            <Btn className="min-h-9 px-3 text-xs" tone="ghost" disabled={deletionQueueBusy} onClick={() => void refreshDeletionRequests()}>
               {deletionQueueBusy ? "Loading…" : "Refresh"}
             </Btn>
           </div>
@@ -574,8 +574,8 @@ export function SettingsScreen() {
                 <p className="mt-1 text-xs text-muted">{request.phone} {request.email ? "· " + request.email : ""}</p>
                 <p className="mt-1 text-xs text-muted">Requested {new Date(request.requested_at).toLocaleString()} · {request.request_channel} · {request.status}</p>
                 <div className="mt-2 flex flex-wrap gap-2">
-                  {request.status === "pending" ? <Btn size="sm" disabled={deletionQueueBusy} onClick={() => void updateDeletionRequest(request.id, "reviewing")}>Start review</Btn> : null}
-                  <Btn size="sm" tone="miss" disabled={deletionQueueBusy} onClick={() => void updateDeletionRequest(request.id, "denied")}>Decline</Btn>
+                  {request.status === "pending" ? <Btn className="min-h-9 px-3 text-xs" disabled={deletionQueueBusy} onClick={() => void updateDeletionRequest(request.id, "reviewing")}>Start review</Btn> : null}
+                  <Btn className="min-h-9 px-3 text-xs" tone="miss" disabled={deletionQueueBusy} onClick={() => void updateDeletionRequest(request.id, "denied")}>Decline</Btn>
                 </div>
               </div>
             ))}
