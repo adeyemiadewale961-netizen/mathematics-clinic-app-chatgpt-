@@ -3,6 +3,7 @@ import { Btn, Card, Field, Area } from "@/components/clinic/chrome";
 import { MultiScan, SingleScan } from "@/components/clinic/scan";
 import { useClinic } from "@/lib/clinic/store";
 import { supabase } from "@/lib/auth/supabase-client";
+import { CustomerContentFeedback } from "@/components/clinic/customer-content-feedback";
 import { getMyClinicStaffAccess } from "@/lib/clinic/backend-auth";
 import { createCloudQuestion, listCloudQuestions, reviewCloudQuestion, submitCloudQuestion, updateCloudQuestion, reviseCloudQuestion, getQuestionBankSettings, setWrittenSolutionPrice, setWrittenSolutionRelease, saveCloudWrittenSolution, submitCloudWrittenSolution, reviewCloudWrittenSolution, saveCloudVideoSolution, type CloudQuestion, type CloudVideoSolution } from "@/lib/clinic/question-bank";
 import { CHOICES, LEVELS, type Choice, type Level } from "@/lib/clinic/types";
@@ -180,6 +181,7 @@ export function LessonsScreen() {
             </Card>
           ))}
           <Field value={note} onChange={(e) => setNote(e.target.value)} aria-label="Share comment" />
+          <CustomerContentFeedback targetType="section" targetKey={sub.id} label={"Feedback on "+topic.name+" · "+sub.name} />
         </div>
       ) : null}
     </div>
