@@ -90,3 +90,7 @@ verify_jwt = true
 # Account loading signs private profile-photo URLs server-side.
 [functions.clinic-account]
 verify_jwt = true
+
+# Assignment orders authenticate the user's bearer token inside the handler.
+[functions.assignment-orders]
+verify_jwt = false
