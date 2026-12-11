@@ -1300,6 +1300,9 @@ export function DirectoryScreen() {
   const [linkedChildIds, setLinkedChildIds] = useState<string[]>([]);
   const [linkedParentIds, setLinkedParentIds] = useState<string[]>([]);
   const [directChatControls, setDirectChatControls] = useState({ teacher_to_teacher_enabled: false, parent_to_parent_enabled: false });
+  const [childSocialControls, setChildSocialControls] = useState<Array<{ child_clinic_id: string; child_name: string; group_chat_enabled: boolean }>>([]);
+  const [childSocialBusy, setChildSocialBusy] = useState<string | null>(null);
+  const [childSocialError, setChildSocialError] = useState("");
   useEffect(() => {
     let active = true;
     void getClinicDirectory().then((result) => {
@@ -1327,6 +1330,12 @@ export function DirectoryScreen() {
       if (me.role === "parent") {
         const result = await getParentLinkedChildren();
         if (active && result.ok) setLinkedChildIds(result.children.map((child) => child.clinic_id));
+        const { data: socialControls } = await supabase.rpc("mc_list_my_child_social_chat_controls");
+        if (active && Array.isArray(socialControls)) setChildSocialControls(socialControls.map((row: { child_clinic_id: string; child_name: string; group_chat_enabled: boolean }) => ({
+          child_clinic_id: row.child_clinic_id,
+          child_name: row.child_name,
+          group_chat_enabled: Boolean(row.group_chat_enabled),
+        })));
       } else if (me.role === "student") {
         const { data: parents } = await supabase.rpc("mc_list_my_linked_parent_clinic_ids");
         if (active && Array.isArray(parents)) setLinkedParentIds(parents.map((row: { parent_clinic_id: string }) => row.parent_clinic_id));
@@ -1334,6 +1343,25 @@ export function DirectoryScreen() {
     })();
     return () => { active = false; };
   }, [me?.id, me?.role]);
+  const setChildGroupChat = async (childClinicId: string, enabled: boolean) => {
+    if (!supabase) return;
+    setChildSocialBusy(childClinicId);
+    setChildSocialError("");
+    try {
+      const { error } = await supabase.rpc("mc_set_child_social_chat_enabled", {
+        p_child_clinic_id: childClinicId,
+        p_enabled: enabled,
+      });
+      if (error) throw error;
+      setChildSocialControls((current) => current.map((child) => child.child_clinic_id === childClinicId
+        ? { ...child, group_chat_enabled: enabled }
+        : child));
+    } catch (cause) {
+      setChildSocialError(cause instanceof Error ? cause.message : "The child chat setting could not be saved.");
+    } finally {
+      setChildSocialBusy(null);
+    }
+  };
   const needle = query.trim().toLowerCase();
   const compactNeedle = needle.replace(/\s+/g, "");
   const contactRows = clinicContacts.filter((contact) =>
@@ -1346,6 +1374,19 @@ export function DirectoryScreen() {
     <div className="space-y-3">
       <h2 className="font-display text-3xl text-navy">Find a person</h2>
       <p className="text-sm text-muted">Search the registered Mathematics Clinic directory. Phone numbers are shown only when sharing is permitted.</p>
+      {me?.role === "parent" ? (
+        <Card>
+          <p className="font-semibold">Manage your children's group chat</p>
+          <p className="mt-1 text-xs text-muted">You can turn group discussion access on or off for each linked child. One-to-one parent/child messaging remains available.</p>
+          {childSocialControls.length ? <div className="mt-2 space-y-2">
+            {childSocialControls.map((child) => <label key={child.child_clinic_id} className="flex items-center justify-between gap-3 rounded-lg border border-line p-2 text-sm">
+              <span className="min-w-0"><span className="block truncate font-medium">{child.child_name}</span><span className="text-xs text-muted">{child.child_clinic_id}</span></span>
+              <input type="checkbox" checked={child.group_chat_enabled} disabled={childSocialBusy===child.child_clinic_id} onChange={(event) => void setChildGroupChat(child.child_clinic_id,event.target.checked)} aria-label={`Allow group chat for ${child.child_name}`} />
+            </label>)}
+          </div> : <p className="mt-2 text-xs text-muted">No linked children are available to manage.</p>}
+          {childSocialError ? <p role="alert" className="mt-2 text-xs text-miss">{childSocialError}</p> : null}
+        </Card>
+      ) : null}
       <Field value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Name, Clinic ID, or phone number" aria-label="Search Clinic contacts" />
       {contactsState === "loading" ? <p className="text-sm text-muted">Loading registered contacts…</p> : null}
       {contactsState === "error" ? <p role="alert" className="text-sm text-miss">{contactsError}</p> : null}
@@ -1626,6 +1667,10 @@ export function AssocScreen({ id }: { id: string }) {
   return (
     <div className="flex h-[calc(100dvh-190px)] min-h-[420px] flex-col">
       <div className="border-b border-line pb-3"><h2 className="font-display text-2xl text-navy">{isDirect ? "Private conversation" : assoc?.title}</h2></div>
+      {me.role === "student" && !isDirect ? <Card>
+        <p className="font-semibold">Stay safe online</p>
+        <p className="mt-1 text-xs text-muted">Keep messages school-related. Do not share your phone number, home address, email, passwords, PINs, private photos or social-media details. Do not agree to meet someone from chat. If a message makes you uncomfortable, block and report it and tell your parent, guardian or teacher.</p>
+      </Card> : null}
       <div className="flex-1 space-y-2 overflow-y-auto py-3">
         {loading ? <p className="text-center text-sm text-muted">Loading messages…</p> : null}
         {!loading && messages.length === 0 ? <p className="pt-10 text-center text-sm text-muted">No messages yet. Start the conversation.</p> : null}
