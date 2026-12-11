@@ -20,16 +20,16 @@ test("Lapel microphone is optional for ordinary teaching and required only for v
   assert.doesNotMatch(admin, /Permanent live teachers must be approved and have a Director-verified lapel microphone/);
   assert.match(teacher, /Teacher work is available only after Director approval/);
   assert.match(teacherUi, /required only if you want to provide recorded-video lessons or live-video lessons/);
-  assert.match(teacherUi, /Mandatory teacher equipment/);
+  assert.match(teacherUi, /Video-service equipment/);
   assert.match(directorUi, /Verify lapel microphone/);
 });
 
-test("Live sessions are manually assigned only to trusted, microphone-verified teachers", () => {
+test("Live sessions are manually assigned only to approved, Director-trusted teachers", () => {
   assert.match(admin, /Only the Director can assign live sessions/);
   assert.match(admin, /manual_director/);
   assert.match(admin, /cancel_live_booking/);
   assert.match(admin, /explicitly trusted by the Director/);
-  assert.match(migration, /media_mode/);
+  assert.match(videoPolicy, /media_mode/);
   assert.match(migration, /mc_trusted_live_teachers/);
   assert.match(videoPolicy, /Live-video teaching requires a Director-verified lapel microphone/);
 });
