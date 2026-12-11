@@ -1,0 +1,55 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+
+const migration = await readFile(new URL("../supabase/migrations/20261211190000_live_teacher_assignment_controls.sql", import.meta.url), "utf8");
+const admin = await readFile(new URL("../supabase/functions/assignment-admin/index.ts", import.meta.url), "utf8");
+const teacher = await readFile(new URL("../supabase/functions/assignment-teacher/index.ts", import.meta.url), "utf8");
+const directorUi = await readFile(new URL("../src/components/clinic/director-assignment-desk.tsx", import.meta.url), "utf8");
+const teacherUi = await readFile(new URL("../src/components/clinic/assignment-teacher-workbench.tsx", import.meta.url), "utf8");
+const terms = await readFile(new URL("../src/components/clinic/legal.tsx", import.meta.url), "utf8");
+
+test("Teacher approval and teaching work require Director-verified lapel microphone", () => {
+  assert.match(migration, /lapel_microphone_owned boolean not null default false/);
+  assert.match(migration, /lapel_microphone_verified_at/);
+  assert.match(migration, /mc_require_verified_teacher_lapel_mic/);
+  assert.match(admin, /Director-verified lapel microphone is mandatory for all Clinic teaching work/);
+  assert.match(teacher, /Teacher work is available only after Director approval and lapel microphone verification/);
+  assert.match(teacherUi, /Mandatory teacher equipment/);
+  assert.match(directorUi, /Verify lapel microphone/);
+});
+
+test("Live sessions are manually assigned only to trusted, microphone-verified teachers", () => {
+  assert.match(admin, /Only the Director can assign live sessions/);
+  assert.match(admin, /manual_director/);
+  assert.match(admin, /explicitly trusted by the Director/);
+  assert.match(migration, /mc_trusted_live_teachers/);
+});
+
+test("One active permanent teacher relationship per learner is enforced", () => {
+  assert.match(migration, /mc_student_teacher_assignments/);
+  assert.match(migration, /learner_user_id uuid primary key/);
+  assert.match(admin, /set_student_teacher_assignment/);
+  assert.match(admin, /end_student_teacher_assignment/);
+  assert.match(admin, /teacher_change_reason/);
+  assert.match(directorUi, /Permanent student–teacher assignment/);
+});
+
+test("Live booking settings use 30-minute increments, WAT cutoff and five-minute warning", () => {
+  assert.match(migration, /price_per_30_min_kobo integer not null default 50000/);
+  assert.match(migration, /public_booking_cutoff time not null default '22:00'/);
+  assert.match(migration, /slot_interval_minutes smallint not null default 30/);
+  assert.match(migration, /warning_minutes smallint not null default 5/);
+  assert.match(migration, /Africa\/Lagos/);
+  assert.match(admin, /set_live_settings/);
+  assert.match(directorUi, /Price per 30 minutes/);
+  assert.match(directorUi, /Gentle sound warning 5 minutes/);
+});
+
+test("Live supervision is disclosed and is not described as recording", () => {
+  assert.match(migration, /director_observation_consented_at/);
+  assert.match(migration, /director_observation_enabled boolean not null default false/);
+  assert.match(terms, /read-only observer/);
+  assert.match(terms, /not recorded, saved or made available for replay/);
+  assert.match(terms, /parent or guardian/);
+});
