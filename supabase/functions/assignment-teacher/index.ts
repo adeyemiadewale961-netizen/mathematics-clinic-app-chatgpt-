@@ -44,14 +44,6 @@ Deno.serve(async r=>{
  }
  if(action==="create_solution_upload"){
   return out({error:"Solution media uploads are paused until the Google Drive-only workflow is ready. No file has been uploaded to Supabase."},410);
-  const id=str(b.order_id,64),name=str(b.file_name,180),mime=str(b.mime_type,100);
-  const {order,error}=await getOrder(id);if(error)return out({error},404);
-  if(!["assigned","in_progress"].includes(order.status))return out({error:"This job is not accepting a new solution file right now."},409);
-  if(!["image/jpeg","image/png","image/webp","application/pdf","video/mp4"].includes(mime))return out({error:"Use JPG, PNG, WebP, PDF or MP4."},400);
-  const path=`${actor}/${id}/teacher/${crypto.randomUUID()}-${safeName(name)}`;
-  const {data,error:uploadError}=await db.storage.from("mc-assignment-uploads").createSignedUploadUrl(path,{upsert:false});
-  if(uploadError||!data)return out({error:"Could not prepare a secure upload."},503);
-  return out({path,token:data.token});
  }
  if(action==="submit_solution"){
   const id=str(b.order_id,64),solution=str(b.solution_text,12000);
@@ -61,13 +53,7 @@ Deno.serve(async r=>{
   if(solution.length<20)return out({error:"Write at least 20 characters explaining the solution."},400);
   const prefix=`${actor}/${id}/teacher/`;
   if(paths.some(p=>!p.startsWith(prefix)||p.includes("..")||p.includes("\\\\")))return out({error:"A solution attachment path is invalid."},400);
-  if(paths.length){
-   return out({error:"Solution files must be uploaded to Google Drive, not Supabase Storage. Drive-only file submission is not yet released."},410);
-   const {data:objects,error:storageError}=await db.storage.from("mc-assignment-uploads").list(`${actor}/${id}/teacher`,{limit:30});
-   if(storageError)return out({error:"Could not verify solution files."},503);
-   const found=new Set((objects??[]).map(x=>`${actor}/${id}/teacher/${x.name}`));
-   if(paths.some(p=>!found.has(p)))return out({error:"One or more solution files are not uploaded."},400);
-  }
+  if(paths.length)return out({error:"Solution files must be uploaded to Google Drive, not Supabase Storage. Drive-only file submission is not yet released."},410);
   const {data:previous,error:previousError}=await db.from("mc_assignment_solution_submissions").select("submission_number,status").eq("order_id",id).eq("teacher_user_id",actor).order("submission_number",{ascending:false}).limit(1).maybeSingle();
   if(previousError)return out({error:"Could not check your previous submission."},503);
   if(previous&&previous.status!=="revision_requested")return out({error:"A solution is already awaiting review or has been approved."},409);
