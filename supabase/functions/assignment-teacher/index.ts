@@ -63,7 +63,7 @@ Deno.serve(async r=>{
   if(updateError)return out({error:"Your response was saved, but the booking status could not be updated. Contact the Clinic."},503);
   return out({ok:true,decision,booking_status:decision==="accept"?"awaiting_customer_slot":"awaiting_director_selection"});
  }
- const {data:teacherProfile,error:teacherProfileError}=await db.from("mc_teacher_profiles").select("status,lapel_microphone_owned,lapel_microphone_verified_at").eq("user_id",actor).maybeSingle();if(teacherProfileError)return out({error:"Could not verify teacher equipment."},503);if(teacherProfile?.status!=="approved"||!teacherProfile.lapel_microphone_owned||!teacherProfile.lapel_microphone_verified_at)return out({error:"Teacher work is available only after Director approval and lapel microphone verification."},403);
+ const {data:teacherProfile,error:teacherProfileError}=await db.from("mc_teacher_profiles").select("status").eq("user_id",actor).maybeSingle();if(teacherProfileError)return out({error:"Could not verify teacher approval."},503);if(teacherProfile?.status!=="approved")return out({error:"Teacher work is available only after Director approval."},403);
  const {data:permission,error:permissionError}=await db.from("mc_assignment_teacher_permissions").select("allowed_levels").eq("teacher_user_id",actor).is("revoked_at",null).maybeSingle();
  if(permissionError)return out({error:"Could not verify assignment eligibility."},503);
  if(!permission)return out({error:"You are not currently approved for paid assignment work."},403);
