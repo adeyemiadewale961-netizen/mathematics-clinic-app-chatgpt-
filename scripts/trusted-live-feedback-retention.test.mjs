@@ -25,6 +25,8 @@ test("Retention defaults to enabled with a 24-hour fallback and Director pause c
   assert.match(migration, /mc_feedback_advance_cleanup/);
   assert.match(migration, /make_interval\(hours => retention\.fallback_hours\)/);
   assert.match(migration, /mc_private_content_cleanup_queue/);
+  assert.match(migration, /assignment_submission/);
+  assert.match(migration, /mc_queue_marked_assignment_submission_cleanup/);
   assert.match(migration, /mc_current_user_has_role\(array\['director'\]\)/);
 });
 
