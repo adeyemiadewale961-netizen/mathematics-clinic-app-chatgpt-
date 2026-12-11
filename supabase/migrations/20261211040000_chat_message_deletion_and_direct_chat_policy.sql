@@ -41,9 +41,9 @@ begin
   v_is_moderator := public.mc_current_user_has_role(array['director','manager','admin','lead','lead_admin']);
   if p_scope='me' then
     insert into public.mc_message_user_deletions(message_id,user_id,undo_until)
-    values(p_message_id,v_user,now()+interval '5 seconds')
+    values(p_message_id,v_user,now()+interval '10 seconds')
     on conflict(message_id,user_id) do update
-      set deleted_at=now(),undo_until=now()+interval '5 seconds';
+      set deleted_at=now(),undo_until=now()+interval '10 seconds';
     return jsonb_build_object('ok',true,'scope','me');
   end if;
   if v_message.sender_user_id<>v_user and not v_is_moderator then
@@ -59,7 +59,7 @@ begin
   update public.mc_messages
     set deleted_for_everyone_at=now(),
         deleted_for_everyone_by=v_user,
-        deleted_for_everyone_undo_until=now()+interval '5 seconds'
+        deleted_for_everyone_undo_until=now()+interval '10 seconds'
     where id=p_message_id;
   return jsonb_build_object('ok',true,'scope','everyone');
 end;
