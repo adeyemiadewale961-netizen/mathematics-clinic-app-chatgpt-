@@ -414,6 +414,10 @@ export function SettingsScreen() {
   const [counselorCallsProviderReady, setCounselorCallsProviderReady] = useState(false);
   const [callControlBusy, setCallControlBusy] = useState(false);
   const [callControlMessage, setCallControlMessage] = useState("");
+  const [deletionPin, setDeletionPin] = useState("");
+  const [deletionConfirmation, setDeletionConfirmation] = useState("");
+  const [deletionBusy, setDeletionBusy] = useState(false);
+  const [deletionMessage, setDeletionMessage] = useState("");
   useEffect(() => {
     let active = true;
     void (async () => {
@@ -448,6 +452,33 @@ export function SettingsScreen() {
     } catch (e) { setCallControlMessage(e instanceof Error ? e.message : "The call setting could not be updated."); }
     finally { setCallControlBusy(false); }
   };
+  const submitAccountDeletionRequest = async () => {
+    setDeletionMessage("");
+    if (!supabase || !me) { setDeletionMessage("Sign in before requesting account deletion."); return; }
+    if (!/^\\d{4}$/.test(deletionPin)) { setDeletionMessage("Enter your existing four-digit Clinic PIN."); return; }
+    if (deletionConfirmation.trim() !== "DELETE MY ACCOUNT") {
+      setDeletionMessage("Type DELETE MY ACCOUNT exactly to confirm.");
+      return;
+    }
+    setDeletionBusy(true);
+    try {
+      const { data, error } = await supabase.functions.invoke("clinic-account-deletion", {
+        body: { action: "request", clinic_id: me.id, pin: deletionPin, confirmation: deletionConfirmation.trim() },
+      });
+      if (error) throw error;
+      if (data?.ok !== true) throw new Error(typeof data?.error === "string" ? data.error : "Your deletion request could not be submitted.");
+      setDeletionMessage(data.duplicate
+        ? "A deletion request for this Clinic account is already awaiting review."
+        : "Your deletion request has been received for review. Your account remains active until the review and deletion process is completed.");
+      setDeletionPin("");
+      setDeletionConfirmation("");
+    } catch (cause) {
+      setDeletionMessage(cause instanceof Error ? cause.message : "Your deletion request could not be submitted.");
+    } finally {
+      setDeletionBusy(false);
+    }
+  };
+
   const submitPinChange = async () => {
     setPinMessage("");
     if (!/^\d{4}$/.test(currentPin) || !/^\d{4}$/.test(newPin)) { setPinMessage("Enter four digits for each PIN."); return; }
@@ -490,6 +521,21 @@ export function SettingsScreen() {
           {callControlMessage ? <p role="status" className="mt-2 text-xs text-muted">{callControlMessage}</p> : null}
         </Card>
       ) : null}
+      <Card>
+        <p className="font-semibold">Request account deletion</p>
+        <p className="mt-1 text-sm text-muted">This starts a verified deletion request. Re-enter your existing four-digit PIN and type DELETE MY ACCOUNT. Your account remains active until the request is reviewed and deletion is completed. Your PIN is checked securely and is not stored with the request.</p>
+        <label className="mt-3 block text-sm font-semibold">Current four-digit PIN
+          <Field className="mt-1" type="password" inputMode="numeric" maxLength={4} value={deletionPin} onChange={(e) => setDeletionPin(e.target.value.replace(/\\D/g, "").slice(0, 4))} />
+        </label>
+        <label className="mt-2 block text-sm font-semibold">Type DELETE MY ACCOUNT
+          <Field className="mt-1" value={deletionConfirmation} onChange={(e) => setDeletionConfirmation(e.target.value)} placeholder="DELETE MY ACCOUNT" />
+        </label>
+        {deletionMessage ? <p role="status" className="mt-2 text-sm">{deletionMessage}</p> : null}
+        <Btn className="mt-3" tone="miss" disabled={deletionBusy} onClick={() => void submitAccountDeletionRequest()}>
+          {deletionBusy ? "Submitting request…" : "Submit deletion request"}
+        </Btn>
+        <p className="mt-2 text-xs text-muted">You can also submit a request from the <a className="underline" href={`${import.meta.env.BASE_URL}delete-account.html`}>public account-deletion page</a>.</p>
+      </Card>
       {SETTINGS.map((item) => (
         <Card key={item.key}>
           <p className="font-semibold">{item.title}</p>
