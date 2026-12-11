@@ -44,17 +44,17 @@ function safeError(error: unknown) {
 
 Deno.serve(async (request) => {
   if (request.method !== "POST") return json({ error: "POST required." }, 405);
-  const expected = Deno.env.get("ASSIGNMENT_RETENTION_CRON_SECRET") ?? "";
   const supplied = request.headers.get("x-assignment-retention-secret") ?? "";
-  if (!expected || supplied.length !== expected.length) return json({ error: "Not authorised." }, 401);
-  let mismatch = 0;
-  for (let i = 0; i < expected.length; i++) mismatch |= expected.charCodeAt(i) ^ supplied.charCodeAt(i);
-  if (mismatch !== 0) return json({ error: "Not authorised." }, 401);
-
   const url = Deno.env.get("SUPABASE_URL") ?? "";
   const service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
   if (!url || !service) return json({ error: "Backend configuration incomplete." }, 503);
   const db = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } });
+  const { data: expected, error: secretError } = await db.rpc("mc_get_assignment_retention_secret");
+  if (secretError || typeof expected !== "string" || expected.length < 32 ||
+      supplied.length !== expected.length) return json({ error: "Not authorised." }, 401);
+  let mismatch = 0;
+  for (let i = 0; i < expected.length; i++) mismatch |= expected.charCodeAt(i) ^ supplied.charCodeAt(i);
+  if (mismatch !== 0) return json({ error: "Not authorised." }, 401);
   const { data: settings, error: settingsError } = await db.from("mc_content_retention_settings")
     .select("auto_delete_enabled").eq("singleton", true).single();
   if (settingsError) return json({ error: "Could not read retention settings." }, 503);
