@@ -80,6 +80,7 @@ export type Screen =
   | { name: "competitions" }
   | { name: "comp"; kind: CompKind }
   | { name: "assignments" }
+  | { name: "solution-orders" }
   | { name: "assignment"; id: string }
   | { name: "chat" }
   | { name: "room"; id: string }
