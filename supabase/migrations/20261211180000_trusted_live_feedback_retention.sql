@@ -120,6 +120,10 @@ create policy "director controls content retention" on public.mc_content_retenti
   with check (public.mc_current_user_has_role(array['director']));
 
 -- Queue stores only references needed by the private cleanup worker, never file bytes or question text.
+alter table public.mc_customer_feedback
+  alter column feedback_text drop not null,
+  add column if not exists content_deleted_at timestamptz;
+
 create table if not exists public.mc_private_content_cleanup_queue (
   id uuid primary key default gen_random_uuid(),
   object_type text not null check (object_type in ('assignment_order','solution_submission','assignment_submission','live_session')),
