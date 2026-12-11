@@ -56,18 +56,14 @@ if(action==="list_students_for_teacher_pairing"){
  if(re)return out({error:"Could not load student accounts."},503);
  const ids=[...new Set((roles??[]).map((x:{user_id:string})=>x.user_id))];
  if(!ids.length)return out({students:[]});
- const [{data:identities,error:ie},{data:profiles,error:pe}]=await Promise.all([
-  db.from("mc_clinic_auth_identities").select("user_id,clinic_id").in("user_id",ids),
-  db.from("mc_student_profiles").select("user_id,academic_level,academic_track").in("user_id",ids)
- ]);
- if(ie||pe)return out({error:"Could not load student details."},503);
+ const {data:identities,error:ie}=await db.from("mc_clinic_auth_identities").select("user_id,clinic_id").in("user_id",ids);
+ if(ie)return out({error:"Could not load student details."},503);
  const clinicIds=(identities??[]).map((x:{clinic_id:string})=>x.clinic_id);
  const {data:accounts,error:ae}=clinicIds.length?await db.from("mc_clinic_accounts").select("clinic_id,full_name,account_status").in("clinic_id",clinicIds):{data:[],error:null};
  if(ae)return out({error:"Could not load student names."},503);
  const clinicByUser=new Map((identities??[]).map((x:{user_id:string;clinic_id:string})=>[x.user_id,x.clinic_id]));
  const nameByClinic=new Map((accounts??[]).map((x:{clinic_id:string;full_name:string;account_status:string})=>[x.clinic_id,x]));
- const profileByUser=new Map((profiles??[]).map((x:{user_id:string;academic_level:number|null;academic_track:string|null})=>[x.user_id,x]));
- return out({students:ids.map(id=>{const clinicId=clinicByUser.get(id),account=clinicId?nameByClinic.get(clinicId):null,profile=profileByUser.get(id);return {user_id:id,full_name:account?.full_name??"Student",account_status:account?.account_status??"unknown",academic_level:profile?.academic_level??null,academic_track:profile?.academic_track??null}}).filter(x=>x.account_status==="active")});
+ return out({students:ids.map(id=>{const clinicId=clinicByUser.get(id),account=clinicId?nameByClinic.get(clinicId):null;return {user_id:id,full_name:account?.full_name??"Student",account_status:account?.account_status??"unknown"}}).filter(x=>x.account_status==="active")});
 }
 if(action==="list_student_teacher_assignments"){
  if(!(await directorOnly()))return out({error:"Only the Director can view permanent teacher assignments."},403);
