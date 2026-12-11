@@ -12,6 +12,7 @@ import { createClinicInvite, listClinicInvites, listClinicNotifications, markCli
 import { promptOneSignalPermission } from "@/lib/clinic/onesignal";
 import { ASSOCS, canAccessAssociation } from "@/lib/clinic/seed";
 import { useClinic } from "@/lib/clinic/store";
+import { AssignmentSolutionOrders } from "@/components/clinic/assignment-solution-orders";
 import { DirectorLeadDeskSecurity } from "@/components/clinic/director-lead-desk-security";
 
 export function ChatHome() {
@@ -1677,6 +1678,7 @@ export function ParentScreen() {
   return (
     <div className="space-y-3">
       <h2 className="font-display text-3xl text-navy">Parent desk</h2>
+      <AssignmentSolutionOrders />
       <Card>
         <p className="text-sm text-muted">Linking a child is free. There is no child limit and no monthly child fee. You see progress, not their PIN. Coin requests from a child wait for your accept.</p>
         <div className="mt-3 border-t border-line pt-3">
