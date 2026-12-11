@@ -314,11 +314,22 @@ set search_path = ''
 as $$
 declare
   v_user uuid := auth.uid();
+  v_other_user uuid;
 begin
   if v_user is null then raise exception 'Sign in to view private messages'; end if;
   if not exists(select 1 from public.mc_conversation_members cm where cm.conversation_id=p_conversation_id and cm.user_id=v_user)
      or not exists(select 1 from public.mc_conversations c where c.id=p_conversation_id and c.direct_pair_key is not null) then
     raise exception 'This private conversation is not available to you';
+  end if;
+  select cm.user_id into v_other_user from public.mc_conversation_members cm
+    where cm.conversation_id=p_conversation_id and cm.user_id<>v_user limit 1;
+  if v_other_user is null or not public.mc_can_start_direct_chat(v_other_user) then
+    raise exception 'Private messaging is currently disabled for these account roles';
+  end if;
+  if exists(select 1 from public.mc_chat_user_blocks b where
+    (b.blocker_user_id=v_user and b.blocked_user_id=v_other_user)
+    or (b.blocker_user_id=v_other_user and b.blocked_user_id=v_user)) then
+    raise exception 'This private chat is unavailable because one member has blocked the other';
   end if;
   return coalesce((
     select jsonb_agg(jsonb_build_object(
@@ -326,7 +337,9 @@ begin
       'body',case when m.deleted_for_everyone_at is not null or exists(
         select 1 from public.mc_chat_user_blocks b where b.blocker_user_id=v_user and b.blocked_user_id=m.sender_user_id
       ) then '' else m.body end,
-      'voice_path',case when m.deleted_for_everyone_at is not null then null else m.voice_path end,
+      'voice_path',case when m.deleted_for_everyone_at is not null or exists(
+        select 1 from public.mc_chat_user_blocks b where b.blocker_user_id=v_user and b.blocked_user_id=m.sender_user_id
+      ) then null else m.voice_path end,
       'voice_seconds',m.voice_seconds,'voice_coins',m.voice_coins,
       'blocked_by_me',exists(select 1 from public.mc_chat_user_blocks b where b.blocker_user_id=v_user and b.blocked_user_id=m.sender_user_id),
       'deleted_for_everyone',m.deleted_for_everyone_at is not null,
@@ -352,6 +365,7 @@ set search_path = ''
 as $$
 declare
   v_user uuid := auth.uid();
+  v_other_user uuid;
   v_body text := trim(coalesce(p_body,''));
   v_key text := trim(coalesce(p_idempotency_key,''));
   v_message public.mc_messages%rowtype;
@@ -362,6 +376,11 @@ begin
   if not exists(select 1 from public.mc_conversations c join public.mc_conversation_members cm on cm.conversation_id=c.id
     where c.id=p_conversation_id and c.direct_pair_key is not null and cm.user_id=v_user) then
     raise exception 'This private conversation is not available to you';
+  end if;
+  select cm.user_id into v_other_user from public.mc_conversation_members cm
+    where cm.conversation_id=p_conversation_id and cm.user_id<>v_user limit 1;
+  if v_other_user is null or not public.mc_can_start_direct_chat(v_other_user) then
+    raise exception 'Private messaging is currently disabled for these account roles';
   end if;
   if exists(select 1 from public.mc_conversation_members other
     join public.mc_chat_user_blocks b on
