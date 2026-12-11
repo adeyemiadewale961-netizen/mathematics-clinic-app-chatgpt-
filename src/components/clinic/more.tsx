@@ -500,7 +500,7 @@ export function SettingsScreen() {
   const submitAccountDeletionRequest = async () => {
     setDeletionMessage("");
     if (!supabase || !me) { setDeletionMessage("Sign in before requesting account deletion."); return; }
-    if (!/^\\d{4}$/.test(deletionPin)) { setDeletionMessage("Enter your existing four-digit Clinic PIN."); return; }
+    if (!/^\d{4}$/.test(deletionPin)) { setDeletionMessage("Enter your existing four-digit Clinic PIN."); return; }
     if (deletionConfirmation.trim() !== "DELETE MY ACCOUNT") {
       setDeletionMessage("Type DELETE MY ACCOUNT exactly to confirm.");
       return;
