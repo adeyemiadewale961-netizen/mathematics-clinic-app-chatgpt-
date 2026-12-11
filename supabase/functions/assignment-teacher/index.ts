@@ -35,14 +35,15 @@ Deno.serve(async r=>{
   const {data:orders,error}=await db.from("mc_assignment_orders").select("id,service_type,question_text,level,amount_kobo,status,created_at,attachment_paths").eq("assigned_teacher_user_id",actor).in("status",["assigned","in_progress","review"]).order("updated_at",{ascending:false}).limit(50);
   if(error)return out({error:"Could not load your assignment queue."},503);
   const enriched=await Promise.all((orders??[]).map(async(order)=>{
-   const attachments=await Promise.all((order.attachment_paths??[]).map(async(path:string)=>{const {data,error}=await db.storage.from("mc-assignment-uploads").createSignedUrl(path,300);return error?{path,preview_url:null}:{path,preview_url:data.signedUrl};}));
+   const attachments: {path:string;preview_url:null}[]=[];
    const {data:submission}=await db.from("mc_assignment_solution_submissions").select("id,submission_number,solution_text,status,review_note,created_at").eq("order_id",order.id).eq("teacher_user_id",actor).order("submission_number",{ascending:false}).limit(1).maybeSingle();
-   const solutionFiles=submission?await Promise.all((await db.from("mc_assignment_solution_submissions").select("attachment_paths").eq("id",submission.id).maybeSingle()).data?.attachment_paths?.map(async(path:string)=>{const {data,error}=await db.storage.from("mc-assignment-uploads").createSignedUrl(path,300);return error?{path,preview_url:null}:{path,preview_url:data.signedUrl};})??[]):[];
+   const solutionFiles: {path:string;preview_url:null}[]=[];
    return {...order,attachments,submission:submission?{...submission,attachments:solutionFiles}:null};
   }));
   return out({orders:enriched});
  }
  if(action==="create_solution_upload"){
+  return out({error:"Solution media uploads are paused until the Google Drive-only workflow is ready. No file has been uploaded to Supabase."},410);
   const id=str(b.order_id,64),name=str(b.file_name,180),mime=str(b.mime_type,100);
   const {order,error}=await getOrder(id);if(error)return out({error},404);
   if(!["assigned","in_progress"].includes(order.status))return out({error:"This job is not accepting a new solution file right now."},409);
@@ -61,6 +62,7 @@ Deno.serve(async r=>{
   const prefix=`${actor}/${id}/teacher/`;
   if(paths.some(p=>!p.startsWith(prefix)||p.includes("..")||p.includes("\\\\")))return out({error:"A solution attachment path is invalid."},400);
   if(paths.length){
+   return out({error:"Solution files must be uploaded to Google Drive, not Supabase Storage. Drive-only file submission is not yet released."},410);
    const {data:objects,error:storageError}=await db.storage.from("mc-assignment-uploads").list(`${actor}/${id}/teacher`,{limit:30});
    if(storageError)return out({error:"Could not verify solution files."},503);
    const found=new Set((objects??[]).map(x=>`${actor}/${id}/teacher/${x.name}`));
