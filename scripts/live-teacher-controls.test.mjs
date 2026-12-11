@@ -26,6 +26,9 @@ test("Lapel microphone is optional for ordinary teaching and required only for v
 
 test("Live sessions are manually assigned only to approved, Director-trusted teachers", () => {
   assert.match(admin, /Only the Director can assign live sessions/);
+  assert.match(admin, /order.service_type==="recorded_video"&&\(!teacherProfile.lapel_microphone_owned\|\|!teacherProfile.lapel_microphone_verified_at\)/);
+  const micRevocation = admin.slice(admin.indexOf('if(action==="verify_teacher_lapel_mic"||action==="revoke_teacher_lapel_mic")'), admin.indexOf('if(action==="set_live_trust"'));
+  assert.doesNotMatch(micRevocation, /mc_trusted_live_teachers/);
   assert.match(admin, /manual_director/);
   assert.match(admin, /cancel_live_booking/);
   assert.match(admin, /explicitly trusted by the Director/);
