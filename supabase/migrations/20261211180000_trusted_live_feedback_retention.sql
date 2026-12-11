@@ -260,9 +260,9 @@ begin
   select * into retention from public.mc_content_retention_settings where singleton=true;
   if new.target_type in ('assignment','recorded_video') and new.target_key ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$' then
     target := new.target_key::uuid;
-    update public.mc_assignment_orders set feedback_received_at=coalesce(feedback_received_at,now()),cleanup_due_at=now()
+    update public.mc_assignment_orders set feedback_received_at=coalesce(feedback_received_at,now()),cleanup_due_at=case when coalesce(retention.delete_after_feedback,true) then now() else cleanup_due_at end
       where id=target and status='completed';
-    update public.mc_assignment_submissions set feedback_received_at=coalesce(feedback_received_at,now()),cleanup_due_at=now()
+    update public.mc_assignment_submissions set feedback_received_at=coalesce(feedback_received_at,now()),cleanup_due_at=case when coalesce(retention.delete_after_feedback,true) then now() else cleanup_due_at end
       where id=target and status='marked';
     if coalesce(retention.delete_after_feedback,true) then
       update public.mc_private_content_cleanup_queue set due_at=now()
@@ -278,7 +278,7 @@ begin
     end if;
   elsif new.target_type='live_session' and new.target_key ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$' then
     target := new.target_key::uuid;
-    update public.mc_live_session_bookings set feedback_received_at=coalesce(feedback_received_at,now()),cleanup_due_at=now()
+    update public.mc_live_session_bookings set feedback_received_at=coalesce(feedback_received_at,now()),cleanup_due_at=case when coalesce(retention.delete_after_feedback,true) then now() else cleanup_due_at end
       where id=target and booking_status='completed';
     if coalesce(retention.delete_after_feedback,true) then
       update public.mc_private_content_cleanup_queue set due_at=now()
