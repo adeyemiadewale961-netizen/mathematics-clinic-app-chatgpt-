@@ -1445,12 +1445,7 @@ export function AssocScreen({ id }: { id: string }) {
     const { data, error: messagesError } = await client.rpc("mc_list_association_messages", { p_association_id: id });
     if (messagesError) throw messagesError;
     const rows = (Array.isArray(data) ? data : []) as AssociationMessage[];
-    const withAudio = await Promise.all(rows.map(async (message) => {
-      if (!message.voice_path) return message;
-      const signed = await client.storage.from("mc-chat-voice").createSignedUrl(message.voice_path, 3600);
-      return { ...message, voice_url: signed.data?.signedUrl };
-    }));
-    setMessages(withAudio);
+    setMessages(rows);
   }, [id]);
 
   useEffect(() => {
