@@ -6,14 +6,16 @@ import { supabase } from "@/lib/auth/supabase-client";
 type Attachment={path:string;preview_url:string|null};
 type Submission={id:string;submission_number:number;solution_text:string;status:string;review_note:string;created_at:string;attachments:Attachment[]};
 type WorkOrder={id:string;service_type:"picture"|"recorded_video"|"live";question_text:string;level:number;amount_kobo:number;status:string;created_at:string;attachments:Attachment[];submission:Submission|null};
+type LiveOffer={offer:{id:string;booking_id:string;offered_at:string};booking:{id:string;academic_level:number;academic_stream:string|null;subject:string;topic:string;session_count:number;preferred_slots:unknown[];attachment_drive_file_ids:string[];booking_status:string}};
 const names:Record<string,string>={picture:"Picture solution",recorded_video:"Recorded video solution",live:"Interactive live solution"};
 const formatMoney=(kobo:number)=>"₦"+(kobo/100).toLocaleString("en-NG");
 export function AssignmentTeacherWorkbench(){
- const [orders,setOrders]=useState<WorkOrder[]>([]),[drafts,setDrafts]=useState<Record<string,string>>({});
+ const [orders,setOrders]=useState<WorkOrder[]>([]),[liveOffers,setLiveOffers]=useState<LiveOffer[]>([]),[drafts,setDrafts]=useState<Record<string,string>>({});
  const [busy,setBusy]=useState(false),[error,setError]=useState(""),[notice,setNotice]=useState("");
  const invoke=useCallback(async(action:string,extra:Record<string,unknown>={})=>{if(!supabase)throw new Error("Secure assignment service unavailable.");const {data,error}=await supabase.functions.invoke("assignment-teacher",{body:{action,...extra}});if(error)throw new Error(error.message);if(data?.error)throw new Error(data.error);return data;},[]);
- const refresh=useCallback(async()=>{setBusy(true);setError("");try{const data=await invoke("list_my_orders");setOrders(data.orders||[]);}catch(e){setError(e instanceof Error?e.message:"Your assigned work could not be loaded.");}finally{setBusy(false);}},[invoke]);
+ const refresh=useCallback(async()=>{setBusy(true);setError("");const [work,live]=await Promise.allSettled([invoke("list_my_orders"),invoke("list_live_offers")]);if(work.status==="fulfilled")setOrders(work.value.orders||[]);else setOrders([]);if(live.status==="fulfilled")setLiveOffers(live.value.offers||[]);else setLiveOffers([]);if(work.status==="rejected"&&live.status==="rejected")setError("Your teacher work queues could not be loaded. Check your approved teacher access and try again.");setBusy(false);},[invoke]);
  useEffect(()=>{void refresh();},[refresh]);
+ const respondLive=async(offer:LiveOffer,decision:"accept"|"decline")=>{setBusy(true);setError("");setNotice("");try{await invoke("respond_live_offer",{offer_id:offer.offer.id,decision});setNotice(decision==="accept"?"You accepted the live-session invitation. The customer will be asked to choose a time; payment is not taken yet.":"You declined the invitation. The request returns to the Director for manual reassignment.");await refresh();}catch(e){setError(e instanceof Error?e.message:"Your live-session response could not be saved.");}finally{setBusy(false);}};
  const submit=async(order:WorkOrder)=>{
   setBusy(true);setError("");setNotice("");
   try{
@@ -24,6 +26,10 @@ export function AssignmentTeacherWorkbench(){
  };
  return <div className="space-y-3">
   <div><p className="text-xs font-semibold uppercase tracking-wide text-clinic">Teacher-only workspace</p><h2 className="font-display text-3xl text-navy">Paid assignment workbench</h2><p className="mt-1 text-sm text-muted">Only jobs assigned to your approved teacher account appear here. Student and parent identities are not shown.</p></div>
+  <Card><h3 className="font-semibold">Live-session invitations ({liveOffers.length})</h3><p className="mt-1 text-xs text-muted">These invitations were personally assigned by the Director. Your profile is anonymised from the customer until the Clinic confirms the booking. Live calls are not recorded.</p>
+   {liveOffers.map(item=><article key={item.offer.id} className="mt-3 rounded-xl border border-line p-3"><p className="font-semibold">Level {item.booking.academic_level} · {item.booking.academic_stream||"Stream not specified"}</p><p className="mt-1 text-sm">{item.booking.subject} · {item.booking.topic}</p><p className="mt-1 text-xs text-muted">{item.booking.session_count} × 30-minute session(s)</p><p className="mt-2 text-xs text-muted">Preferred times: {JSON.stringify(item.booking.preferred_slots)}</p>{item.booking.attachment_drive_file_ids?.length?<p className="mt-2 text-xs text-miss">The student attached notes. Secure Drive preview is not available yet, so acceptance is paused until the Clinic can provide the preview.</p>:null}<div className="mt-3 flex gap-2"><Btn className="flex-1" disabled={busy||Boolean(item.booking.attachment_drive_file_ids?.length)} onClick={()=>void respondLive(item,"accept")}>Accept</Btn><Btn className="flex-1" tone="miss" disabled={busy} onClick={()=>void respondLive(item,"decline")}>Decline</Btn></div></article>)}
+   {!liveOffers.length&&!busy?<p className="mt-2 text-sm text-muted">No live-session invitations at the moment.</p>:null}
+  </Card>
   <Card><div className="flex items-center justify-between gap-2"><h3 className="font-semibold">My assigned jobs ({orders.length})</h3><Btn tone="ghost" disabled={busy} onClick={()=>void refresh()}><RefreshCw className="size-4"/>{busy?"Loading…":"Refresh"}</Btn></div>
    {orders.length===0&&!busy?<p className="mt-3 text-sm text-muted">No paid assignment jobs are assigned to you at the moment.</p>:null}
    {orders.map(order=><article key={order.id} className="mt-3 rounded-xl border border-line p-3">
