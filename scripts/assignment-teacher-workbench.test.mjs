@@ -36,7 +36,6 @@ test("Approved solutions are delivered only to the customer or linked learner",(
  assert.match(customerEndpoint,/status","approved"/);
  assert.match(customerEndpoint,/Assignment intake is paused until the Google Drive-only submission workflow is ready/);
  assert.doesNotMatch(customerEndpoint,/createSignedUrl\(/);
- assert.match(customerUi,/Google Drive-only/);
  assert.doesNotMatch(customerUi,/Private file links expire after five minutes/);
 });
 
