@@ -40,7 +40,11 @@ export function AssignmentSolutionOrders() {
   const [message, setMessage] = useState("");
   const [deliveries,setDeliveries]=useState<Record<string,Delivery>>({});
   const [deliveryBusy,setDeliveryBusy]=useState<Record<string,boolean>>({});
-  const [deliveryErrors,setDeliveryErrors]=useState<Record<string,string>>({});\n  const [feedbackDrafts,setFeedbackDrafts]=useState<Record<string,string>>({});\n  const [feedbackSent,setFeedbackSent]=useState<Record<string,boolean>>({});\n  const [feedbackBusy,setFeedbackBusy]=useState<Record<string,boolean>>({});\n  const [feedbackErrors,setFeedbackErrors]=useState<Record<string,string>>({});
+  const [deliveryErrors,setDeliveryErrors]=useState<Record<string,string>>({});
+  const [feedbackDrafts,setFeedbackDrafts]=useState<Record<string,string>>({});
+  const [feedbackSent,setFeedbackSent]=useState<Record<string,boolean>>({});
+  const [feedbackBusy,setFeedbackBusy]=useState<Record<string,boolean>>({});
+  const [feedbackErrors,setFeedbackErrors]=useState<Record<string,string>>({});
   const refresh = useCallback(async () => {
     if (!supabase || !me) {
       setMessage("Secure order history is not available right now.");
