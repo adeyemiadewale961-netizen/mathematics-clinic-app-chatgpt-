@@ -185,7 +185,7 @@ returns boolean
 language plpgsql
 security definer
 set search_path = ''
-as $
+as $$
 declare
   v_user uuid := auth.uid();
 begin
@@ -208,7 +208,7 @@ begin
   if not found then raise exception 'The chat report was not found'; end if;
   return true;
 end;
-$;
+$$;
 
 revoke all on function public.mc_review_chat_message_report(uuid,text,text) from public, anon;
 grant execute on function public.mc_review_chat_message_report(uuid,text,text) to authenticated;
