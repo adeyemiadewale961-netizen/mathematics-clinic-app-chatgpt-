@@ -36,6 +36,18 @@ The assignment portal remains fail-closed. Customer order creation, file intake,
 
 Google Drive is the intended file store for customer questions, student note photos, teacher solutions and voice notes. Supabase stores only account/order/payment/status metadata, Drive file IDs and operational audit records. The obsolete assignment Supabase Storage bucket creation has been removed from the branch migration; no fallback to Supabase Storage is permitted.
 
+## Teacher equipment, continuity and live controls
+
+- Every teacher must declare ownership of a lapel microphone. The Director must physically verify it before teacher approval. The database approval guard and teacher-workbench endpoints block teacher approval/work without verification. Live trust also requires the microphone verification.
+- Live sessions remain manually selected by the Director. The Director can set one permanent teacher for a learner; future live bookings prefer that teacher. An override for one session requires a reason and is audit logged.
+- The Director live settings record a price per 30-minute section (initial intended price ₦500), a public booking cutoff initially 22:00 WAT, and a five-minute gentle-warning preference. Preferred live booking slots are database-validated to :00 or :30 in Africa/Lagos.
+- Live booking and checkout remain disabled. The schema and Director controls are not the complete live-class product. The actual one-to-one call, five-minute sound alert, same-teacher immediate extension, camera/gallery note upload and read-only Director observation still require implementation and end-to-end tests.
+- Director observation is default OFF. It must be visibly disclosed and consented to by teacher/customer (and parent/guardian for a minor) before joining. It must be read-only, cannot speak or interrupt, and must not record or replay a class.
+
+## Google Play evidence dossier
+
+A working internal evidence dossier is maintained at `docs/GOOGLE_PLAY_POLICY_EVIDENCE_DOSSIER.md` in this branch. A PDF copy is saved in the ChatGPT Library under `/Mathematics Clinic/Google Play Review and Policy Evidence Dossier - 2026-12-11.pdf`. It is a preparation record, not a legal opinion or proof of Play approval. Re-check the live Play policies and final app behaviour before submission.
+
 ## Director trust, feedback and retention
 
 - Live one-to-one tutoring is not automatically matched. The Director must explicitly trust a teacher in the Director Assignment Desk. Only trusted teachers can receive a live-session offer or be assigned to a live booking. Removing trust prevents new live assignments; it does not cancel an already confirmed session.
