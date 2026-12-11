@@ -102,3 +102,7 @@ verify_jwt = false
 # Private scheduled worker: authenticates with its own cron secret header.
 [functions.assignment-retention]
 verify_jwt = false
+
+# Teacher assignment and trusted live-offer inbox; bearer token is verified in code.
+[functions.assignment-teacher]
+verify_jwt = false
