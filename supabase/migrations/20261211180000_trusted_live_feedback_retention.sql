@@ -253,6 +253,36 @@ create trigger mc_assignment_submission_cleanup_schedule
   after insert or update of status on public.mc_assignment_submissions
   for each row execute function public.mc_queue_marked_assignment_submission_cleanup();
 
+-- Backfill any already-approved records so enabling the worker later does not miss them.
+insert into public.mc_private_content_cleanup_queue(object_type,object_id,drive_file_ids,due_at)
+select 'assignment_order',o.id,coalesce(o.drive_question_file_ids,'{}') || coalesce(o.drive_solution_file_ids,'{}'),
+       coalesce(o.cleanup_due_at,now()+interval '24 hours')
+from public.mc_assignment_orders o
+where o.status='completed' and o.content_deleted_at is null
+on conflict (object_type,object_id) do nothing;
+
+insert into public.mc_private_content_cleanup_queue(object_type,object_id,drive_file_ids,due_at)
+select 'solution_submission',s.id,coalesce(s.drive_solution_file_ids,'{}'),
+       coalesce(o.cleanup_due_at,now()+interval '24 hours')
+from public.mc_assignment_solution_submissions s
+join public.mc_assignment_orders o on o.id=s.order_id
+where o.status='completed' and s.status='approved' and s.content_deleted_at is null
+on conflict (object_type,object_id) do nothing;
+
+insert into public.mc_private_content_cleanup_queue(object_type,object_id,drive_file_ids,due_at)
+select 'assignment_submission',s.id,coalesce(s.drive_file_ids,'{}'),
+       coalesce(s.cleanup_due_at,now()+interval '24 hours')
+from public.mc_assignment_submissions s
+where s.status='marked' and s.content_deleted_at is null
+on conflict (object_type,object_id) do nothing;
+
+insert into public.mc_private_content_cleanup_queue(object_type,object_id,drive_file_ids,due_at)
+select 'live_session',b.id,coalesce(b.attachment_drive_file_ids,'{}'),
+       coalesce(b.cleanup_due_at,now()+interval '24 hours')
+from public.mc_live_session_bookings b
+where b.booking_status='completed' and b.content_deleted_at is null
+on conflict (object_type,object_id) do nothing;
+
 create or replace function public.mc_feedback_advance_cleanup()
 returns trigger
 language plpgsql
