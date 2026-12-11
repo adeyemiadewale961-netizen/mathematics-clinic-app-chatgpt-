@@ -424,6 +424,12 @@ export function SettingsScreen() {
   }>>([]);
   const [deletionQueueMessage, setDeletionQueueMessage] = useState("");
   const [deletionQueueBusy, setDeletionQueueBusy] = useState(false);
+  const [chatReports, setChatReports] = useState<Array<{
+    id: string; reported_user_name: string; message_excerpt: string; reason: string;
+    details: string; status: string; created_at: string;
+  }>>([]);
+  const [chatModerationMessage, setChatModerationMessage] = useState("");
+  const [chatModerationBusy, setChatModerationBusy] = useState(false);
   useEffect(() => {
     let active = true;
     void (async () => {
@@ -458,6 +464,48 @@ export function SettingsScreen() {
       setDeletionQueueBusy(false);
     }
   }, [isClinicDirector]);
+
+  const refreshChatReports = useCallback(async () => {
+    if (!supabase || !isClinicDirector) return;
+    setChatModerationBusy(true);
+    setChatModerationMessage("");
+    try {
+      const { data, error } = await supabase.from("mc_chat_message_reports")
+        .select("id,reported_user_name,message_excerpt,reason,details,status,created_at")
+        .in("status", ["open", "reviewing"]).order("created_at", { ascending: true }).limit(50);
+      if (error) throw error;
+      setChatReports(data ?? []);
+    } catch (cause) {
+      setChatModerationMessage(cause instanceof Error ? cause.message : "Chat reports could not be loaded.");
+    } finally {
+      setChatModerationBusy(false);
+    }
+  }, [isClinicDirector]);
+
+  const updateChatReport = async (reportId: string, status: "reviewing" | "actioned" | "dismissed") => {
+    if (!supabase || !isClinicDirector) return;
+    const note = window.prompt("Optional moderation note. Do not include unnecessary personal information.", "");
+    if (note === null) return;
+    setChatModerationBusy(true);
+    setChatModerationMessage("");
+    try {
+      const { error } = await supabase.rpc("mc_review_chat_message_report", {
+        p_report_id: reportId,
+        p_status: status,
+        p_review_note: note.trim(),
+      });
+      if (error) throw error;
+      await refreshChatReports();
+    } catch (cause) {
+      setChatModerationMessage(cause instanceof Error ? cause.message : "The moderation decision could not be saved.");
+    } finally {
+      setChatModerationBusy(false);
+    }
+  };
+
+  useEffect(() => {
+    if (isClinicDirector) void refreshChatReports();
+  }, [isClinicDirector, me?.id, refreshChatReports]);
 
   const updateDeletionRequest = async (requestId: string, status: "reviewing" | "denied") => {
     if (!supabase || !isClinicDirector) return;
@@ -554,6 +602,33 @@ export function SettingsScreen() {
         <Btn className="mt-3" tone="clinic" disabled={pinBusy} onClick={() => void submitPinChange()}>{pinBusy ? "Changing PIN…" : "Change PIN"}</Btn>
       </Card>
 
+      {isClinicDirector ? (
+        <Card>
+          <div className="flex items-center justify-between gap-2">
+            <p className="font-semibold">Chat moderation reports</p>
+            <Btn className="min-h-9 px-3 text-xs" tone="ghost" disabled={chatModerationBusy} onClick={() => void refreshChatReports()}>
+              {chatModerationBusy ? "Loading…" : "Refresh"}
+            </Btn>
+          </div>
+          {chatModerationMessage ? <p role="alert" className="mt-2 text-sm text-miss">{chatModerationMessage}</p> : null}
+          {chatReports.length === 0 && !chatModerationBusy ? <p className="mt-2 text-sm text-muted">No open chat reports.</p> : null}
+          <div className="mt-2 space-y-2">
+            {chatReports.map((report) => (
+              <div key={report.id} className="rounded-xl border border-line p-3">
+                <p className="font-semibold">{report.reason} · {report.reported_user_name}</p>
+                <p className="mt-1 text-xs text-muted">{new Date(report.created_at).toLocaleString()} · {report.status}</p>
+                <p className="mt-2 whitespace-pre-wrap break-words text-sm">{report.message_excerpt || "[Voice message or empty message]"}</p>
+                <p className="mt-1 whitespace-pre-wrap break-words text-sm text-muted">{report.details}</p>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {report.status === "open" ? <Btn className="min-h-9 px-3 text-xs" disabled={chatModerationBusy} onClick={() => void updateChatReport(report.id, "reviewing")}>Review</Btn> : null}
+                  <Btn className="min-h-9 px-3 text-xs" disabled={chatModerationBusy} onClick={() => void updateChatReport(report.id, "actioned")}>Actioned</Btn>
+                  <Btn className="min-h-9 px-3 text-xs" tone="ghost" disabled={chatModerationBusy} onClick={() => void updateChatReport(report.id, "dismissed")}>Dismiss</Btn>
+                </div>
+              </div>
+            ))}
+          </div>
+        </Card>
+      ) : null}
       {isClinicDirector ? (
         <Card>
           <div className="flex items-center justify-between gap-2">
