@@ -190,8 +190,6 @@ declare
   submission record;
 begin
   select * into retention from public.mc_content_retention_settings where singleton = true;
-  if not coalesce(retention.auto_delete_enabled,false) then return new; end if;
-
   if tg_table_name = 'mc_assignment_orders' and new.status = 'completed'
      and (tg_op = 'INSERT' or old.status is distinct from new.status) then
     due := now() + make_interval(hours => retention.fallback_hours);
@@ -239,7 +237,6 @@ as $
 declare retention public.mc_content_retention_settings%rowtype; due timestamptz;
 begin
   select * into retention from public.mc_content_retention_settings where singleton=true;
-  if not coalesce(retention.auto_delete_enabled,false) then return new; end if;
   if new.status='marked' and (tg_op='INSERT' or old.status is distinct from new.status) then
     due := now() + make_interval(hours => retention.fallback_hours);
     update public.mc_assignment_submissions set approved_at=coalesce(approved_at,now()),cleanup_due_at=due where id=new.id;
