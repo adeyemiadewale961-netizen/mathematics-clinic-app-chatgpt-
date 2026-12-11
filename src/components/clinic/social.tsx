@@ -817,7 +817,7 @@ export function GuideScreen() {
     { title: "Register", body: "Portrait, phone, email, gender, age, and level. Your id is MCS, MCT, or MCP and it never changes.", action: "Record", run: () => push({ name: "profile" }) },
     { title: "Drills", body: "Choose A to E. A correct letter sounds within half a second. The review holds a film for every question.", action: "Practice", run: () => push({ name: "practice" }) },
     { title: "Competition", body: "Open Competition to take part in scheduled rounds and view standings.", action: "Competition", run: () => setTab("competitions") },
-    { title: "Chat", body: "Open Chat to join the association conversations available to your role. Send a text message or a voice note. File and photo attachments are currently unavailable.", action: "Chat", run: () => setTab("chat") },
+    { title: "Chat", body: "Open Chat to join the association conversations available to your role. Send text messages. Chat voice notes are temporarily turned off and will be tested after Cloudflare is activated.", action: "Chat", run: () => setTab("chat") },
     { title: "Associations", body: "Students have Student Association and Student–Teacher Association. Teachers have Teacher Association, Student–Teacher Association and Parent–Teacher Association. Parents have Parent Association and Parent–Teacher Association. Voice notes are temporarily turned off and will be tested after Cloudflare is activated.", action: "Associations", run: () => push({ name: "associations" }) },
     { title: "August", body: "From 1 to 31 August the clinic asks you to stay or advance a level.", action: "Notices", run: () => push({ name: "notifications" }) },
   ];
@@ -1490,7 +1490,7 @@ export function AssocScreen({ id }: { id: string }) {
   const toggleBlock = async (targetUserId: string, targetName: string) => {
     if (!supabase || targetUserId === userId) return;
     const blocked = blockedUserIds.includes(targetUserId);
-    if (!window.confirm(blocked ? `Unblock ${targetName}?` : `Block ${targetName}? Their messages will be hidden from you in this chat.`)) return;
+    if (!window.confirm(blocked ? `Unblock ${targetName}?` : `Block ${targetName}? Their messages will be hidden from you across Clinic chats.`)) return;
     try {
       const { error: blockError } = await supabase.rpc("mc_block_chat_user", {
         p_blocked_user_id: targetUserId,
