@@ -19,6 +19,3 @@ create index if not exists mc_assignment_solution_submissions_teacher_idx
   on public.mc_assignment_solution_submissions(teacher_user_id,created_at desc);
 alter table public.mc_assignment_solution_submissions enable row level security;
 revoke all on public.mc_assignment_solution_submissions from anon,authenticated;
-insert into storage.buckets(id,name,public,file_size_limit,allowed_mime_types)
-values('mc-assignment-uploads','mc-assignment-uploads',false,26214400,array['image/jpeg','image/png','image/webp','application/pdf','video/mp4'])
-on conflict(id) do update set public=false,file_size_limit=26214400,allowed_mime_types=excluded.allowed_mime_types;
