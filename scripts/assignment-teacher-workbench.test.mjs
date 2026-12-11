@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 const read=(path)=>readFile(new URL("../"+path,import.meta.url),"utf8");
-const [migration,endpoint,teacherUi,directorUi]=await Promise.all([
+const [migration,endpoint,teacherUi,directorUi,customerEndpoint,customerUi]=await Promise.all([
  read("supabase/migrations/20261211150000_assignment_teacher_workbench.sql"),
  read("supabase/functions/assignment-teacher/index.ts"),
  read("src/components/clinic/assignment-teacher-workbench.tsx"),
@@ -26,3 +26,4 @@ test("Director can approve a submitted solution or return it with guidance",()=>
  assert.match(directorUi,/Approve solution/);
  assert.match(directorUi,/Request correction/);
 });
+\ntest("Approved solutions are delivered only to the customer or linked learner",()=>{\n assert.match(customerEndpoint,/action==="get_solution"/);\n assert.match(customerEndpoint,/order.customer_user_id,order.learner_user_id/);\n assert.match(customerEndpoint,/order.status!=="completed"/);\n assert.match(customerEndpoint,/status","approved"/);\n assert.match(customerEndpoint,/createSignedUrl/);\n assert.match(customerUi,/Open approved solution/);\n assert.match(customerUi,/Private file links expire after five minutes/);\n});\n
