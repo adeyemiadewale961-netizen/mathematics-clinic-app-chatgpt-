@@ -157,6 +157,19 @@ Deno.serve(async (request: Request) => {
     return json({ error: "Deletion request protection is temporarily unavailable. Try again shortly." }, 503);
   }
 
+  try {
+    const accountHash = await rateLimitHash("account_delete_request_account", `${clinicId}:${requesterUserId}`, service);
+    const { data: accountLimit, error: accountLimitError } = await admin.rpc("mc_consume_auth_rate_limit", {
+      p_bucket_hash: accountHash, p_action: "account_delete_request_account", p_max_attempts: 5, p_window_seconds: 900,
+    });
+    if (accountLimitError || !Array.isArray(accountLimit) || typeof accountLimit[0]?.allowed !== "boolean") {
+      throw new Error("Account rate limiting unavailable");
+    }
+    if (!accountLimit[0].allowed) return json({ error: "Too many deletion verification attempts. Wait 15 minutes and try again." }, 429);
+  } catch {
+    return json({ error: "Deletion request protection is temporarily unavailable. Try again shortly." }, 503);
+  }
+
   let pinMatches = false;
   try { pinMatches = await bcrypt.compare(pin, account.pin_hash); } catch { pinMatches = false; }
   if (!pinMatches) {
