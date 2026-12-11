@@ -94,3 +94,7 @@ verify_jwt = true
 # Assignment orders authenticate the user's bearer token inside the handler.
 [functions.assignment-orders]
 verify_jwt = false
+
+# Director-only assignment pricing, teacher eligibility and allocation controls.
+[functions.assignment-admin]
+verify_jwt = false
