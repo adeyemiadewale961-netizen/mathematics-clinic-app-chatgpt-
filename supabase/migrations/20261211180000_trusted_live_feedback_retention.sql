@@ -60,7 +60,8 @@ begin
       raise exception 'Live sessions may only be assigned to a Director-trusted teacher.';
     end if;
   elsif tg_table_name = 'mc_live_session_teacher_offers' then
-    if not exists (
+    -- Director revocation must be able to withdraw old offers after trust is removed.
+    if new.offer_status <> 'withdrawn' and not exists (
       select 1 from public.mc_trusted_live_teachers t
       where t.teacher_user_id = new.teacher_user_id
         and t.trusted = true and t.revoked_at is null
