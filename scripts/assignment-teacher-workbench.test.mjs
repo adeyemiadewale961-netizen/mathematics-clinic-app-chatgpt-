@@ -17,7 +17,7 @@ test("Teacher workbench submissions are private and limited to the assigned teac
  assert.match(endpoint,/assigned_teacher_user_id",actor/);
  assert.doesNotMatch(endpoint,/storage\.from\(/);
  assert.match(endpoint,/status!=="revision_requested"/);
- assert.match(endpoint,/status:"review"/);
+ assert.match(endpoint,/Teacher solution submission is paused until private Google Drive upload/);
  assert.match(teacherUi,/Paid assignment workbench/);
  assert.match(teacherUi,/list_my_orders/);
  assert.match(teacherUi,/submit_solution/);
