@@ -69,6 +69,19 @@ Deno.serve(async (req: Request) => {
   const staff = (roles ?? []).some((r: {role:string;branch_id?:string|null}) =>
     ["director","admin","lead","lead_admin","manager"].includes(r.role) && r.branch_id == null);
 
+  if (action === "connection_status") {
+    if (!staff) return json({ error: "Director access required." }, 403);
+    const { data: connection, error } = await admin.from("mc_google_drive_connection")
+      .select("google_email,connected_at,updated_at").eq("singleton", true).maybeSingle();
+    if (error) return json({ error: "Could not read the saved Google Drive connection." }, 503);
+    return json({
+      connected: Boolean(connection),
+      google_email: connection?.google_email ?? null,
+      connected_at: connection?.connected_at ?? null,
+      updated_at: connection?.updated_at ?? null,
+    });
+  }
+
   if (action === "upload_profile_photo") {
     const file = form.get("file");
     if (!(file instanceof File)) return json({ error: "Choose a profile picture to upload." }, 400);
