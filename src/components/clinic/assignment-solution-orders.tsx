@@ -4,7 +4,8 @@ import { Btn, Card } from "@/components/clinic/chrome";
 import { useClinic } from "@/lib/clinic/store";
 import { supabase } from "@/lib/auth/supabase-client";
 
-type Delivery = { solution_text: string; submission_number: number; created_at: string; attachments: { path: string; preview_url: string | null }[] };\ntype SolutionOrder = {
+type Delivery = { solution_text: string; submission_number: number; created_at: string; attachments: { path: string; preview_url: string | null }[] };
+type SolutionOrder = {
   id: string;
   service_type: "picture" | "recorded_video" | "live";
   amount_kobo: number;
