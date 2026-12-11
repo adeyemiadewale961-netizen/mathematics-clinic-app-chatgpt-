@@ -44,19 +44,22 @@ security definer
 set search_path = public, pg_temp
 as $$
 begin
-  if new.assigned_teacher_user_id is not null and not exists (
-    select 1 from public.mc_trusted_live_teachers t
-    where t.teacher_user_id = new.assigned_teacher_user_id
-      and t.trusted = true and t.revoked_at is null
-  ) then
-    raise exception 'Live sessions may only be assigned to a Director-trusted teacher.';
-  end if;
-  if tg_table_name = 'mc_live_session_teacher_offers' and not exists (
-    select 1 from public.mc_trusted_live_teachers t
-    where t.teacher_user_id = new.teacher_user_id
-      and t.trusted = true and t.revoked_at is null
-  ) then
-    raise exception 'Live-session offers may only be sent to Director-trusted teachers.';
+  if tg_table_name = 'mc_live_session_bookings' then
+    if new.assigned_teacher_user_id is not null and not exists (
+      select 1 from public.mc_trusted_live_teachers t
+      where t.teacher_user_id = new.assigned_teacher_user_id
+        and t.trusted = true and t.revoked_at is null
+    ) then
+      raise exception 'Live sessions may only be assigned to a Director-trusted teacher.';
+    end if;
+  elsif tg_table_name = 'mc_live_session_teacher_offers' then
+    if not exists (
+      select 1 from public.mc_trusted_live_teachers t
+      where t.teacher_user_id = new.teacher_user_id
+        and t.trusted = true and t.revoked_at is null
+    ) then
+      raise exception 'Live-session offers may only be sent to Director-trusted teachers.';
+    end if;
   end if;
   return new;
 end;
@@ -148,3 +151,93 @@ alter table public.mc_assignment_solution_submissions
   alter column solution_text drop not null,
   drop constraint if exists mc_assignment_solution_submissions_solution_text_check,
   add column if not exists content_deleted_at timestamptz;
+
+-- Keep a private 24-hour fallback queue. Feedback received after approval moves
+-- the relevant cleanup deadline forward to now; a Director can pause the worker.
+alter table public.mc_assignment_solution_submissions
+  add column if not exists drive_solution_file_ids text[] not null default '{}';
+
+create or replace function public.mc_queue_approved_assignment_cleanup()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  retention public.mc_content_retention_settings%rowtype;
+  due timestamptz;
+  submission record;
+begin
+  select * into retention from public.mc_content_retention_settings where singleton = true;
+  if not coalesce(retention.auto_delete_enabled,false) then return new; end if;
+
+  if tg_table_name = 'mc_assignment_orders' and new.status = 'completed'
+     and (tg_op = 'INSERT' or old.status is distinct from new.status) then
+    due := now() + make_interval(hours => retention.fallback_hours);
+    update public.mc_assignment_orders set approved_at=coalesce(approved_at,now()), cleanup_due_at=due
+      where id=new.id;
+    insert into public.mc_private_content_cleanup_queue(object_type,object_id,drive_file_ids,due_at)
+      values ('assignment_order',new.id,coalesce(new.drive_question_file_ids,'{}') || coalesce(new.drive_solution_file_ids,'{}'),due)
+      on conflict (object_type,object_id) do update set drive_file_ids=excluded.drive_file_ids,due_at=least(mc_private_content_cleanup_queue.due_at,excluded.due_at),cleanup_status='pending';
+    for submission in
+      select id,drive_solution_file_ids from public.mc_assignment_solution_submissions
+      where order_id=new.id and status='approved'
+    loop
+      insert into public.mc_private_content_cleanup_queue(object_type,object_id,drive_file_ids,due_at)
+        values ('solution_submission',submission.id,coalesce(submission.drive_solution_file_ids,'{}'),due)
+        on conflict (object_type,object_id) do update set drive_file_ids=excluded.drive_file_ids,due_at=least(mc_private_content_cleanup_queue.due_at,excluded.due_at),cleanup_status='pending';
+    end loop;
+  elsif tg_table_name = 'mc_live_session_bookings' and new.booking_status='completed'
+     and (tg_op = 'INSERT' or old.booking_status is distinct from new.booking_status) then
+    due := now() + make_interval(hours => retention.fallback_hours);
+    update public.mc_live_session_bookings set approved_at=coalesce(approved_at,now()),cleanup_due_at=due
+      where id=new.id;
+    insert into public.mc_private_content_cleanup_queue(object_type,object_id,drive_file_ids,due_at)
+      values ('live_session',new.id,coalesce(new.attachment_drive_file_ids,'{}'),due)
+      on conflict (object_type,object_id) do update set drive_file_ids=excluded.drive_file_ids,due_at=least(mc_private_content_cleanup_queue.due_at,excluded.due_at),cleanup_status='pending';
+  end if;
+  return new;
+end;
+$$;
+revoke all on function public.mc_queue_approved_assignment_cleanup() from public, anon, authenticated;
+drop trigger if exists mc_assignment_order_cleanup_schedule on public.mc_assignment_orders;
+create trigger mc_assignment_order_cleanup_schedule
+  after insert or update of status on public.mc_assignment_orders
+  for each row execute function public.mc_queue_approved_assignment_cleanup();
+drop trigger if exists mc_live_booking_cleanup_schedule on public.mc_live_session_bookings;
+create trigger mc_live_booking_cleanup_schedule
+  after insert or update of booking_status on public.mc_live_session_bookings
+  for each row execute function public.mc_queue_approved_assignment_cleanup();
+
+create or replace function public.mc_feedback_advance_cleanup()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare target uuid;
+begin
+  if new.target_type in ('assignment','recorded_video') and new.target_key ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$' then
+    target := new.target_key::uuid;
+    update public.mc_assignment_orders set feedback_received_at=coalesce(feedback_received_at,now()),cleanup_due_at=now()
+      where id=target and status='completed';
+    update public.mc_private_content_cleanup_queue set due_at=now()
+      where object_type='assignment_order' and object_id=target and cleanup_status='pending';
+    update public.mc_private_content_cleanup_queue q set due_at=now()
+      from public.mc_assignment_solution_submissions s
+      where q.object_type='solution_submission' and q.object_id=s.id and s.order_id=target and q.cleanup_status='pending';
+  elsif new.target_type='live_session' and new.target_key ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$' then
+    target := new.target_key::uuid;
+    update public.mc_live_session_bookings set feedback_received_at=coalesce(feedback_received_at,now()),cleanup_due_at=now()
+      where id=target and booking_status='completed';
+    update public.mc_private_content_cleanup_queue set due_at=now()
+      where object_type='live_session' and object_id=target and cleanup_status='pending';
+  end if;
+  return new;
+end;
+$$;
+revoke all on function public.mc_feedback_advance_cleanup() from public, anon, authenticated;
+drop trigger if exists mc_customer_feedback_cleanup_trigger on public.mc_customer_feedback;
+create trigger mc_customer_feedback_cleanup_trigger
+  after insert or update of feedback_text on public.mc_customer_feedback
+  for each row execute function public.mc_feedback_advance_cleanup();
