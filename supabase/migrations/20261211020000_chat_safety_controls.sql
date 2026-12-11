@@ -18,7 +18,7 @@ create policy "Users read their own chat blocks"
 create table if not exists public.mc_chat_message_reports (
   id uuid primary key default gen_random_uuid(),
   message_id uuid not null,
-  reported_by uuid not null references auth.users(id) on delete set null,
+  reported_by uuid not null references auth.users(id) on delete cascade,
   reported_user_id uuid not null,
   reason text not null check (reason in ('harassment','bullying','spam','inappropriate','threats','other')),
   details text not null default '',
@@ -94,7 +94,7 @@ begin
   if p_reason not in ('harassment','bullying','spam','inappropriate','threats','other') then
     raise exception 'Choose a valid report reason';
   end if;
-  if char_length(trim(coalesce(p_details,''))) < 5 or char_length(trim(p_details)) > 1000 then
+  if char_length(trim(coalesce(p_details,''))) < 5 or char_length(trim(coalesce(p_details,''))) > 1000 then
     raise exception 'Report details must be between 5 and 1000 characters';
   end if;
   select * into v_message from public.mc_messages where id = p_message_id;
