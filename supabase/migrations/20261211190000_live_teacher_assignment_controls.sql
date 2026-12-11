@@ -171,6 +171,9 @@ begin
     exception when others then
       raise exception 'Each preferred slot must be a valid date and time.';
     end;
+    if slot_text::timestamptz <= now() then
+      raise exception 'Live-session preferred times must be in the future.';
+    end if;
     if extract(minute from local_slot)::integer not in (0,30)
        or extract(second from local_slot) <> 0 then
       raise exception 'Live sessions must start on the hour or half-hour.';
