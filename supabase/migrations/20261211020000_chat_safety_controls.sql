@@ -54,16 +54,16 @@ begin
   if p_blocked_user_id is null or p_blocked_user_id = v_user then
     raise exception 'You cannot block your own account';
   end if;
-  if not exists (
-    select 1
-    from public.mc_conversation_members mine
-    join public.mc_conversation_members theirs
-      on theirs.conversation_id = mine.conversation_id
-    where mine.user_id = v_user and theirs.user_id = p_blocked_user_id
-  ) then
-    raise exception 'You can only block a member who shares a chat with you';
-  end if;
   if coalesce(p_blocked, true) then
+    if not exists (
+      select 1
+      from public.mc_conversation_members mine
+      join public.mc_conversation_members theirs
+        on theirs.conversation_id = mine.conversation_id
+      where mine.user_id = v_user and theirs.user_id = p_blocked_user_id
+    ) then
+      raise exception 'You can only block a member who shares a chat with you';
+    end if;
     insert into public.mc_chat_user_blocks(blocker_user_id, blocked_user_id)
     values (v_user, p_blocked_user_id)
     on conflict (blocker_user_id, blocked_user_id) do nothing;
