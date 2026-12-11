@@ -598,7 +598,7 @@ export function SettingsScreen() {
         <p className="font-semibold">Request account deletion</p>
         <p className="mt-1 text-sm text-muted">This starts a verified deletion request. Re-enter your existing four-digit PIN and type DELETE MY ACCOUNT. Your account remains active until the request is reviewed and deletion is completed. Your PIN is checked securely and is not stored with the request.</p>
         <label className="mt-3 block text-sm font-semibold">Current four-digit PIN
-          <Field className="mt-1" type="password" inputMode="numeric" maxLength={4} value={deletionPin} onChange={(e) => setDeletionPin(e.target.value.replace(/\\D/g, "").slice(0, 4))} />
+          <Field className="mt-1" type="password" inputMode="numeric" maxLength={4} value={deletionPin} onChange={(e) => setDeletionPin(e.target.value.replace(/\D/g, "").slice(0, 4))} />
         </label>
         <label className="mt-2 block text-sm font-semibold">Type DELETE MY ACCOUNT
           <Field className="mt-1" value={deletionConfirmation} onChange={(e) => setDeletionConfirmation(e.target.value)} placeholder="DELETE MY ACCOUNT" />
