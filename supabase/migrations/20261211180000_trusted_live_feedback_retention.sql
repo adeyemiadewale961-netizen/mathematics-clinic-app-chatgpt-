@@ -233,7 +233,7 @@ returns trigger
 language plpgsql
 security definer
 set search_path = public, pg_temp
-as $
+as $$
 declare retention public.mc_content_retention_settings%rowtype; due timestamptz;
 begin
   select * into retention from public.mc_content_retention_settings where singleton=true;
@@ -246,7 +246,7 @@ begin
   end if;
   return new;
 end;
-$;
+$$;
 revoke all on function public.mc_queue_marked_assignment_submission_cleanup() from public, anon, authenticated;
 drop trigger if exists mc_assignment_submission_cleanup_schedule on public.mc_assignment_submissions;
 create trigger mc_assignment_submission_cleanup_schedule
