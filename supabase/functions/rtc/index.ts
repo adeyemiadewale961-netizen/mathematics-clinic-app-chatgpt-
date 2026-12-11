@@ -51,6 +51,33 @@ Deno.serve(async (request: Request) => {
     }
   }
 
+  // Paid live lessons use a private, booking-bound room with exactly two
+  // participants: the learner and the Director-assigned teacher.
+  if (room.startsWith("live-")) {
+    const bookingId = room.slice(5);
+    if (!uuidPattern.test(bookingId)) return json({ error: "Invalid private live-class room" }, 400);
+    const { data: booking, error } = await admin.from("mc_live_session_bookings")
+      .select("customer_user_id,learner_user_id,assigned_teacher_user_id,booking_status,payment_status,media_mode")
+      .eq("id", bookingId).maybeSingle();
+    if (error) return json({ error: "Live-class authorization is unavailable" }, 500);
+    if (!booking || booking.booking_status !== "in_progress" || booking.payment_status !== "paid") {
+      return json({ error: "This live lesson is not currently active and paid." }, 409);
+    }
+    const learnerId = booking.learner_user_id ?? booking.customer_user_id;
+    if (userId !== learnerId && userId !== booking.assigned_teacher_user_id) {
+      return json({ error: "Only the booked learner and assigned teacher can join this live lesson." }, 403);
+    }
+    if (booking.media_mode === "video" && userId === booking.assigned_teacher_user_id) {
+      const { data: profile, error: profileError } = await admin.from("mc_teacher_profiles")
+        .select("lapel_microphone_owned,lapel_microphone_verified_at")
+        .eq("user_id", userId).maybeSingle();
+      if (profileError) return json({ error: "Teacher video-equipment verification is unavailable." }, 500);
+      if (!profile?.lapel_microphone_owned || !profile.lapel_microphone_verified_at) {
+        return json({ error: "Live-video lessons require a Director-verified teacher lapel microphone." }, 403);
+      }
+    }
+  }
+
   if (body.op === "poll") {
     const requestedName = typeof body.name === "string" ? Array.from(body.name, (character) => {
       const code = character.charCodeAt(0); return code < 32 || code === 127 ? "" : character;
@@ -64,7 +91,8 @@ Deno.serve(async (request: Request) => {
     const { data: existing, error: existingError } = await admin.from("rtc_room_members")
       .select("user_id").eq("room_id", room).eq("user_id", userId).maybeSingle();
     if (existingError) return json({ error: "Call signaling is unavailable" }, 500);
-    if (!existing && (count ?? 0) >= 8) return json({ error: "This audio room is full (maximum 8 participants)" }, 409);
+    const roomLimit = room.startsWith("live-") ? 2 : 8;
+    if (!existing && (count ?? 0) >= roomLimit) return json({ error: `This call is full (maximum ${roomLimit} participants)` }, 409);
 
     const now = new Date().toISOString();
     const { error: upsertError } = await admin.from("rtc_room_members").upsert({
