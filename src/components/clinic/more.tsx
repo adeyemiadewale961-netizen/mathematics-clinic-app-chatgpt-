@@ -82,7 +82,7 @@ export function ResearchScreen() {
             {me.role === "lead" || me.subAdmin ? (
               <div className="mt-2 space-y-2">
                 <Field value={caption} onChange={(e) => setCaption(e.target.value)} aria-label="Share caption" />
-                <VoiceNote disabled={false} onSave={setShareVoice} />
+                <VoiceNote disabled={true} onSave={setShareVoice} />
                 <div className="flex flex-wrap gap-2">
                   <Btn onClick={() => setResearch(item.id, "live")}>Approve</Btn>
                   <Btn tone="ghost" onClick={() => setResearch(item.id, "pended", 4)}>Pend 4h</Btn>
