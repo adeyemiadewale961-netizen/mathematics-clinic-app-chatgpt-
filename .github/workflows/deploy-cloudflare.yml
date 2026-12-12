@@ -3,7 +3,7 @@ name: Deploy Mathematics Clinic to Cloudflare Workers
 on:
   push:
     branches:
-      - cloudflare-workers-migration
+      - supabase-only-no-grok-no-vercel
   workflow_dispatch:
 
 permissions:
