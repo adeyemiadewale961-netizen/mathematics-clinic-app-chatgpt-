@@ -1401,7 +1401,7 @@ export function AssocScreen({ id }: { id: string }) {
       {voiceClip ? <div className="mb-2 flex items-center justify-between rounded-xl bg-mist px-3 py-2 text-xs"><span>Voice note ready · {voiceClip.seconds}s · {Math.max(1, Math.ceil(voiceClip.seconds * 10 / 60))} coins</span><button onClick={() => setVoiceClip(null)} className="font-bold text-miss">Remove</button></div> : null}
       <div className="sticky bottom-0 flex items-end gap-2 border-t border-line bg-paper pt-3">
         <Field value={text} onChange={(event) => setText(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void sendMessage(); } }} placeholder="Message" aria-label="Message" />
-        <VoiceNote compact disabled={false} onSave={(data, seconds) => setVoiceClip({ data, seconds: seconds ?? 1 })} />
+        <VoiceNote compact disabled={true} onSave={(data, seconds) => setVoiceClip({ data, seconds: seconds ?? 1 })} />
         <Btn className="size-11 shrink-0 px-0" tone="clinic" disabled={sending || (!text.trim() && !voiceClip)} onClick={() => void sendMessage()} aria-label="Send message"><Send className="size-4" /></Btn>
       </div>
       <p className="mt-1 text-[10px] text-muted">Voice notes cost 10 coins per minute, calculated by recording length. File and photo attachments are unavailable.</p>
