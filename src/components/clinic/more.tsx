@@ -414,6 +414,25 @@ export function SettingsScreen() {
   const [counselorCallsProviderReady, setCounselorCallsProviderReady] = useState(false);
   const [callControlBusy, setCallControlBusy] = useState(false);
   const [callControlMessage, setCallControlMessage] = useState("");
+  const [deletionPin, setDeletionPin] = useState("");
+  const [deletionConfirmation, setDeletionConfirmation] = useState("");
+  const [deletionBusy, setDeletionBusy] = useState(false);
+  const [deletionMessage, setDeletionMessage] = useState("");
+  const [deletionRequests, setDeletionRequests] = useState<Array<{
+    id: string; clinic_id: string; full_name: string; phone: string; email: string;
+    request_channel: string; status: string; requested_at: string;
+  }>>([]);
+  const [deletionQueueMessage, setDeletionQueueMessage] = useState("");
+  const [deletionQueueBusy, setDeletionQueueBusy] = useState(false);
+  const [chatReports, setChatReports] = useState<Array<{
+    id: string; reported_user_name: string; message_excerpt: string; reason: string;
+    details: string; status: string; created_at: string;
+  }>>([]);
+  const [chatModerationMessage, setChatModerationMessage] = useState("");
+  const [chatModerationBusy, setChatModerationBusy] = useState(false);
+  const [directChatControls, setDirectChatControls] = useState({ teacher_to_teacher_enabled: false, parent_to_parent_enabled: false });
+  const [directChatControlBusy, setDirectChatControlBusy] = useState(false);
+  const [directChatControlMessage, setDirectChatControlMessage] = useState("");
   useEffect(() => {
     let active = true;
     void (async () => {
@@ -430,9 +449,112 @@ export function SettingsScreen() {
         setCounselorCallsProviderReady(Boolean(settings?.counselor_calls_provider_ready));
         setCounselorCallsEnabled(Boolean(settings?.counselor_calls_enabled && settings?.counselor_calls_provider_ready));
       }
+      const { data: chatControls } = await supabase.from("mc_direct_chat_controls")
+        .select("teacher_to_teacher_enabled,parent_to_parent_enabled").eq("id", true).maybeSingle();
+      if (active && chatControls) setDirectChatControls({
+        teacher_to_teacher_enabled: Boolean(chatControls.teacher_to_teacher_enabled),
+        parent_to_parent_enabled: Boolean(chatControls.parent_to_parent_enabled),
+      });
     })();
     return () => { active = false; };
   }, []);
+  const updateDirectChatControl = async (relation: "teacher_to_teacher" | "parent_to_parent", enabled: boolean) => {
+    if (!supabase || !isClinicDirector) return;
+    setDirectChatControlBusy(true);
+    setDirectChatControlMessage("");
+    try {
+      const { error } = await supabase.rpc("mc_set_direct_chat_control", { p_relation: relation, p_enabled: enabled });
+      if (error) throw error;
+      setDirectChatControls((current) => ({ ...current, [relation === "teacher_to_teacher" ? "teacher_to_teacher_enabled" : "parent_to_parent_enabled"]: enabled }));
+      setDirectChatControlMessage("Private-chat setting saved.");
+    } catch (cause) {
+      setDirectChatControlMessage(cause instanceof Error ? cause.message : "The private-chat setting could not be saved.");
+    } finally {
+      setDirectChatControlBusy(false);
+    }
+  };
+
+  const refreshDeletionRequests = useCallback(async () => {
+    if (!supabase || !isClinicDirector) return;
+    setDeletionQueueBusy(true);
+    setDeletionQueueMessage("");
+    try {
+      const { data, error } = await supabase.functions.invoke("clinic-account-deletion", { body: { action: "list_requests" } });
+      if (error) throw error;
+      if (data?.ok !== true || !Array.isArray(data.requests)) throw new Error(data?.error ?? "The deletion request queue could not be loaded.");
+      setDeletionRequests(data.requests);
+    } catch (cause) {
+      setDeletionQueueMessage(cause instanceof Error ? cause.message : "The deletion request queue could not be loaded.");
+    } finally {
+      setDeletionQueueBusy(false);
+    }
+  }, [isClinicDirector]);
+
+  const refreshChatReports = useCallback(async () => {
+    if (!supabase || !isClinicDirector) return;
+    setChatModerationBusy(true);
+    setChatModerationMessage("");
+    try {
+      const { data, error } = await supabase.from("mc_chat_message_reports")
+        .select("id,reported_user_name,message_excerpt,reason,details,status,created_at")
+        .in("status", ["open", "reviewing"]).order("created_at", { ascending: true }).limit(50);
+      if (error) throw error;
+      setChatReports(data ?? []);
+    } catch (cause) {
+      setChatModerationMessage(cause instanceof Error ? cause.message : "Chat reports could not be loaded.");
+    } finally {
+      setChatModerationBusy(false);
+    }
+  }, [isClinicDirector]);
+
+  const updateChatReport = async (reportId: string, status: "reviewing" | "actioned" | "dismissed") => {
+    if (!supabase || !isClinicDirector) return;
+    const note = window.prompt("Optional moderation note. Do not include unnecessary personal information.", "");
+    if (note === null) return;
+    setChatModerationBusy(true);
+    setChatModerationMessage("");
+    try {
+      const { error } = await supabase.rpc("mc_review_chat_message_report", {
+        p_report_id: reportId,
+        p_status: status,
+        p_review_note: note.trim(),
+      });
+      if (error) throw error;
+      await refreshChatReports();
+    } catch (cause) {
+      setChatModerationMessage(cause instanceof Error ? cause.message : "The moderation decision could not be saved.");
+    } finally {
+      setChatModerationBusy(false);
+    }
+  };
+
+  useEffect(() => {
+    if (isClinicDirector) void refreshChatReports();
+  }, [isClinicDirector, me?.id, refreshChatReports]);
+
+  const updateDeletionRequest = async (requestId: string, status: "reviewing" | "denied") => {
+    if (!supabase || !isClinicDirector) return;
+    if (status === "denied" && !window.confirm("Decline this account deletion request?")) return;
+    setDeletionQueueBusy(true);
+    setDeletionQueueMessage("");
+    try {
+      const { data, error } = await supabase.functions.invoke("clinic-account-deletion", {
+        body: { action: "update_request", request_id: requestId, status },
+      });
+      if (error) throw error;
+      if (data?.ok !== true) throw new Error(data?.error ?? "The request could not be updated.");
+      await refreshDeletionRequests();
+    } catch (cause) {
+      setDeletionQueueMessage(cause instanceof Error ? cause.message : "The request could not be updated.");
+    } finally {
+      setDeletionQueueBusy(false);
+    }
+  };
+
+  useEffect(() => {
+    if (isClinicDirector) void refreshDeletionRequests();
+  }, [isClinicDirector, me?.id, refreshDeletionRequests]);
+
   const updateCounselorCallControl = async (enabled: boolean) => {
     if (!supabase || !isClinicDirector) return;
     setCallControlBusy(true); setCallControlMessage("");
@@ -448,6 +570,33 @@ export function SettingsScreen() {
     } catch (e) { setCallControlMessage(e instanceof Error ? e.message : "The call setting could not be updated."); }
     finally { setCallControlBusy(false); }
   };
+  const submitAccountDeletionRequest = async () => {
+    setDeletionMessage("");
+    if (!supabase || !me) { setDeletionMessage("Sign in before requesting account deletion."); return; }
+    if (!/^\d{4}$/.test(deletionPin)) { setDeletionMessage("Enter your existing four-digit Clinic PIN."); return; }
+    if (deletionConfirmation.trim() !== "DELETE MY ACCOUNT") {
+      setDeletionMessage("Type DELETE MY ACCOUNT exactly to confirm.");
+      return;
+    }
+    setDeletionBusy(true);
+    try {
+      const { data, error } = await supabase.functions.invoke("clinic-account-deletion", {
+        body: { action: "request", clinic_id: me.id, pin: deletionPin, confirmation: deletionConfirmation.trim() },
+      });
+      if (error) throw error;
+      if (data?.ok !== true) throw new Error(typeof data?.error === "string" ? data.error : "Your deletion request could not be submitted.");
+      setDeletionMessage(data.duplicate
+        ? "A deletion request for this Clinic account is already awaiting review."
+        : "Your deletion request has been received for review. Your account remains active until the review and deletion process is completed.");
+      setDeletionPin("");
+      setDeletionConfirmation("");
+    } catch (cause) {
+      setDeletionMessage(cause instanceof Error ? cause.message : "Your deletion request could not be submitted.");
+    } finally {
+      setDeletionBusy(false);
+    }
+  };
+
   const submitPinChange = async () => {
     setPinMessage("");
     if (!/^\d{4}$/.test(currentPin) || !/^\d{4}$/.test(newPin)) { setPinMessage("Enter four digits for each PIN."); return; }
@@ -480,6 +629,76 @@ export function SettingsScreen() {
 
       {isClinicDirector ? (
         <Card>
+          <div className="flex items-center justify-between gap-2">
+            <p className="font-semibold">Chat moderation reports</p>
+            <Btn className="min-h-9 px-3 text-xs" tone="ghost" disabled={chatModerationBusy} onClick={() => void refreshChatReports()}>
+              {chatModerationBusy ? "Loading…" : "Refresh"}
+            </Btn>
+          </div>
+          {chatModerationMessage ? <p role="alert" className="mt-2 text-sm text-miss">{chatModerationMessage}</p> : null}
+          {chatReports.length === 0 && !chatModerationBusy ? <p className="mt-2 text-sm text-muted">No open chat reports.</p> : null}
+          <div className="mt-2 space-y-2">
+            {chatReports.map((report) => (
+              <div key={report.id} className="rounded-xl border border-line p-3">
+                <p className="font-semibold">{report.reason} · {report.reported_user_name}</p>
+                <p className="mt-1 text-xs text-muted">{new Date(report.created_at).toLocaleString()} · {report.status}</p>
+                <p className="mt-2 whitespace-pre-wrap break-words text-sm">{report.message_excerpt || "[Voice message or empty message]"}</p>
+                <p className="mt-1 whitespace-pre-wrap break-words text-sm text-muted">{report.details}</p>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {report.status === "open" ? <Btn className="min-h-9 px-3 text-xs" disabled={chatModerationBusy} onClick={() => void updateChatReport(report.id, "reviewing")}>Review</Btn> : null}
+                  <Btn className="min-h-9 px-3 text-xs" disabled={chatModerationBusy} onClick={() => void updateChatReport(report.id, "actioned")}>Actioned</Btn>
+                  <Btn className="min-h-9 px-3 text-xs" tone="ghost" disabled={chatModerationBusy} onClick={() => void updateChatReport(report.id, "dismissed")}>Dismiss</Btn>
+                </div>
+              </div>
+            ))}
+          </div>
+        </Card>
+      ) : null}
+      {isClinicDirector ? (
+        <Card>
+          <p className="font-semibold">Private one-to-one chat permissions</p>
+          <p className="mt-1 text-xs text-muted">Both peer-chat options start OFF. Parent–child/guardian messaging is separately restricted to verified family links. Student–student private chat is never permitted.</p>
+          <label className="mt-3 flex items-center justify-between gap-3 text-sm">
+            <span>Teacher to teacher</span>
+            <input type="checkbox" checked={directChatControls.teacher_to_teacher_enabled} disabled={directChatControlBusy} onChange={(event) => void updateDirectChatControl("teacher_to_teacher", event.target.checked)} />
+          </label>
+          <label className="mt-2 flex items-center justify-between gap-3 text-sm">
+            <span>Parent to parent</span>
+            <input type="checkbox" checked={directChatControls.parent_to_parent_enabled} disabled={directChatControlBusy} onChange={(event) => void updateDirectChatControl("parent_to_parent", event.target.checked)} />
+          </label>
+          {directChatControlMessage ? <p role="status" className="mt-2 text-xs text-muted">{directChatControlMessage}</p> : null}
+        </Card>
+      ) : null}
+      {isClinicDirector ? (
+        <Card>
+          <div className="flex items-center justify-between gap-2">
+            <p className="font-semibold">Account deletion requests</p>
+            <Btn className="min-h-9 px-3 text-xs" tone="ghost" disabled={deletionQueueBusy} onClick={() => void refreshDeletionRequests()}>
+              {deletionQueueBusy ? "Loading…" : "Refresh"}
+            </Btn>
+          </div>
+          <p className="mt-1 text-xs text-muted">Verified requests awaiting review. Start review or decline. Permanent deletion is not automated until dependent education, safeguarding and financial records have been checked.</p>
+          {deletionQueueMessage ? <p role="alert" className="mt-2 text-sm text-miss">{deletionQueueMessage}</p> : null}
+          {deletionRequests.length === 0 && !deletionQueueBusy
+            ? <p className="mt-2 text-sm text-muted">No pending deletion requests.</p>
+            : null}
+          <div className="mt-2 space-y-2">
+            {deletionRequests.map((request) => (
+              <div key={request.id} className="rounded-xl border border-line p-3">
+                <p className="font-semibold">{request.full_name} · {request.clinic_id}</p>
+                <p className="mt-1 text-xs text-muted">{request.phone} {request.email ? "· " + request.email : ""}</p>
+                <p className="mt-1 text-xs text-muted">Requested {new Date(request.requested_at).toLocaleString()} · {request.request_channel} · {request.status}</p>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {request.status === "pending" ? <Btn className="min-h-9 px-3 text-xs" disabled={deletionQueueBusy} onClick={() => void updateDeletionRequest(request.id, "reviewing")}>Start review</Btn> : null}
+                  <Btn className="min-h-9 px-3 text-xs" tone="miss" disabled={deletionQueueBusy} onClick={() => void updateDeletionRequest(request.id, "denied")}>Decline</Btn>
+                </div>
+              </div>
+            ))}
+          </div>
+        </Card>
+      ) : null}
+      {isClinicDirector ? (
+        <Card>
           <p className="font-semibold">Counselor calling control</p>
           <p className="mt-1 text-sm text-muted">Calling remains locked until the clinic has its telephony account and server configuration ready. The Director can enable it here when that setup is complete.</p>
           <div className="mt-3 flex items-center justify-between gap-3">
@@ -490,6 +709,21 @@ export function SettingsScreen() {
           {callControlMessage ? <p role="status" className="mt-2 text-xs text-muted">{callControlMessage}</p> : null}
         </Card>
       ) : null}
+      <Card>
+        <p className="font-semibold">Request account deletion</p>
+        <p className="mt-1 text-sm text-muted">This starts a verified deletion request. Re-enter your existing four-digit PIN and type DELETE MY ACCOUNT. Your account remains active until the request is reviewed and deletion is completed. Your PIN is checked securely and is not stored with the request.</p>
+        <label className="mt-3 block text-sm font-semibold">Current four-digit PIN
+          <Field className="mt-1" type="password" inputMode="numeric" maxLength={4} value={deletionPin} onChange={(e) => setDeletionPin(e.target.value.replace(/\D/g, "").slice(0, 4))} />
+        </label>
+        <label className="mt-2 block text-sm font-semibold">Type DELETE MY ACCOUNT
+          <Field className="mt-1" value={deletionConfirmation} onChange={(e) => setDeletionConfirmation(e.target.value)} placeholder="DELETE MY ACCOUNT" />
+        </label>
+        {deletionMessage ? <p role="status" className="mt-2 text-sm">{deletionMessage}</p> : null}
+        <Btn className="mt-3" tone="miss" disabled={deletionBusy} onClick={() => void submitAccountDeletionRequest()}>
+          {deletionBusy ? "Submitting request…" : "Submit deletion request"}
+        </Btn>
+        <p className="mt-2 text-xs text-muted">You can also submit a request from the <a className="underline" href={`${import.meta.env.BASE_URL}delete-account.html`}>public account-deletion page</a>.</p>
+      </Card>
       {SETTINGS.map((item) => (
         <Card key={item.key}>
           <p className="font-semibold">{item.title}</p>

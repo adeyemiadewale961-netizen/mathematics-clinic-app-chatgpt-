@@ -90,3 +90,8 @@ verify_jwt = true
 # Account loading signs private profile-photo URLs server-side.
 [functions.clinic-account]
 verify_jwt = true
+
+# Public deletion request page uses this endpoint; the function verifies either
+# the signed-in app session or the external phone/PIN request itself.
+[functions.clinic-account-deletion]
+verify_jwt = false

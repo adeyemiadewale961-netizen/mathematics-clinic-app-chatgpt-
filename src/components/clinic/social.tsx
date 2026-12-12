@@ -817,8 +817,8 @@ export function GuideScreen() {
     { title: "Register", body: "Portrait, phone, email, gender, age, and level. Your id is MCS, MCT, or MCP and it never changes.", action: "Record", run: () => push({ name: "profile" }) },
     { title: "Drills", body: "Choose A to E. A correct letter sounds within half a second. The review holds a film for every question.", action: "Practice", run: () => push({ name: "practice" }) },
     { title: "Competition", body: "Open Competition to take part in scheduled rounds and view standings.", action: "Competition", run: () => setTab("competitions") },
-    { title: "Chat", body: "Open Chat to join the association conversations available to your role. Send a text message or a voice note. File and photo attachments are currently unavailable.", action: "Chat", run: () => setTab("chat") },
-    { title: "Associations", body: "Students have Student Association and Student–Teacher Association. Teachers have Teacher Association, Student–Teacher Association and Parent–Teacher Association. Parents have Parent Association and Parent–Teacher Association. Voice notes cost 10 coins per minute, calculated by recording length. File and photo attachments are unavailable.", action: "Associations", run: () => push({ name: "associations" }) },
+    { title: "Chat", body: "Open Chat to join the association conversations available to your role. Send text messages. Chat voice notes are temporarily turned off and will be tested after Cloudflare is activated.", action: "Chat", run: () => setTab("chat") },
+    { title: "Associations", body: "Students have Student Association and Student–Teacher Association. Teachers have Teacher Association, Student–Teacher Association and Parent–Teacher Association. Parents have Parent Association and Parent–Teacher Association. Voice notes are temporarily turned off and will be tested after Cloudflare is activated.", action: "Associations", run: () => push({ name: "associations" }) },
     { title: "August", body: "From 1 to 31 August the clinic asks you to stay or advance a level.", action: "Notices", run: () => push({ name: "notifications" }) },
   ];
   return (
@@ -1291,10 +1291,18 @@ export function NoticeScreen() {
 }
 
 export function DirectoryScreen() {
+  const me = useClinic((s) => s.me());
+  const push = useClinic((s) => s.push);
   const [query, setQuery] = useState("");
   const [clinicContacts, setClinicContacts] = useState<ClinicDirectoryContact[]>([]);
   const [contactsState, setContactsState] = useState<"loading" | "ready" | "error">("loading");
   const [contactsError, setContactsError] = useState("");
+  const [linkedChildIds, setLinkedChildIds] = useState<string[]>([]);
+  const [linkedParentIds, setLinkedParentIds] = useState<string[]>([]);
+  const [directChatControls, setDirectChatControls] = useState({ teacher_to_teacher_enabled: false, parent_to_parent_enabled: false });
+  const [childSocialControls, setChildSocialControls] = useState<Array<{ child_clinic_id: string; child_name: string; group_chat_enabled: boolean }>>([]);
+  const [childSocialBusy, setChildSocialBusy] = useState<string | null>(null);
+  const [childSocialError, setChildSocialError] = useState("");
   useEffect(() => {
     let active = true;
     void getClinicDirectory().then((result) => {
@@ -1309,6 +1317,51 @@ export function DirectoryScreen() {
     });
     return () => { active = false; };
   }, []);
+  useEffect(() => {
+    let active = true;
+    if (!me || !supabase) return;
+    void (async () => {
+      const { data: controls } = await supabase.from("mc_direct_chat_controls")
+        .select("teacher_to_teacher_enabled,parent_to_parent_enabled").eq("id", true).maybeSingle();
+      if (active && controls) setDirectChatControls({
+        teacher_to_teacher_enabled: Boolean(controls.teacher_to_teacher_enabled),
+        parent_to_parent_enabled: Boolean(controls.parent_to_parent_enabled),
+      });
+      if (me.role === "parent") {
+        const result = await getParentLinkedChildren();
+        if (active && result.ok) setLinkedChildIds(result.children.map((child) => child.clinic_id));
+        const { data: socialControls } = await supabase.rpc("mc_list_my_child_social_chat_controls");
+        if (active && Array.isArray(socialControls)) setChildSocialControls(socialControls.map((row: { child_clinic_id: string; child_name: string; group_chat_enabled: boolean }) => ({
+          child_clinic_id: row.child_clinic_id,
+          child_name: row.child_name,
+          group_chat_enabled: Boolean(row.group_chat_enabled),
+        })));
+      } else if (me.role === "student") {
+        const { data: parents } = await supabase.rpc("mc_list_my_linked_parent_clinic_ids");
+        if (active && Array.isArray(parents)) setLinkedParentIds(parents.map((row: { parent_clinic_id: string }) => row.parent_clinic_id));
+      }
+    })();
+    return () => { active = false; };
+  }, [me?.id, me?.role]);
+  const setChildGroupChat = async (childClinicId: string, enabled: boolean) => {
+    if (!supabase) return;
+    setChildSocialBusy(childClinicId);
+    setChildSocialError("");
+    try {
+      const { error } = await supabase.rpc("mc_set_child_social_chat_enabled", {
+        p_child_clinic_id: childClinicId,
+        p_enabled: enabled,
+      });
+      if (error) throw error;
+      setChildSocialControls((current) => current.map((child) => child.child_clinic_id === childClinicId
+        ? { ...child, group_chat_enabled: enabled }
+        : child));
+    } catch (cause) {
+      setChildSocialError(cause instanceof Error ? cause.message : "The child chat setting could not be saved.");
+    } finally {
+      setChildSocialBusy(null);
+    }
+  };
   const needle = query.trim().toLowerCase();
   const compactNeedle = needle.replace(/\s+/g, "");
   const contactRows = clinicContacts.filter((contact) =>
@@ -1321,6 +1374,19 @@ export function DirectoryScreen() {
     <div className="space-y-3">
       <h2 className="font-display text-3xl text-navy">Find a person</h2>
       <p className="text-sm text-muted">Search the registered Mathematics Clinic directory. Phone numbers are shown only when sharing is permitted.</p>
+      {me?.role === "parent" ? (
+        <Card>
+          <p className="font-semibold">Manage your children's group chat</p>
+          <p className="mt-1 text-xs text-muted">You can turn group discussion access on or off for each linked child. One-to-one parent/child messaging remains available.</p>
+          {childSocialControls.length ? <div className="mt-2 space-y-2">
+            {childSocialControls.map((child) => <label key={child.child_clinic_id} className="flex items-center justify-between gap-3 rounded-lg border border-line p-2 text-sm">
+              <span className="min-w-0"><span className="block truncate font-medium">{child.child_name}</span><span className="text-xs text-muted">{child.child_clinic_id}</span></span>
+              <input type="checkbox" checked={child.group_chat_enabled} disabled={childSocialBusy===child.child_clinic_id} onChange={(event) => void setChildGroupChat(child.child_clinic_id,event.target.checked)} aria-label={`Allow group chat for ${child.child_name}`} />
+            </label>)}
+          </div> : <p className="mt-2 text-xs text-muted">No linked children are available to manage.</p>}
+          {childSocialError ? <p role="alert" className="mt-2 text-xs text-miss">{childSocialError}</p> : null}
+        </Card>
+      ) : null}
       <Field value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Name, Clinic ID, or phone number" aria-label="Search Clinic contacts" />
       {contactsState === "loading" ? <p className="text-sm text-muted">Loading registered contacts…</p> : null}
       {contactsState === "error" ? <p role="alert" className="text-sm text-miss">{contactsError}</p> : null}
@@ -1336,6 +1402,14 @@ export function DirectoryScreen() {
                   <p className="text-xs text-muted">{contact.clinic_id} · {contact.role}{contact.state ? ` · ${contact.state}` : ""}</p>
                   <p className="mt-1 text-sm tabular-nums">{contact.phone}</p>
                 </div>
+                {me && (
+                  (me.role === "teacher" && contact.role === "teacher" && directChatControls.teacher_to_teacher_enabled) ||
+                  (me.role === "parent" && contact.role === "student" && linkedChildIds.includes(contact.clinic_id)) ||
+                  (me.role === "student" && contact.role === "parent" && linkedParentIds.includes(contact.clinic_id)) ||
+                  (me.role === "parent" && contact.role === "parent" && directChatControls.parent_to_parent_enabled)
+                ) ? (
+                  <button type="button" className="rounded-xl border border-clinic px-3 py-2 text-sm font-semibold text-clinic" onClick={() => push({ name: "assoc", id: "direct:" + contact.clinic_id })}>Message</button>
+                ) : null}
                 <a className="rounded-xl border border-clinic px-3 py-2 text-sm font-semibold text-clinic" href={`tel:${contact.phone.replace(/[^0-9+]/g, "")}`} aria-label={`Call ${contact.full_name}`}>Call</a>
               </div>
             ))}
@@ -1409,20 +1483,25 @@ type AssociationMessage = {
   voice_path: string | null;
   voice_seconds: number | null;
   created_at: string;
-  voice_url?: string;
+  blocked_by_me?: boolean;
+  deleted_for_everyone?: boolean;
 };
 
 export function AssocScreen({ id }: { id: string }) {
   const me = useClinic((s) => s.me());
+  const isDirect = id.startsWith("direct:");
+  const targetClinicId = isDirect ? id.slice("direct:".length) : "";
   const assoc = ASSOCS.find((item) => item.id === id);
   const [messages, setMessages] = useState<AssociationMessage[]>([]);
   const [conversationId, setConversationId] = useState("");
   const [userId, setUserId] = useState("");
   const [text, setText] = useState("");
-  const [voiceClip, setVoiceClip] = useState<{ data: string; seconds: number } | null>(null);
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
+  const [blockedUserIds, setBlockedUserIds] = useState<string[]>([]);
+  const [undoDelete, setUndoDelete] = useState<{ messageId: string; scope: "me" | "everyone"; label: string } | null>(null);
+  const undoTimer = useRef<number | null>(null);
   const listEnd = useRef<HTMLDivElement | null>(null);
 
   const refresh = useCallback(async () => {
@@ -1431,30 +1510,35 @@ export function AssocScreen({ id }: { id: string }) {
     const { data: auth, error: authError } = await client.auth.getUser();
     if (authError || !auth.user) throw new Error("Sign in to open this chat.");
     setUserId(auth.user.id);
-    const { data: room, error: roomError } = await client.rpc("mc_open_association_conversation", { p_association_id: id });
+    const { data: blockRows, error: blockError } = await client
+      .from("mc_chat_user_blocks")
+      .select("blocked_user_id")
+      .eq("blocker_user_id", auth.user.id);
+    if (blockError) throw blockError;
+    setBlockedUserIds((blockRows ?? []).map((row) => String(row.blocked_user_id)));
+    const { data: room, error: roomError } = isDirect
+      ? await client.rpc("mc_open_direct_conversation", { p_target_clinic_id: targetClinicId })
+      : await client.rpc("mc_open_association_conversation", { p_association_id: id });
     if (roomError) throw roomError;
     const roomId = String(room);
     setConversationId(roomId);
-    const { data, error: messagesError } = await client.rpc("mc_list_association_messages", { p_association_id: id });
+    const { data, error: messagesError } = isDirect
+      ? await client.rpc("mc_list_direct_messages", { p_conversation_id: roomId })
+      : await client.rpc("mc_list_association_messages", { p_association_id: id });
     if (messagesError) throw messagesError;
     const rows = (Array.isArray(data) ? data : []) as AssociationMessage[];
-    const withAudio = await Promise.all(rows.map(async (message) => {
-      if (!message.voice_path) return message;
-      const signed = await client.storage.from("mc-chat-voice").createSignedUrl(message.voice_path, 3600);
-      return { ...message, voice_url: signed.data?.signedUrl };
-    }));
-    setMessages(withAudio);
-  }, [id]);
+    setMessages(rows);
+  }, [id, isDirect, targetClinicId]);
 
   useEffect(() => {
-    if (!me || !canAccessAssociation(me.role, id, Boolean(me.subAdmin))) return;
+    if (!me || (!isDirect && !canAccessAssociation(me.role, id, Boolean(me.subAdmin)))) return;
     let active = true;
     setLoading(true);
     void refresh().then(() => { if (active) setError(""); })
       .catch((cause) => { if (active) setError(cause instanceof Error ? cause.message : "Chat could not be opened."); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [me?.id, id, refresh]);
+  }, [me?.id, id, isDirect, refresh]);
 
   useEffect(() => {
     const client = supabase;
@@ -1469,37 +1553,124 @@ export function AssocScreen({ id }: { id: string }) {
   useEffect(() => { listEnd.current?.scrollIntoView({ behavior: "smooth" }); }, [messages.length]);
 
   const sendMessage = async () => {
-    if (!supabase || sending || (!text.trim() && !voiceClip) || !conversationId) return;
+    if (!supabase || sending || !text.trim() || !conversationId) return;
     setSending(true);
     setError("");
-    let uploadedPath: string | null = null;
     try {
-      if (voiceClip) {
-        const blob = await (await fetch(voiceClip.data)).blob();
-        uploadedPath = conversationId + "/" + userId + "/" + crypto.randomUUID() + ".webm";
-        const uploaded = await supabase.storage.from("mc-chat-voice").upload(uploadedPath, blob, { contentType: blob.type || "audio/webm", upsert: false });
-        if (uploaded.error) throw uploaded.error;
-      }
-      const { error: sendError } = await supabase.rpc("mc_send_association_message", {
-        p_association_id: id, p_body: text.trim(), p_voice_path: uploadedPath,
-        p_voice_seconds: voiceClip?.seconds ?? null,
-        p_idempotency_key: "association-message:" + crypto.randomUUID(),
-      });
+      const { error: sendError } = isDirect
+        ? (await supabase.rpc("mc_send_direct_message", {
+            p_conversation_id: conversationId,
+            p_body: text.trim(),
+            p_idempotency_key: "direct-message:" + crypto.randomUUID(),
+          }))
+        : (await supabase.rpc("mc_send_association_message", {
+            p_association_id: id, p_body: text.trim(), p_voice_path: null,
+            p_voice_seconds: null,
+            p_idempotency_key: "association-message:" + crypto.randomUUID(),
+          }));
       if (sendError) throw sendError;
       setText("");
-      setVoiceClip(null);
       await refresh();
     } catch (cause) {
-      if (uploadedPath && supabase) await supabase.storage.from("mc-chat-voice").remove([uploadedPath]);
       setError(cause instanceof Error ? cause.message : "Your message could not be sent.");
     } finally { setSending(false); }
   };
 
-  if (!me || !canAccessAssociation(me.role, id, Boolean(me.subAdmin))) return <Card>This association is not available to your account.</Card>;
-  if (!assoc) return <Card>Association not found.</Card>;
+  const toggleBlock = async (targetUserId: string, targetName: string) => {
+    if (!supabase || targetUserId === userId) return;
+    const blocked = blockedUserIds.includes(targetUserId);
+    if (!window.confirm(blocked ? `Unblock ${targetName}?` : `Block ${targetName}? Their messages will be hidden from you across Clinic chats.`)) return;
+    try {
+      const { error: blockError } = await supabase.rpc("mc_block_chat_user", {
+        p_blocked_user_id: targetUserId,
+        p_blocked: !blocked,
+      });
+      if (blockError) throw blockError;
+      setBlockedUserIds((current) => blocked ? current.filter((id) => id !== targetUserId) : [...current, targetUserId]);
+      await refresh();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "The block setting could not be saved.");
+    }
+  };
+
+  const deleteMessage = async (messageId: string, scope: "me" | "everyone") => {
+    if (!supabase) return;
+    if (scope === "everyone" && !window.confirm("Delete this message for everyone in the group?")) return;
+    setError("");
+    try {
+      const { data, error: deleteError } = await supabase.rpc("mc_delete_association_message", {
+        p_message_id: messageId,
+        p_scope: scope,
+      });
+      if (deleteError) throw deleteError;
+      if (data?.ok !== true) throw new Error("The message deletion could not be confirmed.");
+      if (undoTimer.current !== null) window.clearTimeout(undoTimer.current);
+      setUndoDelete({ messageId, scope, label: scope === "everyone" ? "Message deleted for everyone." : "Message deleted for you." });
+      undoTimer.current = window.setTimeout(() => setUndoDelete(null), 3000);
+      await refresh();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "The message could not be deleted.");
+    }
+  };
+
+  const undoMessageDelete = async () => {
+    if (!supabase || !undoDelete) return;
+    const current = undoDelete;
+    if (undoTimer.current !== null) window.clearTimeout(undoTimer.current);
+    setUndoDelete(null);
+    try {
+      const { error: undoError } = await supabase.rpc("mc_undo_association_message_delete", {
+        p_message_id: current.messageId,
+        p_scope: current.scope,
+      });
+      if (undoError) throw undoError;
+      await refresh();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "The three-second undo period has expired.");
+    }
+  };
+
+  useEffect(() => () => {
+    if (undoTimer.current !== null) window.clearTimeout(undoTimer.current);
+  }, []);
+
+  const reportMessage = async (messageId: string) => {
+    if (!supabase) return;
+    const reasonInput = window.prompt("Report reason: harassment, bullying, spam, inappropriate, threats, or other.", "other");
+    if (reasonInput === null) return;
+    const reason = reasonInput.trim().toLowerCase();
+    if (!["harassment", "bullying", "spam", "inappropriate", "threats", "other"].includes(reason)) {
+      setError("Choose one of the listed report reasons.");
+      return;
+    }
+    const details = window.prompt("Briefly explain why this message should be reviewed. Do not include private information.");
+    if (details === null) return;
+    if (details.trim().length < 5) {
+      setError("Please provide at least five characters so the moderation team can understand the report.");
+      return;
+    }
+    try {
+      const { error: reportError } = await supabase.rpc("mc_report_chat_message", {
+        p_message_id: messageId,
+        p_reason: reason,
+        p_details: details.trim(),
+      });
+      if (reportError) throw reportError;
+      window.alert("Your report has been sent to the moderation team.");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "The report could not be submitted.");
+    }
+  };
+
+  if (!me || (!isDirect && !canAccessAssociation(me.role, id, Boolean(me.subAdmin)))) return <Card>This conversation is not available to your account.</Card>;
+  if (!isDirect && !assoc) return <Card>Association not found.</Card>;
   return (
     <div className="flex h-[calc(100dvh-190px)] min-h-[420px] flex-col">
-      <div className="border-b border-line pb-3"><h2 className="font-display text-2xl text-navy">{assoc.title}</h2></div>
+      <div className="border-b border-line pb-3"><h2 className="font-display text-2xl text-navy">{isDirect ? "Private conversation" : assoc?.title}</h2></div>
+      {me.role === "student" && !isDirect ? <Card>
+        <p className="font-semibold">Stay safe online</p>
+        <p className="mt-1 text-xs text-muted">Keep messages school-related. Do not share your phone number, home address, email, passwords, PINs, private photos or social-media details. Do not agree to meet someone from chat. If a message makes you uncomfortable, block and report it and tell your parent, guardian or teacher.</p>
+      </Card> : null}
       <div className="flex-1 space-y-2 overflow-y-auto py-3">
         {loading ? <p className="text-center text-sm text-muted">Loading messages…</p> : null}
         {!loading && messages.length === 0 ? <p className="pt-10 text-center text-sm text-muted">No messages yet. Start the conversation.</p> : null}
@@ -1509,8 +1680,22 @@ export function AssocScreen({ id }: { id: string }) {
             <div key={message.id} className={mine ? "flex justify-end" : "flex justify-start"}>
               <div className={`max-w-[85%] rounded-2xl px-3 py-2 shadow-sm ${mine ? "rounded-br-sm bg-clinic text-white" : "rounded-bl-sm border border-line bg-card text-ink"}`}>
                 {!mine ? <p className="mb-1 text-[11px] font-bold text-clinic">{message.sender_name}</p> : null}
-                {message.body ? <p className="whitespace-pre-wrap break-words text-sm">{message.body}</p> : null}
-                {message.voice_url ? <audio controls preload="none" src={message.voice_url} className="mt-1 max-w-full" /> : null}
+                {message.deleted_for_everyone
+                  ? <p className="text-xs italic opacity-80">This message was deleted.</p>
+                  : message.blocked_by_me && !mine
+                    ? <p className="text-xs opacity-80">You blocked this member. Their messages are hidden.</p>
+                    : <>
+                        {message.body ? <p className="whitespace-pre-wrap break-words text-sm">{message.body}</p> : null}
+                        {message.voice_path ? <p className="mt-1 text-xs opacity-80">Voice notes are temporarily disabled.</p> : null}
+                      </>}
+                <div className="mt-2 flex flex-wrap gap-3 border-t border-current/15 pt-2 text-[10px]">
+                  {!message.deleted_for_everyone ? <button type="button" className="underline" onClick={() => void deleteMessage(message.id, "me")}>Delete for me</button> : null}
+                  {!message.deleted_for_everyone && mine ? <button type="button" className="underline" onClick={() => void deleteMessage(message.id, "everyone")}>Delete for everyone</button> : null}
+                  {!mine && !message.deleted_for_everyone ? <button type="button" className="underline" onClick={() => void reportMessage(message.id)}>Report</button> : null}
+                  {!mine && !message.deleted_for_everyone ? <button type="button" className="underline" onClick={() => void toggleBlock(message.sender_user_id, message.sender_name)}>
+                    {message.blocked_by_me || blockedUserIds.includes(message.sender_user_id) ? "Unblock" : "Block"}
+                  </button> : null}
+                </div>
                 <p className={`mt-1 text-right text-[10px] ${mine ? "text-white/70" : "text-muted"}`}>{new Date(message.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</p>
               </div>
             </div>
@@ -1519,13 +1704,15 @@ export function AssocScreen({ id }: { id: string }) {
         <div ref={listEnd} />
       </div>
       {error ? <p role="alert" className="mb-2 text-xs text-miss">{error}</p> : null}
-      {voiceClip ? <div className="mb-2 flex items-center justify-between rounded-xl bg-mist px-3 py-2 text-xs"><span>Voice note ready · {voiceClip.seconds}s · {Math.max(1, Math.ceil(voiceClip.seconds * 10 / 60))} coins</span><button onClick={() => setVoiceClip(null)} className="font-bold text-miss">Remove</button></div> : null}
+      {undoDelete ? <div className="mb-2 flex items-center justify-between gap-2 rounded-xl border border-line bg-card px-3 py-2 text-xs" role="status">
+        <span>{undoDelete.label}</span>
+        <button type="button" className="font-bold text-clinic underline" onClick={() => void undoMessageDelete()}>Undo · 3s</button>
+      </div> : null}
       <div className="sticky bottom-0 flex items-end gap-2 border-t border-line bg-paper pt-3">
         <Field value={text} onChange={(event) => setText(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void sendMessage(); } }} placeholder="Message" aria-label="Message" />
-        <VoiceNote compact disabled={false} onSave={(data, seconds) => setVoiceClip({ data, seconds: seconds ?? 1 })} />
-        <Btn className="size-11 shrink-0 px-0" tone="clinic" disabled={sending || (!text.trim() && !voiceClip)} onClick={() => void sendMessage()} aria-label="Send message"><Send className="size-4" /></Btn>
+        <Btn className="size-11 shrink-0 px-0" tone="clinic" disabled={sending || !text.trim()} onClick={() => void sendMessage()} aria-label="Send message"><Send className="size-4" /></Btn>
       </div>
-      <p className="mt-1 text-[10px] text-muted">Voice notes cost 10 coins per minute, calculated by recording length. File and photo attachments are unavailable.</p>
+      <p className="mt-1 text-[10px] text-muted">Voice notes are temporarily turned off. Existing recordings are retained securely; recording and playback will be tested after Cloudflare is activated.</p>
     </div>
   );
 }
