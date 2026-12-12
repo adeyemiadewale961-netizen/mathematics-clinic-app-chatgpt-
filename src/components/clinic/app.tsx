@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { AdminScreen } from "@/components/clinic/admin";
+import { DirectorAccessGate } from "@/components/clinic/director-access-gate";
 import { Shell } from "@/components/clinic/chrome";
 import { AssignmentScreens, CompDetail, CompeteHome, VideoVoteScreen } from "@/components/clinic/compete";
 import { Away, Gate, LockGate, restoreVerifiedClinicSession } from "@/components/clinic/gate";
@@ -32,6 +33,7 @@ import { DirectorAiAssistant } from "@/components/clinic/director-ai";
 import { StoryStudio } from "@/components/clinic/story-studio";
 import { ShareWhatYouLearned } from "@/components/clinic/share-what-you-learned";
 import { StaffTasksScreen } from "@/components/clinic/staff-tasks";
+import { TTTAlarmWatcher, TTTScreen } from "@/components/clinic/ttt";
 
 export function ClinicRoot() {
   const [booted, setBooted] = useState(false);
@@ -84,6 +86,7 @@ function ClinicApp({ passwordRecovery, onPasswordRecoveryComplete }: { passwordR
       <Screens />
       <MultiplicationChallenge />
       <NotificationSoundWatcher />
+      <TTTAlarmWatcher />
       <YoutubeSubscriptionInvite clinicUserId={userId} />
     </Shell>
   );
@@ -126,9 +129,9 @@ function Screens() {
     case "guide":
       return <GuideScreen />;
     case "admin":
-      return <AdminScreen />;
+      return <DirectorAccessGate mode="staff"><AdminScreen /></DirectorAccessGate>;
     case "dmc":
-      return <DirectorControlPanel />;
+      return <DirectorAccessGate mode="director"><DirectorControlPanel /></DirectorAccessGate>;
     case "director-ai":
       return <DirectorAiAssistant />;
     case "story-studio":
@@ -177,6 +180,8 @@ function Screens() {
       return <WorkflowDesk />;
     case "videos":
       return <VideoVoteScreen />;
+    case "ttt":
+      return <TTTScreen />;
     default:
       return <HomeScreen />;
   }

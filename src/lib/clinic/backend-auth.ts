@@ -15,7 +15,7 @@ type AccountResponse = {
     academic_level: number;
     state: string | null;
     country: string | null;
-    profile_photo_url: string | null;
+    profile_photo_drive_id: string | null;
   } | null;
   role_grants?: { role: string; branch_id: string | null }[];
 };
@@ -52,6 +52,7 @@ export async function loadSignedInClinicPerson(photoFallback = ""): Promise<Pers
     throw new Error("Your account role is not recognised. Contact the administrator.");
   }
 
+  const profilePhoto = account.profile_photo_drive_id ? await loadClinicDriveProfilePhoto() : photoFallback;
   const [walletResult, pointsResult] = await Promise.all([
     supabase.from("mc_coin_wallets").select("balance").eq("user_id", user.id).maybeSingle(),
     supabase.from("mc_points_accounts").select("balance").eq("user_id", user.id).maybeSingle(),
@@ -73,9 +74,9 @@ export async function loadSignedInClinicPerson(photoFallback = ""): Promise<Pers
     age: account.age,
     level: ([1, 2, 3].includes(account.academic_level) ? account.academic_level : 1) as Person["level"],
     pinHash: "",
-    photo: account.profile_photo_url ?? photoFallback,
-    photoStage: account.profile_photo_url ? "drive" : "cache",
-    photoNote: account.profile_photo_url ? "Profile photo stored remotely." : "No remote profile photo is available yet.",
+    photo: profilePhoto,
+    photoStage: account.profile_photo_drive_id ? "drive" : "cache",
+    photoNote: account.profile_photo_drive_id ? "Profile picture stored in your connected Google Drive." : "No remote profile picture is available yet.",
     points: points?.balance ?? 0,
     coins: wallet?.balance ?? 0,
     graduatedYear: null,
@@ -593,4 +594,48 @@ export async function getMyClinicStaffAccess(): Promise<ClinicStaffAccess> {
     canAccessLeadDesk: isDirector || hasGlobalLeadGrant || hasGlobalAdminGrant || hasBranchAdminGrant,
     canAccessQuestionBank: isDirector || hasGlobalLeadGrant || hasGlobalAdminGrant,
   };
+}
+
+export async function uploadClinicProfilePhoto(file: File): Promise<{ profile_photo_url: string }> {
+  if (!["image/jpeg", "image/png", "image/webp"].includes(file.type) || file.size < 1 || file.size > 8 * 1024 * 1024) {
+    throw new Error("Choose a JPEG, PNG, or WebP image up to 8 MB.");
+  }
+  if (!supabase) throw new Error("Google Drive profile-photo service is not configured.");
+  const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+  if (sessionError) throw sessionError;
+  const token = sessionData.session?.access_token;
+  if (!token) throw new Error("Sign in before changing your profile picture.");
+  const form = new FormData();
+  form.set("action", "upload_profile_photo");
+  form.set("file", file);
+  const response = await fetch(`${import.meta.env.VITE_SUPABASE_URL?.trim() || "https://mqykebttvxfwrtcyfpdf.supabase.co"}/functions/v1/clinic-drive-media`, {
+    method: "POST", headers: { Authorization: `Bearer ${token}` }, body: form,
+  });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok || typeof result.profile_photo_drive_id !== "string") {
+    throw new Error(result.error ?? "Your profile picture could not be saved to Google Drive.");
+  }
+  const photo = await loadClinicDriveProfilePhoto();
+  return { profile_photo_url: photo };
+}
+
+export async function loadClinicDriveProfilePhoto(): Promise<string> {
+  if (!supabase) throw new Error("Google Drive profile-photo service is not configured.");
+  const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+  if (sessionError) throw sessionError;
+  const token = sessionData.session?.access_token;
+  if (!token) throw new Error("Sign in to view your profile picture.");
+  const form = new FormData();
+  form.set("action", "get_profile_photo");
+  const response = await fetch(`${import.meta.env.VITE_SUPABASE_URL?.trim() || "https://mqykebttvxfwrtcyfpdf.supabase.co"}/functions/v1/clinic-drive-media`, {
+    method: "POST", headers: { Authorization: `Bearer ${token}` }, body: form,
+  });
+  if (response.status === 404) return "";
+  if (!response.ok) {
+    const result = await response.json().catch(() => ({}));
+    throw new Error(result.error ?? "Your Google Drive profile picture could not be loaded.");
+  }
+  const blob = await response.blob();
+  if (!blob.size || !blob.type.startsWith("image/")) throw new Error("Google Drive returned an invalid profile picture.");
+  return URL.createObjectURL(blob);
 }

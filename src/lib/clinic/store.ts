@@ -87,6 +87,8 @@ function emptyStacks(): Stacks {
     sponsor: [{ name: "sponsor" }],
     guide: [{ name: "guide" }],
     notifications: [{ name: "notifications" }],
+    leaderboard: [{ name: "leaderboard" }],
+    ttt: [{ name: "ttt" }],
   };
 }
 
@@ -1808,6 +1810,8 @@ export function screenTitle(screen: Screen) {
       return "Question bank";
     case "videos":
       return "Video votes";
+    case "ttt":
+      return "Time / Task Timetable";
     default:
       return "Clinic";
   }

@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [main, supabase-only-no-grok-no-vercel]
   push:
-    branches: [main, supabase-only-no-grok-no-vercel, advert-audio-override, admin-departments-tabs, director-admin-rooms-completion, cloudflare-workers-migration]
+    branches: [main, supabase-only-no-grok-no-vercel, advert-audio-override, admin-departments-tabs, director-admin-rooms-completion, cloudflare-workers-migration, student-director-security-20261210]
 
 permissions:
   contents: read
