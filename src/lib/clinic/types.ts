@@ -5,6 +5,9 @@ export type SubAdmin = "counselor" | "evaluator" | "creator";
 export type TabId =
   | "home"
   | "lessons"
+  | "progress"
+  | "more"
+  | "difficult"
   | "competitions"
   | "assignments"
   | "chat"
@@ -26,6 +29,9 @@ export const LEVELS: { id: Level; name: string; band: string }[] = [
 export const FEATURES = [
   { id: "nav.home", label: "Home wing", group: "Navigation" },
   { id: "nav.lessons", label: "Lessons wing", group: "Navigation" },
+  { id: "nav.progress", label: "Progress report", group: "Navigation" },
+  { id: "nav.more", label: "More menu", group: "Navigation" },
+  { id: "nav.difficult", label: "Submit Difficult Assignment", group: "Navigation" },
   { id: "nav.competitions", label: "Competitions wing", group: "Navigation" },
   { id: "nav.assignments", label: "Assignments wing", group: "Navigation" },
   { id: "nav.chat", label: "Chat wing", group: "Navigation" },
@@ -73,6 +79,8 @@ export type FeatureId = (typeof FEATURES)[number]["id"];
 
 export type Screen =
   | { name: "home" }
+  | { name: "more" }
+  | { name: "difficult-assignment" }
   | { name: "practice" }
   | { name: "session" }
   | { name: "review"; sessionId: string }
@@ -408,6 +416,7 @@ export type BankVote = { managerId: string; pass: boolean };
 export const TABS: { id: TabId; label: string; feature: FeatureId; root: Screen }[] = [
   { id: "home", label: "Home", feature: "nav.home", root: { name: "home" } },
   { id: "lessons", label: "Lessons", feature: "nav.lessons", root: { name: "lessons" } },
+  { id: "difficult", label: "Submit Difficult Assignment", feature: "nav.difficult", root: { name: "difficult-assignment" } },
   { id: "competitions", label: "Competition", feature: "nav.competitions", root: { name: "competitions" } },
   { id: "assignments", label: "Tasks", feature: "nav.assignments", root: { name: "assignments" } },
   { id: "chat", label: "Chat", feature: "nav.chat", root: { name: "chat" } },
@@ -415,6 +424,8 @@ export const TABS: { id: TabId; label: string; feature: FeatureId; root: Screen 
   { id: "sponsor", label: "Ads", feature: "nav.sponsor", root: { name: "sponsor" } },
   { id: "guide", label: "Guide", feature: "nav.guide", root: { name: "guide" } },
   { id: "notifications", label: "Notifications", feature: "nav.notifications", root: { name: "notifications" } },
+  { id: "progress", label: "Progress Report", feature: "nav.progress", root: { name: "progress" } },
   { id: "leaderboard", label: "Leaderboard", feature: "nav.leaderboard", root: { name: "leaderboard" } },
+  { id: "more", label: "More", feature: "nav.more", root: { name: "more" } },
   { id: "ttt", label: "TTT", feature: "nav.ttt", root: { name: "ttt" } },
 ];
