@@ -178,6 +178,7 @@ function LocalCompetitionDesk() {
         <span className="rounded-full bg-clinic/10 px-2 py-1 text-xs font-semibold text-clinic">Anytime</span>
       </div>
       <p className="mt-1 text-sm text-muted">Create a private challenge whenever you want—even at night or midnight. Invite more than one friend using a Mathematics Clinic ID or phone number.</p>
+      <p className="rounded-lg border border-line p-2 text-xs text-muted">Question Bank readiness: approved questions are currently available for Level 3 only. Level 1 and Level 2 drafts must be reviewed before those papers can be opened. Easy difficulty is selected by default.</p>
       <Field value={title} onChange={(event) => setTitle(event.target.value)} placeholder="Competition name" aria-label="Local Competition name" />
       <label className="mt-2 block text-xs font-semibold text-muted">Academic level</label>
       <select className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-3 text-sm" value={academicLevel} onChange={(event) => setAcademicLevel(event.target.value)} aria-label="Competition academic level">
