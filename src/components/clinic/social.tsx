@@ -6,7 +6,7 @@ import { P2PRoom, type PeerInfo } from "@/lib/multiplayer/p2p";
 import { careRoomId } from "@/lib/multiplayer/care-room";
 import { compactId, digestPin } from "@/lib/clinic/cloud";
 import { supabase } from "@/lib/auth/supabase-client";
-import { loadClinicLiveBroadcast, watchClinicLiveBroadcast, type ClinicLiveBroadcast } from "@/lib/clinic/live-broadcast";
+import { loadClinicLiveBroadcast, loadClinicLiveBroadcasts, watchClinicLiveBroadcast, type ClinicLiveAudience, type ClinicLiveBroadcast } from "@/lib/clinic/live-broadcast";
 import { getParentLinkedChildren, getClinicDirectory, type ClinicDirectoryContact, listParentCoinRequests, respondToParentCoinRequest, postponeParentCoinRequest, type ParentLinkedChild, type ParentCoinRequest, changeMyClinicPin, updateMyClinicProfile, updateMyClinicPhone } from "@/lib/auth/clinic-auth";
 import { loadPublishedClinicAdverts, playClinicAdvertVideo, uploadClinicDriveMedia, uploadClinicProfilePhoto, type ClinicPublishedAdvert } from "@/lib/clinic/backend-auth";
 import { createClinicInvite, listClinicInvites, listClinicNotifications, markClinicNotificationRead } from "@/lib/clinic/workflows";
@@ -20,34 +20,43 @@ export function ChatHome() {
   const push = useClinic((state) => state.push);
   const primaryAssociation = me?.role === "student" ? "student" : me?.role === "teacher" ? "teacher" : me?.role === "parent" ? "parent" : null;
   const associations = ASSOCS.filter((item) => me && (primaryAssociation ? item.id === primaryAssociation : true) && canAccessAssociation(me.role, item.id, Boolean(me.subAdmin)));
-  const [broadcast, setBroadcast] = useState<ClinicLiveBroadcast | null>(null);
+  const [broadcasts, setBroadcasts] = useState<ClinicLiveBroadcast[]>([]);
   useEffect(() => {
     let active = true;
-    void loadClinicLiveBroadcast().then((value) => { if (active) setBroadcast(value); }).catch(() => undefined);
-    const stop = watchClinicLiveBroadcast((value) => { if (active) setBroadcast(value); });
+    void loadClinicLiveBroadcasts().then((values) => { if (active) setBroadcasts(values); }).catch(() => undefined);
+    const stop = watchClinicLiveBroadcast((value) => {
+      setBroadcasts((current) => [...current.filter((item) => item.audience !== value.audience), value]);
+    });
     return () => { active = false; stop(); };
   }, []);
   if (!me) return null;
-  const defaultRoom = associations[0]?.id;
-  const liveActive = Boolean(broadcast?.is_live && broadcast.youtube_video_id);
+  const director = String(me.role) === "director";
+  const getBroadcast = (id: string) => broadcasts.find((item) => item.audience === id);
   return (
     <div className="flex min-h-[65vh] flex-col">
       <div className="flex items-center justify-between">
         <h2 className="font-display text-3xl text-navy">Chats</h2>
         <MessageCircle className="size-6 text-clinic" />
       </div>
-      {String(me.role) === "lead" || String(me.role) === "director" || String(me.role) === "admin" ? (
-        <Btn tone="paper" className="mt-3 w-full" onClick={() => push({ name: "live" })}>Manage live meeting</Btn>
-      ) : null}
-      <div className="mt-3 rounded-2xl border border-line bg-card p-3">
-        {liveActive ? (
-          <button type="button" disabled={!defaultRoom} onClick={() => defaultRoom && push({ name: "assoc", id: defaultRoom })} className="flex w-full items-center gap-3 text-left">
-            <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-red-600 text-white"><Radio className="size-5" /></span>
-            <span className="min-w-0 flex-1"><span className="block text-sm font-bold text-red-600">LIVE NOW · {broadcast?.title}</span><span className="mt-1 block text-xs text-muted">Tap to open your chatroom and join the live meeting.</span></span>
-          </button>
-        ) : broadcast?.scheduled_at && new Date(broadcast.scheduled_at).getTime() > Date.now() ? (
-          <div><p className="text-sm font-semibold">Upcoming live meeting</p><p className="mt-1 text-xs text-muted">{new Date(broadcast.scheduled_at).toLocaleString([], { weekday: "long", hour: "numeric", minute: "2-digit" })}</p></div>
-        ) : <p className="text-sm text-muted">No live meeting now.</p>}
+      {director ? <Btn tone="paper" className="mt-3 w-full" onClick={() => push({ name: "live" })}>Manage audience live meetings</Btn> : null}
+      <div className="mt-3 space-y-2">
+        {associations.map((item) => {
+          const broadcast = getBroadcast(item.id);
+          const live = Boolean(broadcast?.is_live && broadcast.youtube_video_id);
+          const upcoming = Boolean(broadcast?.scheduled_at && new Date(broadcast.scheduled_at).getTime() > Date.now());
+          return (
+            <div key={item.id} className="rounded-2xl border border-line bg-card p-3">
+              {live ? (
+                <button type="button" onClick={() => push({ name: "assoc", id: item.id })} className="flex w-full items-center gap-3 text-left">
+                  <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-red-600 text-white"><Radio className="size-5" /></span>
+                  <span className="min-w-0 flex-1"><span className="block text-sm font-bold text-red-600">LIVE NOW · {broadcast?.title}</span><span className="mt-1 block text-xs text-muted">Join the {item.title.toLowerCase()} live chat.</span></span>
+                </button>
+              ) : (
+                <div><p className="text-sm font-semibold">{upcoming ? "Upcoming live meeting" : "No live meeting now."}</p>{upcoming ? <p className="mt-1 text-xs text-muted">{new Date(broadcast!.scheduled_at!).toLocaleString([], { weekday: "long", hour: "numeric", minute: "2-digit" })}</p> : null}</div>
+              )}
+            </div>
+          );
+        })}
       </div>
       <div className="mt-3 flex-1 divide-y divide-line rounded-2xl border border-line bg-card">
         {associations.map((item) => (
@@ -1450,11 +1459,12 @@ export function AssocScreen({ id }: { id: string }) {
   const [broadcast, setBroadcast] = useState<ClinicLiveBroadcast | null>(null);
 
   useEffect(() => {
+    if (id !== "student" && id !== "parent" && id !== "teacher") return;
     let active = true;
-    void loadClinicLiveBroadcast().then((value) => { if (active) setBroadcast(value); }).catch(() => undefined);
-    const stop = watchClinicLiveBroadcast((value) => { if (active) setBroadcast(value); });
+    void loadClinicLiveBroadcast(id as ClinicLiveAudience).then((value) => { if (active) setBroadcast(value); }).catch(() => undefined);
+    const stop = watchClinicLiveBroadcast((value) => { if (value.audience === id && active) setBroadcast(value); });
     return () => { active = false; stop(); };
-  }, []);
+  }, [id]);
 
   const refresh = useCallback(async () => {
     const client = supabase;
