@@ -321,6 +321,9 @@ export function Shell({ children }: { children: ReactNode }) {
   }, [screen, tts, activeTab]);
 
   const leaveOrBack = () => {
+    const lessonBack = new Event("mc-lessons-back-request", { cancelable: true });
+    window.dispatchEvent(lessonBack);
+    if (lessonBack.defaultPrevented) return;
     if (screen.name === "dmc") {
       const directorBack = new Event("mc-director-back-request", { cancelable: true });
       window.dispatchEvent(directorBack);
@@ -438,8 +441,8 @@ export function Shell({ children }: { children: ReactNode }) {
                 <button
                   className="inline-flex size-9 shrink-0 items-center justify-center rounded-full bg-white/15 text-white"
                   onClick={leaveOrBack}
-                  aria-label={atRoot && (tabFocused || (focusNavigation && activeTab !== "home")) ? "Return to Home" : "Back"}
-                  title={atRoot && (tabFocused || (focusNavigation && activeTab !== "home")) ? "Return to Home" : "Back"}
+                  aria-label={atRoot && activeTab !== "lessons" && (tabFocused || (focusNavigation && activeTab !== "home")) ? "Return to Home" : "Back"}
+                  title={atRoot && activeTab !== "lessons" && (tabFocused || (focusNavigation && activeTab !== "home")) ? "Return to Home" : "Back"}
                 >
                   <ChevronLeft className="size-5" />
                 </button>
