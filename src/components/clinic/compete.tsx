@@ -109,6 +109,7 @@ function LocalCompetitionDesk() {
   const [durationMinutes, setDurationMinutes] = useState("10");
   const [topicOptions, setTopicOptions] = useState<Array<{id:string;title:string;parent_topic_id:string|null}>>([]);
   const [availableLevels, setAvailableLevels] = useState<number[]>([]);
+  const [availableDifficultyCounts, setAvailableDifficultyCounts] = useState<Record<string,number>>({});
   const [selectedTopicIds, setSelectedTopicIds] = useState<string[]>([]);
   const [contacts, setContacts] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
@@ -127,7 +128,7 @@ function LocalCompetitionDesk() {
   useEffect(() => {
     let active = true;
     if (!supabase) return;
-    void supabase.from("mc_question_bank").select("level").eq("status","approved").then(({data,error}) => { if (!active) return; if (!error) setAvailableLevels([...new Set((data ?? []).map((row:{level:number})=>Number(row.level)))].sort()); });
+    void supabase.from("mc_question_bank").select("level,difficulty").eq("status","approved").then(({data,error}) => { if (!active) return; if (!error) { const rows = (data ?? []) as Array<{level:number;difficulty:string|null}>; setAvailableLevels([...new Set(rows.map((row)=>Number(row.level)))].sort()); const counts:Record<string,number>={easy:0,medium:0,hard:0,mixed:rows.length}; for (const row of rows) if (row.difficulty && row.difficulty in counts) counts[row.difficulty]++; setAvailableDifficultyCounts(counts); } });
     void supabase.from("mc_lesson_topics").select("id,title,parent_topic_id").eq("is_published", true).order("sort_order")
       .then(({data,error}) => { if (!active) return; if (error) setMessage("Curriculum topics could not be loaded: " + error.message); else setTopicOptions((data ?? []) as Array<{id:string;title:string;parent_topic_id:string|null}>); });
     return () => { active = false; };
@@ -172,6 +173,7 @@ function LocalCompetitionDesk() {
   const incoming = invitations.filter((item) => item.direction === "incoming" && item.status === "pending");
   const joined = invitations.filter((item) => item.direction === "incoming" && item.status === "accepted");
   const outgoing = invitations.filter((item) => item.direction === "outgoing");
+  const availableForDifficulty = difficulty === "mixed" ? (availableDifficultyCounts.mixed ?? 0) : (availableDifficultyCounts[difficulty] ?? 0);
   if (activeCompetitionId) return <LocalCompetitionPaper competitionId={activeCompetitionId} onClose={() => { setActiveCompetitionId(null); void refresh(); }} />;
   return (
     <Card>
@@ -188,7 +190,7 @@ function LocalCompetitionDesk() {
       </select>
       <label className="mt-2 block text-xs font-semibold text-muted">Question difficulty</label>
       <select className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-3 text-sm" value={difficulty} onChange={(event)=>setDifficulty(event.target.value as "easy"|"medium"|"hard"|"mixed")} aria-label="Question difficulty">
-        <option value="easy">Easy</option><option value="medium">Medium</option><option value="hard">Hard</option><option value="mixed">Mixed difficulty</option>
+        <option value="easy" disabled={(availableDifficultyCounts.easy ?? 0) < Number(questionCount)}>Easy · {availableDifficultyCounts.easy ?? 0} approved</option><option value="medium" disabled={(availableDifficultyCounts.medium ?? 0) < Number(questionCount)}>Medium · {availableDifficultyCounts.medium ?? 0} approved</option><option value="hard" disabled={(availableDifficultyCounts.hard ?? 0) < Number(questionCount)}>Hard · {availableDifficultyCounts.hard ?? 0} approved</option><option value="mixed" disabled={(availableDifficultyCounts.mixed ?? 0) < Number(questionCount)}>Mixed · {availableDifficultyCounts.mixed ?? 0} approved</option>
       </select>
       <label className="mt-2 block text-xs font-semibold text-muted">Choose topics and subtopics</label>
       <div className="mt-2 max-h-52 space-y-2 overflow-y-auto rounded-xl border border-line p-3">
@@ -203,8 +205,9 @@ function LocalCompetitionDesk() {
       </select>
       <label className="mt-2 block text-xs font-semibold text-muted">Question count</label>
       <select className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-3 text-sm" value={questionCount} onChange={(event) => setQuestionCount(event.target.value)} aria-label="Question count">
-        {[20,40,60,80,100,120,140,160,180,200].map((count) => <option key={count} value={String(count)}>{count} questions · {Math.ceil(count / 20) * 10} coins</option>)}
+        {[20,40,60,80,100,120,140,160,180,200].map((count) => <option key={count} value={String(count)} disabled={count > availableForDifficulty}>{count} questions · {Math.ceil(count / 20) * 10} coins{count > availableForDifficulty ? " · insufficient approved questions" : ""}</option>)}
       </select>
+      <p className="text-xs text-muted">Approved questions by difficulty: Easy {availableDifficultyCounts.easy ?? 0} · Medium {availableDifficultyCounts.medium ?? 0} · Hard {availableDifficultyCounts.hard ?? 0}. Your selected topics may contain fewer.</p>
       {mode === "countdown" ? <>
         <label className="mt-2 block text-xs font-semibold text-muted">Countdown duration</label>
         <select className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-3 text-sm" value={durationMinutes} onChange={(event) => setDurationMinutes(event.target.value)} aria-label="Countdown duration">
@@ -212,7 +215,7 @@ function LocalCompetitionDesk() {
         </select>
       </> : null}
       <p className="mt-2 text-xs text-muted">The host pays {Math.ceil(Number(questionCount) / 20) * 10} coins to open the challenge. Each extra set of 20 questions adds 10 coins.</p>
-      <Btn className="mt-2" disabled={busy || !availableLevels.includes(Number(academicLevel))} onClick={() => void createRoom()}>Create Local Competition</Btn>
+      <Btn className="mt-2" disabled={busy || !availableLevels.includes(Number(academicLevel)) || availableForDifficulty < Number(questionCount)} onClick={() => void createRoom()}>Create Local Competition</Btn>
       {rooms.map((room) => {
         const id = String(room.id);
         const roomInvites = outgoing.filter((item) => item.competition_id === id);
