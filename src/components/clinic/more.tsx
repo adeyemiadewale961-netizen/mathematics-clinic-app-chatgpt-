@@ -231,6 +231,16 @@ export function ProgressScreen() {
     .map((row) => ({ ...row, averageCorrect: Number((row.totalCorrect / row.sessions).toFixed(1)) }))
     .sort((a, b) => Number(a.table.slice(6)) - Number(b.table.slice(6)));
 
+  const hourlyChallengeScores = activities
+    .filter((row) => row.activity_type === "multiplication_table" && row.metadata?.mode === "hourly_challenge")
+    .sort((a, b) => a.occurred_at.localeCompare(b.occurred_at))
+    .slice(-20)
+    .map((row) => ({
+      label: new Date(row.occurred_at).toLocaleString("en-NG", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }),
+      score: Number(row.metadata?.correct ?? 0),
+    }));
+
+
   const selectedRows = rowsForDay(selectedDay).sort((a, b) => b.occurred_at.localeCompare(a.occurred_at));
   const selectedCounts = activityCounts(selectedRows);
   const weekTotals = activityCounts(activities.filter((row) => weekKeys.includes(lagosDateKey(row.occurred_at))));
@@ -343,6 +353,23 @@ export function ProgressScreen() {
             </ResponsiveContainer>
           </div>
         ) : <p className="mt-3 text-sm text-muted">Your table-by-table progress graph will appear after your first progressive session.</p>}
+      </Card>
+      <Card>
+        <h3 className="font-semibold">Hourly challenge score trend</h3>
+        <p className="mt-1 text-xs text-muted">Your latest completed five-question challenges, showing how your scores are changing.</p>
+        {hourlyChallengeScores.length ? (
+          <div className="mt-3 h-48 w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <LineChart data={hourlyChallengeScores} margin={{ top: 8, right: 8, bottom: 4, left: -18 }}>
+                <CartesianGrid strokeDasharray="3 3" />
+                <XAxis dataKey="label" tick={{ fontSize: 9 }} />
+                <YAxis domain={[0, 5]} allowDecimals={false} tick={{ fontSize: 10 }} />
+                <Tooltip />
+                <Line type="monotone" dataKey="score" name="Correct out of 5" stroke="#1d4ed8" strokeWidth={3} dot={{ r: 3 }} />
+              </LineChart>
+            </ResponsiveContainer>
+          </div>
+        ) : <p className="mt-3 text-sm text-muted">Your hourly challenge score graph will appear after your first completed challenge.</p>}
       </Card>
       {period === "week" ? (
         <Card>
