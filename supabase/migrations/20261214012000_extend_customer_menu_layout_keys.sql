@@ -1,0 +1,2 @@
+alter table public.mc_customer_menu_layout drop constraint if exists mc_customer_menu_layout_menu_key_check;
+alter table public.mc_customer_menu_layout add constraint mc_customer_menu_layout_menu_key_check check (menu_key in ('home_tiles','main','more'));
