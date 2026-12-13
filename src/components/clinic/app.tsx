@@ -52,6 +52,8 @@ export function ClinicRoot() {
     void Promise.resolve(useClinic.persist.rehydrate()).then(async () => {
       if (!live) return;
       const state = useClinic.getState();
+      // A fresh app launch starts at Home; account/session and saved work remain intact.
+      state.resetNavigationToHome();
       if (!state.themeChosen) state.setLook({ theme: "soft", themeChosen: true });
       document.documentElement.dataset.theme = useClinic.getState().theme;
       // Verify the saved Supabase session before rendering private account content.
