@@ -11,6 +11,7 @@ import {
 } from "react";
 import {
   Bell,
+  BarChart3,
   BookOpen,
   CalendarDays,
   Check,
@@ -26,6 +27,7 @@ import {
   Lock,
   LogOut,
   LayoutGrid,
+  Ellipsis,
   Megaphone,
   MessagesSquare,
   Pin,
@@ -43,6 +45,7 @@ import type { FeatureId, Screen, TabId } from "@/lib/clinic/types";
 import { TABS } from "@/lib/clinic/types";
 import { supabase } from "@/lib/auth/supabase-client";
 import { AnimatedClinicLogo } from "@/components/clinic/splash";
+import { DEFAULT_MAIN_TABS } from "@/components/clinic/navigation";
 
 export function ThemeSwitch() {
   const theme = useClinic((s) => s.theme);
@@ -179,6 +182,9 @@ export function Charge({
 const ICONS: Record<TabId, typeof Home> = {
   home: Home,
   lessons: BookOpen,
+  progress: BarChart3,
+  more: LayoutGrid,
+  difficult: ClipboardCheck,
   competitions: Trophy,
   notifications: Bell,
   assignments: ClipboardCheck,
@@ -243,11 +249,31 @@ export function Shell({ children }: { children: ReactNode }) {
     return () => window.removeEventListener("mc-open-account-switcher", openSwitcher);
   }, []);
 
-  const tabs = TABS.filter((tab) => shown(tab.feature) && (tab.id !== "sponsor" || me?.role !== "student")).map((tab) =>
-    tab.id === "lessons"
-      ? { ...tab, label: me?.role === "student" ? "Lessons" : "Academic Lessons" }
-      : tab,
-  );
+  const [menuMain, setMenuMain] = useState<TabId[]>(DEFAULT_MAIN_TABS);
+  useEffect(() => {
+    let live = true;
+    const load = async () => {
+      if (!supabase) return;
+      const { data } = await supabase.from("mc_customer_menu_layout").select("menu_key,item_order").eq("menu_key","main").maybeSingle();
+      if (live && data?.item_order?.length) {
+        const allowed = TABS.map((item) => item.id).filter((id) => id !== "more");
+        const next = [...new Set((data.item_order as string[]).filter((id): id is TabId => allowed.includes(id as TabId)))];
+        if (!next.includes("home")) next.unshift("home");
+        setMenuMain(next);
+      }
+    };
+    void load();
+    const update = () => { void load(); };
+    window.addEventListener("mc-menu-layout-updated", update);
+    return () => { live = false; window.removeEventListener("mc-menu-layout-updated", update); };
+  }, []);
+  const tabs = [...menuMain, "more" as TabId]
+    .map((id) => TABS.find((tab) => tab.id === id))
+    .filter((tab): tab is (typeof TABS)[number] => Boolean(tab && shown(tab.feature) && (tab.id !== "sponsor" || me?.role !== "student")))
+    .map((tab) => tab.id === "lessons" ? { ...tab, label: me?.role === "student" ? "Lessons" : "Academic Lessons" } : tab);
+  const progressReminderDay = new Intl.DateTimeFormat("en-NG", { timeZone: "Africa/Lagos", weekday: "short" }).format(new Date());
+  const progressReminder = (me?.role === "teacher" && progressReminderDay === "Mon")
+    || ((me?.role === "student" || me?.role === "parent") && progressReminderDay === "Sun");
   const stack = stacks[activeTab];
   const screen = stack[stack.length - 1] ?? { name: "home" as const };
   const atRoot = stack.length < 2;
@@ -412,6 +438,7 @@ export function Shell({ children }: { children: ReactNode }) {
         }
       >
         <div className="mx-auto flex min-h-dvh max-w-3xl flex-col bg-paper">
+          <style>{`@keyframes mc-progress-blink { 0%, 49% { background-color: #2563eb; color: #ffffff; } 50%, 100% { background-color: transparent; color: inherit; } } .mc-progress-blink { animation: mc-progress-blink 1s steps(1,end) infinite; }`}</style>
           <header className="sticky top-0 z-20 border-b border-line bg-bar px-3 pt-2 pb-2 text-white">
             <div className="flex items-center justify-between gap-2">
               <div className="flex min-w-0 items-center gap-2">
@@ -618,7 +645,7 @@ export function Shell({ children }: { children: ReactNode }) {
               return (
                 <button
                   key={tab.id}
-                  className={`flex min-h-11 min-w-[72px] shrink-0 flex-col items-center justify-center rounded-2xl px-2 text-xs font-bold ${on ? "bg-navy text-paper" : "text-ink"}`}
+                  className={`flex min-h-11 min-w-[72px] shrink-0 flex-col items-center justify-center rounded-2xl px-2 text-xs font-bold ${tab.id === "progress" && progressReminder ? "mc-progress-blink" : on ? "bg-navy text-paper" : "text-ink"}`}
                   onClick={() => { setTab(tab.id); setTabFocused(focusNavigation && tab.id !== "home"); setTabsPickerOpen(false); }}
                   aria-label={tab.label}
                 >
