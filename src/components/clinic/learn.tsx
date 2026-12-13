@@ -32,14 +32,14 @@ export function LiveScreen() {
   const [title, setTitle] = useState("Mathematics Clinic Live Meeting");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const manager = me?.role === "lead" || me?.role === "director" || me?.role === "admin";
+  const manager = String(me?.role) === "lead" || String(me?.role) === "director" || String(me?.role) === "admin";
   useEffect(() => {
     let active = true;
     const refresh = () => void loadClinicLiveBroadcast()
       .then((value) => { if (active) { setBroadcast(value); setScheduledAt(value?.scheduled_at ? new Date(value.scheduled_at).toISOString().slice(0, 16) : ""); setTitle(value?.title || "Mathematics Clinic Live Meeting"); } })
       .catch((cause) => { if (active) setError(cause instanceof Error ? cause.message : "Live status could not be loaded."); });
     refresh();
-    let stop = () => undefined;
+    let stop: () => void = () => {};
     stop = watchClinicLiveBroadcast((value) => { setBroadcast(value); setScheduledAt(value?.scheduled_at ? new Date(value.scheduled_at).toISOString().slice(0, 16) : ""); });
     return () => { active = false; stop(); };
   }, []);
