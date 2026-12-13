@@ -794,7 +794,7 @@ function LessonUnitsPanel({topicId,topicTitle,canEdit}:{topicId:string;topicTitl
         <h5 className="font-bold">{selected.classwork_title||"Try This"}</h5>
         <p className="mt-2 whitespace-pre-wrap text-sm">{selected.classwork_content||"Classwork will appear here when it is added."}</p>
       </div>
-      <LessonQuestionBankLinks topicId={topicId} topicTitle={topicTitle} lessonUnitId={selected.id} canEdit={canEdit} canUnlockSolutions={me?.role === "student"} />
+      <LessonQuestionBankLinks lessonUnitId={selected.id} canEdit={canEdit} canUnlockSolutions={me?.role === "student"} />
     </div>:!canEdit?<p className="text-sm text-muted">No published Introduction or lessons are available for this topic yet.</p>:null}
     {canEdit?<details className="rounded-lg border border-line p-3" open={!selected||!selected.id}>
       <summary className="cursor-pointer text-sm font-semibold">{selected?.id?"Edit selected lesson":"Create / edit lesson content"}</summary>
