@@ -36,6 +36,9 @@ export function ChatHome() {
         <h2 className="font-display text-3xl text-navy">Chats</h2>
         <MessageCircle className="size-6 text-clinic" />
       </div>
+      {String(me.role) === "lead" || String(me.role) === "director" || String(me.role) === "admin" ? (
+        <Btn tone="paper" className="mt-3 w-full" onClick={() => push({ name: "live" })}>Manage live meeting</Btn>
+      ) : null}
       <div className="mt-3 rounded-2xl border border-line bg-card p-3">
         {liveActive ? (
           <button type="button" disabled={!defaultRoom} onClick={() => defaultRoom && push({ name: "assoc", id: defaultRoom })} className="flex w-full items-center gap-3 text-left">
