@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
-import { Pencil, Plus, Save, X } from "lucide-react";
-import { Btn, Card, Field, Area } from "@/components/clinic/chrome";
+import { Pencil, Save, X } from "lucide-react";
+import { Btn, Card, Area } from "@/components/clinic/chrome";
 import { useClinic } from "@/lib/clinic/store";
 import { supabase } from "@/lib/auth/supabase-client";
 
