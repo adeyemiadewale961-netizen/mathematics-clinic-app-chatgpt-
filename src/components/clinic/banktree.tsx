@@ -300,8 +300,8 @@ function ManagedLessonsScreen({ isDirector = false, canManage = false }: { isDir
       </div>
       {visible.filter(x=>!x.parent_topic_id).map(item=>{
         const sections=["Introduction to Algebraic Expressions (The Most Important and Inevitable Topic That Cuts Across All Topics)","Algebra","Trigonometry","Geometry and Mensuration","Statistics and Probability","Calculus — A-Level / Advanced Level","Additional Topics — WAEC Extension"];
-        const index=sections.indexOf(item.title);
-        const style=index>=0 && index%2===1 ? "border-black bg-black text-white" : "border-gray-300 bg-white text-black";
+        // Keep curriculum section cards consistently high-contrast in both app themes.
+        const style = "border-black bg-black text-white";
         return <div key={item.id} className={"w-full rounded-xl border p-3 "+style}><button className="w-full text-left" onClick={()=>setSelectedTopic(item.id)}><b className="font-bold">{item.title}</b><span className="mt-1 block text-xs opacity-75">Curriculum section</span></button>{definition(item)}{isDirector ? <div className="mt-2 flex flex-wrap items-center gap-2 text-xs"><Btn tone="ghost" disabled={savingTopic===item.id} onClick={()=>void toggleTopicPublished(item)}>{item.is_published ? "Hide section" : "Show section"}</Btn>{[1,2,3].map(n=><label key={n} className="flex items-center gap-1"><input type="checkbox" checked={topicLevels.some(x=>x.topic_id===item.id && x.academic_level===n)} onChange={e=>void toggleTopicLevel(item.id,n,e.target.checked)}/>L{n}</label>)}</div> : null}</div>;
       })}
       {!visible.length?<p className="rounded-xl border border-line p-3 text-sm text-muted">No lessons have been published for this level yet.</p>:null}
