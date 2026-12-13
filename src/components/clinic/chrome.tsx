@@ -270,7 +270,13 @@ export function Shell({ children }: { children: ReactNode }) {
     .map((id) => TABS.find((tab) => tab.id === id))
     .filter((tab): tab is (typeof TABS)[number] => Boolean(tab && shown(tab.feature) && (tab.id !== "sponsor" || me?.role !== "student")))
     .map((tab) => tab.id === "lessons" ? { ...tab, label: me?.role === "student" ? "Lessons" : "Academic Lessons" } : tab);
-  const progressReminderDay = new Intl.DateTimeFormat("en-NG", { timeZone: "Africa/Lagos", weekday: "short" }).format(new Date());
+  const [progressReminderDay, setProgressReminderDay] = useState(() => new Intl.DateTimeFormat("en-NG", { timeZone: "Africa/Lagos", weekday: "short" }).format(new Date()));
+  useEffect(() => {
+    const refreshDay = () => setProgressReminderDay(new Intl.DateTimeFormat("en-NG", { timeZone: "Africa/Lagos", weekday: "short" }).format(new Date()));
+    const timer = window.setInterval(refreshDay, 60_000);
+    refreshDay();
+    return () => window.clearInterval(timer);
+  }, []);
   const progressReminder = (me?.role === "teacher" && progressReminderDay === "Mon")
     || ((me?.role === "student" || me?.role === "parent") && progressReminderDay === "Sun");
   const stack = stacks[activeTab];
