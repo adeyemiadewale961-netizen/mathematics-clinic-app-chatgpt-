@@ -155,6 +155,7 @@ export const createLocalCompetition = (input: {
   mode: "normal" | "countdown";
   question_count: number;
   topic_ids: string[];
+  level: 1 | 2 | 3;
   duration_minutes?: number;
 }) => invokeClinicWorkflow<{
   competition: Record<string, unknown>; stage: Record<string, unknown>;
