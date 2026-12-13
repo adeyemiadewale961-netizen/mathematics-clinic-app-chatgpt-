@@ -16,7 +16,7 @@ import {
 } from "lucide-react";
 import { Area, Btn, Card, Charge, Killed, Shown, SmilePop } from "@/components/clinic/chrome";
 import { playCorrect, playWrong } from "@/lib/clinic/audio";
-import { compLabel, liveSession, useClinic } from "@/lib/clinic/store";
+import { compLabel, liveSession, screenTitle, useClinic } from "@/lib/clinic/store";
 import { CustomerMenuGrid } from "@/components/clinic/customer-menu-grid";
 import { CHOICES, LEVELS, type Choice, type Level, type Screen } from "@/lib/clinic/types";
 import { checkYoutubeSubscriptionForLesson, connectYoutubeSubscriptionAccount, type YoutubeSubscriptionResult } from "@/lib/clinic/youtube";
@@ -77,7 +77,11 @@ export function HomeScreen() {
   const push = useClinic((s) => s.push);
   const setTab = useClinic((s) => s.setTab);
   const shown = useClinic((s) => s.shown);
+  const recallTarget = useClinic((s) => s.recallTarget);
+  const resumeRecall = useClinic((s) => s.resumeRecall);
+  const [showResumePrompt, setShowResumePrompt] = useState(false);
   const [slide, setSlide] = useState(0);
+  useEffect(() => { setShowResumePrompt(Boolean(recallTarget)); }, [recallTarget]);
   const [publishedAdverts, setPublishedAdverts] = useState<ClinicPublishedAdvert[]>([]);
 
   useEffect(() => {
@@ -129,6 +133,30 @@ export function HomeScreen() {
         <p className="text-xs font-semibold uppercase tracking-wide text-clinic">{roleLabel}</p>
         <p className="mt-1 text-sm text-muted">Your home is organized for your account.</p>
       </div>
+      {recallTarget ? (
+        <div className="rounded-2xl border border-clinic/40 bg-card px-4 py-3">
+          <div className="flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-sm font-bold text-ink">Recall your last activity</p>
+              <p className="truncate text-xs text-muted">Last: {screenTitle(recallTarget.stacks[recallTarget.activeTab]?.[recallTarget.stacks[recallTarget.activeTab].length - 1] ?? { name: recallTarget.activeTab })}</p>
+            </div>
+            <Btn tone="clinic" className="shrink-0" onClick={resumeRecall}>Recall</Btn>
+          </div>
+        </div>
+      ) : null}
+      {showResumePrompt && recallTarget ? (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 p-4" role="dialog" aria-modal="true" aria-labelledby="resume-activity-title">
+          <div className="w-full max-w-sm rounded-2xl border border-line bg-card p-5 shadow-xl">
+            <p className="text-xs font-semibold uppercase tracking-wide text-clinic">Welcome back</p>
+            <h2 id="resume-activity-title" className="mt-2 text-lg font-bold text-ink">Do you want to continue what you were doing?</h2>
+            <p className="mt-2 text-sm text-muted">Your last activity was: {screenTitle(recallTarget.stacks[recallTarget.activeTab]?.[recallTarget.stacks[recallTarget.activeTab].length - 1] ?? { name: recallTarget.activeTab })}.</p>
+            <div className="mt-4 flex gap-2">
+              <Btn tone="clinic" className="flex-1" onClick={() => { resumeRecall(); setShowResumePrompt(false); }}>Yes, continue</Btn>
+              <Btn tone="paper" className="flex-1" onClick={() => setShowResumePrompt(false)}>No, stay home</Btn>
+            </div>
+          </div>
+        </div>
+      ) : null}
       {me.role === "teacher" && shown("role.teacher") ? (
         <Card>
           <p className="text-xs font-semibold tracking-wide text-clinic uppercase">Teacher preview</p>
