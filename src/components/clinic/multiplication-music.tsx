@@ -1,0 +1,243 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Music2, Volume2, VolumeX } from "lucide-react";
+import { Btn, Card, Field } from "@/components/clinic/chrome";
+import { supabase } from "@/lib/auth/supabase-client";
+
+type MusicSettings = {
+  multiplication_music_enabled: boolean;
+  multiplication_music_track_a_url: string | null;
+  multiplication_music_track_b_url: string | null;
+  multiplication_music_volume_min: number;
+  multiplication_music_volume_max: number;
+  multiplication_music_volume_default: number;
+};
+
+const DEFAULTS: MusicSettings = {
+  multiplication_music_enabled: true,
+  multiplication_music_track_a_url: null,
+  multiplication_music_track_b_url: null,
+  multiplication_music_volume_min: 30,
+  multiplication_music_volume_max: 40,
+  multiplication_music_volume_default: 35,
+};
+
+const TRACKS = [
+  { key: "a", label: "Taking It Steady", column: "multiplication_music_track_a_url" as const },
+  { key: "b", label: "Solve Fast, Get Pass", column: "multiplication_music_track_b_url" as const },
+];
+
+export function MultiplicationMusicControls() {
+  const [settings, setSettings] = useState<MusicSettings>(DEFAULTS);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [uploading, setUploading] = useState<"a" | "b" | null>(null);
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+
+  const refresh = useCallback(async () => {
+    if (!supabase) { setError("Secure database connection is unavailable."); setLoading(false); return; }
+    const { data, error: readError } = await supabase.from("mc_app_settings")
+      .select("multiplication_music_enabled,multiplication_music_track_a_url,multiplication_music_track_b_url,multiplication_music_volume_min,multiplication_music_volume_max,multiplication_music_volume_default")
+      .eq("id", true).single();
+    if (readError) throw readError;
+    setSettings({ ...DEFAULTS, ...data });
+  }, []);
+
+  useEffect(() => {
+    let live = true;
+    void refresh().catch((cause) => { if (live) setError(cause instanceof Error ? cause.message : "Music settings could not be loaded."); })
+      .finally(() => { if (live) setLoading(false); });
+    return () => { live = false; };
+  }, [refresh]);
+
+  const upload = async (key: "a" | "b", file?: File) => {
+    if (!file || !supabase) return;
+    if (file.size > 20 * 1024 * 1024) { setError("Each music file must be 20 MB or smaller."); return; }
+    const allowed = ["audio/mpeg", "audio/mp4", "audio/aac", "video/mp4", "audio/x-m4a"];
+    if (!allowed.includes(file.type) && !/\.(mp3|m4a|aac|mp4)$/i.test(file.name)) {
+      setError("Choose an MP3, M4A, AAC or MP4 audio file."); return;
+    }
+    setUploading(key); setError(""); setMessage("");
+    try {
+      const extension = file.name.split(".").pop()?.toLowerCase().replace(/[^a-z0-9]/g, "") || "mp4";
+      const path = `multiplication-${key}.${extension}`;
+      const { error: uploadError } = await supabase.storage.from("mc-multiplication-music")
+        .upload(path, file, { upsert: true, contentType: file.type || "video/mp4", cacheControl: "3600" });
+      if (uploadError) throw uploadError;
+      const { data } = supabase.storage.from("mc-multiplication-music").getPublicUrl(path);
+      const column = key === "a" ? "multiplication_music_track_a_url" : "multiplication_music_track_b_url";
+      const { error: saveError } = await supabase.from("mc_app_settings").update({ [column]: data.publicUrl }).eq("id", true);
+      if (saveError) throw saveError;
+      await refresh();
+      setMessage(`${key === "a" ? TRACKS[0].label : TRACKS[1].label} uploaded and saved.`);
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "The music file could not be uploaded."); }
+    finally { setUploading(null); }
+  };
+
+  const save = async () => {
+    if (!supabase) return;
+    if (settings.multiplication_music_volume_min < 0 || settings.multiplication_music_volume_max > 40 ||
+      settings.multiplication_music_volume_min > settings.multiplication_music_volume_max) {
+      setError("Set a valid volume range. The maximum is 40% to keep the music quiet."); return;
+    }
+    if (settings.multiplication_music_volume_default < settings.multiplication_music_volume_min ||
+      settings.multiplication_music_volume_default > settings.multiplication_music_volume_max) {
+      setError("Default volume must sit inside the permitted minimum and maximum."); return;
+    }
+    setSaving(true); setError(""); setMessage("");
+    try {
+      const { error: saveError } = await supabase.from("mc_app_settings").update({
+        multiplication_music_enabled: settings.multiplication_music_enabled,
+        multiplication_music_volume_min: settings.multiplication_music_volume_min,
+        multiplication_music_volume_max: settings.multiplication_music_volume_max,
+        multiplication_music_volume_default: settings.multiplication_music_volume_default,
+      }).eq("id", true);
+      if (saveError) throw saveError;
+      setMessage("Multiplication music settings saved.");
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Music settings could not be saved."); }
+    finally { setSaving(false); }
+  };
+
+  return <Card>
+    <h3 className="font-semibold">Multiplication challenge background music</h3>
+    <p className="mt-1 text-xs text-muted">Upload the two supplied tracks here. They play quietly during multiplication sessions only. The default sequence alternates automatically after each track ends.</p>
+    {loading ? <p className="mt-3 text-sm text-muted">Loading music settings…</p> : <>
+      <label className="mt-3 flex items-center gap-2 text-sm font-semibold">
+        <input type="checkbox" checked={settings.multiplication_music_enabled} onChange={(event) => setSettings((current) => ({ ...current, multiplication_music_enabled: event.target.checked }))} />
+        Enable background music
+      </label>
+      {TRACKS.map((track) => <div key={track.key} className="mt-3 rounded-xl border border-line p-3">
+        <p className="text-sm font-semibold">{track.label}</p>
+        <p className="mt-1 text-xs text-muted">{settings[track.column] ? "Track uploaded and ready." : "No track uploaded yet."}</p>
+        <label className="mt-2 block text-xs font-semibold">Choose audio file
+          <input className="mt-1 block w-full text-sm" type="file" accept=".mp3,.m4a,.aac,.mp4,audio/*,video/mp4"
+            disabled={uploading !== null} onChange={(event) => { const file = event.target.files?.[0]; void upload(track.key as "a" | "b", file); event.currentTarget.value = ""; }} />
+        </label>
+        {uploading === track.key ? <p className="mt-1 text-xs text-muted">Uploading…</p> : null}
+      </div>)}
+      <h4 className="mt-4 text-sm font-semibold">Learner volume limits</h4>
+      <p className="mt-1 text-xs text-muted">Learners may adjust volume within these limits or mute the music. The maximum is capped at 40% to keep it in the background.</p>
+      <div className="mt-2 grid grid-cols-3 gap-2">
+        <label className="text-xs font-semibold">Lowest %
+          <Field type="number" min={0} max={40} value={settings.multiplication_music_volume_min}
+            onChange={(event) => setSettings((current) => ({ ...current, multiplication_music_volume_min: Number(event.target.value) }))} />
+        </label>
+        <label className="text-xs font-semibold">Highest %
+          <Field type="number" min={0} max={40} value={settings.multiplication_music_volume_max}
+            onChange={(event) => setSettings((current) => ({ ...current, multiplication_music_volume_max: Number(event.target.value) }))} />
+        </label>
+        <label className="text-xs font-semibold">Default %
+          <Field type="number" min={0} max={40} value={settings.multiplication_music_volume_default}
+            onChange={(event) => setSettings((current) => ({ ...current, multiplication_music_volume_default: Number(event.target.value) }))} />
+        </label>
+      </div>
+      {error ? <p role="alert" className="mt-2 text-sm text-miss">{error}</p> : null}
+      {message ? <p role="status" className="mt-2 text-sm text-clinic">{message}</p> : null}
+      <Btn className="mt-3 w-full" disabled={saving || uploading !== null} onClick={() => void save()}>{saving ? "Saving…" : "Save music settings"}</Btn>
+    </>}
+  </Card>;
+}
+
+type LearnerMode = "alternate" | "a" | "b";
+type LearnerPrefs = { mode: LearnerMode; muted: boolean; volume: number };
+
+export function MultiplicationBackgroundMusic({ userId, listening }: { userId: string; listening: boolean }) {
+  const [settings, setSettings] = useState<MusicSettings>(DEFAULTS);
+  const [prefs, setPrefs] = useState<LearnerPrefs>({ mode: "alternate", muted: false, volume: 35 });
+  const [current, setCurrent] = useState<"a" | "b">("a");
+  const [needsTap, setNeedsTap] = useState(false);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const storageKey = `mc-multiplication-music-${userId}`;
+  const urls = useMemo(() => ({
+    a: settings.multiplication_music_track_a_url,
+    b: settings.multiplication_music_track_b_url,
+  }), [settings.multiplication_music_track_a_url, settings.multiplication_music_track_b_url]);
+  const activeUrl = urls[current];
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(storageKey);
+      if (saved) setPrefs((old) => ({ ...old, ...JSON.parse(saved) }));
+    } catch { /* use quiet defaults */ }
+  }, [storageKey]);
+
+  useEffect(() => {
+    if (!supabase) return;
+    let live = true;
+    void supabase.from("mc_app_settings")
+      .select("multiplication_music_enabled,multiplication_music_track_a_url,multiplication_music_track_b_url,multiplication_music_volume_min,multiplication_music_volume_max,multiplication_music_volume_default")
+      .eq("id", true).single().then(({ data }) => {
+        if (!live || !data) return;
+        setSettings({ ...DEFAULTS, ...data });
+        setPrefs((old) => ({ ...old, volume: Math.min(data.multiplication_music_volume_max, Math.max(data.multiplication_music_volume_min, old.volume || data.multiplication_music_volume_default)) }));
+      });
+    return () => { live = false; };
+  }, []);
+
+  useEffect(() => {
+    try { localStorage.setItem(storageKey, JSON.stringify(prefs)); } catch { /* local preference is optional */ }
+  }, [prefs, storageKey]);
+
+  const play = useCallback(async () => {
+    const audio = audioRef.current;
+    if (!audio || !settings.multiplication_music_enabled || !activeUrl || prefs.muted || listening) return;
+    audio.volume = Math.max(0, Math.min(0.4, prefs.volume / 100));
+    try { await audio.play(); setNeedsTap(false); }
+    catch { setNeedsTap(true); }
+  }, [activeUrl, listening, prefs.muted, prefs.volume, settings.multiplication_music_enabled]);
+
+  useEffect(() => {
+    const audio = audioRef.current;
+    if (!audio) return;
+    if (!settings.multiplication_music_enabled || !activeUrl || prefs.muted || listening) {
+      audio.pause();
+      return;
+    }
+    audio.volume = Math.max(0, Math.min(0.4, prefs.volume / 100));
+    void play();
+  }, [activeUrl, listening, play, prefs.muted, prefs.volume, settings.multiplication_music_enabled]);
+
+  const changeMode = (mode: LearnerMode) => {
+    setPrefs((old) => ({ ...old, mode }));
+    if (mode !== "alternate") setCurrent(mode);
+    else setCurrent("a");
+  };
+
+  const onEnded = () => {
+    if (prefs.mode === "alternate") setCurrent((old) => old === "a" ? "b" : "a");
+    else {
+      const audio = audioRef.current;
+      if (audio) { audio.currentTime = 0; void play(); }
+    }
+  };
+
+  const hasAnyTrack = Boolean(urls.a || urls.b);
+  if (!settings.multiplication_music_enabled || !hasAnyTrack) return null;
+
+  return <div className="rounded-xl border border-line bg-card/90 p-2">
+    <audio ref={audioRef} src={activeUrl ?? undefined} preload="auto" onEnded={onEnded} />
+    <div className="flex flex-wrap items-center gap-2">
+      <Music2 className="size-4 text-muted" />
+      <span className="mr-auto text-xs font-semibold text-muted">Background music</span>
+      <select aria-label="Background music choice" className="min-h-9 max-w-[155px] rounded-lg border border-line bg-card px-2 text-xs"
+        value={prefs.mode} onChange={(event) => changeMode(event.target.value as LearnerMode)}>
+        <option value="alternate">Alternate both</option>
+        <option value="a">Taking It Steady</option>
+        <option value="b">Solve Fast, Get Pass</option>
+      </select>
+      <button type="button" aria-label={prefs.muted ? "Unmute background music" : "Mute background music"}
+        className="inline-flex size-9 items-center justify-center rounded-full border border-line" onClick={() => setPrefs((old) => ({ ...old, muted: !old.muted }))}>
+        {prefs.muted ? <VolumeX className="size-4" /> : <Volume2 className="size-4" />}
+      </button>
+    </div>
+    <div className="mt-2 flex items-center gap-2">
+      <span className="w-8 text-[11px] tabular-nums text-muted">{prefs.muted ? "Muted" : `${prefs.volume}%`}</span>
+      <input aria-label="Background music volume" type="range" min={settings.multiplication_music_volume_min}
+        max={settings.multiplication_music_volume_max} value={Math.min(settings.multiplication_music_volume_max, Math.max(settings.multiplication_music_volume_min, prefs.volume))}
+        disabled={prefs.muted || settings.multiplication_music_volume_min === settings.multiplication_music_volume_max}
+        onChange={(event) => setPrefs((old) => ({ ...old, volume: Number(event.target.value) }))}
+        className="min-w-0 flex-1 accent-current" />
+      {needsTap && !prefs.muted && !listening ? <Btn tone="ghost" onClick={() => void play()}>Play</Btn> : null}
+    </div>
+  </div>;
+}
