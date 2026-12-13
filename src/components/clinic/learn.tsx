@@ -79,9 +79,17 @@ export function HomeScreen() {
   const shown = useClinic((s) => s.shown);
   const recallTarget = useClinic((s) => s.recallTarget);
   const resumeRecall = useClinic((s) => s.resumeRecall);
-  const [showResumePrompt, setShowResumePrompt] = useState(false);
+  const [showResumePrompt, setShowResumePrompt] = useState(() => {
+    if (!recallTarget) return false;
+    try {
+      if (window.sessionStorage.getItem("mc-resume-prompt-shown") === "1") return false;
+      window.sessionStorage.setItem("mc-resume-prompt-shown", "1");
+    } catch {
+      // If session storage is unavailable, still show the one-time prompt for this Home mount.
+    }
+    return true;
+  });
   const [slide, setSlide] = useState(0);
-  useEffect(() => { setShowResumePrompt(Boolean(recallTarget)); }, [recallTarget]);
   const [publishedAdverts, setPublishedAdverts] = useState<ClinicPublishedAdvert[]>([]);
 
   useEffect(() => {
