@@ -382,7 +382,7 @@ export function ProgressScreen() {
       </Card>
       {period === "week" ? (
         <Card>
-          <h3 className="font-semibold">Choose a day to see what you did</h3>
+          <h3 className="font-semibold">Daily activity this week</h3>
           <div className="mt-3 grid grid-cols-7 gap-1">
             {weekData.map((day) => (
               <button key={day.key} onClick={() => setSelectedDay(day.key)} className={`rounded-xl border px-1 py-2 text-center ${selectedDay === day.key ? "border-clinic bg-mist" : "border-line bg-card"}`}>
