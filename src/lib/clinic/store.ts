@@ -369,7 +369,7 @@ function fresh(): Data {
     requests: [],
     pins: [],
     hidden: [],
-    focusNavigation: true,
+    focusNavigation: false,
     audienceVisibility: {},
     killChat: false,
     killAssignments: false,
@@ -1683,8 +1683,8 @@ export const useClinic = create<Data & Actions>()(
     }),
     {
       name: "mats-clinic-v1",
-      version: 4,
-      migrate: (persistedState) => ({ ...(persistedState as Data), films: [], banners: [], lessonTopics: seedLessonTopics(), uploadsSuspended: true, stacks: { ...emptyStacks(), ...((persistedState as Partial<Data>).stacks ?? {}) } }),
+      version: 5,
+      migrate: (persistedState) => ({ ...(persistedState as Data), films: [], banners: [], lessonTopics: seedLessonTopics(), uploadsSuspended: true, focusNavigation: false, stacks: { ...emptyStacks(), ...((persistedState as Partial<Data>).stacks ?? {}) } }),
       storage: createJSONStorage(() => (typeof window === "undefined" ? memory : localStorage)),
       skipHydration: true,
       partialize: (state) => {
