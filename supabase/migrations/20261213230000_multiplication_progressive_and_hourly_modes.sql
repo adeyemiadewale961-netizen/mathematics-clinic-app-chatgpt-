@@ -35,6 +35,7 @@ create table if not exists public.mc_multiplication_sessions (
   table_number smallint,
   questions jsonb not null,
   answers jsonb not null default '[]'::jsonb,
+  submitted_answers jsonb not null default '[]'::jsonb,
   question_index smallint not null default 0 check(question_index between 0 and 12),
   correct_count smallint not null default 0 check(correct_count between 0 and 12),
   awaiting_next boolean not null default false,
@@ -285,7 +286,7 @@ begin
   v_answered:=v_session.question_index+1;
   v_new_count:=v_session.correct_count+case when v_correct then 1 else 0 end;
   update public.mc_multiplication_sessions set
-    answers=jsonb_set(answers,array[v_session.question_index::text],to_jsonb(p_answer),true),
+    submitted_answers=jsonb_set(submitted_answers,array[v_session.question_index::text],to_jsonb(p_answer),true),
     question_index=v_answered,correct_count=v_new_count,awaiting_next=(v_answered<v_total),
     total_elapsed_ms=total_elapsed_ms+v_elapsed,
     status=case when v_answered=v_total then 'completed' else status end,
@@ -383,6 +384,7 @@ declare
   v_hour_num integer:=extract(hour from v_local)::integer;
   v_settings record;
   v_count integer:=0;
+  v_added integer:=0;
 begin
   select * into v_settings from public.mc_app_settings where id=true;
   if not coalesce(v_settings.multiplication_enabled,true)
@@ -418,7 +420,8 @@ begin
           greatest(1,floor(59::numeric/greatest(1,v_settings.multiplication_progressive_per_hour))::bigint))::integer)>=30 then 1 else 0 end
       )
     on conflict(idempotency_key) do nothing;
-    get diagnostics v_count=v_count+row_count;
+    get diagnostics v_added=row_count;
+    v_count:=v_count+v_added;
   end if;
   return v_count;
 end;
