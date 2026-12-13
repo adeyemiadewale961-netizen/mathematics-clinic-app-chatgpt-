@@ -107,7 +107,7 @@ function LocalCompetitionDesk() {
   const [academicLevel, setAcademicLevel] = useState(String(me?.level ?? 1));
   const [difficulty, setDifficulty] = useState<"easy"|"medium"|"hard"|"mixed">("easy");
   const [durationMinutes, setDurationMinutes] = useState("10");
-  const [topicOptions, setTopicOptions] = useState<Array<{id:string;title:string;parent_topic_id:string|null}>>([]);
+  const [topicOptions, setTopicOptions] = useState<Array<{value:string;label:string}>>([]);
   const [availableLevels, setAvailableLevels] = useState<number[]>([]);
   const [availableDifficultyCounts, setAvailableDifficultyCounts] = useState<Record<string,number>>({});
   const [selectedTopicIds, setSelectedTopicIds] = useState<string[]>([]);
@@ -129,15 +129,15 @@ function LocalCompetitionDesk() {
     let active = true;
     if (!supabase) return;
     void supabase.from("mc_question_bank").select("level,difficulty").eq("status","approved").then(({data,error}) => { if (!active) return; if (!error) { const rows = (data ?? []) as Array<{level:number;difficulty:string|null}>; setAvailableLevels([...new Set(rows.map((row)=>Number(row.level)))].sort()); const counts:Record<string,number>={easy:0,medium:0,hard:0,mixed:rows.length}; for (const row of rows) if (row.difficulty && row.difficulty in counts) counts[row.difficulty]++; setAvailableDifficultyCounts(counts); } });
-    void supabase.from("mc_lesson_topics").select("id,title,parent_topic_id").eq("is_published", true).order("sort_order")
-      .then(({data,error}) => { if (!active) return; if (error) setMessage("Curriculum topics could not be loaded: " + error.message); else setTopicOptions((data ?? []) as Array<{id:string;title:string;parent_topic_id:string|null}>); });
+    void supabase.from("mc_question_bank").select("topic,subtopic").eq("status","approved").order("topic").limit(1000)
+      .then(({data,error}) => { if (!active) return; if (error) { setMessage("Question Bank topics could not be loaded: " + error.message); return; } const options = new Map<string,string>(); for (const row of (data ?? []) as Array<{topic:string;subtopic:string|null}>) { if (row.topic) options.set("topic:"+row.topic,row.topic); if (row.subtopic) options.set("subtopic:"+row.subtopic,"↳ "+row.topic+" — "+row.subtopic); } setTopicOptions([...options].map(([value,label])=>({value,label}))); });
     return () => { active = false; };
   }, []);
   const createRoom = async () => {
     setBusy(true); setMessage("");
     try {
-      if (!selectedTopicIds.length) throw new Error("Select at least one curriculum topic or subtopic for this competition.");
-      const result = await createLocalCompetition({ title: title.trim() || "Local Competition", mode, question_count: Number(questionCount), topic_ids: selectedTopicIds, level: Number(academicLevel), difficulty, duration_minutes: mode === "countdown" ? Number(durationMinutes) : undefined });
+      if (!selectedTopicIds.length) throw new Error("Select at least one Question Bank topic or subtopic for this competition.");
+      const result = await createLocalCompetition({ title: title.trim() || "Local Competition", mode, question_count: Number(questionCount), topic_names: selectedTopicIds, level: Number(academicLevel), difficulty, duration_minutes: mode === "countdown" ? Number(durationMinutes) : undefined });
       setMessage(result.charged ? `Your Local Competition is open. ${result.configured_fee} coins were charged. Invite friends using their phone number or Clinic ID.` : `Your Local Competition is open. The configured ${result.configured_fee}-coin fee was not charged because coin charging is temporarily disabled. Invite your friends.`);
       setTitle("Local Competition");
       setSelectedTopicIds([]);
@@ -192,12 +192,12 @@ function LocalCompetitionDesk() {
       <select className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-3 text-sm" value={difficulty} onChange={(event)=>setDifficulty(event.target.value as "easy"|"medium"|"hard"|"mixed")} aria-label="Question difficulty">
         <option value="easy" disabled={(availableDifficultyCounts.easy ?? 0) < Number(questionCount)}>Easy · {availableDifficultyCounts.easy ?? 0} approved</option><option value="medium" disabled={(availableDifficultyCounts.medium ?? 0) < Number(questionCount)}>Medium · {availableDifficultyCounts.medium ?? 0} approved</option><option value="hard" disabled={(availableDifficultyCounts.hard ?? 0) < Number(questionCount)}>Hard · {availableDifficultyCounts.hard ?? 0} approved</option><option value="mixed" disabled={(availableDifficultyCounts.mixed ?? 0) < Number(questionCount)}>Mixed · {availableDifficultyCounts.mixed ?? 0} approved</option>
       </select>
-      <label className="mt-2 block text-xs font-semibold text-muted">Choose topics and subtopics</label>
+      <label className="mt-2 block text-xs font-semibold text-muted">Choose Question Bank topics and subtopics</label>
       <div className="mt-2 max-h-52 space-y-2 overflow-y-auto rounded-xl border border-line p-3">
-        {topicOptions.map((topic) => <label key={topic.id} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={selectedTopicIds.includes(topic.id)} onChange={(event) => setSelectedTopicIds((current) => event.target.checked ? [...current, topic.id] : current.filter((id) => id !== topic.id))} /><span>{topic.parent_topic_id ? "↳ " : ""}{topic.title}</span></label>)}
-        {!topicOptions.length ? <p className="text-xs text-muted">Published curriculum topics are loading or unavailable.</p> : null}
+        {topicOptions.map((topic) => <label key={topic.value} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={selectedTopicIds.includes(topic.value)} onChange={(event) => setSelectedTopicIds((current) => event.target.checked ? [...current, topic.value] : current.filter((id) => id !== topic.value))} /><span>{topic.label}</span></label>)}
+        {!topicOptions.length ? <p className="text-xs text-muted">Approved Question Bank topics are loading or unavailable.</p> : null}
       </div>
-      <p className="text-xs text-muted">Questions will be drawn only from approved Question Bank items under the selected curriculum topics and level. Levels without approved questions are disabled.</p>
+      <p className="text-xs text-muted">Questions will be drawn only from approved Question Bank items under the selected Question Bank topics and level. Levels without approved questions are disabled.</p>
       <label className="mt-2 block text-xs font-semibold text-muted">Competition mode</label>
       <select className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-3 text-sm" value={mode} onChange={(event) => setMode(event.target.value as "normal" | "countdown")} aria-label="Local Competition mode">
         <option value="normal">Normal · same question count for everyone</option>
