@@ -121,7 +121,7 @@ Deno.serve(async (request: Request) => {
       ? [...new Set(body.topics.filter((value: unknown) => typeof value === "string").map((value: string) => value.trim().toLocaleUpperCase()).filter(Boolean))].slice(0, 20)
       : [];
     const { data: questions, error } = await db.from("mc_question_bank")
-      .select("id,level,topic,subtopic,prompt,options,exam_type,exam_year,source_question_number,source_part,difficulty,tags")
+      .select("id,level,topic,subtopic,additional_topics,prompt,options,exam_type,exam_year,source_question_number,source_part,difficulty,tags")
       .eq("status", "approved").or(`level.eq.${level},additional_levels.cs.{${level}}`).limit(1000);
     if (error) return json({ error: "Approved questions could not be loaded." }, 503);
     const safe = (questions ?? []).filter((q) =>
@@ -129,8 +129,8 @@ Deno.serve(async (request: Request) => {
       && typeof q.prompt === "string" && q.prompt.trim()
       && Array.isArray(q.options) && q.options.length >= 2
       && q.options.every((option: unknown) => typeof option === "string" && option.trim())
-      && (!requestedTopics.length || requestedTopics.includes(String(q.topic ?? "").trim().toLocaleUpperCase())
-        || requestedTopics.includes(String(q.subtopic ?? "").trim().toLocaleUpperCase()))
+      && (!requestedTopics.length || [q.topic,q.subtopic,...(Array.isArray(q.additional_topics)?q.additional_topics:[])]
+        .some((value: unknown) => requestedTopics.includes(String(value ?? "").trim().toLocaleUpperCase())))
     );
     for (let i = safe.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
