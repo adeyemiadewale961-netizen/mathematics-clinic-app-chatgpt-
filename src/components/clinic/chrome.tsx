@@ -45,7 +45,7 @@ import type { FeatureId, Screen, TabId } from "@/lib/clinic/types";
 import { TABS } from "@/lib/clinic/types";
 import { supabase } from "@/lib/auth/supabase-client";
 import { AnimatedClinicLogo } from "@/components/clinic/splash";
-import { DEFAULT_MAIN_TABS } from "@/components/clinic/navigation";
+import { DEFAULT_MAIN_TABS } from "@/lib/clinic/types";
 
 export function ThemeSwitch() {
   const theme = useClinic((s) => s.theme);
