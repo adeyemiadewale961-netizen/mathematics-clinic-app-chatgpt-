@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { BookOpen, Video, Radio, Lock } from "lucide-react";
-import { Btn, Card, Field, Area } from "@/components/clinic/chrome";
+import { Btn, Card, Area } from "@/components/clinic/chrome";
 import { useClinic } from "@/lib/clinic/store";
 import { supabase } from "@/lib/auth/supabase-client";
 
@@ -56,7 +56,6 @@ export function DifficultAssignmentScreen() {
     if (me?.role === "parent" && !learnerId) { setMessage("Link a child account before submitting on a child’s behalf."); return; }
     setBusy(true); setMessage("");
     try {
-      const slots = service === "live" ? [] : [];
       const { data, error } = await supabase.functions.invoke("assignment-orders", { body: { action: "create_order", service_type: service, question_text: question.trim(), level, submitter_attested: true, learner_user_id: me?.role === "parent" ? learnerId : undefined, minor_consent_confirmed: me?.role === "parent" } });
       if (error) throw error;
       if (data?.error) throw new Error(data.error);
