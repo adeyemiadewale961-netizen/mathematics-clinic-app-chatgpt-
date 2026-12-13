@@ -126,11 +126,9 @@ export function HomeScreen() {
     { feature: "nav.chat", label: "Chat", icon: MessagesSquare, tab: "chat" },
     { feature: "assoc", label: "Associations", icon: Users, screen: { name: "associations" } },
     { feature: "nav.counselor", label: "Customer Care", icon: HeartHandshake, tab: "counselor" },
-    { feature: "nav.sponsor", label: "Adverts", icon: Megaphone, tab: "sponsor" },
-    { feature: "home.analytics", label: "Progress", icon: BarChart3, screen: { name: "progress" } },
+    { feature: "home.analytics", label: "Progress Report", icon: BarChart3, screen: { name: "progress" } },
     { feature: "comp.spectator", label: "Leaderboard", icon: Trophy, screen: { name: "leaderboard" } },
     { feature: "home.tutorials", label: "Lessons", icon: Clapperboard, screen: { name: "lessons" } },
-    { feature: "live.meet", label: "Live meeting", icon: Radio, screen: { name: "live" } },
     { feature: "nav.guide", label: "Guide", icon: BookOpen, tab: "guide" },
     { feature: "coins.desk", label: "Coins", icon: Coins, screen: { name: "coins" } },
   ];
@@ -201,7 +199,7 @@ export function HomeScreen() {
               return {
                 id: tile.feature,
                 label: tile.label,
-                visible: shown(tile.feature) && (tile.feature !== "role.teacher" || me.role === "teacher" || me.role === "lead") && (tile.feature !== "role.parent" || me.role === "parent" || me.role === "lead"),
+                visible: shown(tile.feature) && (tile.feature !== "nav.sponsor" || me.role !== "student") && (tile.feature !== "role.teacher" || me.role === "teacher" || me.role === "lead") && (tile.feature !== "role.parent" || me.role === "parent" || me.role === "lead"),
                 content: (
                   <Charge text={tile.label} label={tile.label} screen={tile.screen ?? { name: "home" }}>
                     <button
