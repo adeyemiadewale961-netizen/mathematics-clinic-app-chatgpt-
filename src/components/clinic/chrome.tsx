@@ -44,7 +44,7 @@ import type { FeatureId, Screen, TabId } from "@/lib/clinic/types";
 import { TABS } from "@/lib/clinic/types";
 import { supabase } from "@/lib/auth/supabase-client";
 import { AnimatedClinicLogo } from "@/components/clinic/splash";
-import { DEFAULT_MAIN_TABS } from "@/lib/clinic/types";
+import { DEFAULT_HIDDEN_TABS, DEFAULT_MAIN_TABS } from "@/lib/clinic/types";
 
 export function ThemeSwitch() {
   const theme = useClinic((s) => s.theme);
@@ -249,16 +249,25 @@ export function Shell({ children }: { children: ReactNode }) {
   }, []);
 
   const [menuMain, setMenuMain] = useState<TabId[]>(DEFAULT_MAIN_TABS);
+  const [menuHidden, setMenuHidden] = useState<TabId[]>(DEFAULT_HIDDEN_TABS);
   useEffect(() => {
     let live = true;
     const load = async () => {
       if (!supabase) return;
-      const { data } = await supabase.from("mc_customer_menu_layout").select("menu_key,item_order").eq("menu_key","main").maybeSingle();
-      if (live && data?.item_order?.length) {
+      const { data } = await supabase.from("mc_customer_menu_layout").select("menu_key,item_order").in("menu_key",["main","hidden"]);
+      if (live && data) {
+        const mainRow = data.find((row) => row.menu_key === "main");
+        const hiddenRow = data.find((row) => row.menu_key === "hidden");
         const allowed = TABS.map((item) => item.id).filter((id) => id !== "more");
-        const next = [...new Set((data.item_order as string[]).filter((id): id is TabId => allowed.includes(id as Exclude<TabId, "more">)))];
-        if (!next.includes("home")) next.unshift("home");
-        setMenuMain(next);
+        if (mainRow?.item_order?.length) {
+          const main = [...new Set((mainRow.item_order as string[]).filter((id): id is TabId => allowed.includes(id as Exclude<TabId, "more">)))];
+          if (!main.includes("home")) main.unshift("home");
+          setMenuMain(main);
+        }
+        if (hiddenRow?.item_order) {
+          const hidden = [...new Set((hiddenRow.item_order as string[]).filter((id): id is TabId => allowed.includes(id as Exclude<TabId, "more">)))].filter((id) => id !== "home");
+          setMenuHidden(hidden);
+        }
       }
     };
     void load();
@@ -268,7 +277,7 @@ export function Shell({ children }: { children: ReactNode }) {
   }, []);
   const tabs = [...menuMain, "more" as TabId]
     .map((id) => TABS.find((tab) => tab.id === id))
-    .filter((tab): tab is (typeof TABS)[number] => Boolean(tab && shown(tab.feature) && (tab.id !== "sponsor" || me?.role !== "student")))
+    .filter((tab): tab is (typeof TABS)[number] => Boolean(tab && (tab.id === "more" || !menuHidden.includes(tab.id)) && shown(tab.feature) && (tab.id !== "sponsor" || me?.role !== "student")))
     .map((tab) => tab.id === "lessons" ? { ...tab, label: me?.role === "student" ? "Lessons" : "Academic Lessons" } : tab);
   const [progressReminderDay, setProgressReminderDay] = useState(() => new Intl.DateTimeFormat("en-NG", { timeZone: "Africa/Lagos", weekday: "short" }).format(new Date()));
   useEffect(() => {
