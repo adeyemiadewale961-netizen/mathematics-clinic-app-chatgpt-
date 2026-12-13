@@ -195,6 +195,7 @@ type Actions = {
   resetPin: (email: string, pin: string) => Promise<string | null>;
   switchTo: (id: string) => void;
   setHub: (open: boolean) => void;
+  resetNavigationToHome: () => void;
   setTab: (tab: TabId) => void;
   push: (screen: Screen) => void;
   pop: () => void;
@@ -557,6 +558,7 @@ export const useClinic = create<Data & Actions>()(
         set({ sessionUserId: id, hubOpen: true, liveId: null, paperTab: null, lessonHold: null });
       },
       setHub: (open) => set({ hubOpen: open }),
+      resetNavigationToHome: () => set({ activeTab: "home", stacks: emptyStacks(), paperTab: null, lessonHold: null }),
       setTab: (tab) => set({ activeTab: tab }),
       push: (screen) => {
         const tab = get().activeTab;
@@ -1686,6 +1688,7 @@ export const useClinic = create<Data & Actions>()(
           resetPin: _resetPin,
           switchTo: _switchTo,
           setHub: _setHub,
+          resetNavigationToHome: _resetNavigationToHome,
           setTab: _setTab,
           push: _push,
           pop: _pop,
