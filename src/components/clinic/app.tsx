@@ -37,6 +37,8 @@ import { TTTAlarmWatcher, TTTScreen } from "@/components/clinic/ttt";
 
 export function ClinicRoot() {
   const [booted, setBooted] = useState(false);
+  const [sessionReady, setSessionReady] = useState(false);
+  const cachedUserId = useClinic((s) => s.sessionUserId);
   const [passwordRecovery, setPasswordRecovery] = useState(false);
 
   useEffect(() => {
@@ -59,19 +61,21 @@ export function ClinicRoot() {
       state.resetNavigationToHome();
       if (!state.themeChosen) state.setLook({ theme: "soft", themeChosen: true });
       document.documentElement.dataset.theme = useClinic.getState().theme;
-      // Verify the saved Supabase session before rendering private account content.
-      // Keep the startup surface plain and logo-free while verification runs.
+      // Render immediately from the persisted app state. A previously verified
+      // local session can open the cached app while Supabase verification runs
+      // in the background; a fresh install waits for that check before showing Gate.
+      if (live) setBooted(true);
       try { await restoreVerifiedClinicSession(); } catch {
         // The verified-session helper preserves a valid local session on transient outages.
       }
-      if (live) setBooted(true);
+      if (live) setSessionReady(true);
     }).catch(() => {
       if (live) setBooted(true);
     });
     return () => { live = false; };
   }, []);
 
-  if (!booted) return <div className="min-h-dvh bg-paper" aria-busy="true" />;
+  if (!booted || (!cachedUserId && !sessionReady)) return <div className="min-h-dvh bg-paper" aria-busy="true" />;
 
   return <ClinicApp passwordRecovery={passwordRecovery} onPasswordRecoveryComplete={() => setPasswordRecovery(false)} />;
 }
