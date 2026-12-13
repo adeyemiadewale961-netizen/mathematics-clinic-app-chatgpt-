@@ -31,6 +31,15 @@ export function LessonsScreen() {
   const [level, setLevel] = useState<Level | null>(null);
   const [topicId, setTopicId] = useState<string | null>(null);
   const [subId, setSubId] = useState<string | null>(null);
+  useEffect(() => {
+    const onLessonBack = (event: Event) => {
+      if (subId) { event.preventDefault(); setSubId(null); return; }
+      if (topicId) { event.preventDefault(); setTopicId(null); return; }
+      if (level) { event.preventDefault(); setLevel(null); }
+    };
+    window.addEventListener("mc-lessons-back-request", onLessonBack);
+    return () => window.removeEventListener("mc-lessons-back-request", onLessonBack);
+  }, [level, topicId, subId]);
   const [note, setNote] = useState("I don’t agree with this. How about you?");
   const [managedAvailable, setManagedAvailable] = useState(false);
   const [canManageLessonVideos, setCanManageLessonVideos] = useState(false);
@@ -206,6 +215,16 @@ function ManagedLessonsScreen({ isDirector = false, canManage = false }: { isDir
   const [savingTopic,setSavingTopic]=useState<string | null>(null);
   const [expandedDefinitions,setExpandedDefinitions]=useState<string[]>([]);
   const touchStartX = useRef<number | null>(null);
+  useEffect(() => {
+    const onLessonBack = (event: Event) => {
+      if (!selectedTopic) return;
+      event.preventDefault();
+      const current = topics.find(item => item.id === selectedTopic);
+      setSelectedTopic(current?.parent_topic_id ?? "");
+    };
+    window.addEventListener("mc-lessons-back-request", onLessonBack);
+    return () => window.removeEventListener("mc-lessons-back-request", onLessonBack);
+  }, [selectedTopic, topics]);
   useEffect(()=>{
     let active=true;
     const load=async()=>{
