@@ -6,6 +6,10 @@ import { purchaseCloudSolution, loadPurchasedVideoSolution } from "@/lib/clinic/
 type BankQuestion = { id: string; level: number; topic: string; subtopic: string | null; prompt: string; options: string[]; exam_type: string | null; exam_year: string | null };
 type QuestionLink = { id: string; question_id: string; is_classwork: boolean; sort_order: number };
 type VideoSolution = { id: string; question_id: string; title: string; video_url: string; coin_cost: number };
+const youtubeEmbedUrl = (value: string) => {
+  const id = value.match(/(?:youtu\\.be\\/|youtube\\.com\\/(?:watch\\?v=|embed\\/|shorts\\/))([A-Za-z0-9_-]{11})/)?.[1];
+  return id ? "https://www.youtube-nocookie.com/embed/" + id : value;
+};
 
 export function LessonQuestionBankLinks({ topicId, topicTitle, lessonUnitId, canEdit }: {
   topicId: string; topicTitle: string; lessonUnitId: string; canEdit: boolean;
@@ -51,7 +55,7 @@ export function LessonQuestionBankLinks({ topicId, topicTitle, lessonUnitId, can
             const secondary = (question.subtopic ?? "").trim().toLocaleUpperCase();
             const title = topicTitle.trim().toLocaleUpperCase();
             const parent = parentTitle.trim().toLocaleUpperCase();
-            return primary === title || secondary === title || (parent && primary === parent);
+            return primary === title || secondary === title;
           })
         : candidateRows.filter((question)=>linkedIds.has(question.id));
       const visibleIds = canEdit ? filtered.map((question)=>question.id) : [...linkedIds];
@@ -115,7 +119,7 @@ export function LessonQuestionBankLinks({ topicId, topicTitle, lessonUnitId, can
             <ul className="mt-2 space-y-1 text-sm">{question.options.map((option,index)=><li key={index}>{String.fromCharCode(65+index)}. {option}</li>)}</ul>
             <p className="mt-2 text-xs text-muted">Solutions are separately controlled through the Question Bank coin-unlock settings.</p>
             {videoSolutions.filter((video)=>video.question_id===question.id).map((video)=><div key={video.id} className="mt-2">
-              {unlockedVideos[video.id] ? <div className="aspect-video overflow-hidden rounded-lg bg-black"><iframe className="h-full w-full" src={unlockedVideos[video.id].video_url} title={unlockedVideos[video.id].title} allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowFullScreen/></div>
+              {unlockedVideos[video.id] ? <div className="aspect-video overflow-hidden rounded-lg bg-black"><iframe className="h-full w-full" src={youtubeEmbedUrl(unlockedVideos[video.id].video_url)} title={unlockedVideos[video.id].title} allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowFullScreen/></div>
                 : <Btn className="w-full" disabled={busy} onClick={()=>void unlockVideo(video)}>Unlock video solution · {video.coin_cost} coins</Btn>}
             </div>)}
           </div>}
