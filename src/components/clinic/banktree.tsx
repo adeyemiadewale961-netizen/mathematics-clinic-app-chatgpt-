@@ -290,7 +290,7 @@ function ManagedLessonsScreen({ isDirector = false, canManage = false }: { isDir
     }}
     aria-label="Swipe left to advance academic level or right to go back"
   >
-    <div className="flex items-center justify-between gap-2"><h2 className="font-display text-3xl text-navy">{me.role==="student"?"Lessons":"Academic Lessons"}</h2>{isDirector ? <Btn onClick={()=>setDirectorToolsOpen(v=>!v)}>{directorToolsOpen ? "Close director tools" : "+ Director tools"}</Btn> : null}</div>
+    <div className="flex items-center justify-between gap-2"><h2 className="font-display text-3xl text-navy">{me.role==="student"?"Lessons":"Academic Lessons"}</h2>{canManage ? <Btn onClick={()=>setDirectorToolsOpen(v=>!v)}>{directorToolsOpen ? "Close lesson tools" : isDirector ? "+ Director tools" : "+ Lesson manager tools"}</Btn> : null}</div>
     {isDirector && directorToolsOpen ? <div className="space-y-2 rounded-xl border border-clinic p-3"><p className="text-sm font-semibold">Director controls</p><p className="text-xs text-muted">Manage the curriculum here, without leaving the Lessons tab.</p><DirectorLessonAdmin /></div> : null}
     <p className="text-sm text-muted">Your access is cumulative. Select a curriculum section, topic, then subtopic. Definitions open independently.</p>
     {!chosen?<>
