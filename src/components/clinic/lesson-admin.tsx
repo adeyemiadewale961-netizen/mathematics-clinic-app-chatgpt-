@@ -3,7 +3,6 @@ import { supabase } from "@/lib/auth/supabase-client";
 import { Btn, Card, Field } from "@/components/clinic/chrome";
 import { loadDirectorYoutubeVideos, type DirectorYoutubeVideo } from "@/lib/clinic/youtube";
 import { SSS3_MATHEMATICS_CURRICULUM } from "@/lib/clinic/sss3-mathematics-curriculum";
-import { LessonQuestionBankLinks } from "@/components/clinic/lesson-question-bank-links";
 
 type Topic = { id: string; title: string; description?: string | null; parent_topic_id: string | null; sort_order: number; is_published: boolean };
 type LessonVideo = { id: string; youtube_video_id: string; title: string; is_published: boolean };
@@ -270,7 +269,6 @@ export function DirectorLessonAdmin() {
 
   return <div className="space-y-3">
     <div><h3 className="font-semibold">Lesson and curriculum desk</h3><p className="mt-1 text-xs text-muted">Browse the actual Mathematics Clinic YouTube uploads, preview them, select a lesson, and assign topics, levels and associations. Nothing is published until you publish it.</p></div>
-    <LessonQuestionBankLinks />
     {error ? <p role="alert" className="rounded-xl border border-miss/30 p-3 text-sm text-miss">{error}</p> : null}
     {notice ? <p role="status" className="rounded-xl border border-line p-3 text-sm">{notice}</p> : null}
     {isDirector ? <Card>
