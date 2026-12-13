@@ -92,6 +92,8 @@ function emptyStacks(): Stacks {
   };
 }
 
+type RecallTarget = { activeTab: TabId; stacks: Stacks; paperTab: TabId | null; lessonHold: { tab: TabId; screen: Extract<Screen, { name: "video" }> } | null };
+
 type Data = {
   people: Person[];
   questions: Question[];
@@ -133,6 +135,7 @@ type Data = {
   sessionUserId: string | null;
   hubOpen: boolean;
   activeTab: TabId;
+  recallTarget: RecallTarget | null;
   stacks: Stacks;
   /** Tab that owns the live paper. Back returns here and does not end the clock. */
   paperTab: TabId | null;
@@ -196,6 +199,8 @@ type Actions = {
   switchTo: (id: string) => void;
   setHub: (open: boolean) => void;
   resetNavigationToHome: () => void;
+  setRecallTarget: (target: RecallTarget | null) => void;
+  resumeRecall: () => void;
   setTab: (tab: TabId) => void;
   push: (screen: Screen) => void;
   pop: () => void;
@@ -372,6 +377,7 @@ function fresh(): Data {
     sessionUserId: null,
     hubOpen: true,
     activeTab: "home",
+    recallTarget: null,
     stacks: emptyStacks(),
     paperTab: null,
     lessonHold: null,
@@ -559,6 +565,11 @@ export const useClinic = create<Data & Actions>()(
       },
       setHub: (open) => set({ hubOpen: open }),
       resetNavigationToHome: () => set({ activeTab: "home", stacks: emptyStacks(), paperTab: null, lessonHold: null }),
+      setRecallTarget: (target) => set({ recallTarget: target }),
+      resumeRecall: () => {
+        const target = get().recallTarget;
+        if (target) set({ activeTab: target.activeTab, stacks: target.stacks, paperTab: target.paperTab, lessonHold: target.lessonHold });
+      },
       setTab: (tab) => set({ activeTab: tab }),
       push: (screen) => {
         const tab = get().activeTab;
@@ -1689,6 +1700,8 @@ export const useClinic = create<Data & Actions>()(
           switchTo: _switchTo,
           setHub: _setHub,
           resetNavigationToHome: _resetNavigationToHome,
+          setRecallTarget: _setRecallTarget,
+          resumeRecall: _resumeRecall,
           setTab: _setTab,
           push: _push,
           pop: _pop,
