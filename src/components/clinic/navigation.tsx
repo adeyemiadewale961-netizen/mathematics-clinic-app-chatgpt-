@@ -25,6 +25,7 @@ async function readLayout(): Promise<Layout> {
 export function MoreScreen() {
   const me = useClinic((state) => state.me());
   const setTab = useClinic((state) => state.setTab);
+  const push = useClinic((state) => state.push);
   const hidden = useClinic((state) => state.hidden);
   const weekday = new Intl.DateTimeFormat("en-NG", { timeZone: "Africa/Lagos", weekday: "short" }).format(new Date());
   const progressReminder = (me?.role === "teacher" && weekday === "Mon") || ((me?.role === "student" || me?.role === "parent") && weekday === "Sun");
@@ -39,6 +40,15 @@ export function MoreScreen() {
   const entries = layout.more
     .map((id) => TABS.find((tab) => tab.id === id))
     .filter((tab): tab is (typeof TABS)[number] => Boolean(tab && !hidden.includes(tab.feature) && (tab.id !== "sponsor" || me?.role !== "student")));
+  const shortcuts = [
+    { id:"videos", label:"Vote on solution videos", feature:"assign.vote" as const, screen:{name:"videos" as const} },
+    { id:"associations", label:"Associations", feature:"assoc" as const, screen:{name:"associations" as const} },
+    { id:"coins", label:"Coin wallet", feature:"coins.desk" as const, screen:{name:"coins" as const} },
+    { id:"directory", label:"People directory", feature:"directory" as const, screen:{name:"directory" as const} },
+    { id:"teacher", label:"Teacher studio", feature:"role.teacher" as const, screen:{name:"teacher" as const}, role:"teacher" },
+    { id:"parent", label:"Parent desk", feature:"role.parent" as const, screen:{name:"parent" as const}, role:"parent" },
+    { id:"settings", label:"Display and app settings", feature:"nav.guide" as const, screen:{name:"settings" as const} },
+  ].filter((item) => !hidden.includes(item.feature) && (!("role" in item) || item.role === me?.role));
   return (
     <div className="space-y-3">
       <h2 className="font-display text-3xl text-navy">More</h2>
@@ -49,8 +59,13 @@ export function MoreScreen() {
             <span>{tab.label}</span><ChevronRight className="size-4 shrink-0 text-clinic" />
           </button>
         ))}
+        {shortcuts.map((item) => (
+          <button key={item.id} onClick={() => push(item.screen)} className="flex min-h-16 items-center justify-between gap-2 rounded-2xl border border-line bg-card px-3 py-3 text-left text-sm font-semibold text-ink">
+            <span>{item.label}</span><ChevronRight className="size-4 shrink-0 text-clinic" />
+          </button>
+        ))}
       </div>
-      {!entries.length ? <Card>No additional sections are currently available.</Card> : null}
+      {!entries.length && !shortcuts.length ? <Card>No additional sections are currently available.</Card> : null}
     </div>
   );
 }
