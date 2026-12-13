@@ -284,9 +284,6 @@ export function MultiplicationChallenge() {
                   {listening ? "Listening… speak your answer now." : "Type your answer, then press Next."}
                 </p>
                 {error ? <p role="alert" className="text-sm text-miss">{error}</p> : null}
-                <Btn className="w-full" tone="clinic" disabled={checking || !/^\d+$/.test(answer.trim()) || !question} onClick={() => void submitNext()}>
-                  <Check className="size-5" />{checking ? "Checking…" : "Next"}
-                </Btn>
               </>
             )}
             {!awaitingNext && error ? <p role="alert" className="text-sm text-miss">{error}</p> : null}
