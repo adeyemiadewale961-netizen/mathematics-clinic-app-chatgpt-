@@ -167,8 +167,7 @@ export function MultiplicationChallenge() {
     const key = activity.session_id + ":" + questionIndex;
     if (spokenPromptKey.current === key) return;
     spokenPromptKey.current = key;
-    const spokenQuestion = question.prompt.replace(/×/g, " times ").replace(/=/g, " equals ");
-    if (!speak(spokenQuestion + ". Speak your answer after the tone.", soundReadyCue)) soundReadyCue();
+    // Questions are visual-first; typing never waits for speech or a tone.
   }, [activity, questionIndex, result, awaitingNext, speak, soundReadyCue]);
 
   const submitNext = async () => {
@@ -197,13 +196,7 @@ export function MultiplicationChallenge() {
           const nextPrompt = activity.questions[nextIndex]?.prompt;
           spokenPromptKey.current = activity.session_id + ":" + nextIndex;
           setQuestionIndex(nextIndex); setAwaitingNext(false); setFeedback(""); setAnswer("");
-          const readNext = () => {
-            if (nextPrompt) {
-              const spokenQuestion = nextPrompt.replace(/×/g, " times ").replace(/=/g, " equals ");
-              if (!speak(spokenQuestion + ". Speak your answer after the tone.", soundReadyCue)) soundReadyCue();
-            }
-          };
-          if (!speak(feedbackText, readNext)) readNext();
+          if (nextPrompt) window.setTimeout(() => answerInput.current?.focus({ preventScroll: true }), 80);
         }
       }
     } catch (cause) {
@@ -224,18 +217,6 @@ export function MultiplicationChallenge() {
     } finally { setChecking(false); }
   };
 
-  const cancelHourly = async () => {
-    if (!supabase || !activity || activity.activity_type !== "hourly_challenge") return;
-    setChecking(true);
-    try {
-      const { error: rpcError } = await supabase.rpc("mc_cancel_hourly_multiplication_session", { p_session_id: activity.session_id });
-      if (rpcError) throw rpcError;
-      recognition.current?.stop(); setActivity(null); setAnswer(""); setError("");
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "The challenge could not be cancelled.");
-    } finally { setChecking(false); }
-  };
-
   if (!me || me.role !== "student" || busy || (!activity && !result)) return null;
   const question = activity?.questions?.[questionIndex];
   const closeFinished = () => { setResult(null); setActivity(null); setAnswer(""); setFeedback(""); };
@@ -244,9 +225,7 @@ export function MultiplicationChallenge() {
       <Card className="w-full max-w-md space-y-4">
         <div className="flex items-center justify-between gap-2">
           <p className="text-xs font-bold uppercase tracking-wide text-clinic">Mathematics Clinic</p>
-          {result ? <span className="text-xs font-semibold text-muted">Completed</span> : activity?.activity_type === "hourly_challenge" ? (
-            <Btn tone="ghost" disabled={checking} onClick={() => void cancelHourly()}><X className="size-4" />Cancel</Btn>
-          ) : <span className="text-xs font-semibold text-muted">Personal progress</span>}
+          {result ? <span className="text-xs font-semibold text-muted">Completed</span> : <span className="text-xs font-semibold text-muted">Personal progress</span>}
         </div>
         {result ? (
           <>
@@ -274,10 +253,13 @@ export function MultiplicationChallenge() {
             <p className="text-sm text-muted">
               {activity.activity_type === "progressive"
                 ? "Twelve different questions from this table. Complete the session to build your personal mastery record."
-                : "Five questions for the hourly state and national challenge. You may cancel this round; cancelled or missed rounds are not carried forward."}
+                : "Twelve questions for the hourly state and national challenge. Complete the round before the hour closes."}
             </p>
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-sm font-bold text-muted">{questionIndex + 1} out of {activity.questions.length}</p>
+              <Btn tone="clinic" disabled={checking || !/^\\d+$/.test(answer.trim()) || !question} onClick={() => void submitNext()}>{checking ? "Checking…" : "Next"}</Btn>
+            </div>
             <div className="rounded-2xl bg-mist px-4 py-7 text-center">
-              <p className="text-xs font-semibold text-muted">QUESTION {questionIndex + 1} OF {activity.questions.length}</p>
               <p className="mt-2 text-4xl font-bold tabular-nums text-navy">{question?.prompt ?? "Loading question…"}</p>
               <button type="button" onClick={() => question && speak(question.prompt.replace(/×/g, " times ").replace(/=/g, " equals ") + ". Speak your answer after the tone.", soundReadyCue)}
                 className="mx-auto mt-3 inline-flex min-h-10 items-center gap-2 rounded-full border border-line px-4 text-sm font-semibold text-navy" aria-label="Read question aloud">
@@ -296,11 +278,11 @@ export function MultiplicationChallenge() {
                     className={`flex size-16 shrink-0 items-center justify-center rounded-full ${listening ? "bg-miss text-white" : "bg-clinic text-white"}`}>
                     {listening ? <MicOff className="size-8" /> : <Mic className="size-8" />}
                   </button>
-                  <input inputMode="numeric" type="number" min="0" max="144" value={answer} onChange={(event) => setAnswer(event.target.value)}
-                    placeholder="Speak or type your answer" aria-label="Your answer" className="min-h-14 min-w-0 flex-1 rounded-2xl border border-line bg-card px-3 text-lg font-semibold text-ink" />
+                  <input ref={answerInput} autoFocus inputMode="numeric" type="text" pattern="[0-9]*" enterKeyHint="done" value={answer} onChange={(event) => setAnswer(event.target.value.replace(/[^0-9]/g, "").slice(0, 3))}
+                    placeholder="Type your answer" aria-label="Your answer" className="min-h-14 min-w-0 flex-1 rounded-2xl border border-line bg-card px-3 text-lg font-semibold text-ink" />
                 </div>
                 <p className="text-center text-xs text-muted">
-                  {listening ? "Listening… speak your answer now." : "You have " + activity.seconds_per_question + " seconds for each answer. Press Next to submit what you said."}
+                  {listening ? "Listening… speak your answer now." : "Type your answer, then press Next."}
                 </p>
                 {error ? <p role="alert" className="text-sm text-miss">{error}</p> : null}
                 <Btn className="w-full" tone="clinic" disabled={checking || !/^\d+$/.test(answer.trim()) || !question} onClick={() => void submitNext()}>
