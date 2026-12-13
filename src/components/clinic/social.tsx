@@ -1537,7 +1537,7 @@ export function AssocScreen({ id }: { id: string }) {
       {broadcast?.is_live && broadcast.youtube_video_id ? (
         <section className="shrink-0 border-b border-line pb-2">
           <div className="mb-1 flex items-center gap-2 text-xs font-bold text-red-600"><span className="size-2 animate-pulse rounded-full bg-red-600" /> LIVE NOW · {broadcast.title}</div>
-          <iframe className="aspect-video max-h-[38dvh] w-full rounded-xl bg-black" title={broadcast.title} src={`https://www.youtube-nocookie.com/embed/${broadcast.youtube_video_id}?autoplay=1&playsinline=1`} allow="autoplay; encrypted-media; picture-in-picture" allowFullScreen />
+          <iframe className="aspect-video max-h-[38dvh] w-full rounded-xl bg-black" title={broadcast.title} src={`https://www.youtube-nocookie.com/embed/${broadcast.youtube_video_id}?autoplay=1&mute=1&playsinline=1`} allow="autoplay; encrypted-media; picture-in-picture" allowFullScreen />
         </section>
       ) : null}
       <div className="min-h-0 flex-1 space-y-2 overflow-y-auto py-3">
