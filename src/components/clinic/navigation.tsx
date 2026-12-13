@@ -1,0 +1,126 @@
+import { useCallback, useEffect, useState } from "react";
+import { ArrowDown, ArrowUp, ChevronRight, LayoutGrid } from "lucide-react";
+import { Btn, Card } from "@/components/clinic/chrome";
+import { useClinic } from "@/lib/clinic/store";
+import { DEFAULT_MAIN_TABS, DEFAULT_MORE_TABS, TABS, type TabId } from "@/lib/clinic/types";
+import { supabase } from "@/lib/auth/supabase-client";
+
+type Layout = { main: TabId[]; more: TabId[] };
+const uniqueTabs = (items: string[], allowed: TabId[]) => [...new Set(items.filter((id): id is TabId => allowed.includes(id as TabId)))];
+
+async function readLayout(): Promise<Layout> {
+  if (!supabase) return { main: DEFAULT_MAIN_TABS, more: DEFAULT_MORE_TABS };
+  const { data, error } = await supabase.from("mc_customer_menu_layout").select("menu_key,item_order").in("menu_key", ["main", "more"]);
+  if (error) throw error;
+  const mainRow = data?.find((row) => row.menu_key === "main");
+  const moreRow = data?.find((row) => row.menu_key === "more");
+  const main = mainRow ? uniqueTabs(mainRow.item_order ?? [], TABS.map((tab) => tab.id).filter((id) => id !== "more")) : DEFAULT_MAIN_TABS;
+  const more = moreRow ? uniqueTabs(moreRow.item_order ?? [], TABS.map((tab) => tab.id).filter((id) => id !== "more")) : DEFAULT_MORE_TABS;
+  const all = TABS.map((tab) => tab.id).filter((id) => id !== "more");
+  const safeMain = main.length ? main : DEFAULT_MAIN_TABS;
+  const safeMore = [...more.filter((id) => !safeMain.includes(id)), ...all.filter((id) => !safeMain.includes(id) && !more.includes(id))];
+  return { main: safeMain, more: safeMore };
+}
+
+export function MoreScreen() {
+  const me = useClinic((state) => state.me());
+  const setTab = useClinic((state) => state.setTab);
+  const hidden = useClinic((state) => state.hidden);
+  const [layout, setLayout] = useState<Layout>({ main: DEFAULT_MAIN_TABS, more: DEFAULT_MORE_TABS });
+  useEffect(() => {
+    let live = true;
+    void readLayout().then((value) => { if (live) setLayout(value); }).catch(() => {});
+    const update = () => { void readLayout().then((value) => { if (live) setLayout(value); }).catch(() => {}); };
+    window.addEventListener("mc-menu-layout-updated", update);
+    return () => { live = false; window.removeEventListener("mc-menu-layout-updated", update); };
+  }, []);
+  const entries = layout.more
+    .map((id) => TABS.find((tab) => tab.id === id))
+    .filter((tab): tab is (typeof TABS)[number] => Boolean(tab && !hidden.includes(tab.feature) && (tab.id !== "sponsor" || me?.role !== "student")));
+  return (
+    <div className="space-y-3">
+      <h2 className="font-display text-3xl text-navy">More</h2>
+      <p className="text-sm text-muted">Additional Clinic services and sections.</p>
+      <div className="grid grid-cols-2 gap-2">
+        {entries.map((tab) => (
+          <button key={tab.id} onClick={() => setTab(tab.id)} className="flex min-h-16 items-center justify-between gap-2 rounded-2xl border border-line bg-card px-3 py-3 text-left text-sm font-semibold text-ink">
+            <span>{tab.label}</span><ChevronRight className="size-4 shrink-0 text-clinic" />
+          </button>
+        ))}
+      </div>
+      {!entries.length ? <Card>No additional sections are currently available.</Card> : null}
+    </div>
+  );
+}
+
+export function NavigationLayoutControls() {
+  const [layout, setLayout] = useState<Layout>({ main: DEFAULT_MAIN_TABS, more: DEFAULT_MORE_TABS });
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  const refresh = useCallback(async () => {
+    try { setLayout(await readLayout()); } catch { setMessage("The saved menu layout could not be loaded."); }
+  }, []);
+  useEffect(() => { void refresh(); }, [refresh]);
+  const save = async (next: Layout) => {
+    if (!supabase) { setMessage("The secure menu service is unavailable."); return; }
+    setBusy(true); setMessage("");
+    try {
+      const { data: auth } = await supabase.auth.getUser();
+      if (!auth.user) throw new Error("Sign in again to save the menu.");
+      const { error } = await supabase.from("mc_customer_menu_layout").upsert([
+        { menu_key: "main", item_order: next.main, updated_by: auth.user.id },
+        { menu_key: "more", item_order: next.more, updated_by: auth.user.id },
+      ], { onConflict: "menu_key" });
+      if (error) throw error;
+      setLayout(next);
+      window.dispatchEvent(new Event("mc-menu-layout-updated"));
+      setMessage("Menu layout saved for everyone.");
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "The menu layout could not be saved.");
+    } finally { setBusy(false); }
+  };
+  const move = (id: TabId, destination: "main" | "more") => {
+    const from = layout.main.includes(id) ? "main" : "more";
+    if (from === destination || id === "home" && destination === "more") return;
+    const next: Layout = {
+      main: layout.main.filter((item) => item !== id),
+      more: layout.more.filter((item) => item !== id),
+    };
+    next[destination] = [...next[destination], id];
+    if (!next.main.includes("home")) next.main.unshift("home");
+    void save(next);
+  };
+  const shift = (list: "main" | "more", index: number, direction: -1 | 1) => {
+    const next = { main: [...layout.main], more: [...layout.more] };
+    const target = index + direction;
+    if (target < 0 || target >= next[list].length || (list === "main" && (index === 0 || target === 0))) return;
+    [next[list][index], next[list][target]] = [next[list][target]!, next[list][index]!];
+    void save(next);
+  };
+  const renderList = (list: "main" | "more") => (
+    <div className="mt-2 space-y-2">
+      {layout[list].map((id, index) => {
+        const tab = TABS.find((item) => item.id === id);
+        if (!tab) return null;
+        return (
+          <div key={id} className="flex items-center gap-2 rounded-xl border border-line bg-card p-2">
+            <div className="min-w-0 flex-1"><p className="text-sm font-semibold">{tab.label}</p><p className="text-[11px] text-muted">{list === "main" ? "Main navigation" : "More menu"}</p></div>
+            <button aria-label="Move up" disabled={busy || index === 0 || (list === "main" && index === 1 && layout.main[0] === "home")} onClick={() => shift(list,index,-1)} className="rounded-lg p-2 disabled:opacity-30"><ArrowUp className="size-4"/></button>
+            <button aria-label="Move down" disabled={busy || index === layout[list].length-1} onClick={() => shift(list,index,1)} className="rounded-lg p-2 disabled:opacity-30"><ArrowDown className="size-4"/></button>
+            {id !== "home" ? <Btn tone="ghost" className="min-h-9 px-2 text-xs" disabled={busy} onClick={() => move(id,list === "main" ? "more" : "main")}>{list === "main" ? "More" : "Main"}</Btn> : null}
+          </div>
+        );
+      })}
+    </div>
+  );
+  return (
+    <Card>
+      <h3 className="font-semibold">Arrange main menu and More</h3>
+      <p className="mt-1 text-xs text-muted">Move a section between the main navigation and More. Use the arrows to change its order. Home stays pinned first. Changes apply across the app.</p>
+      <div className="mt-3"><h4 className="text-sm font-bold">Main navigation</h4>{renderList("main")}</div>
+      <div className="mt-4"><h4 className="text-sm font-bold">More menu</h4>{renderList("more")}</div>
+      {message ? <p className="mt-3 text-xs text-muted" role="status">{message}</p> : null}
+      <Btn className="mt-3 w-full" tone="ghost" disabled={busy} onClick={() => void refresh()}><LayoutGrid className="size-4"/> Refresh saved menu</Btn>
+    </Card>
+  );
+}
