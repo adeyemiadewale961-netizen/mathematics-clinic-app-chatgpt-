@@ -386,7 +386,7 @@ function CloudPractice({ level }: { level: Level }) {
   return (
     <Card>
       <h3 className="font-semibold">Secure cloud practice</h3>
-      <p className="mt-1 text-sm text-muted">Practise with approved questions for your level. Your answers are checked on the server; solutions are separately unlocked with coins.</p>
+      <p className="mt-1 text-sm text-muted">Practise with approved questions for your level. Your answers are checked on the server; solutions are separately unlocked with coins. The current approved Question Bank contains Level 3 questions only; Level 1 and Level 2 papers will appear as their questions are reviewed and approved.</p>
       {!paper ? <>
         <details className="mt-3 rounded-xl border border-line p-3">
           <summary className="cursor-pointer text-sm font-semibold">Choose topics (optional)</summary>
