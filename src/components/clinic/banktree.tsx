@@ -346,7 +346,7 @@ function ManagedLessonsScreen({ isDirector = false, canManage = false }: { isDir
           {isDirector ? <div className="mt-2 flex flex-wrap items-center gap-2 text-xs"><Btn tone="ghost" disabled={savingTopic===item.id} onClick={()=>void toggleTopicPublished(item)}>{item.is_published ? "Hide topic" : "Show topic"}</Btn>{[1,2,3].map(n=><label key={n} className="flex items-center gap-1"><input type="checkbox" checked={topicLevels.some(x=>x.topic_id===item.id && x.academic_level===n)} onChange={e=>void toggleTopicLevel(item.id,n,e.target.checked)}/>L{n}</label>)}</div> : null}
         </div>;
       })}
-      {children.length===0 && chosen.parent_topic_id ? <LessonUnitsPanel topicId={chosen.id} topicTitle={chosen.title} canEdit={canManage} /> : null}\n      {linked.map(video=><Card key={video.id}><p className="text-sm font-semibold">{watched.includes(video.youtube_video_id)?"Watched":"Not watched"}</p><p className="mt-1 font-semibold">{video.title}</p><Btn className="mt-3 w-full" onClick={()=>{markWatched(video.youtube_video_id);push({name:"video",youtubeId:video.youtube_video_id,title:video.title});}}>Watch lesson</Btn></Card>)}
+      {children.length===0 && chosen.parent_topic_id ? <LessonUnitsPanel topicId={chosen.id} topicTitle={chosen.title} canEdit={canManage} canUnlockSolutions={me?.role === "student"} /> : null}\n      {linked.map(video=><Card key={video.id}><p className="text-sm font-semibold">{watched.includes(video.youtube_video_id)?"Watched":"Not watched"}</p><p className="mt-1 font-semibold">{video.title}</p><Btn className="mt-3 w-full" onClick={()=>{markWatched(video.youtube_video_id);push({name:"video",youtubeId:video.youtube_video_id,title:video.title});}}>Watch lesson</Btn></Card>)}
       {linkedQuestions.map(question=><Card key={question.id}>
         <p className="text-xs font-semibold text-muted">PRACTICE / QUESTION BANK</p>
         <p className="mt-1 font-semibold">{question.prompt}</p>
@@ -673,7 +673,7 @@ type LessonUnit = {
   title: string; youtube_video_id: string | null; video_url: string | null; audio_path: string | null;
   classwork_title: string; classwork_content: string; sort_order: number; is_published: boolean;
 };
-function LessonUnitsPanel({topicId,topicTitle,canEdit}:{topicId:string;topicTitle:string;canEdit:boolean}) {
+function LessonUnitsPanel({topicId,topicTitle,canEdit,canUnlockSolutions}:{topicId:string;topicTitle:string;canEdit:boolean;canUnlockSolutions:boolean}) {
   const [units,setUnits]=useState<LessonUnit[]>([]);
   const [selected,setSelected]=useState<LessonUnit|null>(null);
   const swipeStart=useRef<{x:number;y:number}|null>(null);
@@ -794,7 +794,7 @@ function LessonUnitsPanel({topicId,topicTitle,canEdit}:{topicId:string;topicTitl
         <h5 className="font-bold">{selected.classwork_title||"Try This"}</h5>
         <p className="mt-2 whitespace-pre-wrap text-sm">{selected.classwork_content||"Classwork will appear here when it is added."}</p>
       </div>
-      <LessonQuestionBankLinks lessonUnitId={selected.id} canEdit={canEdit} canUnlockSolutions={me?.role === "student"} />
+      <LessonQuestionBankLinks lessonUnitId={selected.id} canEdit={canEdit} canUnlockSolutions={canUnlockSolutions} />
     </div>:!canEdit?<p className="text-sm text-muted">No published Introduction or lessons are available for this topic yet.</p>:null}
     {canEdit?<details className="rounded-lg border border-line p-3" open={!selected||!selected.id}>
       <summary className="cursor-pointer text-sm font-semibold">{selected?.id?"Edit selected lesson":"Create / edit lesson content"}</summary>
