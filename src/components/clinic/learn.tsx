@@ -21,36 +21,44 @@ import { checkYoutubeSubscriptionForLesson, connectYoutubeSubscriptionAccount, t
 import { startServerPractice, submitServerPracticeAnswer, type ServerPracticeStart } from "@/lib/clinic/server-practice";
 import { purchaseCloudSolution, loadPurchasedWrittenSolution, loadPurchasedVideoSolution } from "@/lib/clinic/question-bank";
 import { supabase } from "@/lib/auth/supabase-client";
-import { loadClinicLiveBroadcast, saveClinicLiveBroadcast, watchClinicLiveBroadcast, clinicYoutubeVideoId, type ClinicLiveBroadcast } from "@/lib/clinic/live-broadcast";
+import { loadClinicLiveBroadcast, saveClinicLiveBroadcast, watchClinicLiveBroadcast, clinicYoutubeVideoId, type ClinicLiveAudience, type ClinicLiveBroadcast } from "@/lib/clinic/live-broadcast";
 
 
 export function LiveScreen() {
   const me = useClinic((s) => s.me());
+  const [audience, setAudience] = useState<ClinicLiveAudience>("student");
   const [broadcast, setBroadcast] = useState<ClinicLiveBroadcast | null>(null);
   const [draft, setDraft] = useState("");
   const [scheduledAt, setScheduledAt] = useState("");
   const [title, setTitle] = useState("Mathematics Clinic Live Meeting");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const manager = String(me?.role) === "lead" || String(me?.role) === "director" || String(me?.role) === "admin";
+  const director = String(me?.role) === "director";
+
   useEffect(() => {
     let active = true;
-    const refresh = () => void loadClinicLiveBroadcast()
+    const refresh = () => void loadClinicLiveBroadcast(audience)
       .then((value) => { if (active) { setBroadcast(value); setScheduledAt(value?.scheduled_at ? new Date(value.scheduled_at).toISOString().slice(0, 16) : ""); setTitle(value?.title || "Mathematics Clinic Live Meeting"); } })
       .catch((cause) => { if (active) setError(cause instanceof Error ? cause.message : "Live status could not be loaded."); });
     refresh();
-    let stop: () => void = () => {};
-    stop = watchClinicLiveBroadcast((value) => { setBroadcast(value); setScheduledAt(value?.scheduled_at ? new Date(value.scheduled_at).toISOString().slice(0, 16) : ""); });
+    const stop = watchClinicLiveBroadcast((value) => {
+      if (value.audience === audience) {
+        setBroadcast(value);
+        setScheduledAt(value.scheduled_at ? new Date(value.scheduled_at).toISOString().slice(0, 16) : "");
+        setTitle(value.title || "Mathematics Clinic Live Meeting");
+      }
+    });
     return () => { active = false; stop(); };
-  }, []);
+  }, [audience]);
+
   const save = async (mode: "start" | "schedule" | "end") => {
     setBusy(true); setError("");
     try {
-      
       const videoId = mode === "end" ? null : clinicYoutubeVideoId(draft);
       if (mode === "start" && !videoId) throw new Error("Enter a valid YouTube live link or 11-character video ID.");
       if (mode === "schedule" && !scheduledAt) throw new Error("Choose the meeting date and time first.");
       const next = await saveClinicLiveBroadcast({
+        audience,
         youtubeVideoId: mode === "end" ? null : mode === "schedule" ? (broadcast?.youtube_video_id ?? null) : videoId,
         title,
         scheduledAt: mode === "end" ? (broadcast?.scheduled_at ?? null) : scheduledAt ? new Date(scheduledAt).toISOString() : null,
@@ -61,28 +69,38 @@ export function LiveScreen() {
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Live meeting could not be updated."); }
     finally { setBusy(false); }
   };
+
+  if (!director) return <Card>Live meeting controls are available to the Director only.</Card>;
+
   return (
     <div className="space-y-3">
-      <h2 className="font-display text-3xl text-navy">Live meeting</h2>
+      <h2 className="font-display text-3xl text-navy">Live meeting control</h2>
+      <Card>
+        <label className="block text-xs font-semibold">Choose the audience</label>
+        <select className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-3 text-sm" value={audience} onChange={(event) => setAudience(event.target.value as ClinicLiveAudience)}>
+          <option value="student">Students</option>
+          <option value="parent">Parents</option>
+          <option value="teacher">Teachers</option>
+        </select>
+        <p className="mt-2 text-xs text-muted">Only members of the selected audience will see and join this live meeting.</p>
+      </Card>
       {broadcast?.is_live && broadcast.youtube_video_id ? (
-        <Card><p className="font-bold text-clinic">LIVE NOW</p><p className="mt-1 text-sm">{broadcast.title}</p><iframe className="mt-3 aspect-video w-full rounded-2xl" title="Live meeting" src={`https://www.youtube-nocookie.com/embed/${broadcast.youtube_video_id}?autoplay=1&mute=1&playsinline=1`} allow="autoplay; encrypted-media; picture-in-picture" allowFullScreen /></Card>
+        <Card><p className="font-bold text-clinic">LIVE NOW · {audience}</p><p className="mt-1 text-sm">{broadcast.title}</p><iframe className="mt-3 aspect-video w-full rounded-2xl" title="Live meeting" src={`https://www.youtube-nocookie.com/embed/${broadcast.youtube_video_id}?autoplay=1&mute=1&playsinline=1`} allow="autoplay; encrypted-media; picture-in-picture" allowFullScreen /></Card>
       ) : (
-        <Card><p className="font-semibold">No live meeting now.</p>{broadcast?.scheduled_at ? <p className="mt-1 text-sm text-muted">Next meeting: {new Date(broadcast.scheduled_at).toLocaleString([], { weekday: "long", hour: "numeric", minute: "2-digit" })}</p> : null}</Card>
+        <Card><p className="font-semibold">No {audience} live meeting now.</p>{broadcast?.scheduled_at ? <p className="mt-1 text-sm text-muted">Next meeting: {new Date(broadcast.scheduled_at).toLocaleString([], { weekday: "long", hour: "numeric", minute: "2-digit" })}</p> : null}</Card>
       )}
-      {manager ? (
-        <Card>
-          <p className="font-semibold">Manage the clinic-wide live meeting</p>
-          <label className="mt-3 block text-xs font-semibold">Meeting title</label>
-          <input className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-3 text-sm" value={title} onChange={(event) => setTitle(event.target.value)} />
-          <label className="mt-3 block text-xs font-semibold">Schedule date and time</label>
-          <input type="datetime-local" className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-3 text-sm" value={scheduledAt} onChange={(event) => setScheduledAt(event.target.value)} />
-          <Btn className="mt-2 w-full" tone="paper" disabled={busy || !scheduledAt} onClick={() => void save("schedule")}>{busy ? "Saving…" : "Save meeting schedule"}</Btn>
-          <label className="mt-3 block text-xs font-semibold">YouTube live link</label>
-          <input className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-3 text-sm" value={draft} onChange={(event) => setDraft(event.target.value)} placeholder="Paste YouTube live link" />
-          <Btn className="mt-2 w-full" disabled={busy || !draft.trim()} onClick={() => void save("start")}>{busy ? "Starting…" : "Start live meeting"}</Btn>
-          {broadcast?.is_live ? <Btn className="mt-2 w-full" tone="ghost" disabled={busy} onClick={() => void save("end")}>End live meeting</Btn> : null}
-        </Card>
-      ) : null}
+      <Card>
+        <p className="font-semibold">Manage {audience} live meeting</p>
+        <label className="mt-3 block text-xs font-semibold">Meeting title</label>
+        <input className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-3 text-sm" value={title} onChange={(event) => setTitle(event.target.value)} />
+        <label className="mt-3 block text-xs font-semibold">Schedule date and time</label>
+        <input type="datetime-local" className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-3 text-sm" value={scheduledAt} onChange={(event) => setScheduledAt(event.target.value)} />
+        <Btn className="mt-2 w-full" tone="paper" disabled={busy || !scheduledAt} onClick={() => void save("schedule")}>{busy ? "Saving…" : "Save meeting schedule"}</Btn>
+        <label className="mt-3 block text-xs font-semibold">YouTube live link</label>
+        <input className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-3 text-sm" value={draft} onChange={(event) => setDraft(event.target.value)} placeholder="Paste YouTube live link" />
+        <Btn className="mt-2 w-full" disabled={busy || !draft.trim()} onClick={() => void save("start")}>{busy ? "Starting…" : "Start live meeting"}</Btn>
+        {broadcast?.is_live ? <Btn className="mt-2 w-full" tone="ghost" disabled={busy} onClick={() => void save("end")}>End live meeting</Btn> : null}
+      </Card>
       {error ? <p role="alert" className="text-sm text-miss">{error}</p> : null}
     </div>
   );
