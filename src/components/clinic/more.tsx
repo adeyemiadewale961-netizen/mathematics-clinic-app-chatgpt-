@@ -213,6 +213,24 @@ export function ProgressScreen() {
     };
   });
   const chartData = period === "week" ? weekData : monthData;
+
+  const multiplicationProgress = Object.values(activities.reduce((groups, row) => {
+    if (row.activity_type !== "multiplication_table" || row.metadata?.mode !== "progressive") return groups;
+    const tableNumber = Number(row.metadata?.table_number);
+    const correct = Number(row.metadata?.correct);
+    const total = Number(row.metadata?.total ?? 12);
+    if (!Number.isInteger(tableNumber) || tableNumber < 2 || tableNumber > 12 || !Number.isFinite(correct) || total <= 0) return groups;
+    const key = String(tableNumber);
+    const current = groups[key] ?? { table: "Table " + tableNumber, totalCorrect: 0, totalQuestions: 0, sessions: 0 };
+    current.totalCorrect += correct;
+    current.totalQuestions += total;
+    current.sessions += 1;
+    groups[key] = current;
+    return groups;
+  }, {} as Record<string, { table: string; totalCorrect: number; totalQuestions: number; sessions: number }>))
+    .map((row) => ({ ...row, averageCorrect: Number((row.totalCorrect / row.sessions).toFixed(1)) }))
+    .sort((a, b) => Number(a.table.slice(6)) - Number(b.table.slice(6)));
+
   const selectedRows = rowsForDay(selectedDay).sort((a, b) => b.occurred_at.localeCompare(a.occurred_at));
   const selectedCounts = activityCounts(selectedRows);
   const weekTotals = activityCounts(activities.filter((row) => weekKeys.includes(lagosDateKey(row.occurred_at))));
@@ -309,6 +327,23 @@ export function ProgressScreen() {
           </ResponsiveContainer>
         </div>
       </Card>
+      <Card>
+        <h3 className="font-semibold">Multiplication-table mastery</h3>
+        <p className="mt-1 text-xs text-muted">Average correct answers in your 12-question progressive sessions. A score of 9 or more is the mastery target for each table.</p>
+        {multiplicationProgress.length ? (
+          <div className="mt-3 h-52 w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart data={multiplicationProgress} margin={{ top: 8, right: 8, bottom: 4, left: -18 }}>
+                <CartesianGrid strokeDasharray="3 3" />
+                <XAxis dataKey="table" tick={{ fontSize: 10 }} />
+                <YAxis domain={[0, 12]} allowDecimals={false} tick={{ fontSize: 10 }} />
+                <Tooltip />
+                <Bar dataKey="averageCorrect" name="Average correct out of 12" fill="#0f766e" />
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        ) : <p className="mt-3 text-sm text-muted">Your table-by-table progress graph will appear after your first progressive session.</p>}
+      </Card>
       {period === "week" ? (
         <Card>
           <h3 className="font-semibold">Choose a day to see what you did</h3>
@@ -339,6 +374,57 @@ export function ProgressScreen() {
   );
 }
 
+
+function MultiplicationLeaderboardPanel() {
+  const [data, setData] = useState<{
+    available?: boolean; score?: number; state_rank?: number; national_rank?: number;
+    state_total?: number; national_total?: number;
+    standings?: { name: string; state: string; score: number; state_rank: number; national_rank: number }[];
+  } | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const refresh = useCallback(async () => {
+    if (!supabase) return;
+    setLoading(true);
+    try {
+      const { data: result, error: rpcError } = await supabase.rpc("mc_get_my_hourly_multiplication_leaderboard");
+      if (rpcError) throw rpcError;
+      setData(result as typeof data);
+      setError("");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Multiplication standings could not be loaded.");
+    } finally { setLoading(false); }
+  }, []);
+  useEffect(() => { void refresh(); }, [refresh]);
+  return (
+    <Card>
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="font-semibold">Hourly multiplication challenge</h3>
+        <Btn tone="ghost" disabled={loading} onClick={() => void refresh()}>Refresh</Btn>
+      </div>
+      {loading ? <p className="mt-2 text-sm text-muted">Loading your latest result…</p> : null}
+      {error ? <p role="alert" className="mt-2 text-sm text-miss">{error}</p> : null}
+      {!loading && !error && !data?.available ? <p className="mt-2 text-sm text-muted">Your latest state and national result will appear here after you complete an hourly challenge and the hour closes.</p> : null}
+      {data?.available ? <>
+        <p className="mt-2 text-3xl font-bold tabular-nums text-navy">{data.score} / 5</p>
+        <div className="mt-2 grid grid-cols-2 gap-2">
+          <div className="rounded-xl bg-mist p-3"><p className="text-xs text-muted">State rank</p><p className="text-2xl font-bold">#{data.state_rank}</p><p className="text-xs text-muted">of {data.state_total}</p></div>
+          <div className="rounded-xl bg-mist p-3"><p className="text-xs text-muted">National rank</p><p className="text-2xl font-bold">#{data.national_rank}</p><p className="text-xs text-muted">of {data.national_total}</p></div>
+        </div>
+        <h4 className="mt-3 text-sm font-semibold">National top 10</h4>
+        <ol className="mt-2 space-y-1">
+          {(data.standings ?? []).slice(0, 10).map((row) => (
+            <li key={row.national_rank} className="flex items-center justify-between gap-2 rounded-lg border border-line px-3 py-2 text-xs">
+              <span>#{row.national_rank} · {row.name} <span className="text-muted">({row.state})</span></span>
+              <span className="font-semibold tabular-nums">{row.score}/5</span>
+            </li>
+          ))}
+        </ol>
+      </> : null}
+    </Card>
+  );
+}
+
 export function LeaderboardScreen() {
   const me = useClinic((s) => s.me());
   const [rows, setRows] = useState<Record<string, unknown>[]>([]);
@@ -365,6 +451,7 @@ export function LeaderboardScreen() {
         <Btn tone="ghost" disabled={loading} onClick={() => void refresh()}>Refresh</Btn>
       </div>
       <p className="text-xs text-muted">Official competition standings.</p>
+      <MultiplicationLeaderboardPanel />
       {error ? <p role="alert" className="text-sm text-miss">{error}</p> : null}
       <ol className="space-y-2">
         {rows.map((row) => (
