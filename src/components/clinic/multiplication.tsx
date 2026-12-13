@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Check, Mic, MicOff } from "lucide-react";
+import { Check, Mic, MicOff, Volume2 } from "lucide-react";
 import { Btn, Card } from "@/components/clinic/chrome";
 import { playCorrect, playWrong } from "@/lib/clinic/audio";
 import { getCurrentMultiplicationRound, submitMultiplicationAnswer, type MultiplicationRound } from "@/lib/clinic/backend-auth";
@@ -51,6 +51,8 @@ export function MultiplicationChallenge() {
   const [result, setResult] = useState<{ rank: number; total: number; points: number; elapsed: number } | null>(null);
   const [error, setError] = useState("");
   const recognition = useRef<SpeechRecognitionLike | null>(null);
+  const spokenPromptKey = useRef("");
+  const spokenFeedback = useRef("");
   const screen = stacks[activeTab]?.at(-1) ?? { name: "home" as const };
   const busy = ["video","live","session","review","comp","competitions","call"].includes(screen.name);
 
@@ -78,7 +80,36 @@ export function MultiplicationChallenge() {
     return () => { alive = false; window.clearInterval(timer); document.removeEventListener("visibilitychange", onVisible); };
   }, [me?.id, me?.role, busy, activeTab, screen.name, result, round]);
 
-  useEffect(() => () => { recognition.current?.stop(); }, []);
+  useEffect(() => () => {
+    recognition.current?.stop();
+    if (typeof window !== "undefined") window.speechSynthesis?.cancel();
+  }, []);
+
+  const speak = (text: string) => {
+    if (typeof window === "undefined" || !("speechSynthesis" in window)) return false;
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.lang = "en-NG";
+    utterance.rate = 0.92;
+    const voices = window.speechSynthesis.getVoices();
+    utterance.voice = voices.find((voice) => voice.lang.toLowerCase() === "en-ng")
+      ?? voices.find((voice) => voice.lang.toLowerCase().startsWith("en-gb"))
+      ?? voices.find((voice) => voice.lang.toLowerCase().startsWith("en"))
+      ?? null;
+    window.speechSynthesis.speak(utterance);
+    return true;
+  };
+
+  useEffect(() => {
+    if (!round || result) return;
+    const question = round.questions?.[answered];
+    if (!question) return;
+    const key = String(round.round_id ?? round.attempt_id) + ":" + answered;
+    if (spokenPromptKey.current === key) return;
+    spokenPromptKey.current = key;
+    const spokenQuestion = question.prompt.replace(/×/g, " times ").replace(/=/g, " equals ");
+    speak("Question " + (answered + 1) + ". " + spokenQuestion);
+  }, [round?.round_id, round?.attempt_id, answered, result]);
 
   const startSpeech = () => {
     const Speech = (window as SpeechWindow).SpeechRecognition || (window as SpeechWindow).webkitSpeechRecognition;
@@ -108,7 +139,14 @@ export function MultiplicationChallenge() {
     setError("");
     try {
       const response = await submitMultiplicationAnswer(round.attempt_id, answered + 1, Number(answer.trim()));
-      if (response.correct) playCorrect(); else playWrong();
+      if (response.correct) {
+        playCorrect();
+        spokenFeedback.current = "Correct. Well done.";
+      } else {
+        playWrong();
+        spokenFeedback.current = "That is not correct. Keep trying.";
+      }
+      speak(spokenFeedback.current);
       setCorrect(response.correct_count);
       setAnswered((value) => value + 1);
       setAnswer("");
@@ -151,10 +189,14 @@ export function MultiplicationChallenge() {
         ) : (
           <>
             <h2 className="font-display text-2xl text-navy">Multiplication table</h2>
-            <p className="text-sm text-muted">Five quick questions. Answer by speaking or typing.</p>
+            <p className="text-sm text-muted">A new five-question round starts every 10 minutes. It stays open until you finish. Answer by speaking or typing.</p>
             <div className="rounded-2xl bg-mist px-4 py-7 text-center">
               <p className="text-xs font-semibold text-muted">QUESTION {answered + 1}</p>
               <p className="mt-2 text-4xl font-bold tabular-nums text-navy">{question?.prompt ?? "Loading question…"}</p>
+              <button type="button" onClick={() => question && speak("Question " + (answered + 1) + ". " + question.prompt.replace(/×/g, " times ").replace(/=/g, " equals "))}
+                className="mx-auto mt-3 inline-flex min-h-10 items-center gap-2 rounded-full border border-line px-4 text-sm font-semibold text-navy" aria-label="Read question aloud">
+                <Volume2 className="size-4" /> Read question aloud
+              </button>
             </div>
             <div className="flex items-center gap-2">
               <button type="button" aria-label={listening ? "Stop voice input" : "Speak answer"} onClick={() => listening ? recognition.current?.stop() : startSpeech()}
