@@ -148,4 +148,4 @@ begin
   end if;
   return jsonb_build_object('available',false);
 end;
-$;
+$$;
