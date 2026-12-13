@@ -348,7 +348,7 @@ Deno.serve(async (req: Request) => {
     if (orderedQuestions.length !== attemptQuestionIds.length) return fail("One or more selected questions are no longer approved.", 409);
     return reply({
       ok: true,
-      attempt: { id: attempt.id, started_at: attempt.started_at, deadline_at: attempt.deadline_at, total: orderedQuestions.length, score: attempt.score },
+      attempt: { id: attempt.id, started_at: attempt.started_at, deadline_at: attempt.deadline_at, total: orderedQuestions.length, score: attempt.score, responses: attempt.responses ?? {} },
       questions: orderedQuestions,
     });
   }
