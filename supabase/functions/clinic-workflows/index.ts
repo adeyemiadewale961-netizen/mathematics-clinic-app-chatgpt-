@@ -296,6 +296,94 @@ Deno.serve(async (req: Request) => {
     return reply({ ok: true, invite: updated });
   }
 
+  if (action === "local_competition_paper_start") {
+    if (!isUuid(body.competition_id)) return fail("Choose a valid Local Competition.");
+    const { data: competition, error: competitionError } = await db.from("mc_competitions")
+      .select("id,status,competition_tier,settings").eq("id", body.competition_id)
+      .eq("competition_tier", "local").maybeSingle();
+    if (competitionError || !competition || competition.status !== "active") return fail("This Local Competition is no longer open.", 409);
+    const { data: stage, error: stageError } = await db.from("mc_competition_stages")
+      .select("id").eq("competition_id", competition.id).eq("stage_number", 1).eq("status", "active").maybeSingle();
+    if (stageError || !stage) return fail("The Local Competition paper is not active.", 409);
+    const { data: entry, error: entryError } = await db.from("mc_competition_entries")
+      .select("id").eq("competition_id", competition.id).eq("stage_id", stage.id).eq("user_id", userId).maybeSingle();
+    if (entryError || !entry) return fail("Accept the invitation before opening this competition paper.", 403);
+    const { data: links, error: linksError } = await db.from("mc_competition_stage_questions")
+      .select("question_id,sort_order").eq("stage_id", stage.id).order("sort_order");
+    if (linksError || !links?.length) return fail("This competition has no selected Question Bank paper.", 409);
+    const questionIds = links.map((row: Record<string, unknown>) => String(row.question_id));
+    const { data: existing, error: existingError } = await db.from("mc_local_competition_attempts")
+      .select("*").eq("stage_id", stage.id).eq("user_id", userId).maybeSingle();
+    if (existingError) return fail("Your competition attempt could not be checked.", 503);
+    if (existing?.status === "completed") return fail("You have already completed this Local Competition paper.", 409);
+    let attempt = existing;
+    if (!attempt) {
+      const settings = competition.settings && typeof competition.settings === "object" ? competition.settings as Record<string, unknown> : {};
+      const deadline = settings.mode === "countdown"
+        ? new Date(Date.now() + Math.max(1, Math.min(120, Number(settings.duration_minutes) || 10)) * 60_000).toISOString()
+        : null;
+      const { data: created, error: createError } = await db.from("mc_local_competition_attempts").insert({
+        competition_id: competition.id, stage_id: stage.id, user_id: userId,
+        question_ids: questionIds, deadline_at: deadline,
+      }).select("*").single();
+      if (createError || !created) return fail("Your competition paper could not be opened.", 503);
+      attempt = created;
+    }
+    const attemptQuestionIds = Array.isArray(attempt.question_ids) ? attempt.question_ids : questionIds;
+    const { data: questionRows, error: questionRowsError } = await db.from("mc_question_bank")
+      .select("id,level,topic,subtopic,prompt,options,exam_type,exam_year,source_question_number,source_part,difficulty")
+      .in("id", attemptQuestionIds).eq("status", "approved");
+    if (questionRowsError || !questionRows) return fail("The selected competition questions could not be loaded.", 503);
+    const byId = new Map(questionRows.map((row: Record<string, unknown>) => [String(row.id), row]));
+    const orderedQuestions = attemptQuestionIds.map((id: string) => byId.get(String(id))).filter(Boolean);
+    if (orderedQuestions.length !== attemptQuestionIds.length) return fail("One or more selected questions are no longer approved.", 409);
+    return reply({
+      ok: true,
+      attempt: { id: attempt.id, started_at: attempt.started_at, deadline_at: attempt.deadline_at, total: orderedQuestions.length, score: attempt.score },
+      questions: orderedQuestions,
+    });
+  }
+
+  if (action === "local_competition_paper_answer") {
+    if (!isUuid(body.attempt_id) || !isUuid(body.question_id) || !["A","B","C","D","E"].includes(String(body.choice))) {
+      return fail("The attempt, question, or selected answer is invalid.");
+    }
+    const { data: attempt, error: attemptError } = await db.from("mc_local_competition_attempts")
+      .select("*").eq("id", body.attempt_id).eq("user_id", userId).maybeSingle();
+    if (attemptError || !attempt) return fail("Your Local Competition attempt could not be found.", 404);
+    if (attempt.status !== "in_progress") return fail("This competition paper is no longer accepting answers.", 409);
+    if (attempt.deadline_at && Date.parse(attempt.deadline_at) <= Date.now()) {
+      await db.from("mc_local_competition_attempts").update({ status: "expired", completed_at: new Date().toISOString() }).eq("id", attempt.id);
+      return fail("The countdown has ended. Your answers have been saved.", 409);
+    }
+    const questionIds = Array.isArray(attempt.question_ids) ? attempt.question_ids.map(String) : [];
+    const questionId = String(body.question_id);
+    if (!questionIds.includes(questionId)) return fail("This question is not part of your competition paper.", 403);
+    const responses = attempt.responses && typeof attempt.responses === "object" ? attempt.responses as Record<string, unknown> : {};
+    if (Object.prototype.hasOwnProperty.call(responses, questionId)) {
+      const { data: priorAnswer } = await db.from("mc_question_answers").select("correct_answer").eq("question_id", questionId).maybeSingle();
+      return reply({ ok: true, duplicate: true, is_correct: String(priorAnswer?.correct_answer ?? "").toUpperCase() === String(body.choice), score: Number(attempt.score), completed: attempt.status === "completed" });
+    }
+    const { data: answerRow, error: answerError } = await db.from("mc_question_answers")
+      .select("correct_answer").eq("question_id", questionId).maybeSingle();
+    if (answerError || !answerRow) return fail("The answer key for this question is not available.", 503);
+    const correct = String(answerRow.correct_answer).trim().toUpperCase() === String(body.choice);
+    const nextScore = Number(attempt.score) + (correct ? 1 : 0);
+    const nextResponses = { ...responses, [questionId]: String(body.choice) };
+    const completed = questionIds.every((id: string) => Object.prototype.hasOwnProperty.call(nextResponses, id));
+    const { error: saveError } = await db.from("mc_local_competition_attempts").update({
+      responses: nextResponses, score: nextScore,
+      status: completed ? "completed" : "in_progress",
+      completed_at: completed ? new Date().toISOString() : null,
+    }).eq("id", attempt.id).eq("user_id", userId).eq("status", "in_progress");
+    if (saveError) return fail("Your answer could not be saved.", 503);
+    if (completed) {
+      await db.from("mc_competition_entries").update({ score: nextScore })
+        .eq("competition_id", attempt.competition_id).eq("stage_id", attempt.stage_id).eq("user_id", userId);
+    }
+    return reply({ ok: true, duplicate: false, is_correct: correct, score: nextScore, completed });
+  }
+
   if (action === "competition_create") {
     if (!requireRole(staffRoles)) return fail("Competition administration permission is required.", 403);
     const title = asText(body.title, 200);
