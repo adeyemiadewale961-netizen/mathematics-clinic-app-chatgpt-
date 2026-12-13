@@ -3,7 +3,7 @@ import { supabase } from "@/lib/auth/supabase-client";
 import { Btn, Card } from "@/components/clinic/chrome";
 import { purchaseCloudSolution, loadPurchasedVideoSolution, loadPurchasedWrittenSolution } from "@/lib/clinic/question-bank";
 
-type BankQuestion = { id: string; level: number; topic: string; subtopic: string | null; prompt: string; options: string[]; exam_type: string | null; exam_year: string | null };
+type BankQuestion = { id: string; level: number; topic: string; subtopic: string | null; additional_topics: string[] | null; prompt: string; options: string[]; exam_type: string | null; exam_year: string | null };
 type QuestionLink = { id: string; question_id: string; is_classwork: boolean; sort_order: number };
 type VideoSolution = { id: string; question_id: string; title: string; coin_cost: number };
 type SolutionMeta = { written_solution_available: boolean; written_solution_coin_cost: number | null; video_solutions: VideoSolution[] };
@@ -12,10 +12,12 @@ const youtubeEmbedUrl = (value: string) => {
   return id ? "https://www.youtube-nocookie.com/embed/" + id : value;
 };
 
-export function LessonQuestionBankLinks({ topicId, topicTitle, lessonUnitId, canEdit, canUnlockSolutions }: {
-  topicId: string; topicTitle: string; lessonUnitId: string; canEdit: boolean; canUnlockSolutions: boolean;
+export function LessonQuestionBankLinks({ lessonUnitId, canEdit, canUnlockSolutions }: {
+  lessonUnitId: string; canEdit: boolean; canUnlockSolutions: boolean;
 }) {
   const [questions, setQuestions] = useState<BankQuestion[]>([]);
+  const [bankTopicOptions, setBankTopicOptions] = useState<string[]>([]);
+  const [questionTopicFilter, setQuestionTopicFilter] = useState("");
   const [links, setLinks] = useState<QuestionLink[]>([]);
   const [selected, setSelected] = useState<string[]>([]);
   const [classwork, setClasswork] = useState<string[]>([]);
@@ -30,35 +32,28 @@ export function LessonQuestionBankLinks({ topicId, topicTitle, lessonUnitId, can
     let active = true;
     if (!supabase || !lessonUnitId) return;
     void (async () => {
-      const [topicResult, linkResult] = await Promise.all([
-        supabase.from("mc_lesson_topics").select("id,title,parent_topic_id").eq("id",topicId).maybeSingle(),
+      const [linkResult, questionResult] = await Promise.all([
         supabase.from("mc_lesson_unit_questions").select("id,question_id,is_classwork,sort_order").eq("lesson_unit_id",lessonUnitId).order("sort_order"),
+        supabase.from("mc_question_bank").select("id,level,topic,subtopic,additional_topics,prompt,options,exam_type,exam_year").eq("status","approved").order("created_at",{ascending:false}).limit(1000),
       ]);
-      if (topicResult.error) throw topicResult.error;
       if (linkResult.error) throw linkResult.error;
-      const parentId = topicResult.data?.parent_topic_id;
-      let parentTitle = "";
-      if (parentId) {
-        const parent = await supabase.from("mc_lesson_topics").select("title").eq("id",parentId).maybeSingle();
-        if (parent.error) throw parent.error;
-        parentTitle = parent.data?.title ?? "";
-      }
-      const questionResult = await supabase.from("mc_question_bank")
-        .select("id,level,topic,subtopic,prompt,options,exam_type,exam_year")
-        .eq("status","approved").order("created_at",{ascending:false}).limit(1000);
       if (questionResult.error) throw questionResult.error;
       if (!active) return;
       const linkedRows = (linkResult.data ?? []) as QuestionLink[];
       const linkedIds = new Set(linkedRows.map((row)=>row.question_id));
       const candidateRows = (questionResult.data ?? []) as BankQuestion[];
+      const topicNames = new Set<string>();
+      for (const question of candidateRows) {
+        if (question.topic) topicNames.add(question.topic);
+        if (question.subtopic) topicNames.add(question.subtopic);
+        for (const extra of question.additional_topics ?? []) if (extra) topicNames.add(extra);
+      }
+      setBankTopicOptions([...topicNames].sort((a,b)=>a.localeCompare(b)));
       const filtered = canEdit
-        ? candidateRows.filter((question) => {
-            const primary = question.topic.trim().toLocaleUpperCase();
-            const secondary = (question.subtopic ?? "").trim().toLocaleUpperCase();
-            const title = topicTitle.trim().toLocaleUpperCase();
-            const parent = parentTitle.trim().toLocaleUpperCase();
-            return primary === title || secondary === title;
-          })
+        ? candidateRows.filter((question) => !questionTopicFilter
+          || question.topic === questionTopicFilter
+          || question.subtopic === questionTopicFilter
+          || (question.additional_topics ?? []).includes(questionTopicFilter))
         : candidateRows.filter((question)=>linkedIds.has(question.id));
       const visibleIds = canEdit ? filtered.map((question)=>question.id) : [...linkedIds];
       const solutionResult = canUnlockSolutions && !canEdit && visibleIds.length
@@ -73,7 +68,7 @@ export function LessonQuestionBankLinks({ topicId, topicTitle, lessonUnitId, can
       setClasswork(linkedRows.filter((row)=>row.is_classwork).map((row)=>row.question_id));
     })().catch((cause)=>{ if(active) setError(cause instanceof Error ? cause.message : "Lesson questions could not be loaded."); });
     return ()=>{active=false;};
-  },[topicId,topicTitle,lessonUnitId,canEdit,canUnlockSolutions]);
+  },[lessonUnitId,canEdit,canUnlockSolutions,questionTopicFilter]);
 
   const visibleQuestions = useMemo(()=>questions.filter((question)=>canEdit || links.some((link)=>link.question_id===question.id)),[questions,links,canEdit]);
   const unlockWritten = async (questionId: string) => {
@@ -122,7 +117,8 @@ export function LessonQuestionBankLinks({ topicId, topicTitle, lessonUnitId, can
   if(!canEdit && !visibleQuestions.length)return null;
   return <section className="mt-3 rounded-xl border border-line p-3">
     <h5 className="font-semibold">{canEdit?"Attach Question Bank items":"Questions for this lesson"}</h5>
-    <p className="mt-1 text-xs text-muted">{canEdit?"Select approved questions from this topic. Mark any that should be free classwork. Add the question's YouTube solution separately in its Question Bank record.":"These questions come directly from the approved Question Bank."}</p>
+    <p className="mt-1 text-xs text-muted">{canEdit?"Select any approved Question Bank item, regardless of curriculum wording. Mark any that should be free classwork. Add each YouTube solution to its Question Bank record.":"These questions come directly from the approved Question Bank."}</p>
+    {canEdit?<select className="mt-2 min-h-10 w-full rounded-lg border border-line bg-card px-3 text-sm" value={questionTopicFilter} onChange={(event)=>setQuestionTopicFilter(event.target.value)}><option value="">All Question Bank topics</option>{bankTopicOptions.map((topic)=><option key={topic} value={topic}>{topic}</option>)}</select>:null}
     {error?<p role="alert" className="mt-2 text-sm text-miss">{error}</p>:null}
     {notice?<p role="status" className="mt-2 text-xs text-clinic">{notice}</p>:null}
     <div className="mt-2 space-y-3">
