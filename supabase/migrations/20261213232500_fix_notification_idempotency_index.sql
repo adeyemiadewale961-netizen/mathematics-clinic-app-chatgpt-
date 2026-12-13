@@ -1,0 +1,1 @@
+drop index if exists public.mc_notifications_idempotency_key_uidx; create unique index mc_notifications_idempotency_key_uidx on public.mc_notifications(idempotency_key);
