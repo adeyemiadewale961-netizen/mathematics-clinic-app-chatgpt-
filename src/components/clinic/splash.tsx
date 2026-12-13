@@ -65,6 +65,8 @@ export function AnimatedClinicLogo({ className = "" }: { className?: string }) {
     let stopped = false;
     let width = 0;
     let height = 0;
+    const mask = document.createElement("canvas");
+    const maskCtx = mask.getContext("2d");
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const cycleDuration = reducedMotion ? 1 : 1750;
     const cyclePause = reducedMotion ? 0 : 2100;
@@ -82,11 +84,9 @@ export function AnimatedClinicLogo({ className = "" }: { className?: string }) {
       if (stopped || !image.complete || !image.naturalWidth) return;
       const elapsed = (now - start) % (cycleDuration + cyclePause);
       const progress = reducedMotion ? 1 : Math.min(1, elapsed / cycleDuration);
-      const mask = document.createElement("canvas");
-      mask.width = width;
-      mask.height = height;
-      const maskCtx = mask.getContext("2d");
       if (!maskCtx) return;
+      if (mask.width !== width || mask.height !== height) { mask.width = width; mask.height = height; }
+      maskCtx.clearRect(0, 0, width, height);
       maskCtx.lineCap = "round";
       maskCtx.lineJoin = "round";
       maskCtx.strokeStyle = "#000";
@@ -111,7 +111,7 @@ export function AnimatedClinicLogo({ className = "" }: { className?: string }) {
       ctx.fillStyle = dark ? "#000000" : "#ffffff";
       ctx.fillRect(0, 0, width, height);
       ctx.globalCompositeOperation = "source-over";
-      frame = window.requestAnimationFrame((next) => paint(next, start));
+      if (!reducedMotion) frame = window.requestAnimationFrame((next) => paint(next, start));
     };
 
     resize();
@@ -120,11 +120,8 @@ export function AnimatedClinicLogo({ className = "" }: { className?: string }) {
     const begin = () => {
       if (stopped) return;
       const start = performance.now();
-      if (reducedMotion) {
-        paint(start, start);
-      } else {
-        frame = window.requestAnimationFrame((now) => paint(now, start));
-      }
+      if (reducedMotion) paint(start + cycleDuration, start);
+      else frame = window.requestAnimationFrame((now) => paint(now, start));
     };
     if (image.complete) begin();
     else image.onload = begin;
