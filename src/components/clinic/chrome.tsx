@@ -256,7 +256,7 @@ export function Shell({ children }: { children: ReactNode }) {
       const { data } = await supabase.from("mc_customer_menu_layout").select("menu_key,item_order").eq("menu_key","main").maybeSingle();
       if (live && data?.item_order?.length) {
         const allowed = TABS.map((item) => item.id).filter((id) => id !== "more");
-        const next = [...new Set((data.item_order as string[]).filter((id): id is TabId => allowed.includes(id as TabId)))];
+        const next = [...new Set((data.item_order as string[]).filter((id): id is TabId => allowed.includes(id as Exclude<TabId, "more">)))];
         if (!next.includes("home")) next.unshift("home");
         setMenuMain(next);
       }
