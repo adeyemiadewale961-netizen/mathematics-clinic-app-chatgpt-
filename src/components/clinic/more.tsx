@@ -365,16 +365,16 @@ export function ProgressScreen() {
       </Card>
       <Card>
         <h3 className="font-semibold">Hourly challenge score trend</h3>
-        <p className="mt-1 text-xs text-muted">Your latest completed five-question challenges, showing how your scores are changing.</p>
+        <p className="mt-1 text-xs text-muted">Your latest completed 12-question challenges, showing how your scores are changing.</p>
         {hourlyChallengeScores.length ? (
           <div className="mt-3 h-48 w-full">
             <ResponsiveContainer width="100%" height="100%">
               <LineChart data={hourlyChallengeScores} margin={{ top: 8, right: 8, bottom: 4, left: -18 }}>
                 <CartesianGrid strokeDasharray="3 3" />
                 <XAxis dataKey="label" tick={{ fontSize: 9 }} />
-                <YAxis domain={[0, 5]} allowDecimals={false} tick={{ fontSize: 10 }} />
+                <YAxis domain={[0, 12]} allowDecimals={false} tick={{ fontSize: 10 }} />
                 <Tooltip />
-                <Line type="monotone" dataKey="score" name="Correct out of 5" stroke="#1d4ed8" strokeWidth={3} dot={{ r: 3 }} />
+                <Line type="monotone" dataKey="score" name="Correct out of 12" stroke="#1d4ed8" strokeWidth={3} dot={{ r: 3 }} />
               </LineChart>
             </ResponsiveContainer>
           </div>
