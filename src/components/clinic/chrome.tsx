@@ -42,6 +42,7 @@ import { screenBrief, screenTitle, useClinic } from "@/lib/clinic/store";
 import type { FeatureId, Screen, TabId } from "@/lib/clinic/types";
 import { TABS } from "@/lib/clinic/types";
 import { supabase } from "@/lib/auth/supabase-client";
+import { AnimatedClinicLogo } from "@/components/clinic/splash";
 
 export function ThemeSwitch() {
   const theme = useClinic((s) => s.theme);
@@ -419,7 +420,11 @@ export function Shell({ children }: { children: ReactNode }) {
                   onPointerUp={() => { if (hold.current) window.clearTimeout(hold.current); }}
                   onPointerLeave={() => { if (hold.current) window.clearTimeout(hold.current); }}
                   onClick={() => { if (!staffTriggered.current) push({ name: "settings" }); }}>
-                  <img src={logo} alt="" className="size-9 bg-black object-cover" />
+                  {screen.name === "home" ? (
+                    <AnimatedClinicLogo className="size-9 rounded-xl object-contain" />
+                  ) : (
+                    <img src={logo} alt="" className="size-9 bg-black object-cover" />
+                  )}
                 </button>
                 <span className="truncate text-sm font-bold">Mathematics Clinic</span>
               </div>
