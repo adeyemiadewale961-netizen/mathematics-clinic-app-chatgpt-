@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Area, Btn, Card, Field } from "@/components/clinic/chrome";
 import { compLabel, useClinic } from "@/lib/clinic/store";
+import { supabase } from "@/lib/auth/supabase-client";
 import type { CompKind } from "@/lib/clinic/types";
 
 function formatCompetitionDate(value: unknown) {
@@ -103,6 +104,8 @@ function LocalCompetitionDesk() {
   const [mode, setMode] = useState<"normal" | "countdown">("normal");
   const [questionCount, setQuestionCount] = useState("20");
   const [durationMinutes, setDurationMinutes] = useState("10");
+  const [topicOptions, setTopicOptions] = useState<Array<{id:string;title:string;parent_topic_id:string|null}>>([]);
+  const [selectedTopicIds, setSelectedTopicIds] = useState<string[]>([]);
   const [contacts, setContacts] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -116,12 +119,21 @@ function LocalCompetitionDesk() {
     }
   }, []);
   useEffect(() => { void refresh(); }, [refresh]);
+  useEffect(() => {
+    let active = true;
+    if (!supabase) return;
+    void supabase.from("mc_lesson_topics").select("id,title,parent_topic_id").eq("is_published", true).order("sort_order")
+      .then(({data,error}) => { if (!active) return; if (error) setMessage("Curriculum topics could not be loaded: " + error.message); else setTopicOptions((data ?? []) as Array<{id:string;title:string;parent_topic_id:string|null}>); });
+    return () => { active = false; };
+  }, []);
   const createRoom = async () => {
     setBusy(true); setMessage("");
     try {
-      const result = await createLocalCompetition({ title: title.trim() || "Local Competition", mode, question_count: Number(questionCount), duration_minutes: mode === "countdown" ? Number(durationMinutes) : undefined });
+      if (!selectedTopicIds.length) throw new Error("Select at least one curriculum topic or subtopic for this competition.");
+      const result = await createLocalCompetition({ title: title.trim() || "Local Competition", mode, question_count: Number(questionCount), topic_ids: selectedTopicIds, duration_minutes: mode === "countdown" ? Number(durationMinutes) : undefined });
       setMessage(result.charged ? `Your Local Competition is open. ${result.configured_fee} coins were charged. Invite friends using their phone number or Clinic ID.` : `Your Local Competition is open. The configured ${result.configured_fee}-coin fee was not charged because coin charging is temporarily disabled. Invite your friends.`);
       setTitle("Local Competition");
+      setSelectedTopicIds([]);
       await refresh();
       setContacts((current) => ({ ...current, [String(result.competition.id)]: current[String(result.competition.id)] ?? "" }));
     } catch (cause) {
@@ -161,6 +173,11 @@ function LocalCompetitionDesk() {
       </div>
       <p className="mt-1 text-sm text-muted">Create a private challenge whenever you want—even at night or midnight. Invite more than one friend using a Mathematics Clinic ID or phone number.</p>
       <Field value={title} onChange={(event) => setTitle(event.target.value)} placeholder="Competition name" aria-label="Local Competition name" />
+      <label className="mt-2 block text-xs font-semibold text-muted">Choose topics and subtopics</label>
+      <select multiple size={6} className="mt-1 min-h-36 w-full rounded-xl border border-line bg-card px-3 py-2 text-sm" value={selectedTopicIds} onChange={(event) => setSelectedTopicIds(Array.from(event.target.selectedOptions).map((option) => option.value))} aria-label="Competition topics">
+        {topicOptions.map((topic) => <option key={topic.id} value={topic.id}>{topic.parent_topic_id ? "↳ " : ""}{topic.title}</option>)}
+      </select>
+      <p className="text-xs text-muted">Questions will be drawn only from approved Question Bank items under the selected curriculum topics. Hold Ctrl or use your phone’s multi-select gesture to choose more than one.</p>
       <label className="mt-2 block text-xs font-semibold text-muted">Competition mode</label>
       <select className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-3 text-sm" value={mode} onChange={(event) => setMode(event.target.value as "normal" | "countdown")} aria-label="Local Competition mode">
         <option value="normal">Normal · same question count for everyone</option>
