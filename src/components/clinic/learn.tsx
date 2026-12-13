@@ -332,19 +332,19 @@ function CloudPractice({ level }: { level: Level }) {
   const [writtenSolution, setWrittenSolution] = useState("");
   const [videoSolution, setVideoSolution] = useState<{id:string;title:string;video_url:string}|null>(null);
   const [coinBalance, setCoinBalance] = useState<number|null>(null);
-  const [topicOptions, setTopicOptions] = useState<Array<{id:string;title:string;parent_topic_id:string|null}>>([]);
+  const [topicOptions, setTopicOptions] = useState<Array<{value:string;label:string}>>([]);
   const [selectedTopicIds, setSelectedTopicIds] = useState<string[]>([]);
   const question = paper?.questions[cursor];
   useEffect(() => {
     let active = true;
     if (!supabase) return;
-    void supabase.from("mc_lesson_topics").select("id,title,parent_topic_id").eq("is_published", true).order("sort_order")
-      .then(({data,error}) => { if (!active) return; if (!error) setTopicOptions((data ?? []) as Array<{id:string;title:string;parent_topic_id:string|null}>); });
+    void supabase.from("mc_question_bank").select("level,additional_levels,topic,subtopic,additional_topics").eq("status","approved").order("topic").limit(1000)
+      .then(({data,error}) => { if (!active) return; if (error) return; const rows = (data ?? []) as Array<{level:number;additional_levels:number[]|null;topic:string;subtopic:string|null;additional_topics:string[]|null}>; const options = new Map<string,string>(); for (const row of rows) { if (Number(row.level) !== level && !(row.additional_levels ?? []).map(Number).includes(level)) continue; if (row.topic) options.set("topic:"+row.topic,row.topic); if (row.subtopic) options.set("subtopic:"+row.subtopic,"↳ "+row.topic+" — "+row.subtopic); for (const extra of row.additional_topics ?? []) options.set("subtopic:"+extra,"↳ "+row.topic+" — "+extra); } setTopicOptions([...options].map(([value,label])=>({value,label}))); });
     return () => { active = false; };
   }, []);
   const start = async () => {
     setBusy(true); setError("");
-    try { const selectedTitles = selectedTopicIds.map((id) => topicOptions.find((topic) => topic.id === id)?.title).filter((title): title is string => Boolean(title)); const next = await startServerPractice({level,count:10,topics:selectedTitles}); setPaper(next); setCursor(0); setPicked(null); setResult(null); setFinalScore(0); setWrittenSolution(""); setVideoSolution(null); setSolutionNote(""); }
+    try { const selectedTitles = selectedTopicIds.map((value) => value.startsWith("topic:") ? value.slice(6) : value.startsWith("subtopic:") ? value.slice(9) : value); const next = await startServerPractice({level,count:10,topics:selectedTitles}); setPaper(next); setCursor(0); setPicked(null); setResult(null); setFinalScore(0); setWrittenSolution(""); setVideoSolution(null); setSolutionNote(""); }
     catch (e) { setError(e instanceof Error ? e.message : "Secure practice could not start."); }
     finally { setBusy(false); }
   };
@@ -392,7 +392,7 @@ function CloudPractice({ level }: { level: Level }) {
           <summary className="cursor-pointer text-sm font-semibold">Choose topics (optional)</summary>
           <p className="mt-2 text-xs text-muted">Leave all unchecked to practise across every approved topic for your level.</p>
           <div className="mt-2 max-h-52 space-y-2 overflow-y-auto">
-            {topicOptions.map((topic) => <label key={topic.id} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={selectedTopicIds.includes(topic.id)} onChange={(event) => setSelectedTopicIds((current) => event.target.checked ? [...current, topic.id] : current.filter((id) => id !== topic.id))}/><span>{topic.parent_topic_id ? "↳ " : ""}{topic.title}</span></label>)}
+            {topicOptions.map((topic) => <label key={topic.value} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={selectedTopicIds.includes(topic.value)} onChange={(event) => setSelectedTopicIds((current) => event.target.checked ? [...current, topic.value] : current.filter((id) => id !== topic.value))}/><span>{topic.label}</span></label>)}
           </div>
         </details>
         <Btn className="mt-2" disabled={busy} onClick={()=>void start()}>{busy?"Starting…":"Start secure practice"}</Btn>
