@@ -52,7 +52,10 @@ export function ClinicRoot() {
     void Promise.resolve(useClinic.persist.rehydrate()).then(async () => {
       if (!live) return;
       const state = useClinic.getState();
-      // A fresh app launch starts at Home; account/session and saved work remain intact.
+      // Keep the previous destination available for an optional recall after returning Home.
+      const previousStack = state.stacks[state.activeTab] ?? [];
+      const hadPreviousActivity = state.activeTab !== "home" || previousStack.length > 1;
+      state.setRecallTarget(hadPreviousActivity ? { activeTab: state.activeTab, stacks: state.stacks, paperTab: state.paperTab, lessonHold: state.lessonHold } : null);
       state.resetNavigationToHome();
       if (!state.themeChosen) state.setLook({ theme: "soft", themeChosen: true });
       document.documentElement.dataset.theme = useClinic.getState().theme;
