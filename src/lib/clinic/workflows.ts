@@ -154,7 +154,7 @@ export const createLocalCompetition = (input: {
   title?: string;
   mode: "normal" | "countdown";
   question_count: number;
-  topic_ids: string[];
+  topic_names: string[];
   level: 1 | 2 | 3;
   difficulty: "easy" | "medium" | "hard" | "mixed";
   duration_minutes?: number;
