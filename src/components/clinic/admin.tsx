@@ -3,6 +3,7 @@ import { Btn, Card, Field, Area } from "@/components/clinic/chrome";
 import { useClinic } from "@/lib/clinic/store";
 import { FEATURES, LEVELS, type Choice, type DriveVault, type Level, type SubAdmin } from "@/lib/clinic/types";
 import { pullYoutube } from "@/lib/clinic/youtube";
+import { NavigationLayoutControls } from "@/components/clinic/navigation";
 import { supabase } from "@/lib/auth/supabase-client";
 import { getMyClinicStaffAccess, giftClinicCoins, listClinicDriveMedia, loadAdminClinicAdverts, previewClinicDriveMedia, reviewClinicDriveMedia, setClinicAdvertAudioOverride, setClinicCoinGiftPermission, type ClinicAdminAdvert, type ClinicDriveMedia } from "@/lib/clinic/backend-auth";
 
@@ -505,6 +506,7 @@ export function AdminScreen() {
 
       {lead ? (
         <div hidden={deskSection !== "controls"}>
+          <NavigationLayoutControls />
           <Card>
             <h3 className="font-semibold">Focused screen layout</h3>
             <p className="mt-1 text-sm text-muted">When ON, the bottom tab bar is hidden after opening a section so the content gets more room. Home keeps the tab bar visible. Use the Tabs button in the header to switch sections. Turn this OFF to keep all tabs visible all the time.</p>
