@@ -368,7 +368,7 @@ function MultiplicationControls() {
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Settings could not be saved."); }
     finally { setSaving(false); }
   };
-  const numberField = (key: keyof typeof settings, label: string, min: number, max: number, suffix = "") => (
+  const numberField = (key: "competition_minute" | "progressive_per_hour" | "school_start_hour" | "school_end_hour" | "level1_seconds" | "level2_seconds" | "level3_seconds", label: string, min: number, max: number, suffix = "") => (
     <label className="block text-xs font-semibold">{label}
       <Field className="mt-1" type="number" min={min} max={max} value={settings[key]} onChange={(event) => setSettings((current) => ({ ...current, [key]: Number(event.target.value) }))} />
       {suffix ? <span className="mt-1 block text-[11px] font-normal text-muted">{suffix}</span> : null}
