@@ -65,8 +65,10 @@ export function MultiplicationMusicControls() {
         .upload(path, file, { upsert: true, contentType: file.type || "video/mp4", cacheControl: "3600" });
       if (uploadError) throw uploadError;
       const { data } = supabase.storage.from("mc-multiplication-music").getPublicUrl(path);
-      const column = key === "a" ? "multiplication_music_track_a_url" : "multiplication_music_track_b_url";
-      const { error: saveError } = await supabase.from("mc_app_settings").update({ [column]: data.publicUrl }).eq("id", true);
+      const trackUpdate = key === "a"
+        ? { multiplication_music_track_a_url: data.publicUrl }
+        : { multiplication_music_track_b_url: data.publicUrl };
+      const { error: saveError } = await supabase.from("mc_app_settings").update(trackUpdate).eq("id", true);
       if (saveError) throw saveError;
       await refresh();
       setMessage(`${key === "a" ? TRACKS[0].label : TRACKS[1].label} uploaded and saved.`);
