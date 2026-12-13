@@ -325,6 +325,85 @@ function ClinicSecurityReports() {
   );
 }
 
+
+function MultiplicationControls() {
+  const [settings, setSettings] = useState({
+    enabled: true, competition_minute: 30, progressive_per_hour: 2,
+    school_start_hour: 7, school_end_hour: 15,
+    level1_seconds: 20, level2_seconds: 12, level3_seconds: 8,
+  });
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+  useEffect(() => {
+    let live = true;
+    void (async () => {
+      if (!supabase) { setError("Multiplication settings are unavailable."); setLoading(false); return; }
+      const { data, error: rpcError } = await supabase.rpc("mc_get_multiplication_settings");
+      if (!live) return;
+      if (rpcError) setError(rpcError.message);
+      else if (data) setSettings((current) => ({ ...current, ...data }));
+      setLoading(false);
+    })();
+    return () => { live = false; };
+  }, []);
+  const save = async () => {
+    if (!supabase) return;
+    setSaving(true); setError(""); setMessage("");
+    try {
+      const { data, error: rpcError } = await supabase.rpc("mc_update_multiplication_settings", {
+        p_enabled: settings.enabled,
+        p_competition_minute: settings.competition_minute,
+        p_progressive_per_hour: settings.progressive_per_hour,
+        p_school_start_hour: settings.school_start_hour,
+        p_school_end_hour: settings.school_end_hour,
+        p_level1_seconds: settings.level1_seconds,
+        p_level2_seconds: settings.level2_seconds,
+        p_level3_seconds: settings.level3_seconds,
+      });
+      if (rpcError) throw rpcError;
+      if (data !== true) throw new Error("The settings were not saved.");
+      setMessage("Multiplication settings saved.");
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Settings could not be saved."); }
+    finally { setSaving(false); }
+  };
+  const numberField = (key: keyof typeof settings, label: string, min: number, max: number, suffix = "") => (
+    <label className="block text-xs font-semibold">{label}
+      <Field className="mt-1" type="number" min={min} max={max} value={settings[key]} onChange={(event) => setSettings((current) => ({ ...current, [key]: Number(event.target.value) }))} />
+      {suffix ? <span className="mt-1 block text-[11px] font-normal text-muted">{suffix}</span> : null}
+    </label>
+  );
+  return (
+    <Card>
+      <h3 className="font-semibold">Multiplication table schedule and difficulty</h3>
+      <p className="mt-1 text-xs text-muted">These settings control the personal progressive sessions and the separate hourly state/national challenge. Times use Nigeria time (Africa/Lagos).</p>
+      {loading ? <p className="mt-2 text-sm text-muted">Loading settings…</p> : <>
+        <label className="mt-3 flex items-center gap-2 text-sm font-semibold">
+          <input type="checkbox" checked={settings.enabled} onChange={(event) => setSettings((current) => ({ ...current, enabled: event.target.checked }))} />
+          Enable multiplication activities
+        </label>
+        <div className="mt-3 grid grid-cols-2 gap-3">
+          {numberField("competition_minute", "Hourly challenge minute", 0, 59, "Default 30 means 4:30, 5:30, 6:30…")}
+          {numberField("progressive_per_hour", "Progressive sessions per hour", 0, 6, "Default: 2 personal sessions")}
+          {numberField("school_start_hour", "School starts (hour)", 0, 23, "Default 07:00")}
+          {numberField("school_end_hour", "School ends (hour)", 1, 24, "Default 15:00")}
+        </div>
+        <h4 className="mt-4 text-sm font-semibold">Time allowed per answer</h4>
+        <div className="mt-2 grid grid-cols-3 gap-2">
+          {numberField("level1_seconds", "Level 1", 5, 60, "Seconds")}
+          {numberField("level2_seconds", "Level 2", 5, 60, "Seconds")}
+          {numberField("level3_seconds", "Level 3", 5, 60, "Seconds")}
+        </div>
+        <p className="mt-2 text-xs text-muted">Defaults are 20 seconds for Level 1, 12 seconds for Level 2, and 8 seconds for Level 3. The third level is the shortest.</p>
+        {error ? <p role="alert" className="mt-2 text-sm text-miss">{error}</p> : null}
+        {message ? <p className="mt-2 text-sm text-clinic">{message}</p> : null}
+        <Btn className="mt-3 w-full" disabled={saving} onClick={() => void save()}>{saving ? "Saving…" : "Save multiplication settings"}</Btn>
+      </>}
+    </Card>
+  );
+}
+
 export function AdminScreen() {
   const me = useClinic((s) => s.me());
   const hidden = useClinic((s) => s.hidden);
@@ -391,8 +470,8 @@ export function AdminScreen() {
   const [options, setOptions] = useState("10,20,30,40,50");
   const [correct, setCorrect] = useState<Choice>("C");
   const [level, setLevel] = useState<Level>(2);
-  const [deskSection, setDeskSection] = useState<"controls"|"questionBank"|"finance"|"media"|"people">("controls");
-  const deskSections = [["controls","App controls"],["questionBank","Question Bank"],["finance","Finance"],["media","Media & adverts"],["people","People & safety"]] as const;
+  const [deskSection, setDeskSection] = useState<"controls"|"questionBank"|"finance"|"media"|"people"|"multiplication">("controls");
+  const deskSections = [["controls","App controls"],["questionBank","Question Bank"],["finance","Finance"],["media","Media & adverts"],["people","People & safety"], ...(directorAccess ? [["multiplication","Multiplication"] as const] : [])] as const;
   const alphabeticFeatures = [...FEATURES].sort((a,b) => a.label.localeCompare(b.label));
 
   if (!me) return <Card>Sign in to access the Lead Desk.</Card>;
@@ -422,6 +501,7 @@ export function AdminScreen() {
       <div hidden={deskSection !== "media"}>{lead ? <DriveMediaReview /> : null}</div>
       <div hidden={deskSection !== "media"}>{lead ? <AdvertAudioControls /> : null}</div>
       <div hidden={deskSection !== "finance"}><CoinGiftControls /></div>
+      {directorAccess ? <div hidden={deskSection !== "multiplication"}><MultiplicationControls /></div> : null}
 
       {lead ? (
         <div hidden={deskSection !== "controls"}>
