@@ -358,7 +358,7 @@ export function VideoVoteScreen() {
     }
   };
   useEffect(() => { if (me) void refresh(); }, [me?.id]);
-  if (!me) return null;
+  if (!me || me.role !== "teacher") return null;
   const perform = async (action: () => Promise<unknown>) => {
     setBusy(true);
     setErr("");
