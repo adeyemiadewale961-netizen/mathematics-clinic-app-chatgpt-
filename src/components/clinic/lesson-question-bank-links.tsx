@@ -12,8 +12,8 @@ const youtubeEmbedUrl = (value: string) => {
   return id ? "https://www.youtube-nocookie.com/embed/" + id : value;
 };
 
-export function LessonQuestionBankLinks({ topicId, topicTitle, lessonUnitId, canEdit }: {
-  topicId: string; topicTitle: string; lessonUnitId: string; canEdit: boolean;
+export function LessonQuestionBankLinks({ topicId, topicTitle, lessonUnitId, canEdit, canUnlockSolutions }: {
+  topicId: string; topicTitle: string; lessonUnitId: string; canEdit: boolean; canUnlockSolutions: boolean;
 }) {
   const [questions, setQuestions] = useState<BankQuestion[]>([]);
   const [links, setLinks] = useState<QuestionLink[]>([]);
@@ -61,7 +61,7 @@ export function LessonQuestionBankLinks({ topicId, topicTitle, lessonUnitId, can
           })
         : candidateRows.filter((question)=>linkedIds.has(question.id));
       const visibleIds = canEdit ? filtered.map((question)=>question.id) : [...linkedIds];
-      const solutionResult = !canEdit && visibleIds.length
+      const solutionResult = canUnlockSolutions && !canEdit && visibleIds.length
         ? await supabase.functions.invoke("practice-session",{body:{action:"lesson_question_solutions",question_ids:visibleIds}})
         : {data:{solutions:[]},error:null};
       if (solutionResult.error) throw solutionResult.error;
@@ -73,7 +73,7 @@ export function LessonQuestionBankLinks({ topicId, topicTitle, lessonUnitId, can
       setClasswork(linkedRows.filter((row)=>row.is_classwork).map((row)=>row.question_id));
     })().catch((cause)=>{ if(active) setError(cause instanceof Error ? cause.message : "Lesson questions could not be loaded."); });
     return ()=>{active=false;};
-  },[topicId,topicTitle,lessonUnitId,canEdit]);
+  },[topicId,topicTitle,lessonUnitId,canEdit,canUnlockSolutions]);
 
   const visibleQuestions = useMemo(()=>questions.filter((question)=>canEdit || links.some((link)=>link.question_id===question.id)),[questions,links,canEdit]);
   const unlockWritten = async (questionId: string) => {
