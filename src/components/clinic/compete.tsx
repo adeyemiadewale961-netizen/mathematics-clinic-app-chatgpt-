@@ -262,7 +262,7 @@ function LocalCompetitionDesk() {
 }
 
 function LocalCompetitionPaper({ competitionId, onClose }: { competitionId: string; onClose: () => void }) {
-  const [paper, setPaper] = useState<{attempt:{id:string;started_at:string;deadline_at:string|null;total:number;score:number};questions:Array<Record<string,unknown>>}|null>(null);
+  const [paper, setPaper] = useState<{attempt:{id:string;started_at:string;deadline_at:string|null;total:number;score:number;responses:Record<string,string>};questions:Array<Record<string,unknown>>}|null>(null);
   const [cursor, setCursor] = useState(0);
   const [picked, setPicked] = useState<"A"|"B"|"C"|"D"|"E"|null>(null);
   const [result, setResult] = useState<{correct:boolean;score:number;completed:boolean}|null>(null);
@@ -271,7 +271,7 @@ function LocalCompetitionPaper({ competitionId, onClose }: { competitionId: stri
   useEffect(() => {
     let active = true;
     void startLocalCompetitionPaper(competitionId).then((value) => {
-      if (active) setPaper(value);
+      if (active) { setPaper(value); const nextIndex = value.questions.findIndex((question) => !Object.prototype.hasOwnProperty.call(value.attempt.responses ?? {}, String(question.id))); setCursor(nextIndex < 0 ? value.questions.length : nextIndex); }
     }).catch((cause) => {
       if (active) setError(cause instanceof Error ? cause.message : "The competition paper could not be opened.");
     });
