@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Check, Mic, MicOff, Volume2, X } from "lucide-react";
 import { Btn, Card } from "@/components/clinic/chrome";
 import { playCorrect, playWrong } from "@/lib/clinic/audio";
@@ -57,7 +57,7 @@ export function MultiplicationChallenge() {
 
   useEffect(() => { activityRef.current = activity; }, [activity]);
 
-  const speak = (text: string, onEnd?: () => void) => {
+  const speak = useCallback((text: string, onEnd?: () => void) => {
     if (typeof window === "undefined" || !("speechSynthesis" in window)) return false;
     window.speechSynthesis.cancel();
     const utterance = new SpeechSynthesisUtterance(text);
@@ -70,9 +70,9 @@ export function MultiplicationChallenge() {
     if (onEnd) utterance.onend = onEnd;
     window.speechSynthesis.speak(utterance);
     return true;
-  };
+  }, []);
 
-  function startListening() {
+  const startListening = useCallback(() => {
     const Speech = (window as SpeechWindow).SpeechRecognition || (window as SpeechWindow).webkitSpeechRecognition;
     if (!Speech) { setError("Voice answers are not supported on this device. Type your answer instead."); return; }
     setError("");
@@ -91,9 +91,9 @@ export function MultiplicationChallenge() {
     recognition.current = recorder;
     setListening(true);
     try { recorder.start(); } catch { setListening(false); setError("The microphone could not start. Check microphone permission or type the answer."); }
-  }
+  }, []);
 
-  const soundReadyCue = () => {
+  const soundReadyCue = useCallback(() => {
     try {
       const AudioContextClass = window.AudioContext || (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
       if (AudioContextClass) {
@@ -108,9 +108,9 @@ export function MultiplicationChallenge() {
       }
     } catch { /* microphone can still start without the tone */ }
     startListening();
-  };
+  }, [startListening]);
 
-  const refreshActivity = async () => {
+  const refreshActivity = useCallback(async () => {
     if (!supabase) return;
     const { data, error: rpcError } = await supabase.rpc("mc_get_multiplication_activity");
     if (rpcError) throw rpcError;
@@ -120,7 +120,7 @@ export function MultiplicationChallenge() {
     setQuestionIndex(next.awaiting_next ? Math.max(0, next.question_index - 1) : next.question_index);
     setAwaitingNext(Boolean(next.awaiting_next));
     if (next.awaiting_next) setFeedback("Your answer has been saved. Press Next to continue.");
-  };
+  }, []);
 
   useEffect(() => {
     if (!me || me.role !== "student" || busy || result || activity) return;
@@ -134,7 +134,7 @@ export function MultiplicationChallenge() {
     const onVisible = () => { if (document.visibilityState === "visible") void check(); };
     document.addEventListener("visibilitychange", onVisible);
     return () => { alive = false; window.clearInterval(timer); document.removeEventListener("visibilitychange", onVisible); };
-  }, [me?.id, me?.role, busy, activeTab, screen.name, result, activity]);
+  }, [me?.id, me?.role, busy, activeTab, screen.name, result, activity, refreshActivity]);
 
   useEffect(() => {
     if (busy && activity) {
@@ -157,7 +157,7 @@ export function MultiplicationChallenge() {
     spokenPromptKey.current = key;
     const spokenQuestion = question.prompt.replace(/×/g, " times ").replace(/=/g, " equals ");
     if (!speak(spokenQuestion + ". Speak your answer after the tone.", soundReadyCue)) soundReadyCue();
-  }, [activity?.session_id, questionIndex, result, awaitingNext]);
+  }, [activity, questionIndex, result, awaitingNext, speak, soundReadyCue]);
 
   const submitNext = async () => {
     if (!supabase || !activity || checking || awaitingNext || !/^\d+$/.test(answer.trim())) return;
