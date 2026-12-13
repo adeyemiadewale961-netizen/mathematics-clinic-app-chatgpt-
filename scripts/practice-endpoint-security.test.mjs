@@ -28,7 +28,7 @@ test("practice start returns question content without exposing the private answe
   assert.ok(questionQuery[1].includes("options"));
   assert.ok(!questionQuery[1].includes("correct_answer"));
   assert.ok(!questionQuery[1].includes("answer_key"));
-  assert.match(source, /selected\.map\(\(\{ id, level, topic, subtopic, prompt, options, exam_type, exam_year, difficulty \}\)/);
+  assert.match(source, /selected\.map\(\(\{ id, level, topic, subtopic, prompt, options, exam_type, exam_year, source_question_number, source_part, difficulty \}\)/);
 });
 
 test("answer submission sends the verified user ID to the server-side grading RPC, never a client correctness claim", () => {
