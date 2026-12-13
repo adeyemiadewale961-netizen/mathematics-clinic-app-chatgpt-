@@ -242,7 +242,7 @@ export function Shell({ children }: { children: ReactNode }) {
     return () => window.removeEventListener("mc-open-account-switcher", openSwitcher);
   }, []);
 
-  const tabs = TABS.filter((tab) => shown(tab.feature)).map((tab) =>
+  const tabs = TABS.filter((tab) => shown(tab.feature) && (tab.id !== "sponsor" || me?.role !== "student")).map((tab) =>
     tab.id === "lessons"
       ? { ...tab, label: me?.role === "student" ? "Lessons" : "Academic Lessons" }
       : tab,
