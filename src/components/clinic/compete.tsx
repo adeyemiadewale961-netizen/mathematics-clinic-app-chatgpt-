@@ -111,6 +111,7 @@ function LocalCompetitionDesk() {
   const [contacts, setContacts] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
+  const [activeCompetitionId, setActiveCompetitionId] = useState<string | null>(null);
   const refresh = useCallback(async () => {
     try {
       const result = await listLocalCompetitionInvitations();
@@ -166,7 +167,9 @@ function LocalCompetitionDesk() {
     } finally { setBusy(false); }
   };
   const incoming = invitations.filter((item) => item.direction === "incoming" && item.status === "pending");
+  const joined = invitations.filter((item) => item.direction === "incoming" && item.status === "accepted");
   const outgoing = invitations.filter((item) => item.direction === "outgoing");
+  if (activeCompetitionId) return <LocalCompetitionPaper competitionId={activeCompetitionId} onClose={() => { setActiveCompetitionId(null); void refresh(); }} />;
   return (
     <Card>
       <div className="flex items-center justify-between gap-2">
@@ -212,6 +215,7 @@ function LocalCompetitionDesk() {
           <div key={id} className="mt-3 rounded-xl border border-line p-3">
             <p className="font-semibold text-sm">{String(room.title ?? "Local Competition")}</p>
             <p className="mt-1 text-xs text-muted">Private friend challenge · {String(room.status)}</p>
+            <Btn className="mt-2 w-full" disabled={busy} onClick={() => setActiveCompetitionId(id)}>Start / resume competition paper</Btn>
             <Field value={contacts[id] ?? ""} onChange={(event) => setContacts((current) => ({ ...current, [id]: event.target.value }))} placeholder="Friend's phone number or Clinic ID" aria-label="Friend phone number or Clinic ID" />
             <Btn className="mt-2" disabled={busy || !(contacts[id] ?? "").trim()} onClick={() => void invite(id)}>Invite friend</Btn>
             {roomInvites.map((item) => {
@@ -221,6 +225,16 @@ function LocalCompetitionDesk() {
           </div>
         );
       })}
+      {joined.length ? <div className="mt-3 border-t border-line pt-3">
+        <p className="font-semibold text-sm">Competitions you have joined</p>
+        {joined.map((item) => {
+          const competition = item.competition as Record<string, unknown> | null;
+          return <div key={String(item.id)} className="mt-2 rounded-xl border border-line p-3">
+            <p className="text-sm font-semibold">{String(competition?.title ?? "Local Competition")}</p>
+            <Btn className="mt-2 w-full" disabled={busy} onClick={() => setActiveCompetitionId(String(item.competition_id))}>Open competition paper</Btn>
+          </div>;
+        })}
+      </div> : null}
       {incoming.length ? <div className="mt-3 border-t border-line pt-3">
         <p className="font-semibold text-sm">Invitations waiting for you</p>
         {incoming.map((item) => {
@@ -240,6 +254,61 @@ function LocalCompetitionDesk() {
       <Btn className="mt-2" tone="ghost" disabled={busy} onClick={() => void refresh()}>Refresh invitations</Btn>
     </Card>
   );
+}
+
+function LocalCompetitionPaper({ competitionId, onClose }: { competitionId: string; onClose: () => void }) {
+  const [paper, setPaper] = useState<{attempt:{id:string;started_at:string;deadline_at:string|null;total:number;score:number};questions:Array<Record<string,unknown>>}|null>(null);
+  const [cursor, setCursor] = useState(0);
+  const [picked, setPicked] = useState<"A"|"B"|"C"|"D"|"E"|null>(null);
+  const [result, setResult] = useState<{correct:boolean;score:number;completed:boolean}|null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    let active = true;
+    void startLocalCompetitionPaper(competitionId).then((value) => {
+      if (active) setPaper(value);
+    }).catch((cause) => {
+      if (active) setError(cause instanceof Error ? cause.message : "The competition paper could not be opened.");
+    });
+    return () => { active = false; };
+  }, [competitionId]);
+  const question = paper?.questions[cursor];
+  const options = Array.isArray(question?.options) ? question.options as unknown[] : [];
+  const answer = async (choice:"A"|"B"|"C"|"D"|"E") => {
+    if (!paper || !question || picked) return;
+    setBusy(true);setError("");setPicked(choice);
+    try {
+      const checked = await answerLocalCompetitionQuestion(paper.attempt.id,String(question.id),choice);
+      setResult({correct:checked.is_correct,score:checked.score,completed:checked.completed});
+    } catch (cause) {
+      setPicked(null);
+      setError(cause instanceof Error ? cause.message : "Your answer could not be submitted.");
+    } finally { setBusy(false); }
+  };
+  if (!paper) return <Card><Btn tone="ghost" onClick={onClose}>Back</Btn><p className="mt-3 text-sm text-muted">{error || "Opening your competition paper…"}</p></Card>;
+  if (!question || result?.completed) return <Card>
+    <h3 className="font-semibold">Local Competition completed</h3>
+    <p className="mt-2 text-sm">Final score: {result?.score ?? paper.attempt.score} / {paper.questions.length}</p>
+    <p className="mt-1 text-xs text-muted">Your answers were checked and saved by the Mathematics Clinic server.</p>
+    <Btn className="mt-3" onClick={onClose}>Return to invitations</Btn>
+  </Card>;
+  return <Card>
+    <div className="flex items-center justify-between gap-2"><Btn tone="ghost" onClick={onClose}>Exit paper</Btn><span className="text-xs font-semibold text-muted">Question {cursor+1} of {paper.questions.length}</span></div>
+    {paper.attempt.deadline_at ? <p className="mt-2 text-xs text-muted">Countdown ends at {new Date(paper.attempt.deadline_at).toLocaleTimeString("en-NG",{hour:"numeric",minute:"2-digit"})}.</p> : <p className="mt-2 text-xs text-muted">Normal mode · No countdown</p>}
+    <p className="mt-3 text-xs font-semibold text-clinic">{[question.exam_type,question.exam_year,question.source_question_number ? "No. "+question.source_question_number : "",question.source_part].filter(Boolean).join(" · ") || String(question.topic ?? "")}</p>
+    <p className="mt-2 text-lg font-semibold">{String(question.prompt ?? "")}</p>
+    <div className="mt-3 space-y-2">
+      {options.map((option,index)=>{
+        const letter=["A","B","C","D","E"][index] as "A"|"B"|"C"|"D"|"E";
+        return <button key={letter} disabled={busy||Boolean(picked)} className="block min-h-12 w-full rounded-xl border border-line p-3 text-left text-sm disabled:opacity-60" onClick={()=>void answer(letter)}>{letter}. {String(option)}</button>;
+      })}
+    </div>
+    {result ? <div className="mt-3 rounded-xl border border-line p-3">
+      <p className="font-semibold">{result.correct?"Correct answer.":"Not correct."} Score: {result.score}</p>
+      <Btn className="mt-2 w-full" onClick={()=>{setCursor((value)=>value+1);setPicked(null);setResult(null);}}>Next question</Btn>
+    </div> : null}
+    {error ? <p role="alert" className="mt-2 text-sm text-miss">{error}</p> : null}
+  </Card>;
 }
 
 export function CompDetail({ kind }: { kind: CompKind }) {
