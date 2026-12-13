@@ -429,3 +429,6 @@ export const TABS: { id: TabId; label: string; feature: FeatureId; root: Screen 
   { id: "more", label: "More", feature: "nav.more", root: { name: "more" } },
   { id: "ttt", label: "TTT", feature: "nav.ttt", root: { name: "ttt" } },
 ];
+
+export const DEFAULT_MAIN_TABS: TabId[] = ["home", "lessons", "competitions", "difficult", "progress", "leaderboard"];
+export const DEFAULT_MORE_TABS: TabId[] = ["assignments", "chat", "counselor", "sponsor", "guide", "notifications", "ttt"];
