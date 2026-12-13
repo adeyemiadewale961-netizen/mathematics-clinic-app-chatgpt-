@@ -138,7 +138,7 @@ Deno.serve(async (request: Request) => {
     }
     return json({
       attempt: { id: attempt.id, started_at: attempt.started_at, total: selected.length, coin_cost: coinCost },
-      questions: selected.map(({ id, level, topic, subtopic, prompt, options, exam_type, exam_year, difficulty }) => ({
+      questions: selected.map(({ id, level, topic, subtopic, prompt, options, exam_type, exam_year, source_question_number, source_part, difficulty }) => ({
         id, level, topic, subtopic, prompt, options, exam_type, exam_year, source_question_number, source_part, difficulty,
         written_solution_available: writtenReleased && writtenReady.has(id) && Number.isInteger(writtenPrice) && Number(writtenPrice) > 0,
         written_solution_coin_cost: coinChargesEnabled ? writtenPrice : 0,
