@@ -332,10 +332,19 @@ function CloudPractice({ level }: { level: Level }) {
   const [writtenSolution, setWrittenSolution] = useState("");
   const [videoSolution, setVideoSolution] = useState<{id:string;title:string;video_url:string}|null>(null);
   const [coinBalance, setCoinBalance] = useState<number|null>(null);
+  const [topicOptions, setTopicOptions] = useState<Array<{id:string;title:string;parent_topic_id:string|null}>>([]);
+  const [selectedTopicIds, setSelectedTopicIds] = useState<string[]>([]);
   const question = paper?.questions[cursor];
+  useEffect(() => {
+    let active = true;
+    if (!supabase) return;
+    void supabase.from("mc_lesson_topics").select("id,title,parent_topic_id").eq("is_published", true).order("sort_order")
+      .then(({data,error}) => { if (!active) return; if (!error) setTopicOptions((data ?? []) as Array<{id:string;title:string;parent_topic_id:string|null}>); });
+    return () => { active = false; };
+  }, []);
   const start = async () => {
     setBusy(true); setError("");
-    try { const next = await startServerPractice({level,count:10}); setPaper(next); setCursor(0); setPicked(null); setResult(null); setFinalScore(0); setWrittenSolution(""); setVideoSolution(null); setSolutionNote(""); }
+    try { const selectedTitles = selectedTopicIds.map((id) => topicOptions.find((topic) => topic.id === id)?.title).filter((title): title is string => Boolean(title)); const next = await startServerPractice({level,count:10,topics:selectedTitles}); setPaper(next); setCursor(0); setPicked(null); setResult(null); setFinalScore(0); setWrittenSolution(""); setVideoSolution(null); setSolutionNote(""); }
     catch (e) { setError(e instanceof Error ? e.message : "Secure practice could not start."); }
     finally { setBusy(false); }
   };
@@ -378,7 +387,16 @@ function CloudPractice({ level }: { level: Level }) {
     <Card>
       <h3 className="font-semibold">Secure cloud practice</h3>
       <p className="mt-1 text-sm text-muted">Practise with approved questions for your level. Your answers are checked on the server; solutions are separately unlocked with coins.</p>
-      {!paper ? <Btn className="mt-2" disabled={busy} onClick={()=>void start()}>{busy?"Starting…":"Start secure practice"}</Btn> : question ? <>
+      {!paper ? <>
+        <details className="mt-3 rounded-xl border border-line p-3">
+          <summary className="cursor-pointer text-sm font-semibold">Choose topics (optional)</summary>
+          <p className="mt-2 text-xs text-muted">Leave all unchecked to practise across every approved topic for your level.</p>
+          <div className="mt-2 max-h-52 space-y-2 overflow-y-auto">
+            {topicOptions.map((topic) => <label key={topic.id} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={selectedTopicIds.includes(topic.id)} onChange={(event) => setSelectedTopicIds((current) => event.target.checked ? [...current, topic.id] : current.filter((id) => id !== topic.id))}/><span>{topic.parent_topic_id ? "↳ " : ""}{topic.title}</span></label>)}
+          </div>
+        </details>
+        <Btn className="mt-2" disabled={busy} onClick={()=>void start()}>{busy?"Starting…":"Start secure practice"}</Btn>
+      </> : question ? <>
         <p className="mt-3 text-xs font-semibold text-clinic">Question {cursor+1} of {paper.questions.length}</p>
         <p className="mt-1 text-xs font-semibold text-clinic">{[question.exam_type,question.exam_year,question.source_question_number ? "No. "+question.source_question_number : "",question.source_part].filter(Boolean).join(" · ") || question.topic}</p>
         <p className="mt-1 font-semibold">{question.prompt}</p>
