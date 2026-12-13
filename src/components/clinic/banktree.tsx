@@ -739,7 +739,7 @@ function LessonUnitsPanel({topicId,topicTitle,canEdit}:{topicId:string;topicTitl
   return <section className="mt-4 space-y-3 rounded-xl border border-clinic border-t-4 border-t-black p-3">
     <div><h4 className="font-bold">Lessons · {topicTitle}</h4><p className="text-xs text-muted">Each Introduction and numbered lesson has its own video, audio attachment and Try This classwork.</p></div>
     {error?<p role="alert" className="text-sm text-miss">{error}</p>:null}{message?<p role="status" className="text-sm text-clinic">{message}</p>:null}
-    <div className="flex flex-wrap gap-2">
+    <div className="flex flex-col gap-0 rounded-lg border-y-4 border-black">
       {units.filter(x=>canEdit||x.is_published).map(unit=><button key={unit.id} onClick={()=>edit(unit)} className={"w-full border-b-4 border-black px-3 py-3 text-left text-sm "+(selected?.id===unit.id?"bg-black text-white":"bg-card text-ink")}>{unit.unit_type==="introduction"?"Introduction":"Lesson "+unit.lesson_number}</button>)}
       {canEdit?<button onClick={reset} className="w-full border-b-2 border-black border-dashed px-3 py-3 text-left text-sm font-semibold">+ Add lesson</button>:null}
     </div>
