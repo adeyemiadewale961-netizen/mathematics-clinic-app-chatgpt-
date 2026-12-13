@@ -67,7 +67,7 @@ export function MultiplicationChallenge() {
     utterance.voice = voices.find((voice) => voice.lang.toLowerCase() === "en-ng")
       ?? voices.find((voice) => voice.lang.toLowerCase().startsWith("en-gb"))
       ?? voices.find((voice) => voice.lang.toLowerCase().startsWith("en")) ?? null;
-    if (onEnd) utterance.onend = onEnd;
+    if (onEnd) { utterance.onend = onEnd; utterance.onerror = onEnd; }
     window.speechSynthesis.speak(utterance);
     return true;
   }, []);
@@ -103,7 +103,8 @@ export function MultiplicationChallenge() {
         oscillator.frequency.value = 880; gain.gain.value = 0.08;
         oscillator.connect(gain); gain.connect(context.destination);
         oscillator.start(); oscillator.stop(context.currentTime + 0.16);
-        oscillator.onended = () => { void context.close(); startListening(); };
+        oscillator.onended = () => { void context.close(); };
+        startListening();
         return;
       }
     } catch { /* microphone can still start without the tone */ }
@@ -139,6 +140,7 @@ export function MultiplicationChallenge() {
   useEffect(() => {
     if (busy && activity) {
       recognition.current?.stop(); setListening(false); setActivity(null);
+      spokenPromptKey.current = "";
       setAwaitingNext(false); setAnswer("");
     }
   }, [busy, activity]);
