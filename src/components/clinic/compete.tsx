@@ -195,7 +195,7 @@ function LocalCompetitionDesk() {
       </select>
       <label className="mt-2 block text-xs font-semibold text-muted">Choose Question Bank topics and subtopics</label>
       <div className="mt-2 flex flex-wrap items-center gap-2"><Btn tone="ghost" onClick={() => setSelectedTopicIds(topicOptions.filter((topic) => topic.value.startsWith("topic:")).map((topic) => topic.value))}>Select all main topics</Btn><Btn tone="ghost" onClick={() => setSelectedTopicIds([])}>Clear selection</Btn><span className="text-xs text-muted">{selectedTopicIds.length} selected</span></div>
-      <div className="mt-2 max-h-52 space-y-2 overflow-y-auto rounded-xl border border-line p-3">
+      <div role="group" aria-label="Question Bank topics and subtopics" className="mt-2 max-h-52 space-y-2 overflow-y-auto rounded-xl border border-line p-3">
         {topicOptions.map((topic) => <label key={topic.value} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={selectedTopicIds.includes(topic.value)} onChange={(event) => setSelectedTopicIds((current) => event.target.checked ? [...current, topic.value] : current.filter((id) => id !== topic.value))} /><span>{topic.label}</span></label>)}
         {!topicOptions.length ? <p className="text-xs text-muted">Approved Question Bank topics are loading or unavailable.</p> : null}
       </div>
