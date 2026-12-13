@@ -60,6 +60,41 @@ Deno.serve(async (request: Request) => {
   let body: Record<string, unknown>;
   try { body = await request.json(); } catch { return json({ error: "Invalid request." }, 400); }
 
+  if (body.action === "lesson_question_solutions") {
+    const ids = Array.isArray(body.question_ids)
+      ? [...new Set(body.question_ids.filter((value: unknown) => typeof value === "string" && /^[0-9a-f-]{36}$/i.test(value)).map(String))].slice(0, 100)
+      : [];
+    if (!ids.length) return json({ error: "Choose lesson questions first." }, 400);
+    const [settingsResult, writtenResult, videoResult, chargeResult] = await Promise.all([
+      db.from("mc_question_bank_settings").select("written_solutions_released,written_solution_coin_cost").eq("id", true).single(),
+      db.from("mc_question_solutions").select("question_id").in("question_id", ids).eq("status", "approved"),
+      db.from("mc_video_solutions").select("id,question_id,title,coin_cost").in("question_id", ids).eq("is_available", true),
+      db.from("mc_coin_charge_controls").select("charges_enabled").eq("id", true).single(),
+    ]);
+    if (settingsResult.error || writtenResult.error || videoResult.error || chargeResult.error) {
+      return json({ error: "Lesson solution availability could not be checked." }, 503);
+    }
+    const released = Boolean(settingsResult.data?.written_solutions_released);
+    const writtenCost = settingsResult.data?.written_solution_coin_cost ?? null;
+    const chargeEnabled = Boolean(chargeResult.data?.charges_enabled);
+    const writtenReady = new Set((writtenResult.data ?? []).map((row) => String(row.question_id)));
+    const videoByQuestion = new Map<string, Array<{id:string;title:string;coin_cost:number}>>();
+    for (const video of videoResult.data ?? []) {
+      const list = videoByQuestion.get(String(video.question_id)) ?? [];
+      list.push({ id: video.id, title: video.title, coin_cost: chargeEnabled ? video.coin_cost : 0 });
+      videoByQuestion.set(String(video.question_id), list);
+    }
+    return json({
+      ok: true,
+      solutions: ids.map((id) => ({
+        question_id: id,
+        written_solution_available: released && writtenReady.has(id) && Number.isInteger(writtenCost) && Number(writtenCost) > 0,
+        written_solution_coin_cost: chargeEnabled ? writtenCost : 0,
+        video_solutions: videoByQuestion.get(id) ?? [],
+      })),
+    });
+  }
+
   if (body.action === "start") {
     const level = Number(body.level);
     const requestedCount = Number(body.count ?? 10);
