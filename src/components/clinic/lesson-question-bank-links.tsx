@@ -1,147 +1,106 @@
 import { useEffect, useMemo, useState } from "react";
 import { supabase } from "@/lib/auth/supabase-client";
-import { Btn, Card, Field } from "@/components/clinic/chrome";
+import { Btn, Card } from "@/components/clinic/chrome";
 
-type Topic = { id: string; title: string; parent_topic_id: string | null };
-type Unit = { id: string; title: string; unit_type: "introduction" | "lesson"; lesson_number: number | null; is_published: boolean };
-type BankQuestion = { id: string; level: number; topic: string; subtopic: string | null; prompt: string; options: string[]; exam_type: string | null; exam_year: string | null; status: string };
+type BankQuestion = { id: string; level: number; topic: string; subtopic: string | null; prompt: string; options: string[]; exam_type: string | null; exam_year: string | null };
+type QuestionLink = { id: string; question_id: string; is_classwork: boolean; sort_order: number };
 
-export function LessonQuestionBankLinks() {
-  const [topics, setTopics] = useState<Topic[]>([]);
-  const [topicId, setTopicId] = useState("");
-  const [units, setUnits] = useState<Unit[]>([]);
-  const [unitId, setUnitId] = useState("");
+export function LessonQuestionBankLinks({ topicId, topicTitle, lessonUnitId, canEdit }: {
+  topicId: string; topicTitle: string; lessonUnitId: string; canEdit: boolean;
+}) {
   const [questions, setQuestions] = useState<BankQuestion[]>([]);
+  const [links, setLinks] = useState<QuestionLink[]>([]);
   const [selected, setSelected] = useState<string[]>([]);
   const [classwork, setClasswork] = useState<string[]>([]);
-  const [unitTitle, setUnitTitle] = useState("");
-  const [lessonNumber, setLessonNumber] = useState("1");
-  const [unitType, setUnitType] = useState<"introduction" | "lesson">("lesson");
-  const [published, setPublished] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
 
   useEffect(() => {
     let active = true;
-    if (!supabase) return;
-    void Promise.all([
-      supabase.from("mc_lesson_topics").select("id,title,parent_topic_id").order("sort_order"),
-      supabase.from("mc_question_bank").select("id,level,topic,subtopic,prompt,options,exam_type,exam_year,status").eq("status","approved").order("created_at",{ascending:false}).limit(1000),
-    ]).then(([topicResult, questionResult]) => {
-      if (!active) return;
+    if (!supabase || !lessonUnitId) return;
+    void (async () => {
+      const [topicResult, linkResult] = await Promise.all([
+        supabase.from("mc_lesson_topics").select("id,title,parent_topic_id").eq("id",topicId).maybeSingle(),
+        supabase.from("mc_lesson_unit_questions").select("id,question_id,is_classwork,sort_order").eq("lesson_unit_id",lessonUnitId).order("sort_order"),
+      ]);
       if (topicResult.error) throw topicResult.error;
+      if (linkResult.error) throw linkResult.error;
+      const parentId = topicResult.data?.parent_topic_id;
+      let parentTitle = "";
+      if (parentId) {
+        const parent = await supabase.from("mc_lesson_topics").select("title").eq("id",parentId).maybeSingle();
+        if (parent.error) throw parent.error;
+        parentTitle = parent.data?.title ?? "";
+      }
+      const questionResult = await supabase.from("mc_question_bank")
+        .select("id,level,topic,subtopic,prompt,options,exam_type,exam_year")
+        .eq("status","approved").order("created_at",{ascending:false}).limit(1000);
       if (questionResult.error) throw questionResult.error;
-      setTopics((topicResult.data ?? []) as Topic[]);
-      setQuestions((questionResult.data ?? []) as BankQuestion[]);
-    }).catch((cause) => { if (active) setError(cause instanceof Error ? cause.message : "The lesson Question Bank could not be loaded."); });
-    return () => { active = false; };
-  }, []);
+      if (!active) return;
+      const linkedRows = (linkResult.data ?? []) as QuestionLink[];
+      const linkedIds = new Set(linkedRows.map((row)=>row.question_id));
+      const candidateRows = (questionResult.data ?? []) as BankQuestion[];
+      const filtered = canEdit
+        ? candidateRows.filter((question) => {
+            const primary = question.topic.trim().toLocaleUpperCase();
+            const secondary = (question.subtopic ?? "").trim().toLocaleUpperCase();
+            const title = topicTitle.trim().toLocaleUpperCase();
+            const parent = parentTitle.trim().toLocaleUpperCase();
+            return primary === title || secondary === title || (parent && primary === parent);
+          })
+        : candidateRows.filter((question)=>linkedIds.has(question.id));
+      setQuestions(filtered);
+      setLinks(linkedRows);
+      setSelected(linkedRows.map((row)=>row.question_id));
+      setClasswork(linkedRows.filter((row)=>row.is_classwork).map((row)=>row.question_id));
+    })().catch((cause)=>{ if(active) setError(cause instanceof Error ? cause.message : "Lesson questions could not be loaded."); });
+    return ()=>{active=false;};
+  },[topicId,topicTitle,lessonUnitId,canEdit]);
 
-  useEffect(() => {
-    let active = true;
-    if (!supabase || !topicId) { setUnits([]); setUnitId(""); return; }
-    void supabase.from("mc_lesson_units").select("id,title,unit_type,lesson_number,is_published")
-      .eq("topic_id",topicId).order("sort_order")
-      .then(({data,error}) => {
-        if (!active) return;
-        if (error) { setError(error.message); return; }
-        const rows = (data ?? []) as Unit[];
-        setUnits(rows);
-        setUnitId((current) => rows.some((row) => row.id === current) ? current : rows[0]?.id ?? "");
-      });
-    return () => { active = false; };
-  }, [topicId]);
-
-  const selectedTopic = topics.find((topic) => topic.id === topicId);
-  const eligibleQuestions = useMemo(() => {
-    if (!selectedTopic) return [];
-    const parent = topics.find((topic) => topic.id === selectedTopic.parent_topic_id);
-    const selectedTitle = selectedTopic.title.trim().toLocaleUpperCase();
-    const parentTitle = parent?.title.trim().toLocaleUpperCase();
-    return questions.filter((question) => {
-      const primary = question.topic.trim().toLocaleUpperCase();
-      const secondary = (question.subtopic ?? "").trim().toLocaleUpperCase();
-      return primary === selectedTitle || secondary === selectedTitle
-        || (parentTitle && primary === parentTitle && secondary === selectedTitle);
-    });
-  }, [questions, selectedTopic, topics]);
-
-  const createUnit = async () => {
-    if (!supabase || !topicId) return;
-    setBusy(true); setError(""); setMessage("");
+  const visibleQuestions = useMemo(()=>questions.filter((question)=>canEdit || links.some((link)=>link.question_id===question.id)),[questions,links,canEdit]);
+  const save = async () => {
+    if (!supabase || !lessonUnitId || !selected.length) return;
+    setBusy(true);setError("");setNotice("");
     try {
-      const { data: auth } = await supabase.auth.getUser();
-      if (!auth.user) throw new Error("Sign in again before creating a lesson.");
-      const title = unitTitle.trim();
-      if (title.length < 2) throw new Error("Enter a lesson title.");
-      const number = unitType === "lesson" ? Number(lessonNumber) : null;
-      if (unitType === "lesson" && (!Number.isInteger(number) || number < 1)) throw new Error("Enter a valid lesson number.");
-      const { data, error } = await supabase.from("mc_lesson_units").insert({
-        topic_id: topicId, unit_type: unitType, lesson_number: number, title,
-        is_published: published, created_by: auth.user.id, sort_order: units.length + 1,
-      }).select("id,title,unit_type,lesson_number,is_published").single();
-      if (error) throw error;
-      const row = data as Unit;
-      setUnits((current) => [...current, row]);
-      setUnitId(row.id);
-      setUnitTitle("");
-      setMessage("Lesson unit created. You can now attach Question Bank items below.");
-    } catch (cause) { setError(cause instanceof Error ? cause.message : "The lesson unit could not be created."); }
-    finally { setBusy(false); }
-  };
-
-  const attachQuestions = async () => {
-    if (!supabase || !unitId || !selected.length) return;
-    setBusy(true); setError(""); setMessage("");
-    try {
-      const { data: auth } = await supabase.auth.getUser();
-      if (!auth.user) throw new Error("Sign in again before linking questions.");
-      const rows = selected.map((questionId, index) => ({
-        lesson_unit_id: unitId, question_id: questionId,
-        sort_order: index + 1, is_classwork: classwork.includes(questionId),
-        created_by: auth.user.id,
+      const {data:auth}=await supabase.auth.getUser();
+      if(!auth.user)throw new Error("Sign in again before linking questions.");
+      const rows=selected.map((questionId,index)=>({
+        lesson_unit_id:lessonUnitId,question_id:questionId,sort_order:index+1,
+        is_classwork:classwork.includes(questionId),created_by:auth.user.id,
       }));
-      const { error } = await supabase.from("mc_lesson_unit_questions").upsert(rows,{onConflict:"lesson_unit_id,question_id"});
-      if (error) throw error;
-      setMessage(selected.length + " approved Question Bank item(s) linked to this lesson. Classwork items remain available without a solution unlock; solution purchases keep their existing coin controls.");
-      setSelected([]); setClasswork([]);
-    } catch (cause) { setError(cause instanceof Error ? cause.message : "Questions could not be linked to this lesson."); }
-    finally { setBusy(false); }
+      const {error}=await supabase.from("mc_lesson_unit_questions").upsert(rows,{onConflict:"lesson_unit_id,question_id"});
+      if(error)throw error;
+      const {data:updated,error:loadError}=await supabase.from("mc_lesson_unit_questions").select("id,question_id,is_classwork,sort_order").eq("lesson_unit_id",lessonUnitId).order("sort_order");
+      if(loadError)throw loadError;
+      setLinks((updated??[]) as QuestionLink[]);
+      setNotice("Question Bank links saved. Classwork is available without a separate question unlock; written and video solutions keep their existing coin controls.");
+    }catch(cause){setError(cause instanceof Error?cause.message:"Lesson questions could not be saved.");}
+    finally{setBusy(false);}
   };
 
-  return <Card>
-    <div><h4 className="font-semibold">Build lessons from the Question Bank</h4><p className="mt-1 text-xs text-muted">Create an introduction or numbered lesson, then attach one or more approved questions. Mark selected questions as free classwork. Their written and YouTube solutions continue to use the separate Question Bank coin-release settings.</p></div>
-    {error ? <p role="alert" className="mt-2 text-sm text-miss">{error}</p> : null}
-    {message ? <p role="status" className="mt-2 text-sm text-clinic">{message}</p> : null}
-    <label className="mt-3 block text-xs font-semibold">Curriculum topic / subtopic</label>
-    <select className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-3 text-sm" value={topicId} onChange={(event)=>setTopicId(event.target.value)}>
-      <option value="">Choose a topic</option>
-      {topics.map((topic)=><option key={topic.id} value={topic.id}>{topic.parent_topic_id ? "↳ " : ""}{topic.title}</option>)}
-    </select>
-    <div className="mt-3 grid grid-cols-2 gap-2">
-      <select className="min-h-11 rounded-xl border border-line bg-card px-2 text-sm" value={unitType} onChange={(event)=>setUnitType(event.target.value as "introduction"|"lesson")}>
-        <option value="introduction">Introduction</option><option value="lesson">Numbered lesson</option>
-      </select>
-      {unitType === "lesson" ? <Field value={lessonNumber} onChange={(event)=>setLessonNumber(event.target.value)} placeholder="Lesson number" aria-label="Lesson number"/> : <div/>}
+  if(!lessonUnitId)return null;
+  if(!canEdit && !visibleQuestions.length)return null;
+  return <section className="mt-3 rounded-xl border border-line p-3">
+    <h5 className="font-semibold">{canEdit?"Attach Question Bank items":"Questions for this lesson"}</h5>
+    <p className="mt-1 text-xs text-muted">{canEdit?"Select approved questions from this topic. Mark any that should be free classwork. Add the question's YouTube solution separately in its Question Bank record.":"These questions come directly from the approved Question Bank."}</p>
+    {error?<p role="alert" className="mt-2 text-sm text-miss">{error}</p>:null}
+    {notice?<p role="status" className="mt-2 text-xs text-clinic">{notice}</p>:null}
+    <div className="mt-2 space-y-3">
+      {visibleQuestions.map((question)=>{
+        const link=links.find((row)=>row.question_id===question.id);
+        return <div key={question.id} className="border-b border-line pb-3 last:border-0">
+          {canEdit?<label className="flex items-start gap-2 text-sm"><input className="mt-1" type="checkbox" checked={selected.includes(question.id)} onChange={(event)=>setSelected((current)=>event.target.checked?[...current,question.id]:current.filter((id)=>id!==question.id))}/><span><b>Level {question.level} · {question.topic}{question.subtopic?" / "+question.subtopic:""}</b><span className="mt-1 block">{question.prompt}</span><span className="mt-1 block text-xs text-muted">{[question.exam_type,question.exam_year].filter(Boolean).join(" · ")||"Question Bank"}</span></span></label>:<div>
+            <p className="text-xs font-semibold text-clinic">{link?.is_classwork?"CLASSWORK · UNLOCKED":"LESSON QUESTION"}</p>
+            <p className="mt-1 text-sm font-semibold">{question.prompt}</p>
+            <ul className="mt-2 space-y-1 text-sm">{question.options.map((option,index)=><li key={index}>{String.fromCharCode(65+index)}. {option}</li>)}</ul>
+            <p className="mt-2 text-xs text-muted">Solutions are separately controlled through the Question Bank coin-unlock settings.</p>
+          </div>}
+          {canEdit&&selected.includes(question.id)?<label className="ml-6 mt-2 flex items-center gap-2 text-xs"><input type="checkbox" checked={classwork.includes(question.id)} onChange={(event)=>setClasswork((current)=>event.target.checked?[...current,question.id]:current.filter((id)=>id!==question.id))}/> Set as free classwork</label>:null}
+        </div>;
+      })}
+      {!visibleQuestions.length?<p className="text-sm text-muted">No approved Question Bank questions match this topic yet.</p>:null}
     </div>
-    <Field className="mt-2" value={unitTitle} onChange={(event)=>setUnitTitle(event.target.value)} placeholder={unitType === "introduction" ? "General introduction title" : "Lesson title"} aria-label="Lesson title"/>
-    <label className="mt-2 flex items-center gap-2 text-sm"><input type="checkbox" checked={published} onChange={(event)=>setPublished(event.target.checked)}/> Publish this lesson unit immediately</label>
-    <Btn className="mt-2" disabled={busy || !topicId || !unitTitle.trim()} onClick={()=>void createUnit()}>Create lesson unit</Btn>
-    {units.length ? <>
-      <label className="mt-3 block text-xs font-semibold">Select lesson unit to add questions</label>
-      <select className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-3 text-sm" value={unitId} onChange={(event)=>setUnitId(event.target.value)}>
-        {units.map((unit)=><option key={unit.id} value={unit.id}>{unit.unit_type === "introduction" ? "Introduction" : "Lesson " + unit.lesson_number} · {unit.title}{unit.is_published ? " · Published" : " · Draft"}</option>)}
-      </select>
-      <p className="mt-3 text-xs font-semibold text-muted">Approved Question Bank items for this topic ({eligibleQuestions.length})</p>
-      <div className="mt-2 max-h-72 space-y-3 overflow-y-auto rounded-xl border border-line p-3">
-        {eligibleQuestions.map((question)=><div key={question.id} className="border-b border-line pb-3 last:border-0">
-          <label className="flex items-start gap-2 text-sm"><input className="mt-1" type="checkbox" checked={selected.includes(question.id)} onChange={(event)=>setSelected((current)=>event.target.checked?[...current,question.id]:current.filter((id)=>id!==question.id))}/><span><b>Level {question.level} · {question.topic}{question.subtopic ? " / "+question.subtopic : ""}</b><span className="mt-1 block">{question.prompt}</span><span className="mt-1 block text-xs text-muted">{[question.exam_type,question.exam_year].filter(Boolean).join(" · ") || "Question Bank"}</span></span></label>
-          {selected.includes(question.id) ? <label className="ml-6 mt-2 flex items-center gap-2 text-xs"><input type="checkbox" checked={classwork.includes(question.id)} onChange={(event)=>setClasswork((current)=>event.target.checked?[...current,question.id]:current.filter((id)=>id!==question.id))}/> Set as unlocked classwork</label> : null}
-        </div>)}
-        {!eligibleQuestions.length ? <p className="text-sm text-muted">No approved Question Bank items match this curriculum entry yet.</p> : null}
-      </div>
-      <Btn className="mt-2" disabled={busy || !unitId || !selected.length} onClick={()=>void attachQuestions()}>Attach selected questions to lesson</Btn>
-    </> : null}
-  </Card>;
+    {canEdit?<Btn className="mt-3" disabled={busy||!selected.length} onClick={()=>void save()}>Save questions in this lesson</Btn>:null}
+  </section>;
 }
