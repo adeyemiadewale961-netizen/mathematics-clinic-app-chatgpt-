@@ -108,6 +108,8 @@ type LearningActivityRow = {
   source_id: string;
   occurred_at: string;
   metadata: Record<string, unknown> | null;
+  child_clinic_id?: string;
+  child_user_id?: string;
 };
 
 function lagosDateKey(value: string | Date) {
@@ -157,24 +159,30 @@ export function ProgressScreen() {
       const { data: auth, error: authError } = await supabase.auth.getUser();
       if (authError || !auth.user) throw new Error("Sign in to view your progress.");
       const since = new Date(Date.now() - 120 * 24 * 60 * 60 * 1000).toISOString();
-      const result = await supabase
-        .from("mc_learning_activity")
-        .select("id,activity_type,quantity,source_id,occurred_at,metadata")
-        .eq("user_id", auth.user.id)
-        .gte("occurred_at", since)
-        .order("occurred_at", { ascending: false })
-        .limit(3000);
-      if (result.error) throw result.error;
-      setActivities((result.data ?? []) as LearningActivityRow[]);
+      if (me?.role === "parent") {
+        const result = await supabase.rpc("mc_get_parent_child_learning_activity", { p_since: since });
+        if (result.error) throw result.error;
+        setActivities((result.data ?? []) as LearningActivityRow[]);
+      } else {
+        const result = await supabase
+          .from("mc_learning_activity")
+          .select("id,activity_type,quantity,source_id,occurred_at,metadata")
+          .eq("user_id", auth.user.id)
+          .gte("occurred_at", since)
+          .order("occurred_at", { ascending: false })
+          .limit(3000);
+        if (result.error) throw result.error;
+        setActivities((result.data ?? []) as LearningActivityRow[]);
+      }
       setError("");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Your progress could not be loaded. Please try again.");
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [me?.role]);
 
-  useEffect(() => { if (me) void refresh(); }, [me?.id, refresh]);
+  useEffect(() => { if (me) void refresh(); }, [me?.id, me?.role, refresh]);
 
   const today = new Date(Date.now() + 60 * 60 * 1000);
   const todayUTC = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate()));
@@ -275,12 +283,13 @@ export function ProgressScreen() {
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between gap-2">
-        <h2 className="font-display text-3xl text-navy">Progress report</h2>
+        <h2 className="font-display text-3xl text-navy">{me.role === "parent" ? "Children’s progress report" : "Progress report"}</h2>
         <div className="flex gap-2">
           <Btn tone="ghost" disabled={loading} onClick={() => void refresh()}>Refresh</Btn>
           <Btn tone="clinic" onClick={() => void shareReport()}><Share2 className="size-4" />Share</Btn>
         </div>
       </div>
+      {me.role === "parent" ? <p className="text-sm text-muted">This report combines learning activity for children linked to your parent account. Link a child’s Clinic account to include their progress here.</p> : null}
       <div className="flex gap-2">
         <Btn tone={period === "week" ? "navy" : "paper"} onClick={() => setPeriod("week")}>Weekly</Btn>
         <Btn tone={period === "month" ? "navy" : "paper"} onClick={() => setPeriod("month")}>Monthly</Btn>
