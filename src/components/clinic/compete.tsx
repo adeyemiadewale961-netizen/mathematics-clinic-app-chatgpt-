@@ -129,8 +129,8 @@ function LocalCompetitionDesk() {
     let active = true;
     if (!supabase) return;
     void supabase.from("mc_question_bank").select("level,difficulty").eq("status","approved").then(({data,error}) => { if (!active) return; if (!error) { const rows = (data ?? []) as Array<{level:number;difficulty:string|null}>; setAvailableLevels([...new Set(rows.map((row)=>Number(row.level)))].sort()); const counts:Record<string,number>={easy:0,medium:0,hard:0,mixed:rows.length}; for (const row of rows) if (row.difficulty && row.difficulty in counts) counts[row.difficulty]++; setAvailableDifficultyCounts(counts); } });
-    void supabase.from("mc_question_bank").select("topic,subtopic").eq("status","approved").order("topic").limit(1000)
-      .then(({data,error}) => { if (!active) return; if (error) { setMessage("Question Bank topics could not be loaded: " + error.message); return; } const options = new Map<string,string>(); for (const row of (data ?? []) as Array<{topic:string;subtopic:string|null}>) { if (row.topic) options.set("topic:"+row.topic,row.topic); if (row.subtopic) options.set("subtopic:"+row.subtopic,"↳ "+row.topic+" — "+row.subtopic); } setTopicOptions([...options].map(([value,label])=>({value,label}))); });
+    void supabase.from("mc_question_bank").select("topic,subtopic,additional_topics").eq("status","approved").order("topic").limit(1000)
+      .then(({data,error}) => { if (!active) return; if (error) { setMessage("Question Bank topics could not be loaded: " + error.message); return; } const options = new Map<string,string>(); for (const row of (data ?? []) as Array<{topic:string;subtopic:string|null;additional_topics:string[]|null}>) { if (row.topic) options.set("topic:"+row.topic,row.topic); if (row.subtopic) options.set("subtopic:"+row.subtopic,"↳ "+row.topic+" — "+row.subtopic); for (const extra of row.additional_topics ?? []) options.set("subtopic:"+extra,"↳ "+row.topic+" — "+extra); } setTopicOptions([...options].map(([value,label])=>({value,label}))); });
     return () => { active = false; };
   }, []);
   const createRoom = async () => {
