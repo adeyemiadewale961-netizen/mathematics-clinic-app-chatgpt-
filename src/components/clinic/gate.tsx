@@ -9,6 +9,7 @@ import type { Person, Role } from "@/lib/clinic/types";
 import { LEVELS, type Level } from "@/lib/clinic/types";
 import { supabase } from "@/lib/auth/supabase-client";
 import { RegistrationAgreement, CLINIC_TERMS_VERSION, CLINIC_PRIVACY_VERSION } from "@/components/clinic/legal";
+import { AnimatedClinicLogo } from "@/components/clinic/splash";
 
 
 const COUNTRY_CODES = "AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BV BW BY BZ CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO FR GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GS GT GU GW GY HK HM HN HR HT HU ID IE IL IM IN IO IQ IR IS IT JE JM JO JP KE KG KH KI KM KN KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP MQ MR MS MT MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM PN PR PS PT PW PY QA RE RO RS RU RW SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TF TG TH TJ TK TL TM TN TO TR TT TV TW TZ UA UG UM US UY UZ VA VC VE VG VI VN VU WF WS YE YT ZA ZM ZW".split(" ");
@@ -177,8 +178,12 @@ export function Gate({ forcePasswordRecovery = false, onPasswordRecoveryComplete
         <p className="text-xs font-semibold tracking-wide text-muted uppercase">Theme</p>
         <ThemeSwitch />
       </div>
-      <img src={logo} alt="Mathematics Clinic" className="mx-auto h-28 w-auto bg-black object-contain" />
-      <h1 className="mt-4 text-center font-display text-4xl text-navy">Mathematics Clinic</h1>
+      <AnimatedClinicLogo className="mx-auto mb-2 block size-28 rounded-2xl object-contain" />
+      <p className="mt-2 text-center text-xs font-semibold tracking-wide text-muted">Welcome to</p>
+      <h1 className="mt-1 text-center text-[clamp(2rem,8vw,3rem)] font-extrabold leading-[1.05] tracking-tight text-navy">
+        <span className="block whitespace-nowrap">Mathematics</span>
+        <span className="block">Clinic</span>
+      </h1>
       <p className="mt-2 text-center text-sm text-muted">
         Sign in with your registered phone number and 4-digit PIN. The Director may use email and password.
       </p>
