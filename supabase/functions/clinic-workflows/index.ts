@@ -67,6 +67,7 @@ Deno.serve(async (req: Request) => {
       ? Math.max(1, Math.min(120, Number(body.duration_minutes))) : 1440;
     const academicLevel = Number(body.level);
     if (![1, 2, 3].includes(academicLevel)) return fail("Choose the academic level for this Local Competition.");
+    const requestedDifficulty = ["easy","medium","hard","mixed"].includes(String(body.difficulty)) ? String(body.difficulty) : "easy";
     const requestedTopicIds = Array.isArray(body.topic_ids)
       ? [...new Set(body.topic_ids.filter((value: unknown) => isUuid(value)).map(String))].slice(0, 40)
       : [];
@@ -90,14 +91,22 @@ Deno.serve(async (req: Request) => {
       .filter((row: Record<string, unknown>) => topicIds.has(String(row.id)))
       .map((row: Record<string, unknown>) => String(row.title).trim().toLocaleUpperCase()));
     const { data: approvedQuestions, error: questionError } = await db.from("mc_question_bank")
-      .select("id,topic,subtopic,tags,options,prompt")
+      .select("id,topic,subtopic,tags,options,prompt,difficulty")
       .eq("status", "approved")
       .or("level.eq." + academicLevel + ",additional_levels.cs.{" + academicLevel + "}")
       .limit(1000);
     if (questionError) return fail("Approved Question Bank items could not be loaded.", 503);
+    const approvedIds = (approvedQuestions ?? []).map((question: Record<string, unknown>) => String(question.id));
+    const { data: answerKeys, error: answerKeysError } = approvedIds.length
+      ? await db.from("mc_question_answers").select("question_id").in("question_id", approvedIds)
+      : { data: [], error: null };
+    if (answerKeysError) return fail("Question answer availability could not be checked.", 503);
+    const answerableIds = new Set((answerKeys ?? []).map((row: Record<string, unknown>) => String(row.question_id)));
     const eligibleQuestions = (approvedQuestions ?? []).filter((question: Record<string, unknown>) =>
-      topicTitles.has(String(question.topic ?? "").trim().toLocaleUpperCase())
-      || topicTitles.has(String(question.subtopic ?? "").trim().toLocaleUpperCase())
+      (topicTitles.has(String(question.topic ?? "").trim().toLocaleUpperCase())
+        || topicTitles.has(String(question.subtopic ?? "").trim().toLocaleUpperCase()))
+      && (requestedDifficulty === "mixed" || question.difficulty === requestedDifficulty)
+      && answerableIds.has(String(question.id))
     ).filter((question: Record<string, unknown>) =>
       !(Array.isArray(question.tags) && question.tags.includes("x"))
       && typeof question.prompt === "string" && question.prompt.trim()
@@ -119,7 +128,7 @@ Deno.serve(async (req: Request) => {
       host_branch_id: null, created_for_role: "student", status: "active",
       scheduled_start: now, timezone: "Africa/Lagos",
       settings: { mode, question_count: questionCount, duration_minutes: durationMinutes,
-        academic_level: academicLevel, selected_topic_ids: requestedTopicIds,
+        academic_level: academicLevel, difficulty: requestedDifficulty, selected_topic_ids: requestedTopicIds,
         selected_topics: [...topicTitles], entry_fee_coins: configuredFee,
         invite_only: true, created_from: "friend_invite", host_user_id: userId },
       created_by: userId,
@@ -362,7 +371,7 @@ Deno.serve(async (req: Request) => {
     const responses = attempt.responses && typeof attempt.responses === "object" ? attempt.responses as Record<string, unknown> : {};
     if (Object.prototype.hasOwnProperty.call(responses, questionId)) {
       const { data: priorAnswer } = await db.from("mc_question_answers").select("correct_answer").eq("question_id", questionId).maybeSingle();
-      return reply({ ok: true, duplicate: true, is_correct: String(priorAnswer?.correct_answer ?? "").toUpperCase() === String(body.choice), score: Number(attempt.score), completed: attempt.status === "completed" });
+      return reply({ ok: true, duplicate: true, is_correct: String(priorAnswer?.correct_answer ?? "").toUpperCase() === String(responses[questionId] ?? "").toUpperCase(), score: Number(attempt.score), completed: attempt.status === "completed" });
     }
     const { data: answerRow, error: answerError } = await db.from("mc_question_answers")
       .select("correct_answer").eq("question_id", questionId).maybeSingle();
