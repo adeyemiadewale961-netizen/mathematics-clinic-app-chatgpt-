@@ -65,7 +65,7 @@ export function LiveScreen() {
     <div className="space-y-3">
       <h2 className="font-display text-3xl text-navy">Live meeting</h2>
       {broadcast?.is_live && broadcast.youtube_video_id ? (
-        <Card><p className="font-bold text-clinic">LIVE NOW</p><p className="mt-1 text-sm">{broadcast.title}</p><iframe className="mt-3 aspect-video w-full rounded-2xl" title="Live meeting" src={`https://www.youtube-nocookie.com/embed/${broadcast.youtube_video_id}?autoplay=1&playsinline=1`} allow="autoplay; encrypted-media; picture-in-picture" allowFullScreen /></Card>
+        <Card><p className="font-bold text-clinic">LIVE NOW</p><p className="mt-1 text-sm">{broadcast.title}</p><iframe className="mt-3 aspect-video w-full rounded-2xl" title="Live meeting" src={`https://www.youtube-nocookie.com/embed/${broadcast.youtube_video_id}?autoplay=1&mute=1&playsinline=1`} allow="autoplay; encrypted-media; picture-in-picture" allowFullScreen /></Card>
       ) : (
         <Card><p className="font-semibold">No live meeting now.</p>{broadcast?.scheduled_at ? <p className="mt-1 text-sm text-muted">Next meeting: {new Date(broadcast.scheduled_at).toLocaleString([], { weekday: "long", hour: "numeric", minute: "2-digit" })}</p> : null}</Card>
       )}
