@@ -48,6 +48,7 @@ export function MultiplicationChallenge() {
   const [answer, setAnswer] = useState("");
   const [listening, setListening] = useState(false);
   const [checking, setChecking] = useState(false);
+  const [submittedFeedback, setSubmittedFeedback] = useState<string | null>(null);
   const [result, setResult] = useState<{ rank: number; total: number; points: number; elapsed: number } | null>(null);
   const [error, setError] = useState("");
   const recognition = useRef<SpeechRecognitionLike | null>(null);
@@ -85,11 +86,12 @@ export function MultiplicationChallenge() {
     if (typeof window !== "undefined") window.speechSynthesis?.cancel();
   }, []);
 
-  const speak = (text: string) => {
+  const speak = (text: string, onEnd?: () => void) => {
     if (typeof window === "undefined" || !("speechSynthesis" in window)) return false;
     window.speechSynthesis.cancel();
     const utterance = new SpeechSynthesisUtterance(text);
     utterance.lang = "en-NG";
+    if (onEnd) utterance.onend = onEnd;
     utterance.rate = 0.92;
     const voices = window.speechSynthesis.getVoices();
     utterance.voice = voices.find((voice) => voice.lang.toLowerCase() === "en-ng")
@@ -108,10 +110,27 @@ export function MultiplicationChallenge() {
     if (spokenPromptKey.current === key) return;
     spokenPromptKey.current = key;
     const spokenQuestion = question.prompt.replace(/×/g, " times ").replace(/=/g, " equals ");
-    speak("Question " + (answered + 1) + ". " + spokenQuestion);
+    const beginListening = () => {
+      try {
+        const AudioContextClass = window.AudioContext || (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+        if (AudioContextClass) {
+          const context = new AudioContextClass();
+          const oscillator = context.createOscillator();
+          const gain = context.createGain();
+          oscillator.frequency.value = 880;
+          gain.gain.value = 0.08;
+          oscillator.connect(gain); gain.connect(context.destination);
+          oscillator.start(); oscillator.stop(context.currentTime + 0.16);
+          oscillator.onended = () => { void context.close(); startSpeech(); };
+          return;
+        }
+      } catch { /* continue to voice input */ }
+      startSpeech();
+    };
+    if (!speak("Question " + (answered + 1) + ". " + spokenQuestion + ". Speak now.", beginListening)) beginListening();
   }, [round?.round_id, round?.attempt_id, answered, result]);
 
-  const startSpeech = () => {
+  function startSpeech() {
     const Speech = (window as SpeechWindow).SpeechRecognition || (window as SpeechWindow).webkitSpeechRecognition;
     if (!Speech) { setError("Voice typing is not supported here. Type the answer instead."); return; }
     setError("");
@@ -130,7 +149,7 @@ export function MultiplicationChallenge() {
     recognition.current = recorder;
     setListening(true);
     recorder.start();
-  };
+  }
 
   const checkAnswer = async () => {
     const question = round?.questions?.[answered];
@@ -148,7 +167,7 @@ export function MultiplicationChallenge() {
       }
       speak(spokenFeedback.current);
       setCorrect(response.correct_count);
-      setAnswered((value) => value + 1);
+      setSubmittedFeedback(response.correct ? "Correct. Well done." : "That is not correct.");
       setAnswer("");
       if (response.completed) {
         setResult({
@@ -198,6 +217,7 @@ export function MultiplicationChallenge() {
                 <Volume2 className="size-4" /> Read question aloud
               </button>
             </div>
+            {submittedFeedback ? <div className="rounded-xl bg-mist p-3 text-center"><p className="font-semibold text-navy">{submittedFeedback}</p><Btn className="mt-3 w-full" tone="clinic" onClick={() => { setSubmittedFeedback(null); setAnswered((value) => value + 1); }}>Next question</Btn></div> : <>
             <div className="flex items-center gap-2">
               <button type="button" aria-label={listening ? "Stop voice input" : "Speak answer"} onClick={() => listening ? recognition.current?.stop() : startSpeech()}
                 className={`flex size-16 shrink-0 items-center justify-center rounded-full ${listening ? "bg-miss text-white" : "bg-clinic text-white"}`}>
@@ -211,6 +231,7 @@ export function MultiplicationChallenge() {
               <Check className="size-5" />{checking ? "Checking…" : "Check answer"}
             </Btn>
             <p className="text-center text-xs text-muted">Correct answers earn points. Your speed and accuracy determine your state position.</p>
+            </>}
           </>
         )}
       </Card>
