@@ -7,7 +7,7 @@ type BankQuestion = { id: string; level: number; topic: string; subtopic: string
 type QuestionLink = { id: string; question_id: string; is_classwork: boolean; sort_order: number };
 type VideoSolution = { id: string; question_id: string; title: string; video_url: string; coin_cost: number };
 const youtubeEmbedUrl = (value: string) => {
-  const id = value.match(/(?:youtu\\.be\\/|youtube\\.com\\/(?:watch\\?v=|embed\\/|shorts\\/))([A-Za-z0-9_-]{11})/)?.[1];
+  const id = value.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?v=|embed\/|shorts\/))([A-Za-z0-9_-]{11})/)?.[1];
   return id ? "https://www.youtube-nocookie.com/embed/" + id : value;
 };
 
