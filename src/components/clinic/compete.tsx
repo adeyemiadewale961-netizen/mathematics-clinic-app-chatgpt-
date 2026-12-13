@@ -18,6 +18,7 @@ import {
   listClinicInvites, listCompetitions, listTeacherAssignments, registerForCompetition, reenterStateCompetition,
   reviewAssignmentSubmission, submitTeacherAssignment, createLocalCompetition,
   inviteFriendToLocalCompetition, listLocalCompetitionInvitations, respondToLocalCompetitionInvitation,
+  startLocalCompetitionPaper, answerLocalCompetitionQuestion,
 } from "@/lib/clinic/workflows";
 import {
   loadClinicVideoClips, moderateClinicVideoClip, requestClinicVideoUpload,
@@ -137,7 +138,7 @@ function LocalCompetitionDesk() {
     setBusy(true); setMessage("");
     try {
       if (!selectedTopicIds.length) throw new Error("Select at least one Question Bank topic or subtopic for this competition.");
-      const result = await createLocalCompetition({ title: title.trim() || "Local Competition", mode, question_count: Number(questionCount), topic_names: selectedTopicIds, level: Number(academicLevel), difficulty, duration_minutes: mode === "countdown" ? Number(durationMinutes) : undefined });
+      const result = await createLocalCompetition({ title: title.trim() || "Local Competition", mode, question_count: Number(questionCount), topic_names: selectedTopicIds, level: Number(academicLevel) as 1 | 2 | 3, difficulty, duration_minutes: mode === "countdown" ? Number(durationMinutes) : undefined });
       setMessage(result.charged ? `Your Local Competition is open. ${result.configured_fee} coins were charged. Invite friends using their phone number or Clinic ID.` : `Your Local Competition is open. The configured ${result.configured_fee}-coin fee was not charged because coin charging is temporarily disabled. Invite your friends.`);
       setTitle("Local Competition");
       setSelectedTopicIds([]);
