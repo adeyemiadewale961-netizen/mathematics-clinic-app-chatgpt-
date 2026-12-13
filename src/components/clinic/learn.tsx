@@ -6,9 +6,7 @@ import {
   Clapperboard,
   Coins,
   HeartHandshake,
-  Megaphone,
   MessagesSquare,
-  Radio,
   Sparkles,
   Trophy,
   Users,
@@ -23,49 +21,69 @@ import { checkYoutubeSubscriptionForLesson, connectYoutubeSubscriptionAccount, t
 import { startServerPractice, submitServerPracticeAnswer, type ServerPracticeStart } from "@/lib/clinic/server-practice";
 import { purchaseCloudSolution, loadPurchasedWrittenSolution, loadPurchasedVideoSolution } from "@/lib/clinic/question-bank";
 import { supabase } from "@/lib/auth/supabase-client";
+import { loadClinicLiveBroadcast, saveClinicLiveBroadcast, watchClinicLiveBroadcast, clinicYoutubeVideoId, type ClinicLiveBroadcast } from "@/lib/clinic/live-broadcast";
 
 
 export function LiveScreen() {
   const me = useClinic((s) => s.me());
-  const live = useClinic((s) => s.liveYoutube);
-  const setLive = useClinic((s) => s.setLive);
+  const [broadcast, setBroadcast] = useState<ClinicLiveBroadcast | null>(null);
   const [draft, setDraft] = useState("");
-  const staff = me?.role === "lead" || Boolean(me?.subAdmin);
+  const [scheduledAt, setScheduledAt] = useState("");
+  const [title, setTitle] = useState("Mathematics Clinic Live Meeting");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const manager = me?.role === "lead" || me?.role === "director" || me?.role === "admin";
+  useEffect(() => {
+    let active = true;
+    const refresh = () => void loadClinicLiveBroadcast()
+      .then((value) => { if (active) { setBroadcast(value); setScheduledAt(value?.scheduled_at ? new Date(value.scheduled_at).toISOString().slice(0, 16) : ""); setTitle(value?.title || "Mathematics Clinic Live Meeting"); } })
+      .catch((cause) => { if (active) setError(cause instanceof Error ? cause.message : "Live status could not be loaded."); });
+    refresh();
+    let stop = () => undefined;
+    stop = watchClinicLiveBroadcast((value) => { setBroadcast(value); setScheduledAt(value?.scheduled_at ? new Date(value.scheduled_at).toISOString().slice(0, 16) : ""); });
+    return () => { active = false; stop(); };
+  }, []);
+  const save = async (mode: "start" | "schedule" | "end") => {
+    setBusy(true); setError("");
+    try {
+      
+      const videoId = mode === "end" ? null : clinicYoutubeVideoId(draft);
+      if (mode === "start" && !videoId) throw new Error("Enter a valid YouTube live link or 11-character video ID.");
+      if (mode === "schedule" && !scheduledAt) throw new Error("Choose the meeting date and time first.");
+      const next = await saveClinicLiveBroadcast({
+        youtubeVideoId: mode === "end" ? null : mode === "schedule" ? (broadcast?.youtube_video_id ?? null) : videoId,
+        title,
+        scheduledAt: mode === "end" ? (broadcast?.scheduled_at ?? null) : scheduledAt ? new Date(scheduledAt).toISOString() : null,
+        isLive: mode === "start",
+      });
+      setBroadcast(next);
+      if (mode === "start") setDraft("");
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Live meeting could not be updated."); }
+    finally { setBusy(false); }
+  };
   return (
     <div className="space-y-3">
       <h2 className="font-display text-3xl text-navy">Live meeting</h2>
-      <p className="text-sm text-muted">One programme for every student, every level. Turn the whole tile off from Settings if you do not want it on the menu.</p>
-      {live ? (
-        <iframe className="aspect-video w-full rounded-2xl" title="Live programme" src={`https://www.youtube.com/embed/${live}`} allow="autoplay; encrypted-media" />
+      {broadcast?.is_live && broadcast.youtube_video_id ? (
+        <Card><p className="font-bold text-clinic">LIVE NOW</p><p className="mt-1 text-sm">{broadcast.title}</p><iframe className="mt-3 aspect-video w-full rounded-2xl" title="Live meeting" src={`https://www.youtube-nocookie.com/embed/${broadcast.youtube_video_id}?autoplay=1&playsinline=1`} allow="autoplay; encrypted-media; picture-in-picture" allowFullScreen /></Card>
       ) : (
-        <Card>
-          <p className="text-lg font-semibold">No live programme ongoing.</p>
-        </Card>
+        <Card><p className="font-semibold">No live meeting now.</p>{broadcast?.scheduled_at ? <p className="mt-1 text-sm text-muted">Next meeting: {new Date(broadcast.scheduled_at).toLocaleString([], { weekday: "long", hour: "numeric", minute: "2-digit" })}</p> : null}</Card>
       )}
-      {staff ? (
-        <form
-          className="flex gap-2"
-          onSubmit={(event) => {
-            event.preventDefault();
-            setLive(draft);
-            setDraft("");
-          }}
-        >
-          <input
-            className="min-h-11 flex-1 rounded-2xl border border-line bg-card px-3 text-sm"
-            value={draft}
-            onChange={(event) => setDraft(event.target.value)}
-            placeholder="Paste a YouTube live link"
-            aria-label="Live YouTube link"
-          />
-          <Btn type="submit">Link</Btn>
-        </form>
+      {manager ? (
+        <Card>
+          <p className="font-semibold">Manage the clinic-wide live meeting</p>
+          <label className="mt-3 block text-xs font-semibold">Meeting title</label>
+          <input className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-3 text-sm" value={title} onChange={(event) => setTitle(event.target.value)} />
+          <label className="mt-3 block text-xs font-semibold">Schedule date and time</label>
+          <input type="datetime-local" className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-3 text-sm" value={scheduledAt} onChange={(event) => setScheduledAt(event.target.value)} />
+          <Btn className="mt-2 w-full" tone="paper" disabled={busy || !scheduledAt} onClick={() => void save("schedule")}>{busy ? "Saving…" : "Save meeting schedule"}</Btn>
+          <label className="mt-3 block text-xs font-semibold">YouTube live link</label>
+          <input className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-3 text-sm" value={draft} onChange={(event) => setDraft(event.target.value)} placeholder="Paste YouTube live link" />
+          <Btn className="mt-2 w-full" disabled={busy || !draft.trim()} onClick={() => void save("start")}>{busy ? "Starting…" : "Start live meeting"}</Btn>
+          {broadcast?.is_live ? <Btn className="mt-2 w-full" tone="ghost" disabled={busy} onClick={() => void save("end")}>End live meeting</Btn> : null}
+        </Card>
       ) : null}
-      {staff && live ? (
-        <Btn tone="ghost" onClick={() => setLive("")}>
-          End live
-        </Btn>
-      ) : null}
+      {error ? <p role="alert" className="text-sm text-miss">{error}</p> : null}
     </div>
   );
 }
