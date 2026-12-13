@@ -282,7 +282,7 @@ export function MultiplicationChallenge() {
               <>
                 <div className="flex items-center gap-2">
                   <button type="button" aria-label={listening ? "Stop voice input" : "Speak answer"} onClick={() => listening ? recognition.current?.stop() : startListening()}
-                    className={\`flex size-16 shrink-0 items-center justify-center rounded-full \${listening ? "bg-miss text-white" : "bg-clinic text-white"}\`}>
+                    className={`flex size-16 shrink-0 items-center justify-center rounded-full ${listening ? "bg-miss text-white" : "bg-clinic text-white"}`}>
                     {listening ? <MicOff className="size-8" /> : <Mic className="size-8" />}
                   </button>
                   <input inputMode="numeric" type="number" min="0" max="144" value={answer} onChange={(event) => setAnswer(event.target.value)}
