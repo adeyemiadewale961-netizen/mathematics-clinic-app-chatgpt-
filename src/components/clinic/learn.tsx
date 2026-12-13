@@ -16,6 +16,7 @@ import { Area, Btn, Card, Charge, Killed, Shown, SmilePop } from "@/components/c
 import { playCorrect, playWrong } from "@/lib/clinic/audio";
 import { compLabel, liveSession, screenTitle, useClinic } from "@/lib/clinic/store";
 import { CustomerMenuGrid } from "@/components/clinic/customer-menu-grid";
+import { MotivationalBoard } from "@/components/clinic/motivational-board";
 import { CHOICES, LEVELS, type Choice, type Level, type Screen } from "@/lib/clinic/types";
 import { checkYoutubeSubscriptionForLesson, connectYoutubeSubscriptionAccount, type YoutubeSubscriptionResult } from "@/lib/clinic/youtube";
 import { startServerPractice, submitServerPracticeAnswer, type ServerPracticeStart } from "@/lib/clinic/server-practice";
@@ -156,17 +157,11 @@ export function HomeScreen() {
   const bannerAudio = Boolean(currentAdvert?.audio_override_enabled);
 
   const tiles: { feature: typeof import("@/lib/clinic/types").FEATURES[number]["id"]; label: string; icon: typeof Trophy; screen?: Screen; tab?: typeof import("@/lib/clinic/types").TABS[number]["id"] }[] = [
-    { feature: "nav.home", label: "Share what you learned", icon: Video, screen: { name: "share-what-learned" } },
-    { feature: "nav.assignments", label: "Assignments", icon: BookOpen, tab: "assignments" },
-    { feature: "assign.vote", label: "Vote videos", icon: Clapperboard, screen: { name: "videos" } },
+    { feature: "nav.difficult", label: "Submit Difficult Assignment", icon: BookOpen, screen: { name: "difficult-assignment" } },
     { feature: "nav.chat", label: "Chat", icon: MessagesSquare, tab: "chat" },
-    { feature: "assoc", label: "Associations", icon: Users, screen: { name: "associations" } },
     { feature: "nav.counselor", label: "Customer Care", icon: HeartHandshake, tab: "counselor" },
-    { feature: "home.analytics", label: "Progress Report", icon: BarChart3, screen: { name: "progress" } },
-    { feature: "comp.spectator", label: "Leaderboard", icon: Trophy, screen: { name: "leaderboard" } },
-    { feature: "home.tutorials", label: "Lessons", icon: Clapperboard, screen: { name: "lessons" } },
-    { feature: "nav.guide", label: "Guide", icon: BookOpen, tab: "guide" },
-    { feature: "coins.desk", label: "Coins", icon: Coins, screen: { name: "coins" } },
+    { feature: "nav.home", label: "Share what you learned", icon: Video, screen: { name: "share-what-learned" } },
+    { feature: "nav.more", label: "More services", icon: Sparkles, tab: "more" },
   ];
 
   return (
@@ -227,6 +222,7 @@ export function HomeScreen() {
 
 
 
+      <MotivationalBoard />
       <Shown id="home.grid">
         <p className="mb-2 text-sm font-semibold">Services</p>
         <CustomerMenuGrid
