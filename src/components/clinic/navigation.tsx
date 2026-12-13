@@ -26,6 +26,8 @@ export function MoreScreen() {
   const me = useClinic((state) => state.me());
   const setTab = useClinic((state) => state.setTab);
   const hidden = useClinic((state) => state.hidden);
+  const weekday = new Intl.DateTimeFormat("en-NG", { timeZone: "Africa/Lagos", weekday: "short" }).format(new Date());
+  const progressReminder = (me?.role === "teacher" && weekday === "Mon") || ((me?.role === "student" || me?.role === "parent") && weekday === "Sun");
   const [layout, setLayout] = useState<Layout>({ main: DEFAULT_MAIN_TABS, more: DEFAULT_MORE_TABS });
   useEffect(() => {
     let live = true;
@@ -43,7 +45,7 @@ export function MoreScreen() {
       <p className="text-sm text-muted">Additional Clinic services and sections.</p>
       <div className="grid grid-cols-2 gap-2">
         {entries.map((tab) => (
-          <button key={tab.id} onClick={() => setTab(tab.id)} className="flex min-h-16 items-center justify-between gap-2 rounded-2xl border border-line bg-card px-3 py-3 text-left text-sm font-semibold text-ink">
+          <button key={tab.id} onClick={() => setTab(tab.id)} className={`flex min-h-16 items-center justify-between gap-2 rounded-2xl border border-line bg-card px-3 py-3 text-left text-sm font-semibold text-ink ${tab.id === "progress" && progressReminder ? "mc-progress-blink" : ""}`}>
             <span>{tab.label}</span><ChevronRight className="size-4 shrink-0 text-clinic" />
           </button>
         ))}
