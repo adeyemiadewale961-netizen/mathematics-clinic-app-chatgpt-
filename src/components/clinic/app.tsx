@@ -34,6 +34,8 @@ import { StoryStudio } from "@/components/clinic/story-studio";
 import { ShareWhatYouLearned } from "@/components/clinic/share-what-you-learned";
 import { StaffTasksScreen } from "@/components/clinic/staff-tasks";
 import { TTTAlarmWatcher, TTTScreen } from "@/components/clinic/ttt";
+import { MoreScreen } from "@/components/clinic/navigation";
+import { DifficultAssignmentScreen } from "@/components/clinic/difficult-assignment";
 
 export function ClinicRoot() {
   const [booted, setBooted] = useState(false);
@@ -109,6 +111,10 @@ function Screens() {
   switch (screen.name) {
     case "home":
       return <HomeScreen />;
+    case "more":
+      return <MoreScreen />;
+    case "difficult-assignment":
+      return <DifficultAssignmentScreen />;
     case "practice":
       return <PracticeSetup />;
     case "session":
