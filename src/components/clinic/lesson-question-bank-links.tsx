@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
 import { supabase } from "@/lib/auth/supabase-client";
 import { Btn, Card } from "@/components/clinic/chrome";
-import { purchaseCloudSolution, loadPurchasedVideoSolution } from "@/lib/clinic/question-bank";
+import { purchaseCloudSolution, loadPurchasedVideoSolution, loadPurchasedWrittenSolution } from "@/lib/clinic/question-bank";
 
 type BankQuestion = { id: string; level: number; topic: string; subtopic: string | null; prompt: string; options: string[]; exam_type: string | null; exam_year: string | null };
 type QuestionLink = { id: string; question_id: string; is_classwork: boolean; sort_order: number };
-type VideoSolution = { id: string; question_id: string; title: string; video_url: string; coin_cost: number };
+type VideoSolution = { id: string; question_id: string; title: string; coin_cost: number };
+type SolutionMeta = { written_solution_available: boolean; written_solution_coin_cost: number | null; video_solutions: VideoSolution[] };
 const youtubeEmbedUrl = (value: string) => {
   const id = value.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?v=|embed\/|shorts\/))([A-Za-z0-9_-]{11})/)?.[1];
   return id ? "https://www.youtube-nocookie.com/embed/" + id : value;
@@ -18,8 +19,9 @@ export function LessonQuestionBankLinks({ topicId, topicTitle, lessonUnitId, can
   const [links, setLinks] = useState<QuestionLink[]>([]);
   const [selected, setSelected] = useState<string[]>([]);
   const [classwork, setClasswork] = useState<string[]>([]);
-  const [videoSolutions, setVideoSolutions] = useState<VideoSolution[]>([]);
+  const [solutionMeta, setSolutionMeta] = useState<Record<string,SolutionMeta>>({});
   const [unlockedVideos, setUnlockedVideos] = useState<Record<string,{id:string;title:string;video_url:string}>>({});
+  const [unlockedWritten, setUnlockedWritten] = useState<Record<string,string>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -59,9 +61,12 @@ export function LessonQuestionBankLinks({ topicId, topicTitle, lessonUnitId, can
           })
         : candidateRows.filter((question)=>linkedIds.has(question.id));
       const visibleIds = canEdit ? filtered.map((question)=>question.id) : [...linkedIds];
-      const videoResult = visibleIds.length ? await supabase.from("mc_video_solutions").select("id,question_id,title,video_url,coin_cost").in("question_id",visibleIds).eq("is_available",true) : {data:[],error:null};
-      if (videoResult.error) throw videoResult.error;
-      setVideoSolutions((videoResult.data ?? []) as VideoSolution[]);
+      const solutionResult = visibleIds.length
+        ? await supabase.functions.invoke("practice-session",{body:{action:"lesson_question_solutions",question_ids:visibleIds}})
+        : {data:{solutions:[]},error:null};
+      if (solutionResult.error) throw solutionResult.error;
+      const meta = (solutionResult.data?.solutions ?? []) as Array<SolutionMeta & {question_id:string}>;
+      setSolutionMeta(Object.fromEntries(meta.map((item)=>[item.question_id,item])));
       setQuestions(filtered);
       setLinks(linkedRows);
       setSelected(linkedRows.map((row)=>row.question_id));
@@ -71,6 +76,17 @@ export function LessonQuestionBankLinks({ topicId, topicTitle, lessonUnitId, can
   },[topicId,topicTitle,lessonUnitId,canEdit]);
 
   const visibleQuestions = useMemo(()=>questions.filter((question)=>canEdit || links.some((link)=>link.question_id===question.id)),[questions,links,canEdit]);
+  const unlockWritten = async (questionId: string) => {
+    setBusy(true);setError("");setNotice("");
+    try {
+      await purchaseCloudSolution({question_id:questionId,access_kind:"written"});
+      const written = await loadPurchasedWrittenSolution(questionId);
+      setUnlockedWritten((current)=>({...current,[questionId]:written}));
+      setNotice("Written solution unlocked using the coin wallet.");
+    } catch(cause) { setError(cause instanceof Error ? cause.message : "Written solution could not be unlocked."); }
+    finally { setBusy(false); }
+  };
+
   const unlockVideo = async (video: VideoSolution) => {
     setBusy(true);setError("");setNotice("");
     try {
@@ -118,7 +134,11 @@ export function LessonQuestionBankLinks({ topicId, topicTitle, lessonUnitId, can
             <p className="mt-1 text-sm font-semibold">{question.prompt}</p>
             <ul className="mt-2 space-y-1 text-sm">{question.options.map((option,index)=><li key={index}>{String.fromCharCode(65+index)}. {option}</li>)}</ul>
             <p className="mt-2 text-xs text-muted">Solutions are separately controlled through the Question Bank coin-unlock settings.</p>
-            {videoSolutions.filter((video)=>video.question_id===question.id).map((video)=><div key={video.id} className="mt-2">
+            {solutionMeta[question.id]?.written_solution_available ? <div className="mt-2">
+              {unlockedWritten[question.id] ? <details className="rounded-lg bg-mist p-3" open><summary className="cursor-pointer text-sm font-semibold">Written solution</summary><p className="mt-2 whitespace-pre-wrap text-sm">{unlockedWritten[question.id]}</p></details>
+                : <Btn className="w-full" disabled={busy} onClick={()=>void unlockWritten(question.id)}>Unlock written solution · {solutionMeta[question.id].written_solution_coin_cost ?? 0} coins</Btn>}
+            </div> : null}
+            {(solutionMeta[question.id]?.video_solutions ?? []).map((video)=><div key={video.id} className="mt-2">
               {unlockedVideos[video.id] ? <div className="aspect-video overflow-hidden rounded-lg bg-black"><iframe className="h-full w-full" src={youtubeEmbedUrl(unlockedVideos[video.id].video_url)} title={unlockedVideos[video.id].title} allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowFullScreen/></div>
                 : <Btn className="w-full" disabled={busy} onClick={()=>void unlockVideo(video)}>Unlock video solution · {video.coin_cost} coins</Btn>}
             </div>)}
