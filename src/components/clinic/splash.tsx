@@ -48,7 +48,7 @@ function strokePartial(ctx: CanvasRenderingContext2D, points: Pt[], progress: nu
 }
 
 /** A lightweight, locally rendered sketch animation of the Clinic's own logo. */
-export function AnimatedClinicLogo({ className = "" }: { className?: string }) {
+export function AnimatedClinicLogo({ className = "", theme }: { className?: string; theme?: "soft" | "light" }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
@@ -56,7 +56,7 @@ export function AnimatedClinicLogo({ className = "" }: { className?: string }) {
     const ctx = canvas?.getContext("2d");
     if (!canvas || !ctx) return;
 
-    const dark = document.documentElement.dataset.theme !== "light";
+    const dark = theme ? theme !== "light" : document.documentElement.dataset.theme !== "light";
     const image = new Image();
     image.src = dark
       ? `${import.meta.env.BASE_URL}brand/logo-dark.jpg`
@@ -134,7 +134,7 @@ export function AnimatedClinicLogo({ className = "" }: { className?: string }) {
       window.cancelAnimationFrame(frame);
       observer.disconnect();
     };
-  }, []);
+  }, [theme]);
 
   return (
     <canvas
