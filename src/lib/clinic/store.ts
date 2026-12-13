@@ -1668,7 +1668,7 @@ export const useClinic = create<Data & Actions>()(
     {
       name: "mats-clinic-v1",
       version: 3,
-      migrate: (persistedState) => ({ ...(persistedState as Data), films: [], banners: [], uploadsSuspended: true }),
+      migrate: (persistedState) => ({ ...(persistedState as Data), films: [], banners: [], lessonTopics: seedLessonTopics(), uploadsSuspended: true }),
       storage: createJSONStorage(() => (typeof window === "undefined" ? memory : localStorage)),
       skipHydration: true,
       partialize: (state) => {
