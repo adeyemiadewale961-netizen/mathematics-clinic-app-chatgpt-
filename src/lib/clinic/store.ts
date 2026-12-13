@@ -80,6 +80,9 @@ function emptyStacks(): Stacks {
   return {
     home: [{ name: "home" }],
     lessons: [{ name: "lessons" }],
+    progress: [{ name: "progress" }],
+    more: [{ name: "more" }],
+    difficult: [{ name: "difficult-assignment" }],
     competitions: [{ name: "competitions" }],
     assignments: [{ name: "assignments" }],
     chat: [{ name: "chat" }],
@@ -1775,12 +1778,18 @@ export function screenTitle(screen: Screen) {
   switch (screen.name) {
     case "home":
       return "Clinic floor";
+    case "more":
+      return "More";
+    case "difficult-assignment":
+      return "Submit Difficult Assignment";
     case "practice":
       return "Practice";
     case "session":
       return "Session";
     case "review":
       return "Review";
+    case "progress":
+      return "Progress Report";
     case "video":
       return "Film";
     case "competitions":
