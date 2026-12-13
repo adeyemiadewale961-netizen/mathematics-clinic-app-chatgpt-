@@ -65,6 +65,53 @@ Deno.serve(async (req: Request) => {
     const questionCount = Number.isInteger(body.question_count) ? Math.max(20, Math.min(200, Number(body.question_count))) : 20;
     const durationMinutes = mode === "countdown" && Number.isInteger(body.duration_minutes)
       ? Math.max(1, Math.min(120, Number(body.duration_minutes))) : 1440;
+    const academicLevel = Number(body.level);
+    if (![1, 2, 3].includes(academicLevel)) return fail("Choose the academic level for this Local Competition.");
+    const requestedTopicIds = Array.isArray(body.topic_ids)
+      ? [...new Set(body.topic_ids.filter((value: unknown) => isUuid(value)).map(String))].slice(0, 40)
+      : [];
+    if (!requestedTopicIds.length) return fail("Select at least one curriculum topic or subtopic.");
+    const { data: curriculumRows, error: curriculumError } = await db.from("mc_lesson_topics")
+      .select("id,title,parent_topic_id").eq("is_published", true);
+    if (curriculumError) return fail("The published curriculum could not be checked.", 503);
+    const selectedRows = (curriculumRows ?? []).filter((row: Record<string, unknown>) => requestedTopicIds.includes(String(row.id)));
+    if (selectedRows.length !== requestedTopicIds.length) return fail("One or more selected topics are no longer published.");
+    const topicIds = new Set(requestedTopicIds);
+    let expanded = true;
+    while (expanded) {
+      expanded = false;
+      for (const row of curriculumRows ?? []) {
+        if (row.parent_topic_id && topicIds.has(String(row.parent_topic_id)) && !topicIds.has(String(row.id))) {
+          topicIds.add(String(row.id)); expanded = true;
+        }
+      }
+    }
+    const topicTitles = new Set((curriculumRows ?? [])
+      .filter((row: Record<string, unknown>) => topicIds.has(String(row.id)))
+      .map((row: Record<string, unknown>) => String(row.title).trim().toLocaleUpperCase()));
+    const { data: approvedQuestions, error: questionError } = await db.from("mc_question_bank")
+      .select("id,topic,subtopic,tags,options,prompt")
+      .eq("status", "approved")
+      .or("level.eq." + academicLevel + ",additional_levels.cs.{" + academicLevel + "}")
+      .limit(1000);
+    if (questionError) return fail("Approved Question Bank items could not be loaded.", 503);
+    const eligibleQuestions = (approvedQuestions ?? []).filter((question: Record<string, unknown>) =>
+      topicTitles.has(String(question.topic ?? "").trim().toLocaleUpperCase())
+      || topicTitles.has(String(question.subtopic ?? "").trim().toLocaleUpperCase())
+    ).filter((question: Record<string, unknown>) =>
+      !(Array.isArray(question.tags) && question.tags.includes("x"))
+      && typeof question.prompt === "string" && question.prompt.trim()
+      && Array.isArray(question.options) && question.options.length >= 2
+      && question.options.every((option: unknown) => typeof option === "string" && option.trim())
+    );
+    for (let i = eligibleQuestions.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [eligibleQuestions[i], eligibleQuestions[j]] = [eligibleQuestions[j], eligibleQuestions[i]];
+    }
+    if (eligibleQuestions.length < questionCount) {
+      return fail("The selected topics have only " + eligibleQuestions.length + " approved questions for this level. Choose more topics or a smaller paper.", 409);
+    }
+    const selectedQuestions = eligibleQuestions.slice(0, questionCount);
     const configuredFee = Math.ceil(questionCount / 20) * 10;
     const now = new Date().toISOString();
     const { data: competition, error: competitionError } = await db.from("mc_competitions").insert({
@@ -72,7 +119,9 @@ Deno.serve(async (req: Request) => {
       host_branch_id: null, created_for_role: "student", status: "active",
       scheduled_start: now, timezone: "Africa/Lagos",
       settings: { mode, question_count: questionCount, duration_minutes: durationMinutes,
-        entry_fee_coins: configuredFee, invite_only: true, created_from: "friend_invite", host_user_id: userId },
+        academic_level: academicLevel, selected_topic_ids: requestedTopicIds,
+        selected_topics: [...topicTitles], entry_fee_coins: configuredFee,
+        invite_only: true, created_from: "friend_invite", host_user_id: userId },
       created_by: userId,
     }).select("*").single();
     if (competitionError || !competition) return fail("Your Local Competition could not be created.", 500);
@@ -84,6 +133,15 @@ Deno.serve(async (req: Request) => {
     if (stageError || !stage) {
       await db.from("mc_competitions").delete().eq("id", competition.id);
       return fail("The Local Competition room could not be opened.", 500);
+    }
+    const stageQuestionRows = selectedQuestions.map((question: Record<string, unknown>, index: number) => ({
+      stage_id: stage.id, question_id: question.id, sort_order: index + 1,
+      selected_topic: String(question.topic ?? ""), created_by: userId,
+    }));
+    const { error: stageQuestionsError } = await db.from("mc_competition_stage_questions").insert(stageQuestionRows);
+    if (stageQuestionsError) {
+      await db.from("mc_competitions").delete().eq("id", competition.id);
+      return fail("The selected Question Bank items could not be attached to this competition.", 500);
     }
     const { data: wallet, error: walletError } = await db.rpc("mc_wallet_post_transaction", {
       p_user_id: userId, p_coin_delta: -configuredFee, p_event_type: "competition_entry",
