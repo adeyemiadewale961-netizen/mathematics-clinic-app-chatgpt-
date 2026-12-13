@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Mic, MicOff, Volume2 } from "lucide-react";
+import { Check, Mic, MicOff, Volume2 } from "lucide-react";
 import { Btn, Card } from "@/components/clinic/chrome";
 import { playCorrect, playWrong } from "@/lib/clinic/audio";
 import { supabase } from "@/lib/auth/supabase-client";
@@ -257,7 +257,7 @@ export function MultiplicationChallenge() {
             </p>
             <div className="flex items-center justify-between gap-2">
               <p className="text-sm font-bold text-muted">{questionIndex + 1} out of {activity.questions.length}</p>
-              <Btn tone="clinic" disabled={checking || !/^\\d+$/.test(answer.trim()) || !question} onClick={() => void submitNext()}>{checking ? "Checking…" : "Next"}</Btn>
+              <Btn tone="clinic" disabled={checking || (!awaitingNext && (!/^\d+$/.test(answer.trim()) || !question))} onClick={() => void (awaitingNext ? nextQuestion() : submitNext())}>{checking ? "Checking…" : "Next"}</Btn>
             </div>
             <div className="rounded-2xl bg-mist px-4 py-7 text-center">
               <p className="mt-2 text-4xl font-bold tabular-nums text-navy">{question?.prompt ?? "Loading question…"}</p>
@@ -269,7 +269,6 @@ export function MultiplicationChallenge() {
             {awaitingNext ? (
               <div className="rounded-xl bg-mist p-3 text-center">
                 <p className="font-semibold text-navy">{feedback}</p>
-                <Btn className="mt-3 w-full" tone="clinic" disabled={checking} onClick={() => void nextQuestion()}>Next question</Btn>
               </div>
             ) : (
               <>
