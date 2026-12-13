@@ -253,6 +253,16 @@ function ManagedLessonsScreen({ isDirector = false, canManage = false }: { isDir
       setSelectedTopic("");
     }
   };
+  const curriculumNumber=(item:ManagedTopic):string=>{
+    const parts:number[]=[];
+    let current:ManagedTopic|undefined=item;
+    while(current){
+      const siblings=visible.filter(x=>x.parent_topic_id===current!.parent_topic_id);
+      parts.unshift(siblings.findIndex(x=>x.id===current!.id)+1);
+      current=current.parent_topic_id?visible.find(x=>x.id===current!.parent_topic_id):undefined;
+    }
+    return parts.filter(n=>n>0).join(".");
+  };
   const children=chosen?visible.filter(x=>x.parent_topic_id===chosen.id):[];
   const linked=chosen?videoTopics.filter(x=>x.topic_id===chosen.id).map(x=>videos.find(v=>v.id===x.video_id)).filter((x):x is ManagedVideo=>Boolean(x)):[];
   const parentTopic=chosen?.parent_topic_id?visible.find(x=>x.id===chosen.parent_topic_id):undefined;
@@ -302,12 +312,12 @@ function ManagedLessonsScreen({ isDirector = false, canManage = false }: { isDir
         const sections=["Introduction to Algebraic Expressions (The Most Important and Inevitable Topic That Cuts Across All Topics)","Algebra","Trigonometry","Geometry and Mensuration","Statistics and Probability","Calculus — A-Level / Advanced Level","Additional Topics — WAEC Extension"];
         // Keep curriculum section cards consistently high-contrast in both app themes.
         const style = "border-black bg-black text-white";
-        return <div key={item.id} className={"w-full rounded-xl border p-3 "+style}><button className="w-full text-left" onClick={()=>setSelectedTopic(item.id)}><b className="font-bold">{item.title}</b><span className="mt-1 block text-xs opacity-75">Curriculum section</span></button>{definition(item)}{isDirector ? <div className="mt-2 flex flex-wrap items-center gap-2 text-xs"><Btn tone="ghost" disabled={savingTopic===item.id} onClick={()=>void toggleTopicPublished(item)}>{item.is_published ? "Hide section" : "Show section"}</Btn>{[1,2,3].map(n=><label key={n} className="flex items-center gap-1"><input type="checkbox" checked={topicLevels.some(x=>x.topic_id===item.id && x.academic_level===n)} onChange={e=>void toggleTopicLevel(item.id,n,e.target.checked)}/>L{n}</label>)}</div> : null}</div>;
+        return <div key={item.id} className={"w-full rounded-xl border p-3 "+style}><button className="w-full text-left" onClick={()=>setSelectedTopic(item.id)}><b className="font-bold">{curriculumNumber(item)}. {item.title}</b><span className="mt-1 block text-xs opacity-75">Curriculum section · Reference {curriculumNumber(item)}</span></button>{definition(item)}{isDirector ? <div className="mt-2 flex flex-wrap items-center gap-2 text-xs"><Btn tone="ghost" disabled={savingTopic===item.id} onClick={()=>void toggleTopicPublished(item)}>{item.is_published ? "Hide section" : "Show section"}</Btn>{[1,2,3].map(n=><label key={n} className="flex items-center gap-1"><input type="checkbox" checked={topicLevels.some(x=>x.topic_id===item.id && x.academic_level===n)} onChange={e=>void toggleTopicLevel(item.id,n,e.target.checked)}/>L{n}</label>)}</div> : null}</div>;
       })}
       {!visible.length?<p className="rounded-xl border border-line p-3 text-sm text-muted">No lessons have been published for this level yet.</p>:null}
     </>:<>
       <Btn tone="ghost" onClick={()=>{const parent=visible.find(x=>x.id===chosen.parent_topic_id);setSelectedTopic(parent?.id??"");}}>Back</Btn>
-      <h3 className="font-bold">{chosen.title}</h3>{definition(chosen)}
+      <h3 className="font-bold">{curriculumNumber(chosen)}. {chosen.title}</h3>{definition(chosen)}
       {children.map(item=>{
         const grandchildren=visible.filter(child=>child.parent_topic_id===item.id);
         return <div key={item.id} className="rounded-xl border border-line bg-card p-3">
@@ -726,12 +736,12 @@ function LessonUnitsPanel({topicId,topicTitle,canEdit}:{topicId:string;topicTitl
   };
   const embedId=(value:string)=>/^[A-Za-z0-9_-]{11}$/.test(value.trim())?value.trim():value.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?v=|embed\/|shorts\/))([A-Za-z0-9_-]{11})/)?.[1]||"";
   const selectedId=selected?.youtube_video_id||embedId(youtube);
-  return <section className="mt-4 space-y-3 rounded-xl border border-clinic p-3">
+  return <section className="mt-4 space-y-3 rounded-xl border border-clinic border-t-4 border-t-black p-3">
     <div><h4 className="font-bold">Lessons · {topicTitle}</h4><p className="text-xs text-muted">Each Introduction and numbered lesson has its own video, audio attachment and Try This classwork.</p></div>
     {error?<p role="alert" className="text-sm text-miss">{error}</p>:null}{message?<p role="status" className="text-sm text-clinic">{message}</p>:null}
     <div className="flex flex-wrap gap-2">
-      {units.filter(x=>canEdit||x.is_published).map(unit=><button key={unit.id} onClick={()=>edit(unit)} className={"rounded-lg border px-3 py-2 text-sm "+(selected?.id===unit.id?"border-clinic bg-clinic text-white":"border-line")}>{unit.unit_type==="introduction"?"Introduction":"Lesson "+unit.lesson_number}</button>)}
-      {canEdit?<button onClick={reset} className="rounded-lg border border-dashed border-clinic px-3 py-2 text-sm font-semibold">+ Add lesson</button>:null}
+      {units.filter(x=>canEdit||x.is_published).map(unit=><button key={unit.id} onClick={()=>edit(unit)} className={"w-full border-b-2 border-black px-3 py-3 text-left text-sm "+(selected?.id===unit.id?"bg-black text-white":"bg-card text-ink")}>{unit.unit_type==="introduction"?"Introduction":"Lesson "+unit.lesson_number}</button>)}
+      {canEdit?<button onClick={reset} className="w-full border-b-2 border-black border-dashed px-3 py-3 text-left text-sm font-semibold">+ Add lesson</button>:null}
     </div>
     {selected&&!canEdit&&!selected.is_published?null:selected?<div className="grid gap-3 lg:grid-cols-[minmax(0,1.6fr)_minmax(260px,1fr)]">
       <div className="space-y-3">
