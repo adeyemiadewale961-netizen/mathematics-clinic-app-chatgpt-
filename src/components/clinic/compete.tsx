@@ -108,6 +108,7 @@ function LocalCompetitionDesk() {
   const [difficulty, setDifficulty] = useState<"easy"|"medium"|"hard"|"mixed">("easy");
   const [durationMinutes, setDurationMinutes] = useState("10");
   const [topicOptions, setTopicOptions] = useState<Array<{id:string;title:string;parent_topic_id:string|null}>>([]);
+  const [availableLevels, setAvailableLevels] = useState<number[]>([]);
   const [selectedTopicIds, setSelectedTopicIds] = useState<string[]>([]);
   const [contacts, setContacts] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
@@ -126,6 +127,7 @@ function LocalCompetitionDesk() {
   useEffect(() => {
     let active = true;
     if (!supabase) return;
+    void supabase.from("mc_question_bank").select("level").eq("status","approved").then(({data,error}) => { if (!active) return; if (!error) setAvailableLevels([...new Set((data ?? []).map((row:{level:number})=>Number(row.level)))].sort()); });
     void supabase.from("mc_lesson_topics").select("id,title,parent_topic_id").eq("is_published", true).order("sort_order")
       .then(({data,error}) => { if (!active) return; if (error) setMessage("Curriculum topics could not be loaded: " + error.message); else setTopicOptions((data ?? []) as Array<{id:string;title:string;parent_topic_id:string|null}>); });
     return () => { active = false; };
@@ -182,21 +184,18 @@ function LocalCompetitionDesk() {
       <Field value={title} onChange={(event) => setTitle(event.target.value)} placeholder="Competition name" aria-label="Local Competition name" />
       <label className="mt-2 block text-xs font-semibold text-muted">Academic level</label>
       <select className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-3 text-sm" value={academicLevel} onChange={(event) => setAcademicLevel(event.target.value)} aria-label="Competition academic level">
-        <option value="1">Level 1 · Primary</option><option value="2">Level 2 · Junior Secondary</option><option value="3">Level 3 · Senior Secondary</option>
+        <option value="1" disabled={!availableLevels.includes(1)}>Level 1 · Primary{availableLevels.includes(1)?"":" · questions awaiting approval"}</option><option value="2" disabled={!availableLevels.includes(2)}>Level 2 · Junior Secondary{availableLevels.includes(2)?"":" · questions awaiting approval"}</option><option value="3" disabled={!availableLevels.includes(3)}>Level 3 · Senior Secondary{availableLevels.includes(3)?"":" · questions awaiting approval"}</option>
       </select>
       <label className="mt-2 block text-xs font-semibold text-muted">Question difficulty</label>
       <select className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-3 text-sm" value={difficulty} onChange={(event)=>setDifficulty(event.target.value as "easy"|"medium"|"hard"|"mixed")} aria-label="Question difficulty">
         <option value="easy">Easy</option><option value="medium">Medium</option><option value="hard">Hard</option><option value="mixed">Mixed difficulty</option>
       </select>
       <label className="mt-2 block text-xs font-semibold text-muted">Choose topics and subtopics</label>
-      <select multiple size={6} className="mt-1 min-h-36 w-full rounded-xl border border-line bg-card px-3 py-2 text-sm" value={selectedTopicIds} onChange={(event) => setSelectedTopicIds(Array.from(event.target.selectedOptions).map((option) => option.value))} aria-label="Competition topics">
-        {topicOptions.map((topic) => <option key={topic.id} value={topic.id}>{topic.parent_topic_id ? "↳ " : ""}{topic.title}</option>)}
-      </select>
       <div className="mt-2 max-h-52 space-y-2 overflow-y-auto rounded-xl border border-line p-3">
         {topicOptions.map((topic) => <label key={topic.id} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={selectedTopicIds.includes(topic.id)} onChange={(event) => setSelectedTopicIds((current) => event.target.checked ? [...current, topic.id] : current.filter((id) => id !== topic.id))} /><span>{topic.parent_topic_id ? "↳ " : ""}{topic.title}</span></label>)}
         {!topicOptions.length ? <p className="text-xs text-muted">Published curriculum topics are loading or unavailable.</p> : null}
       </div>
-      <p className="text-xs text-muted">Questions will be drawn only from approved Question Bank items under the selected curriculum topics and level.</p>
+      <p className="text-xs text-muted">Questions will be drawn only from approved Question Bank items under the selected curriculum topics and level. Levels without approved questions are disabled.</p>
       <label className="mt-2 block text-xs font-semibold text-muted">Competition mode</label>
       <select className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-3 text-sm" value={mode} onChange={(event) => setMode(event.target.value as "normal" | "countdown")} aria-label="Local Competition mode">
         <option value="normal">Normal · same question count for everyone</option>
@@ -213,7 +212,7 @@ function LocalCompetitionDesk() {
         </select>
       </> : null}
       <p className="mt-2 text-xs text-muted">The host pays {Math.ceil(Number(questionCount) / 20) * 10} coins to open the challenge. Each extra set of 20 questions adds 10 coins.</p>
-      <Btn className="mt-2" disabled={busy} onClick={() => void createRoom()}>Create Local Competition</Btn>
+      <Btn className="mt-2" disabled={busy || !availableLevels.includes(Number(academicLevel))} onClick={() => void createRoom()}>Create Local Competition</Btn>
       {rooms.map((room) => {
         const id = String(room.id);
         const roomInvites = outgoing.filter((item) => item.competition_id === id);
