@@ -1531,6 +1531,9 @@ export function AssocScreen({ id }: { id: string }) {
   return (
     <div className="flex h-[calc(100dvh-190px)] min-h-[420px] flex-col">
       <div className="border-b border-line pb-3"><h2 className="font-display text-2xl text-navy">{assoc.title}</h2></div>
+      {!broadcast?.is_live || !broadcast.youtube_video_id ? (
+        <p className="shrink-0 text-xs text-muted">{broadcast?.scheduled_at && new Date(broadcast.scheduled_at).getTime() > Date.now() ? `Next live meeting: ${new Date(broadcast.scheduled_at).toLocaleString([], { weekday: "long", hour: "numeric", minute: "2-digit" })}` : "No live meeting now."}</p>
+      ) : null}
       {broadcast?.is_live && broadcast.youtube_video_id ? (
         <section className="shrink-0 border-b border-line pb-2">
           <div className="mb-1 flex items-center gap-2 text-xs font-bold text-red-600"><span className="size-2 animate-pulse rounded-full bg-red-600" /> LIVE NOW · {broadcast.title}</div>
