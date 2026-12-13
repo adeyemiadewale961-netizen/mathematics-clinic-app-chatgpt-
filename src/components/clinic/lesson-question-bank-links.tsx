@@ -61,7 +61,7 @@ export function LessonQuestionBankLinks({ topicId, topicTitle, lessonUnitId, can
           })
         : candidateRows.filter((question)=>linkedIds.has(question.id));
       const visibleIds = canEdit ? filtered.map((question)=>question.id) : [...linkedIds];
-      const solutionResult = visibleIds.length
+      const solutionResult = !canEdit && visibleIds.length
         ? await supabase.functions.invoke("practice-session",{body:{action:"lesson_question_solutions",question_ids:visibleIds}})
         : {data:{solutions:[]},error:null};
       if (solutionResult.error) throw solutionResult.error;
