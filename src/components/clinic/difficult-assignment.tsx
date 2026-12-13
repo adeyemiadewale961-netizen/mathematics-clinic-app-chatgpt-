@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { BookOpen, Video, Radio, Lock } from "lucide-react";
-import { Btn, Card, Area } from "@/components/clinic/chrome";
+import { Btn, Card, Field, Area } from "@/components/clinic/chrome";
 import { useClinic } from "@/lib/clinic/store";
 import { supabase } from "@/lib/auth/supabase-client";
 
