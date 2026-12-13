@@ -1,0 +1,1 @@
+create unique index if not exists mc_notifications_idempotency_key_uidx on public.mc_notifications(idempotency_key) where idempotency_key is not null;
