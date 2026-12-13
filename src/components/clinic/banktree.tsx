@@ -80,7 +80,7 @@ export function LessonsScreen() {
   if (!me) return null;
   if (!lessonAccessResolved) return <div className="space-y-3"><h2 className="font-display text-3xl text-navy">Lessons</h2><Card><p className="text-sm">Loading your published lesson catalogue…</p></Card></div>;
   if (lessonAccessError) return <div className="space-y-3"><h2 className="font-display text-3xl text-navy">Lessons</h2><Card><p role="alert" className="text-sm text-miss">Lessons could not be opened: {lessonAccessError}</p><Btn className="mt-3" tone="ghost" onClick={() => window.location.reload()}>Retry Lessons</Btn></Card></div>;
-  if (managedAvailable || isDirector) return <ManagedLessonsScreen isDirector={isDirector} />;
+  if (managedAvailable || isDirector) return <ManagedLessonsScreen isDirector={isDirector} canManage={canManageLessonVideos} />;
   if (canManageLessonVideos) return <DirectorLessonAdmin />;
   const staff = me.role === "lead" || Boolean(me.subAdmin);
   const allowed = LEVELS.filter((item) => staff || item.id <= me.level);
@@ -189,7 +189,7 @@ export function LessonsScreen() {
 
 type ManagedTopic = { id: string; title: string; parent_topic_id: string | null; description?: string | null; is_published?: boolean; sort_order?: number };
 type ManagedVideo = { id: string; youtube_video_id: string; title: string };
-function ManagedLessonsScreen({ isDirector = false }: { isDirector?: boolean }) {
+function ManagedLessonsScreen({ isDirector = false, canManage = false }: { isDirector?: boolean; canManage?: boolean }) {
   const me = useClinic((s) => s.me());
   const push = useClinic((s) => s.push);
   const watched = useClinic((s) => s.watched);
@@ -316,7 +316,7 @@ function ManagedLessonsScreen({ isDirector = false }: { isDirector?: boolean }) 
           {isDirector ? <div className="mt-2 flex flex-wrap items-center gap-2 text-xs"><Btn tone="ghost" disabled={savingTopic===item.id} onClick={()=>void toggleTopicPublished(item)}>{item.is_published ? "Hide topic" : "Show topic"}</Btn>{[1,2,3].map(n=><label key={n} className="flex items-center gap-1"><input type="checkbox" checked={topicLevels.some(x=>x.topic_id===item.id && x.academic_level===n)} onChange={e=>void toggleTopicLevel(item.id,n,e.target.checked)}/>L{n}</label>)}</div> : null}
         </div>;
       })}
-      {children.length===0 && chosen.parent_topic_id ? <LessonUnitsPanel topicId={chosen.id} topicTitle={chosen.title} canEdit={isDirector} /> : null}\n      {linked.map(video=><Card key={video.id}><p className="text-sm font-semibold">{watched.includes(video.youtube_video_id)?"Watched":"Not watched"}</p><p className="mt-1 font-semibold">{video.title}</p><Btn className="mt-3 w-full" onClick={()=>{markWatched(video.youtube_video_id);push({name:"video",youtubeId:video.youtube_video_id,title:video.title});}}>Watch lesson</Btn></Card>)}
+      {children.length===0 && chosen.parent_topic_id ? <LessonUnitsPanel topicId={chosen.id} topicTitle={chosen.title} canEdit={canManage} /> : null}\n      {linked.map(video=><Card key={video.id}><p className="text-sm font-semibold">{watched.includes(video.youtube_video_id)?"Watched":"Not watched"}</p><p className="mt-1 font-semibold">{video.title}</p><Btn className="mt-3 w-full" onClick={()=>{markWatched(video.youtube_video_id);push({name:"video",youtubeId:video.youtube_video_id,title:video.title});}}>Watch lesson</Btn></Card>)}
       {linkedQuestions.map(question=><Card key={question.id}>
         <p className="text-xs font-semibold text-muted">PRACTICE / QUESTION BANK</p>
         <p className="mt-1 font-semibold">{question.prompt}</p>
