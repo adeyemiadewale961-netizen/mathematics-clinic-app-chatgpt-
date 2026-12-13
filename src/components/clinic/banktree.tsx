@@ -7,6 +7,7 @@ import { getMyClinicStaffAccess } from "@/lib/clinic/backend-auth";
 import { createCloudQuestion, listCloudQuestions, reviewCloudQuestion, submitCloudQuestion, updateCloudQuestion, reviseCloudQuestion, getQuestionBankSettings, setWrittenSolutionPrice, setWrittenSolutionRelease, saveCloudWrittenSolution, submitCloudWrittenSolution, reviewCloudWrittenSolution, saveCloudVideoSolution, type CloudQuestion, type CloudVideoSolution } from "@/lib/clinic/question-bank";
 import { CHOICES, LEVELS, type Choice, type Level } from "@/lib/clinic/types";
 import { DirectorLessonAdmin } from "@/components/clinic/lesson-admin";
+import { LessonQuestionBankLinks } from "@/components/clinic/lesson-question-bank-links";
 
 const BAND: Record<Level, string> = {
   1: "Level 1 · Basic 3 to Basic 6",
@@ -793,6 +794,7 @@ function LessonUnitsPanel({topicId,topicTitle,canEdit}:{topicId:string;topicTitl
         <h5 className="font-bold">{selected.classwork_title||"Try This"}</h5>
         <p className="mt-2 whitespace-pre-wrap text-sm">{selected.classwork_content||"Classwork will appear here when it is added."}</p>
       </div>
+      <LessonQuestionBankLinks topicId={topicId} topicTitle={topicTitle} lessonUnitId={selected.id} canEdit={canEdit} />
     </div>:!canEdit?<p className="text-sm text-muted">No published Introduction or lessons are available for this topic yet.</p>:null}
     {canEdit?<details className="rounded-lg border border-line p-3" open={!selected||!selected.id}>
       <summary className="cursor-pointer text-sm font-semibold">{selected?.id?"Edit selected lesson":"Create / edit lesson content"}</summary>
