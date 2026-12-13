@@ -47,7 +47,7 @@ export function MoreScreen() {
     { id:"directory", label:"People directory", feature:"directory" as const, screen:{name:"directory" as const} },
     { id:"teacher", label:"Teacher studio", feature:"role.teacher" as const, screen:{name:"teacher" as const}, role:"teacher" },
     { id:"parent", label:"Parent desk", feature:"role.parent" as const, screen:{name:"parent" as const}, role:"parent" },
-    { id:"settings", label:"Display and app settings", feature:"nav.guide" as const, screen:{name:"settings" as const} },
+    { id:"settings", label:"Display and app settings", feature:"nav.settings" as const, screen:{name:"settings" as const} },
   ].filter((item) => !hidden.includes(item.feature) && (!("role" in item) || item.role === me?.role));
   return (
     <div className="space-y-3">
