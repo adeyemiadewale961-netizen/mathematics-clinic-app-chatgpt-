@@ -178,7 +178,7 @@ export function Gate({ forcePasswordRecovery = false, onPasswordRecoveryComplete
         <p className="text-xs font-semibold tracking-wide text-muted uppercase">Theme</p>
         <ThemeSwitch />
       </div>
-      <AnimatedClinicLogo className="mx-auto mb-2 block size-28 rounded-2xl object-contain" />
+      <AnimatedClinicLogo theme={theme} className="mx-auto mb-2 block size-28 rounded-2xl object-contain" />
       <p className="mt-2 text-center text-xs font-semibold tracking-wide text-muted">Welcome to</p>
       <h1 className="mt-1 text-center text-[clamp(2rem,8vw,3rem)] font-extrabold leading-[1.05] tracking-tight text-navy">
         <span className="block whitespace-nowrap">Mathematics</span>
