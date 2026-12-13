@@ -98,11 +98,13 @@ export function CompeteHome() {
 }
 
 function LocalCompetitionDesk() {
+  const me = useClinic((s) => s.me());
   const [rooms, setRooms] = useState<Array<Record<string, unknown>>>([]);
   const [invitations, setInvitations] = useState<Array<Record<string, unknown>>>([]);
   const [title, setTitle] = useState("Local Competition");
   const [mode, setMode] = useState<"normal" | "countdown">("normal");
   const [questionCount, setQuestionCount] = useState("20");
+  const [academicLevel, setAcademicLevel] = useState(String(me?.level ?? 1));
   const [durationMinutes, setDurationMinutes] = useState("10");
   const [topicOptions, setTopicOptions] = useState<Array<{id:string;title:string;parent_topic_id:string|null}>>([]);
   const [selectedTopicIds, setSelectedTopicIds] = useState<string[]>([]);
@@ -130,7 +132,7 @@ function LocalCompetitionDesk() {
     setBusy(true); setMessage("");
     try {
       if (!selectedTopicIds.length) throw new Error("Select at least one curriculum topic or subtopic for this competition.");
-      const result = await createLocalCompetition({ title: title.trim() || "Local Competition", mode, question_count: Number(questionCount), topic_ids: selectedTopicIds, duration_minutes: mode === "countdown" ? Number(durationMinutes) : undefined });
+      const result = await createLocalCompetition({ title: title.trim() || "Local Competition", mode, question_count: Number(questionCount), topic_ids: selectedTopicIds, level: Number(academicLevel), duration_minutes: mode === "countdown" ? Number(durationMinutes) : undefined });
       setMessage(result.charged ? `Your Local Competition is open. ${result.configured_fee} coins were charged. Invite friends using their phone number or Clinic ID.` : `Your Local Competition is open. The configured ${result.configured_fee}-coin fee was not charged because coin charging is temporarily disabled. Invite your friends.`);
       setTitle("Local Competition");
       setSelectedTopicIds([]);
@@ -173,11 +175,19 @@ function LocalCompetitionDesk() {
       </div>
       <p className="mt-1 text-sm text-muted">Create a private challenge whenever you want—even at night or midnight. Invite more than one friend using a Mathematics Clinic ID or phone number.</p>
       <Field value={title} onChange={(event) => setTitle(event.target.value)} placeholder="Competition name" aria-label="Local Competition name" />
+      <label className="mt-2 block text-xs font-semibold text-muted">Academic level</label>
+      <select className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-3 text-sm" value={academicLevel} onChange={(event) => setAcademicLevel(event.target.value)} aria-label="Competition academic level">
+        <option value="1">Level 1 · Primary</option><option value="2">Level 2 · Junior Secondary</option><option value="3">Level 3 · Senior Secondary</option>
+      </select>
       <label className="mt-2 block text-xs font-semibold text-muted">Choose topics and subtopics</label>
       <select multiple size={6} className="mt-1 min-h-36 w-full rounded-xl border border-line bg-card px-3 py-2 text-sm" value={selectedTopicIds} onChange={(event) => setSelectedTopicIds(Array.from(event.target.selectedOptions).map((option) => option.value))} aria-label="Competition topics">
         {topicOptions.map((topic) => <option key={topic.id} value={topic.id}>{topic.parent_topic_id ? "↳ " : ""}{topic.title}</option>)}
       </select>
-      <p className="text-xs text-muted">Questions will be drawn only from approved Question Bank items under the selected curriculum topics. Hold Ctrl or use your phone’s multi-select gesture to choose more than one.</p>
+      <div className="mt-2 max-h-52 space-y-2 overflow-y-auto rounded-xl border border-line p-3">
+        {topicOptions.map((topic) => <label key={topic.id} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={selectedTopicIds.includes(topic.id)} onChange={(event) => setSelectedTopicIds((current) => event.target.checked ? [...current, topic.id] : current.filter((id) => id !== topic.id))} /><span>{topic.parent_topic_id ? "↳ " : ""}{topic.title}</span></label>)}
+        {!topicOptions.length ? <p className="text-xs text-muted">Published curriculum topics are loading or unavailable.</p> : null}
+      </div>
+      <p className="text-xs text-muted">Questions will be drawn only from approved Question Bank items under the selected curriculum topics and level.</p>
       <label className="mt-2 block text-xs font-semibold text-muted">Competition mode</label>
       <select className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-3 text-sm" value={mode} onChange={(event) => setMode(event.target.value as "normal" | "countdown")} aria-label="Local Competition mode">
         <option value="normal">Normal · same question count for everyone</option>
