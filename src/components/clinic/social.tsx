@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Mic, MicOff, Phone, PhoneOff, Circle, Download, ShieldAlert, RefreshCw, CheckCheck, Send, MessageCircle } from "lucide-react";
+import { Mic, MicOff, Phone, PhoneOff, Circle, Download, ShieldAlert, RefreshCw, CheckCheck, Send, MessageCircle, Radio } from "lucide-react";
 import { Area, Btn, Card, Field, Shown, useSensitive } from "@/components/clinic/chrome";
 import { audioContext, playNotification } from "@/lib/clinic/audio";
 import { P2PRoom, type PeerInfo } from "@/lib/multiplayer/p2p";
 import { careRoomId } from "@/lib/multiplayer/care-room";
 import { compactId, digestPin } from "@/lib/clinic/cloud";
 import { supabase } from "@/lib/auth/supabase-client";
+import { loadClinicLiveBroadcast, watchClinicLiveBroadcast, type ClinicLiveBroadcast } from "@/lib/clinic/live-broadcast";
 import { getParentLinkedChildren, getClinicDirectory, type ClinicDirectoryContact, listParentCoinRequests, respondToParentCoinRequest, postponeParentCoinRequest, type ParentLinkedChild, type ParentCoinRequest, changeMyClinicPin, updateMyClinicProfile, updateMyClinicPhone } from "@/lib/auth/clinic-auth";
 import { loadPublishedClinicAdverts, playClinicAdvertVideo, uploadClinicDriveMedia, uploadClinicProfilePhoto, type ClinicPublishedAdvert } from "@/lib/clinic/backend-auth";
 import { createClinicInvite, listClinicInvites, listClinicNotifications, markClinicNotificationRead } from "@/lib/clinic/workflows";
@@ -18,13 +19,32 @@ export function ChatHome() {
   const me = useClinic((state) => state.me());
   const push = useClinic((state) => state.push);
   const primaryAssociation = me?.role === "student" ? "student" : me?.role === "teacher" ? "teacher" : me?.role === "parent" ? "parent" : null;
-  const associations = ASSOCS.filter((item) => me && item.id === primaryAssociation && canAccessAssociation(me.role, item.id, Boolean(me.subAdmin)));
+  const associations = ASSOCS.filter((item) => me && (primaryAssociation ? item.id === primaryAssociation : true) && canAccessAssociation(me.role, item.id, Boolean(me.subAdmin)));
+  const [broadcast, setBroadcast] = useState<ClinicLiveBroadcast | null>(null);
+  useEffect(() => {
+    let active = true;
+    void loadClinicLiveBroadcast().then((value) => { if (active) setBroadcast(value); }).catch(() => undefined);
+    const stop = watchClinicLiveBroadcast((value) => { if (active) setBroadcast(value); });
+    return () => { active = false; stop(); };
+  }, []);
   if (!me) return null;
+  const defaultRoom = associations[0]?.id;
+  const liveActive = Boolean(broadcast?.is_live && broadcast.youtube_video_id);
   return (
     <div className="flex min-h-[65vh] flex-col">
       <div className="flex items-center justify-between">
         <h2 className="font-display text-3xl text-navy">Chats</h2>
         <MessageCircle className="size-6 text-clinic" />
+      </div>
+      <div className="mt-3 rounded-2xl border border-line bg-card p-3">
+        {liveActive ? (
+          <button type="button" disabled={!defaultRoom} onClick={() => defaultRoom && push({ name: "assoc", id: defaultRoom })} className="flex w-full items-center gap-3 text-left">
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-red-600 text-white"><Radio className="size-5" /></span>
+            <span className="min-w-0 flex-1"><span className="block text-sm font-bold text-red-600">LIVE NOW · {broadcast?.title}</span><span className="mt-1 block text-xs text-muted">Tap to open your chatroom and join the live meeting.</span></span>
+          </button>
+        ) : broadcast?.scheduled_at && new Date(broadcast.scheduled_at).getTime() > Date.now() ? (
+          <div><p className="text-sm font-semibold">Upcoming live meeting</p><p className="mt-1 text-xs text-muted">{new Date(broadcast.scheduled_at).toLocaleString([], { weekday: "long", hour: "numeric", minute: "2-digit" })}</p></div>
+        ) : <p className="text-sm text-muted">No live meeting now.</p>}
       </div>
       <div className="mt-3 flex-1 divide-y divide-line rounded-2xl border border-line bg-card">
         {associations.map((item) => (
@@ -1424,6 +1444,14 @@ export function AssocScreen({ id }: { id: string }) {
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
   const listEnd = useRef<HTMLDivElement | null>(null);
+  const [broadcast, setBroadcast] = useState<ClinicLiveBroadcast | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    void loadClinicLiveBroadcast().then((value) => { if (active) setBroadcast(value); }).catch(() => undefined);
+    const stop = watchClinicLiveBroadcast((value) => { if (active) setBroadcast(value); });
+    return () => { active = false; stop(); };
+  }, []);
 
   const refresh = useCallback(async () => {
     const client = supabase;
@@ -1500,7 +1528,13 @@ export function AssocScreen({ id }: { id: string }) {
   return (
     <div className="flex h-[calc(100dvh-190px)] min-h-[420px] flex-col">
       <div className="border-b border-line pb-3"><h2 className="font-display text-2xl text-navy">{assoc.title}</h2></div>
-      <div className="flex-1 space-y-2 overflow-y-auto py-3">
+      {broadcast?.is_live && broadcast.youtube_video_id ? (
+        <section className="shrink-0 border-b border-line pb-2">
+          <div className="mb-1 flex items-center gap-2 text-xs font-bold text-red-600"><span className="size-2 animate-pulse rounded-full bg-red-600" /> LIVE NOW · {broadcast.title}</div>
+          <iframe className="aspect-video max-h-[38dvh] w-full rounded-xl bg-black" title={broadcast.title} src={`https://www.youtube-nocookie.com/embed/${broadcast.youtube_video_id}?autoplay=1&playsinline=1`} allow="autoplay; encrypted-media; picture-in-picture" allowFullScreen />
+        </section>
+      ) : null}
+      <div className="min-h-0 flex-1 space-y-2 overflow-y-auto py-3">
         {loading ? <p className="text-center text-sm text-muted">Loading messages…</p> : null}
         {!loading && messages.length === 0 ? <p className="pt-10 text-center text-sm text-muted">No messages yet. Start the conversation.</p> : null}
         {messages.map((message) => {
