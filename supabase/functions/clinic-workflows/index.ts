@@ -68,30 +68,16 @@ Deno.serve(async (req: Request) => {
     const academicLevel = Number(body.level);
     if (![1, 2, 3].includes(academicLevel)) return fail("Choose the academic level for this Local Competition.");
     const requestedDifficulty = ["easy","medium","hard","mixed"].includes(String(body.difficulty)) ? String(body.difficulty) : "easy";
-    const requestedTopicIds = Array.isArray(body.topic_ids)
-      ? [...new Set(body.topic_ids.filter((value: unknown) => isUuid(value)).map(String))].slice(0, 40)
+    const requestedTopicNames = Array.isArray(body.topic_names)
+      ? [...new Set(body.topic_names.filter((value: unknown) => typeof value === "string").map((value: string) => {
+          const raw = value.trim();
+          return raw.startsWith("topic:") ? raw.slice(6) : raw.startsWith("subtopic:") ? raw.slice(9) : raw;
+        }).filter(Boolean))].slice(0, 40)
       : [];
-    if (!requestedTopicIds.length) return fail("Select at least one curriculum topic or subtopic.");
-    const { data: curriculumRows, error: curriculumError } = await db.from("mc_lesson_topics")
-      .select("id,title,parent_topic_id").eq("is_published", true);
-    if (curriculumError) return fail("The published curriculum could not be checked.", 503);
-    const selectedRows = (curriculumRows ?? []).filter((row: Record<string, unknown>) => requestedTopicIds.includes(String(row.id)));
-    if (selectedRows.length !== requestedTopicIds.length) return fail("One or more selected topics are no longer published.");
-    const topicIds = new Set(requestedTopicIds);
-    let expanded = true;
-    while (expanded) {
-      expanded = false;
-      for (const row of curriculumRows ?? []) {
-        if (row.parent_topic_id && topicIds.has(String(row.parent_topic_id)) && !topicIds.has(String(row.id))) {
-          topicIds.add(String(row.id)); expanded = true;
-        }
-      }
-    }
-    const topicTitles = new Set((curriculumRows ?? [])
-      .filter((row: Record<string, unknown>) => topicIds.has(String(row.id)))
-      .map((row: Record<string, unknown>) => String(row.title).trim().toLocaleUpperCase()));
+    if (!requestedTopicNames.length) return fail("Select at least one Question Bank topic or subtopic.");
+    const topicTitles = new Set(requestedTopicNames.map((value: string) => value.trim().toLocaleUpperCase()));
     const { data: approvedQuestions, error: questionError } = await db.from("mc_question_bank")
-      .select("id,topic,subtopic,tags,options,prompt,difficulty")
+      .select("id,topic,subtopic,additional_topics,tags,options,prompt,difficulty")
       .eq("status", "approved")
       .or("level.eq." + academicLevel + ",additional_levels.cs.{" + academicLevel + "}")
       .limit(1000);
@@ -102,12 +88,13 @@ Deno.serve(async (req: Request) => {
       : { data: [], error: null };
     if (answerKeysError) return fail("Question answer availability could not be checked.", 503);
     const answerableIds = new Set((answerKeys ?? []).map((row: Record<string, unknown>) => String(row.question_id)));
-    const eligibleQuestions = (approvedQuestions ?? []).filter((question: Record<string, unknown>) =>
-      (topicTitles.has(String(question.topic ?? "").trim().toLocaleUpperCase())
-        || topicTitles.has(String(question.subtopic ?? "").trim().toLocaleUpperCase()))
-      && (requestedDifficulty === "mixed" || question.difficulty === requestedDifficulty)
-      && answerableIds.has(String(question.id))
-    ).filter((question: Record<string, unknown>) =>
+    const eligibleQuestions = (approvedQuestions ?? []).filter((question: Record<string, unknown>) => {
+      const names = [question.topic, question.subtopic, ...(Array.isArray(question.additional_topics) ? question.additional_topics : [])]
+        .map((value: unknown) => String(value ?? "").trim().toLocaleUpperCase()).filter(Boolean);
+      return names.some((name: string) => topicTitles.has(name))
+        && (requestedDifficulty === "mixed" || question.difficulty === requestedDifficulty)
+        && answerableIds.has(String(question.id));
+    }).filter((question: Record<string, unknown>) =>
       !(Array.isArray(question.tags) && question.tags.includes("x"))
       && typeof question.prompt === "string" && question.prompt.trim()
       && Array.isArray(question.options) && question.options.length >= 2
@@ -118,7 +105,7 @@ Deno.serve(async (req: Request) => {
       [eligibleQuestions[i], eligibleQuestions[j]] = [eligibleQuestions[j], eligibleQuestions[i]];
     }
     if (eligibleQuestions.length < questionCount) {
-      return fail("The selected topics have only " + eligibleQuestions.length + " approved questions for this level. Choose more topics or a smaller paper.", 409);
+      return fail("The selected Question Bank topics have only " + eligibleQuestions.length + " approved questions for this level. Choose more topics or a smaller paper.", 409);
     }
     const selectedQuestions = eligibleQuestions.slice(0, questionCount);
     const configuredFee = Math.ceil(questionCount / 20) * 10;
@@ -128,7 +115,7 @@ Deno.serve(async (req: Request) => {
       host_branch_id: null, created_for_role: "student", status: "active",
       scheduled_start: now, timezone: "Africa/Lagos",
       settings: { mode, question_count: questionCount, duration_minutes: durationMinutes,
-        academic_level: academicLevel, difficulty: requestedDifficulty, selected_topic_ids: requestedTopicIds,
+        academic_level: academicLevel, difficulty: requestedDifficulty, selected_topic_names: requestedTopicNames,
         selected_topics: [...topicTitles], entry_fee_coins: configuredFee,
         invite_only: true, created_from: "friend_invite", host_user_id: userId },
       created_by: userId,
