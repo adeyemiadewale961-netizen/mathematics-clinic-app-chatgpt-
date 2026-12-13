@@ -105,6 +105,7 @@ function LocalCompetitionDesk() {
   const [mode, setMode] = useState<"normal" | "countdown">("normal");
   const [questionCount, setQuestionCount] = useState("20");
   const [academicLevel, setAcademicLevel] = useState(String(me?.level ?? 1));
+  const [difficulty, setDifficulty] = useState<"easy"|"medium"|"hard"|"mixed">("easy");
   const [durationMinutes, setDurationMinutes] = useState("10");
   const [topicOptions, setTopicOptions] = useState<Array<{id:string;title:string;parent_topic_id:string|null}>>([]);
   const [selectedTopicIds, setSelectedTopicIds] = useState<string[]>([]);
@@ -133,7 +134,7 @@ function LocalCompetitionDesk() {
     setBusy(true); setMessage("");
     try {
       if (!selectedTopicIds.length) throw new Error("Select at least one curriculum topic or subtopic for this competition.");
-      const result = await createLocalCompetition({ title: title.trim() || "Local Competition", mode, question_count: Number(questionCount), topic_ids: selectedTopicIds, level: Number(academicLevel), duration_minutes: mode === "countdown" ? Number(durationMinutes) : undefined });
+      const result = await createLocalCompetition({ title: title.trim() || "Local Competition", mode, question_count: Number(questionCount), topic_ids: selectedTopicIds, level: Number(academicLevel), difficulty, duration_minutes: mode === "countdown" ? Number(durationMinutes) : undefined });
       setMessage(result.charged ? `Your Local Competition is open. ${result.configured_fee} coins were charged. Invite friends using their phone number or Clinic ID.` : `Your Local Competition is open. The configured ${result.configured_fee}-coin fee was not charged because coin charging is temporarily disabled. Invite your friends.`);
       setTitle("Local Competition");
       setSelectedTopicIds([]);
@@ -181,6 +182,10 @@ function LocalCompetitionDesk() {
       <label className="mt-2 block text-xs font-semibold text-muted">Academic level</label>
       <select className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-3 text-sm" value={academicLevel} onChange={(event) => setAcademicLevel(event.target.value)} aria-label="Competition academic level">
         <option value="1">Level 1 · Primary</option><option value="2">Level 2 · Junior Secondary</option><option value="3">Level 3 · Senior Secondary</option>
+      </select>
+      <label className="mt-2 block text-xs font-semibold text-muted">Question difficulty</label>
+      <select className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-3 text-sm" value={difficulty} onChange={(event)=>setDifficulty(event.target.value as "easy"|"medium"|"hard"|"mixed")} aria-label="Question difficulty">
+        <option value="easy">Easy</option><option value="medium">Medium</option><option value="hard">Hard</option><option value="mixed">Mixed difficulty</option>
       </select>
       <label className="mt-2 block text-xs font-semibold text-muted">Choose topics and subtopics</label>
       <select multiple size={6} className="mt-1 min-h-36 w-full rounded-xl border border-line bg-card px-3 py-2 text-sm" value={selectedTopicIds} onChange={(event) => setSelectedTopicIds(Array.from(event.target.selectedOptions).map((option) => option.value))} aria-label="Competition topics">
