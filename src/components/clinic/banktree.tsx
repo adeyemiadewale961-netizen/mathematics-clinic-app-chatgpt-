@@ -656,6 +656,7 @@ type LessonUnit = {
 function LessonUnitsPanel({topicId,topicTitle,canEdit}:{topicId:string;topicTitle:string;canEdit:boolean}) {
   const [units,setUnits]=useState<LessonUnit[]>([]);
   const [selected,setSelected]=useState<LessonUnit|null>(null);
+  const swipeStart=useRef<{x:number;y:number}|null>(null);
   const [kind,setKind]=useState<"introduction"|"lesson">("introduction");
   const [number,setNumber]=useState("1");
   const [title,setTitle]=useState("Introduction");
@@ -689,6 +690,13 @@ function LessonUnitsPanel({topicId,topicTitle,canEdit}:{topicId:string;topicTitl
     setSelected(unit);setKind(unit.unit_type);setNumber(String(unit.lesson_number||1));setTitle(unit.title);
     setYoutube(unit.youtube_video_id||"");setVideo(unit.video_url||"");setClassworkTitle(unit.classwork_title||"Try This");setClasswork(unit.classwork_content||"");
     setAudio(null);
+  };
+  const swipeUnit=(direction:number)=>{
+    const available=units.filter(unit=>canEdit||unit.is_published);
+    if(available.length<2)return;
+    const index=available.findIndex(unit=>unit.id===selected?.id);
+    const next=available[index<0?(direction>0?0:available.length-1):index+direction];
+    if(next)edit(next);
   };
   const reset=()=>{
     setSelected(null);setKind("lesson");setNumber(String(Math.max(0,...units.map(x=>x.lesson_number||0))+1));
@@ -736,7 +744,21 @@ function LessonUnitsPanel({topicId,topicTitle,canEdit}:{topicId:string;topicTitl
   };
   const embedId=(value:string)=>/^[A-Za-z0-9_-]{11}$/.test(value.trim())?value.trim():value.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?v=|embed\/|shorts\/))([A-Za-z0-9_-]{11})/)?.[1]||"";
   const selectedId=selected?.youtube_video_id||embedId(youtube);
-  return <section className="mt-4 space-y-3 rounded-xl border border-clinic border-t-4 border-t-black p-3">
+  return <section
+    className="mt-4 space-y-3 rounded-xl border border-clinic border-t-4 border-t-black p-3"
+    style={{touchAction:"pan-y"}}
+    onPointerDown={event=>{event.stopPropagation();swipeStart.current={x:event.clientX,y:event.clientY};}}
+    onPointerUp={event=>{
+      event.stopPropagation();
+      if(swipeStart.current){
+        const dx=event.clientX-swipeStart.current.x;
+        const dy=event.clientY-swipeStart.current.y;
+        if(Math.abs(dx)>48&&Math.abs(dx)>Math.abs(dy))swipeUnit(dx<0?1:-1);
+      }
+      swipeStart.current=null;
+    }}
+    onPointerCancel={event=>{event.stopPropagation();swipeStart.current=null;}}
+  >
     <div><h4 className="font-bold">Lessons · {topicTitle}</h4><p className="text-xs text-muted">Each Introduction and numbered lesson has its own video, audio attachment and Try This classwork.</p></div>
     {error?<p role="alert" className="text-sm text-miss">{error}</p>:null}{message?<p role="status" className="text-sm text-clinic">{message}</p>:null}
     <div className="flex flex-col gap-0 rounded-lg border-y-4 border-black">
