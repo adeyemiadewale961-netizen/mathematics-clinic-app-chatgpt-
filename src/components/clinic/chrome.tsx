@@ -421,7 +421,7 @@ export function Shell({ children }: { children: ReactNode }) {
                   onPointerLeave={() => { if (hold.current) window.clearTimeout(hold.current); }}
                   onClick={() => { if (!staffTriggered.current) push({ name: "settings" }); }}>
                   {screen.name === "home" ? (
-                    <AnimatedClinicLogo className="size-9 rounded-xl object-contain" />
+                    <AnimatedClinicLogo theme={theme} className="size-9 rounded-xl object-contain" />
                   ) : (
                     <img src={logo} alt="" className="size-9 bg-black object-cover" />
                   )}
