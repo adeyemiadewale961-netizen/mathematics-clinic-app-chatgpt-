@@ -168,14 +168,31 @@ export function MultiplicationChallenge() {
       });
       if (rpcError) throw rpcError;
       const response = data as { correct: boolean; completed: boolean; correct_count: number; total: number; question_number: number; time_expired?: boolean };
-      if (response.correct) { playCorrect(); speak("Correct. Well done."); }
-      else { playWrong(); speak(response.time_expired ? "Time is up. That answer was not counted as correct." : "That is not correct. Keep going."); }
+      const feedbackText = response.correct ? "Correct. Well done." : response.time_expired
+        ? "Time is up. That answer was not counted as correct." : "That is not correct. Keep going.";
+      if (response.correct) playCorrect(); else playWrong();
       if (response.completed) {
+        speak(feedbackText);
         setResult({ mode: activity.activity_type, correct: response.correct_count, total: response.total, table: activity.table_number });
         setActivity(null); setAwaitingNext(false);
       } else {
         setAwaitingNext(true);
-        setFeedback(response.correct ? "Correct. Well done." : response.time_expired ? "Time is up. That answer was not counted." : "Not correct. The next question is ready.");
+        setFeedback(feedbackText);
+        const { data: advanced, error: advanceError } = await supabase.rpc("mc_advance_multiplication_session", { p_session_id: activity.session_id });
+        if (advanceError) throw advanceError;
+        if (advanced === true) {
+          const nextIndex = response.question_number;
+          const nextPrompt = activity.questions[nextIndex]?.prompt;
+          spokenPromptKey.current = activity.session_id + ":" + nextIndex;
+          setQuestionIndex(nextIndex); setAwaitingNext(false); setFeedback(""); setAnswer("");
+          const readNext = () => {
+            if (nextPrompt) {
+              const spokenQuestion = nextPrompt.replace(/×/g, " times ").replace(/=/g, " equals ");
+              if (!speak(spokenQuestion + ". Speak your answer after the tone.", soundReadyCue)) soundReadyCue();
+            }
+          };
+          if (!speak(feedbackText, readNext)) readNext();
+        }
       }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Your answer could not be checked. Please try again.");
@@ -226,7 +243,9 @@ export function MultiplicationChallenge() {
             {result.mode === "progressive" ? (
               <p className="text-sm text-muted">
                 {result.correct >= 9
-                  ? "You have mastered multiplication table " + result.table + " to a fair level. Your next progressive session will move to table " + ((result.table ?? 2) + 1) + "."
+                  ? result.table === 12
+                    ? "You have reached the mastery target for all multiplication tables from 2 to 12. Excellent work."
+                    : "You have mastered multiplication table " + result.table + " to a fair level. Your next progressive session will move to table " + ((result.table ?? 2) + 1) + "."
                   : "Keep practising multiplication table " + result.table + ". You need at least 9 correct answers out of 12 to move to the next table."}
               </p>
             ) : (
