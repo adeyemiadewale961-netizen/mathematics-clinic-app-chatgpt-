@@ -31,6 +31,7 @@ export const FEATURES = [
   { id: "nav.lessons", label: "Lessons wing", group: "Navigation" },
   { id: "nav.progress", label: "Progress report", group: "Navigation" },
   { id: "nav.more", label: "More menu", group: "Navigation" },
+  { id: "nav.settings", label: "Display and app settings", group: "Navigation" },
   { id: "nav.difficult", label: "Submit Difficult Assignment", group: "Navigation" },
   { id: "nav.competitions", label: "Competitions wing", group: "Navigation" },
   { id: "nav.assignments", label: "Assignments wing", group: "Navigation" },
