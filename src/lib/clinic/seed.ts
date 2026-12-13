@@ -208,40 +208,14 @@ export function seedLessonTopics(): LessonTopic[] {
 }
 
 export function seedFilms(): Film[] {
-  return [
-    { id: "xQSTwehQdCc", title: "Relative frequency tables", level: 3 },
-    { id: "OnnWywg0q3Y", title: "Discrete and continuous variables", level: 3 },
-    { id: "Voyi0ooIZ5w", title: "Probability of complements", level: 3 },
-    { id: "YLVuW5U5_1k", title: "Probability as long-run frequency", level: 2 },
-    { id: "ZU7lZAaNgVA", title: "Sampling with and without replacement", level: 3 },
-    { id: "apc8jmzOqzE", title: "Identifying a census", level: 2 },
-  ];
+  // Lesson videos are curated in mc_lesson_videos from the official channel.
+  // Do not seed third-party sample videos into the learner home screen.
+  return [];
 }
 
 export function seedBanners(): BannerSlide[] {
-  return [
-    {
-      id: "b1",
-      title: "Clinic film hour",
-      subtitle: "A short lesson from the linked channel, then the banner moves on.",
-      youtubeId: "xQSTwehQdCc",
-      seconds: 6,
-    },
-    {
-      id: "b2",
-      title: "Chance, said plainly",
-      subtitle: "Complements — useful before a national paper.",
-      youtubeId: "Voyi0ooIZ5w",
-      seconds: 6,
-    },
-    {
-      id: "b3",
-      title: "Data that behaves",
-      subtitle: "Discrete or continuous? Sort the variable before you calculate.",
-      youtubeId: "OnnWywg0q3Y",
-      seconds: 6,
-    },
-  ];
+  // Home banners are populated only from approved clinic adverts.
+  return [];
 }
 
 export function seedAssignments(): Assignment[] {
