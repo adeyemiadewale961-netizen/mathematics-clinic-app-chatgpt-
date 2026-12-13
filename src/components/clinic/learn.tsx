@@ -341,7 +341,7 @@ function CloudPractice({ level }: { level: Level }) {
     void supabase.from("mc_question_bank").select("level,additional_levels,topic,subtopic,additional_topics").eq("status","approved").order("topic").limit(1000)
       .then(({data,error}) => { if (!active) return; if (error) return; const rows = (data ?? []) as Array<{level:number;additional_levels:number[]|null;topic:string;subtopic:string|null;additional_topics:string[]|null}>; const options = new Map<string,string>(); for (const row of rows) { if (Number(row.level) !== level && !(row.additional_levels ?? []).map(Number).includes(level)) continue; if (row.topic) options.set("topic:"+row.topic,row.topic); if (row.subtopic) options.set("subtopic:"+row.subtopic,"↳ "+row.topic+" — "+row.subtopic); for (const extra of row.additional_topics ?? []) options.set("subtopic:"+extra,"↳ "+row.topic+" — "+extra); } setTopicOptions([...options].map(([value,label])=>({value,label}))); });
     return () => { active = false; };
-  }, []);
+  }, [level]);
   const start = async () => {
     setBusy(true); setError("");
     try { const selectedTitles = selectedTopicIds.map((value) => value.startsWith("topic:") ? value.slice(6) : value.startsWith("subtopic:") ? value.slice(9) : value); const next = await startServerPractice({level,count:10,topics:selectedTitles}); setPaper(next); setCursor(0); setPicked(null); setResult(null); setFinalScore(0); setWrittenSolution(""); setVideoSolution(null); setSolutionNote(""); }
