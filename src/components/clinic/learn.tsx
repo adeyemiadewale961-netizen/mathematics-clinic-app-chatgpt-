@@ -72,7 +72,6 @@ export function LiveScreen() {
 
 export function HomeScreen() {
   const me = useClinic((s) => s.me());
-  const films = useClinic((s) => s.films);
   const banners = useClinic((s) => s.banners);
   const attempts = useClinic((s) => s.attempts);
   const push = useClinic((s) => s.push);
@@ -217,22 +216,6 @@ export function HomeScreen() {
             </div>
           </button>
         ) : null}
-      </Shown>
-
-      <Shown id="home.tutorials">
-        <div>
-          <h2 className="mb-2 text-sm font-semibold">Featured tutorials</h2>
-          <div className="flex gap-3 overflow-x-auto">
-            {films.map((film) => (
-              <Charge key={film.id} text={film.title} label={film.title} screen={{ name: "video", youtubeId: film.id, title: film.title }}>
-                <button className="w-40 text-left" onClick={() => push({ name: "video", youtubeId: film.id, title: film.title })}>
-                  <img src={`https://i.ytimg.com/vi/${film.id}/hqdefault.jpg`} alt="" className="h-24 w-40 rounded-2xl object-cover" />
-                  <span className="mt-1 block text-xs font-semibold">{film.title}</span>
-                </button>
-              </Charge>
-            ))}
-          </div>
-        </div>
       </Shown>
 
       {me.role === "teacher" || me.role === "parent" ? (
