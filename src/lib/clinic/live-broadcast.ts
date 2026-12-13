@@ -1,6 +1,8 @@
 import { supabase } from "@/lib/auth/supabase-client";
 
+export type ClinicLiveAudience = "student" | "parent" | "teacher";
 export type ClinicLiveBroadcast = {
+  audience: ClinicLiveAudience;
   singleton: boolean;
   youtube_video_id: string | null;
   title: string;
@@ -9,25 +11,35 @@ export type ClinicLiveBroadcast = {
   updated_at: string;
 };
 
-export async function loadClinicLiveBroadcast(): Promise<ClinicLiveBroadcast | null> {
+const columns = "audience,singleton,youtube_video_id,title,scheduled_at,is_live,updated_at";
+
+export async function loadClinicLiveBroadcast(audience: ClinicLiveAudience): Promise<ClinicLiveBroadcast | null> {
   if (!supabase) return null;
   const { data, error } = await supabase.from("mc_chat_live_broadcast")
-    .select("singleton,youtube_video_id,title,scheduled_at,is_live,updated_at")
-    .eq("singleton", true).maybeSingle();
+    .select(columns).eq("audience", audience).maybeSingle();
   if (error) throw error;
   return data as ClinicLiveBroadcast | null;
 }
 
-export function watchClinicLiveBroadcast(onChange: (value: ClinicLiveBroadcast | null) => void) {
+export async function loadClinicLiveBroadcasts(): Promise<ClinicLiveBroadcast[]> {
+  if (!supabase) return [];
+  const { data, error } = await supabase.from("mc_chat_live_broadcast").select(columns);
+  if (error) throw error;
+  return (data ?? []) as ClinicLiveBroadcast[];
+}
+
+export function watchClinicLiveBroadcast(onChange: (value: ClinicLiveBroadcast) => void) {
   if (!supabase) return () => undefined;
-  const channel = supabase.channel("clinic-live-broadcast")
-    .on("postgres_changes", { event: "*", schema: "public", table: "mc_chat_live_broadcast" }, () => {
-      void loadClinicLiveBroadcast().then(onChange).catch(() => undefined);
+  const channel = supabase.channel("clinic-live-broadcasts")
+    .on("postgres_changes", { event: "*", schema: "public", table: "mc_chat_live_broadcast" }, (payload) => {
+      const row = (payload.new ?? payload.old) as Partial<ClinicLiveBroadcast> | undefined;
+      if (row?.audience) void loadClinicLiveBroadcast(row.audience).then((value) => { if (value) onChange(value); }).catch(() => undefined);
     }).subscribe();
   return () => { void supabase?.removeChannel(channel); };
 }
 
 export async function saveClinicLiveBroadcast(input: {
+  audience: ClinicLiveAudience;
   youtubeVideoId: string | null;
   title?: string;
   scheduledAt: string | null;
@@ -37,13 +49,13 @@ export async function saveClinicLiveBroadcast(input: {
   const { data: auth, error: authError } = await supabase.auth.getUser();
   if (authError || !auth.user) throw new Error("Sign in again before managing the live meeting.");
   const { error } = await supabase.from("mc_chat_live_broadcast").upsert({
-    singleton: true, youtube_video_id: input.youtubeVideoId,
+    audience: input.audience, singleton: true, youtube_video_id: input.youtubeVideoId,
     title: input.title?.trim() || "Mathematics Clinic Live Meeting",
     scheduled_at: input.scheduledAt, is_live: input.isLive,
     updated_by: auth.user.id, updated_at: new Date().toISOString(),
-  }, { onConflict: "singleton" });
+  }, { onConflict: "audience" });
   if (error) throw error;
-  return loadClinicLiveBroadcast();
+  return loadClinicLiveBroadcast(input.audience);
 }
 
 export function clinicYoutubeVideoId(value: string) {
