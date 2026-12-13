@@ -4,6 +4,7 @@ import { useClinic } from "@/lib/clinic/store";
 import { FEATURES, LEVELS, type Choice, type DriveVault, type Level, type SubAdmin } from "@/lib/clinic/types";
 import { pullYoutube } from "@/lib/clinic/youtube";
 import { NavigationLayoutControls } from "@/components/clinic/navigation";
+import { MultiplicationMusicControls } from "@/components/clinic/multiplication-music";
 import { supabase } from "@/lib/auth/supabase-client";
 import { getMyClinicStaffAccess, giftClinicCoins, listClinicDriveMedia, loadAdminClinicAdverts, previewClinicDriveMedia, reviewClinicDriveMedia, setClinicAdvertAudioOverride, setClinicCoinGiftPermission, type ClinicAdminAdvert, type ClinicDriveMedia } from "@/lib/clinic/backend-auth";
 
@@ -502,7 +503,7 @@ export function AdminScreen() {
       <div hidden={deskSection !== "media"}>{lead ? <DriveMediaReview /> : null}</div>
       <div hidden={deskSection !== "media"}>{lead ? <AdvertAudioControls /> : null}</div>
       <div hidden={deskSection !== "finance"}><CoinGiftControls /></div>
-      {directorAccess ? <div hidden={deskSection !== "multiplication"}><MultiplicationControls /></div> : null}
+      {directorAccess ? <div hidden={deskSection !== "multiplication"}><MultiplicationControls /><MultiplicationMusicControls /></div> : null}
 
       {lead ? (
         <div hidden={deskSection !== "controls"}>
