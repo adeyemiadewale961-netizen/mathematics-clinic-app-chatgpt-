@@ -27,7 +27,6 @@ import {
   Lock,
   LogOut,
   LayoutGrid,
-  Ellipsis,
   Megaphone,
   MessagesSquare,
   Pin,
