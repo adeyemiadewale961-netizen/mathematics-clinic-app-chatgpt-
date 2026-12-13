@@ -185,7 +185,7 @@ export function seedLessonTopics(): LessonTopic[] {
       level: 1,
       name: "Number",
       acronym: "NUM",
-      subs: [{ id: "s-add", name: "Addition", acronym: "ADD", introYoutube: "6Vw9rgcykcA" }],
+      subs: [{ id: "s-add", name: "Addition", acronym: "ADD", introYoutube: "" }],
     },
     {
       id: "t-alg",
