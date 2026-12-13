@@ -82,22 +82,27 @@ Deno.serve(async (request: Request) => {
       if (limitError) return json({ error: "Your daily practice limit could not be checked." }, 503);
       if ((attemptsToday ?? 0) >= Number(settings.daily_limit)) return json({ error: "You have reached today's practice limit." }, 429);
     }
+    const requestedTopics = Array.isArray(body.topics)
+      ? [...new Set(body.topics.filter((value: unknown) => typeof value === "string").map((value: string) => value.trim().toLocaleUpperCase()).filter(Boolean))].slice(0, 20)
+      : [];
     const { data: questions, error } = await db.from("mc_question_bank")
       .select("id,level,topic,subtopic,prompt,options,exam_type,exam_year,source_question_number,source_part,difficulty,tags")
-      .eq("status", "approved").or(`level.eq.${level},additional_levels.cs.{${level}}`).limit(500);
+      .eq("status", "approved").or(`level.eq.${level},additional_levels.cs.{${level}}`).limit(1000);
     if (error) return json({ error: "Approved questions could not be loaded." }, 503);
     const safe = (questions ?? []).filter((q) =>
       !(Array.isArray(q.tags) && q.tags.includes("x"))
       && typeof q.prompt === "string" && q.prompt.trim()
       && Array.isArray(q.options) && q.options.length >= 2
       && q.options.every((option: unknown) => typeof option === "string" && option.trim())
+      && (!requestedTopics.length || requestedTopics.includes(String(q.topic ?? "").trim().toLocaleUpperCase())
+        || requestedTopics.includes(String(q.subtopic ?? "").trim().toLocaleUpperCase()))
     );
     for (let i = safe.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
       [safe[i], safe[j]] = [safe[j], safe[i]];
     }
     const selected = safe.slice(0, count);
-    if (!selected.length) return json({ error: "There are no approved questions available at this level." }, 404);
+    if (!selected.length) return json({ error: requestedTopics.length ? "There are no approved questions for the selected topics at this level." : "There are no approved questions available at this level." }, 404);
     const questionIds = selected.map((question) => question.id);
     const [bankSettingsResult, writtenSolutionsResult, videoSolutionsResult, chargeControlResult] = await Promise.all([
       db.from("mc_question_bank_settings").select("written_solutions_released,written_solution_coin_cost").eq("id", true).single(),
