@@ -433,3 +433,5 @@ export const TABS: { id: TabId; label: string; feature: FeatureId; root: Screen 
 
 export const DEFAULT_MAIN_TABS: TabId[] = ["home", "lessons", "competitions", "difficult", "progress", "leaderboard"];
 export const DEFAULT_MORE_TABS: TabId[] = ["assignments", "chat", "counselor", "sponsor", "guide", "notifications", "ttt"];
+
+export const DEFAULT_HIDDEN_TABS: TabId[] = [];
