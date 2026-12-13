@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
 import { supabase } from "@/lib/auth/supabase-client";
 import { Btn, Card } from "@/components/clinic/chrome";
+import { purchaseCloudSolution, loadPurchasedVideoSolution } from "@/lib/clinic/question-bank";
 
 type BankQuestion = { id: string; level: number; topic: string; subtopic: string | null; prompt: string; options: string[]; exam_type: string | null; exam_year: string | null };
 type QuestionLink = { id: string; question_id: string; is_classwork: boolean; sort_order: number };
+type VideoSolution = { id: string; question_id: string; title: string; video_url: string; coin_cost: number };
 
 export function LessonQuestionBankLinks({ topicId, topicTitle, lessonUnitId, canEdit }: {
   topicId: string; topicTitle: string; lessonUnitId: string; canEdit: boolean;
@@ -12,6 +14,8 @@ export function LessonQuestionBankLinks({ topicId, topicTitle, lessonUnitId, can
   const [links, setLinks] = useState<QuestionLink[]>([]);
   const [selected, setSelected] = useState<string[]>([]);
   const [classwork, setClasswork] = useState<string[]>([]);
+  const [videoSolutions, setVideoSolutions] = useState<VideoSolution[]>([]);
+  const [unlockedVideos, setUnlockedVideos] = useState<Record<string,{id:string;title:string;video_url:string}>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -50,6 +54,10 @@ export function LessonQuestionBankLinks({ topicId, topicTitle, lessonUnitId, can
             return primary === title || secondary === title || (parent && primary === parent);
           })
         : candidateRows.filter((question)=>linkedIds.has(question.id));
+      const visibleIds = canEdit ? filtered.map((question)=>question.id) : [...linkedIds];
+      const videoResult = visibleIds.length ? await supabase.from("mc_video_solutions").select("id,question_id,title,video_url,coin_cost").in("question_id",visibleIds).eq("is_available",true) : {data:[],error:null};
+      if (videoResult.error) throw videoResult.error;
+      setVideoSolutions((videoResult.data ?? []) as VideoSolution[]);
       setQuestions(filtered);
       setLinks(linkedRows);
       setSelected(linkedRows.map((row)=>row.question_id));
@@ -59,6 +67,17 @@ export function LessonQuestionBankLinks({ topicId, topicTitle, lessonUnitId, can
   },[topicId,topicTitle,lessonUnitId,canEdit]);
 
   const visibleQuestions = useMemo(()=>questions.filter((question)=>canEdit || links.some((link)=>link.question_id===question.id)),[questions,links,canEdit]);
+  const unlockVideo = async (video: VideoSolution) => {
+    setBusy(true);setError("");setNotice("");
+    try {
+      await purchaseCloudSolution({question_id:video.question_id,access_kind:"video",video_solution_id:video.id});
+      const unlocked = await loadPurchasedVideoSolution(video.id);
+      setUnlockedVideos((current)=>({...current,[video.id]:unlocked}));
+      setNotice("Video solution unlocked using the coin wallet.");
+    } catch(cause) { setError(cause instanceof Error ? cause.message : "Video solution could not be unlocked."); }
+    finally { setBusy(false); }
+  };
+
   const save = async () => {
     if (!supabase || !lessonUnitId || !selected.length) return;
     setBusy(true);setError("");setNotice("");
@@ -95,6 +114,10 @@ export function LessonQuestionBankLinks({ topicId, topicTitle, lessonUnitId, can
             <p className="mt-1 text-sm font-semibold">{question.prompt}</p>
             <ul className="mt-2 space-y-1 text-sm">{question.options.map((option,index)=><li key={index}>{String.fromCharCode(65+index)}. {option}</li>)}</ul>
             <p className="mt-2 text-xs text-muted">Solutions are separately controlled through the Question Bank coin-unlock settings.</p>
+            {videoSolutions.filter((video)=>video.question_id===question.id).map((video)=><div key={video.id} className="mt-2">
+              {unlockedVideos[video.id] ? <div className="aspect-video overflow-hidden rounded-lg bg-black"><iframe className="h-full w-full" src={unlockedVideos[video.id].video_url} title={unlockedVideos[video.id].title} allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowFullScreen/></div>
+                : <Btn className="w-full" disabled={busy} onClick={()=>void unlockVideo(video)}>Unlock video solution · {video.coin_cost} coins</Btn>}
+            </div>)}
           </div>}
           {canEdit&&selected.includes(question.id)?<label className="ml-6 mt-2 flex items-center gap-2 text-xs"><input type="checkbox" checked={classwork.includes(question.id)} onChange={(event)=>setClasswork((current)=>event.target.checked?[...current,question.id]:current.filter((id)=>id!==question.id))}/> Set as free classwork</label>:null}
         </div>;
