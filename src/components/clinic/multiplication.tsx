@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Check, Mic, MicOff, Volume2, X } from "lucide-react";
+import { Mic, MicOff, Volume2 } from "lucide-react";
 import { Btn, Card } from "@/components/clinic/chrome";
 import { playCorrect, playWrong } from "@/lib/clinic/audio";
 import { supabase } from "@/lib/auth/supabase-client";
@@ -51,12 +51,21 @@ export function MultiplicationChallenge() {
   const [result, setResult] = useState<{ mode: "progressive" | "hourly_challenge"; correct: number; total: number; table?: number } | null>(null);
   const [error, setError] = useState("");
   const recognition = useRef<SpeechRecognitionLike | null>(null);
+  const answerInput = useRef<HTMLInputElement | null>(null);
   const spokenPromptKey = useRef("");
   const activityRef = useRef<MultiplicationActivity | null>(null);
   const screen = stacks[activeTab]?.at(-1) ?? { name: "home" as const };
   const busy = ["practice", "session", "review", "video", "live", "comp", "competitions", "assignments", "assignment", "call", "lessons", "bank", "bankdesk"].includes(screen.name);
 
   useEffect(() => { activityRef.current = activity; }, [activity]);
+
+  useEffect(() => {
+    if (!activity || result || awaitingNext) return;
+    const focus = window.setTimeout(() => {
+      answerInput.current?.focus({ preventScroll: true });
+    }, 120);
+    return () => window.clearTimeout(focus);
+  }, [activity?.session_id, questionIndex, result, awaitingNext]);
 
   const speak = useCallback((text: string, onEnd?: () => void) => {
     if (typeof window === "undefined" || !("speechSynthesis" in window)) return false;
