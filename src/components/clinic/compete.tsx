@@ -207,7 +207,7 @@ function LocalCompetitionDesk() {
       </select>
       <label className="mt-2 block text-xs font-semibold text-muted">Question count</label>
       <select className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-3 text-sm" value={questionCount} onChange={(event) => setQuestionCount(event.target.value)} aria-label="Question count">
-        {[20,40,60,80,100,120,140,160,180,200].map((count) => <option key={count} value={String(count)} disabled={count > availableForDifficulty}>{count} questions · {Math.ceil(count / 20) * 10} coins{count > availableForDifficulty ? " · insufficient approved questions" : ""}</option>)}
+        {[20,40,60,80,100,120,140,160,180,200].map((count) => <option key={count} value={String(count)} disabled={count > availableForDifficulty}>{count} questions · {Math.ceil(count / 20) * 10} coins if charges are enabled{count > availableForDifficulty ? " · insufficient approved questions" : ""}</option>)}
       </select>
       <p className="text-xs text-muted">Approved questions by difficulty: Easy {availableDifficultyCounts.easy ?? 0} · Medium {availableDifficultyCounts.medium ?? 0} · Hard {availableDifficultyCounts.hard ?? 0}. Your selected topics may contain fewer.</p>
       {mode === "countdown" ? <>
