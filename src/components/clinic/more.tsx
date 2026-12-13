@@ -316,8 +316,9 @@ export function ProgressScreen() {
           <Card key={String(label)}><p className="text-2xl font-bold tabular-nums text-navy">{value}</p><p className="text-xs text-muted">{label}</p></Card>
         ))}
       </div>
-      <Card>
-        <h3 className="font-semibold">{period === "week" ? "Your week at a glance" : "Your month at a glance"}</h3>
+      <Card className="!bg-mist">
+        <h3 className="font-semibold">{period === "week" ? "Daily activity — weekly bar chart" : "Daily activity — monthly bar chart"}</h3>
+        <p className="mt-1 text-xs text-muted">Each coloured section represents a type of learning activity. Taller bars mean more activity on that day.</p>
         <div className="mt-3 h-56 w-full">
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={chartData} margin={{ top: 8, right: 8, bottom: 4, left: -18 }}>
@@ -346,7 +347,7 @@ export function ProgressScreen() {
           </ResponsiveContainer>
         </div>
       </Card>
-      <Card>
+      <Card className="!bg-mist">
         <h3 className="font-semibold">Multiplication-table mastery</h3>
         <p className="mt-1 text-xs text-muted">Average correct answers in your 12-question progressive sessions. A score of 9 or more is the mastery target for each table.</p>
         {multiplicationProgress.length ? (
@@ -363,7 +364,7 @@ export function ProgressScreen() {
           </div>
         ) : <p className="mt-3 text-sm text-muted">Your table-by-table progress graph will appear after your first progressive session.</p>}
       </Card>
-      <Card>
+      <Card className="!bg-mist">
         <h3 className="font-semibold">Hourly challenge score trend</h3>
         <p className="mt-1 text-xs text-muted">Your latest completed 12-question challenges, showing how your scores are changing.</p>
         {hourlyChallengeScores.length ? (
