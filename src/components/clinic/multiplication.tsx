@@ -4,6 +4,7 @@ import { Btn, Card } from "@/components/clinic/chrome";
 import { playCorrect, playWrong } from "@/lib/clinic/audio";
 import { supabase } from "@/lib/auth/supabase-client";
 import { useClinic } from "@/lib/clinic/store";
+import { MultiplicationBackgroundMusic } from "@/components/clinic/multiplication-music";
 
 type SpeechRecognitionLike = {
   lang: string; interimResults: boolean; maxAlternatives: number;
@@ -257,6 +258,7 @@ export function MultiplicationChallenge() {
           </>
         ) : activity ? (
           <>
+            <MultiplicationBackgroundMusic userId={me.id} listening={listening} />
             <h2 className="font-display text-2xl text-navy">
               {activity.activity_type === "progressive" ? "Progressive table " + activity.table_number : "Multiplication table challenge"}
             </h2>
