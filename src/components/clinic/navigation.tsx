@@ -51,23 +51,22 @@ export function MoreScreen() {
     { id:"parent", label:"Parent desk", feature:"role.parent" as const, screen:{name:"parent" as const}, role:"parent" },
     { id:"settings", label:"Display and app settings", feature:"nav.settings" as const, screen:{name:"settings" as const} },
   ].filter((item) => !hidden.includes(item.feature) && (!("role" in item) || item.role === me?.role));
+  const moreItems = [
+    ...entries.map((tab) => ({ id: tab.id, label: tab.label, open: () => setTab(tab.id), highlight: tab.id === "progress" && progressReminder })),
+    ...shortcuts.map((item) => ({ id: item.id, label: item.label, open: () => push(item.screen), highlight: false })),
+  ].sort((a, b) => a.label.localeCompare(b.label, undefined, { sensitivity: "base" }));
   return (
     <div className="space-y-3">
       <h2 className="font-display text-3xl text-navy">More</h2>
       <p className="text-sm text-muted">Additional Clinic services and sections.</p>
       <div className="grid grid-cols-2 gap-2">
-        {entries.map((tab) => (
-          <button key={tab.id} onClick={() => setTab(tab.id)} className={`flex min-h-16 items-center justify-between gap-2 rounded-2xl border border-line bg-card px-3 py-3 text-left text-sm font-semibold text-ink ${tab.id === "progress" && progressReminder ? "mc-progress-blink" : ""}`}>
-            <span>{tab.label}</span><ChevronRight className="size-4 shrink-0 text-clinic" />
-          </button>
-        ))}
-        {shortcuts.map((item) => (
-          <button key={item.id} onClick={() => push(item.screen)} className="flex min-h-16 items-center justify-between gap-2 rounded-2xl border border-line bg-card px-3 py-3 text-left text-sm font-semibold text-ink">
+        {moreItems.map((item) => (
+          <button key={item.id} onClick={item.open} className={`flex min-h-16 items-center justify-between gap-2 rounded-2xl border border-line bg-card px-3 py-3 text-left text-sm font-semibold text-ink ${item.highlight ? "mc-progress-blink" : ""}`}>
             <span>{item.label}</span><ChevronRight className="size-4 shrink-0 text-clinic" />
           </button>
         ))}
       </div>
-      {!entries.length && !shortcuts.length ? <Card>No additional sections are currently available.</Card> : null}
+      {!moreItems.length ? <Card>No additional sections are currently available.</Card> : null}
     </div>
   );
 }
