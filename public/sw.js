@@ -3,7 +3,7 @@
  * Authenticated API, Supabase, uploads, and user data are never intercepted/cached.
  */
 const CACHE_NAME = "mathematics-clinic-shell-v1";
-const ASSET_PATTERN = /\\.(?:js|mjs|css|woff2?|ttf|otf|svg|png|jpe?g|webp|ico)$/i;
+const ASSET_PATTERN = /\.(?:js|mjs|css|woff2?|ttf|otf|svg|png|jpe?g|webp|ico)$/i;
 
 self.addEventListener("install", (event) => {
   event.waitUntil((async () => {
@@ -55,21 +55,21 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // App bundles are immutable/hash-versioned. Serve the cached copy immediately
-  // and refresh it quietly; never cache API or authenticated user responses.
+  // App bundles are immutable/hash-versioned. Use the cached copy first;
+  // new deployments are picked up by the updated service worker. API requests
+  // and authenticated user responses are deliberately excluded.
   if (ASSET_PATTERN.test(url.pathname)) {
     event.respondWith((async () => {
       const cache = await caches.open(CACHE_NAME);
       const cached = await cache.match(request);
-      const network = fetch(request).then((response) => {
-        if (response.ok && response.type === "basic") void cache.put(request, response.clone());
+      if (cached) return cached;
+      try {
+        const response = await fetch(request);
+        if (response.ok && response.type === "basic") await cache.put(request, response.clone());
         return response;
-      });
-      if (cached) {
-        event.waitUntil(network.catch(() => undefined));
-        return cached;
+      } catch {
+        return new Response("", { status: 504 });
       }
-      try { return await network; } catch { return new Response("", { status: 504 }); }
     })());
   }
 });
