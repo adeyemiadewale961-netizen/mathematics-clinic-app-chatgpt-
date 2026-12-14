@@ -89,20 +89,9 @@ export function MultiplicationChallenge() {
     return () => window.clearTimeout(focus);
   }, [activity?.session_id, questionIndex, result, awaitingNext]);
 
-  const speak = useCallback((text: string, onEnd?: () => void) => {
-    if (typeof window === "undefined" || !("speechSynthesis" in window)) return false;
-    window.speechSynthesis.cancel();
-    const utterance = new SpeechSynthesisUtterance(text);
-    utterance.lang = "en-NG";
-    utterance.rate = 0.92;
-    const voices = window.speechSynthesis.getVoices();
-    utterance.voice = voices.find((voice) => voice.lang.toLowerCase() === "en-ng")
-      ?? voices.find((voice) => voice.lang.toLowerCase().startsWith("en-gb"))
-      ?? voices.find((voice) => voice.lang.toLowerCase().startsWith("en")) ?? null;
-    if (onEnd) { utterance.onend = onEnd; utterance.onerror = onEnd; }
-    window.speechSynthesis.speak(utterance);
-    return true;
-  }, []);
+  // Do not substitute the phone's generic voice. The Director's recorded
+  // Mathematics Clinic voice will be enabled once its approved cloned audio is integrated.
+  const speak = useCallback((_text: string, _onEnd?: () => void) => false, []);
 
   const startListening = useCallback(() => {
     const Speech = (window as SpeechWindow).SpeechRecognition || (window as SpeechWindow).webkitSpeechRecognition;
@@ -328,10 +317,9 @@ export function MultiplicationChallenge() {
             <p className="text-center text-xs font-bold text-muted">{questionIndex + 1} / {activity.questions.length}</p>
             <div className="rounded-2xl bg-mist px-3 py-3 text-center">
               <p className="text-3xl font-extrabold leading-tight tabular-nums text-navy">{question?.prompt ?? "Loading question…"}</p>
-              <button type="button" onClick={() => question && speak(question.prompt.replace(/×/g, " times ").replace(/=/g, " equals ") + ". Speak your answer after the tone.", soundReadyCue)}
-                className="mx-auto mt-3 inline-flex min-h-10 items-center gap-2 rounded-full border border-line px-4 text-sm font-semibold text-navy" aria-label="Read question aloud">
-                <Volume2 className="size-4" /> Read question aloud
-              </button>
+              <p className="mx-auto mt-3 inline-flex min-h-10 items-center gap-2 rounded-full border border-line px-4 text-sm font-semibold text-muted" aria-label="Mathematics Clinic voice is being prepared">
+                <Volume2 className="size-4" /> Mathematics Clinic voice is being prepared
+              </p>
             </div>
             {awaitingNext ? (
               <div className="rounded-xl bg-mist p-3 text-center">
