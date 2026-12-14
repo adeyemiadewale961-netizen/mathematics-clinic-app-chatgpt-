@@ -496,6 +496,11 @@ export const useClinic = create<Data & Actions>()(
           locked: false,
           rememberedId: compactId(person.id),
           activeTab: "home",
+          stacks: emptyStacks(),
+          recallTarget: null,
+          paperTab: null,
+          lessonHold: null,
+          liveId: null,
           visits: { ...get().visits, [person.id]: { last: today, streak: prior?.streak || 1, paid: prior?.paid ?? "" } },
         });
         get().notice(`${person.fullName} opened a preview desk.`, "auth");
