@@ -1035,7 +1035,7 @@ export function ProfileScreen() {
     <div className="space-y-3">
       <div className="flex items-center gap-2">
         {view !== "menu" ? <button type="button" className="min-h-10 rounded-xl border border-line px-3 text-sm font-semibold" onClick={() => setView("menu")}>← Profile</button> : null}
-        <h2 className="font-display text-3xl text-navy">{view === "menu" ? "Profile" : view === "details" ? "Personal information" : view === "photo" ? "Profile picture" : view === "pin" ? (me.id === "MCA01" ? "Director Centre PIN" : "Change login PIN") : view === "lead-desk" ? "Lead Desk PIN & Recovery" : "Account access"}</h2>
+        <h2 className="font-display text-3xl text-navy">{view === "menu" ? "Profile" : view === "details" ? "Personal information" : view === "photo" ? "Profile picture" : view === "pin" ? "Change login PIN" : view === "lead-desk" ? "Lead Desk PIN & Recovery" : "Account access"}</h2>
       </div>
 
       {view === "menu" ? (
@@ -1053,10 +1053,9 @@ export function ProfileScreen() {
           <div className="space-y-2">
             {entry("Personal information", "View and edit your name, contact and academic details.", "details")}
             {entry("Profile picture", "Submit a new profile picture for review.", "photo")}
-            {entry(me.id === "MCA01" ? "Change Clinic PIN" : "Change login PIN", me.id === "MCA01" ? "Change your ordinary Clinic PIN only. This does not change your separate Lead Desk PIN or Director Management Centre password." : "Update only this account PIN.", "pin")}
+            {entry("Change login PIN", "Update only your ordinary account PIN. This does not change your separate Lead Desk PIN or Director Management Centre security.", "pin")}
             {me.id === "MCA01" ? entry("Lead Desk PIN & Recovery", "Set up or change your private Lead Desk PIN and recovery answers.", "lead-desk") : null}
             {entry("Account access", "Switch accounts, sign out or sign out other devices.", "account")}
-            {me.id === "MCA01" ? <button type="button" onClick={() => push({ name: "dmc" })} className="flex min-h-16 w-full items-center justify-between gap-3 py-3 text-left"><span><span className="block text-sm font-extrabold">Director Management Centre</span><span className="mt-1 block text-xs text-muted">Open the separately protected Director area.</span></span><span aria-hidden="true">›</span></button> : null}
           </div>
         </>
       ) : null}
