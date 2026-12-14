@@ -384,6 +384,7 @@ export async function updateMyClinicPhone(phone: string): Promise<
 export type ClinicDirectoryContact = {
   clinic_id: string;
   full_name: string;
+  salutation?: "Mr" | "Miss" | "Mrs" | "";
   phone: string;
   role: string;
   state: string | null;
@@ -436,5 +437,25 @@ export async function changeMyClinicPin(currentPin: string, newPin: string): Pro
   }
   const { data, error } = await supabase.functions.invoke("clinic-pin-change", { body: { current_pin: currentPin, new_pin: newPin } });
   if (error || data?.ok !== true) return { ok: false, error: typeof data?.error === "string" ? data.error : "Your PIN could not be changed. Please try again." };
+  return { ok: true };
+}
+
+export type ClinicProfileUpdate = {
+  full_name: string;
+  salutation?: "Mr" | "Miss" | "Mrs" | "";
+  gender: string;
+  state: string;
+  country: string;
+  birth_year?: number | null;
+  academic_level: number;
+};
+
+/** Updates only the signed-in user's own Clinic account and profile row. */
+export async function updateMyClinicProfile(profile: ClinicProfileUpdate): Promise<{ ok: true } | { ok: false; error: string }> {
+  if (!supabase) return { ok: false, error: "Secure sign-in is not configured." };
+  const { data, error } = await supabase.functions.invoke("clinic-profile-update", { body: profile });
+  if (error || data?.ok !== true) {
+    return { ok: false, error: typeof data?.error === "string" ? data.error : "Your profile could not be saved. Please try again." };
+  }
   return { ok: true };
 }

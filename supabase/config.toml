@@ -72,3 +72,21 @@ verify_jwt = true
 # teacher approvals, parent requests, messaging, notifications and finance.
 [functions.clinic-workflows]
 verify_jwt = true
+
+# Director security recovery accepts unauthenticated recovery requests only after
+# verifying the Director identity, all three hashed answers, and rate limits.
+# Authenticated setup and question listing still verify the bearer token in code.
+[functions.director-security]
+verify_jwt = false
+
+# Staff desk unlock requires a signed-in session and a server-side PIN check.
+[functions.clinic-staff-unlock]
+verify_jwt = true
+
+# Profile editing and private profile-photo uploads require a signed-in account.
+[functions.clinic-profile-update]
+verify_jwt = true
+
+# Account loading signs private profile-photo URLs server-side.
+[functions.clinic-account]
+verify_jwt = true

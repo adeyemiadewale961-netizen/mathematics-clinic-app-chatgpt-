@@ -170,14 +170,14 @@ export function HomeScreen() {
                 content: (
                   <Charge text={tile.label} label={tile.label} screen={tile.screen ?? { name: "home" }}>
                     <button
-                      className="flex min-h-20 w-full flex-col items-center justify-center gap-1 rounded-2xl bg-mist px-1 py-2 text-ink"
+                      className="flex min-h-20 min-w-0 w-full flex-col items-center justify-center gap-1 rounded-2xl border border-line bg-card px-2 py-2 text-center text-ink"
                       onClick={() => {
                         if (tile.tab) setTab(tile.tab);
                         else if (tile.screen) push(tile.screen);
                       }}
                     >
                       <Icon className="size-5 text-clinic" strokeWidth={2} />
-                      <span className="line-clamp-2 text-center text-xs leading-tight font-semibold">{tile.label}</span>
+                      <span className="line-clamp-2 max-w-full break-words text-center text-xs leading-tight font-semibold">{tile.label}</span>
                     </button>
                   </Charge>
                 ),

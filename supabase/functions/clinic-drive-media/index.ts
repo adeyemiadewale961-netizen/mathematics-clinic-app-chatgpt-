@@ -69,6 +69,78 @@ Deno.serve(async (req: Request) => {
   const staff = (roles ?? []).some((r: {role:string;branch_id?:string|null}) =>
     ["director","admin","lead","lead_admin","manager"].includes(r.role) && r.branch_id == null);
 
+  if (action === "upload_profile_photo") {
+    const file = form.get("file");
+    if (!(file instanceof File)) return json({ error: "Choose a profile picture to upload." }, 400);
+    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type) || file.size < 1 || file.size > 8 * 1024 * 1024) {
+      return json({ error: "Choose a JPEG, PNG or WebP image up to 8 MB." }, 413);
+    }
+    const { data: identity, error: identityError } = await admin.from("mc_clinic_auth_identities")
+      .select("clinic_id").eq("user_id", user.id).maybeSingle();
+    if (identityError || !identity?.clinic_id) return json({ error: "Your verified Clinic account could not be found." }, 403);
+    const { data: account, error: accountError } = await admin.from("mc_clinic_accounts")
+      .select("account_status,profile_photo_drive_id").eq("clinic_id", identity.clinic_id).maybeSingle();
+    if (accountError || !account || account.account_status !== "active") return json({ error: "Your active Clinic account could not be verified." }, 403);
+    try {
+      const token = await driveToken(admin);
+      let folder = await ensureDriveFolder(token, "Mathematics Clinic");
+      folder = await ensureDriveFolder(token, "Profile Pictures", folder);
+      folder = await ensureDriveFolder(token, identity.clinic_id, folder);
+      const extension = file.type === "image/png" ? "png" : file.type === "image/webp" ? "webp" : "jpg";
+      const fileName = `MC-PROFILE-${identity.clinic_id}-${Date.now()}.${extension}`;
+      const multipart = new FormData();
+      multipart.append("metadata", new Blob([JSON.stringify({
+        name: fileName, mimeType: file.type, parents: [folder],
+        description: "Mathematics Clinic user profile picture. Private account media.",
+      })], { type: "application/json" }));
+      multipart.append("file", file, fileName);
+      const uploaded = await fetch("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,mimeType,size", {
+        method: "POST", headers: { Authorization: `Bearer ${token}` }, body: multipart,
+      });
+      const saved = await uploaded.json().catch(() => ({})) as { id?: string };
+      if (!uploaded.ok || !saved.id) return json({ error: "Google Drive could not save your profile picture. Check the connected Drive account." }, 502);
+      const { error: saveError } = await admin.from("mc_clinic_accounts").update({
+        profile_photo_drive_id: saved.id, profile_photo_url: null, updated_at: new Date().toISOString(),
+      }).eq("clinic_id", identity.clinic_id);
+      if (saveError) {
+        await fetch(`https://www.googleapis.com/drive/v3/files/${saved.id}`, { method: "DELETE", headers: { Authorization: `Bearer ${token}` } }).catch(() => {});
+        return json({ error: "The picture reached Drive, but the account reference could not be saved." }, 503);
+      }
+      const oldId = account.profile_photo_drive_id;
+      if (oldId && oldId !== saved.id) {
+        await fetch(`https://www.googleapis.com/drive/v3/files/${oldId}`, { method: "DELETE", headers: { Authorization: `Bearer ${token}` } }).catch(() => {});
+      }
+      return json({ ok: true, profile_photo_drive_id: saved.id }, 201);
+    } catch (error) {
+      return json({ error: error instanceof Error ? error.message : "Google Drive profile-photo upload failed." }, 503);
+    }
+  }
+
+  if (action === "get_profile_photo") {
+    const { data: identity, error: identityError } = await admin.from("mc_clinic_auth_identities")
+      .select("clinic_id").eq("user_id", user.id).maybeSingle();
+    if (identityError || !identity?.clinic_id) return json({ error: "Your verified Clinic account could not be found." }, 403);
+    const { data: account, error: accountError } = await admin.from("mc_clinic_accounts")
+      .select("account_status,profile_photo_drive_id").eq("clinic_id", identity.clinic_id).maybeSingle();
+    if (accountError || !account || account.account_status !== "active") return json({ error: "Your active Clinic account could not be verified." }, 403);
+    if (!account.profile_photo_drive_id) return json({ error: "No profile picture has been saved." }, 404);
+    try {
+      const token = await driveToken(admin);
+      const imageResponse = await fetch(`https://www.googleapis.com/drive/v3/files/${account.profile_photo_drive_id}?alt=media`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!imageResponse.ok || !imageResponse.body) return json({ error: "Your profile picture could not be retrieved from Google Drive." }, 502);
+      return new Response(imageResponse.body, {
+        headers: {
+          ...corsHeaders, "Content-Type": imageResponse.headers.get("Content-Type") ?? "image/jpeg",
+          "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff",
+        },
+      });
+    } catch (error) {
+      return json({ error: error instanceof Error ? error.message : "Google Drive profile-photo retrieval failed." }, 503);
+    }
+  }
+
   if (action === "archive_question_scan") {
     const globalStaff = (roles ?? []).some((r: {role:string;branch_id?:string|null}) =>
       ["director","admin","lead"].includes(r.role) && r.branch_id == null);

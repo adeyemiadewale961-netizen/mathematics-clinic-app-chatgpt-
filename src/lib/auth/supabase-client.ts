@@ -19,6 +19,7 @@ export const supabase = supabaseAuthConfigured
         detectSessionInUrl: true,
         flowType: "pkce",
         persistSession: true,
+        experimental: { passkey: true },
       },
     })
   : null;

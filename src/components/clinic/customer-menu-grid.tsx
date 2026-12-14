@@ -99,7 +99,7 @@ export function CustomerMenuGrid({ items, menuKey = "home_tiles", columns = 4 }:
       {saving ? <span className="text-xs text-muted">Saving order…</span> : null}
     </div> : null}
     {editing ? <p className="mb-2 text-xs text-muted">Press and hold the grip, then drag a tile to its new position. Use the arrows as an alternative.</p> : null}
-    <div className="grid gap-2" style={{ gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` }}>
+    <div className="grid gap-2" style={{ gridTemplateColumns: columns === 4 ? "repeat(auto-fit, minmax(min(100%, 104px), 1fr))" : `repeat(${columns}, minmax(0, 1fr))` }}>
       {ordered.map((item) => <div key={item.id} data-menu-order-id={item.id} className={`relative min-w-0 rounded-2xl ${dragging === item.id ? "opacity-50 ring-2 ring-clinic" : ""} ${over === item.id ? "ring-2 ring-clinic" : ""}`}>
         {editing ? <div className="absolute right-1 top-1 z-10 flex items-center gap-1 rounded-lg bg-card/95 p-1 shadow">
           <button type="button" aria-label={`Drag ${item.label}`} className="touch-none rounded-md p-1 text-clinic" onPointerDown={(event) => startDrag(event, item.id)} onPointerMove={moveDrag} onPointerUp={endDrag} onPointerCancel={endDrag}><GripVertical className="size-5"/></button>
