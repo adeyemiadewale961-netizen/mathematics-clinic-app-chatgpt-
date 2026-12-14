@@ -278,7 +278,14 @@ export function Shell({ children }: { children: ReactNode }) {
   const tabs = [...menuMain, "more" as TabId]
     .map((id) => TABS.find((tab) => tab.id === id))
     .filter((tab): tab is (typeof TABS)[number] => Boolean(tab && (tab.id === "more" || !menuHidden.includes(tab.id)) && shown(tab.feature) && (tab.id !== "sponsor" || me?.role !== "student")))
-    .map((tab) => tab.id === "lessons" ? { ...tab, label: me?.role === "student" ? "Lessons" : "Academic" } : tab.id === "difficult" ? { ...tab, label: "Submit" } : tab);
+    .map((tab) => tab.id === "lessons" ? { ...tab, label: me?.role === "student" ? "Lessons" : "Academic" } : tab.id === "difficult" ? { ...tab, label: "Submit" } : tab)
+    .sort((a, b) => {
+      if (a.id === "home") return -1;
+      if (b.id === "home") return 1;
+      if (a.id === "more") return 1;
+      if (b.id === "more") return -1;
+      return a.label.localeCompare(b.label, undefined, { sensitivity: "base" });
+    });
   const [progressReminderDay, setProgressReminderDay] = useState(() => new Intl.DateTimeFormat("en-NG", { timeZone: "Africa/Lagos", weekday: "short" }).format(new Date()));
   useEffect(() => {
     const refreshDay = () => setProgressReminderDay(new Intl.DateTimeFormat("en-NG", { timeZone: "Africa/Lagos", weekday: "short" }).format(new Date()));
