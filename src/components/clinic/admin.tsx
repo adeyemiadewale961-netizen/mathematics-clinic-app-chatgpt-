@@ -379,15 +379,14 @@ export function MultiplicationControls() {
   return (
     <Card>
       <h3 className="font-semibold">Multiplication table schedule and difficulty</h3>
-      <p className="mt-1 text-xs text-muted">These settings control the personal progressive sessions and the separate hourly state/national challenge. Times use Nigeria time (Africa/Lagos).</p>
+      <p className="mt-1 text-xs text-muted">Nigeria time (Africa/Lagos): progressive at every hour's :00 (or :15 if the learner missed :00), challenge at :30, and the second progressive at :50. Runs from 3 p.m. to 10 p.m. only, and never interrupts lessons, videos, competitions or practice.</p>
       {loading ? <p className="mt-2 text-sm text-muted">Loading settings…</p> : <>
         <label className="mt-3 flex items-center gap-2 text-sm font-semibold">
           <input type="checkbox" checked={settings.enabled} onChange={(event) => setSettings((current) => ({ ...current, enabled: event.target.checked }))} />
           Enable multiplication activities
         </label>
         <div className="mt-3 grid grid-cols-2 gap-3">
-          {numberField("competition_minute", "Hourly challenge minute", 0, 59, "Default 30 means 4:30, 5:30, 6:30…")}
-          {numberField("progressive_per_hour", "Progressive sessions per hour", 0, 6, "Default: 2 personal sessions")}
+          <div className="col-span-2 rounded-xl bg-mist p-3 text-xs font-semibold text-navy">Fixed daily slots: :00 progressive · :15 backup only · :30 challenge · :50 progressive.</div>
           {numberField("school_start_hour", "School starts (hour)", 0, 23, "Default 07:00")}
           {numberField("school_end_hour", "School ends (hour)", 1, 24, "Default 15:00")}
         </div>
