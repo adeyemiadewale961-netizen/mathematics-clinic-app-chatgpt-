@@ -83,3 +83,17 @@ html[data-size="xl"] { font-size: 21px; }
     scroll-behavior: auto !important;
   }
 }
+
+
+@keyframes mc-taskbar-dance {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  18% { transform: translateY(-2px) rotate(-7deg); }
+  38% { transform: translateX(2px) rotate(6deg); }
+  58% { transform: translateY(-1px) rotate(-4deg); }
+  78% { transform: translateX(-1px) rotate(3deg); }
+}
+.mc-taskbar-item .mc-taskbar-icon { transform-origin: 50% 70%; transition: transform 180ms ease; }
+.mc-taskbar-item:active .mc-taskbar-icon, .mc-taskbar-item:focus-visible .mc-taskbar-icon { animation: mc-taskbar-dance 650ms ease-in-out; }
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .mc-taskbar-item:hover .mc-taskbar-icon { animation: mc-taskbar-dance 650ms ease-in-out; }
+}
