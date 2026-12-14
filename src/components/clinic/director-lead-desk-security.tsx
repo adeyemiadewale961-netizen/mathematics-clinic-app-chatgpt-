@@ -211,7 +211,7 @@ export function DirectorLeadDeskSecurity() {
         <p className="mt-2 text-sm text-muted">{nativePasskeyStatus}</p>
         {nativePasskeyOrigin ? <p className="mt-2 break-all text-xs text-muted">App origin: {nativePasskeyOrigin}</p> : null}
         {assetLinksJson ? <>
-          <Btn className="mt-3 w-full" tone="ghost" onClick={() => { void navigator.clipboard.writeText(assetLinksJson).then(() => setPasskeyMessage("Android app association JSON copied.")).catch(() => setPasskeyMessage("Copy is unavailable; the JSON is shown below for manual copying.")); }}>Copy Android app association JSON</Btn>
+          <Btn className="mt-3 w-full" tone="ghost" onClick={() => { if (!navigator.clipboard?.writeText) { setPasskeyMessage("Copy is unavailable; the JSON is shown below for manual copying."); return; } void navigator.clipboard.writeText(assetLinksJson).then(() => setPasskeyMessage("Android app association JSON copied.")).catch(() => setPasskeyMessage("Copy is unavailable; the JSON is shown below for manual copying.")); }}>Copy Android app association JSON</Btn>
           <pre className="mt-2 max-h-32 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-mist p-2 text-[10px]">{assetLinksJson}</pre>
         </> : null}
       </Card>
