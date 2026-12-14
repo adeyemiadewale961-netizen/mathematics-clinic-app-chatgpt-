@@ -337,7 +337,7 @@ export function MultiplicationChallenge() {
             <div className="sticky bottom-0 z-10 flex items-center gap-2 bg-card py-2 pb-[env(safe-area-inset-bottom)]">
               <input ref={answerInput} autoFocus inputMode="numeric" type="text" pattern="[0-9]*" enterKeyHint="done"
                 value={answer} disabled={awaitingNext || checking}
-                onFocus={(event) => { window.setTimeout(() => event.currentTarget.scrollIntoView({ block: "center", behavior: "smooth" }), 120); }}
+                onFocus={(event) => { const input = event.currentTarget; window.setTimeout(() => input.scrollIntoView({ block: "center", behavior: "smooth" }), 120); }}
                 onChange={(event) => setAnswer(event.target.value.replace(/[^0-9]/g, "").slice(0, 2))}
                 placeholder="Answer" aria-label="Answer box"
                 className="min-h-14 min-w-0 flex-1 rounded-2xl border-2 border-line bg-card px-3 text-xl font-bold text-ink text-center" />
