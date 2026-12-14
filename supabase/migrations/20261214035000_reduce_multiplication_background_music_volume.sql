@@ -1,0 +1,1 @@
+update public.mc_app_settings set multiplication_music_volume_min=0,multiplication_music_volume_max=20,multiplication_music_volume_default=18 where id=true;
