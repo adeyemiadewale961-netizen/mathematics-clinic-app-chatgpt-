@@ -50,6 +50,9 @@ export function MultiplicationChallenge() {
   const [feedback, setFeedback] = useState("");
   const [result, setResult] = useState<{ mode: "progressive" | "hourly_challenge"; correct: number; total: number; table?: number } | null>(null);
   const [error, setError] = useState("");
+  const [visibleHeight, setVisibleHeight] = useState(() =>
+    typeof window === "undefined" ? 640 : Math.round(window.visualViewport?.height ?? window.innerHeight)
+  );
   const recognition = useRef<SpeechRecognitionLike | null>(null);
   const answerInput = useRef<HTMLInputElement | null>(null);
   const spokenPromptKey = useRef("");
@@ -58,6 +61,22 @@ export function MultiplicationChallenge() {
   const busy = ["practice", "session", "review", "video", "live", "comp", "competitions", "assignments", "assignment", "call", "lessons", "bank", "bankdesk"].includes(screen.name);
 
   useEffect(() => { activityRef.current = activity; }, [activity]);
+
+  // Android WebView's visual viewport shrinks when the numeric keyboard opens.
+  // Keep the challenge anchored at the top and size it to the remaining visible area.
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    const update = () => setVisibleHeight(Math.round(viewport?.height ?? window.innerHeight));
+    update();
+    viewport?.addEventListener("resize", update);
+    viewport?.addEventListener("scroll", update);
+    window.addEventListener("resize", update);
+    return () => {
+      viewport?.removeEventListener("resize", update);
+      viewport?.removeEventListener("scroll", update);
+      window.removeEventListener("resize", update);
+    };
+  }, []);
 
   useEffect(() => {
     if (!activity || result || awaitingNext) return;
@@ -221,8 +240,10 @@ export function MultiplicationChallenge() {
   const question = activity?.questions?.[questionIndex];
   const closeFinished = () => { setResult(null); setActivity(null); setAnswer(""); setFeedback(""); };
   return (
-    <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/70 p-3" role="dialog" aria-modal="true" aria-label="Multiplication table activity">
-      <Card className="w-full max-w-md space-y-4">
+    <div className="fixed inset-x-0 top-0 z-[80] flex justify-center overflow-hidden bg-black/70 p-2"
+      style={{ height: visibleHeight }} role="dialog" aria-modal="true" aria-label="Multiplication table activity">
+      <div className="w-full max-w-md overflow-y-auto overscroll-contain" style={{ maxHeight: Math.max(160, visibleHeight - 16) }}>
+      <Card className="w-full space-y-2 p-3">
         <div className="flex items-center justify-between gap-2">
           <p className="text-xs font-bold uppercase tracking-wide text-clinic">Mathematics Clinic</p>
           {result ? <span className="text-xs font-semibold text-muted">Completed</span> : <span className="text-xs font-semibold text-muted">Personal progress</span>}
@@ -250,14 +271,9 @@ export function MultiplicationChallenge() {
             <h2 className="font-display text-2xl text-navy">
               {activity.activity_type === "progressive" ? "Progressive table " + activity.table_number : "Multiplication table challenge"}
             </h2>
-            <p className="text-sm text-muted">
-              {activity.activity_type === "progressive"
-                ? "Twelve different questions from this table. Complete the session to build your personal mastery record."
-                : "Twelve questions for the hourly state and national challenge. Complete the round before the hour closes."}
-            </p>
-            <p className="text-center text-sm font-bold text-muted">{questionIndex + 1} out of {activity.questions.length}</p>
-            <div className="rounded-2xl bg-mist px-4 py-7 text-center">
-              <p className="mt-2 text-4xl font-bold tabular-nums text-navy">{question?.prompt ?? "Loading question…"}</p>
+            <p className="text-center text-xs font-bold text-muted">{questionIndex + 1} / {activity.questions.length}</p>
+            <div className="rounded-2xl bg-mist px-3 py-3 text-center">
+              <p className="text-3xl font-extrabold leading-tight tabular-nums text-navy">{question?.prompt ?? "Loading question…"}</p>
               <button type="button" onClick={() => question && speak(question.prompt.replace(/×/g, " times ").replace(/=/g, " equals ") + ". Speak your answer after the tone.", soundReadyCue)}
                 className="mx-auto mt-3 inline-flex min-h-10 items-center gap-2 rounded-full border border-line px-4 text-sm font-semibold text-navy" aria-label="Read question aloud">
                 <Volume2 className="size-4" /> Read question aloud
@@ -296,6 +312,7 @@ export function MultiplicationChallenge() {
           </>
         ) : null}
       </Card>
+      </div>
     </div>
   );
 }
