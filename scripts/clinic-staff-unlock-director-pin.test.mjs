@@ -13,6 +13,7 @@ test("Global Director uses the existing Clinic PIN for Lead Desk access", () => 
   assert.ok(unlock.includes('const credentialScheme = account.pin_hash_scheme;'));
   assert.ok(!unlock.includes('from("mc_user_pin_credentials")'));
   assert.ok(unlock.includes('mode === "staff" && isDirector ? "director_lead_desk_unlock_succeeded"'));
+  assert.ok(unlock.includes("idle_lock_seconds: 120"));
 });
 
 test("Lead Desk guidance keeps Lead Admin credentials separate", () => {
