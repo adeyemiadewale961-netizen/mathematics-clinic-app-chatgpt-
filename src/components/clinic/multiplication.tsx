@@ -47,6 +47,7 @@ export function MultiplicationChallenge() {
   const [listening, setListening] = useState(false);
   const [checking, setChecking] = useState(false);
   const [questionTimeLimit, setQuestionTimeLimit] = useState(7);
+  const [countdown, setCountdown] = useState(7);
   const [questionTimerReady, setQuestionTimerReady] = useState(false);
   const autoSubmitKey = useRef("");
   const [awaitingNext, setAwaitingNext] = useState(false);
@@ -253,12 +254,21 @@ export function MultiplicationChallenge() {
   useEffect(() => {
     if (!activity || !question || result || awaitingNext || checking || !questionTimerReady) return;
     const key = activity.session_id + ":" + questionIndex;
-    const timer = window.setTimeout(() => {
-      if (autoSubmitKey.current === key) return;
-      autoSubmitKey.current = key;
-      void submitNext(-1);
-    }, Math.max(1, questionTimeLimit) * 1000);
-    return () => window.clearTimeout(timer);
+    const duration = Math.max(1, questionTimeLimit);
+    const startedAt = Date.now();
+    setCountdown(duration);
+    const timer = window.setInterval(() => {
+      const remaining = Math.max(0, duration - Math.floor((Date.now() - startedAt) / 1000));
+      setCountdown(remaining);
+      if (remaining === 0) {
+        window.clearInterval(timer);
+        if (autoSubmitKey.current !== key) {
+          autoSubmitKey.current = key;
+          void submitNext(-1);
+        }
+      }
+    }, 100);
+    return () => window.clearInterval(timer);
   }, [activity?.session_id, questionIndex, question?.prompt, questionTimeLimit, questionTimerReady, result, awaitingNext, checking]);
 
   useEffect(() => {
@@ -314,7 +324,7 @@ export function MultiplicationChallenge() {
             <h2 className="font-display text-2xl text-navy">
               {activity.activity_type === "progressive" ? "Progressive table " + activity.table_number : "Multiplication table challenge"}
             </h2>
-            <p className="text-center text-xs font-bold text-muted">{questionIndex + 1} / {activity.questions.length}</p>
+            <div className="flex items-center justify-between text-xs font-bold text-muted"><span>{questionIndex + 1} / {activity.questions.length}</span><span className="rounded-full bg-clinic/10 px-3 py-1 text-clinic">Time: {countdown}</span></div>
             <div className="rounded-2xl bg-mist px-3 py-3 text-center">
               <p className="text-3xl font-extrabold leading-tight tabular-nums text-navy">{question?.prompt ?? "Loading question…"}</p>
               <p className="mx-auto mt-3 inline-flex min-h-10 items-center gap-2 rounded-full border border-line px-4 text-sm font-semibold text-muted" aria-label="Mathematics Clinic voice is being prepared">
@@ -326,10 +336,11 @@ export function MultiplicationChallenge() {
                 <p className="font-semibold text-navy">{feedback}</p>
               </div>
             ) : null}
-            <div className="flex items-center gap-2">
+            <div className="sticky bottom-0 z-10 flex items-center gap-2 bg-card py-2 pb-[env(safe-area-inset-bottom)]">
               <input ref={answerInput} autoFocus inputMode="numeric" type="text" pattern="[0-9]*" enterKeyHint="done"
                 value={answer} disabled={awaitingNext || checking}
-                onChange={(event) => setAnswer(event.target.value.replace(/[^0-9]/g, "").slice(0, 3))}
+                onFocus={(event) => { window.setTimeout(() => event.currentTarget.scrollIntoView({ block: "center", behavior: "smooth" }), 120); }}
+                onChange={(event) => setAnswer(event.target.value.replace(/[^0-9]/g, "").slice(0, 2))}
                 placeholder="Answer" aria-label="Answer box"
                 className="min-h-14 min-w-0 flex-1 rounded-2xl border-2 border-line bg-card px-3 text-xl font-bold text-ink text-center" />
               <button type="button" aria-label={listening ? "Stop voice input" : "Speak answer"}
