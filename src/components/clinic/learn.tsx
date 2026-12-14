@@ -283,8 +283,8 @@ export function HomeScreen() {
                         else if (tile.screen) push(tile.screen);
                       }}
                     >
-                      <Icon className="size-4 text-clinic" strokeWidth={2} />
-                      <span className="line-clamp-2 max-w-full break-words text-center text-[11px] leading-tight font-bold">{tile.label}</span>
+                      <Icon className={`${tile.feature === "nav.difficult" ? "size-6 shrink-0" : "size-4"} text-clinic`} strokeWidth={2} />
+                      {tile.feature === "nav.difficult" ? <span className="flex min-w-0 flex-col items-start text-left text-sm leading-tight font-extrabold">{tile.label.split(/\s+/).map((word, index) => <span key={`${word}-${index}`} className="block">{word}</span>)}</span> : <span className="max-w-full break-words text-center text-[11px] leading-tight font-bold">{tile.label}</span>}
                     </button>
                   </Charge>
                 ),
