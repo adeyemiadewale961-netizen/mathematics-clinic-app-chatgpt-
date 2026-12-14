@@ -146,18 +146,27 @@ export function MultiplicationChallenge() {
   }, [startListening]);
 
   const refreshActivity = useCallback(async () => {
-    if (!supabase) return;
-    const { data, error: rpcError } = await supabase.rpc("mc_get_multiplication_activity");
-    if (rpcError) throw rpcError;
-    const next = data as MultiplicationActivity & { available: boolean };
+    let next: (MultiplicationActivity & { available: boolean }) | null = null;
+    try {
+      if (!supabase) throw new Error("offline");
+      const { data, error: rpcError } = await supabase.rpc("mc_get_multiplication_activity");
+      if (rpcError) throw rpcError;
+      next = data as MultiplicationActivity & { available: boolean };
+    } catch {
+      try {
+        const cached = window.localStorage.getItem("mc-multiplication-active:" + me?.id);
+        if (cached) next = JSON.parse(cached) as MultiplicationActivity & { available: boolean };
+      } catch { next = null; }
+    }
     if (!next?.available) return;
+    window.localStorage.setItem("mc-multiplication-active:" + me?.id, JSON.stringify(next));
     setActivity(next);
     let saved: typeof responses = [];
     try { saved = JSON.parse(window.localStorage.getItem("mc-multiplication:" + next.session_id) || "[]"); } catch { saved = []; }
     responsesRef.current = saved; setResponses(saved); setQuestionIndex(saved.length); setAwaitingNext(false);
-    if (!questionStartedAt.current) questionStartedAt.current = performance.now();
-    if (!sessionStartedAt.current) sessionStartedAt.current = performance.now();
-  }, []);
+    questionStartedAt.current = performance.now();
+    sessionStartedAt.current = performance.now();
+  }, [me?.id]);
 
   useEffect(() => {
     if (!me || me.role !== "student" || busy || result || activity) return;
