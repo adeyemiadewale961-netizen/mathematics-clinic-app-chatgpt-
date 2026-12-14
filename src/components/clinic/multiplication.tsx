@@ -277,9 +277,7 @@ export function MultiplicationChallenge() {
     if (!match) return;
     const expected = Number(match[1]) * Number(match[2]);
     const digits = answer.trim();
-    const ready = expected < 10
-      ? digits.length >= 1
-      : digits.length >= 2 || (digits.length === 1 && !String(expected).startsWith(digits));
+    const ready = expected < 10 ? digits.length >= 1 : digits.length >= 2;
     if (!ready) return;
     const key = activity.session_id + ":" + questionIndex;
     if (autoSubmitKey.current === key) return;
@@ -348,7 +346,6 @@ export function MultiplicationChallenge() {
                   className={`flex size-12 shrink-0 items-center justify-center rounded-xl ${listening ? "bg-miss text-white" : "bg-clinic text-white"}`}>
                   {listening ? <MicOff className="size-6" /> : <Mic className="size-6" />}
                 </button>
-              ) : null}
             </div>
             {!awaitingNext ? (
               <p className="text-center text-xs text-muted">
