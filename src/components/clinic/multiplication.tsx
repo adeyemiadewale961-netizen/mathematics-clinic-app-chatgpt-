@@ -191,6 +191,8 @@ export function MultiplicationChallenge() {
     // Questions are visual-first; typing never waits for speech or a tone.
   }, [activity, questionIndex, result, awaitingNext, speak, soundReadyCue]);
 
+  const question = activity?.questions?.[questionIndex];
+
   const submitNext = async (forcedAnswer?: number) => {
     if (!supabase || !activity || checking || awaitingNext || (forcedAnswer === undefined && !/^\d+$/.test(answer.trim()))) return;
     const submittedAnswer = forcedAnswer ?? Number(answer.trim());
@@ -275,21 +277,9 @@ export function MultiplicationChallenge() {
   }, [answer, activity?.session_id, questionIndex, question?.prompt, result, awaitingNext, checking]);
 
 
-  const nextQuestion = async () => {
-    if (!supabase || !activity || !awaitingNext || checking) return;
-    setChecking(true);
-    try {
-      const { data, error: rpcError } = await supabase.rpc("mc_advance_multiplication_session", { p_session_id: activity.session_id });
-      if (rpcError) throw rpcError;
-      if (data !== true) throw new Error("The next question could not be opened. Please try again.");
-      setQuestionIndex((value) => value + 1); setAwaitingNext(false); setFeedback(""); setAnswer("");
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "The next question could not be opened.");
-    } finally { setChecking(false); }
-  };
+
 
   if (!me || me.role !== "student" || busy || (!activity && !result)) return null;
-  const question = activity?.questions?.[questionIndex];
   const closeFinished = () => { setResult(null); setActivity(null); setAnswer(""); setFeedback(""); };
   return (
     <div className="fixed inset-x-0 top-0 z-[80] flex justify-center overflow-hidden bg-black/70 p-2"
