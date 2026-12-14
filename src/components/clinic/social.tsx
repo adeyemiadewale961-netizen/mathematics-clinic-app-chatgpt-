@@ -1031,7 +1031,7 @@ export function ProfileScreen() {
     </button>
   );
 
-  const profileEntries: { title: string; description: string; next: typeof view }[] = [
+  const profileEntries: { title: string; description: string; next: "photo" | "pin" | "details" | "menu" | "lead-desk" | "account" }[] = [
     { title: "Personal information", description: "View and edit your name, contact and academic details.", next: "details" },
     { title: "Profile picture", description: "Submit a new profile picture for review.", next: "photo" },
     { title: "Change login PIN", description: "Update only your ordinary account PIN. This does not change other accounts’ PINs or Director Management Centre security.", next: "pin" },
