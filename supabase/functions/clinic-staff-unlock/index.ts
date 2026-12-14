@@ -121,5 +121,5 @@ Deno.serve(async (request: Request) => {
     clinic_id: identity.clinic_id, actor_user_id: actorId, action: mode === "staff" && isDirector ? "director_lead_desk_unlock_succeeded" : "pin_login_succeeded",
   });
   if (auditError) return json({ error: "PIN verified, but the security audit could not be saved." }, 503);
-  return json({ ok: true, mode, idle_lock_seconds: 15 });
+  return json({ ok: true, mode, idle_lock_seconds: 120 });
 });
