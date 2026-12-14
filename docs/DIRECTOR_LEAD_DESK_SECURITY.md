@@ -1,24 +1,11 @@
-# Director Lead Desk PIN security
+# Director and Lead Desk PIN access
 
-The Director has separate credentials for the Director Centre and Lead Desk. The existing Director Centre PIN remains in the clinic account record. The Lead Desk PIN is stored in `mc_user_pin_credentials`, keyed to the authenticated Director user and the `lead_desk` scope. Changing or recovering the Lead Desk PIN does not update the Director Centre PIN, a normal member login PIN, or any other administrator's credential.
+The Global Director uses the existing Director Clinic PIN for both the Director Management Centre and the Lead Desk. The Global Director does not need a separate Lead Desk PIN and does not need the Lead Admin's PIN to perform Lead Desk work.
 
-## Private recovery factor
+Each Lead Admin uses that administrator's own Clinic account PIN. Lead Admin credentials remain separate from the Global Director's credentials. A Lead Admin cannot use or change the Director's PIN.
 
-The Director sets eight private responses from Profile → Protected access. The eight inputs are intentionally masked and have no visible question labels; the Director enters them in the previously established order. Only bcrypt hashes are stored in `mc_director_security_answers`. The private responses must never be committed to source code, logs, analytics, or chat.
+The backend identifies the signed-in user from the verified Supabase Auth token and checks the user's global or branch-scoped role before unlocking. A Director entering the Lead Desk is recorded as the Director in the security audit. A Lead Admin is recorded as the Lead Admin. Failed attempts remain rate-limited and the protected desk automatically locks after two minutes of inactivity.
 
-Initial setup requires the current Director Centre PIN. Once configured, the private factor cannot be replaced through the setup action. A normal Lead Desk PIN change requires the current Lead Desk PIN. Recovery requires both a newly verified email OTP session and all eight private responses. The backend checks the JWT authentication method and timestamp for a recent OTP factor, enforces rate limits, and records audit events. The Lead Admin has no permission to reset the Director's Lead Desk PIN.
+## Other Director security
 
-## Supabase email OTP template
-
-Supabase uses the Magic Link email template for both magic links and email OTP. To send a six-digit code, the template must include `{{ .Token }}` rather than relying only on `{{ .ConfirmationURL }}`.
-
-Example Magic Link template content:
-
-```html
-<h2>Mathematics Clinic verification code</h2>
-<p>Use this one-time code to verify your identity:</p>
-<p style="font-size: 28px; font-weight: bold; letter-spacing: 6px;">{{ .Token }}</p>
-<p>If you did not request this code, ignore this email.</p>
-```
-
-Keep the OTP expiry short and retain Supabase rate limits. Do not include any of the eight private responses in this email.
+The Director Centre PIN, the normal member sign-in credentials, and each Lead Admin's own PIN remain separate. The Director's private recovery checks and the separate Lead Desk recovery workflow do not grant Lead Admins authority over Director credentials. Do not put any PIN or private recovery answer in source code, logs, analytics, or chat.
