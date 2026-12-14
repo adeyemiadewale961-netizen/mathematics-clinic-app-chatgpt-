@@ -277,7 +277,7 @@ export function HomeScreen() {
                 content: (
                   <Charge text={tile.label} label={tile.label} screen={tile.screen ?? { name: "home" }}>
                     <button
-                      className="flex min-h-14 min-w-0 w-full flex-col items-center justify-center gap-0.5 rounded-xl border border-line bg-card px-1.5 py-1.5 text-center text-ink"
+                      className={`flex min-h-14 min-w-0 w-full ${tile.feature === "nav.difficult" ? "flex-row gap-3 px-4 py-3" : "flex-col gap-0.5 px-1.5 py-1.5"} items-center justify-center rounded-xl border border-line bg-card text-center text-ink`}
                       onClick={() => {
                         if (tile.tab) setTab(tile.tab);
                         else if (tile.screen) push(tile.screen);
