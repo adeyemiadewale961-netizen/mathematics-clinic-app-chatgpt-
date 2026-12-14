@@ -27,8 +27,9 @@ Deno.serve(async (request: Request) => {
   let body: Record<string, unknown>;
   try { body = await request.json(); } catch { return json({ error: "Invalid request." }, 400); }
   const mode = body.mode === "director" ? "director" : body.mode === "staff" ? "staff" : "";
+  const method = body.method === "google" ? "google" : "pin";
   const pin = typeof body.pin === "string" ? body.pin : "";
-  if (!mode || !/^\d{4}$/.test(pin)) return json({ error: "Enter your four-digit Clinic PIN." }, 400);
+  if (!mode || (method === "pin" && !/^\d{4}$/.test(pin))) return json({ error: "Enter your four-digit Clinic PIN." }, 400);
 
   const admin = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } });
   const actorId = auth.user.id;
