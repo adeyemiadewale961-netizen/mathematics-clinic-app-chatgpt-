@@ -8,7 +8,8 @@ import { PayrollDesk } from "@/components/clinic/payroll";
 import { BankDesk } from "@/components/clinic/banktree";
 import { FeatureAudienceControls } from "@/components/clinic/feature-audience-controls";
 import { DirectorSecuritySettings } from "@/components/clinic/director-security";
-import { MultiplicationControls, MultiplicationMusicControls } from "@/components/clinic/admin";
+import { MultiplicationControls } from "@/components/clinic/admin";
+import { MultiplicationMusicControls } from "@/components/clinic/multiplication-music";
 type Branch={id:string;branch_code:string;branch_name:string;status:"active"|"archived"};
 type Grant={id:number;user_id:string;role:string;branch_id:string|null};
 type Staff={user_id:string;account:{full_name:string;email:string|null;phone:string|null;account_status:string;state:string|null}|null;grants:Grant[]};
@@ -168,7 +169,7 @@ export function DirectorControlPanel(){
  useEffect(()=>{void refresh();},[refresh]);
  useEffect(()=>{if(tab!=="permissions"||loading)return;let cancelled=false;void invoke("admin_permissions").then(d=>{if(!cancelled){setPermissionCatalog(d.permissions||[]);setPermissionGrants(d.grants||[]);}}).catch(e=>{if(!cancelled)setError(e instanceof Error?e.message:"Unable to load department permissions.");});return()=>{cancelled=true;};},[tab,loading,invoke]);
  const run=async(work:()=>Promise<unknown>,message:string)=>{setSaving(true);setError("");setNotice("");try{await work();setNotice(message);await refresh();}catch(e){setError(e instanceof Error?e.message:"Operation failed.");}finally{setSaving(false);}};
- const tabs:[Tab,string][]=[["branches","Branches"],["staff","Staff & roles"],["permissions","Department permissions"],["settings","App controls"],["finance","Finance"],["pro","Free / Pro plan"],["payroll","Payroll"],["competitions","Competitions"],["lessons","Lessons"],["questionBank","Question Bank"],["featureAccess","Feature visibility"],["audit","Audit history"],["security","Security & recovery"],["ai","Director AI"],["story","Story Studio"],["multiplication","Multiplication table"]].sort((a,b)=>a[1].localeCompare(b[1]));
+ const tabs: [Tab,string][] = ([["branches","Branches"],["staff","Staff & roles"],["permissions","Department permissions"],["settings","App controls"],["finance","Finance"],["pro","Free / Pro plan"],["payroll","Payroll"],["competitions","Competitions"],["lessons","Lessons"],["questionBank","Question Bank"],["featureAccess","Feature visibility"],["audit","Audit history"],["security","Security & recovery"],["ai","Director AI"],["story","Story Studio"],["multiplication","Multiplication table"]] as [Tab,string][]).sort((a,b)=>a[1].localeCompare(b[1]));
  return <div className="space-y-3">
   <div className="flex items-start justify-between gap-2"><div>{tab==="overview"?<><h2 className="font-display text-2xl text-navy">Director Mathematics Clinic</h2><p className="text-xs text-muted">DMC · choose a department</p></>:<><Btn tone="ghost" onClick={()=>openTab("overview")}>← Director home</Btn><h2 className="mt-2 font-display text-2xl text-navy">{tabs.find(([id])=>id===tab)?.[1]||"Director room"}</h2></>}</div><Btn tone="ghost" onClick={()=>void refresh()} disabled={loading||saving}>Refresh</Btn></div>
   {tab==="overview"?<div className="grid grid-cols-2 gap-2">{tabs.map(([id,label])=><button key={id} onClick={()=>openTab(id)} className="min-h-24 rounded-xl border border-line bg-card p-4 text-left text-sm font-semibold shadow-sm"><span className="block">{label}</span><span className="mt-2 block text-xs font-normal text-muted">Open {label.toLowerCase()} room →</span></button>)}</div>:null}
