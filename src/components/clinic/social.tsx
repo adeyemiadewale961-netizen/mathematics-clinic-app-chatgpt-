@@ -1050,7 +1050,7 @@ export function ProfileScreen() {
         <>
           <Card>
             <div className="flex items-center gap-3">
-              <button type="button" onClick={() => { setProfileImageFile(null); setProfileImageMessage(""); setView("photo"); }} aria-label="Change profile picture: take a photo or choose from device" className="group relative size-20 shrink-0 overflow-hidden rounded-full border-2 border-clinic focus:outline-none focus:ring-2 focus:ring-clinic focus:ring-offset-2">
+              <button type="button" onClick={() => { setProfileImageFile(null); setProfileImageMessage(""); setView("photo"); }} aria-label="Change profile picture: take a picture or select from gallery" className="group relative size-20 shrink-0 overflow-hidden rounded-full border-2 border-clinic focus:outline-none focus:ring-2 focus:ring-clinic focus:ring-offset-2">
                 <img src={me.photo} alt="" className="size-full object-cover" />
                 <span className="absolute inset-x-0 bottom-0 bg-black/65 py-1 text-center text-[10px] font-bold text-white">Change</span>
               </button>
@@ -1107,11 +1107,11 @@ export function ProfileScreen() {
               <input className="sr-only" type="file" accept="image/*" capture="environment" disabled={profileImageBusy} onChange={(event) => setProfileImageFile(event.target.files?.[0] ?? null)} />
             </label>
             <label className="flex min-h-12 cursor-pointer items-center justify-center rounded-xl border border-line bg-card px-3 py-3 text-center text-sm font-semibold">
-              Choose from device
-              <input className="sr-only" type="file" accept="image/jpeg,image/png,image/webp,image/*" disabled={profileImageBusy} onChange={(event) => setProfileImageFile(event.target.files?.[0] ?? null)} />
+              Select from gallery
+              <input className="sr-only" type="file" accept="image/*" disabled={profileImageBusy} onChange={(event) => setProfileImageFile(event.target.files?.[0] ?? null)} />
             </label>
           </div>
-          {profileImageFile ? <p className="mt-3 break-all text-xs text-muted">Selected: {profileImageFile.name}</p> : <p className="mt-3 text-xs text-muted">Take a fresh picture or select one from your phone. Your picture will appear in your profile after it is saved.</p>}
+          {profileImageFile ? <p className="mt-3 break-all text-xs text-muted">Selected: {profileImageFile.name}</p> : <p className="mt-3 text-xs text-muted">Take a picture or select a photo from your gallery. Your picture will appear in your profile after it is saved.</p>}
           {profileImageMessage ? <p role="status" className="mt-3 text-sm text-muted">{profileImageMessage}</p> : null}
           <Btn className="mt-3 w-full" disabled={!profileImageFile || profileImageBusy} onClick={() => void savePhoto()}>{profileImageBusy ? "Submitting…" : "Save new picture"}</Btn>
         </Card>
