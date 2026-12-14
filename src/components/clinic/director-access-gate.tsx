@@ -158,7 +158,7 @@ export function DirectorAccessGate({ mode, children }: { mode: "staff" | "direct
       <Card className="w-full">
         <div className="mx-auto flex size-14 items-center justify-center rounded-full bg-mist text-navy"><LockKeyhole className="size-7" /></div>
         <h2 className="mt-3 text-center font-display text-2xl text-navy">{title}</h2>
-        <p className="mt-2 text-center text-sm text-muted">Enter the four-digit PIN assigned to this protected desk. For the Director, the Lead Desk uses its separate Lead Desk PIN, not the ordinary Clinic PIN. This area locks automatically after two minutes without activity or when the app is put in the background.</p>
+        <p className="mt-2 text-center text-sm text-muted">Enter the four-digit PIN for this protected desk. The Global Director uses the same Director Clinic PIN here and in the Director Management Centre. Each Lead Admin uses their own account PIN. This area locks automatically after two minutes without activity or when the app is put in the background.</p>
         {mode === "staff" ? (
           <button type="button" disabled={busy} onClick={() => void signInWithGoogle()}
             className="mt-4 flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl border border-line bg-white px-3 text-sm font-semibold text-navy disabled:opacity-50">
