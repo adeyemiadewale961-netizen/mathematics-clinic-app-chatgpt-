@@ -254,17 +254,22 @@ export function Shell({ children }: { children: ReactNode }) {
     let live = true;
     const load = async () => {
       if (!supabase) return;
-      const { data } = await supabase.from("mc_customer_menu_layout").select("menu_key,item_order").in("menu_key",["main","hidden"]);
+      const { data } = await supabase.from("mc_customer_menu_layout").select("menu_key,item_order").in("menu_key",["main","more","hidden"]);
       if (live && data) {
         const mainRow = data.find((row) => row.menu_key === "main");
+        const moreRow = data.find((row) => row.menu_key === "more");
         const hiddenRow = data.find((row) => row.menu_key === "hidden");
-        const allowed = TABS.map((item) => item.id).filter((id) => id !== "more");
-        if (mainRow?.item_order?.length) {
-          const main = [...new Set((mainRow.item_order as string[]).filter((id): id is TabId => allowed.includes(id as Exclude<TabId, "more">)))];
-          if (!main.includes("home")) main.unshift("home");
-          if (!main.includes("ttt")) main.push("ttt");
-          setMenuMain(main);
+        const allowed = TABS.map((item) => item.id);
+        const savedMain = (mainRow?.item_order ?? []) as string[];
+        const savedMore = (moreRow?.item_order ?? []) as string[];
+        const main = [...new Set([...savedMain, ...savedMore].filter((id): id is TabId => allowed.includes(id as TabId)))];
+        for (const pinned of ["home", "lessons", "competitions"] as TabId[]) {
+          const index = main.indexOf(pinned);
+          if (index >= 0) main.splice(index, 1);
         }
+        main.unshift("home", "lessons", "competitions");
+        if (!main.includes("ttt")) main.push("ttt");
+        setMenuMain(main);
         if (hiddenRow?.item_order) {
           const hidden = [...new Set((hiddenRow.item_order as string[]).filter((id): id is TabId => allowed.includes(id as Exclude<TabId, "more">)))].filter((id) => id !== "home" && id !== "ttt");
           setMenuHidden(hidden);
@@ -276,17 +281,10 @@ export function Shell({ children }: { children: ReactNode }) {
     window.addEventListener("mc-menu-layout-updated", update);
     return () => { live = false; window.removeEventListener("mc-menu-layout-updated", update); };
   }, []);
-  const tabs = [...menuMain, "more" as TabId]
+  const tabs = menuMain
     .map((id) => TABS.find((tab) => tab.id === id))
-    .filter((tab): tab is (typeof TABS)[number] => Boolean(tab && (tab.id === "more" || !menuHidden.includes(tab.id)) && shown(tab.feature) && (tab.id !== "sponsor" || me?.role !== "student")))
-    .map((tab) => tab.id === "lessons" ? { ...tab, label: me?.role === "student" ? "Lessons" : "Academic" } : tab.id === "difficult" ? { ...tab, label: "Submit" } : tab)
-    .sort((a, b) => {
-      if (a.id === "home") return -1;
-      if (b.id === "home") return 1;
-      if (a.id === "more") return 1;
-      if (b.id === "more") return -1;
-      return a.label.localeCompare(b.label, undefined, { sensitivity: "base" });
-    });
+    .filter((tab): tab is (typeof TABS)[number] => Boolean(tab && !menuHidden.includes(tab.id) && shown(tab.feature) && (tab.id !== "sponsor" || me?.role !== "student")))
+    .map((tab) => tab.id === "lessons" ? { ...tab, label: me?.role === "student" ? "Lessons" : "Academic" } : tab.id === "difficult" ? { ...tab, label: "Submit" } : tab);
   const [progressReminderDay, setProgressReminderDay] = useState(() => new Intl.DateTimeFormat("en-NG", { timeZone: "Africa/Lagos", weekday: "short" }).format(new Date()));
   useEffect(() => {
     const refreshDay = () => setProgressReminderDay(new Intl.DateTimeFormat("en-NG", { timeZone: "Africa/Lagos", weekday: "short" }).format(new Date()));
@@ -673,7 +671,7 @@ export function Shell({ children }: { children: ReactNode }) {
                   aria-label={tab.label}
                 >
                   <Icon className="mc-taskbar-icon size-6" strokeWidth={2.4} />
-                  <span className="max-w-full whitespace-normal break-words text-center leading-tight">{tab.label}</span>{tab.id === "lessons" && me?.role !== "student" ? <span className="text-[10px] font-semibold leading-none">Lesson</span> : null}{tab.id === "difficult" ? <><span className="text-[10px] font-semibold leading-none">Difficult</span><span className="text-[10px] font-semibold leading-none">Question</span></> : null}
+                  <span className="max-w-[68px] whitespace-pre-line break-words text-center leading-tight">{tab.id === "progress" ? "Progress\nReport" : tab.label}</span>
                 </button>
               );
             })}
