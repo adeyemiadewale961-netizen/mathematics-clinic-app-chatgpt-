@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { ShieldCheck } from "lucide-react";
+import { Eye, EyeOff, ShieldCheck } from "lucide-react";
 import { Btn, Card, Field } from "@/components/clinic/chrome";
 import { supabase } from "@/lib/auth/supabase-client";
 import { useClinic } from "@/lib/clinic/store";
@@ -14,6 +14,8 @@ export function DirectorLeadDeskSecurity() {
   const [hasDeskPin, setHasDeskPin] = useState(false);
   const [newPin, setNewPin] = useState("");
   const [confirmPin, setConfirmPin] = useState("");
+  const [showNewPin, setShowNewPin] = useState(false);
+  const [showConfirmPin, setShowConfirmPin] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
@@ -167,9 +169,9 @@ export function DirectorLeadDeskSecurity() {
   if (!unlocked) return (
     <Card>
       <div className="flex items-center gap-2"><ShieldCheck className="size-5 text-clinic" /><h3 className="font-semibold">Verify your Director account</h3></div>
-      <p className="mt-2 text-sm text-muted">Your Director account uses Google sign-in. Reconfirm the same Google account to manage the separate Lead Desk PIN. This does not change your ordinary Clinic PIN or Director Management Centre password.</p>
+      <p className="mt-2 text-sm text-muted">Sign in with the Director Google account to create or manage your separate Lead Desk PIN. This is separate from Director Management Centre security.</p>
       {error ? <p role="alert" className="mt-3 text-sm text-miss">{error}</p> : null}
-      <Btn className="mt-3 w-full" disabled={unlockBusy} onClick={() => void reauthenticateWithGoogle()}>{unlockBusy ? "Opening Google verification…" : "Verify again with Google"}</Btn>
+      <Btn className="mt-3 w-full" disabled={unlockBusy} onClick={() => void reauthenticateWithGoogle()}>{unlockBusy ? "Opening Google…" : "Sign in with Google"}</Btn>
     </Card>
   );
 
@@ -199,10 +201,10 @@ export function DirectorLeadDeskSecurity() {
         <Card>
           <p className="text-sm text-muted">Create the separate four-digit PIN used only for the Lead Desk. Director Management Centre recovery questions are managed separately inside the Director Management Centre.</p>
           <label className="mt-3 block text-sm font-semibold">New Lead Desk PIN
-            <Field className="mt-1" type="password" inputMode="numeric" maxLength={4} autoComplete="new-password" value={newPin} onChange={(event) => setNewPin(event.target.value.replace(/\D/g, "").slice(0, 4))} />
+            <div className="relative mt-1"><Field className="pr-12" type={showNewPin ? "text" : "password"} inputMode="numeric" maxLength={4} autoComplete="new-password" value={newPin} onChange={(event) => setNewPin(event.target.value.replace(/\D/g, "").slice(0, 4))} /><button type="button" aria-label={showNewPin ? "Hide PIN" : "Show PIN"} onClick={() => setShowNewPin((value) => !value)} className="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg p-2 text-muted"><span className="sr-only">{showNewPin ? "Hide PIN" : "Show PIN"}</span>{showNewPin ? <EyeOff className="size-5"/> : <Eye className="size-5"/>}</button></div>
           </label>
           <label className="mt-3 block text-sm font-semibold">Confirm Lead Desk PIN
-            <Field className="mt-1" type="password" inputMode="numeric" maxLength={4} autoComplete="new-password" value={confirmPin} onChange={(event) => setConfirmPin(event.target.value.replace(/\D/g, "").slice(0, 4))} />
+            <div className="relative mt-1"><Field className="pr-12" type={showConfirmPin ? "text" : "password"} inputMode="numeric" maxLength={4} autoComplete="new-password" value={confirmPin} onChange={(event) => setConfirmPin(event.target.value.replace(/\D/g, "").slice(0, 4))} /><button type="button" aria-label={showConfirmPin ? "Hide confirmation PIN" : "Show confirmation PIN"} onClick={() => setShowConfirmPin((value) => !value)} className="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg p-2 text-muted"><span className="sr-only">{showConfirmPin ? "Hide PIN" : "Show PIN"}</span>{showConfirmPin ? <EyeOff className="size-5"/> : <Eye className="size-5"/>}</button></div>
           </label>
           <Btn className="mt-3 w-full" disabled={busy} onClick={() => void setup()}>{busy ? "Securing…" : "Set up separate Lead Desk access"}</Btn>
         </Card>
@@ -212,10 +214,10 @@ export function DirectorLeadDeskSecurity() {
             <p className="font-semibold">Change Lead Desk PIN</p>
             <p className="mt-1 text-xs text-muted">Your login password has already been verified for this session. You do not need to remember the old Lead Desk PIN to set a new one.</p>
             <label className="mt-3 block text-sm font-semibold">New PIN
-              <Field className="mt-1" type="password" inputMode="numeric" maxLength={4} autoComplete="new-password" value={newPin} onChange={(event) => setNewPin(event.target.value.replace(/\D/g, "").slice(0, 4))} />
+              <div className="relative mt-1"><Field className="pr-12" type={showNewPin ? "text" : "password"} inputMode="numeric" maxLength={4} autoComplete="new-password" value={newPin} onChange={(event) => setNewPin(event.target.value.replace(/\D/g, "").slice(0, 4))} /><button type="button" aria-label={showNewPin ? "Hide PIN" : "Show PIN"} onClick={() => setShowNewPin((value) => !value)} className="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg p-2 text-muted"><span className="sr-only">{showNewPin ? "Hide PIN" : "Show PIN"}</span>{showNewPin ? <EyeOff className="size-5"/> : <Eye className="size-5"/>}</button></div>
             </label>
             <label className="mt-3 block text-sm font-semibold">Confirm new PIN
-              <Field className="mt-1" type="password" inputMode="numeric" maxLength={4} autoComplete="new-password" value={confirmPin} onChange={(event) => setConfirmPin(event.target.value.replace(/\D/g, "").slice(0, 4))} />
+              <div className="relative mt-1"><Field className="pr-12" type={showConfirmPin ? "text" : "password"} inputMode="numeric" maxLength={4} autoComplete="new-password" value={confirmPin} onChange={(event) => setConfirmPin(event.target.value.replace(/\D/g, "").slice(0, 4))} /><button type="button" aria-label={showConfirmPin ? "Hide confirmation PIN" : "Show confirmation PIN"} onClick={() => setShowConfirmPin((value) => !value)} className="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg p-2 text-muted"><span className="sr-only">{showConfirmPin ? "Hide PIN" : "Show PIN"}</span>{showConfirmPin ? <EyeOff className="size-5"/> : <Eye className="size-5"/>}</button></div>
             </label>
             <Btn className="mt-3 w-full" disabled={busy} onClick={() => void changePin()}>{busy ? "Changing…" : "Change Lead Desk PIN"}</Btn>
           </Card>
@@ -224,10 +226,10 @@ export function DirectorLeadDeskSecurity() {
             <p className="mt-1 text-sm text-muted">Verify through Google, choose the Director Google account, then create a new Lead Desk PIN. This recovery does not use Director Management Centre questions.</p>
             <Btn className="mt-3 w-full" tone="ghost" disabled={unlockBusy} onClick={() => void reauthenticateWithGoogle()}>{unlockBusy ? "Opening Google…" : "Verify Director Google account"}</Btn>
             <label className="mt-3 block text-sm font-semibold">New Lead Desk PIN
-              <Field className="mt-1" type="password" inputMode="numeric" maxLength={4} autoComplete="new-password" value={newPin} onChange={(event) => setNewPin(event.target.value.replace(/\D/g, "").slice(0, 4))} />
+              <div className="relative mt-1"><Field className="pr-12" type={showNewPin ? "text" : "password"} inputMode="numeric" maxLength={4} autoComplete="new-password" value={newPin} onChange={(event) => setNewPin(event.target.value.replace(/\D/g, "").slice(0, 4))} /><button type="button" aria-label={showNewPin ? "Hide PIN" : "Show PIN"} onClick={() => setShowNewPin((value) => !value)} className="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg p-2 text-muted"><span className="sr-only">{showNewPin ? "Hide PIN" : "Show PIN"}</span>{showNewPin ? <EyeOff className="size-5"/> : <Eye className="size-5"/>}</button></div>
             </label>
             <label className="mt-3 block text-sm font-semibold">Confirm new PIN
-              <Field className="mt-1" type="password" inputMode="numeric" maxLength={4} autoComplete="new-password" value={confirmPin} onChange={(event) => setConfirmPin(event.target.value.replace(/\D/g, "").slice(0, 4))} />
+              <div className="relative mt-1"><Field className="pr-12" type={showConfirmPin ? "text" : "password"} inputMode="numeric" maxLength={4} autoComplete="new-password" value={confirmPin} onChange={(event) => setConfirmPin(event.target.value.replace(/\D/g, "").slice(0, 4))} /><button type="button" aria-label={showConfirmPin ? "Hide confirmation PIN" : "Show confirmation PIN"} onClick={() => setShowConfirmPin((value) => !value)} className="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg p-2 text-muted"><span className="sr-only">{showConfirmPin ? "Hide PIN" : "Show PIN"}</span>{showConfirmPin ? <EyeOff className="size-5"/> : <Eye className="size-5"/>}</button></div>
             </label>
             <Btn className="mt-3 w-full" disabled={busy} onClick={() => void recover()}>{busy ? "Verifying…" : "Recover Lead Desk PIN"}</Btn>
           </Card>
