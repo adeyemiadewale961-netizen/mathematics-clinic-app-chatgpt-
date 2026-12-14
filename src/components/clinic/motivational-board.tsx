@@ -48,12 +48,11 @@ export function MotivationalBoard() {
   };
   return (
     <Card>
-      <div className="flex items-center justify-between gap-2">
-        <div><p className="text-xs font-bold uppercase tracking-wide text-clinic">Motivational board</p><h3 className="mt-1 font-semibold">A little encouragement for today</h3></div>
+      <div className="flex items-center justify-end">
         {me?.role === "lead" ? <Btn tone="ghost" className="min-h-9 px-3 text-xs" onClick={() => setEditing((value)=>!value)}><Pencil className="size-3.5"/> Edit</Btn> : null}
       </div>
-      <div className="mt-3 space-y-2">
-        {items.length ? items.map((item) => <div key={item.id} className="rounded-xl border border-line bg-card px-3 py-3"><p className="text-sm font-semibold leading-relaxed text-ink">{item.message}</p>{me?.role === "lead" ? <div className="mt-2 flex gap-3"><button disabled={busy} onClick={()=>{setDraft(item.message);setEditingId(item.id);setEditing(true);}} className="text-xs font-semibold text-clinic underline">Edit message</button><button disabled={busy} onClick={()=>void deactivate(item.id)} className="text-xs font-semibold text-muted underline">Remove from board</button></div> : null}</div>) : <p className="rounded-xl bg-card px-3 py-4 text-sm text-muted">Let inspiration find expression. Keep learning, keep growing.</p>}
+      <div className="space-y-2">
+        {items.length ? items.map((item) => <div key={item.id} className="rounded-2xl border border-line bg-mist px-4 py-4 text-center"><p className="font-display text-lg font-bold leading-relaxed text-navy">{item.message}</p>{me?.role === "lead" ? <div className="mt-2 flex justify-center gap-3"><button disabled={busy} onClick={()=>{setDraft(item.message);setEditingId(item.id);setEditing(true);}} className="text-xs font-semibold text-clinic underline">Edit</button><button disabled={busy} onClick={()=>void deactivate(item.id)} className="text-xs font-semibold text-muted underline">Remove</button></div> : null}</div>) : <p className="rounded-2xl border border-line bg-mist px-4 py-4 text-center font-display text-lg font-bold leading-relaxed text-navy">Let inspiration find expression. Keep learning, keep growing.</p>}
       </div>
       {editing && me?.role === "lead" ? <div className="mt-3 space-y-2 border-t border-line pt-3">
         <Area value={draft} onChange={(event)=>setDraft(event.target.value)} rows={3} placeholder="Write a motivational message for students, parents and teachers." aria-label="Motivational message"/>
