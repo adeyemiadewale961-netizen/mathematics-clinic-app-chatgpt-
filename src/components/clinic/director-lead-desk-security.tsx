@@ -11,9 +11,10 @@ const strongPin = (pin: string) => /^\d{4}$/.test(pin) && !/^(\d)\1{3}$/.test(pi
 
 export function DirectorLeadDeskSecurity() {
   const me = useClinic((state) => state.me());
-  const [password, setPassword] = useState("");
   const [unlocked, setUnlocked] = useState(false);
   const [unlockBusy, setUnlockBusy] = useState(false);
+  const [reauthCode, setReauthCode] = useState("");
+  const [reauthRequested, setReauthRequested] = useState(false);
   const [hasPrivateCheck, setHasPrivateCheck] = useState(false);
   const [hasDeskPin, setHasDeskPin] = useState(false);
   const [answers, setAnswers] = useState<string[]>(blank);
@@ -76,25 +77,37 @@ export function DirectorLeadDeskSecurity() {
     }
   }, [unlocked]);
 
-  const unlockWithPassword = async () => {
-    if (!supabase || !me?.email) { setError("The Director sign-in email is unavailable."); return; }
-    if (!password) { setError("Enter your normal Director login password."); return; }
+  const sendReauthenticationCode = async () => {
+    if (!supabase || !me?.email) { setError("The Director email is unavailable."); return; }
+    setUnlockBusy(true); setError(""); setMessage("");
+    try {
+      const { error: reauthError } = await supabase.auth.reauthenticate();
+      if (reauthError) throw reauthError;
+      setReauthRequested(true);
+      setMessage("A secure verification code has been sent to your registered Director email.");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Email verification could not be requested.");
+    } finally { setUnlockBusy(false); }
+  };
+
+  const verifyReauthenticationCode = async () => {
+    if (!supabase || !me?.email) { setError("The Director email is unavailable."); return; }
+    if (!/^\\d{6}$/.test(reauthCode)) { setError("Enter the six-digit verification code."); return; }
     setUnlockBusy(true); setError(""); setMessage("");
     try {
       const { data: before, error: sessionError } = await supabase.auth.getSession();
-      if (sessionError || !before.session) throw new Error("Your sign-in session has expired. Sign in again.");
-      const previous = before.session;
-      const { data, error: authError } = await supabase.auth.signInWithPassword({ email: me.email, password });
-      if (authError || !data.user) throw new Error("The login password is incorrect.");
-      if (data.user.id !== previous.user.id) {
-        await supabase.auth.setSession({ access_token: previous.access_token, refresh_token: previous.refresh_token });
-        throw new Error("That password belongs to a different account. Sign in as the Director.");
-      }
-      setPassword("");
+      if (sessionError || !before.session) throw new Error("Your Director session has expired. Sign in again.");
+      const expectedUserId = before.session.user.id;
+      const { data, error: verifyError } = await supabase.auth.verifyOtp({
+        email: me.email, token: reauthCode, type: "reauthentication",
+      });
+      if (verifyError || !data.user) throw new Error("The verification code is invalid or expired. Request a new code.");
+      if (data.user.id !== expectedUserId) throw new Error("The code verified a different account. Sign in as the Director.");
+      setReauthCode("");
       setUnlocked(true);
-      setMessage("Password verified. Lead Desk PIN management is unlocked for this session.");
+      setMessage("Director account verified. You can now set up your separate Lead Desk PIN and recovery answers.");
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Password verification failed.");
+      setError(cause instanceof Error ? cause.message : "Director verification failed.");
     } finally { setUnlockBusy(false); }
   };
 
@@ -194,13 +207,21 @@ export function DirectorLeadDeskSecurity() {
 
   if (!unlocked) return (
     <Card>
-      <div className="flex items-center gap-2"><ShieldCheck className="size-5 text-clinic" /><h3 className="font-semibold">Verify your Director login</h3></div>
-      <p className="mt-2 text-sm text-muted">Enter the same password you use to sign in to Mathematics Clinic. This verifies your Director account before you set up or change the separate Lead Desk PIN. It does not change your ordinary Clinic PIN or Director Management Centre password.</p>
-      <label className="mt-3 block text-sm font-semibold">Director login password
-        <Field className="mt-1" type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} />
-      </label>
+      <div className="flex items-center gap-2"><ShieldCheck className="size-5 text-clinic" /><h3 className="font-semibold">Verify your Director account</h3></div>
+      <p className="mt-2 text-sm text-muted">Your Director account uses Google sign-in. We will verify that same account with a one-time code sent to your registered email. This does not change your ordinary Clinic PIN or Director Management Centre password.</p>
+      {reauthRequested ? (
+        <>
+          <label className="mt-3 block text-sm font-semibold">Six-digit email verification code
+            <Field className="mt-1" type="password" inputMode="numeric" maxLength={6} autoComplete="one-time-code" value={reauthCode} onChange={(event) => setReauthCode(event.target.value.replace(/\\D/g, "").slice(0, 6))} />
+          </label>
+          <Btn className="mt-3 w-full" disabled={unlockBusy || reauthCode.length !== 6} onClick={() => void verifyReauthenticationCode()}>{unlockBusy ? "Verifying…" : "Verify email code and continue"}</Btn>
+          <Btn className="mt-2 w-full" tone="ghost" disabled={unlockBusy} onClick={() => void sendReauthenticationCode()}>Send another code</Btn>
+        </>
+      ) : (
+        <Btn className="mt-3 w-full" disabled={unlockBusy} onClick={() => void sendReauthenticationCode()}>{unlockBusy ? "Requesting code…" : "Send secure verification code"}</Btn>
+      )}
       {error ? <p role="alert" className="mt-3 text-sm text-miss">{error}</p> : null}
-      <Btn className="mt-3 w-full" disabled={unlockBusy || !password} onClick={() => void unlockWithPassword()}>{unlockBusy ? "Verifying password…" : "Verify password and continue"}</Btn>
+      {message ? <p role="status" className="mt-3 text-sm text-muted">{message}</p> : null}
     </Card>
   );
 
