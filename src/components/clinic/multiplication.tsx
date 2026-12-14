@@ -47,6 +47,11 @@ export function MultiplicationChallenge() {
   const [listening, setListening] = useState(false);
   const [checking, setChecking] = useState(false);
   const [awaitingNext, setAwaitingNext] = useState(false);
+  const [responses, setResponses] = useState<{answer:number;elapsed_ms:number;status:"correct"|"wrong"|"time_up"}[]>([]);
+  const responsesRef = useRef<typeof responses>([]);
+  const questionStartedAt = useRef(0);
+  const sessionStartedAt = useRef(0);
+  const submitLock = useRef(false);
   const [feedback, setFeedback] = useState("");
   const [result, setResult] = useState<{ mode: "progressive" | "hourly_challenge"; correct: number; total: number; table?: number } | null>(null);
   const [error, setError] = useState("");
@@ -147,9 +152,11 @@ export function MultiplicationChallenge() {
     const next = data as MultiplicationActivity & { available: boolean };
     if (!next?.available) return;
     setActivity(next);
-    setQuestionIndex(next.awaiting_next ? Math.max(0, next.question_index - 1) : next.question_index);
-    setAwaitingNext(Boolean(next.awaiting_next));
-    if (next.awaiting_next) setFeedback("Your answer has been saved. Press Next to continue.");
+    let saved: typeof responses = [];
+    try { saved = JSON.parse(window.localStorage.getItem("mc-multiplication:" + next.session_id) || "[]"); } catch { saved = []; }
+    responsesRef.current = saved; setResponses(saved); setQuestionIndex(saved.length); setAwaitingNext(false);
+    if (!questionStartedAt.current) questionStartedAt.current = performance.now();
+    if (!sessionStartedAt.current) sessionStartedAt.current = performance.now();
   }, []);
 
   useEffect(() => {
@@ -189,64 +196,75 @@ export function MultiplicationChallenge() {
     // Questions are visual-first; typing never waits for speech or a tone.
   }, [activity, questionIndex, result, awaitingNext, speak, soundReadyCue]);
 
-  const submitNext = async () => {
-    if (!supabase || !activity || checking || awaitingNext || !/^\d+$/.test(answer.trim())) return;
-    setChecking(true); setError("");
+
+  const syncBatch = async (session: MultiplicationActivity, rows: typeof responses) => {
+    const key = "mc-multiplication:" + session.session_id;
+    const totalElapsed = Math.max(0, Math.round(performance.now() - (sessionStartedAt.current || performance.now())));
+    const payload = { session_id: session.session_id, answers: rows, total_elapsed_ms: totalElapsed };
+    window.localStorage.setItem(key, JSON.stringify(rows));
     try {
-      const { data, error: rpcError } = await supabase.rpc("mc_submit_multiplication_session_answer", {
-        p_session_id: activity.session_id, p_answer: Number(answer.trim()),
+      if (!supabase || !navigator.onLine) throw new Error("offline");
+      const { error: rpcError } = await supabase.rpc("mc_submit_multiplication_session_batch", {
+        p_session_id: payload.session_id, p_answers: payload.answers, p_total_elapsed_ms: payload.total_elapsed_ms,
       });
       if (rpcError) throw rpcError;
-      const response = data as { correct: boolean; completed: boolean; correct_count: number; total: number; question_number: number; time_expired?: boolean };
-      const feedbackText = response.correct ? "Correct" : "Wrong";
-      if (response.correct) playCorrect(); else playWrong();
-      if (response.completed) {
-        speak(response.correct ? "Correct. Session complete." : "Wrong. Session complete.");
-        setResult({ mode: activity.activity_type, correct: response.correct_count, total: response.total, table: activity.table_number });
-        setActivity(null); setAwaitingNext(false);
-      } else {
-        setAwaitingNext(true);
-        setFeedback(feedbackText + ". Next question.");
-        const { data: advanced, error: advanceError } = await supabase.rpc("mc_advance_multiplication_session", { p_session_id: activity.session_id });
-        if (advanceError) throw advanceError;
-        if (advanced === true) {
-          const nextIndex = response.question_number;
-          const nextPrompt = activity.questions[nextIndex]?.prompt;
-          spokenPromptKey.current = activity.session_id + ":" + nextIndex;
-          setQuestionIndex(nextIndex); setAwaitingNext(false); setFeedback(""); setAnswer("");
-          if (nextPrompt) {
-            const spokenQuestion = nextPrompt
-              .replace(/(\d+)\s*[×x]\s*(\d+)\s*=?/, (_, left: string, right: string) => {
-                const words = ["zero","one","two","three","four","five","six","seven","eight","nine","ten","eleven","twelve"];
-                const a = Number(left); const b = Number(right);
-                return `${words[a] ?? left} times ${words[b] ?? right}`;
-              });
-            speak(feedbackText + ". Next question. " + spokenQuestion + ".");
-          }
-          window.setTimeout(() => answerInput.current?.focus({ preventScroll: true }), 80);
-        }
-      }
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Your answer could not be checked. Please try again.");
-    } finally { setChecking(false); }
+      window.localStorage.removeItem(key); window.localStorage.removeItem(key + ":pending");
+    } catch { window.localStorage.setItem(key + ":pending", JSON.stringify(payload)); }
   };
-
-  const nextQuestion = async () => {
-    if (!supabase || !activity || !awaitingNext || checking) return;
-    setChecking(true);
-    try {
-      const { data, error: rpcError } = await supabase.rpc("mc_advance_multiplication_session", { p_session_id: activity.session_id });
-      if (rpcError) throw rpcError;
-      if (data !== true) throw new Error("The next question could not be opened. Please try again.");
-      setQuestionIndex((value) => value + 1); setAwaitingNext(false); setFeedback(""); setAnswer("");
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "The next question could not be opened.");
-    } finally { setChecking(false); }
+  const syncPending = async () => {
+    if (!supabase || !navigator.onLine) return;
+    for (let i=0;i<window.localStorage.length;i++) {
+      const key=window.localStorage.key(i);
+      if (!key?.startsWith("mc-multiplication:") || !key.endsWith(":pending")) continue;
+      try {
+        const payload=JSON.parse(window.localStorage.getItem(key)||"null");
+        const { error: syncError }=await supabase.rpc("mc_submit_multiplication_session_batch",{
+          p_session_id:payload.session_id,p_answers:payload.answers,p_total_elapsed_ms:payload.total_elapsed_ms
+        });
+        if (!syncError) { window.localStorage.removeItem(key); window.localStorage.removeItem(key.slice(0,-8)); }
+      } catch { /* retry on reconnect */ }
+    }
   };
+  useEffect(() => {
+    void syncPending();
+    const online=()=>void syncPending();
+    const visible=()=>{if(document.visibilityState==="visible") void syncPending();};
+    window.addEventListener("online",online); document.addEventListener("visibilitychange",visible);
+    const timer=window.setInterval(()=>void syncPending(),15000);
+    return ()=>{window.removeEventListener("online",online);document.removeEventListener("visibilitychange",visible);window.clearInterval(timer);};
+  }, []);
+  const recordAnswer = async (raw: string, timedOut=false) => {
+    if (!activity || checking || submitLock.current || !question) return;
+    if (!timedOut && !/^\\d+$/.test(raw.trim())) return;
+    setChecking(true); setError("");
+    const elapsed=Math.max(0,Math.round(performance.now()-(questionStartedAt.current||performance.now())));
+    const factors=question.prompt.match(/(\\d+)\\s*[×x]\\s*(\\d+)/);
+    const expected=factors ? Number(factors[1])*Number(factors[2]) : -1;
+    const status: "correct"|"wrong"|"time_up" = timedOut || elapsed>activity.seconds_per_question*1000 ? "time_up" : Number(raw.trim())===expected ? "correct" : "wrong";
+    const row={answer:timedOut ? -1 : Number(raw.trim()),elapsed_ms:elapsed,status};
+    const rows=[...responsesRef.current,row];
+    responsesRef.current=rows; setResponses(rows);
+    window.localStorage.setItem("mc-multiplication:"+activity.session_id,JSON.stringify(rows));
+    setAnswer(""); setFeedback(status==="correct"?"Correct":status==="wrong"?"Wrong":"Time Up");
+    if(status==="correct") playCorrect(); else playWrong();
+    if(rows.length>=activity.questions.length){
+      submitLock.current=true; await syncBatch(activity,rows);
+      setResult({mode:activity.activity_type,correct:rows.filter(x=>x.status==="correct").length,total:activity.questions.length,table:activity.table_number});
+      setActivity(null); setChecking(false); submitLock.current=false; speak("Exercise complete."); return;
+    }
+    window.setTimeout(()=>{
+      const next=rows.length; setQuestionIndex(next); setFeedback(""); setChecking(false);
+      questionStartedAt.current=performance.now();
+      const prompt=activity.questions[next]?.prompt;
+      if(prompt) speak(prompt.replace(/(\\d+)\\s*[×x]\\s*(\\d+)\\s*=?/,(m,a,b)=>a+" times "+b)+".");
+      window.setTimeout(()=>answerInput.current?.focus({preventScroll:true}),70);
+    },250);
+  };
+  const submitNext = async () => { await recordAnswer(answer); };
 
   if (!me || me.role !== "student" || busy || (!activity && !result)) return null;
   const question = activity?.questions?.[questionIndex];
-  const closeFinished = () => { setResult(null); setActivity(null); setAnswer(""); setFeedback(""); };
+  const closeFinished = () => { setResult(null); setActivity(null); setAnswer(""); setFeedback(""); setResponses([]); responsesRef.current=[]; questionStartedAt.current=0; sessionStartedAt.current=0; };
   return (
     <div className="fixed inset-x-0 top-0 z-[80] flex justify-center overflow-hidden bg-black/70 p-2"
       style={{ height: visibleHeight }} role="dialog" aria-modal="true" aria-label="Multiplication table activity">
@@ -295,11 +313,11 @@ export function MultiplicationChallenge() {
             <div className="flex items-center gap-2">
               <Btn tone="clinic" className="min-h-14 shrink-0 rounded-2xl px-4 text-base font-extrabold shadow-md"
                 disabled={checking || (!awaitingNext && (!/^\d+$/.test(answer.trim()) || !question))}
-                onClick={() => void (awaitingNext ? nextQuestion() : submitNext())}>
-                {checking ? "Wait…" : "Next"}
+                onClick={() => void submitNext()}>
+                {checking ? "Saving…" : "Submit"}
               </Btn>
               <input ref={answerInput} autoFocus inputMode="numeric" type="text" pattern="[0-9]*" enterKeyHint="done"
-                value={answer} disabled={awaitingNext || checking}
+                value={answer} disabled={checking}
                 onChange={(event) => setAnswer(event.target.value.replace(/[^0-9]/g, "").slice(0, 3))}
                 placeholder="" aria-label="Answer box"
                 className="min-h-14 min-w-0 flex-1 rounded-2xl border-2 border-line bg-card px-3 text-xl font-bold text-ink text-center" />
@@ -313,7 +331,7 @@ export function MultiplicationChallenge() {
             </div>
             {!awaitingNext ? (
               <p className="text-center text-xs text-muted">
-                {listening ? "Listening… speak your answer now." : "Enter your answer and tap Next."}
+                {listening ? "Listening… speak your answer now." : "Enter your answer and tap Submit."}
               </p>
             ) : null}
             {error ? <p role="alert" className="text-sm text-miss">{error}</p> : null}
