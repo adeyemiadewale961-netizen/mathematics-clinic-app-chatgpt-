@@ -52,6 +52,29 @@ Deno.serve(async (request: Request) => {
     return json({ error: "This account has no authorised Lead Desk role." }, 403);
   }
 
+  if (method === "google") {
+    if (mode !== "staff" || !isDirector || identity.identity_kind !== "google_pin") {
+      return json({ error: "Google sign-in for the Lead Desk is reserved for the verified Director account." }, 403);
+    }
+    const googleIdentity = auth.user.app_metadata?.provider === "google" ||
+      auth.user.identities?.some((item) => item.provider === "google");
+    const signedAt = auth.user.last_sign_in_at ? Date.parse(auth.user.last_sign_in_at) : 0;
+    if (!googleIdentity || !signedAt || Date.now() - signedAt > 5 * 60 * 1000) {
+      return json({ error: "Please complete a fresh sign-in with the Director Google account, then try again." }, 401);
+    }
+    const { data: directorAccount, error: directorAccountError } = await admin.from("mc_clinic_accounts")
+      .select("account_status").eq("clinic_id", identity.clinic_id).maybeSingle();
+    if (directorAccountError) return json({ error: "Your Director account could not be checked." }, 503);
+    if (directorAccount?.account_status !== "active") return json({ error: "Your Director Clinic account is not active." }, 403);
+    const { error: clearError } = await admin.rpc("mc_clinic_clear_pin_failures", { p_clinic_id: identity.clinic_id });
+    if (clearError) return json({ error: "Google verified, but the security counter could not be cleared." }, 503);
+    const { error: auditError } = await admin.from("mc_clinic_pin_security_audit").insert({
+      clinic_id: identity.clinic_id, actor_user_id: actorId, action: "director_lead_desk_google_unlock_succeeded",
+    });
+    if (auditError) return json({ error: "Google verified, but the security audit could not be saved." }, 503);
+    return json({ ok: true, mode, method: "google", idle_lock_seconds: 120 });
+  }
+
   const { data: account, error: accountError } = await admin.from("mc_clinic_accounts")
     .select("clinic_id,account_status,pin_hash,pin_hash_scheme")
     .eq("clinic_id", identity.clinic_id).maybeSingle();
