@@ -195,7 +195,7 @@ export function DirectorLeadDeskSecurity() {
   if (!unlocked) return (
     <Card>
       <div className="flex items-center gap-2"><ShieldCheck className="size-5 text-clinic" /><h3 className="font-semibold">Verify your Director login</h3></div>
-      <p className="mt-2 text-sm text-muted">Enter the same password you use to sign in to Mathematics Clinic. This is required before you can view or manage your separate Lead Desk PIN. It does not change any PIN.</p>
+      <p className="mt-2 text-sm text-muted">Enter the same password you use to sign in to Mathematics Clinic. This verifies your Director account before you set up or change the separate Lead Desk PIN. It does not change your ordinary Clinic PIN or Director Management Centre password.</p>
       <label className="mt-3 block text-sm font-semibold">Director login password
         <Field className="mt-1" type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} />
       </label>
@@ -222,13 +222,13 @@ export function DirectorLeadDeskSecurity() {
         {passkeyMessage ? <p role="status" className="mt-2 text-sm text-muted">{passkeyMessage}</p> : null}
       </Card>
       <Card>
-        <div className="flex items-center gap-2"><ShieldCheck className="size-5 text-clinic" /><h3 className="font-semibold">Separate Lead Desk access</h3></div>
-        <p className="mt-2 text-sm text-muted">Only the verified Director account can manage this credential. Lead Admins cannot reset or change your personal Lead Desk PIN. Your normal login password is required each time you open these controls.</p>
+        <div className="flex items-center gap-2"><ShieldCheck className="size-5 text-clinic" /><h3 className="font-semibold">Separate Lead Desk PIN</h3></div>
+        <p className="mt-2 text-sm text-muted">Only your verified Director account can manage this credential. Lead Admins cannot reset or change your personal Lead Desk PIN. Your normal Director login password is required to enter these controls. Complete setup promptly after verification.</p>
         <p className="mt-2 text-xs text-muted">{hasDeskPin ? "A separate Lead Desk PIN is configured." : "The separate Lead Desk PIN has not been configured yet."}</p>
       </Card>
       {!hasPrivateCheck || !hasDeskPin ? (
         <Card>
-          <p className="text-sm text-muted">Set up your separate Lead Desk PIN. Enter each answer beside its matching question. Answers are normalised and saved only as one-way hashes.</p>
+          <p className="text-sm text-muted">Create the separate four-digit PIN used only for the Lead Desk. Complete all eight private recovery answers as well. Answers are saved as one-way hashes and cannot be viewed later.</p>
           {privateInputs}
           <label className="mt-3 block text-sm font-semibold">New Lead Desk PIN
             <Field className="mt-1" type="password" inputMode="numeric" maxLength={4} autoComplete="new-password" value={newPin} onChange={(event) => setNewPin(event.target.value.replace(/\D/g, "").slice(0, 4))} />
