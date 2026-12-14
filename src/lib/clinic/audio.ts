@@ -22,7 +22,7 @@ function tone(
   osc.type = type;
   osc.frequency.setValueAtTime(freq, start);
   amp.gain.setValueAtTime(0.0001, start);
-  amp.gain.exponentialRampToValueAtTime(gain, start + 0.03);
+  amp.gain.exponentialRampToValueAtTime(Math.min(0.9, gain * 1.8), start + 0.03);
   amp.gain.exponentialRampToValueAtTime(0.0001, start + dur);
   osc.connect(amp);
   amp.connect(ctx.destination);
