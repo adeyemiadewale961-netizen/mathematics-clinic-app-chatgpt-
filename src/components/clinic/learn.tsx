@@ -165,10 +165,10 @@ export function HomeScreen() {
   ];
 
   return (
-    <div className="space-y-4">
-      <div className="rounded-2xl border border-line bg-card px-4 py-3" aria-label={roleLabel}>
-        <p className="text-xs font-semibold uppercase tracking-wide text-clinic">{roleLabel}</p>
-        <p className="mt-1 text-sm text-muted">Your home is organized for your account.</p>
+    <div className="space-y-2.5">
+      <div className="flex items-center justify-between px-1" aria-label={roleLabel}>
+        <p className="text-xs font-extrabold uppercase tracking-wide text-clinic">{roleLabel}</p>
+        <p className="text-[10px] font-semibold text-muted">Mathematics Clinic</p>
       </div>
       {recallTarget ? (
         <div className="rounded-2xl border border-clinic/40 bg-card px-4 py-3">
@@ -223,6 +223,37 @@ export function HomeScreen() {
 
 
       <MotivationalBoard />
+      <Shown id="home.banner">
+        {bannerYoutubeId ? (
+          <button
+            type="button"
+            className="flex w-full items-center gap-3 overflow-hidden rounded-2xl border border-line bg-card p-2 text-left"
+            aria-label={`Play full advert: ${bannerTitle}`}
+            onClick={() => push({
+              name: "video",
+              youtubeId: bannerYoutubeId,
+              title: bannerTitle,
+              audioOverrideEnabled: bannerAudio,
+            })}
+          >
+            <div className="relative h-[72px] w-32 shrink-0 overflow-hidden rounded-xl bg-black">
+              <iframe
+                key={bannerYoutubeId}
+                className="h-full w-full"
+                src={`https://www.youtube-nocookie.com/embed/${bannerYoutubeId}?autoplay=1&mute=1&controls=0&rel=0&playsinline=1&loop=1&playlist=${bannerYoutubeId}&iv_load_policy=3&disablekb=1`}
+                title={`${bannerTitle} preview`}
+                allow="autoplay; encrypted-media; picture-in-picture"
+                tabIndex={-1}
+              />
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-sm font-extrabold text-ink">{bannerTitle}</p>
+              {bannerSubtitle ? <p className="mt-1 line-clamp-2 text-xs text-muted">{bannerSubtitle}</p> : null}
+              <p className="mt-1 text-[10px] font-bold text-clinic">{bannerAudio ? "Tap to play with sound" : "Tap to watch advert"}</p>
+            </div>
+          </button>
+        ) : null}
+      </Shown>
       <Shown id="home.grid">
         <p className="mb-2 text-sm font-semibold">Services</p>
         <CustomerMenuGrid
@@ -235,53 +266,20 @@ export function HomeScreen() {
                 content: (
                   <Charge text={tile.label} label={tile.label} screen={tile.screen ?? { name: "home" }}>
                     <button
-                      className="flex min-h-20 min-w-0 w-full flex-col items-center justify-center gap-1 rounded-2xl border border-line bg-card px-2 py-2 text-center text-ink"
+                      className="flex min-h-14 min-w-0 w-full flex-col items-center justify-center gap-0.5 rounded-xl border border-line bg-card px-1.5 py-1.5 text-center text-ink"
                       onClick={() => {
                         if (tile.tab) setTab(tile.tab);
                         else if (tile.screen) push(tile.screen);
                       }}
                     >
-                      <Icon className="size-5 text-clinic" strokeWidth={2} />
-                      <span className="line-clamp-2 max-w-full break-words text-center text-xs leading-tight font-semibold">{tile.label}</span>
+                      <Icon className="size-4 text-clinic" strokeWidth={2} />
+                      <span className="line-clamp-2 max-w-full break-words text-center text-[11px] leading-tight font-bold">{tile.label}</span>
                     </button>
                   </Charge>
                 ),
               };
             })}
         />
-      </Shown>
-
-      <Shown id="home.banner">
-        {bannerYoutubeId ? (
-          <button
-            type="button"
-            className="relative block w-full overflow-hidden rounded-2xl bg-black text-left text-white"
-            aria-label={`Play full advert: ${bannerTitle}`}
-            onClick={() => push({
-              name: "video",
-              youtubeId: bannerYoutubeId,
-              title: bannerTitle,
-              audioOverrideEnabled: bannerAudio,
-            })}
-          >
-            <div className="pointer-events-none aspect-video w-full">
-              <iframe
-                key={bannerYoutubeId}
-                className="h-full w-full"
-                src={`https://www.youtube-nocookie.com/embed/${bannerYoutubeId}?autoplay=1&mute=1&controls=0&rel=0&playsinline=1&loop=1&playlist=${bannerYoutubeId}&iv_load_policy=3&disablekb=1`}
-                title={`${bannerTitle} preview`}
-                allow="autoplay; encrypted-media; picture-in-picture"
-                tabIndex={-1}
-              />
-            </div>
-            <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 to-transparent px-3 pb-3 pt-10">
-              
-              <p className="truncate text-sm font-bold">{bannerTitle}</p>
-              {bannerSubtitle ? <p className="truncate text-xs text-white/80">{bannerSubtitle}</p> : null}
-              <p className="mt-1 text-xs font-semibold">{bannerAudio ? "Tap to play full advert with sound" : "Tap to watch full advert"}</p>
-            </div>
-          </button>
-        ) : null}
       </Shown>
 
       {me.role === "teacher" || me.role === "parent" ? (
