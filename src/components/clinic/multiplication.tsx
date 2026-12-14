@@ -198,16 +198,15 @@ export function MultiplicationChallenge() {
       });
       if (rpcError) throw rpcError;
       const response = data as { correct: boolean; completed: boolean; correct_count: number; total: number; question_number: number; time_expired?: boolean };
-      const feedbackText = response.correct ? "Correct. Well done." : response.time_expired
-        ? "Time is up. That answer was not counted as correct." : "That is not correct. Keep going.";
+      const feedbackText = response.correct ? "Correct" : "Wrong";
       if (response.correct) playCorrect(); else playWrong();
       if (response.completed) {
-        speak(feedbackText);
+        speak(response.correct ? "Correct. Session complete." : "Wrong. Session complete.");
         setResult({ mode: activity.activity_type, correct: response.correct_count, total: response.total, table: activity.table_number });
         setActivity(null); setAwaitingNext(false);
       } else {
         setAwaitingNext(true);
-        setFeedback(feedbackText);
+        setFeedback(feedbackText + ". Next question.");
         const { data: advanced, error: advanceError } = await supabase.rpc("mc_advance_multiplication_session", { p_session_id: activity.session_id });
         if (advanceError) throw advanceError;
         if (advanced === true) {
@@ -215,7 +214,16 @@ export function MultiplicationChallenge() {
           const nextPrompt = activity.questions[nextIndex]?.prompt;
           spokenPromptKey.current = activity.session_id + ":" + nextIndex;
           setQuestionIndex(nextIndex); setAwaitingNext(false); setFeedback(""); setAnswer("");
-          if (nextPrompt) window.setTimeout(() => answerInput.current?.focus({ preventScroll: true }), 80);
+          if (nextPrompt) {
+            const spokenQuestion = nextPrompt
+              .replace(/(\\d+)\\s*[×x]\\s*(\\d+)\\s*=?/, (_, left: string, right: string) => {
+                const words = ["zero","one","two","three","four","five","six","seven","eight","nine","ten","eleven","twelve"];
+                const a = Number(left); const b = Number(right);
+                return `${words[a] ?? left} times ${words[b] ?? right}`;
+              });
+            speak(feedbackText + ". Next question. " + spokenQuestion + ".");
+          }
+          window.setTimeout(() => answerInput.current?.focus({ preventScroll: true }), 80);
         }
       }
     } catch (cause) {
