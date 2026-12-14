@@ -4,16 +4,7 @@ import { Btn, Card, Field } from "@/components/clinic/chrome";
 import { supabase } from "@/lib/auth/supabase-client";
 import { useClinic } from "@/lib/clinic/store";
 
-const QUESTIONS = [
-  "What is your father’s name?",
-  "What is your mother’s name?",
-  "What is your wife’s name?",
-  "What is your firstborn’s name?",
-  "What is the name of your church?",
-  "What was the name of your first secondary school?",
-  "What was the name of your second secondary school?",
-  "What is the name of your spiritual mother?",
-] as const;
+const QUESTIONS = ["FTH", "MTH", "WF", "FB", "CHCH", "FSCH", "SSC", "SMTH"] as const;
 const blank = () => Array.from({ length: 8 }, () => "");
 const strongPin = (pin: string) => /^\d{4}$/.test(pin) && !/^(\d)\1{3}$/.test(pin) &&
   !["0123","1234","2345","3456","4567","5678","6789","9876","8765","7654","6543","5432","4321","3210"].includes(pin);
