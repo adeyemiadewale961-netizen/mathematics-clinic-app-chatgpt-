@@ -328,7 +328,7 @@ function ClinicSecurityReports() {
 }
 
 
-function MultiplicationControls() {
+export function MultiplicationControls() {
   const [settings, setSettings] = useState({
     enabled: true, competition_minute: 30, progressive_per_hour: 2,
     school_start_hour: 7, school_end_hour: 15,
