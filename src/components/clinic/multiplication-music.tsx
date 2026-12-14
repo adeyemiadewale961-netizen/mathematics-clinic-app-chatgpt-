@@ -23,7 +23,7 @@ const DEFAULTS: MusicSettings = {
 
 const TRACKS = [
   { key: "a", label: "Taking It Steady", column: "multiplication_music_track_a_url" as const },
-  { key: "b", label: "Solve Fast, Get Pass", column: "multiplication_music_track_b_url" as const },
+  { key: "b", label: "Solve First, Get Pass", column: "multiplication_music_track_b_url" as const },
 ];
 
 export function MultiplicationMusicControls() {
@@ -225,7 +225,7 @@ export function MultiplicationBackgroundMusic({ userId, listening }: { userId: s
         value={prefs.mode} onChange={(event) => changeMode(event.target.value as LearnerMode)}>
         <option value="alternate">Alternate both</option>
         <option value="a">Taking It Steady</option>
-        <option value="b">Solve Fast, Get Pass</option>
+        <option value="b">Solve First, Get Pass</option>
       </select>
       <button type="button" aria-label={prefs.muted ? "Unmute background music" : "Mute background music"}
         className="inline-flex size-9 items-center justify-center rounded-full border border-line" onClick={() => setPrefs((old) => ({ ...old, muted: !old.muted }))}>
