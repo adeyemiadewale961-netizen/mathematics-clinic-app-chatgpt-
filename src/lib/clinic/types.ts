@@ -41,7 +41,7 @@ export const FEATURES = [
   { id: "nav.guide", label: "How to use", group: "Navigation" },
   { id: "nav.notifications", label: "Notifications", group: "Navigation" },
   { id: "nav.leaderboard", label: "Leaderboard", group: "Navigation" },
-  { id: "nav.ttt", label: "Time / Task Timetable", group: "Navigation" },
+  { id: "nav.ttt", label: "Time, Task and Target", group: "Navigation" },
   { id: "home.banner", label: "YouTube banner", group: "Home" },
   { id: "home.analytics", label: "Analytics summary", group: "Home" },
   { id: "home.tutorials", label: "Featured tutorials", group: "Home" },
