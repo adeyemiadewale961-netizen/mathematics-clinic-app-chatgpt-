@@ -73,7 +73,8 @@ export function ClinicRoot() {
       const previousStack = state.stacks[state.activeTab] ?? [];
       const hadPreviousActivity = state.activeTab !== "home" || previousStack.length > 1;
       state.setRecallTarget(hadPreviousActivity ? { activeTab: state.activeTab, stacks: state.stacks, paperTab: state.paperTab, lessonHold: state.lessonHold } : null);
-      state.resetNavigationToHome();
+      // Keep the last successfully used tab and screen. The navigation state is
+      // persisted locally, so a reconnect or offline restart does not discard it.
       if (!state.themeChosen) state.setLook({ theme: "soft", themeChosen: true });
       document.documentElement.dataset.theme = useClinic.getState().theme;
       // Render immediately from the persisted app state. A previously verified
