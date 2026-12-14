@@ -4,6 +4,7 @@ import {
   BarChart3,
   BookOpen,
   Clapperboard,
+  CalendarDays,
   Coins,
   HeartHandshake,
   MessagesSquare,
@@ -168,6 +169,7 @@ export function HomeScreen() {
   const tiles: { feature: typeof import("@/lib/clinic/types").FEATURES[number]["id"]; label: string; icon: typeof Trophy; screen?: Screen; tab?: typeof import("@/lib/clinic/types").TABS[number]["id"] }[] = [
     { feature: "nav.difficult", label: "Submit Difficult Assignment", icon: BookOpen, screen: { name: "difficult-assignment" } },
     { feature: "nav.chat", label: "Chat", icon: MessagesSquare, tab: "chat" },
+    { feature: "nav.ttt", label: "TTT · Time & Task Timetable", icon: CalendarDays, tab: "ttt" },
     { feature: "nav.counselor", label: "Customer Care", icon: HeartHandshake, tab: "counselor" },
     { feature: "nav.home", label: "Share what you learned", icon: Video, screen: { name: "share-what-learned" } },
     { feature: "nav.more", label: "More services", icon: Sparkles, tab: "more" },
