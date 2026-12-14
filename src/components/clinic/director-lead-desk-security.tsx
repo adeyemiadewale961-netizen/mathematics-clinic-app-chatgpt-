@@ -4,8 +4,6 @@ import { Btn, Card, Field } from "@/components/clinic/chrome";
 import { supabase } from "@/lib/auth/supabase-client";
 import { useClinic } from "@/lib/clinic/store";
 
-const QUESTIONS = Array.from({ length: 8 }, (_, index) => `Private recovery answer ${index + 1}`);
-const blank = () => Array.from({ length: 8 }, () => "");
 const strongPin = (pin: string) => /^\d{4}$/.test(pin) && !/^(\d)\1{3}$/.test(pin) &&
   !["0123","1234","2345","3456","4567","5678","6789","9876","8765","7654","6543","5432","4321","3210"].includes(pin);
 
@@ -13,9 +11,7 @@ export function DirectorLeadDeskSecurity() {
   const me = useClinic((state) => state.me());
   const [unlocked, setUnlocked] = useState(false);
   const [unlockBusy, setUnlockBusy] = useState(false);
-  const [hasPrivateCheck, setHasPrivateCheck] = useState(false);
   const [hasDeskPin, setHasDeskPin] = useState(false);
-  const [answers, setAnswers] = useState<string[]>(blank);
   const [newPin, setNewPin] = useState("");
   const [confirmPin, setConfirmPin] = useState("");
   const [busy, setBusy] = useState(false);
@@ -44,7 +40,6 @@ export function DirectorLeadDeskSecurity() {
   const refresh = useCallback(async () => {
     try {
       const status = await invoke("status");
-      setHasPrivateCheck(status.has_private_check === true);
       setHasDeskPin(status.has_lead_desk_pin === true);
       setError("");
     } catch (cause) {
@@ -55,7 +50,6 @@ export function DirectorLeadDeskSecurity() {
     let live = true;
     void invoke("status").then((status) => {
       if (!live) return;
-      setHasPrivateCheck(status.has_private_check === true);
       setHasDeskPin(status.has_lead_desk_pin === true);
       setUnlocked(true);
       setError("");
@@ -135,10 +129,9 @@ export function DirectorLeadDeskSecurity() {
     setBusy(true); setError(""); setMessage("");
     try {
       validateNewPin();
-      if (answers.some((answer) => answer.trim().length < 3 || answer.trim().length > 120)) throw new Error("Complete all eight labelled security answers.");
-      const result = await invoke("setup", { new_pin: newPin, answers });
-      setHasPrivateCheck(true); setHasDeskPin(true);
-      setAnswers(blank()); setNewPin(""); setConfirmPin("");
+      const result = await invoke("setup", { new_pin: newPin });
+      setHasDeskPin(true);
+      setNewPin(""); setConfirmPin("");
       setMessage(String(result.message || "Separate Lead Desk access is configured."));
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Setup could not be completed."); }
     finally { setBusy(false); }
@@ -159,9 +152,8 @@ export function DirectorLeadDeskSecurity() {
     setBusy(true); setError(""); setMessage("");
     try {
       validateNewPin();
-      if (answers.some((answer) => answer.trim().length < 3 || answer.trim().length > 120)) throw new Error("Complete all eight private answers.");
-      await invoke("recover_pin", { answers, new_pin: newPin });
-      setAnswers(blank()); setNewPin(""); setConfirmPin("");
+      await invoke("recover_pin", { new_pin: newPin });
+      setNewPin(""); setConfirmPin("");
       setMessage("Lead Desk PIN recovered after Google account verification. The Director Centre PIN and other accounts were not changed.");
       await refresh();
     } catch (cause) { setError(cause instanceof Error ? cause.message : "PIN recovery could not be completed."); }
@@ -170,18 +162,7 @@ export function DirectorLeadDeskSecurity() {
 
   if (!me || me.id !== "MCA01") return null;
 
-  const privateInputs = (
-    <div className="mt-3 space-y-3">
-      {QUESTIONS.map((question, index) => (
-        <label key={question} className="block text-sm font-semibold">
-          <span>{question}</span>
-          <Field className="mt-1" type="password" autoComplete="off" value={answers[index]}
-            onChange={(event) => setAnswers((current) => current.map((item, i) => i === index ? event.target.value : item))}
-            aria-label={"Answer " + (index + 1)} placeholder="Enter your answer" />
-        </label>
-      ))}
-    </div>
-  );
+
 
   if (!unlocked) return (
     <Card>
@@ -214,9 +195,9 @@ export function DirectorLeadDeskSecurity() {
         <p className="mt-2 text-sm text-muted">Only your verified Director account can manage this credential. Lead Admins cannot reset or change your personal Lead Desk PIN. Fresh verification with your Director Google account is required to enter these controls. Complete setup promptly after verification.</p>
         <p className="mt-2 text-xs text-muted">{hasDeskPin ? "A separate Lead Desk PIN is configured." : "The separate Lead Desk PIN has not been configured yet."}</p>
       </Card>
-      {!hasPrivateCheck || !hasDeskPin ? (
+      {!hasDeskPin ? (
         <Card>
-          <p className="text-sm text-muted">Create the separate four-digit PIN used only for the Lead Desk. Create all eight private recovery answers as well. Keep a secure copy in order; the app stores one-way hashes and cannot show the answers again.</p>
+          <p className="text-sm text-muted">Create the separate four-digit PIN used only for the Lead Desk. Director Management Centre recovery questions are managed separately inside the Director Management Centre.</p>
           {privateInputs}
           <label className="mt-3 block text-sm font-semibold">New Lead Desk PIN
             <Field className="mt-1" type="password" inputMode="numeric" maxLength={4} autoComplete="new-password" value={newPin} onChange={(event) => setNewPin(event.target.value.replace(/\D/g, "").slice(0, 4))} />
@@ -241,7 +222,7 @@ export function DirectorLeadDeskSecurity() {
           </Card>
           <Card>
             <p className="font-semibold">Forgot the Lead Desk PIN?</p>
-            <p className="mt-1 text-sm text-muted">First verify through Google. Choose the Director Google account from the account list. After returning here, enter all eight private answers and create a new PIN. No email code is used for this recovery.</p>
+            <p className="mt-1 text-sm text-muted">Verify through Google, choose the Director Google account, then create a new Lead Desk PIN. This recovery does not use Director Management Centre questions.</p>
             <Btn className="mt-3 w-full" tone="ghost" disabled={unlockBusy} onClick={() => void reauthenticateWithGoogle()}>{unlockBusy ? "Opening Google…" : "Verify Director Google account"}</Btn>
             {privateInputs}
             <label className="mt-3 block text-sm font-semibold">New Lead Desk PIN
