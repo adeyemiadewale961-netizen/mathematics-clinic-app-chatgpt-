@@ -198,7 +198,6 @@ export function DirectorLeadDeskSecurity() {
       {!hasDeskPin ? (
         <Card>
           <p className="text-sm text-muted">Create the separate four-digit PIN used only for the Lead Desk. Director Management Centre recovery questions are managed separately inside the Director Management Centre.</p>
-          {privateInputs}
           <label className="mt-3 block text-sm font-semibold">New Lead Desk PIN
             <Field className="mt-1" type="password" inputMode="numeric" maxLength={4} autoComplete="new-password" value={newPin} onChange={(event) => setNewPin(event.target.value.replace(/\D/g, "").slice(0, 4))} />
           </label>
@@ -230,7 +229,7 @@ export function DirectorLeadDeskSecurity() {
             <label className="mt-3 block text-sm font-semibold">Confirm new PIN
               <Field className="mt-1" type="password" inputMode="numeric" maxLength={4} autoComplete="new-password" value={confirmPin} onChange={(event) => setConfirmPin(event.target.value.replace(/\D/g, "").slice(0, 4))} />
             </label>
-            <Btn className="mt-3 w-full" disabled={busy} onClick={() => void recover()}>{busy ? "Verifying…" : "Verify answers and recover PIN"}</Btn>
+            <Btn className="mt-3 w-full" disabled={busy} onClick={() => void recover()}>{busy ? "Verifying…" : "Recover Lead Desk PIN"}</Btn>
           </Card>
         </>
       )}
