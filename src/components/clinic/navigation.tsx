@@ -26,7 +26,8 @@ async function readLayout(): Promise<Layout> {
   }
   safeMain.unshift("home", "lessons", "competitions");
   if (!safeMain.includes("ttt")) safeMain.push("ttt");
-  const safeHidden = hidden.filter((id) => !["home", "lessons", "competitions", "ttt"].includes(id) && !safeMain.includes(id));
+  if (!safeMain.includes("associations")) safeMain.push("associations");
+  const safeHidden = hidden.filter((id) => !["home", "lessons", "competitions", "ttt", "associations"].includes(id) && !safeMain.includes(id));
   return { main: safeMain.filter((id) => !safeHidden.includes(id)), more: [], hidden: safeHidden };
 }
 export function MoreScreen() {
@@ -49,7 +50,6 @@ export function MoreScreen() {
     .filter((tab): tab is (typeof TABS)[number] => Boolean(tab && !layout.hidden.includes(tab.id) && !hidden.includes(tab.feature) && (tab.id !== "sponsor" || me?.role !== "student")));
   const shortcuts = [
     { id:"videos", label:"Vote on solution videos", feature:"assign.vote" as const, screen:{name:"videos" as const} },
-    { id:"associations", label:"Associations", feature:"assoc" as const, screen:{name:"associations" as const} },
     { id:"coins", label:"Coin wallet", feature:"coins.desk" as const, screen:{name:"coins" as const} },
     { id:"directory", label:"People directory", feature:"directory" as const, screen:{name:"directory" as const} },
     { id:"teacher", label:"Teacher studio", feature:"role.teacher" as const, screen:{name:"teacher" as const}, role:"teacher" },
