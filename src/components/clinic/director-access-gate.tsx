@@ -18,6 +18,7 @@ export function DirectorAccessGate({ mode, children }: { mode: "staff" | "direct
     if (timer.current !== null) window.clearTimeout(timer.current);
     timer.current = null;
     setUnlocked(false);
+    submittedPin.current = "";
     setPin("");
     setNote("");
   }, []);
@@ -105,6 +106,7 @@ export function DirectorAccessGate({ mode, children }: { mode: "staff" | "direct
       if (invokeError) throw new Error(invokeError.message);
       if (data?.ok !== true) throw new Error(typeof data?.error === "string" ? data.error : "The desk could not be unlocked.");
       setUnlocked(true);
+      submittedPin.current = "";
       setPin("");
       armIdleLock();
     } catch (cause) {
