@@ -35,6 +35,7 @@ import {
   Trophy,
   Volume2,
   VolumeX,
+  Users,
   X,
 } from "lucide-react";
 import { audioContext, playLock } from "@/lib/clinic/audio";
@@ -193,6 +194,7 @@ const ICONS: Record<TabId, typeof Home> = {
   guide: BookOpen,
   leaderboard: Trophy,
   ttt: CalendarDays,
+  associations: Users,
 };
 
 export function Shell({ children }: { children: ReactNode }) {
