@@ -181,6 +181,7 @@ export function MultiplicationBackgroundMusic({ userId, listening }: { userId: s
   const [prefs, setPrefs] = useState<LearnerPrefs>({ mode: "alternate", muted: false, volume: 35 });
   const [current, setCurrent] = useState<"a" | "b">("a");
   const [needsTap, setNeedsTap] = useState(false);
+  const [showControls, setShowControls] = useState(false);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const storageKey = `mc-multiplication-music-${userId}`;
   const urls = useMemo(() => ({
@@ -249,30 +250,30 @@ export function MultiplicationBackgroundMusic({ userId, listening }: { userId: s
   const hasAnyTrack = Boolean(urls.a || urls.b);
   if (!settings.multiplication_music_enabled || !hasAnyTrack) return null;
 
-  return <div className="rounded-xl border border-line bg-card/90 p-2">
+  return <div className="relative shrink-0">
     <audio ref={audioRef} src={activeUrl ?? undefined} preload="auto" onEnded={onEnded} />
-    <div className="flex flex-wrap items-center gap-2">
-      <Music2 className="size-4 text-muted" />
-      <span className="mr-auto text-xs font-semibold text-muted">Background music</span>
-      <select aria-label="Background music choice" className="min-h-9 max-w-[155px] rounded-lg border border-line bg-card px-2 text-xs"
-        value={prefs.mode} onChange={(event) => changeMode(event.target.value as LearnerMode)}>
-        <option value="alternate">Alternate both</option>
-        <option value="a">Taking It Steady</option>
-        <option value="b">Solve First, Get Pass</option>
-      </select>
-      <button type="button" aria-label={prefs.muted ? "Unmute background music" : "Mute background music"}
-        className="inline-flex size-9 items-center justify-center rounded-full border border-line" onClick={() => setPrefs((old) => ({ ...old, muted: !old.muted }))}>
-        {prefs.muted ? <VolumeX className="size-4" /> : <Volume2 className="size-4" />}
-      </button>
-    </div>
-    <div className="mt-2 flex items-center gap-2">
-      <span className="w-8 text-[11px] tabular-nums text-muted">{prefs.muted ? "Muted" : `${prefs.volume}%`}</span>
-      <input aria-label="Background music volume" type="range" min={settings.multiplication_music_volume_min}
-        max={settings.multiplication_music_volume_max} value={Math.min(settings.multiplication_music_volume_max, Math.max(settings.multiplication_music_volume_min, prefs.volume))}
-        disabled={prefs.muted || settings.multiplication_music_volume_min === settings.multiplication_music_volume_max}
-        onChange={(event) => setPrefs((old) => ({ ...old, volume: Number(event.target.value) }))}
-        className="min-w-0 flex-1 accent-current" />
-      {needsTap && !prefs.muted && !listening ? <Btn tone="ghost" onClick={() => void play()}>Play</Btn> : null}
-    </div>
+    <button type="button" aria-label="Music settings" title="Music settings" onClick={() => setShowControls((value) => !value)}
+      className="flex size-9 items-center justify-center rounded-full border border-line bg-card text-muted">
+      {prefs.muted ? <VolumeX className="size-4" /> : <Music2 className="size-4" />}
+    </button>
+    {showControls ? <div className="absolute right-0 top-10 z-[95] w-48 rounded-xl border border-line bg-card p-3 shadow-xl">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-xs font-semibold text-navy">Background music</span>
+        <button type="button" aria-label={prefs.muted ? "Unmute background music" : "Mute background music"}
+          className="flex size-8 items-center justify-center rounded-full border border-line"
+          onClick={() => setPrefs((old) => ({ ...old, muted: !old.muted }))}>
+          {prefs.muted ? <VolumeX className="size-4" /> : <Volume2 className="size-4" />}
+        </button>
+      </div>
+      <div className="mt-2 flex items-center gap-2">
+        <span className="w-8 text-[11px] tabular-nums text-muted">{prefs.muted ? "Off" : String(prefs.volume) + "%"}</span>
+        <input aria-label="Background music volume" type="range" min={settings.multiplication_music_volume_min}
+          max={settings.multiplication_music_volume_max} value={Math.min(settings.multiplication_music_volume_max, Math.max(settings.multiplication_music_volume_min, prefs.volume))}
+          disabled={prefs.muted || settings.multiplication_music_volume_min === settings.multiplication_music_volume_max}
+          onChange={(event) => setPrefs((old) => ({ ...old, volume: Number(event.target.value) }))}
+          className="min-w-0 flex-1 accent-current" />
+      </div>
+      {needsTap && !prefs.muted && !listening ? <Btn tone="ghost" className="mt-2 w-full" onClick={() => void play()}>Play music</Btn> : null}
+    </div> : null}
   </div>;
 }
