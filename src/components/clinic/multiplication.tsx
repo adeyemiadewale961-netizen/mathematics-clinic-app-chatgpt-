@@ -255,10 +255,7 @@ export function MultiplicationChallenge() {
                 ? "Twelve different questions from this table. Complete the session to build your personal mastery record."
                 : "Twelve questions for the hourly state and national challenge. Complete the round before the hour closes."}
             </p>
-            <div className="flex items-center justify-between gap-2">
-              <p className="text-sm font-bold text-muted">{questionIndex + 1} out of {activity.questions.length}</p>
-              <Btn tone="clinic" disabled={checking || (!awaitingNext && (!/^\d+$/.test(answer.trim()) || !question))} onClick={() => void (awaitingNext ? nextQuestion() : submitNext())}>{checking ? "Checking…" : "Next"}</Btn>
-            </div>
+            <p className="text-center text-sm font-bold text-muted">{questionIndex + 1} out of {activity.questions.length}</p>
             <div className="rounded-2xl bg-mist px-4 py-7 text-center">
               <p className="mt-2 text-4xl font-bold tabular-nums text-navy">{question?.prompt ?? "Loading question…"}</p>
               <button type="button" onClick={() => question && speak(question.prompt.replace(/×/g, " times ").replace(/=/g, " equals ") + ". Speak your answer after the tone.", soundReadyCue)}
@@ -289,6 +286,7 @@ export function MultiplicationChallenge() {
             {!awaitingNext && error ? <p role="alert" className="text-sm text-miss">{error}</p> : null}
           </>
         ) : null}
+        <Btn tone="clinic" className="mt-5 min-h-14 w-full rounded-2xl px-6 text-lg font-extrabold shadow-md" disabled={checking || (!awaitingNext && (!/^\d+$/.test(answer.trim()) || !question))} onClick={() => void (awaitingNext ? nextQuestion() : submitNext())}>{checking ? "Checking…" : "Next"}</Btn>
       </Card>
     </div>
   );
