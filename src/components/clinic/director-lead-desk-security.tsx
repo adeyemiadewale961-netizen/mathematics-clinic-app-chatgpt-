@@ -26,6 +26,9 @@ export function DirectorLeadDeskSecurity() {
   const [error, setError] = useState("");
   const [passkeyBusy, setPasskeyBusy] = useState(false);
   const [passkeyMessage, setPasskeyMessage] = useState("");
+  const [nativePasskeyStatus, setNativePasskeyStatus] = useState("Checking AppMint fingerprint support…");
+  const [nativePasskeyOrigin, setNativePasskeyOrigin] = useState("");
+  const [assetLinksJson, setAssetLinksJson] = useState("");
 
   const invoke = useCallback(async (action: string, extra: Record<string, unknown> = {}) => {
     if (!supabase) throw new Error("Secure sign-in is not configured.");
@@ -52,6 +55,26 @@ export function DirectorLeadDeskSecurity() {
     }
   }, [invoke]);
   useEffect(() => { if (unlocked) void refresh(); }, [unlocked, refresh]);
+
+  useEffect(() => {
+    if (!unlocked) return;
+    try {
+      const bridge = (window as unknown as {
+        AppMint?: { passkey?: { isAvailable?: () => boolean; origin?: () => string; assetLinks?: () => unknown } };
+      }).AppMint?.passkey;
+      if (!bridge) {
+        setNativePasskeyStatus("AppMint native passkey bridge was not detected. Open this screen in the installed AppMint app.");
+        return;
+      }
+      const available = bridge.isAvailable?.() === true;
+      setNativePasskeyStatus(available ? "AppMint native fingerprint/passkey service is available on this device." : "AppMint detected, but native passkeys are unavailable on this device.");
+      setNativePasskeyOrigin(bridge.origin?.() || "");
+      const links = bridge.assetLinks?.();
+      setAssetLinksJson(links ? JSON.stringify(links, null, 2) : "");
+    } catch {
+      setNativePasskeyStatus("AppMint fingerprint support could not be checked.");
+    }
+  }, [unlocked]);
 
   const unlockWithPassword = async () => {
     if (!supabase || !me?.email) { setError("The Director sign-in email is unavailable."); return; }
@@ -183,6 +206,15 @@ export function DirectorLeadDeskSecurity() {
 
   return (
     <div className="space-y-3">
+      <Card>
+        <div className="flex items-center gap-2"><ShieldCheck className="size-5 text-clinic" /><h3 className="font-semibold">Android fingerprint connection</h3></div>
+        <p className="mt-2 text-sm text-muted">{nativePasskeyStatus}</p>
+        {nativePasskeyOrigin ? <p className="mt-2 break-all text-xs text-muted">App origin: {nativePasskeyOrigin}</p> : null}
+        {assetLinksJson ? <>
+          <Btn className="mt-3 w-full" tone="ghost" onClick={() => { void navigator.clipboard.writeText(assetLinksJson).then(() => setPasskeyMessage("Android app association JSON copied.")).catch(() => setPasskeyMessage("Copy is unavailable; the JSON is shown below for manual copying.")); }}>Copy Android app association JSON</Btn>
+          <pre className="mt-2 max-h-32 overflow-auto whitespace-pre-wrap break-all rounded-lg bg-mist p-2 text-[10px]">{assetLinksJson}</pre>
+        </> : null}
+      </Card>
       <Card>
         <div className="flex items-center gap-2"><ShieldCheck className="size-5 text-clinic" /><h3 className="font-semibold">Fingerprint access</h3></div>
         <p className="mt-2 text-sm text-muted">Register this Android device with its secure biometric/passkey prompt. After registration, use the fingerprint option on the Lead Desk lock screen. Your existing PIN remains available as backup.</p>
