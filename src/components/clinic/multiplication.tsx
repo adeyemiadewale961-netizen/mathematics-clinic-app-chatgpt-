@@ -85,13 +85,8 @@ export function MultiplicationChallenge() {
     };
   }, []);
 
-  useEffect(() => {
-    if (!activity || result || awaitingNext) return;
-    const focus = window.setTimeout(() => {
-      answerInput.current?.focus({ preventScroll: true });
-    }, 120);
-    return () => window.clearTimeout(focus);
-  }, [activity?.session_id, questionIndex, result, awaitingNext]);
+  // Do not steal focus on Android WebView: the learner's tap opens the keyboard
+  // and starts the question clock inside the same user gesture.
 
   const speak = useCallback((text: string, onEnd?: () => void) => {
     if (typeof window === "undefined" || !("speechSynthesis" in window)) return false;
@@ -273,8 +268,7 @@ export function MultiplicationChallenge() {
     },250);
   };
   useEffect(() => {
-    if (!activity || result || checking || questionIndex >= activity.questions.length) return;
-    if (!questionStartedAt.current) questionStartedAt.current = performance.now();
+    if (!activity || result || checking || questionIndex >= activity.questions.length || !timerActive) return;
     if (!questionStartedAt.current) return;
     const tick = () => setSecondsLeft(Math.max(0, Math.ceil((5000 - (performance.now() - questionStartedAt.current)) / 1000)));
     tick();
@@ -341,8 +335,8 @@ export function MultiplicationChallenge() {
                 {checking ? "Saving…" : "Submit"}
               </Btn>
               <input ref={answerInput} autoFocus inputMode="numeric" type="text" pattern="[0-9]*" enterKeyHint="done"
-                onFocus={() => { if (!questionStartedAt.current && !checking) { questionStartedAt.current = performance.now(); setSecondsLeft(5); setTimerActive(true); } }}
-                onClick={(event) => { event.currentTarget.focus(); }}
+                onTouchStart={(event) => { if (!timerActive && !checking) { questionStartedAt.current = performance.now(); setSecondsLeft(5); setTimerActive(true); } event.currentTarget.focus(); }}
+                onClick={(event) => { if (!timerActive && !checking) { questionStartedAt.current = performance.now(); setSecondsLeft(5); setTimerActive(true); } event.currentTarget.focus(); }}
                 value={answer} disabled={checking}
                 onChange={(event) => setAnswer(event.target.value.replace(/[^0-9]/g, "").slice(0, 3))}
                 placeholder="" aria-label="Answer box"
