@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, useEffect, useRef, type ReactNode } from "react";
 import { Fingerprint, LockKeyhole } from "lucide-react";
 import { Btn, Card, Field } from "@/components/clinic/chrome";
 import { supabase } from "@/lib/auth/supabase-client";
@@ -10,6 +10,7 @@ export function DirectorAccessGate({ mode, children }: { mode: "staff" | "direct
   const [error, setError] = useState("");
   const [note, setNote] = useState("");
   const timer = useRef<number | null>(null);
+  const submittedPin = useRef("");
   const title = mode === "director" ? "Director Management Centre" : "Lead Desk";
 
   const lock = useCallback(() => {
@@ -47,14 +48,13 @@ export function DirectorAccessGate({ mode, children }: { mode: "staff" | "direct
     };
   }, [unlocked, armIdleLock, lock]);
 
-  const submitPin = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
+  const submitPin = useCallback(async (pinValue: string) => {
     if (!supabase) { setError("Secure sign-in is not configured."); return; }
     if (!/^\d{4}$/.test(pin)) { setError("Enter the four-digit PIN for this protected desk."); return; }
     setBusy(true); setError("");
     try {
       const { data, error: invokeError } = await supabase.functions.invoke("clinic-staff-unlock", {
-        body: { mode, pin },
+        body: { mode, pin: pinValue },
       });
       if (invokeError) throw new Error(invokeError.message);
       if (data?.ok !== true) throw new Error(typeof data?.error === "string" ? data.error : "The desk could not be unlocked.");
@@ -74,7 +74,13 @@ export function DirectorAccessGate({ mode, children }: { mode: "staff" | "direct
     } finally {
       setBusy(false);
     }
-  };
+  }, [mode, armIdleLock]);
+
+  useEffect(() => {
+    if (pin.length !== 4 || busy || submittedPin.current === pin) return;
+    submittedPin.current = pin;
+    void submitPin(pin);
+  }, [pin, busy, submitPin]);
 
   const tryPasskey = async () => {
     if (!supabase) return;
@@ -105,14 +111,14 @@ export function DirectorAccessGate({ mode, children }: { mode: "staff" | "direct
         <div className="mx-auto flex size-14 items-center justify-center rounded-full bg-mist text-navy"><LockKeyhole className="size-7" /></div>
         <h2 className="mt-3 text-center font-display text-2xl text-navy">{title}</h2>
         <p className="mt-2 text-center text-sm text-muted">Enter the four-digit PIN assigned to this protected desk. For the Director, the Lead Desk uses its separate Lead Desk PIN, not the ordinary Clinic PIN. This area locks automatically after 15 seconds without activity or when the app is put in the background.</p>
-        <form className="mt-4 space-y-3" onSubmit={(event) => void submitPin(event)}>
+        <div className="mt-4 space-y-3">
           <Field autoFocus type="password" inputMode="numeric" autoComplete="current-password" maxLength={4} value={pin}
             onChange={(event) => setPin(event.target.value.replace(/\D/g, "").slice(0, 4))}
             placeholder="4-digit desk PIN" aria-label="4-digit desk PIN" />
           {error ? <p role="alert" className="text-sm text-miss">{error}</p> : null}
           {note ? <p role="status" className="text-xs text-muted">{note}</p> : null}
-          <Btn className="w-full" type="submit" disabled={busy || pin.length !== 4}>{busy ? "Verifying…" : "Unlock"}</Btn>
-        </form>
+          {busy ? <p role="status" className="text-center text-xs text-muted">Verifying PIN…</p> : null}
+        </div>
         <button type="button" disabled={busy} onClick={() => void tryPasskey()}
           className="mt-3 flex min-h-11 w-full items-center justify-center gap-2 rounded-2xl border border-line px-3 text-sm font-semibold disabled:opacity-50">
           <Fingerprint className="size-5" /> Use fingerprint / device passkey
