@@ -441,7 +441,6 @@ export function Shell({ children }: { children: ReactNode }) {
   const onLesson = Boolean(
     lessonHold && activeTab === lessonHold.tab && screen.name === "video" && screen.youtubeId === lessonHold.screen.youtubeId,
   );
-  const backNeeded = paperLive || Boolean(lessonHold) || !atRoot;
 
   useEffect(() => {
     const timer = window.setInterval(() => tickPaper(), 1000);
