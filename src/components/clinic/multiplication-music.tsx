@@ -129,8 +129,24 @@ export function MultiplicationMusicControls() {
         <p className="text-sm font-semibold">{track.label}</p>
         <p className="mt-1 text-xs text-muted">{settings[track.column] ? "Track uploaded and ready." : "No track uploaded yet."}</p>
         <label className="mt-2 block text-xs font-semibold">Choose audio file
-          <input className="mt-1 block w-full text-sm" type="file" accept=".mp3,.m4a,.aac,.mp4,audio/*,video/mp4"
-            disabled={uploading !== null} onChange={(event) => { const file = event.target.files?.[0]; void upload(track.key as "a" | "b", file); event.currentTarget.value = ""; }} />
+          <input className="mt-1 block w-full text-sm" type="file" accept="audio/*,video/mp4,.mp3,.m4a,.aac,.mp4"
+            disabled={uploading !== null}
+            onChange={(event) => {
+              // Keep the native Android WebView File object alive through the
+              // asynchronous Supabase upload. Clearing the input immediately
+              // after onChange can make some Android file-picker bridges report
+              // "No file picked" before the upload has consumed the file.
+              const input = event.currentTarget;
+              const file = input.files?.item(0) ?? undefined;
+              if (!file) {
+                setError("Android did not return a selected file. Open Files, choose the audio/video, then tap Use or Select.");
+                return;
+              }
+              setError("");
+              void upload(track.key as "a" | "b", file).finally(() => {
+                input.value = "";
+              });
+            }} />
         </label>
         {uploading === track.key ? <p className="mt-1 text-xs text-muted">Uploading…</p> : null}
       </div>)}
