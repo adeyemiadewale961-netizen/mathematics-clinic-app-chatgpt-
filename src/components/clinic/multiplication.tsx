@@ -334,7 +334,7 @@ export function MultiplicationChallenge() {
                 onClick={() => void submitNext()}>
                 {checking ? "Saving…" : "Submit"}
               </Btn>
-              <input ref={answerInput} autoFocus inputMode="numeric" type="text" pattern="[0-9]*" enterKeyHint="done"
+              <input ref={answerInput} inputMode="numeric" type="text" pattern="[0-9]*" enterKeyHint="done"
                 onTouchStart={(event) => { if (!timerActive && !checking) { questionStartedAt.current = performance.now(); setSecondsLeft(5); setTimerActive(true); } event.currentTarget.focus(); }}
                 onClick={(event) => { if (!timerActive && !checking) { questionStartedAt.current = performance.now(); setSecondsLeft(5); setTimerActive(true); } event.currentTarget.focus(); }}
                 value={answer} disabled={checking}
