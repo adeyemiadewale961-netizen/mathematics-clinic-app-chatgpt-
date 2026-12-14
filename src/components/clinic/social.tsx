@@ -1030,6 +1030,14 @@ export function ProfileScreen() {
     </button>
   );
 
+  const profileEntries: { title: string; description: string; next: typeof view }[] = [
+    { title: "Personal information", description: "View and edit your name, contact and academic details.", next: "details" },
+    { title: "Profile picture", description: "Submit a new profile picture for review.", next: "photo" },
+    { title: "Change login PIN", description: "Update only your ordinary account PIN. This does not change other accounts’ PINs or Director Management Centre security.", next: "pin" },
+    ...(me.id === "MCA01" ? [{ title: "Lead Desk access", description: "The Global Director uses the existing Director Clinic PIN. No separate Lead Desk PIN is required.", next: "lead-desk" as const }] : []),
+    { title: "Account access", description: "Switch accounts, sign out or sign out other devices.", next: "account" },
+  ].sort((a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: "base" }));
+
   return (
     <div className="space-y-3">
       <div className="flex items-center gap-2">
@@ -1050,11 +1058,7 @@ export function ProfileScreen() {
             </div>
           </Card>
           <div className="space-y-2">
-            {entry("Personal information", "View and edit your name, contact and academic details.", "details")}
-            {entry("Profile picture", "Submit a new profile picture for review.", "photo")}
-            {entry("Change login PIN", "Update only your ordinary account PIN. This does not change other accounts’ PINs or Director Management Centre security.", "pin")}
-            {me.id === "MCA01" ? entry("Lead Desk access", "The Global Director uses the existing Director Clinic PIN. No separate Lead Desk PIN is required.", "lead-desk") : null}
-            {entry("Account access", "Switch accounts, sign out or sign out other devices.", "account")}
+            {profileEntries.map((item) => entry(item.title, item.description, item.next))}
           </div>
         </>
       ) : null}
