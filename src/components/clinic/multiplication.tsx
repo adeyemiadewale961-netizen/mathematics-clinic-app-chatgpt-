@@ -53,6 +53,7 @@ export function MultiplicationChallenge() {
   const sessionStartedAt = useRef(0);
   const submitLock = useRef(false);
   const [feedback, setFeedback] = useState("");
+  const [secondsLeft, setSecondsLeft] = useState(5);
   const [result, setResult] = useState<{ mode: "progressive" | "hourly_challenge"; correct: number; total: number; table?: number } | null>(null);
   const [error, setError] = useState("");
   const [visibleHeight, setVisibleHeight] = useState(() =>
@@ -151,11 +152,11 @@ export function MultiplicationChallenge() {
       if (!supabase) throw new Error("offline");
       const { data, error: rpcError } = await supabase.rpc("mc_get_multiplication_activity");
       if (rpcError) throw rpcError;
-      next = data as MultiplicationActivity & { available: boolean };
+      next = { ...(data as MultiplicationActivity & { available: boolean }), seconds_per_question: 5 };
     } catch {
       try {
         const cached = window.localStorage.getItem("mc-multiplication-active:" + me?.id);
-        if (cached) next = JSON.parse(cached) as MultiplicationActivity & { available: boolean };
+        if (cached) next = { ...(JSON.parse(cached) as MultiplicationActivity & { available: boolean }), seconds_per_question: 5 };
       } catch { next = null; }
     }
     if (!next?.available) return;
@@ -164,7 +165,8 @@ export function MultiplicationChallenge() {
     let saved: typeof responses = [];
     try { saved = JSON.parse(window.localStorage.getItem("mc-multiplication:" + next.session_id) || "[]"); } catch { saved = []; }
     responsesRef.current = saved; setResponses(saved); setQuestionIndex(saved.length); setAwaitingNext(false);
-    questionStartedAt.current = performance.now();
+    questionStartedAt.current = 0;
+    setSecondsLeft(5);
     sessionStartedAt.current = performance.now();
   }, [me?.id]);
 
@@ -249,7 +251,7 @@ export function MultiplicationChallenge() {
     const elapsed=Math.max(0,Math.round(performance.now()-(questionStartedAt.current||performance.now())));
     const factors=question.prompt.match(/(\\d+)\\s*[×x]\\s*(\\d+)/);
     const expected=factors ? Number(factors[1])*Number(factors[2]) : -1;
-    const status: "correct"|"wrong"|"time_up" = timedOut || elapsed>activity.seconds_per_question*1000 ? "time_up" : Number(raw.trim())===expected ? "correct" : "wrong";
+    const status: "correct"|"wrong"|"time_up" = timedOut || elapsed>5000 ? "time_up" : Number(raw.trim())===expected ? "correct" : "wrong";
     const row={answer:timedOut ? -1 : Number(raw.trim()),elapsed_ms:elapsed,status};
     const rows=[...responsesRef.current,row];
     responsesRef.current=rows; setResponses(rows);
@@ -263,7 +265,7 @@ export function MultiplicationChallenge() {
     }
     window.setTimeout(()=>{
       const next=rows.length; setQuestionIndex(next); setFeedback(""); setChecking(false);
-      questionStartedAt.current=performance.now();
+      questionStartedAt.current=performance.now(); setSecondsLeft(5);
       const prompt=activity.questions[next]?.prompt;
       if(prompt) speak(prompt.replace(/(\\d+)\\s*[×x]\\s*(\\d+)\\s*=?/,(m,a,b)=>a+" times "+b)+".");
       window.setTimeout(()=>answerInput.current?.focus({preventScroll:true}),70);
@@ -272,9 +274,13 @@ export function MultiplicationChallenge() {
   useEffect(() => {
     if (!activity || result || checking || questionIndex >= activity.questions.length) return;
     if (!questionStartedAt.current) questionStartedAt.current = performance.now();
-    const remaining = Math.max(0, activity.seconds_per_question * 1000 - (performance.now() - questionStartedAt.current));
+    if (!questionStartedAt.current) return;
+    const tick = () => setSecondsLeft(Math.max(0, Math.ceil((5000 - (performance.now() - questionStartedAt.current)) / 1000)));
+    tick();
+    const interval = window.setInterval(tick, 100);
+    const remaining = Math.max(0, 5000 - (performance.now() - questionStartedAt.current));
     const timer = window.setTimeout(() => { void recordAnswer("", true); }, remaining);
-    return () => window.clearTimeout(timer);
+    return () => { window.clearTimeout(timer); window.clearInterval(interval); };
   }, [activity?.session_id, questionIndex, result, checking, activity?.seconds_per_question]);
 
   const submitNext = async () => { await recordAnswer(answer); };
@@ -314,7 +320,7 @@ export function MultiplicationChallenge() {
             <h2 className="font-display text-2xl text-navy">
               {activity.activity_type === "progressive" ? "Progressive table " + activity.table_number : "Multiplication table challenge"}
             </h2>
-            <p className="text-center text-xs font-bold text-muted">{questionIndex + 1} / {activity.questions.length}</p>
+            <div className="flex items-center justify-between"><p className="text-xs font-bold text-muted">{questionIndex + 1} / {activity.questions.length}</p><p className="rounded-full bg-mist px-3 py-1 text-sm font-extrabold tabular-nums text-navy">{secondsLeft}s</p></div>
             <div className="rounded-2xl bg-mist px-3 py-3 text-center">
               <p className="text-3xl font-extrabold leading-tight tabular-nums text-navy">{question?.prompt ?? "Loading question…"}</p>
               <button type="button" onClick={() => question && speak(question.prompt.replace(/×/g, " times ").replace(/=/g, " equals ") + ". Speak your answer after the tone.", soundReadyCue)}
@@ -334,6 +340,8 @@ export function MultiplicationChallenge() {
                 {checking ? "Saving…" : "Submit"}
               </Btn>
               <input ref={answerInput} autoFocus inputMode="numeric" type="text" pattern="[0-9]*" enterKeyHint="done"
+                onFocus={() => { if (!questionStartedAt.current && !checking) { questionStartedAt.current = performance.now(); setSecondsLeft(5); } }}
+                onClick={(event) => { event.currentTarget.focus(); }}
                 value={answer} disabled={checking}
                 onChange={(event) => setAnswer(event.target.value.replace(/[^0-9]/g, "").slice(0, 3))}
                 placeholder="" aria-label="Answer box"
