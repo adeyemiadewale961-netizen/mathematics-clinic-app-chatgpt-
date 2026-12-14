@@ -13,7 +13,6 @@ import { createClinicInvite, listClinicInvites, listClinicNotifications, markCli
 import { promptOneSignalPermission } from "@/lib/clinic/onesignal";
 import { ASSOCS, canAccessAssociation } from "@/lib/clinic/seed";
 import { useClinic } from "@/lib/clinic/store";
-import { DirectorLeadDeskSecurity } from "@/components/clinic/director-lead-desk-security";
 
 export function ChatHome() {
   const me = useClinic((state) => state.me());
@@ -1053,8 +1052,8 @@ export function ProfileScreen() {
           <div className="space-y-2">
             {entry("Personal information", "View and edit your name, contact and academic details.", "details")}
             {entry("Profile picture", "Submit a new profile picture for review.", "photo")}
-            {entry("Change login PIN", "Update only your ordinary account PIN. This does not change your separate Lead Desk PIN or Director Management Centre security.", "pin")}
-            {me.id === "MCA01" ? entry("Lead Desk PIN & Recovery", "Set up or change your private Lead Desk PIN and recovery answers.", "lead-desk") : null}
+            {entry("Change login PIN", "Update only your ordinary account PIN. This does not change other accounts’ PINs or Director Management Centre security.", "pin")}
+            {me.id === "MCA01" ? entry("Lead Desk access", "The Global Director uses the existing Director Clinic PIN. No separate Lead Desk PIN is required.", "lead-desk") : null}
             {entry("Account access", "Switch accounts, sign out or sign out other devices.", "account")}
           </div>
         </>
@@ -1113,7 +1112,12 @@ export function ProfileScreen() {
         </Card>
       ) : null}
 
-      {view === "lead-desk" ? <DirectorLeadDeskSecurity /> : null}
+      {view === "lead-desk" ? (
+        <Card>
+          <h3 className="font-semibold">Global Director Lead Desk access</h3>
+          <p className="mt-2 text-sm text-muted">Use your existing Director Clinic PIN whenever you open the Lead Desk. It also opens the Director Management Centre. You do not need a separate Lead Desk PIN or the Lead Admin’s PIN. The Lead Admin will use their own PIN when that role is appointed.</p>
+        </Card>
+      ) : null}
 
       {view === "account" ? (
         <Card>
