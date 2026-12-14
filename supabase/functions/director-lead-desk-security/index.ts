@@ -34,6 +34,9 @@ Deno.serve(async (request: Request) => {
   if (authError || !auth.user) return json({ error: "Your session has expired. Sign in again." }, 401);
   const admin = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } });
   const actorId = auth.user.id;
+  const hasGoogleIdentity = auth.user.app_metadata?.provider === "google" ||
+    (Array.isArray(auth.user.identities) && auth.user.identities.some((item) => item.provider === "google"));
+  if (!hasGoogleIdentity) return json({ error: "Sign in with the Director Google account to continue." }, 403);
 
   const { data: identity, error: identityError } = await admin.from("mc_clinic_auth_identities")
     .select("clinic_id,identity_kind").eq("user_id", actorId).maybeSingle();
@@ -49,6 +52,20 @@ Deno.serve(async (request: Request) => {
       (auth.user.email ?? "").trim().toLowerCase() !== (account.email ?? "").trim().toLowerCase()) {
     return json({ error: "The Director account could not be verified." }, 403);
   }
+
+  const requireRecentVerification = () => {
+    let payload: Record<string, unknown> = {};
+    try {
+      const encoded = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+      payload = JSON.parse(atob(encoded.padEnd(Math.ceil(encoded.length / 4) * 4, "=")));
+    } catch { payload = {}; }
+    const nowSeconds = Math.floor(Date.now() / 1000);
+    const authTime = typeof payload.auth_time === "number" ? payload.auth_time : 0;
+    const amr = Array.isArray(payload.amr) ? payload.amr as Array<Record<string, unknown>> : [];
+    const recentStrongAuth = amr.some((item) => (item.method === "password" || item.method === "otp" || item.method === "oauth") &&
+      (typeof item.timestamp !== "number" || (nowSeconds - item.timestamp >= 0 && nowSeconds - item.timestamp <= 300)));
+    return authTime > 0 && nowSeconds - authTime >= 0 && nowSeconds - authTime <= 300 && recentStrongAuth;
+  };
 
   const rateLimit = async (action: string) => {
     const bucketHash = await hmac("director_lead_desk:" + action + ":" + actorId, service);
@@ -85,6 +102,7 @@ Deno.serve(async (request: Request) => {
   const action = typeof body.action === "string" ? body.action : "";
 
   if (action === "status") {
+    if (!requireRecentVerification()) return json({ error: "Verify your Director account again to unlock these settings." }, 401);
     const [{ count, error: answersError }, { data: credential, error: pinError }] = await Promise.all([
       admin.from("mc_director_security_answers").select("question_key", { count: "exact", head: true }).eq("clinic_id", "MCA01"),
       admin.from("mc_user_pin_credentials").select("user_id").eq("user_id", actorId).eq("credential_scope", "lead_desk").maybeSingle(),
@@ -96,14 +114,10 @@ Deno.serve(async (request: Request) => {
   if (action === "setup") {
     const limited = await rateLimit("setup");
     if (limited) return limited;
-    const centrePin = typeof body.director_centre_pin === "string" ? body.director_centre_pin : "";
+    if (!requireRecentVerification()) return json({ error: "Verify your Director account again before setting up Lead Desk access." }, 401);
     const newPin = typeof body.new_pin === "string" ? body.new_pin : "";
     const answers = parseAnswers(body.answers);
-    if (!/^\d{4}$/.test(centrePin) || !validPin(newPin) || !answers) return json({ error: "Enter your current Director Centre PIN, a strong new Lead Desk PIN, and all eight private entries." }, 400);
-    if (!account.pin_hash || account.pin_hash_scheme !== "bcrypt") return json({ error: "The Director Centre PIN is not configured." }, 409);
-    let matches = false;
-    try { matches = await bcrypt.compare(centrePin, account.pin_hash); } catch { matches = false; }
-    if (!matches) return json({ error: "The Director Centre PIN is incorrect." }, 403);
+    if (!validPin(newPin) || !answers) return json({ error: "Enter a strong new Lead Desk PIN and all eight private answers." }, 400);
     const [{ count: savedAnswerCount, error: savedAnswerError }, { data: existingCredential, error: existingCredentialError }] = await Promise.all([
       admin.from("mc_director_security_answers").select("question_key", { count: "exact", head: true }).eq("clinic_id", "MCA01"),
       admin.from("mc_user_pin_credentials").select("user_id").eq("user_id", actorId).eq("credential_scope", "lead_desk").maybeSingle(),
@@ -133,15 +147,12 @@ Deno.serve(async (request: Request) => {
   if (action === "change_pin") {
     const limited = await rateLimit("change_pin");
     if (limited) return limited;
-    const currentPin = typeof body.current_pin === "string" ? body.current_pin : "";
+    if (!requireRecentVerification()) return json({ error: "Re-enter your Director login password before changing the Lead Desk PIN." }, 401);
     const newPin = typeof body.new_pin === "string" ? body.new_pin : "";
-    if (!/^\d{4}$/.test(currentPin) || !validPin(newPin) || currentPin === newPin) return json({ error: "Enter your current Lead Desk PIN and a different, less predictable four-digit PIN." }, 400);
+    if (!validPin(newPin)) return json({ error: "Choose a less predictable four-digit Lead Desk PIN." }, 400);
     const { data: credential, error } = await admin.from("mc_user_pin_credentials").select("pin_hash,pin_hash_scheme")
       .eq("user_id", actorId).eq("credential_scope", "lead_desk").maybeSingle();
     if (error || !credential || credential.pin_hash_scheme !== "bcrypt") return json({ error: "The separate Lead Desk PIN is not configured." }, 409);
-    let matches = false;
-    try { matches = await bcrypt.compare(currentPin, credential.pin_hash); } catch { matches = false; }
-    if (!matches) return json({ error: "The current Lead Desk PIN is incorrect." }, 403);
     const pinHash = await bcrypt.hash(newPin, 12);
     const { data: updated, error: updateError } = await admin.from("mc_user_pin_credentials").update({
       pin_hash: pinHash, failed_attempts: 0, locked_until: null, updated_by: actorId, updated_at: new Date().toISOString(),
@@ -156,18 +167,7 @@ Deno.serve(async (request: Request) => {
     if (limited) return limited;
     const newPin = typeof body.new_pin === "string" ? body.new_pin : "";
     if (!validPin(newPin)) return json({ error: "Choose a less predictable four-digit PIN." }, 400);
-    let jwtPayload: Record<string, unknown> = {};
-    try {
-      const encoded = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
-      jwtPayload = JSON.parse(atob(encoded.padEnd(Math.ceil(encoded.length / 4) * 4, "=")));
-    } catch { jwtPayload = {}; }
-    const amr = Array.isArray(jwtPayload.amr) ? jwtPayload.amr as Array<Record<string, unknown>> : [];
-    const nowSeconds = Math.floor(Date.now() / 1000);
-    const recentEmailOtp = amr.some((item) =>
-      item.method === "otp" && typeof item.timestamp === "number" &&
-      nowSeconds - item.timestamp >= 0 && nowSeconds - item.timestamp <= 300
-    );
-    if (!recentEmailOtp) return json({ error: "Complete a fresh email one-time-code verification before recovery." }, 401);
+    if (!requireRecentVerification()) return json({ error: "Choose and verify the Director Google account before recovering this PIN." }, 401);
     if (!await verifyAnswers(body.answers)) return json({ error: "The private entries could not be verified." }, 403);
     const pinHash = await bcrypt.hash(newPin, 12);
     const { error: saveError } = await admin.from("mc_user_pin_credentials").upsert({
