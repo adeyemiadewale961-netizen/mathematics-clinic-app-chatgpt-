@@ -473,6 +473,11 @@ export const useClinic = create<Data & Actions>()(
             locked: false,
             rememberedId: compactId(person.id),
             activeTab: "home",
+            stacks: emptyStacks(),
+            recallTarget: null,
+            paperTab: null,
+            lessonHold: null,
+            liveId: null,
           });
           get().notice(`${person.fullName} entered as ${compactId(person.id)}.`, "auth");
           return null;
@@ -495,7 +500,20 @@ export const useClinic = create<Data & Actions>()(
         });
         get().notice(`${person.fullName} opened a preview desk.`, "auth");
       },
-      logout: () => { void signOutClinic(); set({ sessionUserId: null, hubOpen: true, locked: false, liveId: null, paperTab: null, lessonHold: null }); },
+      logout: () => {
+        void signOutClinic();
+        set({
+          sessionUserId: null,
+          hubOpen: true,
+          locked: false,
+          liveId: null,
+          paperTab: null,
+          lessonHold: null,
+          recallTarget: null,
+          activeTab: "home",
+          stacks: emptyStacks(),
+        });
+      },
       lockDesk: () => {
         const me = get().me();
         set({ locked: true, rememberedId: me ? compactId(me.id) : get().rememberedId });
@@ -551,6 +569,11 @@ export const useClinic = create<Data & Actions>()(
             locked: false,
             rememberedId: compactId(registered.id),
             activeTab: "home",
+            stacks: emptyStacks(),
+            recallTarget: null,
+            paperTab: null,
+            lessonHold: null,
+            liveId: null,
           });
           get().notice(`${registered.fullName} registered as ${registered.id}.`, "auth");
           await get().ingestPhoto(input.photo);
@@ -564,7 +587,16 @@ export const useClinic = create<Data & Actions>()(
       },
       switchTo: (id) => {
         if (!get().people.some((p) => p.id === id)) return;
-        set({ sessionUserId: id, hubOpen: true, liveId: null, paperTab: null, lessonHold: null });
+        set({
+          sessionUserId: id,
+          hubOpen: true,
+          liveId: null,
+          paperTab: null,
+          lessonHold: null,
+          recallTarget: null,
+          activeTab: "home",
+          stacks: emptyStacks(),
+        });
       },
       setHub: (open) => set({ hubOpen: open }),
       resetNavigationToHome: () => set({ activeTab: "home", stacks: emptyStacks(), paperTab: null, lessonHold: null }),
