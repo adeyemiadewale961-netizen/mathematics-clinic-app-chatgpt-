@@ -233,12 +233,6 @@ export function MultiplicationBackgroundMusic({ userId, listening }: { userId: s
     void play();
   }, [activeUrl, listening, play, prefs.muted, prefs.volume, settings.multiplication_music_enabled]);
 
-  const changeMode = (mode: LearnerMode) => {
-    setPrefs((old) => ({ ...old, mode }));
-    if (mode !== "alternate") setCurrent(mode);
-    else setCurrent("a");
-  };
-
   const onEnded = () => {
     if (prefs.mode === "alternate") setCurrent((old) => old === "a" ? "b" : "a");
     else {
