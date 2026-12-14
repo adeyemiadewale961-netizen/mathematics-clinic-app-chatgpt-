@@ -196,7 +196,7 @@ export function MultiplicationChallenge() {
     setSecondsLeft(5);
     setTimerActive(true);
     const prompt = activity.questions[questionIndex]?.prompt;
-    if (prompt) speak(prompt.replace(/(\\d+)\\s*[×x]\\s*(\\d+)\\s*=?/, (match, a, b) => a + " times " + b) + ".");
+    if (prompt) speak(prompt.replace(/(\d+)\s*[×x]\s*(\d+)\s*=?/, (match, a, b) => a + " times " + b) + ".");
     const focusTimer = window.setTimeout(() => answerInput.current?.focus({ preventScroll: true }), 80);
     return () => window.clearTimeout(focusTimer);
   }, [activity?.session_id, questionIndex, result, awaitingNext, speak]);
@@ -240,10 +240,10 @@ export function MultiplicationChallenge() {
   }, []);
   const recordAnswer = async (raw: string, timedOut=false) => {
     if (!activity || checking || submitLock.current || !question) return;
-    if (!timedOut && !/^\\d+$/.test(raw.trim())) return;
+    if (!timedOut && !/^\d+$/.test(raw.trim())) return;
     setChecking(true); setTimerActive(false); setError("");
     const elapsed=Math.max(0,Math.round(performance.now()-(questionStartedAt.current||performance.now())));
-    const factors=question.prompt.match(/(\\d+)\\s*[×x]\\s*(\\d+)/);
+    const factors=question.prompt.match(/(\d+)\s*[×x]\s*(\d+)/);
     const expected=factors ? Number(factors[1])*Number(factors[2]) : -1;
     const status: "correct"|"wrong"|"time_up" = timedOut || elapsed>5000 ? "time_up" : Number(raw.trim())===expected ? "correct" : "wrong";
     const row={answer:timedOut ? -1 : Number(raw.trim()),elapsed_ms:elapsed,status};
