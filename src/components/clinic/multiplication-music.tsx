@@ -16,9 +16,9 @@ const DEFAULTS: MusicSettings = {
   multiplication_music_enabled: true,
   multiplication_music_track_a_url: null,
   multiplication_music_track_b_url: null,
-  multiplication_music_volume_min: 30,
-  multiplication_music_volume_max: 40,
-  multiplication_music_volume_default: 35,
+  multiplication_music_volume_min: 0,
+  multiplication_music_volume_max: 20,
+  multiplication_music_volume_default: 18,
 };
 
 const TRACKS = [
@@ -178,7 +178,7 @@ type LearnerPrefs = { mode: LearnerMode; muted: boolean; volume: number };
 
 export function MultiplicationBackgroundMusic({ userId, listening }: { userId: string; listening: boolean }) {
   const [settings, setSettings] = useState<MusicSettings>(DEFAULTS);
-  const [prefs, setPrefs] = useState<LearnerPrefs>({ mode: "alternate", muted: false, volume: 35 });
+  const [prefs, setPrefs] = useState<LearnerPrefs>({ mode: "alternate", muted: false, volume: 18 });
   const [current, setCurrent] = useState<"a" | "b">("a");
   const [needsTap, setNeedsTap] = useState(false);
   const [showControls, setShowControls] = useState(false);
