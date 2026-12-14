@@ -159,6 +159,12 @@ export function DirectorAccessGate({ mode, children }: { mode: "staff" | "direct
         <div className="mx-auto flex size-14 items-center justify-center rounded-full bg-mist text-navy"><LockKeyhole className="size-7" /></div>
         <h2 className="mt-3 text-center font-display text-2xl text-navy">{title}</h2>
         <p className="mt-2 text-center text-sm text-muted">Enter the four-digit PIN assigned to this protected desk. For the Director, the Lead Desk uses its separate Lead Desk PIN, not the ordinary Clinic PIN. This area locks automatically after two minutes without activity or when the app is put in the background.</p>
+        {mode === "staff" ? (
+          <button type="button" disabled={busy} onClick={() => void signInWithGoogle()}
+            className="mt-4 flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl border border-line bg-white px-3 text-sm font-semibold text-navy disabled:opacity-50">
+            <span className="font-bold text-lg">G</span> Sign in with Google
+          </button>
+        ) : null}
         <div className="mt-4 space-y-3">
           <div className="relative"><Field autoFocus type={showPin ? "text" : "password"} inputMode="numeric" autoComplete="off" autoCapitalize="off" spellCheck={false} enterKeyHint="done" maxLength={4} value={pin}
             onFocus={(event) => event.currentTarget.scrollIntoView({ block: "center", behavior: "smooth" })}
@@ -168,12 +174,6 @@ export function DirectorAccessGate({ mode, children }: { mode: "staff" | "direct
           {note ? <p role="status" className="text-xs text-muted">{note}</p> : null}
           {busy ? <p role="status" className="text-center text-xs text-muted">Verifying PIN…</p> : null}
         </div>
-        {mode === "staff" ? (
-          <button type="button" disabled={busy} onClick={() => void signInWithGoogle()}
-            className="mt-3 flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-white border border-line px-3 text-sm font-semibold text-navy disabled:opacity-50">
-            <span className="font-bold text-lg">G</span> Sign in with Google
-          </button>
-        ) : null}
         <button type="button" disabled={busy} onClick={() => void tryPasskey()}
           className="mt-3 flex min-h-11 w-full items-center justify-center gap-2 rounded-2xl border border-line px-3 text-sm font-semibold disabled:opacity-50">
           <Fingerprint className="size-5" /> Use fingerprint / device passkey
