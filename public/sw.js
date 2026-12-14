@@ -40,8 +40,11 @@ self.addEventListener("fetch", (event) => {
       const shell = new URL("./index.html", self.registration.scope);
       try {
         const response = await fetch(request);
-        if (response.ok) await cache.put(shell, response.clone());
-        return response;
+        if (response.ok) {
+          await cache.put(shell, response.clone());
+          return response;
+        }
+        return (await cache.match(shell)) || response;
       } catch {
         return (await cache.match(shell)) || new Response(
           "Mathematics Clinic is temporarily unavailable offline. Reopen the app when its files have been installed.",
