@@ -1,13 +1,13 @@
 -- Mathematics Clinic multiplication timing and fact mastery.
 -- Level 1: 7 seconds; Level 2: 5 seconds; Level 3: 3 seconds.
+alter table public.mc_app_settings
+  drop constraint if exists mc_app_settings_multiplication_settings_check;
+
 update public.mc_app_settings
 set multiplication_level1_seconds=7,
     multiplication_level2_seconds=5,
     multiplication_level3_seconds=3
 where id=true;
-
-alter table public.mc_app_settings
-  drop constraint if exists mc_app_settings_multiplication_settings_check;
 alter table public.mc_app_settings
   add constraint mc_app_settings_multiplication_settings_check check (
     multiplication_competition_minute between 0 and 59
