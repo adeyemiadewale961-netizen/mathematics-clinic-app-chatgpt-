@@ -45,21 +45,21 @@ export function playThinking() {
 }
 
 /** Congratulatory figure, finished inside half a second. */
-export function playCorrect() {
+export function playCorrect(volume = 1) {
   const ctx = audioContext();
   if (!ctx) return;
   const now = ctx.currentTime;
-  tone(ctx, 523.25, now, 0.22, 0.06);
-  tone(ctx, 659.25, now + 0.08, 0.22, 0.05);
-  tone(ctx, 783.99, now + 0.16, 0.28, 0.045);
+  tone(ctx, 523.25, now, 0.22, 0.06 * volume);
+  tone(ctx, 659.25, now + 0.08, 0.22, 0.05 * volume);
+  tone(ctx, 783.99, now + 0.16, 0.28, 0.045 * volume);
 }
 
-export function playWrong() {
+export function playWrong(volume = 1) {
   const ctx = audioContext();
   if (!ctx) return;
   const now = ctx.currentTime;
-  tone(ctx, 196, now, 0.22, 0.04, "triangle");
-  tone(ctx, 155, now + 0.08, 0.24, 0.03, "triangle");
+  tone(ctx, 196, now, 0.22, 0.04 * volume, "triangle");
+  tone(ctx, 155, now + 0.08, 0.24, 0.03 * volume, "triangle");
 }
 
 /** Short lock click so the header padlock is obvious. */
