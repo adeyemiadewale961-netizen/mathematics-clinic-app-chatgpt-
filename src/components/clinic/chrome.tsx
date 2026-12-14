@@ -362,6 +362,7 @@ export function Shell({ children }: { children: ReactNode }) {
   }, [screen, tts, activeTab]);
 
   const leaveOrBack = () => {
+    if (charge) { setCharge(null); return; }
     const lessonBack = new Event("mc-lessons-back-request", { cancelable: true });
     window.dispatchEvent(lessonBack);
     if (lessonBack.defaultPrevented) return;
@@ -659,11 +660,11 @@ export function Shell({ children }: { children: ReactNode }) {
               return (
                 <button
                   key={tab.id}
-                  className={`flex min-h-11 min-w-[72px] shrink-0 flex-col items-center justify-center rounded-2xl px-2 text-xs font-bold ${tab.id === "progress" && progressReminder ? "mc-progress-blink" : on ? "bg-navy text-paper" : "text-ink"}`}
+                  className={`mc-taskbar-item flex min-h-11 min-w-[72px] shrink-0 flex-col items-center justify-center rounded-2xl px-2 text-xs font-bold ${tab.id === "progress" && progressReminder ? "mc-progress-blink" : on ? "bg-navy text-paper" : "text-ink"}`}
                   onClick={() => { setTab(tab.id); setTabFocused(focusNavigation && tab.id !== "home"); setTabsPickerOpen(false); }}
                   aria-label={tab.label}
                 >
-                  <Icon className="size-6" strokeWidth={2.4} />
+                  <Icon className="mc-taskbar-icon size-6" strokeWidth={2.4} />
                   <span className="max-w-full whitespace-normal break-words text-center leading-tight">{tab.label}</span>{tab.id === "lessons" && me?.role !== "student" ? <span className="text-[10px] font-semibold leading-none">Lesson</span> : null}{tab.id === "difficult" ? <><span className="text-[10px] font-semibold leading-none">Difficult</span><span className="text-[10px] font-semibold leading-none">Question</span></> : null}
                 </button>
               );
@@ -671,8 +672,9 @@ export function Shell({ children }: { children: ReactNode }) {
             </nav>
           ) : null}
           {toast ? (
-            <div className="fixed bottom-24 left-1/2 z-30 max-w-xs -translate-x-1/2 rounded-full bg-navy px-4 py-2 text-center text-sm text-paper">
-              {toast}
+            <div role="status" className="fixed bottom-24 left-1/2 z-30 flex max-w-[min(92vw,24rem)] -translate-x-1/2 flex-col items-center rounded-2xl border border-line bg-card px-5 py-3 text-center text-sm font-bold text-ink shadow-xl">
+              {/success|saved|created|updated|published|approved|completed|pinned|forwarded|copied|submitted|activated|assigned|recorded|unlocked|correct/i.test(toast) && !/could not|not saved|failed|incorrect|wrong|error|unable|blocked/i.test(toast) ? <Check className="mb-1 size-10 text-green-600" strokeWidth={3.5} /> : /could not|not saved|failed|incorrect|wrong|error|unable|blocked|does not|doesn.t/i.test(toast) ? <X className="mb-1 size-10 text-red-600" strokeWidth={3.5} /> : null}
+              <span>{toast}</span>
             </div>
           ) : null}
         </div>
