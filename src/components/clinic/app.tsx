@@ -44,8 +44,8 @@ export function ClinicRoot() {
   useEffect(() => {
     if (!("serviceWorker" in navigator) || window.location.protocol !== "https:") return;
     const base = import.meta.env.BASE_URL || "./";
-    const scriptUrl = new URL(`${base.replace(/\\/?$/, "/")}sw.js`, window.location.href);
     const scopeUrl = new URL(base, window.location.href);
+    const scriptUrl = new URL("sw.js", scopeUrl);
     void navigator.serviceWorker.register(scriptUrl.toString(), { scope: scopeUrl.pathname }).catch(() => {
       // Offline app navigation still uses the persisted local clinic state.
     });
