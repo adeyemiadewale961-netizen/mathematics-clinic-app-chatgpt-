@@ -125,24 +125,6 @@ export function MultiplicationChallenge() {
     try { recorder.start(); } catch { setListening(false); setError("The microphone could not start. Check microphone permission or type the answer."); }
   }, []);
 
-  const soundReadyCue = useCallback(() => {
-    try {
-      const AudioContextClass = window.AudioContext || (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-      if (AudioContextClass) {
-        const context = new AudioContextClass();
-        const oscillator = context.createOscillator();
-        const gain = context.createGain();
-        oscillator.frequency.value = 880; gain.gain.value = 0.08;
-        oscillator.connect(gain); gain.connect(context.destination);
-        oscillator.start(); oscillator.stop(context.currentTime + 0.16);
-        oscillator.onended = () => { void context.close(); };
-        startListening();
-        return;
-      }
-    } catch { /* microphone can still start without the tone */ }
-    startListening();
-  }, [startListening]);
-
   const refreshActivity = useCallback(async () => {
     let next: (MultiplicationActivity & { available: boolean }) | null = null;
     try {
@@ -162,7 +144,17 @@ export function MultiplicationChallenge() {
     setActivity(next);
     let saved: typeof responses = [];
     try { saved = JSON.parse(window.localStorage.getItem("mc-multiplication:" + next.session_id) || "[]"); } catch { saved = []; }
-    responsesRef.current = saved; setResponses(saved); setQuestionIndex(saved.length); setAwaitingNext(false);
+    responsesRef.current = saved; setResponses(saved);
+    if (saved.length >= next.questions.length) {
+      const pendingKey = "mc-multiplication:" + next.session_id;
+      const payload = { session_id: next.session_id, answers: saved, total_elapsed_ms: saved.reduce((sum, row) => sum + row.elapsed_ms, 0) };
+      window.localStorage.setItem(pendingKey, JSON.stringify(saved));
+      window.localStorage.setItem(pendingKey + ":pending", JSON.stringify(payload));
+      setResult({ mode: next.activity_type, correct: saved.filter((row) => row.status === "correct").length, total: next.questions.length, table: next.table_number });
+      setActivity(null);
+      return;
+    }
+    setQuestionIndex(saved.length); setAwaitingNext(false);
     questionStartedAt.current = performance.now();
     setSecondsLeft(5); setTimerActive(true);
     sessionStartedAt.current = performance.now();
@@ -203,9 +195,11 @@ export function MultiplicationChallenge() {
     if (!questionStartedAt.current) questionStartedAt.current = performance.now();
     setSecondsLeft(5);
     setTimerActive(true);
+    const prompt = activity.questions[questionIndex]?.prompt;
+    if (prompt) speak(prompt.replace(/(\\d+)\\s*[×x]\\s*(\\d+)\\s*=?/, (match, a, b) => a + " times " + b) + ".");
     const focusTimer = window.setTimeout(() => answerInput.current?.focus({ preventScroll: true }), 80);
     return () => window.clearTimeout(focusTimer);
-  }, [activity?.session_id, questionIndex, result, awaitingNext]);
+  }, [activity?.session_id, questionIndex, result, awaitingNext, speak]);
 
 
   const syncBatch = async (session: MultiplicationActivity, rows: typeof responses) => {
@@ -256,7 +250,7 @@ export function MultiplicationChallenge() {
     const rows=[...responsesRef.current,row];
     responsesRef.current=rows; setResponses(rows);
     window.localStorage.setItem("mc-multiplication:"+activity.session_id,JSON.stringify(rows));
-    setAnswer(""); setFeedback(status==="correct"?"Correct":status==="wrong"?"Wrong":"Time Up");
+    setAnswer(""); setFeedback(status==="correct"?"Correct":status==="wrong"?"Wrong":"Time Up"); setAwaitingNext(true);
     if(status==="correct") playCorrect(0.5); else playWrong(0.5);
     if(rows.length>=activity.questions.length){
       submitLock.current=true; await syncBatch(activity,rows);
@@ -266,8 +260,7 @@ export function MultiplicationChallenge() {
     window.setTimeout(()=>{
       const next=rows.length; setQuestionIndex(next); setFeedback(""); setChecking(false);
       questionStartedAt.current=performance.now(); setSecondsLeft(5); setTimerActive(true);
-      const prompt=activity.questions[next]?.prompt;
-      if(prompt) speak(prompt.replace(/(\\d+)\\s*[×x]\\s*(\\d+)\\s*=?/,(m,a,b)=>a+" times "+b)+".");
+      setAwaitingNext(false);
       window.setTimeout(()=>answerInput.current?.focus({preventScroll:true}),0);
     },250);
   };
