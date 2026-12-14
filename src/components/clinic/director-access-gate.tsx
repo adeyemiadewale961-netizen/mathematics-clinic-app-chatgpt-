@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, useEffect, useRef, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Fingerprint, LockKeyhole } from "lucide-react";
 import { Btn, Card, Field } from "@/components/clinic/chrome";
 import { supabase } from "@/lib/auth/supabase-client";
@@ -50,7 +50,7 @@ export function DirectorAccessGate({ mode, children }: { mode: "staff" | "direct
 
   const submitPin = useCallback(async (pinValue: string) => {
     if (!supabase) { setError("Secure sign-in is not configured."); return; }
-    if (!/^\d{4}$/.test(pin)) { setError("Enter the four-digit PIN for this protected desk."); return; }
+    if (!/^\d{4}$/.test(pinValue)) { setError("Enter the four-digit PIN for this protected desk."); return; }
     setBusy(true); setError("");
     try {
       const { data, error: invokeError } = await supabase.functions.invoke("clinic-staff-unlock", {
