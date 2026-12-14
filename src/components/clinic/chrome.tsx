@@ -262,10 +262,11 @@ export function Shell({ children }: { children: ReactNode }) {
         if (mainRow?.item_order?.length) {
           const main = [...new Set((mainRow.item_order as string[]).filter((id): id is TabId => allowed.includes(id as Exclude<TabId, "more">)))];
           if (!main.includes("home")) main.unshift("home");
+          if (!main.includes("ttt")) main.push("ttt");
           setMenuMain(main);
         }
         if (hiddenRow?.item_order) {
-          const hidden = [...new Set((hiddenRow.item_order as string[]).filter((id): id is TabId => allowed.includes(id as Exclude<TabId, "more">)))].filter((id) => id !== "home");
+          const hidden = [...new Set((hiddenRow.item_order as string[]).filter((id): id is TabId => allowed.includes(id as Exclude<TabId, "more">)))].filter((id) => id !== "home" && id !== "ttt");
           setMenuHidden(hidden);
         }
       }
