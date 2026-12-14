@@ -382,9 +382,17 @@ export function Shell({ children }: { children: ReactNode }) {
       setTabFocused(false);
       return;
     }
-    if (atRoot && (tabFocused || (focusNavigation && activeTab !== "home"))) {
+    if (atRoot && activeTab !== "home") {
       setTab("home");
       setTabFocused(false);
+      return;
+    }
+    if (atRoot && tabFocused) {
+      setTabFocused(false);
+      return;
+    }
+    if (atRoot && activeTab === "home") {
+      flash("You are already on Home.");
       return;
     }
     pop();
@@ -491,16 +499,14 @@ export function Shell({ children }: { children: ReactNode }) {
               {shown("header.coins") ? <button className="inline-flex items-center gap-1 text-xs font-semibold text-clinic tabular-nums" onClick={() => push({ name: "coins" })}><Coins className="size-4" />{me?.coins ?? 0}</button> : null}
             </div>
             <div className="mt-2 flex items-center gap-2">
-              {backNeeded || tabFocused || (focusNavigation && activeTab !== "home" && atRoot) ? (
-                <button
-                  className="inline-flex size-9 shrink-0 items-center justify-center rounded-full bg-white/15 text-white"
-                  onClick={leaveOrBack}
-                  aria-label={atRoot && activeTab !== "lessons" && (tabFocused || (focusNavigation && activeTab !== "home")) ? "Return to Home" : "Back"}
-                  title={atRoot && activeTab !== "lessons" && (tabFocused || (focusNavigation && activeTab !== "home")) ? "Return to Home" : "Back"}
-                >
-                  <ChevronLeft className="size-5" />
-                </button>
-              ) : null}
+              <button
+                className="inline-flex size-9 shrink-0 items-center justify-center rounded-full bg-white/15 text-white"
+                onClick={leaveOrBack}
+                aria-label={atRoot && activeTab !== "home" ? "Return to Home" : "Back"}
+                title={atRoot && activeTab !== "home" ? "Return to Home" : "Back"}
+              >
+                <ChevronLeft className="size-5" />
+              </button>
               <p className="min-w-0 flex-1 truncate text-sm font-semibold">{title}</p>
               {focusNavigation && activeTab !== "home" ? (
                 <button
