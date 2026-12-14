@@ -81,18 +81,13 @@ Deno.serve(async (request: Request) => {
     .eq("clinic_id", identity.clinic_id).maybeSingle();
   if (accountError) return json({ error: "Your Clinic PIN could not be checked." }, 503);
   if (!account || account.account_status !== "active") return json({ error: "Your Clinic account is not active." }, 403);
-  let credentialHash = account.pin_hash;
-  let credentialScheme = account.pin_hash_scheme;
-  if (mode === "staff" && isDirector) {
-    const { data: leadDeskCredential, error: leadDeskError } = await admin.from("mc_user_pin_credentials")
-      .select("pin_hash,pin_hash_scheme").eq("user_id", actorId).eq("credential_scope", "lead_desk").maybeSingle();
-    if (leadDeskError) return json({ error: "The separate Lead Desk PIN could not be checked." }, 503);
-    credentialHash = leadDeskCredential?.pin_hash ?? null;
-    credentialScheme = leadDeskCredential?.pin_hash_scheme ?? null;
-    if (!credentialHash || credentialScheme !== "bcrypt") {
-      return json({ error: "The Director must configure the separate Lead Desk PIN in Profile before opening this desk." }, 409);
-    }
-  } else if (!credentialHash || credentialScheme !== "bcrypt") {
+  // The Global Director uses the existing Director Clinic PIN for both the
+  // Director Management Centre and the Lead Desk. Do not require or read a
+  // second Lead Desk PIN for this account. Other authorised staff continue to
+  // use their own Clinic account PIN, never the Director's credential.
+  const credentialHash = account.pin_hash;
+  const credentialScheme = account.pin_hash_scheme;
+  if (!credentialHash || credentialScheme !== "bcrypt") {
     return json({ error: "This account needs a secure PIN setup before the desk can be unlocked." }, 409);
   }
 
