@@ -46,6 +46,8 @@ export function MultiplicationChallenge() {
   const [answer, setAnswer] = useState("");
   const [listening, setListening] = useState(false);
   const [checking, setChecking] = useState(false);
+  const [questionTimeLimit, setQuestionTimeLimit] = useState(7);
+  const autoSubmitKey = useRef("");
   const [awaitingNext, setAwaitingNext] = useState(false);
   const [feedback, setFeedback] = useState("");
   const [result, setResult] = useState<{ mode: "progressive" | "hourly_challenge"; correct: number; total: number; table?: number } | null>(null);
@@ -189,12 +191,13 @@ export function MultiplicationChallenge() {
     // Questions are visual-first; typing never waits for speech or a tone.
   }, [activity, questionIndex, result, awaitingNext, speak, soundReadyCue]);
 
-  const submitNext = async () => {
-    if (!supabase || !activity || checking || awaitingNext || !/^\d+$/.test(answer.trim())) return;
+  const submitNext = async (forcedAnswer?: number) => {
+    if (!supabase || !activity || checking || awaitingNext || (forcedAnswer === undefined && !/^\d+$/.test(answer.trim()))) return;
+    const submittedAnswer = forcedAnswer ?? Number(answer.trim());
     setChecking(true); setError("");
     try {
       const { data, error: rpcError } = await supabase.rpc("mc_submit_multiplication_session_answer", {
-        p_session_id: activity.session_id, p_answer: Number(answer.trim()),
+        p_session_id: activity.session_id, p_answer: submittedAnswer,
       });
       if (rpcError) throw rpcError;
       const response = data as { correct: boolean; completed: boolean; correct_count: number; total: number; question_number: number; time_expired?: boolean };
@@ -230,6 +233,47 @@ export function MultiplicationChallenge() {
       setError(cause instanceof Error ? cause.message : "Your answer could not be checked. Please try again.");
     } finally { setChecking(false); }
   };
+
+  useEffect(() => {
+    if (!activity || !question || result || awaitingNext || checking) return;
+    let active = true;
+    setQuestionTimeLimit(activity.seconds_per_question || 7);
+    if (supabase) {
+      void supabase.rpc("mc_get_multiplication_question_time_limit", { p_session_id: activity.session_id })
+        .then(({ data, error: rpcError }) => {
+          if (active && !rpcError && Number.isFinite(Number(data))) setQuestionTimeLimit(Math.max(1, Number(data)));
+        });
+    }
+    return () => { active = false; };
+  }, [activity?.session_id, questionIndex, question?.prompt, result, awaitingNext, checking]);
+
+  useEffect(() => {
+    if (!activity || !question || result || awaitingNext || checking) return;
+    const key = activity.session_id + ":" + questionIndex;
+    const timer = window.setTimeout(() => {
+      if (autoSubmitKey.current === key) return;
+      autoSubmitKey.current = key;
+      void submitNext(-1);
+    }, Math.max(1, questionTimeLimit) * 1000);
+    return () => window.clearTimeout(timer);
+  }, [activity?.session_id, questionIndex, question?.prompt, questionTimeLimit, result, awaitingNext, checking]);
+
+  useEffect(() => {
+    if (!activity || !question || result || awaitingNext || checking || !answer.trim()) return;
+    const match = question.prompt.match(/(\d+)\s*[×x]\s*(\d+)/i);
+    if (!match) return;
+    const expected = Number(match[1]) * Number(match[2]);
+    const digits = answer.trim();
+    const ready = expected < 10
+      ? digits.length >= 1
+      : digits.length >= 2 || (digits.length === 1 && !String(expected).startsWith(digits));
+    if (!ready) return;
+    const key = activity.session_id + ":" + questionIndex + ":" + digits;
+    if (autoSubmitKey.current === key) return;
+    autoSubmitKey.current = key;
+    void submitNext(Number(digits));
+  }, [answer, activity?.session_id, questionIndex, question?.prompt, result, awaitingNext, checking]);
+
 
   const nextQuestion = async () => {
     if (!supabase || !activity || !awaitingNext || checking) return;
@@ -293,18 +337,12 @@ export function MultiplicationChallenge() {
               </div>
             ) : null}
             <div className="flex items-center gap-2">
-              <Btn tone="clinic" className="min-h-14 shrink-0 rounded-2xl px-4 text-base font-extrabold shadow-md"
-                disabled={checking || (!awaitingNext && (!/^\d+$/.test(answer.trim()) || !question))}
-                onClick={() => void (awaitingNext ? nextQuestion() : submitNext())}>
-                {checking ? "Wait…" : "Next"}
-              </Btn>
               <input ref={answerInput} autoFocus inputMode="numeric" type="text" pattern="[0-9]*" enterKeyHint="done"
                 value={answer} disabled={awaitingNext || checking}
                 onChange={(event) => setAnswer(event.target.value.replace(/[^0-9]/g, "").slice(0, 3))}
-                placeholder="" aria-label="Answer box"
+                placeholder="Answer" aria-label="Answer box"
                 className="min-h-14 min-w-0 flex-1 rounded-2xl border-2 border-line bg-card px-3 text-xl font-bold text-ink text-center" />
-              {!awaitingNext ? (
-                <button type="button" aria-label={listening ? "Stop voice input" : "Speak answer"}
+              <button type="button" aria-label={listening ? "Stop voice input" : "Speak answer"}
                   onClick={() => listening ? recognition.current?.stop() : startListening()}
                   className={`flex size-12 shrink-0 items-center justify-center rounded-xl ${listening ? "bg-miss text-white" : "bg-clinic text-white"}`}>
                   {listening ? <MicOff className="size-6" /> : <Mic className="size-6" />}
@@ -313,7 +351,7 @@ export function MultiplicationChallenge() {
             </div>
             {!awaitingNext ? (
               <p className="text-center text-xs text-muted">
-                {listening ? "Listening… speak your answer now." : "Enter your answer and tap Next."}
+                {listening ? "Listening… speak your answer now." : "Answer within the time limit. The next question opens automatically."}
               </p>
             ) : null}
             {error ? <p role="alert" className="text-sm text-miss">{error}</p> : null}
