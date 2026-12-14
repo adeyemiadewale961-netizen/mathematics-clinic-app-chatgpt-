@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { loadMyCoinBalanceBreakdown, loadPublishedClinicAdverts, recordLearningActivity, type ClinicPublishedAdvert } from "@/lib/clinic/backend-auth";
 import {
   BarChart3,
@@ -118,7 +118,6 @@ export function HomeScreen() {
   const resumeRecall = useClinic((s) => s.resumeRecall);
   const setRecallTarget = useClinic((s) => s.setRecallTarget);
   const recallTouchStart = useRef<number | null>(null);
-  const dismissRecall = () => { setShowResumePrompt(false); setRecallTarget(null); };
   const [showResumePrompt, setShowResumePrompt] = useState(() => {
     if (!recallTarget) return false;
     try {
@@ -129,6 +128,7 @@ export function HomeScreen() {
     }
     return true;
   });
+  const dismissRecall = useCallback(() => { setShowResumePrompt(false); setRecallTarget(null); }, [setRecallTarget]);
   const [slide, setSlide] = useState(0);
   const [publishedAdverts, setPublishedAdverts] = useState<ClinicPublishedAdvert[]>([]);
 
@@ -136,7 +136,7 @@ export function HomeScreen() {
     if (!recallTarget) return;
     const timer = window.setTimeout(dismissRecall, 5 * 60 * 1000);
     return () => window.clearTimeout(timer);
-  }, [recallTarget]);
+  }, [recallTarget, dismissRecall]);
 
   useEffect(() => {
     let active = true;
