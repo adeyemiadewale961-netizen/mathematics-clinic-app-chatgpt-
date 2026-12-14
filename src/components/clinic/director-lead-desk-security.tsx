@@ -4,17 +4,28 @@ import { Btn, Card, Field } from "@/components/clinic/chrome";
 import { supabase } from "@/lib/auth/supabase-client";
 import { useClinic } from "@/lib/clinic/store";
 
+const QUESTIONS = [
+  "What is your father’s name?",
+  "What is your mother’s name?",
+  "What is your wife’s name?",
+  "What is your firstborn’s name?",
+  "What is the name of your church?",
+  "What was the name of your first secondary school?",
+  "What was the name of your second secondary school?",
+  "What is the name of your spiritual mother?",
+] as const;
 const blank = () => Array.from({ length: 8 }, () => "");
 const strongPin = (pin: string) => /^\d{4}$/.test(pin) && !/^(\d)\1{3}$/.test(pin) &&
   !["0123","1234","2345","3456","4567","5678","6789","9876","8765","7654","6543","5432","4321","3210"].includes(pin);
 
 export function DirectorLeadDeskSecurity() {
   const me = useClinic((state) => state.me());
+  const [password, setPassword] = useState("");
+  const [unlocked, setUnlocked] = useState(false);
+  const [unlockBusy, setUnlockBusy] = useState(false);
   const [hasPrivateCheck, setHasPrivateCheck] = useState(false);
   const [hasDeskPin, setHasDeskPin] = useState(false);
   const [answers, setAnswers] = useState<string[]>(blank);
-  const [centrePin, setCentrePin] = useState("");
-  const [currentDeskPin, setCurrentDeskPin] = useState("");
   const [newPin, setNewPin] = useState("");
   const [confirmPin, setConfirmPin] = useState("");
   const [otp, setOtp] = useState("");
@@ -42,11 +53,34 @@ export function DirectorLeadDeskSecurity() {
       const status = await invoke("status");
       setHasPrivateCheck(status.has_private_check === true);
       setHasDeskPin(status.has_lead_desk_pin === true);
+      setError("");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Security status could not be loaded.");
     }
   }, [invoke]);
-  useEffect(() => { void refresh(); }, [refresh]);
+  useEffect(() => { if (unlocked) void refresh(); }, [unlocked, refresh]);
+
+  const unlockWithPassword = async () => {
+    if (!supabase || !me?.email) { setError("The Director sign-in email is unavailable."); return; }
+    if (!password) { setError("Enter your normal Director login password."); return; }
+    setUnlockBusy(true); setError(""); setMessage("");
+    try {
+      const { data: before, error: sessionError } = await supabase.auth.getSession();
+      if (sessionError || !before.session) throw new Error("Your sign-in session has expired. Sign in again.");
+      const previous = before.session;
+      const { data, error: authError } = await supabase.auth.signInWithPassword({ email: me.email, password });
+      if (authError || !data.user) throw new Error("The login password is incorrect.");
+      if (data.user.id !== previous.user.id) {
+        await supabase.auth.setSession({ access_token: previous.access_token, refresh_token: previous.refresh_token });
+        throw new Error("That password belongs to a different account. Sign in as the Director.");
+      }
+      setPassword("");
+      setUnlocked(true);
+      setMessage("Password verified. Lead Desk PIN management is unlocked for this session.");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Password verification failed.");
+    } finally { setUnlockBusy(false); }
+  };
 
   const validateNewPin = () => {
     if (!strongPin(newPin) || newPin !== confirmPin) throw new Error("Enter and confirm the same less-predictable four-digit PIN.");
@@ -56,11 +90,10 @@ export function DirectorLeadDeskSecurity() {
     setBusy(true); setError(""); setMessage("");
     try {
       validateNewPin();
-      if (!/^\d{4}$/.test(centrePin)) throw new Error("Enter your current Director Centre PIN.");
-      if (answers.some((answer) => answer.trim().length < 3 || answer.trim().length > 120)) throw new Error("Complete all eight private entries.");
-      const result = await invoke("setup", { director_centre_pin: centrePin, new_pin: newPin, answers });
+      if (answers.some((answer) => answer.trim().length < 3 || answer.trim().length > 120)) throw new Error("Complete all eight labelled security answers.");
+      const result = await invoke("setup", { new_pin: newPin, answers });
       setHasPrivateCheck(true); setHasDeskPin(true);
-      setAnswers(blank()); setCentrePin(""); setNewPin(""); setConfirmPin("");
+      setAnswers(blank()); setNewPin(""); setConfirmPin("");
       setMessage(String(result.message || "Separate Lead Desk access is configured."));
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Setup could not be completed."); }
     finally { setBusy(false); }
@@ -70,10 +103,9 @@ export function DirectorLeadDeskSecurity() {
     setBusy(true); setError(""); setMessage("");
     try {
       validateNewPin();
-      if (!/^\d{4}$/.test(currentDeskPin)) throw new Error("Enter your current Lead Desk PIN.");
-      await invoke("change_pin", { current_pin: currentDeskPin, new_pin: newPin });
-      setCurrentDeskPin(""); setNewPin(""); setConfirmPin("");
-      setMessage("Lead Desk PIN changed. Your other PINs were not changed.");
+      await invoke("change_pin", { new_pin: newPin });
+      setNewPin(""); setConfirmPin("");
+      setMessage("Lead Desk PIN changed. Your login password, Director Centre PIN and other account PINs were not changed.");
     } catch (cause) { setError(cause instanceof Error ? cause.message : "The PIN could not be changed."); }
     finally { setBusy(false); }
   };
@@ -85,7 +117,7 @@ export function DirectorLeadDeskSecurity() {
       const { error: otpError } = await supabase.auth.signInWithOtp({ email: me.email, options: { shouldCreateUser: false } });
       if (otpError) throw otpError;
       setOtpRequested(true);
-      setMessage("A one-time code has been requested for the registered Director email. The private entries are also required.");
+      setMessage("A one-time code has been requested for the registered Director email. All eight private answers are also required.");
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Email verification could not be requested. Check email delivery settings."); }
     finally { setBusy(false); }
   };
@@ -96,7 +128,7 @@ export function DirectorLeadDeskSecurity() {
     try {
       validateNewPin();
       if (!/^\d{6}$/.test(otp)) throw new Error("Enter the six-digit email code.");
-      if (answers.some((answer) => answer.trim().length < 3 || answer.trim().length > 120)) throw new Error("Complete all eight private entries.");
+      if (answers.some((answer) => answer.trim().length < 3 || answer.trim().length > 120)) throw new Error("Complete all eight labelled security answers.");
       const { error: verifyError } = await supabase.auth.verifyOtp({ email: me.email, token: otp, type: "email" });
       if (verifyError) throw new Error("The email code is invalid or expired. Request a new code.");
       await invoke("recover_pin", { answers, new_pin: newPin });
@@ -108,29 +140,43 @@ export function DirectorLeadDeskSecurity() {
   };
 
   if (!me || me.id !== "MCA01") return null;
+
   const privateInputs = (
-    <div className="mt-3 grid grid-cols-2 gap-2">
-      {answers.map((answer, index) => <Field key={index} type="password" autoComplete="off" value={answer}
-        onChange={(event) => setAnswers((current) => current.map((item, i) => i === index ? event.target.value : item))}
-        aria-label={"Private entry " + (index + 1)} />)}
+    <div className="mt-3 space-y-3">
+      {QUESTIONS.map((question, index) => (
+        <label key={question} className="block text-sm font-semibold">
+          <span>{index + 1}. {question}</span>
+          <Field className="mt-1" type="password" autoComplete="off" value={answers[index]}
+            onChange={(event) => setAnswers((current) => current.map((item, i) => i === index ? event.target.value : item))}
+            aria-label={"Answer " + (index + 1)} placeholder="Enter your answer" />
+        </label>
+      ))}
     </div>
+  );
+
+  if (!unlocked) return (
+    <Card>
+      <div className="flex items-center gap-2"><ShieldCheck className="size-5 text-clinic" /><h3 className="font-semibold">Verify your Director login</h3></div>
+      <p className="mt-2 text-sm text-muted">Enter the same password you use to sign in to Mathematics Clinic. This is required before you can view or manage your separate Lead Desk PIN. It does not change any PIN.</p>
+      <label className="mt-3 block text-sm font-semibold">Director login password
+        <Field className="mt-1" type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} />
+      </label>
+      {error ? <p role="alert" className="mt-3 text-sm text-miss">{error}</p> : null}
+      <Btn className="mt-3 w-full" disabled={unlockBusy || !password} onClick={() => void unlockWithPassword()}>{unlockBusy ? "Verifying password…" : "Verify password and continue"}</Btn>
+    </Card>
   );
 
   return (
     <div className="space-y-3">
       <Card>
         <div className="flex items-center gap-2"><ShieldCheck className="size-5 text-clinic" /><h3 className="font-semibold">Separate Lead Desk access</h3></div>
-        <p className="mt-2 text-sm text-muted">This PIN is separate from the Director Centre PIN. Only your signed-in Director account can manage it. The Lead Admin cannot reset it.</p>
+        <p className="mt-2 text-sm text-muted">Only the verified Director account can manage this credential. Lead Admins cannot reset or change your personal Lead Desk PIN. Your normal login password is required each time you open these controls.</p>
         <p className="mt-2 text-xs text-muted">{hasDeskPin ? "A separate Lead Desk PIN is configured." : "The separate Lead Desk PIN has not been configured yet."}</p>
       </Card>
       {!hasPrivateCheck || !hasDeskPin ? (
         <Card>
-          <p className="text-sm text-muted">Initial setup requires your current Director Centre PIN and all eight private entries. Entries are masked and stored only as one-way hashes.</p>
-          <label className="mt-3 block text-sm font-semibold">Current Director Centre PIN
-            <Field className="mt-1" type="password" inputMode="numeric" maxLength={4} autoComplete="off" value={centrePin} onChange={(event) => setCentrePin(event.target.value.replace(/\D/g, "").slice(0, 4))} />
-          </label>
+          <p className="text-sm text-muted">Set up your separate Lead Desk PIN. Enter each answer beside its matching question. Answers are normalised and saved only as one-way hashes.</p>
           {privateInputs}
-          <p className="mt-2 text-xs text-muted">Enter the eight responses in the original order you established. Do not share them in chat or with staff.</p>
           <label className="mt-3 block text-sm font-semibold">New Lead Desk PIN
             <Field className="mt-1" type="password" inputMode="numeric" maxLength={4} autoComplete="new-password" value={newPin} onChange={(event) => setNewPin(event.target.value.replace(/\D/g, "").slice(0, 4))} />
           </label>
@@ -143,9 +189,7 @@ export function DirectorLeadDeskSecurity() {
         <>
           <Card>
             <p className="font-semibold">Change Lead Desk PIN</p>
-            <label className="mt-3 block text-sm font-semibold">Current Lead Desk PIN
-              <Field className="mt-1" type="password" inputMode="numeric" maxLength={4} autoComplete="off" value={currentDeskPin} onChange={(event) => setCurrentDeskPin(event.target.value.replace(/\D/g, "").slice(0, 4))} />
-            </label>
+            <p className="mt-1 text-xs text-muted">Your login password has already been verified for this session. You do not need to remember the old Lead Desk PIN to set a new one.</p>
             <label className="mt-3 block text-sm font-semibold">New PIN
               <Field className="mt-1" type="password" inputMode="numeric" maxLength={4} autoComplete="new-password" value={newPin} onChange={(event) => setNewPin(event.target.value.replace(/\D/g, "").slice(0, 4))} />
             </label>
@@ -156,7 +200,7 @@ export function DirectorLeadDeskSecurity() {
           </Card>
           <Card>
             <p className="font-semibold">Forgot the Lead Desk PIN?</p>
-            <p className="mt-1 text-sm text-muted">Email verification alone cannot recover it. All eight private entries are also required. The Lead Admin has no recovery permission.</p>
+            <p className="mt-1 text-sm text-muted">Recovery requires a fresh email one-time code and all eight private answers.</p>
             <Btn className="mt-3 w-full" tone="ghost" disabled={busy} onClick={() => void sendOtp()}>{busy ? "Please wait…" : "Send email verification code"}</Btn>
             {otpRequested ? <>
               <label className="mt-3 block text-sm font-semibold">Six-digit email code
