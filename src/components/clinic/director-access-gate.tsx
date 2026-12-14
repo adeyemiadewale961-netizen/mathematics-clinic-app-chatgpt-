@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { Fingerprint, LockKeyhole } from "lucide-react";
+import { Eye, EyeOff, Fingerprint, LockKeyhole } from "lucide-react";
 import { Btn, Card, Field } from "@/components/clinic/chrome";
 import { supabase } from "@/lib/auth/supabase-client";
 
 export function DirectorAccessGate({ mode, children }: { mode: "staff" | "director"; children: ReactNode }) {
   const [unlocked, setUnlocked] = useState(false);
   const [pin, setPin] = useState("");
+  const [showPin, setShowPin] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [note, setNote] = useState("");
@@ -114,10 +115,10 @@ export function DirectorAccessGate({ mode, children }: { mode: "staff" | "direct
         <h2 className="mt-3 text-center font-display text-2xl text-navy">{title}</h2>
         <p className="mt-2 text-center text-sm text-muted">Enter the four-digit PIN assigned to this protected desk. For the Director, the Lead Desk uses its separate Lead Desk PIN, not the ordinary Clinic PIN. This area locks automatically after two minutes without activity or when the app is put in the background.</p>
         <div className="mt-4 space-y-3">
-          <Field autoFocus type="password" inputMode="numeric" autoComplete="off" autoCapitalize="off" spellCheck={false} enterKeyHint="done" maxLength={4} value={pin}
+          <div className="relative"><Field autoFocus type={showPin ? "text" : "password"} inputMode="numeric" autoComplete="off" autoCapitalize="off" spellCheck={false} enterKeyHint="done" maxLength={4} value={pin}
             onFocus={(event) => event.currentTarget.scrollIntoView({ block: "center", behavior: "smooth" })}
             onChange={(event) => setPin(event.target.value.replace(/\D/g, "").slice(0, 4))}
-            placeholder="4-digit desk PIN" aria-label="4-digit desk PIN" className="scroll-mt-8" />
+            placeholder="4-digit desk PIN" aria-label="4-digit desk PIN" className="scroll-mt-8 pr-12" /><button type="button" aria-label={showPin ? "Hide PIN" : "Show PIN"} onClick={() => setShowPin((value) => !value)} className="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg p-2 text-muted"><span className="sr-only">{showPin ? "Hide PIN" : "Show PIN"}</span>{showPin ? <EyeOff className="size-5"/> : <Eye className="size-5"/>}</button></div>
           {error ? <p role="alert" className="text-sm text-miss">{error}</p> : null}
           {note ? <p role="status" className="text-xs text-muted">{note}</p> : null}
           {busy ? <p role="status" className="text-center text-xs text-muted">Verifying PIN…</p> : null}
