@@ -1054,7 +1054,7 @@ export function ProfileScreen() {
             {entry("Personal information", "View and edit your name, contact and academic details.", "details")}
             {entry("Profile picture", "Submit a new profile picture for review.", "photo")}
             {entry(me.id === "MCA01" ? "Director Centre PIN" : "Change login PIN", "Update only this account PIN.", "pin")}
-            {me.id === "MCA01" ? entry("Protected access", "Manage your separate Lead Desk PIN.", "lead-desk") : null}
+            {me.id === "MCA01" ? entry("Change Lead Desk PIN", "Change the separate four-digit PIN used to unlock your Lead Desk.", "lead-desk") : null}
             {entry("Account access", "Switch accounts, sign out or sign out other devices.", "account")}
             {me.id === "MCA01" ? <button type="button" onClick={() => push({ name: "dmc" })} className="flex min-h-16 w-full items-center justify-between gap-3 py-3 text-left"><span><span className="block text-sm font-extrabold">Director Management Centre</span><span className="mt-1 block text-xs text-muted">Open the separately protected Director area.</span></span><span aria-hidden="true">›</span></button> : null}
           </div>
