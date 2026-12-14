@@ -999,6 +999,7 @@ export function ProfileScreen() {
       }));
       setProfileImageFile(null);
       setProfileImageMessage("Your profile picture has been updated and stored securely.");
+      setView("menu");
     } catch (cause) {
       setProfileImageMessage(cause instanceof Error ? cause.message : "The profile photo could not be submitted.");
     } finally { setProfileImageBusy(false); }
@@ -1049,7 +1050,10 @@ export function ProfileScreen() {
         <>
           <Card>
             <div className="flex items-center gap-3">
-              <img src={me.photo} alt="" className="size-20 shrink-0 rounded-full border border-line object-cover" />
+              <button type="button" onClick={() => { setProfileImageFile(null); setProfileImageMessage(""); setView("photo"); }} aria-label="Change profile picture: take a photo or choose from device" className="group relative size-20 shrink-0 overflow-hidden rounded-full border-2 border-clinic focus:outline-none focus:ring-2 focus:ring-clinic focus:ring-offset-2">
+                <img src={me.photo} alt="" className="size-full object-cover" />
+                <span className="absolute inset-x-0 bottom-0 bg-black/65 py-1 text-center text-[10px] font-bold text-white">Change</span>
+              </button>
               <div className="min-w-0">
                 <h3 className="break-words text-lg font-bold">{me.fullName}</h3>
                 <p className="text-sm text-muted">{compactId(me.id)} · Level {me.level} · {me.role}</p>
@@ -1097,9 +1101,17 @@ export function ProfileScreen() {
       {view === "photo" ? (
         <Card>
           <div className="flex items-center gap-3"><img src={me.photo} alt="" className="size-20 rounded-full border border-line object-cover" /><div><p className="font-semibold">Current picture</p><p className="text-xs text-muted">Your picture is stored in private account storage. Only signed-in app sessions receive a temporary display link.</p></div></div>
-          <label className="mt-4 block text-sm font-semibold">Choose a new picture
-            <input className="mt-2 block w-full text-sm" type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => setProfileImageFile(event.target.files?.[0] ?? null)} />
-          </label>
+          <div className="mt-4 grid grid-cols-2 gap-2">
+            <label className="flex min-h-12 cursor-pointer items-center justify-center rounded-xl border border-line bg-card px-3 py-3 text-center text-sm font-semibold">
+              Take a photo
+              <input className="sr-only" type="file" accept="image/*" capture="environment" disabled={profileImageBusy} onChange={(event) => setProfileImageFile(event.target.files?.[0] ?? null)} />
+            </label>
+            <label className="flex min-h-12 cursor-pointer items-center justify-center rounded-xl border border-line bg-card px-3 py-3 text-center text-sm font-semibold">
+              Choose from device
+              <input className="sr-only" type="file" accept="image/jpeg,image/png,image/webp,image/*" disabled={profileImageBusy} onChange={(event) => setProfileImageFile(event.target.files?.[0] ?? null)} />
+            </label>
+          </div>
+          {profileImageFile ? <p className="mt-3 break-all text-xs text-muted">Selected: {profileImageFile.name}</p> : <p className="mt-3 text-xs text-muted">Take a fresh picture or select one from your phone. Your picture will appear in your profile after it is saved.</p>}
           {profileImageMessage ? <p role="status" className="mt-3 text-sm text-muted">{profileImageMessage}</p> : null}
           <Btn className="mt-3 w-full" disabled={!profileImageFile || profileImageBusy} onClick={() => void savePhoto()}>{profileImageBusy ? "Submitting…" : "Save new picture"}</Btn>
         </Card>
