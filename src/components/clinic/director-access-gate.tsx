@@ -117,7 +117,7 @@ export function DirectorAccessGate({ mode, children }: { mode: "staff" | "direct
           className="mt-3 flex min-h-11 w-full items-center justify-center gap-2 rounded-2xl border border-line px-3 text-sm font-semibold disabled:opacity-50">
           <Fingerprint className="size-5" /> Use fingerprint / device passkey
         </button>
-        <p className="mt-2 text-center text-[11px] text-muted">Fingerprint unlock requires a passkey registered for this account and enabled in Supabase. The four-digit PIN remains available.</p>
+        <p className="mt-2 text-center text-[11px] text-muted">Register your device first in Profile → Protected access. The fingerprint prompt is provided by Android; your four-digit PIN remains available as backup.</p>
       </Card>
     </div>
   );
