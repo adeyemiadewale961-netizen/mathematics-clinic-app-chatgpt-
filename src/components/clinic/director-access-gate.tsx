@@ -50,7 +50,7 @@ export function DirectorAccessGate({ mode, children }: { mode: "staff" | "direct
   const submitPin = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!supabase) { setError("Secure sign-in is not configured."); return; }
-    if (!/^\d{4}$/.test(pin)) { setError("Enter your four-digit Clinic PIN."); return; }
+    if (!/^\d{4}$/.test(pin)) { setError("Enter the four-digit PIN for this protected desk."); return; }
     setBusy(true); setError("");
     try {
       const { data, error: invokeError } = await supabase.functions.invoke("clinic-staff-unlock", {
@@ -104,11 +104,11 @@ export function DirectorAccessGate({ mode, children }: { mode: "staff" | "direct
       <Card className="w-full">
         <div className="mx-auto flex size-14 items-center justify-center rounded-full bg-mist text-navy"><LockKeyhole className="size-7" /></div>
         <h2 className="mt-3 text-center font-display text-2xl text-navy">{title}</h2>
-        <p className="mt-2 text-center text-sm text-muted">Enter your Clinic PIN to open this protected area. It locks automatically after 15 seconds without activity or when the app is put in the background.</p>
+        <p className="mt-2 text-center text-sm text-muted">Enter the four-digit PIN assigned to this protected desk. For the Director, the Lead Desk uses its separate Lead Desk PIN, not the ordinary Clinic PIN. This area locks automatically after 15 seconds without activity or when the app is put in the background.</p>
         <form className="mt-4 space-y-3" onSubmit={(event) => void submitPin(event)}>
           <Field autoFocus type="password" inputMode="numeric" autoComplete="current-password" maxLength={4} value={pin}
             onChange={(event) => setPin(event.target.value.replace(/\D/g, "").slice(0, 4))}
-            placeholder="4-digit Clinic PIN" aria-label="4-digit Clinic PIN" />
+            placeholder="4-digit desk PIN" aria-label="4-digit desk PIN" />
           {error ? <p role="alert" className="text-sm text-miss">{error}</p> : null}
           {note ? <p role="status" className="text-xs text-muted">{note}</p> : null}
           <Btn className="w-full" type="submit" disabled={busy || pin.length !== 4}>{busy ? "Verifying…" : "Unlock"}</Btn>
@@ -117,7 +117,7 @@ export function DirectorAccessGate({ mode, children }: { mode: "staff" | "direct
           className="mt-3 flex min-h-11 w-full items-center justify-center gap-2 rounded-2xl border border-line px-3 text-sm font-semibold disabled:opacity-50">
           <Fingerprint className="size-5" /> Use fingerprint / device passkey
         </button>
-        <p className="mt-2 text-center text-[11px] text-muted">Register your device first in Profile → Protected access. The fingerprint prompt is provided by Android; your four-digit PIN remains available as backup.</p>
+        <p className="mt-2 text-center text-[11px] text-muted">Register your device first in Profile → Lead Desk PIN & Recovery. The fingerprint prompt is provided by Android; your four-digit PIN remains available as backup.</p>
       </Card>
     </div>
   );
