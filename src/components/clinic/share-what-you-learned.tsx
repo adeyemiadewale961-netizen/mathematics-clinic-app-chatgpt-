@@ -3,8 +3,9 @@ import { ArrowLeft, Camera, Download, Share2, Square } from "lucide-react";
 import { Btn, Card } from "@/components/clinic/chrome";
 import { useClinic } from "@/lib/clinic/store";
 
-const PLAY_URL_KEY = "mc_google_play_url";
 const LOGO_URL = "/brand/logo.jpg";
+const MAX_RECORDING_SECONDS = 90;
+const PROMO_CAPTION = "Download on Google Play Store";
 
 function preferredVideoType() {
   return ["video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm"]
@@ -20,14 +21,17 @@ export function ShareWhatYouLearned() {
   const recorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
   const animationRef = useRef<number | null>(null);
+  const limitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const countdownRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const [recording, setRecording] = useState(false);
   const [videoUrl, setVideoUrl] = useState("");
   const [error, setError] = useState("");
-  const [playUrl, setPlayUrl] = useState(() => localStorage.getItem(PLAY_URL_KEY) || "");
-  const [showLinkSetup, setShowLinkSetup] = useState(false);
+  const [secondsLeft, setSecondsLeft] = useState(MAX_RECORDING_SECONDS);
 
   useEffect(() => () => {
     if (animationRef.current !== null) cancelAnimationFrame(animationRef.current);
+    if (limitTimerRef.current) clearTimeout(limitTimerRef.current);
+    if (countdownRef.current) clearInterval(countdownRef.current);
     streamRef.current?.getTracks().forEach((track) => track.stop());
     if (videoUrl) URL.revokeObjectURL(videoUrl);
   }, [videoUrl]);
@@ -80,6 +84,16 @@ export function ShareWhatYouLearned() {
         ctx.shadowBlur = 10;
         ctx.drawImage(logo, x, y, logoWidth, logoHeight);
         ctx.restore();
+        const captionHeight = Math.max(54, Math.round(canvas.height * 0.075));
+        ctx.save();
+        ctx.fillStyle = "rgba(0,0,0,0.78)";
+        ctx.fillRect(0, canvas.height - captionHeight, canvas.width, captionHeight);
+        ctx.fillStyle = "#ffffff";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.font = "bold " + Math.max(25, Math.round(canvas.width * 0.043)) + "px Arial, sans-serif";
+        ctx.fillText(PROMO_CAPTION, canvas.width / 2, canvas.height - captionHeight / 2, canvas.width - 28);
+        ctx.restore();
         x += dx; y += dy;
         if (x <= 0 || x + logoWidth >= canvas.width) dx *= -1;
         if (y <= 0 || y + logoHeight >= canvas.height) dy *= -1;
@@ -101,13 +115,24 @@ export function ShareWhatYouLearned() {
         const nextUrl = URL.createObjectURL(blob);
         setVideoUrl((old) => { if (old) URL.revokeObjectURL(old); return nextUrl; });
         if (animationRef.current !== null) cancelAnimationFrame(animationRef.current);
+        if (limitTimerRef.current) clearTimeout(limitTimerRef.current);
+        if (countdownRef.current) clearInterval(countdownRef.current);
         output.getTracks().forEach((track) => track.stop());
         cameraStream.getTracks().forEach((track) => track.stop());
         streamRef.current = null;
         if (videoRef.current) videoRef.current.srcObject = null;
       };
       recorder.start(250);
+      setSecondsLeft(MAX_RECORDING_SECONDS);
       setRecording(true);
+      const startedAt = Date.now();
+      countdownRef.current = setInterval(() => {
+        setSecondsLeft(Math.max(0, MAX_RECORDING_SECONDS - Math.floor((Date.now() - startedAt) / 1000)));
+      }, 250);
+      limitTimerRef.current = setTimeout(() => {
+        if (recorderRef.current?.state === "recording") recorderRef.current.stop();
+        setRecording(false);
+      }, MAX_RECORDING_SECONDS * 1000);
     } catch (e) {
       streamRef.current?.getTracks().forEach((track) => track.stop());
       streamRef.current = null;
@@ -116,6 +141,8 @@ export function ShareWhatYouLearned() {
   }
 
   function stopRecording() {
+    if (limitTimerRef.current) clearTimeout(limitTimerRef.current);
+    if (countdownRef.current) clearInterval(countdownRef.current);
     if (recorderRef.current?.state === "recording") recorderRef.current.stop();
     setRecording(false);
   }
@@ -134,7 +161,7 @@ export function ShareWhatYouLearned() {
     if (!videoUrl) return;
     const blob = await (await fetch(videoUrl)).blob();
     const file = new File([blob], "mathematics-clinic-learning-video.webm", { type: blob.type || "video/webm" });
-    const text = `I shared what I learned on Mathematics Clinic!${playUrl ? `\nGet the app: ${playUrl}` : ""}`;
+    const text = `I shared what I learned on Mathematics Clinic!\n${PROMO_CAPTION}`;
     try {
       if (navigator.share && (!navigator.canShare || navigator.canShare({ files: [file] }))) {
         await navigator.share({ files: [file], title: "Share what you learned", text });
@@ -151,13 +178,13 @@ export function ShareWhatYouLearned() {
   const canEditLink = me?.role === "lead";
   return <div className="space-y-3">
     <div className="flex items-center gap-2"><Btn tone="ghost" onClick={() => pop()}><ArrowLeft className="size-4"/> Back</Btn><h2 className="font-display text-2xl text-navy">Share what you learned</h2></div>
-    <Card><p className="text-sm text-muted">Record a short video telling others what you learned. Your Mathematics Clinic logo moves across the video and stays on the saved recording. The video is saved on your phone when you choose Save or Share; it is not uploaded.</p>
+    <Card><p className="text-sm text-muted">Record up to 90 seconds telling others what you learned. Your moving Mathematics Clinic logo and the “Download on Google Play Store” promotional caption are permanently included in the video. Save it to your phone or share it; it is not uploaded by this feature.</p>
       <div className="relative mt-3 h-[48vh] min-h-[300px] max-h-[620px] w-full overflow-hidden rounded-2xl bg-black">
         <video ref={videoRef} className="absolute inset-0 h-full w-full object-cover" playsInline muted controls={Boolean(videoUrl)} src={videoUrl || undefined} />
         {recording ? <div className="pointer-events-none absolute inset-0 overflow-hidden">
           <style>{`@keyframes mc-logo-roam{0%{left:2%;top:3%}25%{left:75%;top:18%}50%{left:55%;top:78%}75%{left:4%;top:58%}100%{left:2%;top:3%}}`}</style>
           <img src={LOGO_URL} alt="Mathematics Clinic watermark" className="absolute w-24 max-w-[24%] drop-shadow-lg" style={{ animation: "mc-logo-roam 9s linear infinite" }}/>
-          <span className="absolute left-3 top-3 rounded-full bg-red-600 px-2 py-1 text-xs font-bold text-white">● REC</span>
+          <span className="absolute left-3 top-3 rounded-full bg-red-600 px-2 py-1 text-xs font-bold text-white">● REC · {secondsLeft}s</span>
         </div> : null}
         {!recording && !videoUrl ? <div className="absolute inset-0 grid place-items-center text-center text-white"><div><Camera className="mx-auto size-14"/><p className="mt-2 text-sm font-semibold">Your camera preview will appear here</p></div></div> : null}
       </div>
@@ -168,9 +195,6 @@ export function ShareWhatYouLearned() {
       </div>
       {error ? <p role="status" className="mt-2 text-sm text-red-700">{error}</p> : null}
     </Card>
-    <Card><div className="flex items-center justify-between gap-2"><p className="font-semibold">Mathematics Clinic download link</p>{canEditLink ? <Btn tone="ghost" onClick={() => setShowLinkSetup((v) => !v)}>{showLinkSetup ? "Close" : "Set link"}</Btn> : null}</div>
-      {playUrl ? <p className="mt-1 break-all text-sm text-muted">{playUrl}</p> : <p className="mt-1 text-sm text-muted">The Director has not added the app download link yet.</p>}
-      {canEditLink && showLinkSetup ? <form className="mt-2 flex gap-2" onSubmit={(e) => {e.preventDefault(); const value=(e.currentTarget.elements.namedItem("playUrl") as HTMLInputElement).value.trim(); try { const parsed=new URL(value); if (parsed.protocol !== "https:") throw new Error(); localStorage.setItem(PLAY_URL_KEY,value); setPlayUrl(value); setShowLinkSetup(false); } catch { setError("Enter a valid https:// Google Play listing URL."); } }}><input name="playUrl" defaultValue={playUrl} placeholder="https://play.google.com/store/apps/details?id=…" className="min-w-0 flex-1 rounded-xl border border-line bg-card px-3 text-sm"/><Btn type="submit">Save</Btn></form> : null}
-    </Card>
+
   </div>;
 }
