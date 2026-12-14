@@ -19,6 +19,16 @@
 - Private Customer Care audio rooms must only admit the learner who dialled and the staff account that answered that exact call.
 - Do not restore the retired `care_call_requests` queue implementation.
 
+## Parallel coding-agent workflow
+
+- The project owner wants work divided between ChatGPT and GitHub Copilot when Copilot cloud agent is available.
+- ChatGPT coordinates the blueprint, audits implementation, defines bounded work packages, reviews all diffs and CI, and owns workstreams not assigned to Copilot.
+- Copilot receives one clearly scoped GitHub issue at a time, works only on its own feature branch, and opens a pull request. Do not assign overlapping files/workstreams to two agents simultaneously.
+- Creating an issue does not start Copilot. A user with eligible GitHub Copilot cloud-agent access must explicitly select **Copilot** in the issue's Assignees menu. Cloud agent requires an eligible paid GitHub Copilot plan; never promise autonomous Copilot work on a free plan.
+- Agents must inspect current code, migrations, RLS and existing workflows before implementation; reuse existing architecture; add tests; and report unresolved owner decisions rather than guessing.
+- No agent may merge a pull request, apply a live database migration, deploy an Edge Function, or change production settings without separate explicit owner approval.
+- ChatGPT must review Copilot's pull request, security boundaries and required CI before recommending merge.
+
 ## Database and deployment safety
 
 - Never apply a migration to the live Supabase project without separate, explicit owner approval.
