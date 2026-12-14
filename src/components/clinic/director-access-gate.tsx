@@ -23,7 +23,7 @@ export function DirectorAccessGate({ mode, children }: { mode: "staff" | "direct
 
   const armIdleLock = useCallback(() => {
     if (timer.current !== null) window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(lock, 15_000);
+    timer.current = window.setTimeout(lock, 120_000);
   }, [lock]);
 
   useEffect(() => {
@@ -110,7 +110,7 @@ export function DirectorAccessGate({ mode, children }: { mode: "staff" | "direct
       <Card className="w-full">
         <div className="mx-auto flex size-14 items-center justify-center rounded-full bg-mist text-navy"><LockKeyhole className="size-7" /></div>
         <h2 className="mt-3 text-center font-display text-2xl text-navy">{title}</h2>
-        <p className="mt-2 text-center text-sm text-muted">Enter the four-digit PIN assigned to this protected desk. For the Director, the Lead Desk uses its separate Lead Desk PIN, not the ordinary Clinic PIN. This area locks automatically after 15 seconds without activity or when the app is put in the background.</p>
+        <p className="mt-2 text-center text-sm text-muted">Enter the four-digit PIN assigned to this protected desk. For the Director, the Lead Desk uses its separate Lead Desk PIN, not the ordinary Clinic PIN. This area locks automatically after two minutes without activity or when the app is put in the background.</p>
         <div className="mt-4 space-y-3">
           <Field autoFocus type="password" inputMode="numeric" autoComplete="current-password" maxLength={4} value={pin}
             onChange={(event) => setPin(event.target.value.replace(/\D/g, "").slice(0, 4))}
