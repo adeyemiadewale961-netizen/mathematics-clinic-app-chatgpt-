@@ -31,9 +31,15 @@ export function DirectorAccessGate({ mode, children }: { mode: "staff" | "direct
   useEffect(() => {
     if (!unlocked) return;
     const activity = () => armIdleLock();
+    // Android's native file picker temporarily backgrounds the WebView.
+    // Do not treat that as leaving the protected desk: pause the idle timer
+    // while the system picker is open, then resume it when the app returns.
     const visibility = () => {
-      if (document.visibilityState !== "visible") lock();
-      else armIdleLock();
+      if (document.visibilityState === "visible") armIdleLock();
+      else if (timer.current !== null) {
+        window.clearTimeout(timer.current);
+        timer.current = null;
+      }
     };
     for (const eventName of ["pointerdown", "keydown", "touchstart", "click"]) {
       document.addEventListener(eventName, activity, { passive: true });
