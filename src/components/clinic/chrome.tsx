@@ -271,7 +271,7 @@ export function Shell({ children }: { children: ReactNode }) {
         if (!main.includes("ttt")) main.push("ttt");
         setMenuMain(main);
         if (hiddenRow?.item_order) {
-          const hidden = [...new Set((hiddenRow.item_order as string[]).filter((id): id is TabId => allowed.includes(id as Exclude<TabId, "more">)))].filter((id) => id !== "home" && id !== "ttt");
+          const hidden = [...new Set((hiddenRow.item_order as string[]).filter((id): id is TabId => allowed.includes(id as Exclude<TabId, "more">)))].filter((id) => !["home", "lessons", "competitions", "ttt"].includes(id));
           setMenuHidden(hidden);
         }
       }
