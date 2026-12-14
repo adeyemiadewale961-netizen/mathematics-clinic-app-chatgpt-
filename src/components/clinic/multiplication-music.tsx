@@ -59,6 +59,23 @@ export function MultiplicationMusicControls() {
     }
     setUploading(key); setError(""); setMessage("");
     try {
+      // The Director has already passed the Director-panel gate. Re-check the
+      // live Supabase identity and global Director grant before touching Storage;
+      // do not ask for a second, unrelated PIN inside the upload control.
+      const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+      if (sessionError || !sessionData.session) {
+        throw new Error("Your Director session has expired. Sign in to the Director account again.");
+      }
+      const { data: authData, error: authError } = await supabase.auth.getUser(sessionData.session.access_token);
+      if (authError || authData.user?.id !== sessionData.session.user.id) {
+        throw new Error("The signed-in Director account could not be verified. Please sign in again.");
+      }
+      const { data: isDirector, error: roleError } = await supabase.rpc("mc_current_user_has_role", {
+        p_roles: ["director"],
+      });
+      if (roleError) throw new Error("Director upload permission could not be checked. Please refresh the Director panel and try again.");
+      if (isDirector !== true) throw new Error("This upload requires the Global Director account. Sign out and sign in with that account.");
+
       const extension = file.name.split(".").pop()?.toLowerCase().replace(/[^a-z0-9]/g, "") || "mp4";
       const path = `multiplication-${key}.${extension}`;
       const { error: uploadError } = await supabase.storage.from("mc-multiplication-music")
