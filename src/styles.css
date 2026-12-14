@@ -15,7 +15,7 @@
   --color-paper: #eef3ec;
   --color-card: #f7faf6;
   --color-line: #d5e0d4;
-  --color-muted: #3d4f46;
+  --color-muted: #718078;
   --color-miss: #9a3d3d;
   --color-mist: #e3ebe2;
   --color-bar: #0c3d7a;
@@ -29,7 +29,7 @@ html[data-theme="soft"] {
   --color-paper: #0e1626;
   --color-card: #162033;
   --color-line: #2a3a52;
-  --color-muted: #c5d2e2;
+  --color-muted: #a5b3c4;
   --color-miss: #f0a3a3;
   --color-mist: #1c2940;
   --color-bar: #0c3d7a;
@@ -57,8 +57,10 @@ html[data-size="xl"] { font-size: 21px; }
   [role="button"]:not(:disabled) {
     cursor: pointer;
   }
-  h1, h2, h3 { text-wrap: balance; }
+  h1, h2, h3, h4 { text-wrap: balance; font-weight: 800; }
+  label { font-weight: 800; }
   p { text-wrap: pretty; }
+  .text-muted { color: var(--color-muted); }
 }
 
 @utility font-display {
