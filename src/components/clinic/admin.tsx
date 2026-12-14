@@ -332,7 +332,7 @@ export function MultiplicationControls() {
   const [settings, setSettings] = useState({
     enabled: true, competition_minute: 30, progressive_per_hour: 2,
     school_start_hour: 7, school_end_hour: 15,
-    level1_seconds: 7, level2_seconds: 5, level3_seconds: 3,
+    level1_seconds: 20, level2_seconds: 12, level3_seconds: 8,
   });
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -379,24 +379,25 @@ export function MultiplicationControls() {
   return (
     <Card>
       <h3 className="font-semibold">Multiplication table schedule and difficulty</h3>
-      <p className="mt-1 text-xs text-muted">Nigeria time (Africa/Lagos): progressive at every hour's :00 (or :15 if the learner missed :00), challenge at :30, and the second progressive at :50. Runs from 3 p.m. to 10 p.m. only, and never interrupts lessons, videos, competitions or practice.</p>
+      <p className="mt-1 text-xs text-muted">These settings control the personal progressive sessions and the separate hourly state/national challenge. Times use Nigeria time (Africa/Lagos).</p>
       {loading ? <p className="mt-2 text-sm text-muted">Loading settings…</p> : <>
         <label className="mt-3 flex items-center gap-2 text-sm font-semibold">
           <input type="checkbox" checked={settings.enabled} onChange={(event) => setSettings((current) => ({ ...current, enabled: event.target.checked }))} />
           Enable multiplication activities
         </label>
         <div className="mt-3 grid grid-cols-2 gap-3">
-          <div className="col-span-2 rounded-xl bg-mist p-3 text-xs font-semibold text-navy">Fixed daily slots: :00 progressive · :15 backup only · :30 challenge · :50 progressive.</div>
+          {numberField("competition_minute", "Hourly challenge minute", 0, 59, "Default 30 means 4:30, 5:30, 6:30…")}
+          {numberField("progressive_per_hour", "Progressive sessions per hour", 0, 6, "Default: 2 personal sessions")}
           {numberField("school_start_hour", "School starts (hour)", 0, 23, "Default 07:00")}
           {numberField("school_end_hour", "School ends (hour)", 1, 24, "Default 15:00")}
         </div>
         <h4 className="mt-4 text-sm font-semibold">Time allowed per answer</h4>
         <div className="mt-2 grid grid-cols-3 gap-2">
-          {numberField("level1_seconds", "Level 1", 1, 60, "Seconds")}
-          {numberField("level2_seconds", "Level 2", 1, 60, "Seconds")}
-          {numberField("level3_seconds", "Level 3", 1, 60, "Seconds")}
+          {numberField("level1_seconds", "Level 1", 5, 60, "Seconds")}
+          {numberField("level2_seconds", "Level 2", 5, 60, "Seconds")}
+          {numberField("level3_seconds", "Level 3", 5, 60, "Seconds")}
         </div>
-        <p className="mt-2 text-xs text-muted">Defaults: Level 1 is 7 seconds, Level 2 is 5 seconds, and Level 3 is 3 seconds. Each fact gets one second faster after every correct, on-time answer, down to one second.</p>
+        <p className="mt-2 text-xs text-muted">Defaults are 20 seconds for Level 1, 12 seconds for Level 2, and 8 seconds for Level 3. The third level is the shortest.</p>
         {error ? <p role="alert" className="mt-2 text-sm text-miss">{error}</p> : null}
         {message ? <p className="mt-2 text-sm text-clinic">{message}</p> : null}
         <Btn className="mt-3 w-full" disabled={saving} onClick={() => void save()}>{saving ? "Saving…" : "Save multiplication settings"}</Btn>

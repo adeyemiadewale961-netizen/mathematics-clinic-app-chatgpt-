@@ -46,10 +46,6 @@ export function MultiplicationChallenge() {
   const [answer, setAnswer] = useState("");
   const [listening, setListening] = useState(false);
   const [checking, setChecking] = useState(false);
-  const [questionTimeLimit, setQuestionTimeLimit] = useState(7);
-  const [countdown, setCountdown] = useState(7);
-  const [questionTimerReady, setQuestionTimerReady] = useState(false);
-  const autoSubmitKey = useRef("");
   const [awaitingNext, setAwaitingNext] = useState(false);
   const [feedback, setFeedback] = useState("");
   const [result, setResult] = useState<{ mode: "progressive" | "hourly_challenge"; correct: number; total: number; table?: number } | null>(null);
@@ -90,25 +86,18 @@ export function MultiplicationChallenge() {
     return () => window.clearTimeout(focus);
   }, [activity?.session_id, questionIndex, result, awaitingNext]);
 
-  // Read multiplication questions aloud with the clearest available English male voice.
-  // Android WebView exposes the voices installed on the device; prefer explicitly male voices.
   const speak = useCallback((text: string, onEnd?: () => void) => {
-    if (!("speechSynthesis" in window) || typeof SpeechSynthesisUtterance === "undefined") return false;
-    const synthesis = window.speechSynthesis;
-    synthesis.cancel();
-    const voices = synthesis.getVoices();
-    const englishVoices = voices.filter((voice) => /^en([_-]|$)/i.test(voice.lang) && !/female|woman/i.test(voice.name));
-    const maleVoice = englishVoices.find((voice) =>
-      /male|david|mark|daniel|george|james|guy|ryan|arthur|oliver|tom|fred|matthew|alex/i.test(voice.name)
-    ) ?? englishVoices.find((voice) => /google|microsoft|english/i.test(voice.name));
+    if (typeof window === "undefined" || !("speechSynthesis" in window)) return false;
+    window.speechSynthesis.cancel();
     const utterance = new SpeechSynthesisUtterance(text);
-    if (maleVoice) utterance.voice = maleVoice;
-    utterance.lang = maleVoice?.lang ?? "en-GB";
-    utterance.rate = 0.98;
-    utterance.pitch = 1.12;
-    utterance.volume = 1;
-    if (onEnd) utterance.onend = onEnd;
-    synthesis.speak(utterance);
+    utterance.lang = "en-NG";
+    utterance.rate = 0.92;
+    const voices = window.speechSynthesis.getVoices();
+    utterance.voice = voices.find((voice) => voice.lang.toLowerCase() === "en-ng")
+      ?? voices.find((voice) => voice.lang.toLowerCase().startsWith("en-gb"))
+      ?? voices.find((voice) => voice.lang.toLowerCase().startsWith("en")) ?? null;
+    if (onEnd) { utterance.onend = onEnd; utterance.onerror = onEnd; }
+    window.speechSynthesis.speak(utterance);
     return true;
   }, []);
 
@@ -157,16 +146,10 @@ export function MultiplicationChallenge() {
     if (rpcError) throw rpcError;
     const next = data as MultiplicationActivity & { available: boolean };
     if (!next?.available) return;
-    if (next.awaiting_next) {
-      const { data: advanced, error: advanceError } = await supabase.rpc("mc_advance_multiplication_session", { p_session_id: next.session_id });
-      if (advanceError) throw advanceError;
-      if (advanced !== true) throw new Error("The next multiplication question could not be resumed.");
-    }
     setActivity(next);
-    setQuestionIndex(next.question_index);
-    setAwaitingNext(false);
-    setAnswer("");
-    setFeedback("");
+    setQuestionIndex(next.awaiting_next ? Math.max(0, next.question_index - 1) : next.question_index);
+    setAwaitingNext(Boolean(next.awaiting_next));
+    if (next.awaiting_next) setFeedback("Your answer has been saved. Press Next to continue.");
   }, []);
 
   useEffect(() => {
@@ -203,19 +186,15 @@ export function MultiplicationChallenge() {
     const key = activity.session_id + ":" + questionIndex;
     if (spokenPromptKey.current === key) return;
     spokenPromptKey.current = key;
-    const spokenQuestion = question.prompt.replace(/(\d+)\s*[×x]\s*(\d+)\s*=\s*\?/, (_match, left: string, right: string) => `${left} times ${right}`);
-    speak(spokenQuestion);
+    // Questions are visual-first; typing never waits for speech or a tone.
   }, [activity, questionIndex, result, awaitingNext, speak, soundReadyCue]);
 
-  const question = activity?.questions?.[questionIndex];
-
-  const submitNext = async (forcedAnswer?: number) => {
-    if (!supabase || !activity || checking || awaitingNext || (forcedAnswer === undefined && !/^\d+$/.test(answer.trim()))) return;
-    const submittedAnswer = forcedAnswer ?? Number(answer.trim());
+  const submitNext = async () => {
+    if (!supabase || !activity || checking || awaitingNext || !/^\d+$/.test(answer.trim())) return;
     setChecking(true); setError("");
     try {
       const { data, error: rpcError } = await supabase.rpc("mc_submit_multiplication_session_answer", {
-        p_session_id: activity.session_id, p_answer: submittedAnswer,
+        p_session_id: activity.session_id, p_answer: Number(answer.trim()),
       });
       if (rpcError) throw rpcError;
       const response = data as { correct: boolean; completed: boolean; correct_count: number; total: number; question_number: number; time_expired?: boolean };
@@ -248,66 +227,25 @@ export function MultiplicationChallenge() {
         }
       }
     } catch (cause) {
-      autoSubmitKey.current = "";
       setError(cause instanceof Error ? cause.message : "Your answer could not be checked. Please try again.");
     } finally { setChecking(false); }
   };
 
-  useEffect(() => {
-    if (!activity || !question || result || awaitingNext || checking) return;
-    let active = true;
-    setQuestionTimeLimit(activity.seconds_per_question || 7);
-    setQuestionTimerReady(false);
-    if (supabase) {
-      void supabase.rpc("mc_get_multiplication_question_time_limit", { p_session_id: activity.session_id })
-        .then(({ data, error: rpcError }) => {
-          if (active) {
-            if (!rpcError && Number.isFinite(Number(data))) setQuestionTimeLimit(Math.max(1, Number(data)));
-            setQuestionTimerReady(true);
-          }
-        });
-    } else setQuestionTimerReady(true);
-    return () => { active = false; };
-  }, [activity?.session_id, questionIndex, question?.prompt, result, awaitingNext, checking]);
-
-  useEffect(() => {
-    if (!activity || !question || result || awaitingNext || checking || !questionTimerReady) return;
-    const key = activity.session_id + ":" + questionIndex;
-    const duration = Math.max(1, questionTimeLimit);
-    const startedAt = Date.now();
-    setCountdown(duration);
-    const timer = window.setInterval(() => {
-      const remaining = Math.max(0, duration - Math.floor((Date.now() - startedAt) / 1000));
-      setCountdown(remaining);
-      if (remaining === 0) {
-        window.clearInterval(timer);
-        if (autoSubmitKey.current !== key) {
-          autoSubmitKey.current = key;
-          void submitNext(-1);
-        }
-      }
-    }, 100);
-    return () => window.clearInterval(timer);
-  }, [activity?.session_id, questionIndex, question?.prompt, questionTimeLimit, questionTimerReady, result, awaitingNext, checking]);
-
-  useEffect(() => {
-    if (!activity || !question || result || awaitingNext || checking || !answer.trim()) return;
-    const match = question.prompt.match(/(\d+)\s*[×x]\s*(\d+)/i);
-    if (!match) return;
-    const expected = Number(match[1]) * Number(match[2]);
-    const digits = answer.trim();
-    const ready = expected < 10 ? digits.length >= 1 : digits.length >= 2;
-    if (!ready) return;
-    const key = activity.session_id + ":" + questionIndex;
-    if (autoSubmitKey.current === key) return;
-    autoSubmitKey.current = key;
-    void submitNext(Number(digits));
-  }, [answer, activity?.session_id, questionIndex, question?.prompt, result, awaitingNext, checking]);
-
-
-
+  const nextQuestion = async () => {
+    if (!supabase || !activity || !awaitingNext || checking) return;
+    setChecking(true);
+    try {
+      const { data, error: rpcError } = await supabase.rpc("mc_advance_multiplication_session", { p_session_id: activity.session_id });
+      if (rpcError) throw rpcError;
+      if (data !== true) throw new Error("The next question could not be opened. Please try again.");
+      setQuestionIndex((value) => value + 1); setAwaitingNext(false); setFeedback(""); setAnswer("");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "The next question could not be opened.");
+    } finally { setChecking(false); }
+  };
 
   if (!me || me.role !== "student" || busy || (!activity && !result)) return null;
+  const question = activity?.questions?.[questionIndex];
   const closeFinished = () => { setResult(null); setActivity(null); setAnswer(""); setFeedback(""); };
   return (
     <div className="fixed inset-x-0 top-0 z-[80] flex justify-center overflow-hidden bg-black/70 p-2"
@@ -341,11 +279,12 @@ export function MultiplicationChallenge() {
             <h2 className="font-display text-2xl text-navy">
               {activity.activity_type === "progressive" ? "Progressive table " + activity.table_number : "Multiplication table challenge"}
             </h2>
-            <div className="flex items-center justify-between text-xs font-bold text-muted"><span>{questionIndex + 1} / {activity.questions.length}</span><span className="rounded-full bg-clinic/10 px-3 py-1 text-clinic">Time: {countdown}</span></div>
+            <p className="text-center text-xs font-bold text-muted">{questionIndex + 1} / {activity.questions.length}</p>
             <div className="rounded-2xl bg-mist px-3 py-3 text-center">
               <p className="text-3xl font-extrabold leading-tight tabular-nums text-navy">{question?.prompt ?? "Loading question…"}</p>
-              <button type="button" onClick={() => { if (question) speak(question.prompt.replace(/(\d+)\s*[×x]\s*(\d+)\s*=\s*\?/, (_match, left: string, right: string) => `${left} times ${right}`)); }} className="mx-auto mt-3 inline-flex min-h-10 items-center gap-2 rounded-full border border-line px-4 text-sm font-semibold text-muted" aria-label="Read multiplication question aloud">
-                <Volume2 className="size-4" /> Bright male read-aloud · tap to repeat
+              <button type="button" onClick={() => question && speak(question.prompt.replace(/×/g, " times ").replace(/=/g, " equals ") + ". Speak your answer after the tone.", soundReadyCue)}
+                className="mx-auto mt-3 inline-flex min-h-10 items-center gap-2 rounded-full border border-line px-4 text-sm font-semibold text-navy" aria-label="Read question aloud">
+                <Volume2 className="size-4" /> Read question aloud
               </button>
             </div>
             {awaitingNext ? (
@@ -353,22 +292,28 @@ export function MultiplicationChallenge() {
                 <p className="font-semibold text-navy">{feedback}</p>
               </div>
             ) : null}
-            <div className="sticky bottom-0 z-10 flex items-center gap-2 bg-card py-2 pb-[env(safe-area-inset-bottom)]">
+            <div className="flex items-center gap-2">
+              <Btn tone="clinic" className="min-h-14 shrink-0 rounded-2xl px-4 text-base font-extrabold shadow-md"
+                disabled={checking || (!awaitingNext && (!/^\d+$/.test(answer.trim()) || !question))}
+                onClick={() => void (awaitingNext ? nextQuestion() : submitNext())}>
+                {checking ? "Wait…" : "Next"}
+              </Btn>
               <input ref={answerInput} autoFocus inputMode="numeric" type="text" pattern="[0-9]*" enterKeyHint="done"
                 value={answer} disabled={awaitingNext || checking}
-                onFocus={(event) => { const input = event.currentTarget; window.setTimeout(() => input.scrollIntoView({ block: "center", behavior: "smooth" }), 120); }}
-                onChange={(event) => setAnswer(event.target.value.replace(/[^0-9]/g, "").slice(0, 2))}
-                placeholder="Answer" aria-label="Answer box"
+                onChange={(event) => setAnswer(event.target.value.replace(/[^0-9]/g, "").slice(0, 3))}
+                placeholder="" aria-label="Answer box"
                 className="min-h-14 min-w-0 flex-1 rounded-2xl border-2 border-line bg-card px-3 text-xl font-bold text-ink text-center" />
-              <button type="button" aria-label={listening ? "Stop voice input" : "Speak answer"}
+              {!awaitingNext ? (
+                <button type="button" aria-label={listening ? "Stop voice input" : "Speak answer"}
                   onClick={() => listening ? recognition.current?.stop() : startListening()}
                   className={`flex size-12 shrink-0 items-center justify-center rounded-xl ${listening ? "bg-miss text-white" : "bg-clinic text-white"}`}>
                   {listening ? <MicOff className="size-6" /> : <Mic className="size-6" />}
                 </button>
+              ) : null}
             </div>
             {!awaitingNext ? (
               <p className="text-center text-xs text-muted">
-                {listening ? "Listening… speak your answer now." : "Answer within the time limit. The next question opens automatically."}
+                {listening ? "Listening… speak your answer now." : "Enter your answer and tap Next."}
               </p>
             ) : null}
             {error ? <p role="alert" className="text-sm text-miss">{error}</p> : null}

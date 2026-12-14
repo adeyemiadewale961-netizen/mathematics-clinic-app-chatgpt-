@@ -92,7 +92,6 @@ function emptyStacks(): Stacks {
     notifications: [{ name: "notifications" }],
     leaderboard: [{ name: "leaderboard" }],
     ttt: [{ name: "ttt" }],
-    associations: [{ name: "associations" }],
   };
 }
 

@@ -999,7 +999,6 @@ export function ProfileScreen() {
       }));
       setProfileImageFile(null);
       setProfileImageMessage("Your profile picture has been updated and stored securely.");
-      setView("menu");
     } catch (cause) {
       setProfileImageMessage(cause instanceof Error ? cause.message : "The profile photo could not be submitted.");
     } finally { setProfileImageBusy(false); }
@@ -1031,14 +1030,6 @@ export function ProfileScreen() {
     </button>
   );
 
-  const profileEntries = ([
-    { title: "Personal information", description: "View and edit your name, contact and academic details.", next: "details" },
-    { title: "Profile picture", description: "Submit a new profile picture for review.", next: "photo" },
-    { title: "Change login PIN", description: "Update only your ordinary account PIN. This does not change other accounts’ PINs or Director Management Centre security.", next: "pin" },
-    ...(me.id === "MCA01" ? [{ title: "Lead Desk access", description: "The Global Director uses the existing Director Clinic PIN. No separate Lead Desk PIN is required.", next: "lead-desk" as const }] : []),
-    { title: "Account access", description: "Switch accounts, sign out or sign out other devices.", next: "account" },
-  ] as { title: string; description: string; next: "photo" | "pin" | "details" | "menu" | "lead-desk" | "account" }[]).sort((a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: "base" }));
-
   return (
     <div className="space-y-3">
       <div className="flex items-center gap-2">
@@ -1050,10 +1041,7 @@ export function ProfileScreen() {
         <>
           <Card>
             <div className="flex items-center gap-3">
-              <button type="button" onClick={() => { setProfileImageFile(null); setProfileImageMessage(""); setView("photo"); }} aria-label="Change profile picture: take a picture or select from gallery" className="group relative size-20 shrink-0 overflow-hidden rounded-full border-2 border-clinic focus:outline-none focus:ring-2 focus:ring-clinic focus:ring-offset-2">
-                <img src={me.photo} alt="" className="size-full object-cover" />
-                <span className="absolute inset-x-0 bottom-0 bg-black/65 py-1 text-center text-[10px] font-bold text-white">Change</span>
-              </button>
+              <img src={me.photo} alt="" className="size-20 shrink-0 rounded-full border border-line object-cover" />
               <div className="min-w-0">
                 <h3 className="break-words text-lg font-bold">{me.fullName}</h3>
                 <p className="text-sm text-muted">{compactId(me.id)} · Level {me.level} · {me.role}</p>
@@ -1062,7 +1050,11 @@ export function ProfileScreen() {
             </div>
           </Card>
           <div className="space-y-2">
-            {profileEntries.map((item) => entry(item.title, item.description, item.next))}
+            {entry("Personal information", "View and edit your name, contact and academic details.", "details")}
+            {entry("Profile picture", "Submit a new profile picture for review.", "photo")}
+            {entry("Change login PIN", "Update only your ordinary account PIN. This does not change other accounts’ PINs or Director Management Centre security.", "pin")}
+            {me.id === "MCA01" ? entry("Lead Desk access", "The Global Director uses the existing Director Clinic PIN. No separate Lead Desk PIN is required.", "lead-desk") : null}
+            {entry("Account access", "Switch accounts, sign out or sign out other devices.", "account")}
           </div>
         </>
       ) : null}
@@ -1101,17 +1093,9 @@ export function ProfileScreen() {
       {view === "photo" ? (
         <Card>
           <div className="flex items-center gap-3"><img src={me.photo} alt="" className="size-20 rounded-full border border-line object-cover" /><div><p className="font-semibold">Current picture</p><p className="text-xs text-muted">Your picture is stored in private account storage. Only signed-in app sessions receive a temporary display link.</p></div></div>
-          <div className="mt-4 grid grid-cols-2 gap-2">
-            <label className="flex min-h-12 cursor-pointer items-center justify-center rounded-xl border border-line bg-card px-3 py-3 text-center text-sm font-semibold">
-              Take a photo
-              <input className="sr-only" type="file" accept="image/*" capture="environment" disabled={profileImageBusy} onChange={(event) => setProfileImageFile(event.target.files?.[0] ?? null)} />
-            </label>
-            <label className="flex min-h-12 cursor-pointer items-center justify-center rounded-xl border border-line bg-card px-3 py-3 text-center text-sm font-semibold">
-              Select from gallery
-              <input className="sr-only" type="file" accept="image/*" disabled={profileImageBusy} onChange={(event) => setProfileImageFile(event.target.files?.[0] ?? null)} />
-            </label>
-          </div>
-          {profileImageFile ? <p className="mt-3 break-all text-xs text-muted">Selected: {profileImageFile.name}</p> : <p className="mt-3 text-xs text-muted">Take a picture or select a photo from your gallery. Your picture will appear in your profile after it is saved.</p>}
+          <label className="mt-4 block text-sm font-semibold">Choose a new picture
+            <input className="mt-2 block w-full text-sm" type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => setProfileImageFile(event.target.files?.[0] ?? null)} />
+          </label>
           {profileImageMessage ? <p role="status" className="mt-3 text-sm text-muted">{profileImageMessage}</p> : null}
           <Btn className="mt-3 w-full" disabled={!profileImageFile || profileImageBusy} onClick={() => void savePhoto()}>{profileImageBusy ? "Submitting…" : "Save new picture"}</Btn>
         </Card>

@@ -35,7 +35,6 @@ import {
   Trophy,
   Volume2,
   VolumeX,
-  Users,
   X,
 } from "lucide-react";
 import { audioContext, playLock } from "@/lib/clinic/audio";
@@ -194,7 +193,6 @@ const ICONS: Record<TabId, typeof Home> = {
   guide: BookOpen,
   leaderboard: Trophy,
   ttt: CalendarDays,
-  associations: Users,
 };
 
 export function Shell({ children }: { children: ReactNode }) {
@@ -256,25 +254,18 @@ export function Shell({ children }: { children: ReactNode }) {
     let live = true;
     const load = async () => {
       if (!supabase) return;
-      const { data } = await supabase.from("mc_customer_menu_layout").select("menu_key,item_order").in("menu_key",["main","more","hidden"]);
+      const { data } = await supabase.from("mc_customer_menu_layout").select("menu_key,item_order").in("menu_key",["main","hidden"]);
       if (live && data) {
         const mainRow = data.find((row) => row.menu_key === "main");
-        const moreRow = data.find((row) => row.menu_key === "more");
         const hiddenRow = data.find((row) => row.menu_key === "hidden");
-        const allowed = TABS.map((item) => item.id);
-        const savedMain = (mainRow?.item_order ?? []) as string[];
-        const savedMore = (moreRow?.item_order ?? []) as string[];
-        const main = [...new Set([...savedMain, ...savedMore].filter((id): id is TabId => allowed.includes(id as TabId)))];
-        for (const pinned of ["home", "lessons", "competitions"] as TabId[]) {
-          const index = main.indexOf(pinned);
-          if (index >= 0) main.splice(index, 1);
+        const allowed = TABS.map((item) => item.id).filter((id) => id !== "more");
+        if (mainRow?.item_order?.length) {
+          const main = [...new Set((mainRow.item_order as string[]).filter((id): id is TabId => allowed.includes(id as Exclude<TabId, "more">)))];
+          if (!main.includes("home")) main.unshift("home");
+          setMenuMain(main);
         }
-        main.unshift("home", "lessons", "competitions");
-        if (!main.includes("ttt")) main.push("ttt");
-        if (!main.includes("associations")) main.push("associations");
-        setMenuMain(main);
         if (hiddenRow?.item_order) {
-          const hidden = [...new Set((hiddenRow.item_order as string[]).filter((id): id is TabId => allowed.includes(id as Exclude<TabId, "more">)))].filter((id) => !["home", "lessons", "competitions", "ttt", "associations"].includes(id));
+          const hidden = [...new Set((hiddenRow.item_order as string[]).filter((id): id is TabId => allowed.includes(id as Exclude<TabId, "more">)))].filter((id) => id !== "home");
           setMenuHidden(hidden);
         }
       }
@@ -284,9 +275,9 @@ export function Shell({ children }: { children: ReactNode }) {
     window.addEventListener("mc-menu-layout-updated", update);
     return () => { live = false; window.removeEventListener("mc-menu-layout-updated", update); };
   }, []);
-  const tabs = menuMain
+  const tabs = [...menuMain, "more" as TabId]
     .map((id) => TABS.find((tab) => tab.id === id))
-    .filter((tab): tab is (typeof TABS)[number] => Boolean(tab && !menuHidden.includes(tab.id) && shown(tab.feature) && (tab.id !== "sponsor" || me?.role !== "student")))
+    .filter((tab): tab is (typeof TABS)[number] => Boolean(tab && (tab.id === "more" || !menuHidden.includes(tab.id)) && shown(tab.feature) && (tab.id !== "sponsor" || me?.role !== "student")))
     .map((tab) => tab.id === "lessons" ? { ...tab, label: me?.role === "student" ? "Lessons" : "Academic" } : tab.id === "difficult" ? { ...tab, label: "Submit" } : tab);
   const [progressReminderDay, setProgressReminderDay] = useState(() => new Intl.DateTimeFormat("en-NG", { timeZone: "Africa/Lagos", weekday: "short" }).format(new Date()));
   useEffect(() => {
@@ -384,17 +375,9 @@ export function Shell({ children }: { children: ReactNode }) {
       setTabFocused(false);
       return;
     }
-    if (atRoot && activeTab !== "home") {
+    if (atRoot && (tabFocused || (focusNavigation && activeTab !== "home"))) {
       setTab("home");
       setTabFocused(false);
-      return;
-    }
-    if (atRoot && tabFocused) {
-      setTabFocused(false);
-      return;
-    }
-    if (atRoot && activeTab === "home") {
-      flash("You are already on Home.");
       return;
     }
     pop();
@@ -404,7 +387,7 @@ export function Shell({ children }: { children: ReactNode }) {
     const pushState = () => history.pushState({ matsHub: true }, "");
     pushState();
     const onPop = () => {
-      if (atRoot && activeTab === "home" && !tabFocused) {
+      if (atRoot && !(tabFocused || (focusNavigation && activeTab !== "home"))) {
         const now = Date.now();
         if (now - lastRootBackAt.current <= 2000) {
           lastRootBackAt.current = 0;
@@ -443,6 +426,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const onLesson = Boolean(
     lessonHold && activeTab === lessonHold.tab && screen.name === "video" && screen.youtubeId === lessonHold.screen.youtubeId,
   );
+  const backNeeded = paperLive || Boolean(lessonHold) || !atRoot;
 
   useEffect(() => {
     const timer = window.setInterval(() => tickPaper(), 1000);
@@ -500,14 +484,16 @@ export function Shell({ children }: { children: ReactNode }) {
               {shown("header.coins") ? <button className="inline-flex items-center gap-1 text-xs font-semibold text-clinic tabular-nums" onClick={() => push({ name: "coins" })}><Coins className="size-4" />{me?.coins ?? 0}</button> : null}
             </div>
             <div className="mt-2 flex items-center gap-2">
-              <button
-                className="inline-flex size-9 shrink-0 items-center justify-center rounded-full bg-white/15 text-white"
-                onClick={leaveOrBack}
-                aria-label={atRoot && activeTab !== "home" ? "Return to Home" : "Back"}
-                title={atRoot && activeTab !== "home" ? "Return to Home" : "Back"}
-              >
-                <ChevronLeft className="size-5" />
-              </button>
+              {backNeeded || tabFocused || (focusNavigation && activeTab !== "home" && atRoot) ? (
+                <button
+                  className="inline-flex size-9 shrink-0 items-center justify-center rounded-full bg-white/15 text-white"
+                  onClick={leaveOrBack}
+                  aria-label={atRoot && activeTab !== "lessons" && (tabFocused || (focusNavigation && activeTab !== "home")) ? "Return to Home" : "Back"}
+                  title={atRoot && activeTab !== "lessons" && (tabFocused || (focusNavigation && activeTab !== "home")) ? "Return to Home" : "Back"}
+                >
+                  <ChevronLeft className="size-5" />
+                </button>
+              ) : null}
               <p className="min-w-0 flex-1 truncate text-sm font-semibold">{title}</p>
               {focusNavigation && activeTab !== "home" ? (
                 <button
@@ -674,12 +660,12 @@ export function Shell({ children }: { children: ReactNode }) {
               return (
                 <button
                   key={tab.id}
-                  className={`mc-taskbar-item flex min-h-11 ${tab.id === "competitions" ? "min-w-[104px] px-3" : "min-w-[72px] px-2"} shrink-0 flex-col items-center justify-center rounded-2xl text-xs font-bold ${tab.id === "progress" && progressReminder ? "mc-progress-blink" : on ? "bg-navy text-paper" : "text-ink"}`}
+                  className={`mc-taskbar-item flex min-h-11 min-w-[72px] shrink-0 flex-col items-center justify-center rounded-2xl px-2 text-xs font-bold ${tab.id === "progress" && progressReminder ? "mc-progress-blink" : on ? "bg-navy text-paper" : "text-ink"}`}
                   onClick={() => { setTab(tab.id); setTabFocused(focusNavigation && tab.id !== "home"); setTabsPickerOpen(false); }}
                   aria-label={tab.label}
                 >
                   <Icon className="mc-taskbar-icon size-6" strokeWidth={2.4} />
-                  <span className="max-w-[68px] whitespace-pre-line break-words text-center leading-tight">{tab.id === "progress" ? "Progress\nReport" : tab.label}</span>
+                  <span className="max-w-full whitespace-normal break-words text-center leading-tight">{tab.label}</span>{tab.id === "lessons" && me?.role !== "student" ? <span className="text-[10px] font-semibold leading-none">Lesson</span> : null}{tab.id === "difficult" ? <><span className="text-[10px] font-semibold leading-none">Difficult</span><span className="text-[10px] font-semibold leading-none">Question</span></> : null}
                 </button>
               );
             })}

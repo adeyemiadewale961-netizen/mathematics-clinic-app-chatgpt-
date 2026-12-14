@@ -38,19 +38,6 @@ import { MoreScreen } from "@/components/clinic/navigation";
 import { DifficultAssignmentScreen } from "@/components/clinic/difficult-assignment";
 
 export function ClinicRoot() {
-  // Cache the installed web app shell so a temporary connection loss never
-  // replaces the clinic with the browser's generic "page cannot be reached".
-  // AppMint's packaged WebView assets remain available locally without a worker.
-  useEffect(() => {
-    if (!("serviceWorker" in navigator) || window.location.protocol !== "https:") return;
-    const base = import.meta.env.BASE_URL || "./";
-    const scopeUrl = new URL(base, window.location.href);
-    const scriptUrl = new URL("sw.js", scopeUrl);
-    void navigator.serviceWorker.register(scriptUrl.toString(), { scope: scopeUrl.pathname }).catch(() => {
-      // Offline app navigation still uses the persisted local clinic state.
-    });
-  }, []);
-
   const [booted, setBooted] = useState(false);
   const [sessionReady, setSessionReady] = useState(false);
   const cachedUserId = useClinic((s) => s.sessionUserId);
@@ -73,8 +60,7 @@ export function ClinicRoot() {
       const previousStack = state.stacks[state.activeTab] ?? [];
       const hadPreviousActivity = state.activeTab !== "home" || previousStack.length > 1;
       state.setRecallTarget(hadPreviousActivity ? { activeTab: state.activeTab, stacks: state.stacks, paperTab: state.paperTab, lessonHold: state.lessonHold } : null);
-      // Keep the last successfully used tab and screen. The navigation state is
-      // persisted locally, so a reconnect or offline restart does not discard it.
+      state.resetNavigationToHome();
       if (!state.themeChosen) state.setLook({ theme: "soft", themeChosen: true });
       document.documentElement.dataset.theme = useClinic.getState().theme;
       // Render immediately from the persisted app state. A previously verified

@@ -4,7 +4,6 @@ import {
   BarChart3,
   BookOpen,
   Clapperboard,
-  CalendarDays,
   Coins,
   HeartHandshake,
   MessagesSquare,
@@ -169,7 +168,6 @@ export function HomeScreen() {
   const tiles: { feature: typeof import("@/lib/clinic/types").FEATURES[number]["id"]; label: string; icon: typeof Trophy; screen?: Screen; tab?: typeof import("@/lib/clinic/types").TABS[number]["id"] }[] = [
     { feature: "nav.difficult", label: "Submit Difficult Assignment", icon: BookOpen, screen: { name: "difficult-assignment" } },
     { feature: "nav.chat", label: "Chat", icon: MessagesSquare, tab: "chat" },
-    { feature: "nav.ttt", label: "TTT · Time, Task and Target", icon: CalendarDays, tab: "ttt" },
     { feature: "nav.counselor", label: "Customer Care", icon: HeartHandshake, tab: "counselor" },
     { feature: "nav.home", label: "Share what you learned", icon: Video, screen: { name: "share-what-learned" } },
     { feature: "nav.more", label: "More services", icon: Sparkles, tab: "more" },
@@ -277,14 +275,14 @@ export function HomeScreen() {
                 content: (
                   <Charge text={tile.label} label={tile.label} screen={tile.screen ?? { name: "home" }}>
                     <button
-                      className={`flex min-h-14 min-w-0 w-full ${tile.feature === "nav.difficult" ? "flex-row gap-3 px-4 py-3" : "flex-col gap-0.5 px-1.5 py-1.5"} items-center justify-center rounded-xl border border-line bg-card text-center text-ink`}
+                      className="flex min-h-14 min-w-0 w-full flex-col items-center justify-center gap-0.5 rounded-xl border border-line bg-card px-1.5 py-1.5 text-center text-ink"
                       onClick={() => {
                         if (tile.tab) setTab(tile.tab);
                         else if (tile.screen) push(tile.screen);
                       }}
                     >
-                      <Icon className={`${tile.feature === "nav.difficult" ? "size-6 shrink-0" : "size-4"} text-clinic`} strokeWidth={2} />
-                      {tile.feature === "nav.difficult" ? <span className="flex min-w-0 flex-col items-start text-left text-sm leading-tight font-extrabold">{tile.label.split(/\s+/).map((word, index) => <span key={`${word}-${index}`} className="block">{word}</span>)}</span> : <span className="max-w-full break-words text-center text-[11px] leading-tight font-bold">{tile.label}</span>}
+                      <Icon className="size-4 text-clinic" strokeWidth={2} />
+                      <span className="line-clamp-2 max-w-full break-words text-center text-[11px] leading-tight font-bold">{tile.label}</span>
                     </button>
                   </Charge>
                 ),

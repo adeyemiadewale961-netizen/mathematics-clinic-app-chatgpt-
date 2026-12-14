@@ -16,8 +16,7 @@ export type TabId =
   | "guide"
   | "notifications"
   | "leaderboard"
-  | "ttt"
-  | "associations";
+  | "ttt";
 
 export const CHOICES: Choice[] = ["A", "B", "C", "D", "E"];
 
@@ -42,7 +41,7 @@ export const FEATURES = [
   { id: "nav.guide", label: "How to use", group: "Navigation" },
   { id: "nav.notifications", label: "Notifications", group: "Navigation" },
   { id: "nav.leaderboard", label: "Leaderboard", group: "Navigation" },
-  { id: "nav.ttt", label: "Time, Task and Target", group: "Navigation" },
+  { id: "nav.ttt", label: "Time / Task Timetable", group: "Navigation" },
   { id: "home.banner", label: "YouTube banner", group: "Home" },
   { id: "home.analytics", label: "Analytics summary", group: "Home" },
   { id: "home.tutorials", label: "Featured tutorials", group: "Home" },
@@ -428,11 +427,11 @@ export const TABS: { id: TabId; label: string; feature: FeatureId; root: Screen 
   { id: "notifications", label: "Notifications", feature: "nav.notifications", root: { name: "notifications" } },
   { id: "progress", label: "Progress Report", feature: "nav.progress", root: { name: "progress" } },
   { id: "leaderboard", label: "Leaderboard", feature: "nav.leaderboard", root: { name: "leaderboard" } },
+  { id: "more", label: "More", feature: "nav.more", root: { name: "more" } },
   { id: "ttt", label: "TTT", feature: "nav.ttt", root: { name: "ttt" } },
-  { id: "associations", label: "Associations", feature: "assoc", root: { name: "associations" } },
 ];
 
-export const DEFAULT_MAIN_TABS: TabId[] = ["home", "lessons", "competitions", "ttt", "difficult", "progress", "leaderboard", "assignments", "chat", "associations", "counselor", "sponsor", "guide", "notifications"];
-export const DEFAULT_MORE_TABS: TabId[] = [];
+export const DEFAULT_MAIN_TABS: TabId[] = ["home", "lessons", "competitions", "difficult", "progress", "leaderboard"];
+export const DEFAULT_MORE_TABS: TabId[] = ["assignments", "chat", "counselor", "sponsor", "guide", "notifications", "ttt"];
 
 export const DEFAULT_HIDDEN_TABS: TabId[] = [];
