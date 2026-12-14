@@ -4,7 +4,7 @@ import { Btn, Card, Field } from "@/components/clinic/chrome";
 import { supabase } from "@/lib/auth/supabase-client";
 import { useClinic } from "@/lib/clinic/store";
 
-const QUESTIONS = ["FTH", "MTH", "WF", "FB", "CHCH", "FSCH", "SSC", "SMTH"] as const;
+const QUESTIONS = Array.from({ length: 8 }, (_, index) => `Private recovery answer ${index + 1}`);
 const blank = () => Array.from({ length: 8 }, () => "");
 const strongPin = (pin: string) => /^\d{4}$/.test(pin) && !/^(\d)\1{3}$/.test(pin) &&
   !["0123","1234","2345","3456","4567","5678","6789","9876","8765","7654","6543","5432","4321","3210"].includes(pin);
@@ -192,7 +192,7 @@ export function DirectorLeadDeskSecurity() {
     <div className="mt-3 space-y-3">
       {QUESTIONS.map((question, index) => (
         <label key={question} className="block text-sm font-semibold">
-          <span>{index + 1}. {question}</span>
+          <span>{question}</span>
           <Field className="mt-1" type="password" autoComplete="off" value={answers[index]}
             onChange={(event) => setAnswers((current) => current.map((item, i) => i === index ? event.target.value : item))}
             aria-label={"Answer " + (index + 1)} placeholder="Enter your answer" />
@@ -234,7 +234,7 @@ export function DirectorLeadDeskSecurity() {
       </Card>
       {!hasPrivateCheck || !hasDeskPin ? (
         <Card>
-          <p className="text-sm text-muted">Create the separate four-digit PIN used only for the Lead Desk. Complete all eight private recovery answers as well. Answers are saved as one-way hashes and cannot be viewed later.</p>
+          <p className="text-sm text-muted">Create the separate four-digit PIN used only for the Lead Desk. Create all eight private recovery answers as well. Keep a secure copy in order; the app stores one-way hashes and cannot show the answers again.</p>
           {privateInputs}
           <label className="mt-3 block text-sm font-semibold">New Lead Desk PIN
             <Field className="mt-1" type="password" inputMode="numeric" maxLength={4} autoComplete="new-password" value={newPin} onChange={(event) => setNewPin(event.target.value.replace(/\D/g, "").slice(0, 4))} />
