@@ -394,7 +394,7 @@ export function Shell({ children }: { children: ReactNode }) {
     const pushState = () => history.pushState({ matsHub: true }, "");
     pushState();
     const onPop = () => {
-      if (atRoot && !(tabFocused || (focusNavigation && activeTab !== "home"))) {
+      if (atRoot && activeTab === "home" && !tabFocused) {
         const now = Date.now();
         if (now - lastRootBackAt.current <= 2000) {
           lastRootBackAt.current = 0;
