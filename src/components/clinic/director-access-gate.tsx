@@ -49,6 +49,51 @@ export function DirectorAccessGate({ mode, children }: { mode: "staff" | "direct
     };
   }, [unlocked, armIdleLock, lock]);
 
+  const signInWithGoogle = async () => {
+    if (!supabase) { setError("Secure sign-in is not configured."); return; }
+    setBusy(true); setError(""); setNote("");
+    try {
+      const redirectTo = import.meta.env.VITE_SUPABASE_AUTH_REDIRECT_URL?.trim() ||
+        new URL(import.meta.env.BASE_URL, window.location.href).toString();
+      const { error: oauthError } = await supabase.auth.signInWithOAuth({
+        provider: "google",
+        options: { redirectTo, queryParams: { prompt: "select_account" } },
+      });
+      if (oauthError) throw oauthError;
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Google sign-in could not be started.");
+      setBusy(false);
+    }
+  };
+
+  useEffect(() => {
+    if (mode !== "staff" || !supabase) return;
+    let active = true;
+    void (async () => {
+      const { data: sessionData } = await supabase.auth.getSession();
+      const user = sessionData.session?.user;
+      if (!user) return;
+      const googleIdentity = user.app_metadata?.provider === "google" ||
+        user.identities?.some((identity) => identity.provider === "google");
+      const signedAt = user.last_sign_in_at ? Date.parse(user.last_sign_in_at) : 0;
+      if (!googleIdentity || !signedAt || Date.now() - signedAt > 5 * 60 * 1000) return;
+      setBusy(true); setError("");
+      try {
+        const { data, error: invokeError } = await supabase.functions.invoke("clinic-staff-unlock", {
+          body: { mode: "staff", method: "google" },
+        });
+        if (invokeError) throw new Error(invokeError.message);
+        if (data?.ok !== true) throw new Error(typeof data?.error === "string" ? data.error : "Google verification did not unlock the Lead Desk.");
+        if (active) { setUnlocked(true); setPin(""); armIdleLock(); }
+      } catch (cause) {
+        if (active) setError(cause instanceof Error ? cause.message : "Google verification failed.");
+      } finally {
+        if (active) setBusy(false);
+      }
+    })();
+    return () => { active = false; };
+  }, [mode, armIdleLock]);
+
   const submitPin = useCallback(async (pinValue: string) => {
     if (!supabase) { setError("Secure sign-in is not configured."); return; }
     if (!/^\d{4}$/.test(pinValue)) { setError("Enter the four-digit PIN for this protected desk."); return; }
@@ -123,6 +168,12 @@ export function DirectorAccessGate({ mode, children }: { mode: "staff" | "direct
           {note ? <p role="status" className="text-xs text-muted">{note}</p> : null}
           {busy ? <p role="status" className="text-center text-xs text-muted">Verifying PIN…</p> : null}
         </div>
+        {mode === "staff" ? (
+          <button type="button" disabled={busy} onClick={() => void signInWithGoogle()}
+            className="mt-3 flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl bg-white border border-line px-3 text-sm font-semibold text-navy disabled:opacity-50">
+            <span className="font-bold text-lg">G</span> Sign in with Google
+          </button>
+        ) : null}
         <button type="button" disabled={busy} onClick={() => void tryPasskey()}
           className="mt-3 flex min-h-11 w-full items-center justify-center gap-2 rounded-2xl border border-line px-3 text-sm font-semibold disabled:opacity-50">
           <Fingerprint className="size-5" /> Use fingerprint / device passkey
