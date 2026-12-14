@@ -267,26 +267,34 @@ export function MultiplicationChallenge() {
               <div className="rounded-xl bg-mist p-3 text-center">
                 <p className="font-semibold text-navy">{feedback}</p>
               </div>
-            ) : (
-              <>
-                <div className="flex items-center gap-2">
-                  <button type="button" aria-label={listening ? "Stop voice input" : "Speak answer"} onClick={() => listening ? recognition.current?.stop() : startListening()}
-                    className={`flex size-16 shrink-0 items-center justify-center rounded-full ${listening ? "bg-miss text-white" : "bg-clinic text-white"}`}>
-                    {listening ? <MicOff className="size-8" /> : <Mic className="size-8" />}
-                  </button>
-                  <input ref={answerInput} autoFocus inputMode="numeric" type="text" pattern="[0-9]*" enterKeyHint="done" value={answer} onChange={(event) => setAnswer(event.target.value.replace(/[^0-9]/g, "").slice(0, 3))}
-                    placeholder="Type your answer" aria-label="Your answer" className="min-h-14 min-w-0 flex-1 rounded-2xl border border-line bg-card px-3 text-lg font-semibold text-ink" />
-                </div>
-                <p className="text-center text-xs text-muted">
-                  {listening ? "Listening… speak your answer now." : "Type your answer, then press Next."}
-                </p>
-                {error ? <p role="alert" className="text-sm text-miss">{error}</p> : null}
-              </>
-            )}
-            {!awaitingNext && error ? <p role="alert" className="text-sm text-miss">{error}</p> : null}
+            ) : null}
+            <div className="flex items-center gap-2">
+              <Btn tone="clinic" className="min-h-14 shrink-0 rounded-2xl px-4 text-base font-extrabold shadow-md"
+                disabled={checking || (!awaitingNext && (!/^\d+$/.test(answer.trim()) || !question))}
+                onClick={() => void (awaitingNext ? nextQuestion() : submitNext())}>
+                {checking ? "Wait…" : "Next"}
+              </Btn>
+              <input ref={answerInput} autoFocus inputMode="numeric" type="text" pattern="[0-9]*" enterKeyHint="done"
+                value={answer} disabled={awaitingNext || checking}
+                onChange={(event) => setAnswer(event.target.value.replace(/[^0-9]/g, "").slice(0, 3))}
+                placeholder="" aria-label="Answer box"
+                className="min-h-14 min-w-0 flex-1 rounded-2xl border-2 border-line bg-card px-3 text-xl font-bold text-ink text-center" />
+              {!awaitingNext ? (
+                <button type="button" aria-label={listening ? "Stop voice input" : "Speak answer"}
+                  onClick={() => listening ? recognition.current?.stop() : startListening()}
+                  className={`flex size-12 shrink-0 items-center justify-center rounded-xl ${listening ? "bg-miss text-white" : "bg-clinic text-white"}`}>
+                  {listening ? <MicOff className="size-6" /> : <Mic className="size-6" />}
+                </button>
+              ) : null}
+            </div>
+            {!awaitingNext ? (
+              <p className="text-center text-xs text-muted">
+                {listening ? "Listening… speak your answer now." : "Enter your answer and tap Next."}
+              </p>
+            ) : null}
+            {error ? <p role="alert" className="text-sm text-miss">{error}</p> : null}
           </>
         ) : null}
-        <Btn tone="clinic" className="mt-5 min-h-14 w-full rounded-2xl px-6 text-lg font-extrabold shadow-md" disabled={checking || (!awaitingNext && (!/^\d+$/.test(answer.trim()) || !question))} onClick={() => void (awaitingNext ? nextQuestion() : submitNext())}>{checking ? "Checking…" : "Next"}</Btn>
       </Card>
     </div>
   );
