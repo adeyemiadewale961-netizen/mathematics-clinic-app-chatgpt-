@@ -224,7 +224,6 @@ export function DirectorLeadDeskSecurity() {
             <p className="font-semibold">Forgot the Lead Desk PIN?</p>
             <p className="mt-1 text-sm text-muted">Verify through Google, choose the Director Google account, then create a new Lead Desk PIN. This recovery does not use Director Management Centre questions.</p>
             <Btn className="mt-3 w-full" tone="ghost" disabled={unlockBusy} onClick={() => void reauthenticateWithGoogle()}>{unlockBusy ? "Opening Google…" : "Verify Director Google account"}</Btn>
-            {privateInputs}
             <label className="mt-3 block text-sm font-semibold">New Lead Desk PIN
               <Field className="mt-1" type="password" inputMode="numeric" maxLength={4} autoComplete="new-password" value={newPin} onChange={(event) => setNewPin(event.target.value.replace(/\D/g, "").slice(0, 4))} />
             </label>
