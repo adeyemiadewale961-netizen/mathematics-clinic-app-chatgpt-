@@ -24,6 +24,8 @@ export function DirectorLeadDeskSecurity() {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const [passkeyBusy, setPasskeyBusy] = useState(false);
+  const [passkeyMessage, setPasskeyMessage] = useState("");
 
   const invoke = useCallback(async (action: string, extra: Record<string, unknown> = {}) => {
     if (!supabase) throw new Error("Secure sign-in is not configured.");
@@ -71,6 +73,28 @@ export function DirectorLeadDeskSecurity() {
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Password verification failed.");
     } finally { setUnlockBusy(false); }
+  };
+
+  const registerDevicePasskey = async () => {
+    if (!supabase) { setPasskeyMessage("Secure sign-in is not configured."); return; }
+    setPasskeyBusy(true);
+    setPasskeyMessage("");
+    try {
+      if (!window.isSecureContext || !("credentials" in navigator) || !("PublicKeyCredential" in window)) {
+        throw new Error("This app environment does not support secure device passkeys. Open Mathematics Clinic in Chrome or continue with your Lead Desk PIN.");
+      }
+      const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+      if (sessionError || !sessionData.session) throw new Error("Your Director session has expired. Sign in again.");
+      const { data: userData, error: userError } = await supabase.auth.getUser();
+      if (userError || userData.user?.id !== sessionData.session.user.id) throw new Error("The Director account could not be verified.");
+      const { error: registrationError } = await supabase.auth.registerPasskey();
+      if (registrationError) throw registrationError;
+      setPasskeyMessage("This device passkey is registered. Return to Lead Desk and choose “Use fingerprint / device passkey” to unlock it.");
+    } catch (cause) {
+      setPasskeyMessage(cause instanceof Error ? cause.message : "Device fingerprint registration could not be completed.");
+    } finally {
+      setPasskeyBusy(false);
+    }
   };
 
   const validateNewPin = () => {
@@ -159,6 +183,12 @@ export function DirectorLeadDeskSecurity() {
 
   return (
     <div className="space-y-3">
+      <Card>
+        <div className="flex items-center gap-2"><ShieldCheck className="size-5 text-clinic" /><h3 className="font-semibold">Fingerprint access</h3></div>
+        <p className="mt-2 text-sm text-muted">Register this Android device with its secure biometric/passkey prompt. After registration, use the fingerprint option on the Lead Desk lock screen. Your existing PIN remains available as backup.</p>
+        <Btn className="mt-3 w-full" disabled={passkeyBusy} onClick={() => void registerDevicePasskey()}>{passkeyBusy ? "Waiting for device authentication…" : "Register fingerprint on this device"}</Btn>
+        {passkeyMessage ? <p role="status" className="mt-2 text-sm text-muted">{passkeyMessage}</p> : null}
+      </Card>
       <Card>
         <div className="flex items-center gap-2"><ShieldCheck className="size-5 text-clinic" /><h3 className="font-semibold">Separate Lead Desk access</h3></div>
         <p className="mt-2 text-sm text-muted">Only the verified Director account can manage this credential. Lead Admins cannot reset or change your personal Lead Desk PIN. Your normal login password is required each time you open these controls.</p>
