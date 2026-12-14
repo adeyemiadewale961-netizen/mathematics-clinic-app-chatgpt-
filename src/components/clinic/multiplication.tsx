@@ -329,7 +329,7 @@ export function MultiplicationChallenge() {
                 {checking ? "Saving…" : "Submit"}
               </Btn>
               <input ref={answerInput} inputMode="numeric" type="text" pattern="[0-9]*" enterKeyHint="done"
-                value={answer}
+                value={answer} readOnly={checking || awaitingNext}
                 onChange={(event) => setAnswer(event.target.value.replace(/[^0-9]/g, "").slice(0, 3))}
                 placeholder="" aria-label="Answer box"
                 className="min-h-14 min-w-0 flex-1 rounded-2xl border-2 border-line bg-card px-3 text-xl font-bold text-ink text-center" />
