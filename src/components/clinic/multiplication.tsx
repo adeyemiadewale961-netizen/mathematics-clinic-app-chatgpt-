@@ -148,10 +148,16 @@ export function MultiplicationChallenge() {
     if (rpcError) throw rpcError;
     const next = data as MultiplicationActivity & { available: boolean };
     if (!next?.available) return;
+    if (next.awaiting_next) {
+      const { data: advanced, error: advanceError } = await supabase.rpc("mc_advance_multiplication_session", { p_session_id: next.session_id });
+      if (advanceError) throw advanceError;
+      if (advanced !== true) throw new Error("The next multiplication question could not be resumed.");
+    }
     setActivity(next);
-    setQuestionIndex(next.awaiting_next ? Math.max(0, next.question_index - 1) : next.question_index);
-    setAwaitingNext(Boolean(next.awaiting_next));
-    if (next.awaiting_next) setFeedback("Your answer has been saved. Press Next to continue.");
+    setQuestionIndex(next.question_index);
+    setAwaitingNext(false);
+    setAnswer("");
+    setFeedback("");
   }, []);
 
   useEffect(() => {
@@ -270,7 +276,7 @@ export function MultiplicationChallenge() {
       ? digits.length >= 1
       : digits.length >= 2 || (digits.length === 1 && !String(expected).startsWith(digits));
     if (!ready) return;
-    const key = activity.session_id + ":" + questionIndex + ":" + digits;
+    const key = activity.session_id + ":" + questionIndex;
     if (autoSubmitKey.current === key) return;
     autoSubmitKey.current = key;
     void submitNext(Number(digits));
