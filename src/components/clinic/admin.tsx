@@ -332,7 +332,7 @@ export function MultiplicationControls() {
   const [settings, setSettings] = useState({
     enabled: true, competition_minute: 30, progressive_per_hour: 2,
     school_start_hour: 7, school_end_hour: 15,
-    level1_seconds: 20, level2_seconds: 12, level3_seconds: 8,
+    level1_seconds: 7, level2_seconds: 5, level3_seconds: 3,
   });
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -393,11 +393,11 @@ export function MultiplicationControls() {
         </div>
         <h4 className="mt-4 text-sm font-semibold">Time allowed per answer</h4>
         <div className="mt-2 grid grid-cols-3 gap-2">
-          {numberField("level1_seconds", "Level 1", 5, 60, "Seconds")}
-          {numberField("level2_seconds", "Level 2", 5, 60, "Seconds")}
-          {numberField("level3_seconds", "Level 3", 5, 60, "Seconds")}
+          {numberField("level1_seconds", "Level 1", 1, 60, "Seconds")}
+          {numberField("level2_seconds", "Level 2", 1, 60, "Seconds")}
+          {numberField("level3_seconds", "Level 3", 1, 60, "Seconds")}
         </div>
-        <p className="mt-2 text-xs text-muted">Defaults are 20 seconds for Level 1, 12 seconds for Level 2, and 8 seconds for Level 3. The third level is the shortest.</p>
+        <p className="mt-2 text-xs text-muted">Defaults: Level 1 is 7 seconds, Level 2 is 5 seconds, and Level 3 is 3 seconds. Each fact gets one second faster after every correct, on-time answer, down to one second.</p>
         {error ? <p role="alert" className="mt-2 text-sm text-miss">{error}</p> : null}
         {message ? <p className="mt-2 text-sm text-clinic">{message}</p> : null}
         <Btn className="mt-3 w-full" disabled={saving} onClick={() => void save()}>{saving ? "Saving…" : "Save multiplication settings"}</Btn>
