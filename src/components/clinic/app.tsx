@@ -38,6 +38,19 @@ import { MoreScreen } from "@/components/clinic/navigation";
 import { DifficultAssignmentScreen } from "@/components/clinic/difficult-assignment";
 
 export function ClinicRoot() {
+  // Cache the installed web app shell so a temporary connection loss never
+  // replaces the clinic with the browser's generic "page cannot be reached".
+  // AppMint's packaged WebView assets remain available locally without a worker.
+  useEffect(() => {
+    if (!("serviceWorker" in navigator) || window.location.protocol !== "https:") return;
+    const base = import.meta.env.BASE_URL || "./";
+    const scriptUrl = new URL(`${base.replace(/\\/?$/, "/")}sw.js`, window.location.href);
+    const scopeUrl = new URL(base, window.location.href);
+    void navigator.serviceWorker.register(scriptUrl.toString(), { scope: scopeUrl.pathname }).catch(() => {
+      // Offline app navigation still uses the persisted local clinic state.
+    });
+  }, []);
+
   const [booted, setBooted] = useState(false);
   const [sessionReady, setSessionReady] = useState(false);
   const cachedUserId = useClinic((s) => s.sessionUserId);
