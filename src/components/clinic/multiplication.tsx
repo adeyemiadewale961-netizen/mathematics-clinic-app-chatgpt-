@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Check, Mic, MicOff, Volume2 } from "lucide-react";
+import { Mic, MicOff } from "lucide-react";
 import { Btn, Card } from "@/components/clinic/chrome";
 import { playCorrect, playWrong } from "@/lib/clinic/audio";
 import { supabase } from "@/lib/auth/supabase-client";
@@ -94,6 +94,7 @@ export function MultiplicationChallenge() {
     const utterance = new SpeechSynthesisUtterance(text);
     utterance.lang = "en-NG";
     utterance.rate = 0.92;
+    utterance.volume = 0.5;
     const voices = window.speechSynthesis.getVoices();
     utterance.voice = voices.find((voice) => voice.lang.toLowerCase() === "en-ng")
       ?? voices.find((voice) => voice.lang.toLowerCase().startsWith("en-gb"))
@@ -156,13 +157,14 @@ export function MultiplicationChallenge() {
       } catch { next = null; }
     }
     if (!next?.available) return;
+    if (!Array.isArray(next.questions) || next.questions.length === 0) { setError("The question set could not be loaded. Please try again."); return; }
     window.localStorage.setItem("mc-multiplication-active:" + me?.id, JSON.stringify(next));
     setActivity(next);
     let saved: typeof responses = [];
     try { saved = JSON.parse(window.localStorage.getItem("mc-multiplication:" + next.session_id) || "[]"); } catch { saved = []; }
     responsesRef.current = saved; setResponses(saved); setQuestionIndex(saved.length); setAwaitingNext(false);
-    questionStartedAt.current = 0;
-    setSecondsLeft(5); setTimerActive(false);
+    questionStartedAt.current = performance.now();
+    setSecondsLeft(5); setTimerActive(true);
     sessionStartedAt.current = performance.now();
   }, [me?.id]);
 
@@ -194,14 +196,16 @@ export function MultiplicationChallenge() {
   }, []);
 
   useEffect(() => {
-    if (!activity || result || awaitingNext) return;
-    const question = activity.questions?.[questionIndex];
-    if (!question) return;
+    if (!activity || result || awaitingNext || questionIndex >= activity.questions.length) return;
     const key = activity.session_id + ":" + questionIndex;
     if (spokenPromptKey.current === key) return;
     spokenPromptKey.current = key;
-    // Questions are visual-first; typing never waits for speech or a tone.
-  }, [activity, questionIndex, result, awaitingNext, speak, soundReadyCue]);
+    if (!questionStartedAt.current) questionStartedAt.current = performance.now();
+    setSecondsLeft(5);
+    setTimerActive(true);
+    const focusTimer = window.setTimeout(() => answerInput.current?.focus({ preventScroll: true }), 80);
+    return () => window.clearTimeout(focusTimer);
+  }, [activity?.session_id, questionIndex, result, awaitingNext]);
 
 
   const syncBatch = async (session: MultiplicationActivity, rows: typeof responses) => {
@@ -253,7 +257,7 @@ export function MultiplicationChallenge() {
     responsesRef.current=rows; setResponses(rows);
     window.localStorage.setItem("mc-multiplication:"+activity.session_id,JSON.stringify(rows));
     setAnswer(""); setFeedback(status==="correct"?"Correct":status==="wrong"?"Wrong":"Time Up");
-    if(status==="correct") playCorrect(); else playWrong();
+    if(status==="correct") playCorrect(0.5); else playWrong(0.5);
     if(rows.length>=activity.questions.length){
       submitLock.current=true; await syncBatch(activity,rows);
       setResult({mode:activity.activity_type,correct:rows.filter(x=>x.status==="correct").length,total:activity.questions.length,table:activity.table_number});
@@ -264,7 +268,7 @@ export function MultiplicationChallenge() {
       questionStartedAt.current=performance.now(); setSecondsLeft(5); setTimerActive(true);
       const prompt=activity.questions[next]?.prompt;
       if(prompt) speak(prompt.replace(/(\\d+)\\s*[×x]\\s*(\\d+)\\s*=?/,(m,a,b)=>a+" times "+b)+".");
-      window.setTimeout(()=>answerInput.current?.focus({preventScroll:true}),70);
+      window.setTimeout(()=>answerInput.current?.focus({preventScroll:true}),0);
     },250);
   };
   useEffect(() => {
@@ -311,17 +315,14 @@ export function MultiplicationChallenge() {
           </>
         ) : activity ? (
           <>
-            <MultiplicationBackgroundMusic userId={me.id} listening={listening} />
-            <h2 className="font-display text-2xl text-navy">
-              {activity.activity_type === "progressive" ? "Progressive table " + activity.table_number : "Multiplication table challenge"}
-            </h2>
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="font-display text-xl text-navy">{activity.activity_type === "progressive" ? "Progressive table " + activity.table_number : "Multiplication table challenge"}</h2>
+              <MultiplicationBackgroundMusic userId={me.id} listening={listening} />
+            </div>
             <div className="flex items-center justify-between"><p className="text-xs font-bold text-muted">{questionIndex + 1} / {activity.questions.length}</p><p className="rounded-full bg-mist px-3 py-1 text-sm font-extrabold tabular-nums text-navy">{secondsLeft}s</p></div>
             <div className="rounded-2xl bg-mist px-3 py-3 text-center">
-              <p className="text-3xl font-extrabold leading-tight tabular-nums text-navy">{question?.prompt ?? "Loading question…"}</p>
-              <button type="button" onClick={() => question && speak(question.prompt.replace(/×/g, " times ").replace(/=/g, " equals ") + ". Speak your answer after the tone.", soundReadyCue)}
-                className="mx-auto mt-3 inline-flex min-h-10 items-center gap-2 rounded-full border border-line px-4 text-sm font-semibold text-navy" aria-label="Read question aloud">
-                <Volume2 className="size-4" /> Read question aloud
-              </button>
+              <p className="text-3xl font-extrabold leading-tight tabular-nums text-navy">{question?.prompt ?? "Preparing your question…"}</p>
+
             </div>
             {awaitingNext ? (
               <div className="rounded-xl bg-mist p-3 text-center">
@@ -335,9 +336,7 @@ export function MultiplicationChallenge() {
                 {checking ? "Saving…" : "Submit"}
               </Btn>
               <input ref={answerInput} inputMode="numeric" type="text" pattern="[0-9]*" enterKeyHint="done"
-                onTouchStart={(event) => { if (!timerActive && !checking) { questionStartedAt.current = performance.now(); setSecondsLeft(5); setTimerActive(true); } event.currentTarget.focus(); }}
-                onClick={(event) => { if (!timerActive && !checking) { questionStartedAt.current = performance.now(); setSecondsLeft(5); setTimerActive(true); } event.currentTarget.focus(); }}
-                value={answer} disabled={checking}
+                value={answer}
                 onChange={(event) => setAnswer(event.target.value.replace(/[^0-9]/g, "").slice(0, 3))}
                 placeholder="" aria-label="Answer box"
                 className="min-h-14 min-w-0 flex-1 rounded-2xl border-2 border-line bg-card px-3 text-xl font-bold text-ink text-center" />
