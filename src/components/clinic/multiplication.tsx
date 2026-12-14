@@ -216,7 +216,7 @@ export function MultiplicationChallenge() {
           setQuestionIndex(nextIndex); setAwaitingNext(false); setFeedback(""); setAnswer("");
           if (nextPrompt) {
             const spokenQuestion = nextPrompt
-              .replace(/(\\d+)\\s*[×x]\\s*(\\d+)\\s*=?/, (_, left: string, right: string) => {
+              .replace(/(\d+)\s*[×x]\s*(\d+)\s*=?/, (_, left: string, right: string) => {
                 const words = ["zero","one","two","three","four","five","six","seven","eight","nine","ten","eleven","twelve"];
                 const a = Number(left); const b = Number(right);
                 return `${words[a] ?? left} times ${words[b] ?? right}`;
