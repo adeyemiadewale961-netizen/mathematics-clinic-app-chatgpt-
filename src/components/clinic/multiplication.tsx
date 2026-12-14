@@ -199,7 +199,7 @@ export function MultiplicationChallenge() {
 
   const syncBatch = async (session: MultiplicationActivity, rows: typeof responses) => {
     const key = "mc-multiplication:" + session.session_id;
-    const totalElapsed = Math.max(0, Math.round(performance.now() - (sessionStartedAt.current || performance.now())));
+    const totalElapsed = rows.reduce((sum, row) => sum + row.elapsed_ms, 0);
     const payload = { session_id: session.session_id, answers: rows, total_elapsed_ms: totalElapsed };
     window.localStorage.setItem(key, JSON.stringify(rows));
     try {
@@ -260,6 +260,14 @@ export function MultiplicationChallenge() {
       window.setTimeout(()=>answerInput.current?.focus({preventScroll:true}),70);
     },250);
   };
+  useEffect(() => {
+    if (!activity || result || checking || questionIndex >= activity.questions.length) return;
+    if (!questionStartedAt.current) questionStartedAt.current = performance.now();
+    const remaining = Math.max(0, activity.seconds_per_question * 1000 - (performance.now() - questionStartedAt.current));
+    const timer = window.setTimeout(() => { void recordAnswer("", true); }, remaining);
+    return () => window.clearTimeout(timer);
+  }, [activity?.session_id, questionIndex, result, checking, activity?.seconds_per_question]);
+
   const submitNext = async () => { await recordAnswer(answer); };
 
   if (!me || me.role !== "student" || busy || (!activity && !result)) return null;
