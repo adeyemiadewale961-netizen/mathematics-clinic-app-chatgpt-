@@ -47,6 +47,7 @@ export function MultiplicationChallenge() {
   const [listening, setListening] = useState(false);
   const [checking, setChecking] = useState(false);
   const [questionTimeLimit, setQuestionTimeLimit] = useState(7);
+  const [questionTimerReady, setQuestionTimerReady] = useState(false);
   const autoSubmitKey = useRef("");
   const [awaitingNext, setAwaitingNext] = useState(false);
   const [feedback, setFeedback] = useState("");
@@ -238,6 +239,7 @@ export function MultiplicationChallenge() {
         }
       }
     } catch (cause) {
+      autoSubmitKey.current = "";
       setError(cause instanceof Error ? cause.message : "Your answer could not be checked. Please try again.");
     } finally { setChecking(false); }
   };
@@ -246,17 +248,21 @@ export function MultiplicationChallenge() {
     if (!activity || !question || result || awaitingNext || checking) return;
     let active = true;
     setQuestionTimeLimit(activity.seconds_per_question || 7);
+    setQuestionTimerReady(false);
     if (supabase) {
       void supabase.rpc("mc_get_multiplication_question_time_limit", { p_session_id: activity.session_id })
         .then(({ data, error: rpcError }) => {
-          if (active && !rpcError && Number.isFinite(Number(data))) setQuestionTimeLimit(Math.max(1, Number(data)));
+          if (active) {
+            if (!rpcError && Number.isFinite(Number(data))) setQuestionTimeLimit(Math.max(1, Number(data)));
+            setQuestionTimerReady(true);
+          }
         });
-    }
+    } else setQuestionTimerReady(true);
     return () => { active = false; };
   }, [activity?.session_id, questionIndex, question?.prompt, result, awaitingNext, checking]);
 
   useEffect(() => {
-    if (!activity || !question || result || awaitingNext || checking) return;
+    if (!activity || !question || result || awaitingNext || checking || !questionTimerReady) return;
     const key = activity.session_id + ":" + questionIndex;
     const timer = window.setTimeout(() => {
       if (autoSubmitKey.current === key) return;
@@ -264,7 +270,7 @@ export function MultiplicationChallenge() {
       void submitNext(-1);
     }, Math.max(1, questionTimeLimit) * 1000);
     return () => window.clearTimeout(timer);
-  }, [activity?.session_id, questionIndex, question?.prompt, questionTimeLimit, result, awaitingNext, checking]);
+  }, [activity?.session_id, questionIndex, question?.prompt, questionTimeLimit, questionTimerReady, result, awaitingNext, checking]);
 
   useEffect(() => {
     if (!activity || !question || result || awaitingNext || checking || !answer.trim()) return;
