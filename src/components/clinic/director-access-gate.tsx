@@ -70,6 +70,8 @@ export function DirectorAccessGate({ mode, children }: { mode: "staff" | "direct
           if (typeof payload?.error === "string") message = payload.error;
         } catch { /* Keep the original error message. */ }
       }
+      setPin("");
+      submittedPin.current = "";
       setError(message);
     } finally {
       setBusy(false);
@@ -106,15 +108,16 @@ export function DirectorAccessGate({ mode, children }: { mode: "staff" | "direct
 
   if (unlocked) return <>{children}</>;
   return (
-    <div className="mx-auto flex min-h-[58vh] w-full max-w-lg items-center">
+    <div className="mx-auto flex min-h-[58vh] w-full max-w-lg items-start pt-6 pb-24">
       <Card className="w-full">
         <div className="mx-auto flex size-14 items-center justify-center rounded-full bg-mist text-navy"><LockKeyhole className="size-7" /></div>
         <h2 className="mt-3 text-center font-display text-2xl text-navy">{title}</h2>
         <p className="mt-2 text-center text-sm text-muted">Enter the four-digit PIN assigned to this protected desk. For the Director, the Lead Desk uses its separate Lead Desk PIN, not the ordinary Clinic PIN. This area locks automatically after two minutes without activity or when the app is put in the background.</p>
         <div className="mt-4 space-y-3">
-          <Field autoFocus type="password" inputMode="numeric" autoComplete="current-password" maxLength={4} value={pin}
+          <Field autoFocus type="password" inputMode="numeric" autoComplete="off" autoCapitalize="off" spellCheck={false} enterKeyHint="done" maxLength={4} value={pin}
+            onFocus={(event) => event.currentTarget.scrollIntoView({ block: "center", behavior: "smooth" })}
             onChange={(event) => setPin(event.target.value.replace(/\D/g, "").slice(0, 4))}
-            placeholder="4-digit desk PIN" aria-label="4-digit desk PIN" />
+            placeholder="4-digit desk PIN" aria-label="4-digit desk PIN" className="scroll-mt-8" />
           {error ? <p role="alert" className="text-sm text-miss">{error}</p> : null}
           {note ? <p role="status" className="text-xs text-muted">{note}</p> : null}
           {busy ? <p role="status" className="text-center text-xs text-muted">Verifying PIN…</p> : null}
