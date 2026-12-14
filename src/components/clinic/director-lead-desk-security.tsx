@@ -18,8 +18,6 @@ export function DirectorLeadDeskSecurity() {
   const [answers, setAnswers] = useState<string[]>(blank);
   const [newPin, setNewPin] = useState("");
   const [confirmPin, setConfirmPin] = useState("");
-  const [otp, setOtp] = useState("");
-  const [otpRequested, setOtpRequested] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
@@ -98,7 +96,7 @@ export function DirectorLeadDeskSecurity() {
         new URL(import.meta.env.BASE_URL, window.location.href).toString();
       const { error: oauthError } = await supabase.auth.signInWithOAuth({
         provider: "google",
-        options: { redirectTo, queryParams: { prompt: "login" } },
+        options: { redirectTo, queryParams: { prompt: "select_account" } },
       });
       if (oauthError) throw oauthError;
     } catch (cause) {
@@ -157,30 +155,14 @@ export function DirectorLeadDeskSecurity() {
     finally { setBusy(false); }
   };
 
-  const sendOtp = async () => {
-    if (!supabase || !me?.email) { setError("The Director email is not available."); return; }
-    setBusy(true); setError(""); setMessage("");
-    try {
-      const { error: otpError } = await supabase.auth.signInWithOtp({ email: me.email, options: { shouldCreateUser: false } });
-      if (otpError) throw otpError;
-      setOtpRequested(true);
-      setMessage("A one-time code has been requested for the registered Director email. All eight private answers are also required.");
-    } catch (cause) { setError(cause instanceof Error ? cause.message : "Email verification could not be requested. Check email delivery settings."); }
-    finally { setBusy(false); }
-  };
-
   const recover = async () => {
-    if (!supabase || !me?.email) { setError("The Director email is not available."); return; }
     setBusy(true); setError(""); setMessage("");
     try {
       validateNewPin();
-      if (!/^\d{6}$/.test(otp)) throw new Error("Enter the six-digit email code.");
-      if (answers.some((answer) => answer.trim().length < 3 || answer.trim().length > 120)) throw new Error("Complete all eight labelled security answers.");
-      const { error: verifyError } = await supabase.auth.verifyOtp({ email: me.email, token: otp, type: "email" });
-      if (verifyError) throw new Error("The email code is invalid or expired. Request a new code.");
+      if (answers.some((answer) => answer.trim().length < 3 || answer.trim().length > 120)) throw new Error("Complete all eight private answers.");
       await invoke("recover_pin", { answers, new_pin: newPin });
-      setOtp(""); setOtpRequested(false); setAnswers(blank()); setNewPin(""); setConfirmPin("");
-      setMessage("Lead Desk PIN recovered. The Director Centre PIN and other accounts were not changed.");
+      setAnswers(blank()); setNewPin(""); setConfirmPin("");
+      setMessage("Lead Desk PIN recovered after Google account verification. The Director Centre PIN and other accounts were not changed.");
       await refresh();
     } catch (cause) { setError(cause instanceof Error ? cause.message : "PIN recovery could not be completed."); }
     finally { setBusy(false); }
@@ -229,7 +211,7 @@ export function DirectorLeadDeskSecurity() {
       </Card>
       <Card>
         <div className="flex items-center gap-2"><ShieldCheck className="size-5 text-clinic" /><h3 className="font-semibold">Separate Lead Desk PIN</h3></div>
-        <p className="mt-2 text-sm text-muted">Only your verified Director account can manage this credential. Lead Admins cannot reset or change your personal Lead Desk PIN. Your normal Director login password is required to enter these controls. Complete setup promptly after verification.</p>
+        <p className="mt-2 text-sm text-muted">Only your verified Director account can manage this credential. Lead Admins cannot reset or change your personal Lead Desk PIN. Fresh verification with your Director Google account is required to enter these controls. Complete setup promptly after verification.</p>
         <p className="mt-2 text-xs text-muted">{hasDeskPin ? "A separate Lead Desk PIN is configured." : "The separate Lead Desk PIN has not been configured yet."}</p>
       </Card>
       {!hasPrivateCheck || !hasDeskPin ? (
@@ -259,21 +241,16 @@ export function DirectorLeadDeskSecurity() {
           </Card>
           <Card>
             <p className="font-semibold">Forgot the Lead Desk PIN?</p>
-            <p className="mt-1 text-sm text-muted">Recovery requires a fresh email one-time code and all eight private answers.</p>
-            <Btn className="mt-3 w-full" tone="ghost" disabled={busy} onClick={() => void sendOtp()}>{busy ? "Please wait…" : "Send email verification code"}</Btn>
-            {otpRequested ? <>
-              <label className="mt-3 block text-sm font-semibold">Six-digit email code
-                <Field className="mt-1" type="password" inputMode="numeric" maxLength={6} autoComplete="one-time-code" value={otp} onChange={(event) => setOtp(event.target.value.replace(/\D/g, "").slice(0, 6))} />
-              </label>
-              {privateInputs}
-              <label className="mt-3 block text-sm font-semibold">New Lead Desk PIN
-                <Field className="mt-1" type="password" inputMode="numeric" maxLength={4} autoComplete="new-password" value={newPin} onChange={(event) => setNewPin(event.target.value.replace(/\D/g, "").slice(0, 4))} />
-              </label>
-              <label className="mt-3 block text-sm font-semibold">Confirm new PIN
-                <Field className="mt-1" type="password" inputMode="numeric" maxLength={4} autoComplete="new-password" value={confirmPin} onChange={(event) => setConfirmPin(event.target.value.replace(/\D/g, "").slice(0, 4))} />
-              </label>
-              <Btn className="mt-3 w-full" disabled={busy} onClick={() => void recover()}>{busy ? "Verifying…" : "Verify both factors and recover PIN"}</Btn>
-            </> : null}
+            <p className="mt-1 text-sm text-muted">First verify through Google. Choose the Director Google account from the account list. After returning here, enter all eight private answers and create a new PIN. No email code is used for this recovery.</p>
+            <Btn className="mt-3 w-full" tone="ghost" disabled={unlockBusy} onClick={() => void reauthenticateWithGoogle()}>{unlockBusy ? "Opening Google…" : "Verify Director Google account"}</Btn>
+            {privateInputs}
+            <label className="mt-3 block text-sm font-semibold">New Lead Desk PIN
+              <Field className="mt-1" type="password" inputMode="numeric" maxLength={4} autoComplete="new-password" value={newPin} onChange={(event) => setNewPin(event.target.value.replace(/\D/g, "").slice(0, 4))} />
+            </label>
+            <label className="mt-3 block text-sm font-semibold">Confirm new PIN
+              <Field className="mt-1" type="password" inputMode="numeric" maxLength={4} autoComplete="new-password" value={confirmPin} onChange={(event) => setConfirmPin(event.target.value.replace(/\D/g, "").slice(0, 4))} />
+            </label>
+            <Btn className="mt-3 w-full" disabled={busy} onClick={() => void recover()}>{busy ? "Verifying…" : "Verify answers and recover PIN"}</Btn>
           </Card>
         </>
       )}
