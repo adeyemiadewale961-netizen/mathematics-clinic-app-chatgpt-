@@ -13,8 +13,6 @@ export function DirectorLeadDeskSecurity() {
   const me = useClinic((state) => state.me());
   const [unlocked, setUnlocked] = useState(false);
   const [unlockBusy, setUnlockBusy] = useState(false);
-  const [reauthCode, setReauthCode] = useState("");
-  const [reauthRequested, setReauthRequested] = useState(false);
   const [hasPrivateCheck, setHasPrivateCheck] = useState(false);
   const [hasDeskPin, setHasDeskPin] = useState(false);
   const [answers, setAnswers] = useState<string[]>(blank);
@@ -55,6 +53,20 @@ export function DirectorLeadDeskSecurity() {
       setError(cause instanceof Error ? cause.message : "Security status could not be loaded.");
     }
   }, [invoke]);
+  useEffect(() => {
+    let live = true;
+    void invoke("status").then((status) => {
+      if (!live) return;
+      setHasPrivateCheck(status.has_private_check === true);
+      setHasDeskPin(status.has_lead_desk_pin === true);
+      setUnlocked(true);
+      setError("");
+    }).catch(() => {
+      // A stale session remains locked until the Director completes fresh Google verification.
+    });
+    return () => { live = false; };
+  }, [invoke]);
+
   useEffect(() => { if (unlocked) void refresh(); }, [unlocked, refresh]);
 
   useEffect(() => {
@@ -77,38 +89,22 @@ export function DirectorLeadDeskSecurity() {
     }
   }, [unlocked]);
 
-  const sendReauthenticationCode = async () => {
-    if (!supabase || !me?.email) { setError("The Director email is unavailable."); return; }
+  const reauthenticateWithGoogle = async () => {
+    if (!supabase) { setError("Secure sign-in is not configured."); return; }
     setUnlockBusy(true); setError(""); setMessage("");
     try {
-      const { error: reauthError } = await supabase.auth.reauthenticate();
-      if (reauthError) throw reauthError;
-      setReauthRequested(true);
-      setMessage("A secure verification code has been sent to your registered Director email.");
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Email verification could not be requested.");
-    } finally { setUnlockBusy(false); }
-  };
-
-  const verifyReauthenticationCode = async () => {
-    if (!supabase || !me?.email) { setError("The Director email is unavailable."); return; }
-    if (!/^\\d{6}$/.test(reauthCode)) { setError("Enter the six-digit verification code."); return; }
-    setUnlockBusy(true); setError(""); setMessage("");
-    try {
-      const { data: before, error: sessionError } = await supabase.auth.getSession();
-      if (sessionError || !before.session) throw new Error("Your Director session has expired. Sign in again.");
-      const expectedUserId = before.session.user.id;
-      const { data, error: verifyError } = await supabase.auth.verifyOtp({
-        email: me.email, token: reauthCode, type: "reauthentication",
+      const redirectTo =
+        import.meta.env.VITE_SUPABASE_AUTH_REDIRECT_URL?.trim() ||
+        new URL(import.meta.env.BASE_URL, window.location.href).toString();
+      const { error: oauthError } = await supabase.auth.signInWithOAuth({
+        provider: "google",
+        options: { redirectTo, queryParams: { prompt: "login" } },
       });
-      if (verifyError || !data.user) throw new Error("The verification code is invalid or expired. Request a new code.");
-      if (data.user.id !== expectedUserId) throw new Error("The code verified a different account. Sign in as the Director.");
-      setReauthCode("");
-      setUnlocked(true);
-      setMessage("Director account verified. You can now set up your separate Lead Desk PIN and recovery answers.");
+      if (oauthError) throw oauthError;
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Director verification failed.");
-    } finally { setUnlockBusy(false); }
+      setError(cause instanceof Error ? cause.message : "Google verification could not be started.");
+      setUnlockBusy(false);
+    }
   };
 
   const registerDevicePasskey = async () => {
@@ -208,20 +204,9 @@ export function DirectorLeadDeskSecurity() {
   if (!unlocked) return (
     <Card>
       <div className="flex items-center gap-2"><ShieldCheck className="size-5 text-clinic" /><h3 className="font-semibold">Verify your Director account</h3></div>
-      <p className="mt-2 text-sm text-muted">Your Director account uses Google sign-in. We will verify that same account with a one-time code sent to your registered email. This does not change your ordinary Clinic PIN or Director Management Centre password.</p>
-      {reauthRequested ? (
-        <>
-          <label className="mt-3 block text-sm font-semibold">Six-digit email verification code
-            <Field className="mt-1" type="password" inputMode="numeric" maxLength={6} autoComplete="one-time-code" value={reauthCode} onChange={(event) => setReauthCode(event.target.value.replace(/\\D/g, "").slice(0, 6))} />
-          </label>
-          <Btn className="mt-3 w-full" disabled={unlockBusy || reauthCode.length !== 6} onClick={() => void verifyReauthenticationCode()}>{unlockBusy ? "Verifying…" : "Verify email code and continue"}</Btn>
-          <Btn className="mt-2 w-full" tone="ghost" disabled={unlockBusy} onClick={() => void sendReauthenticationCode()}>Send another code</Btn>
-        </>
-      ) : (
-        <Btn className="mt-3 w-full" disabled={unlockBusy} onClick={() => void sendReauthenticationCode()}>{unlockBusy ? "Requesting code…" : "Send secure verification code"}</Btn>
-      )}
+      <p className="mt-2 text-sm text-muted">Your Director account uses Google sign-in. Reconfirm the same Google account to manage the separate Lead Desk PIN. This does not change your ordinary Clinic PIN or Director Management Centre password.</p>
       {error ? <p role="alert" className="mt-3 text-sm text-miss">{error}</p> : null}
-      {message ? <p role="status" className="mt-3 text-sm text-muted">{message}</p> : null}
+      <Btn className="mt-3 w-full" disabled={unlockBusy} onClick={() => void reauthenticateWithGoogle()}>{unlockBusy ? "Opening Google verification…" : "Verify again with Google"}</Btn>
     </Card>
   );
 
