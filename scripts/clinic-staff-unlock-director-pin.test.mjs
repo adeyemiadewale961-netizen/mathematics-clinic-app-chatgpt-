@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 const read = (path) => readFile(fileURLToPath(new URL(path, import.meta.url)), "utf8");
 const unlock = await read("../supabase/functions/clinic-staff-unlock/index.ts");
 const gate = await read("../src/components/clinic/director-access-gate.tsx");
+const profile = await read("../src/components/clinic/social.tsx");
 
 test("Global Director uses the existing Clinic PIN for Lead Desk access", () => {
   assert.ok(unlock.includes('const credentialHash = account.pin_hash;'));
@@ -17,4 +18,6 @@ test("Global Director uses the existing Clinic PIN for Lead Desk access", () => 
 test("Lead Desk guidance keeps Lead Admin credentials separate", () => {
   assert.ok(gate.includes("The Global Director uses the same Director Clinic PIN here and in the Director Management Centre."));
   assert.ok(gate.includes("Each Lead Admin uses their own account PIN."));
+  assert.ok(profile.includes("No separate Lead Desk PIN is required."));
+  assert.ok(!profile.includes("DirectorLeadDeskSecurity"));
 });
