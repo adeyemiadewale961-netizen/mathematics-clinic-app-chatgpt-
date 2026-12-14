@@ -1031,13 +1031,13 @@ export function ProfileScreen() {
     </button>
   );
 
-  const profileEntries: { title: string; description: string; next: "photo" | "pin" | "details" | "menu" | "lead-desk" | "account" }[] = [
+  const profileEntries = ([
     { title: "Personal information", description: "View and edit your name, contact and academic details.", next: "details" },
     { title: "Profile picture", description: "Submit a new profile picture for review.", next: "photo" },
     { title: "Change login PIN", description: "Update only your ordinary account PIN. This does not change other accounts’ PINs or Director Management Centre security.", next: "pin" },
     ...(me.id === "MCA01" ? [{ title: "Lead Desk access", description: "The Global Director uses the existing Director Clinic PIN. No separate Lead Desk PIN is required.", next: "lead-desk" as const }] : []),
     { title: "Account access", description: "Switch accounts, sign out or sign out other devices.", next: "account" },
-  ].sort((a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: "base" }));
+  ] as { title: string; description: string; next: "photo" | "pin" | "details" | "menu" | "lead-desk" | "account" }[]).sort((a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: "base" }));
 
   return (
     <div className="space-y-3">
