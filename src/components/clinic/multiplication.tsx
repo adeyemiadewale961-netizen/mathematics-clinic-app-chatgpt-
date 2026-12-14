@@ -203,7 +203,7 @@ export function MultiplicationChallenge() {
     const key = activity.session_id + ":" + questionIndex;
     if (spokenPromptKey.current === key) return;
     spokenPromptKey.current = key;
-    const spokenQuestion = question.prompt.replace(/(\\d+)\\s*[×x]\\s*(\\d+)\\s*=?/, (_match, left: string, right: string) => `${left} times ${right}`);
+    const spokenQuestion = question.prompt.replace(/(\d+)\s*[×x]\s*(\d+)\s*=\s*\?/, (_match, left: string, right: string) => `${left} times ${right}`);
     speak(spokenQuestion);
   }, [activity, questionIndex, result, awaitingNext, speak, soundReadyCue]);
 
@@ -344,7 +344,7 @@ export function MultiplicationChallenge() {
             <div className="flex items-center justify-between text-xs font-bold text-muted"><span>{questionIndex + 1} / {activity.questions.length}</span><span className="rounded-full bg-clinic/10 px-3 py-1 text-clinic">Time: {countdown}</span></div>
             <div className="rounded-2xl bg-mist px-3 py-3 text-center">
               <p className="text-3xl font-extrabold leading-tight tabular-nums text-navy">{question?.prompt ?? "Loading question…"}</p>
-              <button type="button" onClick={() => { if (question) speak(question.prompt.replace(/(\\d+)\\s*[×x]\\s*(\\d+)\\s*=?/, (_match, left: string, right: string) => `${left} times ${right}`)); }} className="mx-auto mt-3 inline-flex min-h-10 items-center gap-2 rounded-full border border-line px-4 text-sm font-semibold text-muted" aria-label="Read multiplication question aloud">
+              <button type="button" onClick={() => { if (question) speak(question.prompt.replace(/(\d+)\s*[×x]\s*(\d+)\s*=\s*\?/, (_match, left: string, right: string) => `${left} times ${right}`)); }} className="mx-auto mt-3 inline-flex min-h-10 items-center gap-2 rounded-full border border-line px-4 text-sm font-semibold text-muted" aria-label="Read multiplication question aloud">
                 <Volume2 className="size-4" /> Bright male read-aloud · tap to repeat
               </button>
             </div>
