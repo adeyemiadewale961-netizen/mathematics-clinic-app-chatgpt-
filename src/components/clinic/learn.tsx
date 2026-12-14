@@ -116,6 +116,9 @@ export function HomeScreen() {
   const shown = useClinic((s) => s.shown);
   const recallTarget = useClinic((s) => s.recallTarget);
   const resumeRecall = useClinic((s) => s.resumeRecall);
+  const setRecallTarget = useClinic((s) => s.setRecallTarget);
+  const recallTouchStart = useRef<number | null>(null);
+  const dismissRecall = () => { setShowResumePrompt(false); setRecallTarget(null); };
   const [showResumePrompt, setShowResumePrompt] = useState(() => {
     if (!recallTarget) return false;
     try {
@@ -128,6 +131,12 @@ export function HomeScreen() {
   });
   const [slide, setSlide] = useState(0);
   const [publishedAdverts, setPublishedAdverts] = useState<ClinicPublishedAdvert[]>([]);
+
+  useEffect(() => {
+    if (!recallTarget) return;
+    const timer = window.setTimeout(dismissRecall, 5 * 60 * 1000);
+    return () => window.clearTimeout(timer);
+  }, [recallTarget]);
 
   useEffect(() => {
     let active = true;
@@ -171,13 +180,13 @@ export function HomeScreen() {
         <p className="text-[10px] font-semibold text-muted">Mathematics Clinic</p>
       </div>
       {recallTarget ? (
-        <div className="rounded-2xl border border-clinic/40 bg-card px-4 py-3">
+        <div className="rounded-2xl border border-clinic/40 bg-card px-4 py-3" onTouchStart={(event) => { recallTouchStart.current = event.touches[0]?.clientX ?? null; }} onTouchEnd={(event) => { const start = recallTouchStart.current; const end = event.changedTouches[0]?.clientX; if (start !== null && end !== undefined && Math.abs(end - start) > 65) dismissRecall(); recallTouchStart.current = null; }}>
           <div className="flex items-center justify-between gap-3">
             <div className="min-w-0">
               <p className="text-sm font-bold text-ink">Recall your last activity</p>
               <p className="truncate text-xs text-muted">Last: {screenTitle(recallTarget.stacks[recallTarget.activeTab]?.[recallTarget.stacks[recallTarget.activeTab].length - 1] ?? { name: recallTarget.activeTab })}</p>
             </div>
-            <Btn tone="clinic" className="shrink-0" onClick={resumeRecall}>Recall</Btn>
+            <div className="flex shrink-0 items-center gap-1"><Btn tone="clinic" className="shrink-0" onClick={() => { resumeRecall(); setShowResumePrompt(false); }}>Recall</Btn><button type="button" aria-label="Dismiss last activity" className="grid size-9 place-items-center rounded-full text-muted" onClick={dismissRecall}>×</button></div>
           </div>
         </div>
       ) : null}
@@ -222,7 +231,6 @@ export function HomeScreen() {
 
 
 
-      <MotivationalBoard />
       <Shown id="home.banner">
         {bannerYoutubeId ? (
           <button
@@ -254,6 +262,7 @@ export function HomeScreen() {
           </button>
         ) : null}
       </Shown>
+      <MotivationalBoard />
       <Shown id="home.grid">
         <p className="mb-2 text-sm font-semibold">Services</p>
         <CustomerMenuGrid
