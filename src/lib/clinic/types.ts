@@ -16,7 +16,8 @@ export type TabId =
   | "guide"
   | "notifications"
   | "leaderboard"
-  | "ttt";
+  | "ttt"
+  | "associations";
 
 export const CHOICES: Choice[] = ["A", "B", "C", "D", "E"];
 
@@ -428,9 +429,10 @@ export const TABS: { id: TabId; label: string; feature: FeatureId; root: Screen 
   { id: "progress", label: "Progress Report", feature: "nav.progress", root: { name: "progress" } },
   { id: "leaderboard", label: "Leaderboard", feature: "nav.leaderboard", root: { name: "leaderboard" } },
   { id: "ttt", label: "TTT", feature: "nav.ttt", root: { name: "ttt" } },
+  { id: "associations", label: "Associations", feature: "assoc", root: { name: "associations" } },
 ];
 
-export const DEFAULT_MAIN_TABS: TabId[] = ["home", "lessons", "competitions", "ttt", "difficult", "progress", "leaderboard", "assignments", "chat", "counselor", "sponsor", "guide", "notifications"];
+export const DEFAULT_MAIN_TABS: TabId[] = ["home", "lessons", "competitions", "ttt", "difficult", "progress", "leaderboard", "assignments", "chat", "associations", "counselor", "sponsor", "guide", "notifications"];
 export const DEFAULT_MORE_TABS: TabId[] = [];
 
 export const DEFAULT_HIDDEN_TABS: TabId[] = [];
