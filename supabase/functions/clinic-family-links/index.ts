@@ -81,7 +81,7 @@ Deno.serve(async (request: Request) => {
       .insert({ requester_user_id: userId, requester_clinic_id: identity?.clinic_id ?? null, message })
       .select("id").single();
     if (error || !request) return reply({ error: "Your Customer Care request could not be sent. Please try again." }, 503);
-    const { data: admins } = await admin.from("user_roles").select("user_id").in("role", ["director", "admin", "lead"]);
+    const { data: admins } = await admin.from("user_roles").select("user_id").in("role", ["director", "admin", "lead", "lead_admin"]);
     const recipients = [...new Set((admins ?? []).map((row: { user_id: string }) => row.user_id).filter(Boolean))];
     if (recipients.length) {
       await admin.from("mc_notifications").insert(recipients.map((recipient) => ({
