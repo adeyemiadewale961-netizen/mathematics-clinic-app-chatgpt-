@@ -319,6 +319,10 @@ export type RegisterInput = {
   birthMonth?: number;
   maritalStatus?: "Married" | "Divorced" | "";
   numberOfChildren?: number;
+  parentQualification?: "Primary school graduate" | "Secondary school graduate" | "First degree (Bachelor's degree)" | "Second degree (Master's degree)" | "Third degree (Doctorate/PhD)" | "";
+  occupation?: string;
+  isSingleParent?: boolean | null;
+  wantsToLinkChildren?: boolean | null;
 };
 
 function fresh(): Data {
