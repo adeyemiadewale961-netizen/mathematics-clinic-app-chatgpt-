@@ -53,7 +53,7 @@ Deno.serve(async (request: Request) => {
       const message = error.code === "P0002" || error.code === "21000" || error.code === "22023"
         ? error.message
         : "The parent link could not be saved. Please try again.";
-      return reply({ error: required ? message + " Please contact Customer Care for help.", customer_care_required: required, attempts: count ?? 0 }, error.code === "42501" ? 403 : required ? 429 : 400);
+      return reply({ error: required ? message + " Please contact Customer Care for help." : message, customer_care_required: required, attempts: count ?? 0 }, error.code === "42501" ? 403 : required ? 429 : 400);
     }
     await admin.from("mc_family_link_attempts").insert({ student_user_id: userId, succeeded: true });
     return reply(data);
