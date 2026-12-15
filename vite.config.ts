@@ -25,6 +25,7 @@ export default defineConfig(() => ({
     strictPort: true,
   },
   resolve: { tsconfigPaths: true },
+  build: { manifest: true },
   plugins: [
     cloudflare({ viteEnvironment: { name: "ssr" } }),
     // Dev-only /__app-env, read by scripts/check-auth-invariant.mjs.
