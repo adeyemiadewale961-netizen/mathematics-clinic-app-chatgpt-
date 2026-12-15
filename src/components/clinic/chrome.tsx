@@ -207,7 +207,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const flash = useClinic((s) => s.flash);
   const alert = useClinic((s) => s.alert);
   const logout = useClinic((s) => s.logout);
-  const switchTo = useClinic((s) => s.switchTo);
+  const login = useClinic((s) => s.login);
   const push = useClinic((s) => s.push);
   const setFlag = useClinic((s) => s.setFlag);
   const graduationForce = useClinic((s) => s.graduationForce);
@@ -235,7 +235,6 @@ export function Shell({ children }: { children: ReactNode }) {
   const tts = useClinic((s) => s.tts);
   const setLook = useClinic((s) => s.setLook);
   const lockDesk = useClinic((s) => s.lockDesk);
-  const verifyPin = useClinic((s) => s.verifyPin);
   const coinNeed = useClinic((s) => s.coinNeed);
   const clearCoinNeed = useClinic((s) => s.clearCoinNeed);
   const [switchPin, setSwitchPin] = useState("");
@@ -724,12 +723,11 @@ export function Shell({ children }: { children: ReactNode }) {
                 className="mt-3 space-y-2"
                 onSubmit={async (event) => {
                   event.preventDefault();
-                  const ok = await verifyPin(switchTarget, switchPin);
-                  if (!ok) {
-                    flash("That PIN does not match.");
+                  const error = await login(switchTarget, switchPin);
+                  if (error) {
+                    flash(error);
                     return;
                   }
-                  switchTo(switchTarget);
                   setSwitcher(false);
                   setSwitchPin("");
                   setSwitchTarget(null);
