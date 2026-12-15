@@ -337,6 +337,7 @@ function ManagedLessonsScreen({ isDirector = false, canManage = false }: { isDir
     }
     return parts.filter(n=>n>0).join(".");
   };
+  const displayTopicTitle=(item:ManagedTopic)=>`${curriculumNumber(item)}. ${item.title}`;
   const children=chosen?visible.filter(x=>x.parent_topic_id===chosen.id):[];
   const linked=chosen?videoTopics.filter(x=>x.topic_id===chosen.id).map(x=>videos.find(v=>v.id===x.video_id)).filter((x):x is ManagedVideo=>Boolean(x)):[];
   const parentTopic=chosen?.parent_topic_id?visible.find(x=>x.id===chosen.parent_topic_id):undefined;

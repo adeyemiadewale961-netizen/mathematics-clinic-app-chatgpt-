@@ -140,6 +140,15 @@ export function Gate({ forcePasswordRecovery = false, onPasswordRecoveryComplete
   const [guardianPhone,setGuardianPhone]=useState("");
 
   useEffect(() => {
+    try {
+      if (localStorage.getItem("mc-open-register-on-gate") === "1") {
+        localStorage.removeItem("mc-open-register-on-gate");
+        setMode("register");
+      }
+    } catch { /* Registration remains available from the sign-in screen. */ }
+  }, []);
+
+  useEffect(() => {
     if (!supabase) return;
     const { data: listener } = supabase.auth.onAuthStateChange((event) => {
       if (event === "PASSWORD_RECOVERY") {

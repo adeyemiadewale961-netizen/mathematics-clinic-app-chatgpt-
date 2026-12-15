@@ -478,7 +478,12 @@ export function Shell({ children }: { children: ReactNode }) {
                 </button>
                 <span className="truncate text-sm font-bold">Mathematics Clinic</span>
               </div>
-              <ThemeSwitch />
+              <div className="flex items-center gap-2">
+                <button type="button" className="size-9 overflow-hidden rounded-full border border-white/40 bg-white/10" aria-label="Switch account" title="Switch account" onClick={() => setSwitcher(true)}>
+                  <img src={me?.photo || logo} alt="" className="size-9 object-cover" />
+                </button>
+                <ThemeSwitch />
+              </div>
             </div>
             <div className="mt-2 flex items-center gap-2">
               <button className="size-9 shrink-0 overflow-hidden rounded-full border border-white/30 bg-white/10" aria-label="Profile and account options" onClick={() => push({ name: "profile" })}>
@@ -727,7 +732,8 @@ export function Shell({ children }: { children: ReactNode }) {
                 <Btn type="submit" className="w-full">Switch</Btn>
               </form>
             ) : null}
-            <div className="mt-4 grid grid-cols-2 gap-2">
+            <Btn className="mt-4 w-full" tone="clinic" onClick={() => { localStorage.setItem("mc-open-register-on-gate", "1"); setSwitcher(false); logout(); }}>Create new account</Btn>
+            <div className="mt-2 grid grid-cols-2 gap-2">
               <Btn tone="ghost" onClick={() => { setSwitcher(false); logout(); }}>Use another account</Btn>
               <Btn tone="navy" onClick={() => { setSwitcher(false); logout(); }}><LogOut className="size-4" /> Sign out</Btn>
             </div>
