@@ -115,13 +115,14 @@ function ClinicApp({ passwordRecovery, onPasswordRecoveryComplete }: { passwordR
     if (userId) void registerOneSignalIdentity(userId);
   }, [userId]);
   useEffect(() => {
-    if (!userId || !supabase) return;
+    const client = supabase;
+    if (!userId || !client) return;
     let lastSent = 0;
     let pending = false;
     const notifyParent = () => {
       if (pending || Date.now() - lastSent < 60_000) return;
       pending = true;
-      void supabase.functions.invoke("clinic-family-links", { body: { action: "child_app_minimized" } })
+      void client.functions.invoke("clinic-family-links", { body: { action: "child_app_minimized" } })
         .then(() => { lastSent = Date.now(); })
         .catch(() => undefined)
         .finally(() => { pending = false; });
