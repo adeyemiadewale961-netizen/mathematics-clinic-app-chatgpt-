@@ -108,14 +108,17 @@ export function MultiplicationChallenge() {
   const refreshActivity = useCallback(async () => {
     let next: (MultiplicationActivity & { available: boolean }) | null = null;
     try {
-      if (!supabase) throw new Error("offline");
+      if (!supabase || !navigator.onLine) throw new Error("offline");
       const { data, error: rpcError } = await supabase.rpc("mc_get_multiplication_activity");
       if (rpcError) throw rpcError;
       next = { ...(data as MultiplicationActivity & { available: boolean }), seconds_per_question: 5 };
     } catch {
       try {
         const cached = window.localStorage.getItem("mc-multiplication-active:" + me?.id);
-        if (cached) next = { ...(JSON.parse(cached) as MultiplicationActivity & { available: boolean }), seconds_per_question: 5 };
+        if (cached) {
+          const savedActivity = JSON.parse(cached) as MultiplicationActivity & { available: boolean };
+          if (navigator.onLine || savedActivity.activity_type === "progressive") next = { ...savedActivity, seconds_per_question: 5 };
+        }
       } catch { next = null; }
     }
     if (next && !next.available) {
