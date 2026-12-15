@@ -1698,6 +1698,18 @@ export function ParentScreen() {
     });
     return () => { active = false; };
   }, [me?.id, me?.role, secureChildren.length]);
+  const orderedChildren = [...secureChildren].sort((a, b) => {
+    const rowA = childDashboards.find((row) => row.child_clinic_id === a.clinic_id);
+    const rowB = childDashboards.find((row) => row.child_clinic_id === b.clinic_id);
+    const dateValue = (row: Record<string, unknown> | undefined) => {
+      const year = Number(row?.birth_year);
+      if (!Number.isFinite(year) || year < 1900) return Number.MAX_SAFE_INTEGER;
+      const month = Number(row?.birth_month) || 1;
+      const day = Number(row?.birth_day) || 1;
+      return Date.UTC(year, month - 1, day);
+    };
+    return dateValue(rowA) - dateValue(rowB) || a.full_name.localeCompare(b.full_name);
+  });
   const seenCoinRequests = useRef<Set<string>>(new Set());
   const firstCoinRequestLoad = useRef(true);
   useEffect(() => {
@@ -1749,15 +1761,20 @@ export function ParentScreen() {
           <p className="font-semibold">Children linked to this parent account</p>
           {familyMessage ? <p className="mt-2 text-sm text-muted">{familyMessage}</p> : null}
           {dashboardMessage ? <p className="mt-2 text-xs text-muted">{dashboardMessage}</p> : null}
-          {secureChildren.map((child) => {
+          {orderedChildren.map((child) => {
             const dashboard = childDashboards.find((row) => row.child_clinic_id === child.clinic_id);
             const assignments = Array.isArray(dashboard?.assignments) ? dashboard.assignments as Record<string, unknown>[] : [];
             const activities = Array.isArray(dashboard?.recent_activity) ? dashboard.recent_activity as Record<string, unknown>[] : [];
             const competitions = Array.isArray(dashboard?.competition_history) ? dashboard.competition_history as Record<string, unknown>[] : [];
             return (
               <div key={child.clinic_id} className="mt-2 rounded-xl border border-line p-3">
-                <p className="font-semibold">{child.full_name}</p>
-                <p className="text-xs text-muted">{child.clinic_id} · {child.academic_level ? `Level ${child.academic_level}` : "Level not set"}{child.state ? ` · ${child.state}` : ""}</p>
+                <div className="flex items-center gap-3">
+                  {dashboard?.profile_photo_url ? <img src={String(dashboard.profile_photo_url)} alt={child.full_name} className="size-12 shrink-0 rounded-full border border-line object-cover" loading="lazy" /> : <div className="flex size-12 shrink-0 items-center justify-center rounded-full bg-paper text-lg font-bold text-navy">{child.full_name.slice(0, 1).toUpperCase()}</div>}
+                  <div className="min-w-0">
+                    <p className="font-semibold">{child.full_name}</p>
+                    <p className="text-xs text-muted">{child.clinic_id} · {child.academic_level ? `Level ${child.academic_level}` : "Level not set"}{child.state ? ` · ${child.state}` : ""}</p>
+                  </div>
+                </div>
                 <p className="mt-2 text-sm">Practice attempts: {child.practice_attempts} · Completed: {child.completed_practices}</p>
                 <p className="text-sm">Practice score: {child.practice_score} · Points: {child.points_balance} · Coins: {child.coin_balance}</p>
                 <p className="mt-1 text-sm">Assignments: {String(dashboard?.assignment_total ?? "—")} · Submitted: {String(dashboard?.assignment_submitted ?? "—")} · Marked: {String(dashboard?.assignment_reviewed ?? "—")}</p>
