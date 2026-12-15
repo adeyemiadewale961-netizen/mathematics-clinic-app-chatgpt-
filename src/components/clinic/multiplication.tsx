@@ -138,6 +138,7 @@ export function MultiplicationChallenge() {
         if (cached) next = { ...(JSON.parse(cached) as MultiplicationActivity & { available: boolean }), seconds_per_question: 5 };
       } catch { next = null; }
     }
+    if (next && !next.available) { try { window.localStorage.removeItem("mc-multiplication-active:" + me?.id); } catch { /* Ignore unavailable local storage. */ } return; }
     if (!next?.available) return;
     if (!Array.isArray(next.questions) || next.questions.length === 0) { setError("The question set could not be loaded. Please try again."); return; }
     window.localStorage.setItem("mc-multiplication-active:" + me?.id, JSON.stringify(next));
