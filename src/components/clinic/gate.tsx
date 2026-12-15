@@ -137,7 +137,8 @@ export function Gate({ forcePasswordRecovery = false, onPasswordRecoveryComplete
   const [guardianConsent,setGuardianConsent]=useState(false);
   const [guardianName,setGuardianName]=useState("");
   const [guardianRelationship,setGuardianRelationship]=useState("");
-  const [guardianPhone,setGuardianPhone]=useState("");\n  const [birthMonthText,setBirthMonthText]=useState("");
+  const [guardianPhone,setGuardianPhone]=useState("");
+  const [birthMonthText,setBirthMonthText]=useState("");
 
   useEffect(() => {
     try {
