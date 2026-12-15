@@ -39,6 +39,7 @@ type NativeAlarmBridge = {
   requestExactAlarms?: () => unknown;
   requestNotificationPermission?: () => unknown;
   scheduleNotificationEx?: (id: string, optionsJson: string) => boolean;
+  prepareNotificationSound?: (spec: string) => boolean;
   getScheduledNotifications?: () => string;
   cancelNotification?: (id: string) => boolean;
 };
@@ -58,8 +59,9 @@ function syncNativeTTTAlarms(userId: string, slots: Slot[], learnerName?: string
     scheduled.filter((item) => item.id?.startsWith(prefix)).forEach((item) => bridge.cancelNotification?.(item.id!));
   } catch { /* The next successful timetable save will retry the schedule. */ }
   const now = new Date();
-  for (const slot of slots) {
-    if (!slot.enabled || slot.activity.toLowerCase() === "free time") continue;
+  const activeSlots = slots.filter((slot) => slot.enabled && slot.activity.toLowerCase() !== "free time")
+    .sort((a, b) => a.day_of_week - b.day_of_week || a.hour_of_day - b.hour_of_day);
+  for (const [slotIndex, slot] of activeSlots.entries()) {
     const next = new Date(now);
     const daysUntil = (slot.day_of_week - now.getDay() + 7) % 7;
     next.setDate(now.getDate() + daysUntil);
@@ -77,6 +79,7 @@ function syncNativeTTTAlarms(userId: string, slots: Slot[], learnerName?: string
       body: (learnerName ? learnerName + ", it is time for " : "It is time for ") + task + ". Open Mathematics Clinic to mark it complete.",
       sound, vibrate: true, ringSeconds: 120, snoozeMinutes: 5, openApp: true
     }));
+    if (!scheduled) continue;
   }
 }
 function readTTTCache(userId: string, childId: string) {
@@ -533,10 +536,24 @@ export function TTTAlarmWatcher() {
     syncNativeTTTAlarms(me.id, slots);
     const onNativeReminder = (event: Event) => {
       const detail = (event as CustomEvent<{ id?: string; action?: string; alarm?: boolean }>).detail;
-      if (!detail || detail.action !== "missed" || !detail.id?.startsWith("mc-ttt-")) return;
+      if (!detail || !detail.id?.startsWith("mc-ttt-")) return;
       const owner = [...alarmOwners.entries()].find(([userId]) => detail.id!.startsWith("mc-ttt-" + userId + "-"));
       if (!owner) return;
       const [ownerId, schedule] = owner;
+      const snoozeKey = "mc-ttt-snoozes:" + detail.id + ":" + new Date().toLocaleDateString("en-CA", { timeZone: "Africa/Lagos" });
+      if (detail.action === "snooze") {
+        try {
+          const snoozes = Number(localStorage.getItem(snoozeKey) || "0");
+          if (snoozes < 3) localStorage.setItem(snoozeKey, String(snoozes + 1));
+          else {
+            // Remove the fourth snooze and restore the next weekly alarm occurrence.
+            syncNativeTTTAlarms(ownerId, schedule.slots, schedule.name);
+            localStorage.removeItem(snoozeKey);
+          }
+        } catch { /* Native snooze remains available if local counting is unavailable. */ }
+        return;
+      }
+      if (detail.action !== "missed") return;
       const suffix = detail.id.slice(("mc-ttt-" + ownerId + "-").length).split("-");
       const missedDay = Number(suffix[0]);
       const missedHour = Number(suffix[1]);
