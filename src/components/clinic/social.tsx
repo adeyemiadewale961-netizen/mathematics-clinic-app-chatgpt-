@@ -34,7 +34,7 @@ export function ChatHome() {
   return (
     <div className="flex min-h-[65vh] flex-col">
       <div className="flex items-center justify-between">
-        <h2 className="font-display text-3xl text-navy">Chats</h2>
+        <h2 className="font-display text-3xl text-navy">Mathematics Group</h2>
         <MessageCircle className="size-6 text-clinic" />
       </div>
       {director ? <Btn tone="paper" className="mt-3 w-full" onClick={() => push({ name: "live" })}>Manage audience live meetings</Btn> : null}
@@ -48,7 +48,7 @@ export function ChatHome() {
               {live ? (
                 <button type="button" onClick={() => push({ name: "assoc", id: item.id })} className="flex w-full items-center gap-3 text-left">
                   <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-red-600 text-white"><Radio className="size-5" /></span>
-                  <span className="min-w-0 flex-1"><span className="block text-sm font-bold text-red-600">LIVE NOW · {broadcast?.title}</span><span className="mt-1 block text-xs text-muted">Join the {item.title.toLowerCase()} live chat.</span></span>
+                  <span className="min-w-0 flex-1"><span className="block text-sm font-bold text-red-600">LIVE NOW · {broadcast?.title}</span><span className="mt-1 block text-xs text-muted">Join the {item.title.toLowerCase()} live room.</span></span>
                 </button>
               ) : (
                 <div><p className="text-sm font-semibold">{upcoming ? "Upcoming live meeting" : "No live meeting now."}</p>{upcoming ? <p className="mt-1 text-xs text-muted">{new Date(broadcast!.scheduled_at!).toLocaleString([], { weekday: "long", hour: "numeric", minute: "2-digit" })}</p> : null}</div>
@@ -66,7 +66,7 @@ export function ChatHome() {
         ))}
       </div>
       <div className="sticky bottom-0 mt-3 flex justify-end bg-paper py-2">
-        <Btn tone="clinic" onClick={() => push({ name: "associations" })}><MessageCircle className="size-4" />New chat</Btn>
+        <Btn tone="clinic" onClick={() => push({ name: "associations" })}><MessageCircle className="size-4" />Explore groups</Btn>
       </div>
     </div>
   );
@@ -848,7 +848,7 @@ export function GuideScreen() {
     { title: "Register", body: "Portrait, phone, email, gender, age, and level. Your id is MCS, MCT, or MCP and it never changes.", action: "Record", run: () => push({ name: "profile" }) },
     { title: "Drills", body: "Choose A to E. A correct letter sounds within half a second. The review holds a film for every question.", action: "Practice", run: () => push({ name: "practice" }) },
     { title: "Competition", body: "Open Competition to take part in scheduled rounds and view standings.", action: "Competition", run: () => setTab("competitions") },
-    { title: "Chat", body: "Open Chat to join the association conversations available to your role. Send a text message or a voice note. File and photo attachments are currently unavailable.", action: "Chat", run: () => setTab("chat") },
+    { title: "Chat", body: "Open Mathematics Group to join the association conversations available to your role. Send a text message or a voice note. File and photo attachments are currently unavailable.", action: "Mathematics Group", run: () => setTab("chat") },
     { title: "Associations", body: "Students have Student Association and Student–Teacher Association. Teachers have Teacher Association, Student–Teacher Association and Parent–Teacher Association. Parents have Parent Association and Parent–Teacher Association. Voice notes cost 10 coins per minute, calculated by recording length. File and photo attachments are unavailable.", action: "Associations", run: () => push({ name: "associations" }) },
     { title: "August", body: "From 1 to 31 August the clinic asks you to stay or advance a level.", action: "Notices", run: () => push({ name: "notifications" }) },
   ];
@@ -881,7 +881,7 @@ export function ProfileScreen() {
   const logout = useClinic((state) => state.logout);
   const logoutOthers = useClinic((state) => state.logoutOthers);
   const push = useClinic((state) => state.push);
-  const [view, setView] = useState<"menu" | "details" | "photo" | "pin" | "lead-desk" | "account">("menu");
+  const [view, setView] = useState<"menu" | "details" | "photo" | "pin" | "lead-desk" | "account" | "link-parents" | "customer-care">("menu");
   const [details, setDetails] = useState({
     fullName: me?.fullName ?? "",
     salutation: me?.salutation ?? "",
@@ -903,6 +903,11 @@ export function ProfileScreen() {
   const [confirmPin, setConfirmPin] = useState("");
   const [pinBusy, setPinBusy] = useState(false);
   const [pinMessage, setPinMessage] = useState("");
+  const [parentPhone, setParentPhone] = useState("");
+  const [familyBusy, setFamilyBusy] = useState(false);
+  const [familyMessage, setFamilyMessage] = useState("");
+  const [familyError, setFamilyError] = useState("");
+  const [careMessage, setCareMessage] = useState("");
 
   useEffect(() => {
     if (!me) return;
@@ -1034,7 +1039,7 @@ export function ProfileScreen() {
     <div className="space-y-3">
       <div className="flex items-center gap-2">
         {view !== "menu" ? <button type="button" className="min-h-10 rounded-xl border border-line px-3 text-sm font-semibold" onClick={() => setView("menu")}>← Profile</button> : null}
-        <h2 className="font-display text-3xl text-navy">{view === "menu" ? "Profile" : view === "details" ? "Personal information" : view === "photo" ? "Profile picture" : view === "pin" ? "Change login PIN" : view === "lead-desk" ? "Lead Desk PIN & Recovery" : "Account access"}</h2>
+        <h2 className="font-display text-3xl text-navy">{view === "menu" ? "Profile" : view === "details" ? "Personal information" : view === "photo" ? "Profile picture" : view === "pin" ? "Change login PIN" : view === "lead-desk" ? "Lead Desk PIN & Recovery" : view === "link-parents" ? "Link Parents" : view === "customer-care" ? "Customer Care" : "Account access"}</h2>
       </div>
 
       {view === "menu" ? (
@@ -1051,12 +1056,57 @@ export function ProfileScreen() {
           </Card>
           <div className="space-y-2">
             {entry("Personal information", "View and edit your name, contact and academic details.", "details")}
+            {me.role === "student" ? entry("Link Parents", "Request a verified link to your parent or guardian.", "link-parents") : null}
             {entry("Profile picture", "Submit a new profile picture for review.", "photo")}
             {entry("Change login PIN", "Update only your ordinary account PIN. This does not change other accounts’ PINs or Director Management Centre security.", "pin")}
             {me.id === "MCA01" ? entry("Lead Desk access", "The Global Director uses the existing Director Clinic PIN. No separate Lead Desk PIN is required.", "lead-desk") : null}
             {entry("Account access", "Switch accounts, sign out or sign out other devices.", "account")}
           </div>
         </>
+      ) : null}
+
+      {view === "link-parents" ? (
+        <Card>
+          <p className="text-sm text-muted">Enter the phone number registered to your parent or guardian’s Mathematics Clinic account. The account must be at least 12 years older than you. Your parent is not linked until the account and age details are verified.</p>
+          <label className="mt-3 block text-sm font-semibold">Parent / guardian phone number<Field className="mt-1" type="tel" inputMode="tel" autoComplete="tel" value={parentPhone} onChange={(event) => setParentPhone(event.target.value)} placeholder="Enter parent’s registered phone number" /></label>
+          {familyError ? <p role="alert" className="mt-3 text-sm text-miss">{familyError}</p> : null}
+          {familyMessage ? <p role="status" className="mt-3 text-sm text-clinic">{familyMessage}</p> : null}
+          <Btn className="mt-3 w-full" disabled={familyBusy || !parentPhone.trim()} onClick={() => void (async () => {
+            setFamilyBusy(true); setFamilyError(""); setFamilyMessage("");
+            try {
+              const { data, error } = await supabase!.functions.invoke("clinic-family-links", { body: { action: "set_parent_phone", parent_phone: parentPhone.trim() } });
+              if (error || !data?.ok) {
+                const message = typeof data?.error === "string" ? data.error : error?.message || "The parent link could not be completed.";
+                setFamilyError(message);
+                if (data?.customer_care_required) setView("customer-care");
+              } else {
+                setFamilyMessage("Your parent link has been verified and saved.");
+              }
+            } catch (cause) {
+              setFamilyError(cause instanceof Error ? cause.message : "The parent link could not be completed.");
+            } finally { setFamilyBusy(false); }
+          })()}>{familyBusy ? "Checking…" : "Verify and link parent"}</Btn>
+          <p className="mt-3 text-xs text-muted">If your parent’s date of birth is missing or incorrect, contact Customer Care instead of repeatedly trying.</p>
+        </Card>
+      ) : null}
+
+      {view === "customer-care" ? (
+        <Card>
+          <p className="text-sm text-muted">Tell Mathematics Clinic Customer Care what happened with your parent link. Your message will be sent privately to the Clinic support team.</p>
+          <label className="mt-3 block text-sm font-semibold">Describe the issue<textarea className="mt-1 min-h-28 w-full rounded-xl border border-line bg-card p-3 text-sm" maxLength={2000} value={careMessage} onChange={(event) => setCareMessage(event.target.value)} placeholder="Explain what happened…" /></label>
+          {familyError ? <p role="alert" className="mt-3 text-sm text-miss">{familyError}</p> : null}
+          {familyMessage ? <p role="status" className="mt-3 text-sm text-clinic">{familyMessage}</p> : null}
+          <Btn className="mt-3 w-full" disabled={familyBusy || careMessage.trim().length < 5} onClick={() => void (async () => {
+            setFamilyBusy(true); setFamilyError(""); setFamilyMessage("");
+            try {
+              const { data, error } = await supabase!.functions.invoke("clinic-family-links", { body: { action: "customer_care_request", message: careMessage.trim() } });
+              if (error || !data?.ok) throw new Error(data?.error || error?.message || "Your message could not be sent.");
+              setFamilyMessage(data.message || "Your message has been sent to Customer Care.");
+              setCareMessage("");
+            } catch (cause) { setFamilyError(cause instanceof Error ? cause.message : "Your message could not be sent."); }
+            finally { setFamilyBusy(false); }
+          })()}>{familyBusy ? "Sending…" : "Send to Customer Care"}</Btn>
+        </Card>
       ) : null}
 
       {view === "details" ? (
