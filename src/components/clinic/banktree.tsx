@@ -382,11 +382,12 @@ function ManagedLessonsScreen({ isDirector = false, canManage = false }: { isDir
         <div className="flex flex-nowrap gap-2 overflow-x-auto pb-1">{allowedLevels.map(n=><Btn key={n} tone={selectedLevel===n?"clinic":"ghost"} onClick={()=>{setSelectedLevel(n);setSelectedTopic("");}}>Level {n}</Btn>)}</div>
         {allowedLevels.length > 1 ? <p className="mt-1 text-xs text-muted">Swipe left for the next level, or right to return. You can also tap a level above.</p> : null}
       </div>
-      {visible.filter(x=>!x.parent_topic_id).map(item=>{
-        const sections=["Introduction to Algebraic Expressions (The Most Important and Inevitable Topic That Cuts Across All Topics)","Algebra","Trigonometry","Geometry and Mensuration","Statistics and Probability","Calculus — A-Level / Advanced Level","Additional Topics — WAEC Extension"];
-        // Keep curriculum section cards consistently high-contrast in both app themes.
-        const style = "border-black bg-black text-white";
-        return <div key={item.id} className={"w-full rounded-xl border p-3 "+style}><button className="w-full text-left" onClick={()=>setSelectedTopic(item.id)}><b className="font-bold">{curriculumNumber(item)}. {item.title}</b><span className="mt-1 block text-xs opacity-75">Curriculum section · Reference {curriculumNumber(item)}</span></button>{definition(item)}{isDirector ? <div className="mt-2 flex flex-wrap items-center gap-2 text-xs"><Btn tone="ghost" disabled={savingTopic===item.id} onClick={()=>void toggleTopicPublished(item)}>{item.is_published ? "Hide section" : "Show section"}</Btn>{[1,2,3].map(n=><label key={n} className="flex items-center gap-1"><input type="checkbox" checked={topicLevels.some(x=>x.topic_id===item.id && x.academic_level===n)} onChange={e=>void toggleTopicLevel(item.id,n,e.target.checked)}/>L{n}</label>)}</div> : null}</div>;
+      {visible.filter(x=>!x.parent_topic_id).map((item,index)=>{
+        // Section 1 is the director's own introductory section. Curriculum references
+        // begin with the next section, so Section 2 maps to Reference 1.
+        const sectionNumber = index + 1;
+        const referenceNumber = sectionNumber - 1;
+        return <div key={item.id} className="w-full rounded-xl border border-line bg-card p-3"><button className="w-full text-left" onClick={()=>setSelectedTopic(item.id)}><b className="font-bold">Section {sectionNumber}. {item.title}</b>{sectionNumber > 1 ? <span className="mt-1 block text-xs text-muted">Curriculum Section Reference {referenceNumber}</span> : null}</button>{definition(item)}{isDirector ? <div className="mt-2 flex flex-wrap items-center gap-2 text-xs"><Btn tone="ghost" disabled={savingTopic===item.id} onClick={()=>void toggleTopicPublished(item)}>{item.is_published ? "Hide section" : "Show section"}</Btn>{[1,2,3].map(n=><label key={n} className="flex items-center gap-1"><input type="checkbox" checked={topicLevels.some(x=>x.topic_id===item.id && x.academic_level===n)} onChange={e=>void toggleTopicLevel(item.id,n,e.target.checked)}/>L{n}</label>)}</div> : null}</div>;
       })}
       {!visible.length?<p className="rounded-xl border border-line p-3 text-sm text-muted">No lessons have been published for this level yet.</p>:null}
     </>:<>
