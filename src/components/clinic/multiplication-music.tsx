@@ -182,6 +182,7 @@ export function MultiplicationBackgroundMusic({ userId, listening }: { userId: s
   const [current, setCurrent] = useState<"a" | "b">("a");
   const [needsTap, setNeedsTap] = useState(false);
   const [showControls, setShowControls] = useState(false);
+  const [pageVisible, setPageVisible] = useState(() => typeof document === "undefined" || document.visibilityState === "visible");
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const storageKey = `mc-multiplication-music-${userId}`;
   const urls = useMemo(() => ({
@@ -189,6 +190,18 @@ export function MultiplicationBackgroundMusic({ userId, listening }: { userId: s
     b: settings.multiplication_music_track_b_url,
   }), [settings.multiplication_music_track_a_url, settings.multiplication_music_track_b_url]);
   const activeUrl = urls[current];
+
+  useEffect(() => {
+    const updateVisibility = () => setPageVisible(document.visibilityState === "visible");
+    document.addEventListener("visibilitychange", updateVisibility);
+    window.addEventListener("pagehide", updateVisibility);
+    window.addEventListener("pageshow", updateVisibility);
+    return () => {
+      document.removeEventListener("visibilitychange", updateVisibility);
+      window.removeEventListener("pagehide", updateVisibility);
+      window.removeEventListener("pageshow", updateVisibility);
+    };
+  }, []);
 
   useEffect(() => {
     try {
@@ -216,22 +229,22 @@ export function MultiplicationBackgroundMusic({ userId, listening }: { userId: s
 
   const play = useCallback(async () => {
     const audio = audioRef.current;
-    if (!audio || !settings.multiplication_music_enabled || !activeUrl || prefs.muted || listening) return;
+    if (!audio || !settings.multiplication_music_enabled || !activeUrl || prefs.muted || listening || !pageVisible) return;
     audio.volume = Math.max(0, Math.min(0.1, prefs.volume / 100));
     try { await audio.play(); setNeedsTap(false); }
     catch { setNeedsTap(true); }
-  }, [activeUrl, listening, prefs.muted, prefs.volume, settings.multiplication_music_enabled]);
+  }, [activeUrl, listening, pageVisible, prefs.muted, prefs.volume, settings.multiplication_music_enabled]);
 
   useEffect(() => {
     const audio = audioRef.current;
     if (!audio) return;
-    if (!settings.multiplication_music_enabled || !activeUrl || prefs.muted || listening) {
+    if (!settings.multiplication_music_enabled || !activeUrl || prefs.muted || listening || !pageVisible) {
       audio.pause();
       return;
     }
     audio.volume = Math.max(0, Math.min(0.1, prefs.volume / 100));
     void play();
-  }, [activeUrl, listening, play, prefs.muted, prefs.volume, settings.multiplication_music_enabled]);
+  }, [activeUrl, listening, pageVisible, play, prefs.muted, prefs.volume, settings.multiplication_music_enabled]);
 
   const onEnded = () => {
     if (prefs.mode === "alternate") setCurrent((old) => old === "a" ? "b" : "a");
@@ -267,7 +280,7 @@ export function MultiplicationBackgroundMusic({ userId, listening }: { userId: s
           onChange={(event) => setPrefs((old) => ({ ...old, volume: Number(event.target.value) }))}
           className="min-w-0 flex-1 accent-current" />
       </div>
-      {needsTap && !prefs.muted && !listening ? <Btn tone="ghost" className="mt-2 w-full" onClick={() => void play()}>Play music</Btn> : null}
+      {needsTap && !prefs.muted && !listening && pageVisible ? <Btn tone="ghost" className="mt-2 w-full" onClick={() => void play()}>Play music</Btn> : null}
     </div> : null}
   </div>;
 }

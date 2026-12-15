@@ -59,6 +59,7 @@ export function MultiplicationChallenge() {
   const [timerActive, setTimerActive] = useState(false);
   const [result, setResult] = useState<{ mode: "progressive" | "hourly_challenge"; correct: number; total: number; table?: number } | null>(null);
   const [error, setError] = useState("");
+  const [pageVisible, setPageVisible] = useState(() => typeof document === "undefined" || document.visibilityState === "visible");
   const [visibleHeight, setVisibleHeight] = useState(() =>
     typeof window === "undefined" ? 640 : Math.round(window.visualViewport?.height ?? window.innerHeight)
   );
@@ -69,6 +70,20 @@ export function MultiplicationChallenge() {
   const busy = ["practice", "session", "review", "video", "live", "comp", "competitions", "assignments", "assignment", "call", "lessons", "bank", "bankdesk"].includes(screen.name);
 
   useEffect(() => { activityRef.current = activity; }, [activity]);
+
+  // Pause all multiplication audio and its question clock whenever the app is
+  // backgrounded/minimised. Keep the current question and typed answer intact.
+  useEffect(() => {
+    const updateVisibility = () => setPageVisible(document.visibilityState === "visible");
+    document.addEventListener("visibilitychange", updateVisibility);
+    window.addEventListener("pagehide", updateVisibility);
+    window.addEventListener("pageshow", updateVisibility);
+    return () => {
+      document.removeEventListener("visibilitychange", updateVisibility);
+      window.removeEventListener("pagehide", updateVisibility);
+      window.removeEventListener("pageshow", updateVisibility);
+    };
+  }, []);
 
   // Android WebView's visual viewport shrinks when the numeric keyboard opens.
   // Keep the challenge anchored at the top and size it to the remaining visible area.
@@ -165,22 +180,26 @@ export function MultiplicationChallenge() {
   }, [me?.id, me?.role, busy, activeTab, screen.name, result, activity, refreshActivity]);
 
   useEffect(() => {
-    if (busy && activity) {
-      // Leaving/minimising the challenge pauses it in place: stop narration and
-      // the question clock, but retain the current question and typed answer.
+    if ((busy || !pageVisible) && activity) {
+      // Leaving the challenge or minimising the app stops speech and the clock,
+      // while preserving the current question and typed answer.
       window.speechSynthesis?.cancel();
       spokenPromptKey.current = "";
       questionStartedAt.current = 0;
       setTimerActive(false);
+    } else if (pageVisible && !busy && activity && !awaitingNext && !result) {
+      questionStartedAt.current = performance.now();
+      setSecondsLeft(5);
+      setTimerActive(true);
     }
-  }, [busy, activity]);
+  }, [busy, pageVisible, activity, awaitingNext, result]);
 
   useEffect(() => () => {
     if (typeof window !== "undefined") window.speechSynthesis?.cancel();
   }, []);
 
   useEffect(() => {
-    if (!activity || busy || result || awaitingNext || questionIndex >= activity.questions.length) return;
+    if (!activity || busy || !pageVisible || result || awaitingNext || questionIndex >= activity.questions.length) return;
     const key = activity.session_id + ":" + questionIndex;
     if (spokenPromptKey.current === key) return;
     spokenPromptKey.current = key;
@@ -190,7 +209,7 @@ export function MultiplicationChallenge() {
     const prompt = activity.questions[questionIndex]?.prompt;
     if (prompt) speak(prompt.replace(/(\d+)\s*[×x]\s*(\d+)\s*=?/, (match, a, b) => a + " times " + b) + ".");
     return;
-  }, [activity?.session_id, questionIndex, result, awaitingNext, busy, speak]);
+  }, [activity?.session_id, questionIndex, result, awaitingNext, busy, pageVisible, speak]);
 
 
   const syncBatch = async (session: MultiplicationActivity, rows: typeof responses) => {
@@ -276,7 +295,7 @@ export function MultiplicationChallenge() {
     },250);
   };
   useEffect(() => {
-    if (!activity || busy || document.visibilityState !== "visible" || result || checking || questionIndex >= activity.questions.length || !timerActive) return;
+    if (!activity || busy || !pageVisible || result || checking || questionIndex >= activity.questions.length || !timerActive) return;
     if (!questionStartedAt.current) return;
     const tick = () => setSecondsLeft(Math.max(0, Math.ceil((5000 - (performance.now() - questionStartedAt.current)) / 1000)));
     tick();
@@ -284,7 +303,7 @@ export function MultiplicationChallenge() {
     const remaining = Math.max(0, 5000 - (performance.now() - questionStartedAt.current));
     const timer = window.setTimeout(() => { void recordAnswer("", true); }, remaining);
     return () => { window.clearTimeout(timer); window.clearInterval(interval); };
-  }, [activity?.session_id, questionIndex, result, checking, activity?.seconds_per_question, timerActive, busy]);
+  }, [activity?.session_id, questionIndex, result, checking, activity?.seconds_per_question, timerActive, busy, pageVisible]);
 
   const submitNext = async () => { await recordAnswer(answer); };
 
@@ -310,7 +329,7 @@ export function MultiplicationChallenge() {
                   ? result.table === 12
                     ? "You have reached the mastery target for all multiplication tables from 2 to 12. Excellent work."
                     : "You have mastered multiplication table " + result.table + " to a fair level. Your next progressive session will move to table " + ((result.table ?? 2) + 1) + "."
-                  : "Keep practising multiplication table " + result.table + ". You need at least 9 correct answers out of 12 to move to the next table."}
+                  : "You have not mastered multiplication table " + result.table + " yet. You scored " + result.correct + " out of 12. You need at least 9 correct answers to move to table " + ((result.table ?? 2) + 1) + ", so we will give you table " + result.table + " again for more practice."}
               </p>
             ) : (
               <p className="text-sm text-muted">Your state and national positions will be calculated when this hour closes and sent to your notifications.</p>
@@ -321,7 +340,7 @@ export function MultiplicationChallenge() {
           <>
             <div className="flex items-center justify-between gap-2">
               <h2 className="font-display text-xl text-navy">{activity.activity_type === "progressive" ? "Progressive table " + activity.table_number : "Multiplication table challenge"}</h2>
-              <MultiplicationBackgroundMusic userId={me.id} listening={busy} />
+              <MultiplicationBackgroundMusic userId={me.id} listening={busy || !pageVisible} />
             </div>
             <div className="flex items-center justify-between"><p className="text-xs font-bold text-muted">{questionIndex + 1} / {activity.questions.length}</p><p className="rounded-full bg-mist px-3 py-1 text-sm font-extrabold tabular-nums text-navy">{secondsLeft}s</p></div>
             <div className="rounded-2xl bg-mist px-3 py-3 text-center">
