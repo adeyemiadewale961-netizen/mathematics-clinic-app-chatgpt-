@@ -54,13 +54,18 @@ function syncNativeTTTAlarms(userId: string, slots: Slot[], learnerName?: string
   if (support === "needs_exact_alarm" || support === "needs_notification_permission") return;
   if (support !== "ready") return;
   const prefix = "mc-ttt-" + userId + "-";
-  try {
-    const scheduled = JSON.parse(bridge.getScheduledNotifications?.() || "[]") as { id?: string }[];
-    scheduled.filter((item) => item.id?.startsWith(prefix)).forEach((item) => bridge.cancelNotification?.(item.id!));
-  } catch { /* The next successful timetable save will retry the schedule. */ }
   const now = new Date();
   const activeSlots = slots.filter((slot) => slot.enabled && slot.activity.toLowerCase() !== "free time")
     .sort((a, b) => a.day_of_week - b.day_of_week || a.hour_of_day - b.hour_of_day);
+  const validIds = new Set(activeSlots.map((slot) => prefix + slot.day_of_week + "-" + slot.hour_of_day));
+  try {
+    const scheduled = JSON.parse(bridge.getScheduledNotifications?.() || "[]") as { id?: string }[];
+    const stale = new Set(scheduled.map((item) => item.id ?? "")
+      .filter((id) => id.startsWith(prefix))
+      .map((id) => id.endsWith("#snooze") ? id.slice(0, -7) : id)
+      .filter((id) => !validIds.has(id)));
+    stale.forEach((id) => bridge.cancelNotification?.(id));
+  } catch { /* The next successful timetable save will retry the schedule. */ }
   for (const [slotIndex, slot] of activeSlots.entries()) {
     const next = new Date(now);
     const daysUntil = (slot.day_of_week - now.getDay() + 7) % 7;
