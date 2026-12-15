@@ -88,33 +88,15 @@ Deno.serve(async (request: Request) => {
     return json({ error: "Sign-in protection is temporarily unavailable. Please try again shortly." }, 503);
   }
 
-  const phoneValues = [phone, `+${phone}`];
   let accountQuery = admin
     .from("mc_clinic_accounts")
     .select("clinic_id, pin_hash, pin_hash_scheme, account_status")
-    .eq("account_status", "active")
-    .in("phone", phoneValues);
+    .eq("account_status", "active");
+  accountQuery = accountQuery.in("phone", [phone, `+${phone}`]);
   if (clinicId) accountQuery = accountQuery.eq("clinic_id", clinicId);
-  const { data: phoneAccounts, error: phoneAccountError } = await accountQuery.limit(20);
-  if (phoneAccountError) return json({ error: "Sign-in is temporarily unavailable. Please try again." }, 503);
-
-  // A guardian's phone may identify a child only when the child explicitly
-  // supplies their own Clinic ID and PIN. A shared phone alone never grants
-  // access to a linked child's account.
-  let guardianAccounts: typeof phoneAccounts = [];
-  if (clinicId) {
-    const { data, error } = await admin
-      .from("mc_clinic_accounts")
-      .select("clinic_id, pin_hash, pin_hash_scheme, account_status")
-      .eq("account_status", "active")
-      .eq("clinic_id", clinicId)
-      .in("parent_phone", phoneValues)
-      .limit(1);
-    if (error) return json({ error: "Sign-in is temporarily unavailable. Please try again." }, 503);
-    guardianAccounts = data ?? [];
-  }
-  const accounts = [...new Map([...(phoneAccounts ?? []), ...guardianAccounts].map((account) => [account.clinic_id, account])).values()];
-  if (!accounts.length) return json({ error: "Phone number or PIN is incorrect." }, 401);
+  const { data: accounts, error: accountError } = await accountQuery.limit(20);
+  if (accountError) return json({ error: "Sign-in is temporarily unavailable. Please try again." }, 503);
+  if (!accounts?.length) return json({ error: "Phone number or PIN is incorrect." }, 401);
 
   const matches: typeof accounts = [];
   for (const account of accounts) {

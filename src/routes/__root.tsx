@@ -19,7 +19,7 @@ export const Route = createRootRoute({
       { rel: "stylesheet", href: appCss },
     ],
   }),
-  component: () => {
+  component: function RootComponent() {
     useEffect(() => {
       if (typeof window === "undefined" || !("serviceWorker" in navigator) || window.location.protocol === "file:" || window.location.hostname === "appassets.androidplatform.net") return;
       const base = new URL(import.meta.env.BASE_URL, window.location.href);
