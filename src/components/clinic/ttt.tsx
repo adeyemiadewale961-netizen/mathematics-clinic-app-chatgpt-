@@ -39,6 +39,7 @@ type NativeAlarmBridge = {
   requestExactAlarms?: () => unknown;
   requestNotificationPermission?: () => unknown;
   scheduleNotificationEx?: (id: string, optionsJson: string) => boolean;
+  prepareNotificationSound?: (spec: string) => boolean;
   getScheduledNotifications?: () => string;
   cancelNotification?: (id: string) => boolean;
 };
@@ -66,11 +67,17 @@ function syncNativeTTTAlarms(userId: string, slots: Slot[]) {
     next.setHours(slot.hour_of_day, 0, 0, 0);
     if (next.getTime() <= now.getTime()) next.setDate(next.getDate() + 7);
     const task = slot.activity + (slot.subject ? " · " + slot.subject : "");
+    // Alternate the two bundled multiplication tracks across TTT slots.
+    const sound = (slot.day_of_week + slot.hour_of_day) % 2 === 0
+      ? "/audio/ttt/multiplication-a.mp3"
+      : "/audio/ttt/multiplication-b.mp3";
+    // Verify the bundled sound before scheduling: never silently fall back to a phone tone.
+    if (bridge.prepareNotificationSound && !bridge.prepareNotificationSound(sound)) continue;
     bridge.scheduleNotificationEx(prefix + slot.day_of_week + "-" + slot.hour_of_day, JSON.stringify({
       at: next.getTime(), repeat: "weekly", alarm: true,
       title: "Mathematics Clinic · TTT",
       body: "It is time for " + task + ". Open Mathematics Clinic to mark it complete.",
-      sound: "silent", vibrate: true, ringSeconds: 120, snoozeMinutes: 5, openApp: true
+      sound, vibrate: true, ringSeconds: 120, snoozeMinutes: 5, openApp: true
     }));
   }
 }
@@ -511,7 +518,7 @@ export function TTTAlarmWatcher() {
     } catch { /* No saved TTT yet. */ }
     syncNativeTTTAlarms(me.id, slots);
     const onNativeReminder = (event: Event) => {
-      const detail = (event as CustomEvent<{ id?: string; action?: string }>).detail;
+      const detail = (event as CustomEvent<{ id?: string; action?: string; alarm?: boolean }>).detail;
       if (!detail || detail.action !== "missed" || !detail.id?.startsWith("mc-ttt-" + me.id + "-")) return;
       const parts = detail.id.split("-");
       const missedDay = Number(parts[parts.length - 2]);
