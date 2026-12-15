@@ -34,7 +34,7 @@ const COLORS = ["#2563eb", "#16a34a", "#9333ea", "#ea580c", "#db2777", "#0891b2"
 const EMPTY_PREFS: Prefs = { custom_activities: [], custom_subjects: { Basic: [], Science: [], Commercial: [], Arts: [] } };
 const TTT_CACHE_PREFIX = "mc-ttt-cache:";
 const TTT_QUEUE_PREFIX = "mc-ttt-pending:";
-type TTTOfflineQueueItem = { kind: "slot"; action: "upsert" | "delete" | "done"; ownerId: string | null; values: { day_of_week: number; hour_of_day: number; activity?: string; subject?: string | null; color?: string; notes?: string; enabled?: boolean; timezone?: string; completed_at?: string | null } };
+type TTTOfflineQueueItem = { kind: "slot"; action: "upsert" | "delete" | "done"; ownerId: string | null; values: { day_of_week: number; hour_of_day: number; activity?: string; subject?: string | null; color?: string; notes?: string; enabled?: boolean; timezone?: string; completed_at?: string | null } } | { kind: "prefs"; values: Prefs };
 function readTTTCache(userId: string, childId: string) {
   try { const raw = localStorage.getItem(TTT_CACHE_PREFIX + userId + ":" + childId); return raw ? JSON.parse(raw) as { slots: Slot[]; children: Child[]; prefs: Prefs } : null; } catch { return null; }
 }
@@ -53,6 +53,12 @@ async function syncTTTQueue(userId: string) {
   const remaining: TTTOfflineQueueItem[] = [];
   for (const item of queue) {
     try {
+      if (item.kind === "prefs") {
+        const auth = await supabase.auth.getUser(); if (!auth.data.user) throw new Error("Sign-in required");
+        const { error } = await supabase.from("mc_ttt_preferences").upsert({ user_id: auth.data.user.id, custom_activities: item.values.custom_activities, custom_subjects: item.values.custom_subjects, updated_at: new Date().toISOString() });
+        if (error) throw error;
+        continue;
+      }
       if (item.action === "upsert") {
         if (item.ownerId) {
           const v = item.values;
@@ -196,7 +202,7 @@ export function TTTScreen() {
   const savePrefs = async (next: Prefs) => {
     setPrefs(next);
     if (me) writeTTTCache(me.id, childId, { slots, children, prefs: next });
-    if (!supabase || !me || !navigator.onLine) return;
+    if (!supabase || !me || !navigator.onLine) { if (me) queueTTT(me.id, { kind: "prefs", values: next }); return; }
     const auth = await supabase.auth.getUser();
     if (!auth.data.user) return;
     const { error } = await supabase.from("mc_ttt_preferences").upsert({
@@ -205,7 +211,7 @@ export function TTTScreen() {
       custom_subjects: next.custom_subjects,
       updated_at: new Date().toISOString(),
     });
-    if (error) setMessage("Your custom choices could not be saved: " + error.message);
+    if (error) queueTTT(me.id, { kind: "prefs", values: next });
   };
 
   const openEditor = (slotDay: number, slotHour: number) => {
