@@ -7,7 +7,7 @@ import { MultiplicationBackgroundMusic } from "@/components/clinic/multiplicatio
 
 type MultiplicationActivity = {
   available: boolean; activity_type: "progressive" | "hourly_challenge"; session_id: string;
-  table_number?: number; questions: { prompt: string }[]; question_index: number;
+  table_number?: number; questions: { prompt: string; expected_answer?: number }[]; question_index: number;
   correct_count: number; awaiting_next: boolean; seconds_per_question: number; expires_at: string;
 };
 
@@ -31,7 +31,7 @@ function createOfflineProgressiveActivity(userId: string): MultiplicationActivit
     available: true, activity_type: "progressive",
     session_id: "local-progressive:" + userId + ":" + table + ":" + progress.attempt,
     table_number: table,
-    questions: Array.from({ length: 12 }, (_, index) => ({ prompt: table + " × " + (index + 1) })),
+    questions: Array.from({ length: 12 }, (_, index) => ({ prompt: table + " × " + (index + 1), expected_answer: table * (index + 1) })),
     question_index: 0, correct_count: 0, awaiting_next: false,
     seconds_per_question: 5, expires_at: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString()
   };
@@ -232,9 +232,15 @@ export function MultiplicationChallenge() {
     if (!timedOut && !/^\d+$/.test(raw.trim())) return;
     setChecking(true); setTimerActive(false); setError("");
     const elapsed=Math.max(0,Math.round(performance.now()-(questionStartedAt.current||performance.now())));
-    const factors=question.prompt.match(/(\d+)\s*[×x]\s*(\d+)/);
-    const expected=factors ? Number(factors[1])*Number(factors[2]) : -1;
-    const status: "correct"|"wrong"|"time_up" = timedOut || elapsed>5000 ? "time_up" : Number(raw.trim())===expected ? "correct" : "wrong";
+    // Mark locally on the phone. Progressive questions carry their answer with
+    // the question; server-provided prompts are parsed locally as a safe fallback.
+    const factors=question.prompt.match(/(\d+)\s*[×x*]\s*(\d+)/i);
+    const expected=Number.isFinite(question.expected_answer)
+      ? Number(question.expected_answer)
+      : factors ? Number(factors[1])*Number(factors[2]) : -1;
+    // The timer callback alone decides when time is up. A valid submitted answer
+    // must not be turned into a timeout merely because WebView processing took >5s.
+    const status: "correct"|"wrong"|"time_up" = timedOut ? "time_up" : Number(raw.trim())===expected ? "correct" : "wrong";
     const row={answer:timedOut ? -1 : Number(raw.trim()),elapsed_ms:elapsed,status};
     const rows=[...responsesRef.current,row];
     responsesRef.current=rows; setResponses(rows);
