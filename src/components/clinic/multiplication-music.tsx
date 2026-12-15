@@ -17,8 +17,8 @@ const DEFAULTS: MusicSettings = {
   multiplication_music_track_a_url: null,
   multiplication_music_track_b_url: null,
   multiplication_music_volume_min: 0,
-  multiplication_music_volume_max: 20,
-  multiplication_music_volume_default: 18,
+  multiplication_music_volume_max: 10,
+  multiplication_music_volume_default: 5,
 };
 
 const TRACKS = [
@@ -95,9 +95,9 @@ export function MultiplicationMusicControls() {
 
   const save = async () => {
     if (!supabase) return;
-    if (settings.multiplication_music_volume_min < 0 || settings.multiplication_music_volume_max > 40 ||
+    if (settings.multiplication_music_volume_min < 0 || settings.multiplication_music_volume_max > 10 ||
       settings.multiplication_music_volume_min > settings.multiplication_music_volume_max) {
-      setError("Set a valid volume range. The maximum is 40% to keep the music quiet."); return;
+      setError("Set a valid volume range. The maximum is 10% to keep the music quiet."); return;
     }
     if (settings.multiplication_music_volume_default < settings.multiplication_music_volume_min ||
       settings.multiplication_music_volume_default > settings.multiplication_music_volume_max) {
@@ -151,7 +151,7 @@ export function MultiplicationMusicControls() {
         {uploading === track.key ? <p className="mt-1 text-xs text-muted">Uploading…</p> : null}
       </div>)}
       <h4 className="mt-4 text-sm font-semibold">Learner volume limits</h4>
-      <p className="mt-1 text-xs text-muted">Learners may adjust volume within these limits or mute the music. The maximum is capped at 40% to keep it in the background.</p>
+      <p className="mt-1 text-xs text-muted">Learners may adjust volume within these limits or mute the music. The maximum is capped at 10% to keep it in the background.</p>
       <div className="mt-2 grid grid-cols-3 gap-2">
         <label className="text-xs font-semibold">Lowest %
           <Field type="number" min={0} max={40} value={settings.multiplication_music_volume_min}
@@ -193,7 +193,7 @@ export function MultiplicationBackgroundMusic({ userId, listening }: { userId: s
   useEffect(() => {
     try {
       const saved = localStorage.getItem(storageKey);
-      if (saved) setPrefs((old) => ({ ...old, ...JSON.parse(saved) }));
+      if (saved) setPrefs((old) => ({ ...old, ...JSON.parse(saved), volume: Math.min(10, Math.max(0, Number(JSON.parse(saved).volume ?? 5))) }));
     } catch { /* use quiet defaults */ }
   }, [storageKey]);
 
@@ -205,7 +205,7 @@ export function MultiplicationBackgroundMusic({ userId, listening }: { userId: s
       .eq("id", true).single().then(({ data }) => {
         if (!live || !data) return;
         setSettings({ ...DEFAULTS, ...data });
-        setPrefs((old) => ({ ...old, volume: Math.min(data.multiplication_music_volume_max, Math.max(data.multiplication_music_volume_min, old.volume || data.multiplication_music_volume_default)) }));
+        setPrefs((old) => ({ ...old, volume: Math.min(10, data.multiplication_music_volume_max, Math.max(data.multiplication_music_volume_min, old.volume || data.multiplication_music_volume_default)) }));
       });
     return () => { live = false; };
   }, []);
@@ -217,7 +217,7 @@ export function MultiplicationBackgroundMusic({ userId, listening }: { userId: s
   const play = useCallback(async () => {
     const audio = audioRef.current;
     if (!audio || !settings.multiplication_music_enabled || !activeUrl || prefs.muted || listening) return;
-    audio.volume = Math.max(0, Math.min(0.4, prefs.volume / 100));
+    audio.volume = Math.max(0, Math.min(0.1, prefs.volume / 100));
     try { await audio.play(); setNeedsTap(false); }
     catch { setNeedsTap(true); }
   }, [activeUrl, listening, prefs.muted, prefs.volume, settings.multiplication_music_enabled]);
@@ -229,7 +229,7 @@ export function MultiplicationBackgroundMusic({ userId, listening }: { userId: s
       audio.pause();
       return;
     }
-    audio.volume = Math.max(0, Math.min(0.4, prefs.volume / 100));
+    audio.volume = Math.max(0, Math.min(0.1, prefs.volume / 100));
     void play();
   }, [activeUrl, listening, play, prefs.muted, prefs.volume, settings.multiplication_music_enabled]);
 
@@ -262,7 +262,7 @@ export function MultiplicationBackgroundMusic({ userId, listening }: { userId: s
       <div className="mt-2 flex items-center gap-2">
         <span className="w-8 text-[11px] tabular-nums text-muted">{prefs.muted ? "Off" : String(prefs.volume) + "%"}</span>
         <input aria-label="Background music volume" type="range" min={settings.multiplication_music_volume_min}
-          max={settings.multiplication_music_volume_max} value={Math.min(settings.multiplication_music_volume_max, Math.max(settings.multiplication_music_volume_min, prefs.volume))}
+          max={Math.min(10, settings.multiplication_music_volume_max)} value={Math.min(10, settings.multiplication_music_volume_max, Math.max(settings.multiplication_music_volume_min, prefs.volume))}
           disabled={prefs.muted || settings.multiplication_music_volume_min === settings.multiplication_music_volume_max}
           onChange={(event) => setPrefs((old) => ({ ...old, volume: Number(event.target.value) }))}
           className="min-w-0 flex-1 accent-current" />

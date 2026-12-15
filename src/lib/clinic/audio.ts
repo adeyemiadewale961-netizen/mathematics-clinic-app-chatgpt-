@@ -62,6 +62,16 @@ export function playWrong(volume = 1) {
   tone(ctx, 155, now + 0.08, 0.24, 0.03 * volume, "triangle");
 }
 
+/** Distinct descending, slightly dissonant error sound for a wrong answer. */
+export function playTimeUp(volume = 1) {
+  const ctx = audioContext();
+  if (!ctx) return;
+  const now = ctx.currentTime;
+  tone(ctx, 330, now, 0.18, 0.045 * volume, "square");
+  tone(ctx, 247, now + 0.16, 0.22, 0.04 * volume, "square");
+  tone(ctx, 165, now + 0.34, 0.32, 0.045 * volume, "triangle");
+}
+
 /** Short lock click so the header padlock is obvious. */
 export function playLock() {
   const ctx = audioContext();

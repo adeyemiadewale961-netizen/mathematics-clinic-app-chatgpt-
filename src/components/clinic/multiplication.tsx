@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Btn, Card } from "@/components/clinic/chrome";
-import { playCorrect, playWrong } from "@/lib/clinic/audio";
+import { playCorrect, playWrong, playTimeUp } from "@/lib/clinic/audio";
 import { supabase } from "@/lib/auth/supabase-client";
 import { useClinic } from "@/lib/clinic/store";
 import { MultiplicationBackgroundMusic } from "@/components/clinic/multiplication-music";
@@ -246,7 +246,7 @@ export function MultiplicationChallenge() {
     responsesRef.current=rows; setResponses(rows);
     window.localStorage.setItem("mc-multiplication:"+activity.session_id,JSON.stringify(rows));
     setAnswer(""); setFeedback(status==="correct"?"Correct":status==="wrong"?"Wrong":"Time Up"); setAwaitingNext(true);
-    if(status==="correct") playCorrect(0.5); else playWrong(0.5);
+    if(status==="correct") playCorrect(0.5); else if(status==="wrong") playWrong(0.5); else playTimeUp(0.5);
     if(rows.length>=activity.questions.length){
       submitLock.current=true;
       const correct = rows.filter(x=>x.status==="correct").length;
