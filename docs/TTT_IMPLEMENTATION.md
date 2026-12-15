@@ -17,8 +17,11 @@ https://nerdc.gov.ng/content_manager/Press%20Release%20On%20New%20FG%20Curriculu
 
 The Senior Secondary labels in the app remain Science, Commercial and Arts for user familiarity. NERDC groups the equivalent subject options under Science, Business and Humanities. The five senior-secondary core/compulsory subjects are included in every track. For Primary and JSS, the curriculum list uses the revised approved names (for example, Social and Citizenship Studies, Cultural & Creative Arts, Intermediate Science and Digital Technologies). Quantitative Reasoning, Verbal Reasoning, PVS, and school-specific labels can be added as custom subjects if a school still uses them; the default list does not present them as national standalone subjects where the revised list does not.
 
-## Reminders
+## Reminders and offline alarms
 
-- Due tasks are queued each minute for the existing OneSignal notification dispatcher. The app reads tasks aloud, asks about completion, vibrates and announces the next task while open.
-- Background push delivery requires the OneSignal app ID and REST API key to be configured as Supabase Edge Function secrets and notification permission on the device.
-- Browser/WebView speech synthesis cannot guarantee spoken alarms while the app process is fully closed; that requires a native Android alarm/TTS bridge.
+- Personal TTT slots are cached locally and scheduled through the AppMint `WebToApk.scheduleNotificationEx` native alarm bridge. The native alarm is stored by Android, so it can ring without internet and while Mathematics Clinic is closed.
+- The app rebuilds the user's local alarm schedule when personal tasks are saved, when cached TTT is loaded, and when the app resumes. Personal alarm scheduling does not depend on Supabase or OneSignal.
+- Parent-assigned child slots are synced from Supabase when the child's device has connectivity. Once downloaded, they use the same local alarm scheduler on the child's phone.
+- The AppMint build must include both the Reminders capability and the Alarm clock capability. Android notification permission and exact-alarm permission must also be allowed where required.
+- A fully powered-off phone cannot execute an app alarm. If an alarm time passes while the phone is powered down, Android can only report it as missed/late after the phone starts again; it cannot ring while the device has no power.
+- The app's foreground speech and vibration are supplementary only. They are not relied on for alarms when the app is closed.
