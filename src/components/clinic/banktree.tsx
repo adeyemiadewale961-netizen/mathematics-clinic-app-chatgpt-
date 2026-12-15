@@ -199,6 +199,17 @@ export function LessonsScreen() {
 
 type ManagedTopic = { id: string; title: string; parent_topic_id: string | null; description?: string | null; is_published?: boolean; sort_order?: number };
 type ManagedVideo = { id: string; youtube_video_id: string; title: string };
+type LessonCatalogueCache = { savedAt: number; topics: ManagedTopic[]; videos: ManagedVideo[]; topicLevels: Array<{topic_id:string;academic_level:number}>; videoTopics: Array<{video_id:string;topic_id:string}> };
+const LESSON_CATALOGUE_CACHE_KEY = "mc-published-lesson-catalogue-v1";
+function readLessonCatalogueCache(): LessonCatalogueCache | null {
+  try {
+    const raw = localStorage.getItem(LESSON_CATALOGUE_CACHE_KEY);
+    if (!raw) return null;
+    const value = JSON.parse(raw) as LessonCatalogueCache;
+    if (!Array.isArray(value.topics) || !Array.isArray(value.videos) || !Array.isArray(value.topicLevels) || !Array.isArray(value.videoTopics)) return null;
+    return value;
+  } catch { return null; }
+}
 function ManagedLessonsScreen({ isDirector = false, canManage = false }: { isDirector?: boolean; canManage?: boolean }) {
   const me = useClinic((s) => s.me());
   const push = useClinic((s) => s.push);
@@ -212,6 +223,7 @@ function ManagedLessonsScreen({ isDirector = false, canManage = false }: { isDir
   const [selectedLevel,setSelectedLevel]=useState<number>(me?.level??1);
   const [selectedTopic,setSelectedTopic]=useState("");
   const [error,setError]=useState("");
+  const [catalogueOffline,setCatalogueOffline]=useState(false);
   const [directorToolsOpen,setDirectorToolsOpen]=useState(false);
   const [savingTopic,setSavingTopic]=useState<string | null>(null);
   const [expandedDefinitions,setExpandedDefinitions]=useState<string[]>([]);
@@ -228,10 +240,19 @@ function ManagedLessonsScreen({ isDirector = false, canManage = false }: { isDir
   }, [selectedTopic, topics]);
   useEffect(()=>{
     let active=true;
+    const cached=readLessonCatalogueCache();
+    if (cached) {
+      setTopics(cached.topics); setTopicLevels(cached.topicLevels); setVideos(cached.videos); setVideoTopics(cached.videoTopics);
+      setCatalogueOffline(!navigator.onLine);
+    }
     const load=async()=>{
+      if (!navigator.onLine) {
+        if (!cached) throw new Error("Connect once to download the lesson catalogue. After that, lesson topics and subtopics will open without data.");
+        return;
+      }
       if(!supabase) throw new Error("Lessons service is unavailable.");
       const [topicResult,levelResult,videoResult]=await Promise.all([
-        supabase.from("mc_lesson_topics").select("id,title,parent_topic_id,description,is_published,sort_order").order("sort_order").order("title"),
+        supabase.from("mc_lesson_topics").select("id,title,parent_topic_id,description,is_published,sort_order").eq("is_published",true).order("sort_order").order("title"),
         supabase.from("mc_lesson_topic_levels").select("topic_id,academic_level"),
         supabase.from("mc_lesson_videos").select("id,youtube_video_id,title").eq("is_published",true).order("title")
       ]);
@@ -241,19 +262,31 @@ function ManagedLessonsScreen({ isDirector = false, canManage = false }: { isDir
       const links=await supabase.from("mc_lesson_video_topics").select("video_id,topic_id");
       if(links.error) throw links.error;
       if(!active)return;
-      setTopics((topicResult.data||[]) as ManagedTopic[]);
-      setTopicLevels((levelResult.data||[]) as Array<{topic_id:string;academic_level:number}>);
-      setVideos((videoResult.data||[]) as ManagedVideo[]);
-      setVideoTopics((links.data||[]) as Array<{video_id:string;topic_id:string}>);
+      const publishedTopics=(topicResult.data||[]) as ManagedTopic[];
+      const publishedVideos=(videoResult.data||[]) as ManagedVideo[];
+      const videoIds=new Set(publishedVideos.map(video=>video.id));
+      const publishedLinks=((links.data||[]) as Array<{video_id:string;topic_id:string}>).filter(link=>videoIds.has(link.video_id));
+      const nextCache: LessonCatalogueCache = { savedAt: Date.now(), topics: publishedTopics, videos: publishedVideos, topicLevels: (levelResult.data||[]) as Array<{topic_id:string;academic_level:number}>, videoTopics: publishedLinks };
+      try { localStorage.setItem(LESSON_CATALOGUE_CACHE_KEY, JSON.stringify(nextCache)); } catch { /* App still works online if device storage is full. */ }
+      setTopics(publishedTopics); setTopicLevels(nextCache.topicLevels); setVideos(publishedVideos); setVideoTopics(publishedLinks);
+      setCatalogueOffline(false); setError("");
     };
     void load().catch((e: unknown) => {
       if (!active) return;
+      if (cached) {
+        setCatalogueOffline(true);
+        setError("");
+        return;
+      }
       const message = e && typeof e === "object" && "message" in e
         ? String((e as { message: unknown }).message)
-        : "The published lesson catalogue could not be loaded. Check lesson-table permissions and try again.";
+        : "The published lesson catalogue could not be loaded. Connect to the internet once and try again.";
       setError(message);
     });
-    return()=>{active=false;};
+    const refresh = () => { if (navigator.onLine) void load().catch(() => undefined); else setCatalogueOffline(true); };
+    window.addEventListener("online", refresh);
+    window.addEventListener("offline", refresh);
+    return()=>{active=false;window.removeEventListener("online",refresh);window.removeEventListener("offline",refresh);};
   },[me?.id]);
   if(!me)return null;
   const maxLevel=me.role==="student"?me.level:3;
