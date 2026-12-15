@@ -212,6 +212,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const setFlag = useClinic((s) => s.setFlag);
   const graduationForce = useClinic((s) => s.graduationForce);
   const graduate = useClinic((s) => s.graduate);
+  const [online, setOnline] = useState(() => typeof navigator === "undefined" ? true : navigator.onLine);
   const [switcher, setSwitcher] = useState(false);
   const [tabFocused, setTabFocused] = useState(false);
   const [tabsPickerOpen, setTabsPickerOpen] = useState(false);
@@ -241,6 +242,13 @@ export function Shell({ children }: { children: ReactNode }) {
   const [switchTarget, setSwitchTarget] = useState<string | null>(null);
   const focusNavigation = useClinic((s) => s.focusNavigation);
   const staffTriggered = useRef(false);
+
+  useEffect(() => {
+    const update = () => setOnline(navigator.onLine);
+    window.addEventListener("online", update);
+    window.addEventListener("offline", update);
+    return () => { window.removeEventListener("online", update); window.removeEventListener("offline", update); };
+  }, []);
 
   useEffect(() => {
     const openSwitcher = () => setSwitcher(true);
@@ -572,6 +580,7 @@ export function Shell({ children }: { children: ReactNode }) {
               </div>
             ) : null}
           </header>
+          {!online ? <div className="border-b border-line bg-mist px-3 py-2 text-center text-xs font-semibold text-navy">Offline mode · Saved app screens remain available. Internet is needed for streaming, syncing, chat and competitions.</div> : null}
 
           <main
             key={`${activeTab}-${stack.length}-${screen.name}`}
