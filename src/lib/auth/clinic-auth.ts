@@ -9,7 +9,9 @@ export type SecureClinicAccount = {
   gender: string | null;
   salutation: string | null;
   age: number | null;
-  academic_level: number | null;\n  marital_status?: "Married" | "Divorced" | null;\n  number_of_children?: number | null;
+  academic_level: number | null;
+  marital_status?: "Married" | "Divorced" | null;
+  number_of_children?: number | null;
   marital_status?: "Married" | "Divorced" | null;
   number_of_children?: number | null;
   academic_track: "Science" | "Commercial" | "Arts" | null;
