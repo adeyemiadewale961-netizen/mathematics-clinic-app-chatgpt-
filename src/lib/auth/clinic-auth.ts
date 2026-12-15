@@ -51,6 +51,7 @@ export type PhonePinRegistration = {
   occupation?: string | null;
   is_single_parent?: boolean | null;
   wants_to_link_children?: boolean | null;
+  requested_child_clinic_id?: string | null;
   state?: string;
   country?: string;
   terms_version: string;
@@ -101,6 +102,7 @@ export async function registerClinicWithPhonePin(
       occupation: input.occupation ?? null,
       is_single_parent: input.is_single_parent ?? null,
       wants_to_link_children: input.wants_to_link_children ?? null,
+      requested_child_clinic_id: input.requested_child_clinic_id?.trim().toUpperCase() || null,
       academic_track: input.academic_track || null,
       state: input.state || "",
       country: input.country || "",
