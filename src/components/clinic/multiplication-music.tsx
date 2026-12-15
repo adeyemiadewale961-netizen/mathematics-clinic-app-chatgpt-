@@ -178,7 +178,7 @@ type LearnerPrefs = { mode: LearnerMode; muted: boolean; volume: number };
 
 export function MultiplicationBackgroundMusic({ userId, listening }: { userId: string; listening: boolean }) {
   const [settings, setSettings] = useState<MusicSettings>(DEFAULTS);
-  const [prefs, setPrefs] = useState<LearnerPrefs>({ mode: "alternate", muted: false, volume: 18 });
+  const [prefs, setPrefs] = useState<LearnerPrefs>({ mode: "alternate", muted: false, volume: 5 });
   const [current, setCurrent] = useState<"a" | "b">("a");
   const [needsTap, setNeedsTap] = useState(false);
   const [showControls, setShowControls] = useState(false);
