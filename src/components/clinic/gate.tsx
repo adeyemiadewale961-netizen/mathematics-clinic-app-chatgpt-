@@ -175,10 +175,13 @@ export function Gate({ forcePasswordRecovery = false, onPasswordRecoveryComplete
     country: "Nigeria",
     birthYear: undefined,
     birthDay: undefined,
-    birthMonth: undefined,\n    maritalStatus: "",\n    numberOfChildren: undefined,
+    birthMonth: undefined,
+    maritalStatus: "",
+    numberOfChildren: undefined,
   });
 
-  const hasCompleteBirthDate = Boolean(form.birthYear && form.birthMonth && form.birthDay);\n  const isMinor = Boolean(hasCompleteBirthDate && calculateAgeFromBirthDate(form.birthYear!,form.birthMonth!,form.birthDay!) < 18);
+  const hasCompleteBirthDate = Boolean(form.birthYear && form.birthMonth && form.birthDay);
+  const isMinor = Boolean(hasCompleteBirthDate && calculateAgeFromBirthDate(form.birthYear!,form.birthMonth!,form.birthDay!) < 18);
   const loginIdentifierIsEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clinicId.trim());
 
   return (
@@ -267,7 +270,8 @@ export function Gate({ forcePasswordRecovery = false, onPasswordRecoveryComplete
             event.preventDefault();
             primeAudio();
             if (!policyAccepted) { setError("Please read and accept the Terms of Service and Privacy Policy before registering."); return; }
-            if (form.role === "student" && form.level === 3 && !form.academicTrack) { setError("Choose Science, Commercial or Arts for a Level 3 student."); return; }\n            if (form.role === "student" && ![1,2,3].includes(form.level)) { setError("Choose your academic level."); return; }
+            if (form.role === "student" && form.level === 3 && !form.academicTrack) { setError("Choose Science, Commercial or Arts for a Level 3 student."); return; }
+            if (form.role === "student" && ![1,2,3].includes(form.level)) { setError("Choose your academic level."); return; }
             if (isMinor && (!guardianConsent || guardianName.trim().length < 2 || guardianRelationship.trim().length < 2 || guardianPhone.replace(/\D/g,"").length < 8)) { setError("A parent or legal guardian must complete the consent details for a minor."); return; }
             if (form.pin !== confirmPin) {
               setError("The two PIN entries do not match. Please enter the same PIN twice.");
@@ -296,7 +300,9 @@ export function Gate({ forcePasswordRecovery = false, onPasswordRecoveryComplete
               birth_day: form.birthDay ?? 0,
               birth_month: form.birthMonth ?? 0,
               academic_level: form.role === "student" ? form.level : null,
-              academic_track: form.role === "student" && form.level === 3 ? form.academicTrack as "Science" | "Commercial" | "Arts" : null,\n              marital_status: form.role === "parent" ? form.maritalStatus || null : null,\n              number_of_children: form.role === "parent" ? form.numberOfChildren ?? null : null,
+              academic_track: form.role === "student" && form.level === 3 ? form.academicTrack as "Science" | "Commercial" | "Arts" : null,
+              marital_status: form.role === "parent" ? form.maritalStatus || null : null,
+              number_of_children: form.role === "parent" ? form.numberOfChildren ?? null : null,
               state: form.state,
               country: form.country,
               terms_version: CLINIC_TERMS_VERSION,
@@ -313,7 +319,8 @@ export function Gate({ forcePasswordRecovery = false, onPasswordRecoveryComplete
             setCreatedClinicPhoto(form.photo);
           }}
         >
-          <label className="block text-sm font-semibold">Role<select className="mt-1 min-h-11 w-full rounded-2xl border border-line bg-card px-3 text-sm" value={form.role} onChange={(event) => { const role = event.target.value as RegisterInput["role"]; setForm({ ...form, role, salutation: role === "student" ? "" : form.salutation }); }}>{/* role is deliberately the first registration choice */}<option value="student">Student</option><option value="parent">Parent</option><option value="teacher">Teacher</option></select></label>\n          <Field placeholder="Full name" value={form.fullName} onChange={(event) => setForm({ ...form, fullName: event.target.value })} aria-label="Full name" />
+          <label className="block text-sm font-semibold">Role<select className="mt-1 min-h-11 w-full rounded-2xl border border-line bg-card px-3 text-sm" value={form.role} onChange={(event) => { const role = event.target.value as RegisterInput["role"]; setForm({ ...form, role, salutation: role === "student" ? "" : form.salutation }); }}>{/* role is deliberately the first registration choice */}<option value="student">Student</option><option value="parent">Parent</option><option value="teacher">Teacher</option></select></label>
+          <Field placeholder="Full name" value={form.fullName} onChange={(event) => setForm({ ...form, fullName: event.target.value })} aria-label="Full name" />
           <Field type="tel" required placeholder="Registered phone number (required)" value={form.phone} onChange={(event) => setForm({ ...form, phone: event.target.value })} aria-label="Phone number" />
           <label className="block text-sm font-semibold">Country<select className="mt-1 min-h-11 w-full rounded-2xl border border-line bg-card px-3 text-sm" value={form.country ?? "Nigeria"} onChange={(event) => setForm({ ...form, country: event.target.value, state: "" })} aria-label="Country" required><option value="">Select your country</option>{COUNTRY_CODES.map((code) => <option key={code} value={COUNTRY_NAMES.of(code) ?? code}>{COUNTRY_NAMES.of(code) ?? code}</option>)}</select></label>
           <label className="block text-sm font-semibold">State / Province / Region<input list="mc-state-options" className="mt-1 min-h-11 w-full rounded-2xl border border-line bg-card px-3 text-sm" placeholder="Type to search your state or region" value={form.state ?? ""} onChange={(event) => setForm({ ...form, state: event.target.value })} aria-label="State, province or region" /><datalist id="mc-state-options">{(form.country === "Nigeria" ? ["Abia","Adamawa","Akwa Ibom","Anambra","Bauchi","Bayelsa","Benue","Borno","Cross River","Delta","Ebonyi","Edo","Ekiti","Enugu","Federal Capital Territory","Gombe","Imo","Jigawa","Kaduna","Kano","Katsina","Kebbi","Kogi","Kwara","Lagos","Nasarawa","Niger","Ogun","Ondo","Osun","Oyo","Plateau","Rivers","Sokoto","Taraba","Yobe","Zamfara"] : form.country === "United States" ? ["Alabama","Alaska","Arizona","Arkansas","California","Colorado","Connecticut","Delaware","Florida","Georgia","Hawaii","Idaho","Illinois","Indiana","Iowa","Kansas","Kentucky","Louisiana","Maine","Maryland","Massachusetts","Michigan","Minnesota","Mississippi","Missouri","Montana","Nebraska","Nevada","New Hampshire","New Jersey","New Mexico","New York","North Carolina","North Dakota","Ohio","Oklahoma","Oregon","Pennsylvania","Rhode Island","South Carolina","South Dakota","Tennessee","Texas","Utah","Vermont","Virginia","Washington","West Virginia","Wisconsin","Wyoming"] : []).map((state)=><option key={state} value={state}/>)}</datalist></label>
