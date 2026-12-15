@@ -9,7 +9,9 @@ export type SecureClinicAccount = {
   gender: string | null;
   salutation: string | null;
   age: number | null;
-  academic_level: number | null;\n  marital_status?: "Married" | "Divorced" | null;\n  number_of_children?: number | null;
+  academic_level: number | null;
+  marital_status?: "Married" | "Divorced" | null;
+  number_of_children?: number | null;
   academic_track: "Science" | "Commercial" | "Arts" | null;
   state: string | null;
   country: string | null;
@@ -86,7 +88,9 @@ export async function registerClinicWithPhonePin(
       birth_year: input.birth_year,
       birth_day: input.birth_day,
       birth_month: input.birth_month,
-      academic_level: input.academic_level,\n      marital_status: input.marital_status ?? null,\n      number_of_children: input.number_of_children ?? null,
+      academic_level: input.academic_level,
+      marital_status: input.marital_status ?? null,
+      number_of_children: input.number_of_children ?? null,
       academic_track: input.academic_track || null,
       state: input.state || "",
       country: input.country || "",
