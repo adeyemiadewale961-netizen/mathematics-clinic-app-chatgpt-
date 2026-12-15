@@ -56,6 +56,20 @@ Deno.serve(async (request: Request) => {
       return reply({ error: required ? message + " Please contact Customer Care for help." : message, customer_care_required: required, attempts: count ?? 0 }, error.code === "42501" ? 403 : required ? 429 : 400);
     }
     await admin.from("mc_family_link_attempts").insert({ student_user_id: userId, succeeded: true });
+    if (data?.parent_clinic_id) {
+      const { data: parentIdentity } = await admin.from("mc_clinic_auth_identities")
+        .select("user_id").eq("clinic_id", data.parent_clinic_id).limit(1).maybeSingle();
+      if (parentIdentity?.user_id) {
+        await admin.from("mc_notifications").insert({
+          user_id: parentIdentity.user_id, category: "family_link",
+          title: "A student linked your parent account",
+          body: "A Mathematics Clinic student account has linked to you as a parent or guardian. Please check your Parent Desk.",
+          payload: { type: "student_parent_linked", student_clinic_id: data.student_clinic_id ?? null },
+          scheduled_for: new Date().toISOString(),
+          idempotency_key: "student-parent-linked:" + userId + ":" + parentIdentity.user_id,
+        });
+      }
+    }
     return reply(data);
   }
 
