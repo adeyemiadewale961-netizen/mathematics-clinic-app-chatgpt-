@@ -14,8 +14,10 @@ self.addEventListener("install", (event) => {
       if (manifestResponse.ok) {
         const manifest = await manifestResponse.json();
         const assets = new Set();
+        const visited = new Set();
         const visit = (entry) => {
-          if (!entry || typeof entry !== "object") return;
+          if (!entry || typeof entry !== "object" || visited.has(entry)) return;
+          visited.add(entry);
           if (entry.file) assets.add(entry.file);
           for (const file of [...(entry.css || []), ...(entry.assets || [])]) assets.add(file);
           for (const key of [...(entry.imports || []), ...(entry.dynamicImports || [])]) visit(manifest[key]);
