@@ -259,7 +259,11 @@ export function TTTScreen() {
       setEditing(null);
       await load();
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "The task could not be saved.");
+      const networkFailure = !navigator.onLine || error instanceof TypeError || /network|fetch|connection|timeout/i.test(error instanceof Error ? error.message : "");
+      if (networkFailure) {
+        const nextSlots = [...slots.filter((slot) => !(slot.day_of_week === editing.day && slot.hour_of_day === editing.hour)), { id: "offline-" + editing.day + "-" + editing.hour, user_id: ownerId ?? me.id, ...values, completed_at: null }];
+        setSlots(nextSlots); writeTTTCache(me.id, childId, { slots: nextSlots, children, prefs }); queueTTT(me.id, { kind: "slot", action: "upsert", ownerId, values }); setEditing(null);
+      } else setMessage(error instanceof Error ? error.message : "The task could not be saved.");
     } finally { setSaving(false); }
   };
 
@@ -280,7 +284,11 @@ export function TTTScreen() {
         if (error) throw error;
       }
       await load();
-    } catch (error) { setMessage(error instanceof Error ? error.message : "Could not remove the task."); }
+    } catch (error) {
+      const networkFailure = !navigator.onLine || error instanceof TypeError || /network|fetch|connection|timeout/i.test(error instanceof Error ? error.message : "");
+      if (networkFailure) { const nextSlots = slots.filter((slot) => !(slot.day_of_week === slotDay && slot.hour_of_day === slotHour)); setSlots(nextSlots); writeTTTCache(me.id, childId, { slots: nextSlots, children, prefs }); queueTTT(me.id, { kind: "slot", action: "delete", ownerId, values: { day_of_week: slotDay, hour_of_day: slotHour } }); }
+      else setMessage(error instanceof Error ? error.message : "Could not remove the task.");
+    }
   };
 
   const markDone = async (slot: Slot) => {
@@ -300,7 +308,11 @@ export function TTTScreen() {
         if (error) throw error;
       }
       await load();
-    } catch (error) { setMessage(error instanceof Error ? error.message : "Could not update completion."); }
+    } catch (error) {
+      const networkFailure = !navigator.onLine || error instanceof TypeError || /network|fetch|connection|timeout/i.test(error instanceof Error ? error.message : "");
+      if (networkFailure) { const nextSlots = slots.map((item) => item.day_of_week === slot.day_of_week && item.hour_of_day === slot.hour_of_day ? { ...item, completed_at: completedAt } : item); setSlots(nextSlots); writeTTTCache(me.id, childId, { slots: nextSlots, children, prefs }); queueTTT(me.id, { kind: "slot", action: "done", ownerId, values: { day_of_week: slot.day_of_week, hour_of_day: slot.hour_of_day, completed_at: completedAt } }); }
+      else setMessage(error instanceof Error ? error.message : "Could not update completion.");
+    }
   };
 
   const requestAlarmPermission = async () => {
