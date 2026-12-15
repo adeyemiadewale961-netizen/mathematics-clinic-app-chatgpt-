@@ -35,11 +35,54 @@ const EMPTY_PREFS: Prefs = { custom_activities: [], custom_subjects: { Basic: []
 const TTT_CACHE_PREFIX = "mc-ttt-cache:";
 const TTT_QUEUE_PREFIX = "mc-ttt-pending:";
 type TTTOfflineQueueItem = { kind: "slot"; action: "upsert" | "delete" | "done"; ownerId: string | null; values: { day_of_week: number; hour_of_day: number; activity?: string; subject?: string | null; color?: string; notes?: string; enabled?: boolean; timezone?: string; completed_at?: string | null } } | { kind: "prefs"; values: Prefs };
+type NativeAlarmBridge = {
+  getAlarmSupport?: () => "ready" | "not_enabled" | "needs_exact_alarm" | "needs_notification_permission";
+  requestExactAlarms?: () => unknown;
+  requestNotificationPermission?: () => unknown;
+  scheduleNotificationEx?: (id: string, optionsJson: string) => boolean;
+  getScheduledNotifications?: () => string;
+  cancelNotification?: (id: string) => boolean;
+};
+function nativeAlarmBridge() {
+  return (window as Window & { WebToApk?: NativeAlarmBridge }).WebToApk;
+}
+function syncNativeTTTAlarms(userId: string, slots: Slot[]) {
+  if (typeof window === "undefined") return;
+  const bridge = nativeAlarmBridge();
+  if (!bridge?.getAlarmSupport || !bridge.scheduleNotificationEx) return;
+  const support = bridge.getAlarmSupport();
+  if (support === "needs_exact_alarm") { bridge.requestExactAlarms?.(); return; }
+  if (support === "needs_notification_permission") { bridge.requestNotificationPermission?.(); return; }
+  if (support !== "ready") return;
+  const prefix = "mc-ttt-" + userId + "-";
+  try {
+    const scheduled = JSON.parse(bridge.getScheduledNotifications?.() || "[]") as { id?: string }[];
+    scheduled.filter((item) => item.id?.startsWith(prefix)).forEach((item) => bridge.cancelNotification?.(item.id!));
+  } catch { /* The next successful timetable save will retry the schedule. */ }
+  const now = new Date();
+  for (const slot of slots) {
+    if (!slot.enabled || slot.activity.toLowerCase() === "free time") continue;
+    const next = new Date(now);
+    const daysUntil = (slot.day_of_week - now.getDay() + 7) % 7;
+    next.setDate(now.getDate() + daysUntil);
+    next.setHours(slot.hour_of_day, 0, 0, 0);
+    if (next.getTime() <= now.getTime()) next.setDate(next.getDate() + 7);
+    const isoDay = slot.day_of_week === 0 ? 7 : slot.day_of_week;
+    const task = slot.activity + (slot.subject ? " · " + slot.subject : "");
+    bridge.scheduleNotificationEx(prefix + slot.day_of_week + "-" + slot.hour_of_day, JSON.stringify({
+      at: next.getTime(), repeat: "weekly", days: [isoDay], alarm: true,
+      title: "Mathematics Clinic · TTT",
+      body: "It is time for " + task + ". Open Mathematics Clinic to mark it complete.",
+      sound: "", vibrate: true, ringSeconds: 600, snoozeMinutes: 5
+    }));
+  }
+}
 function readTTTCache(userId: string, childId: string) {
   try { const raw = localStorage.getItem(TTT_CACHE_PREFIX + userId + ":" + childId); return raw ? JSON.parse(raw) as { slots: Slot[]; children: Child[]; prefs: Prefs } : null; } catch { return null; }
 }
 function writeTTTCache(userId: string, childId: string, value: { slots: Slot[]; children: Child[]; prefs: Prefs }) {
   try { localStorage.setItem(TTT_CACHE_PREFIX + userId + ":" + childId, JSON.stringify(value)); } catch { /* Keep current session usable if storage is full. */ }
+  if (!childId) syncNativeTTTAlarms(userId, value.slots);
 }
 function queueTTT(userId: string, item: TTTOfflineQueueItem) {
   const key = TTT_QUEUE_PREFIX + userId;
@@ -193,7 +236,6 @@ export function TTTScreen() {
       // Keep the locally saved timetable; reconnect and refresh quietly.
       if (!cached) setSlots((current) => current);
     } finally { setLoading(false); }
-  }
   }, [me?.id, me?.role, isParent, childId]);
 
   useEffect(() => { void load(); }, [load]);
@@ -316,58 +358,30 @@ export function TTTScreen() {
   };
 
   const requestAlarmPermission = async () => {
-    const oneSignalPrompted = await promptOneSignalPermission().catch(() => false);
-    if (oneSignalPrompted) {
-      setAlarmPermission(typeof Notification !== "undefined" ? Notification.permission : "default");
-      setMessage("Allow Mathematics Clinic notifications in the prompt so scheduled tasks can reach this phone.");
+    const bridge = nativeAlarmBridge();
+    if (bridge?.getAlarmSupport) {
+      const support = bridge.getAlarmSupport();
+      if (support === "needs_exact_alarm") { bridge.requestExactAlarms?.(); setMessage("Allow Mathematics Clinic to use Alarms & reminders, then return here."); return; }
+      if (support === "needs_notification_permission") { bridge.requestNotificationPermission?.(); setMessage("Allow notifications for Mathematics Clinic, then return here."); return; }
+      if (support === "ready") {
+        if (me) syncNativeTTTAlarms(me.id, slots);
+        setAlarmPermission("granted");
+        setMessage("Your personal TTT alarms are scheduled on this phone. They do not need internet or the app to be open.");
+        return;
+      }
+      setMessage("This installed app does not currently expose the native Alarm clock permission. The alarm feature must be enabled in the AppMint build.");
       return;
     }
-    if (!oneSignalPrompted) setMessage("Background TTT push alerts are not configured yet. The administrator must add ONESIGNAL_APP_ID and ONESIGNAL_REST_API_KEY in Supabase. The spoken reminder works while the app is open.");
-    if (typeof Notification === "undefined") { setMessage("This device does not expose browser notifications. Background alerts also require OneSignal setup in Supabase."); return; }
-    const permission = await Notification.requestPermission();
-    setAlarmPermission(permission);
-    if (permission === "granted") {
-      try { new Notification("TTT alarm is ready", { body: "Your timetable reminders are enabled." }); } catch { /* WebView may restrict foreground notifications. */ }
+    if (typeof Notification !== "undefined") {
+      const permission = await Notification.requestPermission();
+      setAlarmPermission(permission);
+      if (permission === "granted") setMessage("Browser notifications are enabled. Reliable alarms while the app is closed require the installed Mathematics Clinic app.");
+      return;
     }
+    setMessage("Native alarms are available in the installed Mathematics Clinic app.");
   };
 
-  useEffect(() => {
-    if (!me || !slots.length) return;
-    const announce = () => {
-      const now = new Date();
-      if (now.getMinutes() !== 0) return;
-      const today = now.getDay();
-      const hour = now.getHours();
-      const due = slots.find((slot) => slot.day_of_week === today && slot.hour_of_day === hour && slot.enabled && slot.activity.toLowerCase() !== "free time");
-      if (!due || slotDone(due)) return;
-      const key = `mc-ttt-alarm:${due.user_id}:${today}:${hour}:${now.toISOString().slice(0, 10)}`;
-      try { if (localStorage.getItem(key)) return; localStorage.setItem(key, "1"); } catch { /* Continue with the current reminder. */ }
-      const nextTask = slots.filter((item) => item.day_of_week === today && item.hour_of_day > hour && item.enabled).sort((a, b) => a.hour_of_day - b.hour_of_day)[0];
-      const nextText = nextTask ? ` Next, ${nextTask.activity}${nextTask.subject ? " " + nextTask.subject : ""} is scheduled for ${hourLabel(nextTask.hour_of_day)}.` : "";
-      const spoken = `It is time to ${due.activity}${due.subject ? " " + due.subject : ""}. Were you able to complete this task?${nextText}`;
-      if ("vibrate" in navigator) navigator.vibrate([500, 250, 500]);
-      if ("speechSynthesis" in window) {
-        window.speechSynthesis.cancel();
-        const utterance = new SpeechSynthesisUtterance(spoken);
-        utterance.rate = 0.9;
-        window.speechSynthesis.speak(utterance);
-      }
-      if (typeof Notification !== "undefined" && Notification.permission === "granted") {
-        try { new Notification("Mathematics Clinic TTT", { body: spoken, tag: key }); } catch { /* Notification dispatch is handled by the server-side push schedule too. */ }
-      }
-    };
-    announce();
-    const timer = window.setInterval(announce, 15000);
-    const resume = () => announce();
-    document.addEventListener("visibilitychange", resume);
-    window.addEventListener("focus", resume);
-    return () => {
-      window.clearInterval(timer);
-      window.removeEventListener("online", online);
-      document.removeEventListener("visibilitychange", resume);
-      window.removeEventListener("focus", resume);
-    };
-  }, [me?.id, slots]);
+
 
   const addCustomActivity = async () => {
     const value = customActivity.trim();
@@ -454,8 +468,8 @@ export function TTTScreen() {
 
       <section className="rounded-2xl border border-line bg-card p-4">
         <h2 className="font-semibold text-navy">Task reminders</h2>
-        <p className="mt-1 text-sm text-muted">When the app is open, the Clinic reads the task aloud and vibrates at the scheduled hour. Background phone alerts require OneSignal to be configured in Supabase and notifications allowed on the device.</p>
-        <button onClick={() => void requestAlarmPermission()} className="mt-3 inline-flex min-h-11 items-center gap-2 rounded-xl bg-clinic px-4 text-sm font-semibold text-white"><Volume2 className="size-4" />{alarmPermission === "granted" ? "Notifications enabled" : "Enable alarm notifications"}</button>
+        <p className="mt-1 text-sm text-muted">Personal tasks use the phone's native alarm service. Once scheduled, they ring without internet and while Mathematics Clinic is closed. Parent-assigned tasks are scheduled on this phone after they synchronise.</p>
+        <button onClick={() => void requestAlarmPermission()} className="mt-3 inline-flex min-h-11 items-center gap-2 rounded-xl bg-clinic px-4 text-sm font-semibold text-white"><Volume2 className="size-4" />{alarmPermission === "granted" ? "Native alarms enabled" : "Enable phone alarms"}</button>
         <p className="mt-2 text-xs text-muted">For a task that has passed, mark it complete from its timetable entry. The app will ask about completion in its spoken reminder.</p>
       </section>
 
@@ -491,21 +505,23 @@ export function TTTAlarmWatcher() {
   const me = useClinic((state) => state.me());
   useEffect(() => {
     const client = supabase;
-    if (!me || !client) return;
+    if (!me) return;
     let active = true;
     let slots: Slot[] = [];
     try {
       const cached = localStorage.getItem(TTT_CACHE_PREFIX + me.id + ":");
       if (cached) slots = (JSON.parse(cached) as { slots: Slot[] }).slots ?? [];
     } catch { /* No saved TTT yet. */ }
+    syncNativeTTTAlarms(me.id, slots);
     let channel: ReturnType<NonNullable<typeof client>["channel"]> | null = null;
     const load = async () => {
-      if (!navigator.onLine) return;
+      if (!navigator.onLine || !client) return;
       const auth = await client.auth.getUser();
       if (!active || !auth.data.user) return;
       const result = await client.from("mc_ttt_slots").select("*").eq("user_id", auth.data.user.id);
       if (!active || result.error) return;
       slots = (result.data ?? []) as Slot[];
+      syncNativeTTTAlarms(me.id, slots);
       let prefs = EMPTY_PREFS;
       let children: Child[] = [];
       try {
@@ -521,7 +537,7 @@ export function TTTAlarmWatcher() {
         }
         localStorage.setItem(TTT_CACHE_PREFIX + me.id + ":", JSON.stringify({ slots, children, prefs }));
       } catch { /* Keep in-memory alarm schedule. */ }
-      if (!channel) {
+      if (!channel && client) {
         channel = client.channel("mc-ttt-alarm-" + auth.data.user.id)
           .on("postgres_changes", { event: "*", schema: "public", table: "mc_ttt_slots", filter: "user_id=eq." + auth.data.user.id }, () => { void load(); })
           .subscribe();
@@ -563,7 +579,7 @@ export function TTTAlarmWatcher() {
       window.removeEventListener("online", online);
       document.removeEventListener("visibilitychange", resume);
       window.removeEventListener("focus", resume);
-      if (channel) void client.removeChannel(channel);
+      if (channel && client) void client.removeChannel(channel);
     };
   }, [me?.id]);
   return null;
