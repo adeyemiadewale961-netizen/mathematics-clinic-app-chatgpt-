@@ -216,7 +216,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const [switcher, setSwitcher] = useState(false);
   const [tabFocused, setTabFocused] = useState(false);
   const [tabsPickerOpen, setTabsPickerOpen] = useState(false);
-  const [knownAccounts, setKnownAccounts] = useState<Array<{ id: string; fullName: string; photo: string }>>([]);
+  const [knownAccounts, setKnownAccounts] = useState<Array<{ id: string; fullName: string; photo: string; role?: string }>>([]);
   const [charge, setCharge] = useState<ChargeRequest | null>(null);
   const [drag, setDrag] = useState(0);
   const [sensitive, setSensitive] = useState<{ reason: string; resolve: (ok: boolean) => void } | null>(null);
@@ -313,11 +313,11 @@ export function Shell({ children }: { children: ReactNode }) {
     const key = "mc-remembered-accounts-v1";
     try {
       const saved = JSON.parse(localStorage.getItem(key) || "[]") as Array<{ id: string; fullName: string; photo: string }>;
-      const current = { id: me.id, fullName: me.fullName, photo: me.photo || "" };
+      const current = { id: me.id, fullName: me.fullName, photo: me.photo || "", role: me.role };
       const next = [current, ...saved.filter((account) => account.id !== current.id)].slice(0, 12);
       localStorage.setItem(key, JSON.stringify(next));
       setKnownAccounts(next);
-    } catch { setKnownAccounts([{ id: me.id, fullName: me.fullName, photo: me.photo || "" }]); }
+    } catch { setKnownAccounts([{ id: me.id, fullName: me.fullName, photo: me.photo || "", role: me.role }]); }
   }, [me?.id, me?.fullName, me?.photo]);
 
   useEffect(() => {
@@ -694,7 +694,8 @@ export function Shell({ children }: { children: ReactNode }) {
 
         {switcher ? (
           <Sheet title="Switch account" onClose={() => { setSwitcher(false); setSwitchTarget(null); setSwitchPin(""); }}>
-            <p className="mb-3 text-sm text-muted">Accounts previously used in this app on this phone appear here. Switching requires the account PIN.</p>
+            <p className="mb-2 text-sm text-muted">Switch between saved Student, Parent, and Teacher accounts on this phone. Each account must be unlocked with its own four-digit PIN.</p>
+            <p className="mb-3 rounded-xl bg-mist px-3 py-2 text-xs font-semibold text-ink">Currently using: {me?.role ? `${me.role[0].toUpperCase()}${me.role.slice(1)} account` : "Clinic account"}</p>
             <ul className="space-y-2">
               {knownAccounts.filter((account) => account.id !== me?.id).length === 0 ? <li className="rounded-xl bg-mist p-3 text-sm text-muted">No other saved Clinic accounts on this phone yet. Choose “Use another account” to sign in with a different account.</li> : null}
               {knownAccounts.filter((account) => account.id !== me?.id).map((account) => (
@@ -706,7 +707,7 @@ export function Shell({ children }: { children: ReactNode }) {
                     <img src={account.photo || logo} alt="" className="size-10 rounded-full object-cover" />
                     <span>
                       <span className="block text-sm font-semibold">{account.fullName}</span>
-                      <span className="text-xs text-muted">{compactId(account.id)}</span>
+                      <span className="block text-xs text-muted">{account.role ? `${account.role[0].toUpperCase()}${account.role.slice(1)} account` : "Clinic account"} · {compactId(account.id)}</span>
                     </span>
                   </button>
                 </li>
