@@ -168,7 +168,7 @@ export function MultiplicationChallenge() {
       try { await refreshActivity(); } catch { /* retry on the next poll */ }
     };
     void check();
-    const timer = window.setInterval(() => void check(), 12000);
+    const timer = window.setInterval(() => void check(), 5000);
     const onVisible = () => { if (document.visibilityState === "visible") void check(); };
     document.addEventListener("visibilitychange", onVisible);
     return () => { alive = false; window.clearInterval(timer); document.removeEventListener("visibilitychange", onVisible); };
