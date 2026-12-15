@@ -52,13 +52,13 @@ export function ThemeSwitch() {
   return (
     <div className="flex gap-1 rounded-full bg-card p-1" role="group" aria-label="Theme">
       <button
-        className={`min-h-8 rounded-full px-2 text-[11px] font-semibold ${theme === "soft" ? "bg-navy text-paper" : "text-muted"}`}
+        className={`min-h-9 rounded-full px-3 text-xs font-semibold transition-colors ${theme === "soft" ? "bg-black text-white ring-1 ring-white/20 shadow-sm" : "text-muted"}`}
         onClick={() => setLook({ theme: "soft", themeChosen: true })}
       >
         Dark
       </button>
       <button
-        className={`min-h-9 rounded-full px-3 text-xs font-semibold ${theme === "light" ? "bg-navy text-paper" : "text-muted"}`}
+        className={`min-h-9 rounded-full px-3 text-xs font-semibold transition-colors ${theme === "light" ? "bg-white text-black ring-1 ring-black/15 shadow-sm" : "text-muted"}`}
         onClick={() => setLook({ theme: "light", themeChosen: true })}
       >
         Day
