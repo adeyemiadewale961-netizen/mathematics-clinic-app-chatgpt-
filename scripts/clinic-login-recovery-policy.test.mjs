@@ -38,7 +38,9 @@ test("registration is phone-only and the generated Clinic Number is shown before
   assert.ok(gate.includes("form.pin !== confirmPin"));
   assert.ok(gate.includes("exactly 4 digits"));
   assert.ok(clinicAuth.includes('"clinic-phone-register"'));
-  assert.ok(gate.includes("COUNTRY_CODES"));
+  assert.ok(gate.includes("COUNTRY_STATE_DATA"));
+  assert.ok(gate.includes("COUNTRY_STATE_LOOKUP"));
+  assert.ok(gate.includes("Type to search your state or region"));
   assert.ok(gate.includes("Select your country"));
   assert.ok(gate.includes('country: "Nigeria"'));
   assert.ok(registerFunction.includes("p_country: country"));
