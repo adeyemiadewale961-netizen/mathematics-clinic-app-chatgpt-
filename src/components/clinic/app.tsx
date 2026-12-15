@@ -114,6 +114,28 @@ function ClinicApp({ passwordRecovery, onPasswordRecoveryComplete }: { passwordR
   useEffect(() => {
     if (userId) void registerOneSignalIdentity(userId);
   }, [userId]);
+  useEffect(() => {
+    if (!userId || !supabase) return;
+    let lastSent = 0;
+    let pending = false;
+    const notifyParent = () => {
+      if (pending || Date.now() - lastSent < 60_000) return;
+      pending = true;
+      void supabase.functions.invoke("clinic-family-links", { body: { action: "child_app_minimized" } })
+        .then(() => { lastSent = Date.now(); })
+        .catch(() => undefined)
+        .finally(() => { pending = false; });
+    };
+    const onVisibility = () => { if (document.visibilityState === "hidden") notifyParent(); };
+    const onPageHide = () => notifyParent();
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("pagehide", onPageHide);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("pagehide", onPageHide);
+    };
+  }, [userId]);
+
   if (passwordRecovery || !userId) return <Gate forcePasswordRecovery={passwordRecovery} onPasswordRecoveryComplete={onPasswordRecoveryComplete} />;
   if (locked) return <LockGate />;
   if (!hub) return <Away />;
