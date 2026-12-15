@@ -21,7 +21,7 @@ export const Route = createRootRoute({
   }),
   component: () => {
     useEffect(() => {
-      if (typeof window === "undefined" || !("serviceWorker" in navigator) || window.location.protocol === "file:") return;
+      if (typeof window === "undefined" || !("serviceWorker" in navigator) || window.location.protocol === "file:" || window.location.hostname === "appassets.androidplatform.net") return;
       const base = new URL(import.meta.env.BASE_URL, window.location.href);
       if (base.origin !== window.location.origin) return;
       void navigator.serviceWorker.register(new URL("sw.js", base), { scope: base.pathname }).catch(() => {
