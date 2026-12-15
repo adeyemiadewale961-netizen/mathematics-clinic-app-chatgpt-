@@ -71,7 +71,9 @@ Deno.serve(async (request: Request) => {
   const salutation = typeof body.salutation === "string" ? body.salutation : "";
   const age = Number(body.age);
   const level = body.academic_level === null || body.academic_level === undefined || body.academic_level === "" ? null : Number(body.academic_level);
-  const academicTrack = typeof body.academic_track === "string" ? body.academic_track : null;\n  const maritalStatus = typeof body.marital_status === "string" ? body.marital_status : null;\n  const numberOfChildren = body.number_of_children === null || body.number_of_children === undefined ? null : Number(body.number_of_children);
+  const academicTrack = typeof body.academic_track === "string" ? body.academic_track : null;
+  const maritalStatus = typeof body.marital_status === "string" ? body.marital_status : null;
+  const numberOfChildren = body.number_of_children === null || body.number_of_children === undefined ? null : Number(body.number_of_children);
   const state = typeof body.state === "string" ? body.state.trim() : "";
   const country = typeof body.country === "string" ? body.country.trim() : "";
   const termsVersion = typeof body.terms_version === "string" ? body.terms_version.trim() : "";
@@ -93,7 +95,9 @@ Deno.serve(async (request: Request) => {
     birthDate.getUTCFullYear() === birthYear && birthDate.getUTCMonth() + 1 === birthMonth && birthDate.getUTCDate() === birthDay;
   const minor = validBirthDate && calculatedAge < 18;
 
-  if (role === "parent" && (!["Married","Divorced"].includes(String(maritalStatus)) || !Number.isInteger(numberOfChildren) || Number(numberOfChildren)<0 || Number(numberOfChildren)>30)) return json({ error: "Select your marital status and enter the number of children." }, 400);\n  if (role !== "parent" && (maritalStatus !== null || numberOfChildren !== null)) return json({ error: "Parent details are only valid for parent accounts." }, 400);\n  if (country.length < 2 || country.length > 100) return json({ error: "Enter your country." }, 400);
+  if (role === "parent" && (!["Married","Divorced"].includes(String(maritalStatus)) || !Number.isInteger(numberOfChildren) || Number(numberOfChildren)<0 || Number(numberOfChildren)>30)) return json({ error: "Select your marital status and enter the number of children." }, 400);
+  if (role !== "parent" && (maritalStatus !== null || numberOfChildren !== null)) return json({ error: "Parent details are only valid for parent accounts." }, 400);
+  if (country.length < 2 || country.length > 100) return json({ error: "Enter your country." }, 400);
   if (role === "student" && level === 3 && !["Science", "Commercial", "Arts"].includes(String(academicTrack))) return json({ error: "Choose Science, Commercial or Arts for a Level 3 student." }, 400);
   if (!(role === "student" && level === 3) && academicTrack !== null) return json({ error: "A senior-secondary field is only valid for a Level 3 student." }, 400);
   if (!validBirthDate || calculatedAge !== age || age < 5 || age > 99) return json({ error: "Your date of birth and age do not match. Please check the date and try again." }, 400);
@@ -176,7 +180,12 @@ Deno.serve(async (request: Request) => {
       return json({ error: message }, accountError?.code === "23505" ? 409 : 503);
     }
 
-    if (role === "parent") {\n      const { error: parentDetailsError } = await admin.from("mc_clinic_accounts").update({ marital_status: maritalStatus, number_of_children: numberOfChildren }).eq("clinic_id", account.clinic_id);\n      if (parentDetailsError) { await admin.auth.admin.deleteUser(created.user.id); return json({ error: "Parent profile details could not be saved. Please try again." }, 503); }\n    }\n\n    const { error: consentError } = await admin.from("mc_policy_acceptances").insert({
+    if (role === "parent") {
+      const { error: parentDetailsError } = await admin.from("mc_clinic_accounts").update({ marital_status: maritalStatus, number_of_children: numberOfChildren }).eq("clinic_id", account.clinic_id);
+      if (parentDetailsError) { await admin.auth.admin.deleteUser(created.user.id); return json({ error: "Parent profile details could not be saved. Please try again." }, 503); }
+    }
+
+    const { error: consentError } = await admin.from("mc_policy_acceptances").insert({
       auth_user_id: created.user.id,
       clinic_id: account.clinic_id,
       account_role: role,
