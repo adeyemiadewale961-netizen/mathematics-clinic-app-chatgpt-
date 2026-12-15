@@ -1,40 +1,43 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Mic, MicOff } from "lucide-react";
 import { Btn, Card } from "@/components/clinic/chrome";
 import { playCorrect, playWrong } from "@/lib/clinic/audio";
 import { supabase } from "@/lib/auth/supabase-client";
 import { useClinic } from "@/lib/clinic/store";
 import { MultiplicationBackgroundMusic } from "@/components/clinic/multiplication-music";
 
-type SpeechRecognitionLike = {
-  lang: string; interimResults: boolean; maxAlternatives: number;
-  onresult: ((event: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
-  onerror: (() => void) | null; onend: (() => void) | null; start: () => void; stop: () => void;
-};
-type SpeechWindow = Window & { SpeechRecognition?: new () => SpeechRecognitionLike; webkitSpeechRecognition?: new () => SpeechRecognitionLike };
 type MultiplicationActivity = {
   available: boolean; activity_type: "progressive" | "hourly_challenge"; session_id: string;
   table_number?: number; questions: { prompt: string }[]; question_index: number;
   correct_count: number; awaiting_next: boolean; seconds_per_question: number; expires_at: string;
 };
 
-function spokenNumber(value: string): number | null {
-  const raw = value.toLowerCase().replace(/[^a-z0-9 -]/g, " ").replace(/-/g, " ").trim()
-    .split(/(?: is | equals | equal to )/).pop() ?? "";
-  if (/^\d+$/.test(raw)) return Number(raw);
-  const numbers: Record<string, number> = {
-    zero:0, oh:0, one:1, two:2, three:3, four:4, five:5, six:6, seven:7, eight:8, nine:9,
-    ten:10, eleven:11, twelve:12, thirteen:13, fourteen:14, fifteen:15, sixteen:16,
-    seventeen:17, eighteen:18, nineteen:19, twenty:20, thirty:30, forty:40, fifty:50,
-    sixty:60, seventy:70, eighty:80, ninety:90,
+function createOfflineProgressiveActivity(userId: string): MultiplicationActivity {
+  const progressKey = "mc-multiplication-progressive:" + userId;
+  const activeKey = "mc-multiplication-offline-active:" + userId;
+  try {
+    const active = window.localStorage.getItem(activeKey);
+    if (active) {
+      const parsed = JSON.parse(active) as MultiplicationActivity;
+      if (parsed.activity_type === "progressive" && Array.isArray(parsed.questions) && parsed.questions.length) return parsed;
+    }
+  } catch { /* Start a fresh local session if the saved one is unreadable. */ }
+  let progress = { table: 2, attempt: 0 };
+  try {
+    const saved = JSON.parse(window.localStorage.getItem(progressKey) || "null") as { table?: number; attempt?: number } | null;
+    if (saved) progress = { table: Math.min(12, Math.max(2, saved.table ?? 2)), attempt: Math.max(0, saved.attempt ?? 0) };
+  } catch { /* Use the first progressive table. */ }
+  const table = progress.table;
+  const session: MultiplicationActivity = {
+    available: true, activity_type: "progressive",
+    session_id: "local-progressive:" + userId + ":" + table + ":" + progress.attempt,
+    table_number: table,
+    questions: Array.from({ length: 12 }, (_, index) => ({ prompt: table + " × " + (index + 1) })),
+    question_index: 0, correct_count: 0, awaiting_next: false,
+    seconds_per_question: 5, expires_at: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString()
   };
-  let current = 0;
-  for (const word of raw.split(/\s+/).filter((part) => part && part !== "and")) {
-    if (word === "hundred") { current = Math.max(1, current) * 100; continue; }
-    if (numbers[word] === undefined) return null;
-    current += numbers[word];
-  }
-  return current <= 144 ? current : null;
+  window.localStorage.setItem(progressKey, JSON.stringify({ table, attempt: progress.attempt + 1 }));
+  window.localStorage.setItem(activeKey, JSON.stringify(session));
+  return session;
 }
 
 export function MultiplicationChallenge() {
@@ -44,7 +47,6 @@ export function MultiplicationChallenge() {
   const [activity, setActivity] = useState<MultiplicationActivity | null>(null);
   const [questionIndex, setQuestionIndex] = useState(0);
   const [answer, setAnswer] = useState("");
-  const [listening, setListening] = useState(false);
   const [checking, setChecking] = useState(false);
   const [awaitingNext, setAwaitingNext] = useState(false);
   const [responses, setResponses] = useState<{answer:number;elapsed_ms:number;status:"correct"|"wrong"|"time_up"}[]>([]);
@@ -60,7 +62,6 @@ export function MultiplicationChallenge() {
   const [visibleHeight, setVisibleHeight] = useState(() =>
     typeof window === "undefined" ? 640 : Math.round(window.visualViewport?.height ?? window.innerHeight)
   );
-  const recognition = useRef<SpeechRecognitionLike | null>(null);
   const answerInput = useRef<HTMLInputElement | null>(null);
   const spokenPromptKey = useRef("");
   const activityRef = useRef<MultiplicationActivity | null>(null);
@@ -104,27 +105,6 @@ export function MultiplicationChallenge() {
     return true;
   }, []);
 
-  const startListening = useCallback(() => {
-    const Speech = (window as SpeechWindow).SpeechRecognition || (window as SpeechWindow).webkitSpeechRecognition;
-    if (!Speech) { setError("Voice answers are not supported on this device. Type your answer instead."); return; }
-    setError("");
-    const recorder = new Speech();
-    recorder.lang = "en-NG";
-    recorder.interimResults = false;
-    recorder.maxAlternatives = 1;
-    recorder.onresult = (event) => {
-      const transcript = event.results[0]?.[0]?.transcript ?? "";
-      const parsed = spokenNumber(transcript);
-      setAnswer(parsed === null ? transcript : String(parsed));
-      setListening(false);
-    };
-    recorder.onerror = () => { setListening(false); setError("I could not hear that clearly. Tap the microphone to try again, or type the answer."); };
-    recorder.onend = () => setListening(false);
-    recognition.current = recorder;
-    setListening(true);
-    try { recorder.start(); } catch { setListening(false); setError("The microphone could not start. Check microphone permission or type the answer."); }
-  }, []);
-
   const refreshActivity = useCallback(async () => {
     let next: (MultiplicationActivity & { available: boolean }) | null = null;
     try {
@@ -138,10 +118,16 @@ export function MultiplicationChallenge() {
         if (cached) next = { ...(JSON.parse(cached) as MultiplicationActivity & { available: boolean }), seconds_per_question: 5 };
       } catch { next = null; }
     }
-    if (next && !next.available) { try { window.localStorage.removeItem("mc-multiplication-active:" + me?.id); } catch { /* Ignore unavailable local storage. */ } return; }
+    if (next && !next.available) {
+      try { window.localStorage.removeItem("mc-multiplication-active:" + me?.id); } catch { /* Ignore unavailable local storage. */ }
+      next = null;
+    }
+    // The progressive tables are a local learning feature, not a rated challenge.
+    // If no server challenge is running (or the phone is offline), continue locally.
+    if (!next?.available && me?.id) next = createOfflineProgressiveActivity(me.id);
     if (!next?.available) return;
     if (!Array.isArray(next.questions) || next.questions.length === 0) { setError("The question set could not be loaded. Please try again."); return; }
-    window.localStorage.setItem("mc-multiplication-active:" + me?.id, JSON.stringify(next));
+    if (!next.session_id.startsWith("local-progressive:")) window.localStorage.setItem("mc-multiplication-active:" + me?.id, JSON.stringify(next));
     setActivity(next);
     let saved: typeof responses = [];
     try { saved = JSON.parse(window.localStorage.getItem("mc-multiplication:" + next.session_id) || "[]"); } catch { saved = []; }
@@ -177,14 +163,13 @@ export function MultiplicationChallenge() {
 
   useEffect(() => {
     if (busy && activity) {
-      recognition.current?.stop(); setListening(false); setActivity(null);
+      setActivity(null);
       spokenPromptKey.current = "";
       setAwaitingNext(false); setAnswer("");
     }
   }, [busy, activity]);
 
   useEffect(() => () => {
-    recognition.current?.stop();
     if (typeof window !== "undefined") window.speechSynthesis?.cancel();
   }, []);
 
@@ -254,8 +239,22 @@ export function MultiplicationChallenge() {
     setAnswer(""); setFeedback(status==="correct"?"Correct":status==="wrong"?"Wrong":"Time Up"); setAwaitingNext(true);
     if(status==="correct") playCorrect(0.5); else playWrong(0.5);
     if(rows.length>=activity.questions.length){
-      submitLock.current=true; await syncBatch(activity,rows);
-      setResult({mode:activity.activity_type,correct:rows.filter(x=>x.status==="correct").length,total:activity.questions.length,table:activity.table_number});
+      submitLock.current=true;
+      const correct = rows.filter(x=>x.status==="correct").length;
+      if (activity.session_id.startsWith("local-progressive:")) {
+        const progressKey = "mc-multiplication-progressive:" + me?.id;
+        const activeKey = "mc-multiplication-offline-active:" + me?.id;
+        const nextTable = correct >= 9 ? Math.min(12, (activity.table_number ?? 2) + 1) : (activity.table_number ?? 2);
+        try {
+          const saved = JSON.parse(window.localStorage.getItem(progressKey) || "{}") as { attempt?: number };
+          window.localStorage.setItem(progressKey, JSON.stringify({ table: nextTable, attempt: saved.attempt ?? 1 }));
+          window.localStorage.removeItem(activeKey);
+          window.localStorage.removeItem("mc-multiplication:" + activity.session_id);
+        } catch { /* The current session result remains visible even if storage is full. */ }
+      } else {
+        await syncBatch(activity,rows);
+      }
+      setResult({mode:activity.activity_type,correct,total:activity.questions.length,table:activity.table_number});
       setActivity(null); setChecking(false); submitLock.current=false; speak("Exercise complete."); return;
     }
     window.setTimeout(()=>{
@@ -311,7 +310,7 @@ export function MultiplicationChallenge() {
           <>
             <div className="flex items-center justify-between gap-2">
               <h2 className="font-display text-xl text-navy">{activity.activity_type === "progressive" ? "Progressive table " + activity.table_number : "Multiplication table challenge"}</h2>
-              <MultiplicationBackgroundMusic userId={me.id} listening={listening} />
+              <MultiplicationBackgroundMusic userId={me.id} listening={false} />
             </div>
             <div className="flex items-center justify-between"><p className="text-xs font-bold text-muted">{questionIndex + 1} / {activity.questions.length}</p><p className="rounded-full bg-mist px-3 py-1 text-sm font-extrabold tabular-nums text-navy">{secondsLeft}s</p></div>
             <div className="rounded-2xl bg-mist px-3 py-3 text-center">
@@ -334,17 +333,11 @@ export function MultiplicationChallenge() {
                 onChange={(event) => setAnswer(event.target.value.replace(/[^0-9]/g, "").slice(0, 3))}
                 placeholder="" aria-label="Answer box"
                 className="min-h-14 min-w-0 flex-1 rounded-2xl border-2 border-line bg-card px-3 text-xl font-bold text-ink text-center" />
-              {!awaitingNext ? (
-                <button type="button" aria-label={listening ? "Stop voice input" : "Speak answer"}
-                  onClick={() => listening ? recognition.current?.stop() : startListening()}
-                  className={`flex size-12 shrink-0 items-center justify-center rounded-xl ${listening ? "bg-miss text-white" : "bg-clinic text-white"}`}>
-                  {listening ? <MicOff className="size-6" /> : <Mic className="size-6" />}
-                </button>
-              ) : null}
+
             </div>
             {!awaitingNext ? (
               <p className="text-center text-xs text-muted">
-                {listening ? "Listening… speak your answer now." : "Enter your answer and tap Submit."}
+                Enter your answer and tap Submit.
               </p>
             ) : null}
             {error ? <p role="alert" className="text-sm text-miss">{error}</p> : null}
