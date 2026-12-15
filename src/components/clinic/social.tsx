@@ -1671,6 +1671,8 @@ export function ParentScreen() {
   const [familyMessage, setFamilyMessage] = useState("Loading linked children…");
   const [coinRequests, setCoinRequests] = useState<ParentCoinRequest[]>([]);
   const [coinRequestStatus, setCoinRequestStatus] = useState("");
+  const [childDashboards, setChildDashboards] = useState<Record<string, unknown>[]>([]);
+  const [dashboardMessage, setDashboardMessage] = useState("");
   useEffect(() => {
     if (me?.role !== "parent") return;
     let active = true;
@@ -1685,6 +1687,17 @@ export function ParentScreen() {
     });
     return () => { active = false; };
   }, [me?.id, me?.role]);
+  useEffect(() => {
+    if (me?.role !== "parent" || !secureChildren.length || !supabase) return;
+    let active = true;
+    void supabase.rpc("mc_get_parent_child_dashboard").then(({ data, error }) => {
+      if (!active) return;
+      if (error) { setDashboardMessage("Learning and assignment details are temporarily unavailable."); return; }
+      setChildDashboards(Array.isArray(data) ? data as Record<string, unknown>[] : []);
+      setDashboardMessage("");
+    });
+    return () => { active = false; };
+  }, [me?.id, me?.role, secureChildren.length]);
   const seenCoinRequests = useRef<Set<string>>(new Set());
   const firstCoinRequestLoad = useRef(true);
   useEffect(() => {
@@ -1735,15 +1748,48 @@ export function ParentScreen() {
         <div className="mt-3 border-t border-line pt-3">
           <p className="font-semibold">Children linked to this parent account</p>
           {familyMessage ? <p className="mt-2 text-sm text-muted">{familyMessage}</p> : null}
-          {secureChildren.map((child) => (
-            <div key={child.clinic_id} className="mt-2 rounded-xl border border-line p-3">
-              <p className="font-semibold">{child.full_name}</p>
-              <p className="text-xs text-muted">{child.clinic_id} · {child.academic_level ? `Level ${child.academic_level}` : "Level not set"}{child.state ? ` · ${child.state}` : ""}</p>
-              <p className="mt-2 text-sm">Practice attempts: {child.practice_attempts} · Completed: {child.completed_practices}</p>
-              <p className="text-sm">Practice score: {child.practice_score} · Points: {child.points_balance} · Coins: {child.coin_balance}</p>
-              <p className="mt-1 text-xs text-clinic">Family link active</p>
-            </div>
-          ))}
+          {dashboardMessage ? <p className="mt-2 text-xs text-muted">{dashboardMessage}</p> : null}
+          {secureChildren.map((child) => {
+            const dashboard = childDashboards.find((row) => row.child_clinic_id === child.clinic_id);
+            const assignments = Array.isArray(dashboard?.assignments) ? dashboard.assignments as Record<string, unknown>[] : [];
+            const activities = Array.isArray(dashboard?.recent_activity) ? dashboard.recent_activity as Record<string, unknown>[] : [];
+            return (
+              <div key={child.clinic_id} className="mt-2 rounded-xl border border-line p-3">
+                <p className="font-semibold">{child.full_name}</p>
+                <p className="text-xs text-muted">{child.clinic_id} · {child.academic_level ? `Level ${child.academic_level}` : "Level not set"}{child.state ? ` · ${child.state}` : ""}</p>
+                <p className="mt-2 text-sm">Practice attempts: {child.practice_attempts} · Completed: {child.completed_practices}</p>
+                <p className="text-sm">Practice score: {child.practice_score} · Points: {child.points_balance} · Coins: {child.coin_balance}</p>
+                <p className="mt-1 text-sm">Assignments: {String(dashboard?.assignment_total ?? "—")} · Submitted: {String(dashboard?.assignment_submitted ?? "—")} · Marked: {String(dashboard?.assignment_reviewed ?? "—")}</p>
+                <p className="text-sm">Competition entries: {String(dashboard?.competition_entries ?? "—")}</p>
+                <p className="mt-1 text-xs text-clinic">Family link active</p>
+                {assignments.length ? (
+                  <div className="mt-3 border-t border-line pt-2">
+                    <p className="text-sm font-semibold">Assignments and feedback</p>
+                    {assignments.map((assignment) => (
+                      <div key={String(assignment.assignment_id)} className="mt-2 rounded-lg bg-paper p-2">
+                        <p className="text-sm font-semibold">{String(assignment.title ?? "Assignment")}</p>
+                        <p className="mt-1 text-xs text-muted">{String(assignment.submission_status ?? "Not submitted")} · Due {assignment.due_at ? new Date(String(assignment.due_at)).toLocaleString() : "No deadline"}</p>
+                        <p className="mt-1 whitespace-pre-wrap text-sm">{String(assignment.instructions ?? "")}</p>
+                        {assignment.answer_text ? <p className="mt-1 text-xs">Child's answer: {String(assignment.answer_text)}</p> : null}
+                        {assignment.score !== null && assignment.score !== undefined ? <p className="mt-1 text-xs font-semibold">Score: {String(assignment.score)}</p> : null}
+                        {assignment.feedback ? <p className="mt-1 text-xs">Teacher feedback: {String(assignment.feedback)}</p> : null}
+                      </div>
+                    ))}
+                  </div>
+                ) : null}
+                {activities.length ? (
+                  <div className="mt-3 border-t border-line pt-2">
+                    <p className="text-sm font-semibold">Recent learning activity</p>
+                    {activities.map((activity, index) => (
+                      <p key={String(activity.source_id ?? index) + "-" + index} className="mt-1 text-xs text-muted">
+                        {String(activity.activity_type).replaceAll("_", " ")} · {String(activity.quantity)} · {new Date(String(activity.occurred_at)).toLocaleString()}
+                      </p>
+                    ))}
+                  </div>
+                ) : null}
+              </div>
+            );
+          })}
         </div>
         <div className="mt-4 border-t border-line pt-3">
           <p className="font-semibold">Coin requests from your children</p>
