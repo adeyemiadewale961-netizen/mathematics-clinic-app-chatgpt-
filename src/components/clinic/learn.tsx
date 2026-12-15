@@ -652,12 +652,19 @@ export function VideoScreen({ youtubeId, title, audioOverrideEnabled = false }: 
   const markWatched = useClinic((s) => s.markWatched);
   const channel = useClinic((s) => s.channelSource);
   const [full, setFull] = useState(false);
+  const [online, setOnline] = useState(() => typeof navigator === "undefined" ? true : navigator.onLine);
   const [subscription, setSubscription] = useState<YoutubeSubscriptionResult | null>(null);
   const [subscriptionError, setSubscriptionError] = useState("");
   const [checkingSubscription, setCheckingSubscription] = useState(false);
   const playerMount = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
-    if (!consent) return;
+    const update = () => setOnline(navigator.onLine);
+    window.addEventListener("online", update);
+    window.addEventListener("offline", update);
+    return () => { window.removeEventListener("online", update); window.removeEventListener("offline", update); };
+  }, []);
+  useEffect(() => {
+    if (!consent || !online) return;
     let active = true; let player: YouTubePlayerInstance | null = null; let watchTimer: number | null = null; let recorded = false; let watchSessionId: string | null = null; let sessionStarting = false; let lastHeartbeatAt = Date.now();
     void loadYouTubePlayerApi().then((api) => {
       if (!active || !playerMount.current) return;
@@ -687,15 +694,15 @@ export function VideoScreen({ youtubeId, title, audioOverrideEnabled = false }: 
       });
     }).then(() => undefined, () => undefined);
     return () => { active = false; if (watchTimer !== null) window.clearInterval(watchTimer); player?.destroy(); };
-  }, [consent, youtubeId, title, audioOverrideEnabled]);
+  }, [consent, online, youtubeId, title, audioOverrideEnabled]);
   useEffect(() => {
-    if (!consent) return;
+    if (!consent || !online) return;
     let active = true; setCheckingSubscription(true);
     void checkYoutubeSubscriptionForLesson().then((result) => { if (active) { setSubscription(result); setSubscriptionError(""); } })
       .catch((error: unknown) => { if (active) setSubscriptionError(error instanceof Error ? error.message : "Subscription status could not be checked."); })
       .finally(() => { if (active) setCheckingSubscription(false); });
     return () => { active = false; };
-  }, [consent]);
+  }, [consent, online]);
   if (!consent) return (
     <Card><h2 className="font-display text-2xl text-navy">Before the video</h2>
       <p className="mt-2 text-sm text-muted">Lessons stream from YouTube. Nothing is bundled in the app. Agree once, or subscribe on the linked channel, and the player opens.</p>
@@ -715,12 +722,12 @@ export function VideoScreen({ youtubeId, title, audioOverrideEnabled = false }: 
           <a className="inline-flex min-h-10 items-center rounded-2xl bg-clinic px-3 text-xs font-semibold text-paper" href="https://www.youtube.com/@mathematicsclinicnigeria" target="_blank" rel="noreferrer">Subscribe on YouTube</a>
         </div> : null}
       </Card>
-      <div className={full ? "fixed inset-0 z-30 bg-ink p-3" : ""}>
+      {!online ? <Card><p className="font-semibold text-navy">You are offline.</p><p className="mt-1 text-sm text-muted">Your lesson topics and subtopics remain available. Connect to the internet to stream this YouTube lesson.</p></Card> : <div className={full ? "fixed inset-0 z-30 bg-ink p-3" : ""}>
         <div ref={playerMount} className={full ? "h-full w-full rounded-2xl" : "aspect-video w-full rounded-2xl"} />
         <Btn className="mt-3" tone="paper" onClick={() => { setFull((value) => !value); const orientation = screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> }; if (!full) void orientation.lock?.("landscape").then(() => undefined, () => undefined); else void orientation.unlock?.(); }}>
           {full ? "Leave wide screen" : "Wide screen"}
         </Btn>
-      </div>
+      </div>}
     </div>
   );
 }
