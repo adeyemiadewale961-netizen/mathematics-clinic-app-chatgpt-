@@ -70,7 +70,7 @@ Deno.serve(async (request: Request) => {
   const gender = body.gender;
   const salutation = typeof body.salutation === "string" ? body.salutation : "";
   const age = Number(body.age);
-  const level = Number(body.academic_level);
+  const level = body.academic_level === null || body.academic_level === undefined || body.academic_level === "" ? null : Number(body.academic_level);
   const academicTrack = typeof body.academic_track === "string" ? body.academic_track : null;
   const state = typeof body.state === "string" ? body.state.trim() : "";
   const country = typeof body.country === "string" ? body.country.trim() : "";
@@ -112,7 +112,7 @@ Deno.serve(async (request: Request) => {
   if (email) return json({ error: "New Clinic accounts must register with a phone number. Email registration is reserved for the Director account." }, 403);
   if (!fullName || fullName.length > 160 || !["student", "teacher", "parent"].includes(String(role)) ||
       !["Male", "Female"].includes(String(gender)) || !Number.isInteger(age) || age < 5 || age > 99 ||
-      ![1, 2, 3].includes(level) ||
+      (role === "student" ? ![1, 2, 3].includes(Number(level)) : level !== null) ||
       ((role === "teacher" || role === "parent") && !["Mr", "Miss", "Mrs"].includes(salutation)) ||
       (role === "student" && salutation !== "")) {
     return json({ error: "Please complete all required registration details correctly." }, 400);
