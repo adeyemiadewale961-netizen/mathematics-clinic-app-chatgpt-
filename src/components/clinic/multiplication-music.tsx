@@ -154,15 +154,15 @@ export function MultiplicationMusicControls() {
       <p className="mt-1 text-xs text-muted">Learners may adjust volume within these limits or mute the music. The maximum is capped at 10% to keep it in the background.</p>
       <div className="mt-2 grid grid-cols-3 gap-2">
         <label className="text-xs font-semibold">Lowest %
-          <Field type="number" min={0} max={40} value={settings.multiplication_music_volume_min}
+          <Field type="number" min={0} max={10} value={settings.multiplication_music_volume_min}
             onChange={(event) => setSettings((current) => ({ ...current, multiplication_music_volume_min: Number(event.target.value) }))} />
         </label>
         <label className="text-xs font-semibold">Highest %
-          <Field type="number" min={0} max={40} value={settings.multiplication_music_volume_max}
+          <Field type="number" min={0} max={10} value={settings.multiplication_music_volume_max}
             onChange={(event) => setSettings((current) => ({ ...current, multiplication_music_volume_max: Number(event.target.value) }))} />
         </label>
         <label className="text-xs font-semibold">Default %
-          <Field type="number" min={0} max={40} value={settings.multiplication_music_volume_default}
+          <Field type="number" min={0} max={10} value={settings.multiplication_music_volume_default}
             onChange={(event) => setSettings((current) => ({ ...current, multiplication_music_volume_default: Number(event.target.value) }))} />
         </label>
       </div>
