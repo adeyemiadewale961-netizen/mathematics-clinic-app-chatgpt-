@@ -25,9 +25,9 @@ function errorMessage(error: unknown, fallback: string) {
   return fallback;
 }
 
-async function finishMagicLink(hashedToken: string) {
+async function finishPhoneSession(accessToken: string, refreshToken: string) {
   if (!supabase) throw new Error("Secure sign-in is not configured.");
-  const { error } = await supabase.auth.verifyOtp({ token_hash: hashedToken, type: "magiclink" });
+  const { error } = await supabase.auth.setSession({ access_token: accessToken, refresh_token: refreshToken });
   if (error) throw error;
 }
 
@@ -96,8 +96,8 @@ export async function signInWithClinicPin(identifier: string, pin: string): Prom
     : { phone: clean, pin };
   const { data, error } = await supabase.functions.invoke("clinic-phone-login", { body: payload });
   if (error) throw new Error(errorMessage(error, "Sign-in failed."));
-  if (!data?.hashed_token) throw new Error(data?.error ?? "Sign-in failed.");
-  await finishMagicLink(data.hashed_token);
+  if (!data?.access_token || !data?.refresh_token) throw new Error(data?.error ?? "Sign-in failed.");
+  await finishPhoneSession(data.access_token, data.refresh_token);
   return loadSignedInClinicPerson();
 }
 
@@ -122,8 +122,8 @@ export async function registerClinicWithPin(input: {
     },
   });
   if (error) throw new Error(errorMessage(error, "Registration failed."));
-  if (!data?.hashed_token) throw new Error(data?.error ?? "Registration failed.");
-  await finishMagicLink(data.hashed_token);
+  if (!data?.access_token || !data?.refresh_token) throw new Error(data?.error ?? "Registration failed.");
+  await finishPhoneSession(data.access_token, data.refresh_token);
   return loadSignedInClinicPerson();
 }
 
