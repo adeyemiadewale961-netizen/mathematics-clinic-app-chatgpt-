@@ -276,7 +276,7 @@ export function Gate({ forcePasswordRecovery = false, onPasswordRecoveryComplete
             event.preventDefault();
             primeAudio();
             if (!policyAccepted) { setError("Please read and accept the Terms of Service and Privacy Policy before registering."); return; }
-            if (form.role === "parent" && form.wantsToLinkChildren === true && !/^MCS\s?\d{2,8}$/i.test(form.requestedChildClinicId.trim())) { setError("Enter the child’s valid Student ID (MCS followed by the student number)."); return; }
+            if (form.role === "parent" && form.wantsToLinkChildren === true && !/^MCS\s?\d{2,8}$/i.test((form.requestedChildClinicId ?? "").trim())) { setError("Enter the child’s valid Student ID (MCS followed by the student number)."); return; }
             if (form.role === "student" && form.level === 3 && !form.academicTrack) { setError("Choose Science, Commercial or Arts for a Level 3 student."); return; }
             if (form.role === "student" && ![1,2,3].includes(form.level)) { setError("Choose your academic level."); return; }
             if (isMinor && (!guardianConsent || guardianName.trim().length < 2 || guardianRelationship.trim().length < 2 || guardianPhone.replace(/\D/g,"").length < 8)) { setError("A parent or legal guardian must complete the consent details for a minor."); return; }
@@ -314,7 +314,7 @@ export function Gate({ forcePasswordRecovery = false, onPasswordRecoveryComplete
               occupation: form.role === "parent" ? form.occupation?.trim() || null : null,
               is_single_parent: form.role === "parent" ? form.isSingleParent ?? null : null,
               wants_to_link_children: form.role === "parent" ? form.wantsToLinkChildren ?? null : null,
-              requested_child_clinic_id: form.role === "parent" && form.wantsToLinkChildren === true ? form.requestedChildClinicId.trim().toUpperCase().replace(/\s+/g, "") : null,
+              requested_child_clinic_id: form.role === "parent" && form.wantsToLinkChildren === true ? (form.requestedChildClinicId ?? "").trim().toUpperCase().replace(/\s+/g, "") : null,
               state: form.state,
               country: form.country,
               terms_version: CLINIC_TERMS_VERSION,
