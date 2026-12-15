@@ -7,6 +7,23 @@ self.addEventListener("install", (event) => {
     const cache = await caches.open(SHELL_CACHE);
     await cache.add(new URL("./", APP_BASE).href);
     await cache.add(new URL("index.html", APP_BASE).href).catch(() => undefined);
+    // Precache every built app chunk, including lazy-loaded tab screens, so offline
+    // navigation works even when a learner has never opened those tabs.
+    try {
+      const manifestResponse = await fetch(new URL(".vite/manifest.json", APP_BASE));
+      if (manifestResponse.ok) {
+        const manifest = await manifestResponse.json();
+        const assets = new Set();
+        const visit = (entry) => {
+          if (!entry || typeof entry !== "object") return;
+          if (entry.file) assets.add(entry.file);
+          for (const file of [...(entry.css || []), ...(entry.assets || [])]) assets.add(file);
+          for (const key of [...(entry.imports || []), ...(entry.dynamicImports || [])]) visit(manifest[key]);
+        };
+        for (const entry of Object.values(manifest)) visit(entry);
+        await Promise.all([...assets].map((file) => cache.add(new URL(file, APP_BASE).href).catch(() => undefined)));
+      }
+    } catch { /* Older deployments still cache assets as they are first requested. */ }
     await self.skipWaiting();
   })());
 });
