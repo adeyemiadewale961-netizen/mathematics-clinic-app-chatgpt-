@@ -391,7 +391,7 @@ function ManagedLessonsScreen({ isDirector = false, canManage = false }: { isDir
       {!visible.length?<p className="rounded-xl border border-line p-3 text-sm text-muted">No lessons have been published for this level yet.</p>:null}
     </>:<>
       <Btn tone="ghost" onClick={()=>{const parent=visible.find(x=>x.id===chosen.parent_topic_id);setSelectedTopic(parent?.id??"");}}>Back</Btn>
-      <h3 className="font-bold">{curriculumNumber(chosen)}. {chosen.title}</h3>{definition(chosen)}
+      <h3 className="font-bold">{displayTopicTitle(chosen)}</h3>{definition(chosen)}
       {children.map(item=>{
         const grandchildren=visible.filter(child=>child.parent_topic_id===item.id);
         return <div key={item.id} className="rounded-xl border border-line border-b-4 border-b-black bg-card p-3">
