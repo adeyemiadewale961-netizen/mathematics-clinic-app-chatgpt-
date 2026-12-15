@@ -148,7 +148,7 @@ Deno.serve(async (request: Request) => {
   }
 
   const authEmail = await syntheticEmail(crypto.randomUUID());
-  const randomPassword = Array.from(crypto.getRandomValues(new Uint8Array(48)), (b) => b.toString(16).padStart(2, "0")).join("");
+  const randomPassword = Array.from(crypto.getRandomValues(new Uint8Array(32)), (b) => b.toString(16).padStart(2, "0")).join("");
   const { data: created, error: createError } = await admin.auth.admin.createUser({
     email: authEmail,
     password: randomPassword,
