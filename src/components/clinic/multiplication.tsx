@@ -75,13 +75,15 @@ export function MultiplicationChallenge() {
   // backgrounded/minimised. Keep the current question and typed answer intact.
   useEffect(() => {
     const updateVisibility = () => setPageVisible(document.visibilityState === "visible");
+    const onPageHide = () => setPageVisible(false);
+    const onPageShow = () => setPageVisible(true);
     document.addEventListener("visibilitychange", updateVisibility);
-    window.addEventListener("pagehide", updateVisibility);
-    window.addEventListener("pageshow", updateVisibility);
+    window.addEventListener("pagehide", onPageHide);
+    window.addEventListener("pageshow", onPageShow);
     return () => {
       document.removeEventListener("visibilitychange", updateVisibility);
-      window.removeEventListener("pagehide", updateVisibility);
-      window.removeEventListener("pageshow", updateVisibility);
+      window.removeEventListener("pagehide", onPageHide);
+      window.removeEventListener("pageshow", onPageShow);
     };
   }, []);
 
