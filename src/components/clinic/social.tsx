@@ -1753,6 +1753,7 @@ export function ParentScreen() {
             const dashboard = childDashboards.find((row) => row.child_clinic_id === child.clinic_id);
             const assignments = Array.isArray(dashboard?.assignments) ? dashboard.assignments as Record<string, unknown>[] : [];
             const activities = Array.isArray(dashboard?.recent_activity) ? dashboard.recent_activity as Record<string, unknown>[] : [];
+            const competitions = Array.isArray(dashboard?.competition_history) ? dashboard.competition_history as Record<string, unknown>[] : [];
             return (
               <div key={child.clinic_id} className="mt-2 rounded-xl border border-line p-3">
                 <p className="font-semibold">{child.full_name}</p>
@@ -1773,6 +1774,18 @@ export function ParentScreen() {
                         {assignment.answer_text ? <p className="mt-1 text-xs">Child's answer: {String(assignment.answer_text)}</p> : null}
                         {assignment.score !== null && assignment.score !== undefined ? <p className="mt-1 text-xs font-semibold">Score: {String(assignment.score)}</p> : null}
                         {assignment.feedback ? <p className="mt-1 text-xs">Teacher feedback: {String(assignment.feedback)}</p> : null}
+                      </div>
+                    ))}
+                  </div>
+                ) : null}
+                {competitions.length ? (
+                  <div className="mt-3 border-t border-line pt-2">
+                    <p className="text-sm font-semibold">Competition history and results</p>
+                    {competitions.map((competition, index) => (
+                      <div key={String(competition.created_at ?? index) + "-" + index} className="mt-2 rounded-lg bg-paper p-2">
+                        <p className="text-sm font-semibold">{String(competition.competition_title ?? "Competition")}</p>
+                        <p className="mt-1 text-xs text-muted">{String(competition.competition_tier ?? "")} · {String(competition.stage_title ?? ("Stage " + String(competition.stage_number ?? "")))} · {String(competition.entry_status ?? "")}</p>
+                        <p className="mt-1 text-xs">Score: {String(competition.score ?? "Pending")} · Position: {String(competition.rank ?? "Pending")}</p>
                       </div>
                     ))}
                   </div>
