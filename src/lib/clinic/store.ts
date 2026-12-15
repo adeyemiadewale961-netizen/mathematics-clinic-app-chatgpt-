@@ -323,6 +323,7 @@ export type RegisterInput = {
   occupation?: string;
   isSingleParent?: boolean | null;
   wantsToLinkChildren?: boolean | null;
+  requestedChildClinicId?: string;
 };
 
 function fresh(): Data {
