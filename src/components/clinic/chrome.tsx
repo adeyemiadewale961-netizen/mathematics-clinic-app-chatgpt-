@@ -580,7 +580,6 @@ export function Shell({ children }: { children: ReactNode }) {
               </div>
             ) : null}
           </header>
-          {!online ? <div className="border-b border-line bg-mist px-3 py-2 text-center text-xs font-semibold text-navy">Offline mode · Saved app screens remain available. Internet is needed for streaming, syncing, chat and competitions.</div> : null}
 
           <main
             key={`${activeTab}-${stack.length}-${screen.name}`}
