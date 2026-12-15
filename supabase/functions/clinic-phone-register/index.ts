@@ -78,6 +78,7 @@ Deno.serve(async (request: Request) => {
   const occupation = typeof body.occupation === "string" ? body.occupation.trim() : null;
   const isSingleParent = typeof body.is_single_parent === "boolean" ? body.is_single_parent : null;
   const wantsToLinkChildren = typeof body.wants_to_link_children === "boolean" ? body.wants_to_link_children : null;
+  const requestedChildClinicId = typeof body.requested_child_clinic_id === "string" ? body.requested_child_clinic_id.trim().toUpperCase().replace(/\s+/g, "") : null;
   const state = typeof body.state === "string" ? body.state.trim() : "";
   const country = typeof body.country === "string" ? body.country.trim() : "";
   const termsVersion = typeof body.terms_version === "string" ? body.terms_version.trim() : "";
@@ -102,6 +103,8 @@ Deno.serve(async (request: Request) => {
   if (role === "parent" && (!["Married","Divorced"].includes(String(maritalStatus)) || !Number.isInteger(numberOfChildren) || Number(numberOfChildren)<0 || Number(numberOfChildren)>30)) return json({ error: "Select your marital status and enter the number of children." }, 400);
   const parentQualifications = ["Primary school graduate","Secondary school graduate","First degree (Bachelor's degree)","Second degree (Master's degree)","Third degree (Doctorate/PhD)"];
   if (role === "parent" && !parentQualifications.includes(String(parentQualification))) return json({ error: "Select your highest academic qualification." }, 400);
+  if (role === "parent" && wantsToLinkChildren === true && (!requestedChildClinicId || !/^MCS[0-9]{2,8}$/.test(requestedChildClinicId))) return json({ error: "Enter the child’s valid Student ID." }, 400);
+  if (role === "parent" && wantsToLinkChildren !== true && requestedChildClinicId) return json({ error: "A Student ID is only accepted when you choose Yes to linking children." }, 400);
   if (role === "parent" && occupation && occupation.length > 120) return json({ error: "Occupation must be 120 characters or fewer." }, 400);
   if (role !== "parent" && (parentQualification !== null || occupation !== null || isSingleParent !== null || wantsToLinkChildren !== null)) return json({ error: "Parent-only details are not valid for this account type." }, 400);
   if (role !== "parent" && (maritalStatus !== null || numberOfChildren !== null)) return json({ error: "Parent details are only valid for parent accounts." }, 400);
@@ -189,7 +192,7 @@ Deno.serve(async (request: Request) => {
     }
 
     if (role === "parent") {
-      const { error: parentDetailsError } = await admin.from("mc_clinic_accounts").update({ marital_status: maritalStatus, number_of_children: numberOfChildren, parent_qualification: parentQualification, occupation, is_single_parent: isSingleParent, wants_to_link_children: wantsToLinkChildren }).eq("clinic_id", account.clinic_id);
+      const { error: parentDetailsError } = await admin.from("mc_clinic_accounts").update({ marital_status: maritalStatus, number_of_children: numberOfChildren, parent_qualification: parentQualification, occupation, is_single_parent: isSingleParent, wants_to_link_children: wantsToLinkChildren, requested_child_clinic_id: requestedChildClinicId }).eq("clinic_id", account.clinic_id);
       if (parentDetailsError) { await admin.auth.admin.deleteUser(created.user.id); return json({ error: "Parent profile details could not be saved. Please try again." }, 503); }
     }
 
