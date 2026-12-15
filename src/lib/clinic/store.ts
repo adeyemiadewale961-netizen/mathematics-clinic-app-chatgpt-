@@ -1331,7 +1331,7 @@ export const useClinic = create<Data & Actions>()(
       postMessage: (roomId, text, voice) => {
         const me = get().me();
         if (!me) return "Sign in first.";
-        if (get().chatSuspended || get().killChat) return "Chat messaging is paused. The history stays.";
+        if (get().chatSuspended || get().killChat) return "Mathematics Group messaging is paused. The history stays.";
         if (voice && get().uploadsSuspended) return "Voice uploads are suspended.";
         if (voice && me.coins < 5) return "A voice note costs 5 coins for up to one minute. Watch Lessons or buy coins.";
         if (!text.trim() && !voice) return "Write something first.";
