@@ -83,6 +83,9 @@ export function ClinicRoot() {
 }
 
 function ClinicApp({ passwordRecovery, onPasswordRecoveryComplete }: { passwordRecovery: boolean; onPasswordRecoveryComplete: () => void }) {
+  const userId = useClinic((s) => s.sessionUserId);
+  const hub = useClinic((s) => s.hubOpen);
+  const locked = useClinic((s) => s.locked);
   useEffect(() => {
     if (!userId || !supabase || !navigator.onLine) return;
     let active = true;
@@ -108,9 +111,6 @@ function ClinicApp({ passwordRecovery, onPasswordRecoveryComplete }: { passwordR
     })();
     return () => { active = false; };
   }, [userId]);
-  const userId = useClinic((s) => s.sessionUserId);
-  const hub = useClinic((s) => s.hubOpen);
-  const locked = useClinic((s) => s.locked);
   useEffect(() => {
     if (userId) void registerOneSignalIdentity(userId);
   }, [userId]);
