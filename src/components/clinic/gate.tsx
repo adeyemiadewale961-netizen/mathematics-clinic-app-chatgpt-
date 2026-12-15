@@ -165,7 +165,7 @@ export function Gate({ forcePasswordRecovery = false, onPasswordRecoveryComplete
     email: "",
     gender: "",
     salutation: "",
-    age: 14,
+    age: 0,
     level: 1,
     academicTrack: "",
     pin: "",
@@ -173,12 +173,12 @@ export function Gate({ forcePasswordRecovery = false, onPasswordRecoveryComplete
     photo: "",
     state: "",
     country: "Nigeria",
-    birthYear: 2012,
+    birthYear: undefined,
     birthDay: undefined,
     birthMonth: undefined,
   });
 
-  const isMinor = Boolean(form.birthYear && calculateAgeFromBirthDate(form.birthYear,form.birthMonth??1,form.birthDay??1) < 18);
+  const hasCompleteBirthDate = Boolean(form.birthYear && form.birthMonth && form.birthDay);\n  const isMinor = Boolean(hasCompleteBirthDate && calculateAgeFromBirthDate(form.birthYear!,form.birthMonth!,form.birthDay!) < 18);
   const loginIdentifierIsEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clinicId.trim());
 
   return (
@@ -267,7 +267,7 @@ export function Gate({ forcePasswordRecovery = false, onPasswordRecoveryComplete
             event.preventDefault();
             primeAudio();
             if (!policyAccepted) { setError("Please read and accept the Terms of Service and Privacy Policy before registering."); return; }
-            if (form.role === "student" && form.level === 3 && !form.academicTrack) { setError("Choose Science, Commercial or Arts for a Level 3 student."); return; }
+            if (form.role === "student" && form.level === 3 && !form.academicTrack) { setError("Choose Science, Commercial or Arts for a Level 3 student."); return; }\n            if (form.role === "student" && ![1,2,3].includes(form.level)) { setError("Choose your academic level."); return; }
             if (isMinor && (!guardianConsent || guardianName.trim().length < 2 || guardianRelationship.trim().length < 2 || guardianPhone.replace(/\D/g,"").length < 8)) { setError("A parent or legal guardian must complete the consent details for a minor."); return; }
             if (form.pin !== confirmPin) {
               setError("The two PIN entries do not match. Please enter the same PIN twice.");
@@ -295,7 +295,7 @@ export function Gate({ forcePasswordRecovery = false, onPasswordRecoveryComplete
               birth_year: form.birthYear ?? 0,
               birth_day: form.birthDay ?? 0,
               birth_month: form.birthMonth ?? 0,
-              academic_level: form.level,
+              academic_level: form.role === "student" ? form.level : null,
               academic_track: form.role === "student" && form.level === 3 ? form.academicTrack as "Science" | "Commercial" | "Arts" : null,
               state: form.state,
               country: form.country,
@@ -313,11 +313,11 @@ export function Gate({ forcePasswordRecovery = false, onPasswordRecoveryComplete
             setCreatedClinicPhoto(form.photo);
           }}
         >
-          <Field placeholder="Full name" value={form.fullName} onChange={(event) => setForm({ ...form, fullName: event.target.value })} aria-label="Full name" />
+          <label className="block text-sm font-semibold">Role<select className="mt-1 min-h-11 w-full rounded-2xl border border-line bg-card px-3 text-sm" value={form.role} onChange={(event) => { const role = event.target.value as RegisterInput["role"]; setForm({ ...form, role, salutation: role === "student" ? "" : form.salutation }); }}>{/* role is deliberately the first registration choice */}<option value="student">Student</option><option value="parent">Parent</option><option value="teacher">Teacher</option></select></label>\n          <Field placeholder="Full name" value={form.fullName} onChange={(event) => setForm({ ...form, fullName: event.target.value })} aria-label="Full name" />
           <Field type="tel" required placeholder="Registered phone number (required)" value={form.phone} onChange={(event) => setForm({ ...form, phone: event.target.value })} aria-label="Phone number" />
           <label className="block text-sm font-semibold">Country<select className="mt-1 min-h-11 w-full rounded-2xl border border-line bg-card px-3 text-sm" value={form.country ?? "Nigeria"} onChange={(event) => setForm({ ...form, country: event.target.value, state: "" })} aria-label="Country" required><option value="">Select your country</option>{COUNTRY_CODES.map((code) => <option key={code} value={COUNTRY_NAMES.of(code) ?? code}>{COUNTRY_NAMES.of(code) ?? code}</option>)}</select></label>
           <label className="block text-sm font-semibold">State / Province / Region<Field className="mt-1" placeholder="Enter your state, province or region" value={form.state ?? ""} onChange={(event) => setForm({ ...form, state: event.target.value })} aria-label="State, province or region" /></label>
-          <div className="grid grid-cols-3 gap-2"><label className="block text-sm font-semibold">Day<Field className="mt-1" type="number" min="1" max="31" value={form.birthDay ?? ""} required onChange={(event) => setForm({ ...form, birthDay: Math.max(1, Math.min(31, Number(event.target.value) || 1)), age: form.birthYear ? calculateAgeFromBirthDate(form.birthYear,form.birthMonth??1,Math.max(1,Math.min(31,Number(event.target.value)||1))) : form.age })} /></label><label className="block text-sm font-semibold">Month<Field className="mt-1" type="number" min="1" max="12" value={form.birthMonth ?? ""} required onChange={(event) => setForm({ ...form, birthMonth: Math.max(1, Math.min(12, Number(event.target.value) || 1)), age: form.birthYear ? calculateAgeFromBirthDate(form.birthYear,Math.max(1,Math.min(12,Number(event.target.value)||1)),form.birthDay??1) : form.age })} /></label><label className="block text-sm font-semibold">Year<Field className="mt-1" type="number" min="1900" max="2026" value={form.birthYear ?? ""} required onChange={(event) => { const year = Number(event.target.value); const month = form.birthMonth ?? 1; const day = form.birthDay ?? 1; setForm({ ...form, birthYear: year, age: year ? calculateAgeFromBirthDate(year,month,day) : 0 }); }} /></label></div><p className="text-xs text-muted">Enter your date of birth. Age is calculated from the year.</p>
+          <div className="grid grid-cols-3 gap-2"><label className="block text-sm font-semibold">Day<Field className="mt-1" type="number" min="1" max="31" value={form.birthDay ?? ""} required onChange={(event) => { const raw=event.target.value; const day=raw===""?undefined:Number(raw); setForm({ ...form, birthDay: day, age: form.birthYear&&form.birthMonth&&day ? calculateAgeFromBirthDate(form.birthYear,form.birthMonth,day) : 0 }); }} /></label><label className="block text-sm font-semibold">Month<input list="mc-birth-months" className="mt-1 min-h-11 w-full rounded-2xl border border-line bg-card px-3 text-sm" placeholder="Type month" value={form.birthMonth ? new Date(2000,form.birthMonth-1,1).toLocaleString("en",{month:"long"}) : ""} required onChange={(event) => { const n=Array.from({length:12},(_,i)=>new Date(2000,i,1).toLocaleString("en",{month:"long"})).findIndex(m=>m.toLowerCase()===event.target.value.toLowerCase()); const month=n>=0?n+1:undefined; setForm({ ...form, birthMonth: month, age: form.birthYear&&month&&form.birthDay ? calculateAgeFromBirthDate(form.birthYear,month,form.birthDay) : 0 }); }} /><datalist id="mc-birth-months">{Array.from({length:12},(_,i)=><option key={i} value={new Date(2000,i,1).toLocaleString("en",{month:"long"})}/>)}</datalist></label><label className="block text-sm font-semibold">Year<Field className="mt-1" type="number" min="1900" max="2026" value={form.birthYear ?? ""} required onChange={(event) => { const raw=event.target.value; const year=raw===""?undefined:Number(raw); setForm({ ...form, birthYear: year, age: year&&form.birthMonth&&form.birthDay ? calculateAgeFromBirthDate(year,form.birthMonth,form.birthDay) : 0 }); }} /></label></div><p className="text-xs text-muted">Enter your date of birth. Your age is calculated automatically.</p>
           <div className="grid grid-cols-2 gap-2">
             <label className="text-sm font-semibold">
               Gender
@@ -334,20 +334,7 @@ export function Gate({ forcePasswordRecovery = false, onPasswordRecoveryComplete
             </label>
             
           </div>
-          <label className="block text-sm font-semibold">
-            Academic level
-            <select
-              className="mt-1 min-h-11 w-full rounded-2xl border border-line bg-card px-3 text-sm"
-              value={form.level}
-              onChange={(event) => setForm({ ...form, level: Number(event.target.value) as Level, academicTrack: Number(event.target.value) === 3 ? form.academicTrack : "" })}
-            >
-              {LEVELS.map((level) => (
-                <option key={level.id} value={level.id}>
-                  {level.name} · {level.band}
-                </option>
-              ))}
-            </select>
-          </label>
+          {form.role === "student" ? <label className="block text-sm font-semibold">Academic level<select required className="mt-1 min-h-11 w-full rounded-2xl border border-line bg-card px-3 text-sm" value={form.level} onChange={(event) => setForm({ ...form, level: Number(event.target.value) as Level, academicTrack: Number(event.target.value) === 3 ? form.academicTrack : "" })}>{LEVELS.map((level) => <option key={level.id} value={level.id}>{level.name} · {level.band}</option>)}</select></label> : null}
           {form.role === "student" && form.level === 3 ? <label className="block text-sm font-semibold">Senior secondary field of study<select required className="mt-1 min-h-11 w-full rounded-2xl border border-line bg-card px-3 text-sm" value={form.academicTrack ?? ""} onChange={(event) => setForm({ ...form, academicTrack: event.target.value as RegisterInput["academicTrack"] })}><option value="">Choose your field</option><option value="Science">Science</option><option value="Commercial">Commercial</option><option value="Arts">Arts</option></select></label> : null}
           {(form.role === "teacher" || form.role === "parent") ? (
             <label className="block text-sm font-semibold">
@@ -360,18 +347,6 @@ export function Gate({ forcePasswordRecovery = false, onPasswordRecoveryComplete
               </select>
             </label>
           ) : null}
-          <label className="block text-sm font-semibold">
-            Role
-            <select
-              className="mt-1 min-h-11 w-full rounded-2xl border border-line bg-card px-3 text-sm"
-              value={form.role}
-              onChange={(event) => { const role = event.target.value as RegisterInput["role"]; setForm({ ...form, role, salutation: role === "student" ? "" : form.salutation }); }}
-            >
-              <option value="student">Student</option>
-              <option value="teacher">Teacher</option>
-              <option value="parent">Parent</option>
-            </select>
-          </label>
           {isMinor ? (
             <Card>
               <h3 className="font-semibold">Parent or legal guardian consent</h3>
