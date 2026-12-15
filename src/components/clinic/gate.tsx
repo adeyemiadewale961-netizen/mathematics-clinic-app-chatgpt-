@@ -233,8 +233,8 @@ export function Gate({ forcePasswordRecovery = false, onPasswordRecoveryComplete
           </label>
           {!loginIdentifierIsEmail ? <>
             <label className="block text-sm font-semibold">
-              Clinic ID (only if the phone and PIN identify more than one account)
-              <Field className="mt-1" value={accountId} onChange={(event) => setAccountId(event.target.value.toUpperCase())} placeholder="Optional Clinic ID" aria-label="Optional Clinic ID" />
+              Child's Clinic ID (required when using a parent/guardian phone number)
+              <Field className="mt-1" value={accountId} onChange={(event) => setAccountId(event.target.value.toUpperCase())} placeholder="Enter your own Clinic ID" aria-label="Optional Clinic ID" />
             </label>
             <label className="block text-sm font-semibold">
               4-digit PIN
