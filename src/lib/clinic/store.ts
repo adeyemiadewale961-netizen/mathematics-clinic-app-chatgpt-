@@ -316,7 +316,9 @@ export type RegisterInput = {
   country?: string;
   birthYear?: number;
   birthDay?: number;
-  birthMonth?: number;\n  maritalStatus?: "Married" | "Divorced" | "";\n  numberOfChildren?: number;
+  birthMonth?: number;
+  maritalStatus?: "Married" | "Divorced" | "";
+  numberOfChildren?: number;
 };
 
 function fresh(): Data {
