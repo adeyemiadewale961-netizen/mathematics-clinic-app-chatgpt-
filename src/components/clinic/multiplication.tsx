@@ -166,9 +166,12 @@ export function MultiplicationChallenge() {
 
   useEffect(() => {
     if (busy && activity) {
-      setActivity(null);
+      // Leaving/minimising the challenge pauses it in place: stop narration and
+      // the question clock, but retain the current question and typed answer.
+      window.speechSynthesis?.cancel();
       spokenPromptKey.current = "";
-      setAwaitingNext(false); setAnswer("");
+      questionStartedAt.current = 0;
+      setTimerActive(false);
     }
   }, [busy, activity]);
 
@@ -177,7 +180,7 @@ export function MultiplicationChallenge() {
   }, []);
 
   useEffect(() => {
-    if (!activity || result || awaitingNext || questionIndex >= activity.questions.length) return;
+    if (!activity || busy || result || awaitingNext || questionIndex >= activity.questions.length) return;
     const key = activity.session_id + ":" + questionIndex;
     if (spokenPromptKey.current === key) return;
     spokenPromptKey.current = key;
@@ -186,9 +189,8 @@ export function MultiplicationChallenge() {
     setTimerActive(true);
     const prompt = activity.questions[questionIndex]?.prompt;
     if (prompt) speak(prompt.replace(/(\d+)\s*[×x]\s*(\d+)\s*=?/, (match, a, b) => a + " times " + b) + ".");
-    const focusTimer = window.setTimeout(() => answerInput.current?.focus({ preventScroll: true }), 80);
-    return () => window.clearTimeout(focusTimer);
-  }, [activity?.session_id, questionIndex, result, awaitingNext, speak]);
+    return;
+  }, [activity?.session_id, questionIndex, result, awaitingNext, busy, speak]);
 
 
   const syncBatch = async (session: MultiplicationActivity, rows: typeof responses) => {
@@ -270,11 +272,11 @@ export function MultiplicationChallenge() {
       const next=rows.length; setQuestionIndex(next); setFeedback(""); setChecking(false);
       questionStartedAt.current=performance.now(); setSecondsLeft(5); setTimerActive(true);
       setAwaitingNext(false);
-      window.setTimeout(()=>answerInput.current?.focus({preventScroll:true}),0);
+      // Keep the same answer input focused so Android leaves the keyboard open.
     },250);
   };
   useEffect(() => {
-    if (!activity || result || checking || questionIndex >= activity.questions.length || !timerActive) return;
+    if (!activity || busy || document.visibilityState !== "visible" || result || checking || questionIndex >= activity.questions.length || !timerActive) return;
     if (!questionStartedAt.current) return;
     const tick = () => setSecondsLeft(Math.max(0, Math.ceil((5000 - (performance.now() - questionStartedAt.current)) / 1000)));
     tick();
@@ -282,7 +284,7 @@ export function MultiplicationChallenge() {
     const remaining = Math.max(0, 5000 - (performance.now() - questionStartedAt.current));
     const timer = window.setTimeout(() => { void recordAnswer("", true); }, remaining);
     return () => { window.clearTimeout(timer); window.clearInterval(interval); };
-  }, [activity?.session_id, questionIndex, result, checking, activity?.seconds_per_question, timerActive]);
+  }, [activity?.session_id, questionIndex, result, checking, activity?.seconds_per_question, timerActive, busy]);
 
   const submitNext = async () => { await recordAnswer(answer); };
 
@@ -301,7 +303,7 @@ export function MultiplicationChallenge() {
         {result ? (
           <>
             <h2 className="font-display text-2xl text-navy">{result.mode === "progressive" ? "Your table progress" : "Hourly challenge submitted"}</h2>
-            <p className="text-4xl font-bold tabular-nums text-navy">{result.correct} / {result.total}</p>
+            <p className="text-2xl font-bold text-navy">You scored {result.correct} out of {result.total}.</p>
             {result.mode === "progressive" ? (
               <p className="text-sm text-muted">
                 {result.correct >= 9
@@ -319,7 +321,7 @@ export function MultiplicationChallenge() {
           <>
             <div className="flex items-center justify-between gap-2">
               <h2 className="font-display text-xl text-navy">{activity.activity_type === "progressive" ? "Progressive table " + activity.table_number : "Multiplication table challenge"}</h2>
-              <MultiplicationBackgroundMusic userId={me.id} listening={false} />
+              <MultiplicationBackgroundMusic userId={me.id} listening={busy} />
             </div>
             <div className="flex items-center justify-between"><p className="text-xs font-bold text-muted">{questionIndex + 1} / {activity.questions.length}</p><p className="rounded-full bg-mist px-3 py-1 text-sm font-extrabold tabular-nums text-navy">{secondsLeft}s</p></div>
             <div className="rounded-2xl bg-mist px-3 py-3 text-center">
@@ -338,7 +340,7 @@ export function MultiplicationChallenge() {
                 {checking ? "Saving…" : "Submit"}
               </Btn>
               <input ref={answerInput} inputMode="numeric" type="text" pattern="[0-9]*" enterKeyHint="done"
-                value={answer} readOnly={checking || awaitingNext}
+                value={answer}
                 onChange={(event) => setAnswer(event.target.value.replace(/[^0-9]/g, "").slice(0, 3))}
                 placeholder="" aria-label="Answer box"
                 className="min-h-14 min-w-0 flex-1 rounded-2xl border-2 border-line bg-card px-3 text-xl font-bold text-ink text-center" />
