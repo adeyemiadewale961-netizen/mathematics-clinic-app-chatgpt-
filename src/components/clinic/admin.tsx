@@ -548,7 +548,7 @@ export function AdminScreen() {
           <h3 className="font-semibold">Kill switch</h3>
           <div className="mt-3 flex flex-wrap gap-2">
             <Btn tone={killChat ? "miss" : "ghost"} onClick={() => setKill("killChat", !killChat)}>
-              Chat {killChat ? "killed" : "live"}
+              Mathematics Group {killChat ? "paused" : "live"}
             </Btn>
             <Btn tone={killAssignments ? "miss" : "ghost"} onClick={() => setKill("killAssignments", !killAssignments)}>
               Tasks {killAssignments ? "killed" : "live"}
@@ -560,7 +560,7 @@ export function AdminScreen() {
               Uploads {uploadsSuspended ? "suspended" : "open"}
             </Btn>
             <Btn tone={chatSuspended ? "miss" : "ghost"} onClick={() => setFlag("chatSuspended", !chatSuspended)}>
-              Messages {chatSuspended ? "suspended" : "open"}
+              Mathematics Group {chatSuspended ? "suspended" : "open"}
             </Btn>
           </div>
         </Card></div>
