@@ -67,12 +67,9 @@ export type PhonePinRegistration = {
  * Exchanges a one-time token returned only after the server has created or
  * verified a phone+PIN account. The PIN itself is never used as an Auth password.
  */
-async function establishPhonePinSession(hashedToken: string): Promise<ClinicAuthResult> {
+async function establishPhonePinSession(accessToken: string, refreshToken: string): Promise<ClinicAuthResult> {
   if (!supabase) return { ok: false, error: "Secure sign-in is not configured." };
-  const { error } = await supabase.auth.verifyOtp({
-    token_hash: hashedToken,
-    type: "magiclink",
-  });
+  const { error } = await supabase.auth.setSession({ access_token: accessToken, refresh_token: refreshToken });
   if (error) return { ok: false, error: "Phone sign-in could not be completed. Please try again." };
   return { ok: true };
 }
@@ -126,10 +123,10 @@ export async function registerClinicWithPhonePin(
     }
     if (!serverMessage) serverMessage = error.message;
   }
-  if (error || data?.ok !== true || typeof data?.hashed_token !== "string") {
+  if (error || data?.ok !== true || (typeof data?.access_token !== "string" || typeof data?.refresh_token !== "string")) {
     return { ok: false, error: serverMessage || "Registration failed before the Clinic account was created. Please retry or contact support." };
   }
-  const session = await establishPhonePinSession(data.hashed_token);
+  const session = await establishPhonePinSession(data.access_token, data.refresh_token);
   return session.ok ? { ok: true, clinic_id: data.clinic_id } : session;
 }
 
@@ -154,10 +151,10 @@ export async function signInClinicWithPhonePin(
     }
     if (!serverMessage) serverMessage = error.message;
   }
-  if (error || data?.ok !== true || typeof data?.hashed_token !== "string") {
+  if (error || data?.ok !== true || (typeof data?.access_token !== "string" || typeof data?.refresh_token !== "string")) {
     return { ok: false, error: serverMessage || "Phone number or PIN is incorrect." };
   }
-  const session = await establishPhonePinSession(data.hashed_token);
+  const session = await establishPhonePinSession(data.access_token, data.refresh_token);
   return session.ok ? { ok: true, clinic_id: data.clinic_id } : session;
 }
 
