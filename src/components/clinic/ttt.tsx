@@ -539,7 +539,7 @@ export function TTTAlarmWatcher() {
       }
     };
     void load();
-    const online = () => { void load(); };
+    const online = () => { void syncTTTQueue(me.id); void load(); };
     window.addEventListener("online", online);
     const timer = window.setInterval(announce, 15000);
     const resume = () => { void load(); announce(); };
