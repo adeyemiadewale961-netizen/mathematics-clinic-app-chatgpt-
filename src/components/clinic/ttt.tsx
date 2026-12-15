@@ -84,7 +84,6 @@ function syncNativeTTTAlarms(userId: string, slots: Slot[], learnerName?: string
       body: (learnerName ? learnerName + ", it is time for " : "It is time for ") + task + ". Open Mathematics Clinic to mark it complete.",
       sound, vibrate: true, ringSeconds: 120, snoozeMinutes: 5, openApp: true
     }));
-    if (!scheduled) continue;
   }
 }
 function readTTTCache(userId: string, childId: string) {
