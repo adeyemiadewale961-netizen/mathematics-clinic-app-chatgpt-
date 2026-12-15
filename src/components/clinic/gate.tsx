@@ -271,10 +271,21 @@ export function Gate({ forcePasswordRecovery = false, onPasswordRecoveryComplete
 
       {mode === "register" && !createdClinicId ? (
         <form
+          noValidate
           className="mt-6 space-y-3"
           onSubmit={async (event) => {
             event.preventDefault();
             primeAudio();
+            setError("");
+            if (!form.fullName.trim()) { setError("Enter your full name."); return; }
+            if (form.phone.replace(/\D/g, "").length < 8 || form.phone.replace(/\D/g, "").length > 15) { setError("Enter a valid phone number."); return; }
+            if (!form.country) { setError("Select your country."); return; }
+            if (!form.gender) { setError("Select your gender."); return; }
+            if (!form.birthYear || !form.birthMonth || !form.birthDay) { setError("Enter your complete date of birth."); return; }
+            if ((form.role === "parent" || form.role === "teacher") && !form.salutation) { setError("Select your title."); return; }
+            if (form.role === "parent" && !form.parentQualification) { setError("Select your highest academic qualification."); return; }
+            if (form.role === "parent" && !form.maritalStatus) { setError("Select your marital status."); return; }
+            if (form.role === "parent" && (form.numberOfChildren === undefined || form.numberOfChildren === null || form.numberOfChildren < 0)) { setError("Enter the number of children."); return; }
             if (!policyAccepted) { setError("Please read and accept the Terms of Service and Privacy Policy before registering."); return; }
             if (form.role === "parent" && form.wantsToLinkChildren === true && !/^MCS\s?\d{2,8}$/i.test((form.requestedChildClinicId ?? "").trim())) { setError("Enter the child’s valid Student ID (MCS followed by the student number)."); return; }
             if (form.role === "student" && form.level === 3 && !form.academicTrack) { setError("Choose Science, Commercial or Arts for a Level 3 student."); return; }
@@ -294,41 +305,46 @@ export function Gate({ forcePasswordRecovery = false, onPasswordRecoveryComplete
             if (!form.birthYear || !form.birthMonth || !form.birthDay || dob.getUTCFullYear() !== form.birthYear || dob.getUTCMonth() + 1 !== form.birthMonth || dob.getUTCDate() !== form.birthDay || form.birthYear > 2026) { setError("Enter a valid date of birth (day, month and year)."); return; }
             if (form.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) { setError("Enter a valid email address or leave it blank."); return; }
             setBusy(true);
-            const result = await registerClinicWithPhonePin({
-              phone: form.phone,
-              pin: form.pin,
-              role: form.role,
-              full_name: form.fullName,
-              email: "",
-              gender: form.gender as "Male" | "Female",
-              salutation: form.salutation,
-              age: form.age,
-              birth_year: form.birthYear ?? 0,
-              birth_day: form.birthDay ?? 0,
-              birth_month: form.birthMonth ?? 0,
-              academic_level: form.role === "student" ? form.level : null,
-              academic_track: form.role === "student" && form.level === 3 ? form.academicTrack as "Science" | "Commercial" | "Arts" : null,
-              marital_status: form.role === "parent" ? form.maritalStatus || null : null,
-              number_of_children: form.role === "parent" ? form.numberOfChildren ?? null : null,
-              parent_qualification: form.role === "parent" ? form.parentQualification || null : null,
-              occupation: form.role === "parent" ? form.occupation?.trim() || null : null,
-              is_single_parent: form.role === "parent" ? form.isSingleParent ?? null : null,
-              wants_to_link_children: form.role === "parent" ? form.wantsToLinkChildren ?? null : null,
-              requested_child_clinic_id: form.role === "parent" && form.wantsToLinkChildren === true ? (form.requestedChildClinicId ?? "").trim().toUpperCase().replace(/\s+/g, "") : null,
-              state: form.state,
-              country: form.country,
-              terms_version: CLINIC_TERMS_VERSION,
-              privacy_version: CLINIC_PRIVACY_VERSION,
-              payment_policy_version: "2026-12-09-v2",
-              guardian_consent: isMinor ? guardianConsent : false,
-              guardian_name: isMinor ? guardianName : "",
-              guardian_relationship: isMinor ? guardianRelationship : "",
-              guardian_phone: isMinor ? guardianPhone : "",
-            });
-            setBusy(false);
-            if (!result.ok) { setError(result.error); return; }
-            setCreatedClinicId(result.clinic_id ?? "");
-            setCreatedClinicPhoto(form.photo);
+            try {
+              const result = await registerClinicWithPhonePin({
+                phone: form.phone,
+                pin: form.pin,
+                role: form.role,
+                full_name: form.fullName,
+                email: "",
+                gender: form.gender as "Male" | "Female",
+                salutation: form.salutation,
+                age: form.age,
+                birth_year: form.birthYear ?? 0,
+                birth_day: form.birthDay ?? 0,
+                birth_month: form.birthMonth ?? 0,
+                academic_level: form.role === "student" ? form.level : null,
+                academic_track: form.role === "student" && form.level === 3 ? form.academicTrack as "Science" | "Commercial" | "Arts" : null,
+                marital_status: form.role === "parent" ? form.maritalStatus || null : null,
+                number_of_children: form.role === "parent" ? form.numberOfChildren ?? null : null,
+                parent_qualification: form.role === "parent" ? form.parentQualification || null : null,
+                occupation: form.role === "parent" ? form.occupation?.trim() || null : null,
+                is_single_parent: form.role === "parent" ? form.isSingleParent ?? null : null,
+                wants_to_link_children: form.role === "parent" ? form.wantsToLinkChildren ?? null : null,
+                requested_child_clinic_id: form.role === "parent" && form.wantsToLinkChildren === true ? (form.requestedChildClinicId ?? "").trim().toUpperCase().replace(/\s+/g, "") : null,
+                state: form.state,
+                country: form.country,
+                terms_version: CLINIC_TERMS_VERSION,
+                privacy_version: CLINIC_PRIVACY_VERSION,
+                payment_policy_version: "2026-12-09-v2",
+                guardian_consent: isMinor ? guardianConsent : false,
+                guardian_name: isMinor ? guardianName : "",
+                guardian_relationship: isMinor ? guardianRelationship : "",
+                guardian_phone: isMinor ? guardianPhone : "",
+              });
+              if (!result.ok) { setError(result.error); return; }
+              setCreatedClinicId(result.clinic_id ?? "");
+              setCreatedClinicPhoto(form.photo);
+            } catch (cause) {
+              setError(cause instanceof Error ? cause.message : "Registration could not be completed. Please try again.");
+            } finally {
+              setBusy(false);
+            }
           }}
         >
           <label className="block text-sm font-semibold">Role<select className="mt-1 min-h-11 w-full rounded-2xl border border-line bg-card px-3 text-sm" value={form.role} onChange={(event) => { const role = event.target.value as RegisterInput["role"]; setForm({ ...form, role, salutation: role === "student" ? "" : form.salutation }); }}>{/* role is deliberately the first registration choice */}<option value="student">Student</option><option value="parent">Parent</option><option value="teacher">Teacher</option></select></label>
