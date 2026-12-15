@@ -1315,6 +1315,7 @@ export function NoticeScreen() {
     <div className="space-y-3">
       <div className="flex items-center justify-between gap-2">
         <h2 className="font-display text-3xl text-navy">Notifications</h2>
+        <Btn tone="clinic" onClick={() => void enablePush()}>Enable phone alerts</Btn>
         <Btn tone="ghost" onClick={() => { void loadAnnouncements(); void loadSecurityNotices(); }} disabled={announcementLoading || securityState === "loading"} aria-label="Refresh notifications">
           <RefreshCw size={16} className={announcementLoading || securityState === "loading" ? "animate-spin" : ""} /> Refresh
         </Btn>
@@ -1521,9 +1522,9 @@ export function AssocScreen({ id }: { id: string }) {
 
   const refresh = useCallback(async () => {
     const client = supabase;
-    if (!client) throw new Error("Chat is temporarily unavailable.");
+    if (!client) throw new Error("Mathematics Group is temporarily unavailable.");
     const { data: auth, error: authError } = await client.auth.getUser();
-    if (authError || !auth.user) throw new Error("Sign in to open this chat.");
+    if (authError || !auth.user) throw new Error("Sign in to open this group.");
     setUserId(auth.user.id);
     const { data: room, error: roomError } = await client.rpc("mc_open_association_conversation", { p_association_id: id });
     if (roomError) throw roomError;
@@ -1545,7 +1546,7 @@ export function AssocScreen({ id }: { id: string }) {
     let active = true;
     setLoading(true);
     void refresh().then(() => { if (active) setError(""); })
-      .catch((cause) => { if (active) setError(cause instanceof Error ? cause.message : "Chat could not be opened."); })
+      .catch((cause) => { if (active) setError(cause instanceof Error ? cause.message : "Mathematics Group could not be opened."); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [me?.id, id, refresh]);
@@ -1648,7 +1649,7 @@ export function TeacherScreen() {
       </Card>
       <Card>
         <h3 className="font-semibold">Public discussion</h3>
-        <p className="text-sm text-muted">Use the shared Student Association board. Private role-based chat is not available.</p>
+        <p className="text-sm text-muted">Use the shared Student Association board. Private role-based group messaging is not available.</p>
         <Btn className="mt-2" tone="ghost" onClick={() => push({ name: "assoc", id: "student" })}>
           Student Association
         </Btn>
