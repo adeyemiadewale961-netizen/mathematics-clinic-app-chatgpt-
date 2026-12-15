@@ -175,7 +175,7 @@ export function Gate({ forcePasswordRecovery = false, onPasswordRecoveryComplete
     country: "Nigeria",
     birthYear: undefined,
     birthDay: undefined,
-    birthMonth: undefined,
+    birthMonth: undefined,\n    maritalStatus: "",\n    numberOfChildren: undefined,
   });
 
   const hasCompleteBirthDate = Boolean(form.birthYear && form.birthMonth && form.birthDay);\n  const isMinor = Boolean(hasCompleteBirthDate && calculateAgeFromBirthDate(form.birthYear!,form.birthMonth!,form.birthDay!) < 18);
@@ -296,7 +296,7 @@ export function Gate({ forcePasswordRecovery = false, onPasswordRecoveryComplete
               birth_day: form.birthDay ?? 0,
               birth_month: form.birthMonth ?? 0,
               academic_level: form.role === "student" ? form.level : null,
-              academic_track: form.role === "student" && form.level === 3 ? form.academicTrack as "Science" | "Commercial" | "Arts" : null,
+              academic_track: form.role === "student" && form.level === 3 ? form.academicTrack as "Science" | "Commercial" | "Arts" : null,\n              marital_status: form.role === "parent" ? form.maritalStatus || null : null,\n              number_of_children: form.role === "parent" ? form.numberOfChildren ?? null : null,
               state: form.state,
               country: form.country,
               terms_version: CLINIC_TERMS_VERSION,
