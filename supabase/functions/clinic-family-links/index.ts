@@ -114,20 +114,6 @@ Deno.serve(async (request: Request) => {
     return reply({ ok: true, notified: uniqueRecipients.length });
   }
 
-    const phone = typeof body.parent_phone === "string" ? body.parent_phone : "";
-    const { data, error } = await admin.rpc("mc_set_student_parent_phone", {
-      p_student_user_id: auth.user.id,
-      p_parent_phone: phone,
-    });
-    if (error) {
-      const message = error.code === "P0002" || error.code === "21000" || error.code === "22023"
-        ? error.message
-        : "The parent link could not be saved. Please try again.";
-      return json({ error: message }, error.code === "42501" ? 403 : 400);
-    }
-    return json(data);
-  }
-
   if (body.action === "get_my_parent_phone") {
     const { data, error } = await admin.rpc("mc_get_student_parent_phone", {
       p_student_user_id: auth.user.id,
