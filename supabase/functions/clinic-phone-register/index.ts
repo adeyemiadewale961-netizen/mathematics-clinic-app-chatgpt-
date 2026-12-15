@@ -112,7 +112,7 @@ Deno.serve(async (request: Request) => {
   if (role === "student" && level === 3 && !["Science", "Commercial", "Arts"].includes(String(academicTrack))) return json({ error: "Choose Science, Commercial or Arts for a Level 3 student." }, 400);
   if (!(role === "student" && level === 3) && academicTrack !== null) return json({ error: "A senior-secondary field is only valid for a Level 3 student." }, 400);
   if (!validBirthDate || calculatedAge !== age || age < 5 || age > 99) return json({ error: "Your date of birth and age do not match. Please check the date and try again." }, 400);
-  if (termsVersion !== "2026-12-09-v2" || privacyVersion !== "2026-12-09-v1" || paymentPolicyVersion !== "2026-12-09-v2") {
+  if (termsVersion !== "2026-12-09-v2" || privacyVersion !== "2026-12-09-v2" || paymentPolicyVersion !== "2026-12-09-v2") {
     return json({ error: "Your policy versions are out of date. Refresh the app, review the current Terms of Service, Privacy Policy and Payments Policy, then register again." }, 400);
   }
   if (minor && (!guardianConsent || guardianName.length<2 || guardianName.length>160 || guardianRelationship.length<2 || guardianRelationship.length>60 || guardianPhone.length<8 || guardianPhone.length>15)) {
