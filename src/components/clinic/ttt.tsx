@@ -494,7 +494,21 @@ export function TTTAlarmWatcher() {
       const result = await client.from("mc_ttt_slots").select("*").eq("user_id", auth.data.user.id);
       if (!active || result.error) return;
       slots = (result.data ?? []) as Slot[];
-      try { const key = TTT_CACHE_PREFIX + me.id + ":"; const existing = JSON.parse(localStorage.getItem(key) || "{}"); localStorage.setItem(key, JSON.stringify({ ...existing, slots })); } catch { /* Keep in-memory alarm schedule. */ }
+      let prefs = EMPTY_PREFS;
+      let children: Child[] = [];
+      try {
+        const prefResult = await client.from("mc_ttt_preferences").select("custom_activities,custom_subjects").eq("user_id", auth.data.user.id).maybeSingle();
+        if (prefResult.data) prefs = { custom_activities: prefResult.data.custom_activities ?? [], custom_subjects: { ...EMPTY_PREFS.custom_subjects, ...(prefResult.data.custom_subjects ?? {}) } };
+        if (me.role === "parent") {
+          const childResult = await client.rpc("mc_ttt_list_children");
+          if (!childResult.error) children = (childResult.data ?? []) as Child[];
+          await Promise.all(children.map(async (child) => {
+            const childSlots = await client.rpc("mc_ttt_get_child_slots", { p_child_user_id: child.child_user_id });
+            if (!childSlots.error) localStorage.setItem(TTT_CACHE_PREFIX + me.id + ":" + child.child_user_id, JSON.stringify({ slots: childSlots.data ?? [], children, prefs }));
+          }));
+        }
+        localStorage.setItem(TTT_CACHE_PREFIX + me.id + ":", JSON.stringify({ slots, children, prefs }));
+      } catch { /* Keep in-memory alarm schedule. */ }
       if (!channel) {
         channel = client.channel("mc-ttt-alarm-" + auth.data.user.id)
           .on("postgres_changes", { event: "*", schema: "public", table: "mc_ttt_slots", filter: "user_id=eq." + auth.data.user.id }, () => { void load(); })
@@ -534,6 +548,7 @@ export function TTTAlarmWatcher() {
     return () => {
       active = false;
       window.clearInterval(timer);
+      window.removeEventListener("online", online);
       document.removeEventListener("visibilitychange", resume);
       window.removeEventListener("focus", resume);
       if (channel) void client.removeChannel(channel);
