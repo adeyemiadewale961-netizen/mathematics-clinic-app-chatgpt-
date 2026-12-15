@@ -5,6 +5,8 @@ import { supabase } from "@/lib/auth/supabase-client";
 import { useClinic } from "@/lib/clinic/store";
 import { MultiplicationBackgroundMusic } from "@/components/clinic/multiplication-music";
 
+const MULTIPLICATION_TABLE_ENABLED = false; // Temporarily disabled while other app features are tested.
+
 type MultiplicationActivity = {
   available: boolean; activity_type: "progressive" | "hourly_challenge"; session_id: string;
   table_number?: number; questions: { prompt: string; expected_answer?: number }[]; question_index: number;
@@ -168,7 +170,7 @@ export function MultiplicationChallenge() {
   }, [me?.id]);
 
   useEffect(() => {
-    if (!me || me.role !== "student" || busy || result || activity) return;
+    if (!MULTIPLICATION_TABLE_ENABLED || !me || me.role !== "student" || busy || result || activity) return;
     let alive = true;
     const check = async () => {
       if (!alive || document.visibilityState !== "visible" || activityRef.current) return;
@@ -309,7 +311,7 @@ export function MultiplicationChallenge() {
 
   const submitNext = async () => { await recordAnswer(answer); };
 
-  if (!me || me.role !== "student" || busy || (!activity && !result)) return null;
+  if (!MULTIPLICATION_TABLE_ENABLED || !me || me.role !== "student" || busy || (!activity && !result)) return null;
   const question = activity?.questions?.[questionIndex];
   const closeFinished = () => { setResult(null); setActivity(null); setAnswer(""); setFeedback(""); setResponses([]); responsesRef.current=[]; questionStartedAt.current=0; sessionStartedAt.current=0; };
   return (
