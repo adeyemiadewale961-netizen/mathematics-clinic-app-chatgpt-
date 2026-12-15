@@ -1,0 +1,48 @@
+name: Convert TTT alarm audio
+
+on:
+  push:
+    branches:
+      - supabase-only-no-grok-no-vercel
+    paths:
+      - ".github/workflows/convert-ttt-alarm-audio.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  convert:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: supabase-only-no-grok-no-vercel
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Install FFmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg
+      - name: Download and convert multiplication alarm tracks
+        run: |
+          set -euo pipefail
+          mkdir -p public/audio/ttt
+          BASE="https://mqykebttvxfwrtcyfpdf.supabase.co/storage/v1/object/public/mc-multiplication-music"
+          curl -fL "$BASE/multiplication-a.mp4" -o /tmp/multiplication-a.mp4
+          curl -fL "$BASE/multiplication-b.mp4" -o /tmp/multiplication-b.mp4
+          ffmpeg -y -i /tmp/multiplication-a.mp4 -vn -map 0:a:0 -codec:a libmp3lame -b:a 96k -ar 44100 public/audio/ttt/multiplication-a.mp3
+          ffmpeg -y -i /tmp/multiplication-b.mp4 -vn -map 0:a:0 -codec:a libmp3lame -b:a 96k -ar 44100 public/audio/ttt/multiplication-b.mp3
+          file public/audio/ttt/*.mp3
+          ls -lh public/audio/ttt/
+      - name: Commit converted audio
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add public/audio/ttt/*.mp3
+          if git diff --cached --quiet; then
+            echo "No converted audio changes."
+            exit 0
+          fi
+          git commit -m "Add MP3 versions of TTT alarm audio [skip ci]"
+          git push origin HEAD:supabase-only-no-grok-no-vercel
