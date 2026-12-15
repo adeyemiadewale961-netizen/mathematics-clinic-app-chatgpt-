@@ -179,6 +179,10 @@ export function Gate({ forcePasswordRecovery = false, onPasswordRecoveryComplete
     birthMonth: undefined,
     maritalStatus: "",
     numberOfChildren: undefined,
+    parentQualification: "",
+    occupation: "",
+    isSingleParent: null,
+    wantsToLinkChildren: null,
   });
 
   const hasCompleteBirthDate = Boolean(form.birthYear && form.birthMonth && form.birthDay);
@@ -304,6 +308,10 @@ export function Gate({ forcePasswordRecovery = false, onPasswordRecoveryComplete
               academic_track: form.role === "student" && form.level === 3 ? form.academicTrack as "Science" | "Commercial" | "Arts" : null,
               marital_status: form.role === "parent" ? form.maritalStatus || null : null,
               number_of_children: form.role === "parent" ? form.numberOfChildren ?? null : null,
+              parent_qualification: form.role === "parent" ? form.parentQualification || null : null,
+              occupation: form.role === "parent" ? form.occupation?.trim() || null : null,
+              is_single_parent: form.role === "parent" ? form.isSingleParent ?? null : null,
+              wants_to_link_children: form.role === "parent" ? form.wantsToLinkChildren ?? null : null,
               state: form.state,
               country: form.country,
               terms_version: CLINIC_TERMS_VERSION,
@@ -343,7 +351,39 @@ export function Gate({ forcePasswordRecovery = false, onPasswordRecoveryComplete
             
           </div>
           {form.role === "student" ? <label className="block text-sm font-semibold">Academic level<select required className="mt-1 min-h-11 w-full rounded-2xl border border-line bg-card px-3 text-sm" value={form.level} onChange={(event) => setForm({ ...form, level: Number(event.target.value) as Level, academicTrack: Number(event.target.value) === 3 ? form.academicTrack : "" })}>{LEVELS.map((level) => <option key={level.id} value={level.id}>{level.name} · {level.band}</option>)}</select></label> : null}
-          {form.role === "parent" ? <><label className="block text-sm font-semibold">Marital status<select required className="mt-1 min-h-11 w-full rounded-2xl border border-line bg-card px-3 text-sm" value={form.maritalStatus ?? ""} onChange={(event)=>setForm({...form,maritalStatus:event.target.value as "Married"|"Divorced"|""})}><option value="">Select marital status</option><option value="Married">Married</option><option value="Divorced">Divorced</option></select></label><label className="block text-sm font-semibold">Number of children<Field className="mt-1" type="number" min="0" max="30" value={form.numberOfChildren ?? ""} onChange={(event)=>setForm({...form,numberOfChildren:event.target.value===""?undefined:Number(event.target.value)})} required /></label></> : null}
+          {form.role === "parent" ? <>
+            <label className="block text-sm font-semibold">Highest academic qualification
+              <select required className="mt-1 min-h-11 w-full rounded-2xl border border-line bg-card px-3 text-sm" value={form.parentQualification ?? ""} onChange={(event)=>setForm({...form,parentQualification:event.target.value as RegisterInput["parentQualification"]})}>
+                <option value="">Select your highest qualification</option>
+                <option value="Primary school graduate">Primary school graduate</option>
+                <option value="Secondary school graduate">Secondary school graduate</option>
+                <option value="First degree (Bachelor's degree)">First degree (Bachelor's degree)</option>
+                <option value="Second degree (Master's degree)">Second degree (Master's degree)</option>
+                <option value="Third degree (Doctorate/PhD)">Third degree (Doctorate/PhD)</option>
+              </select>
+            </label>
+            <label className="block text-sm font-semibold">Occupation (optional)
+              <Field className="mt-1" placeholder="Enter your occupation" value={form.occupation ?? ""} onChange={(event)=>setForm({...form,occupation:event.target.value})} />
+            </label>
+            <label className="block text-sm font-semibold">Marital status
+              <select required className="mt-1 min-h-11 w-full rounded-2xl border border-line bg-card px-3 text-sm" value={form.maritalStatus ?? ""} onChange={(event)=>setForm({...form,maritalStatus:event.target.value as "Married"|"Divorced"|""})}>
+                <option value="">Select marital status</option><option value="Married">Married</option><option value="Divorced">Divorced</option>
+              </select>
+            </label>
+            <label className="block text-sm font-semibold">Number of children
+              <Field className="mt-1" type="number" min="0" max="30" value={form.numberOfChildren ?? ""} onChange={(event)=>setForm({...form,numberOfChildren:event.target.value===""?undefined:Number(event.target.value)})} required />
+            </label>
+            <label className="block text-sm font-semibold">Are you a single parent? (optional)
+              <select className="mt-1 min-h-11 w-full rounded-2xl border border-line bg-card px-3 text-sm" value={form.isSingleParent === null || form.isSingleParent === undefined ? "" : form.isSingleParent ? "yes" : "no"} onChange={(event)=>setForm({...form,isSingleParent:event.target.value===""?null:event.target.value==="yes"})}>
+                <option value="">Prefer not to answer</option><option value="yes">Yes</option><option value="no">No</option>
+              </select>
+            </label>
+            <label className="block text-sm font-semibold">Do you want to link your children's accounts to this account? (optional)
+              <select className="mt-1 min-h-11 w-full rounded-2xl border border-line bg-card px-3 text-sm" value={form.wantsToLinkChildren === null || form.wantsToLinkChildren === undefined ? "" : form.wantsToLinkChildren ? "yes" : "no"} onChange={(event)=>setForm({...form,wantsToLinkChildren:event.target.value===""?null:event.target.value==="yes"})}>
+                <option value="">No selection</option><option value="yes">Yes</option><option value="no">No</option>
+              </select>
+            </label>
+          </> : null}
           {form.role === "student" && form.level === 3 ? <label className="block text-sm font-semibold">Senior secondary field of study<select required className="mt-1 min-h-11 w-full rounded-2xl border border-line bg-card px-3 text-sm" value={form.academicTrack ?? ""} onChange={(event) => setForm({ ...form, academicTrack: event.target.value as RegisterInput["academicTrack"] })}><option value="">Choose your field</option><option value="Science">Science</option><option value="Commercial">Commercial</option><option value="Arts">Arts</option></select></label> : null}
           {(form.role === "teacher" || form.role === "parent") ? (
             <label className="block text-sm font-semibold">
