@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, Plus, Trash2, Volume2 } from "lucide-react";
 import { supabase } from "@/lib/auth/supabase-client";
 import { useClinic } from "@/lib/clinic/store";
-import { promptOneSignalPermission } from "@/lib/clinic/onesignal";
 
 type Slot = {
   id: string;
