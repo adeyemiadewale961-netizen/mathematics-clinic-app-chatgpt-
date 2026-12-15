@@ -70,7 +70,7 @@ function syncNativeTTTAlarms(userId: string, slots: Slot[]) {
       at: next.getTime(), repeat: "weekly", alarm: true,
       title: "Mathematics Clinic · TTT",
       body: "It is time for " + task + ". Open Mathematics Clinic to mark it complete.",
-      sound: "", vibrate: true, ringSeconds: 600, snoozeMinutes: 5
+      sound: "silent", vibrate: true, ringSeconds: 120, snoozeMinutes: 5, openApp: true
     }));
   }
 }
@@ -510,6 +510,24 @@ export function TTTAlarmWatcher() {
       if (cached) slots = (JSON.parse(cached) as { slots: Slot[] }).slots ?? [];
     } catch { /* No saved TTT yet. */ }
     syncNativeTTTAlarms(me.id, slots);
+    const onNativeReminder = (event: Event) => {
+      const detail = (event as CustomEvent<{ id?: string; action?: string }>).detail;
+      if (!detail || detail.action !== "missed" || !detail.id?.startsWith("mc-ttt-" + me.id + "-")) return;
+      const parts = detail.id.split("-");
+      const missedDay = Number(parts[parts.length - 2]);
+      const missedHour = Number(parts[parts.length - 1]);
+      const missedSlot = slots.find((slot) => slot.day_of_week === missedDay && slot.hour_of_day === missedHour);
+      const task = missedSlot ? missedSlot.activity + (missedSlot.subject ? " · " + missedSlot.subject : "") : "your scheduled task";
+      const key = "mc-ttt-missed:" + detail.id + ":" + new Date().toISOString().slice(0, 10);
+      try {
+        if (localStorage.getItem(key)) return;
+        localStorage.setItem(key, "1");
+        if (typeof Notification !== "undefined" && Notification.permission === "granted") {
+          new Notification("Missed Mathematics Clinic alarm", { body: "You missed your TTT reminder for " + task + ".", tag: key });
+        }
+      } catch { /* Native reminder history remains available. */ }
+    };
+    window.addEventListener("appmint:reminder", onNativeReminder);
     let channel: ReturnType<NonNullable<typeof client>["channel"]> | null = null;
     const load = async () => {
       if (!navigator.onLine || !client) return;
@@ -576,6 +594,7 @@ export function TTTAlarmWatcher() {
       window.removeEventListener("online", online);
       document.removeEventListener("visibilitychange", resume);
       window.removeEventListener("focus", resume);
+      window.removeEventListener("appmint:reminder", onNativeReminder);
       if (channel && client) void client.removeChannel(channel);
     };
   }, [me?.id]);
