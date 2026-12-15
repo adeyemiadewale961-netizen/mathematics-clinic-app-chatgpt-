@@ -51,6 +51,19 @@ export function LessonsScreen() {
     let active = true;
     setLessonAccessResolved(false);
     setLessonAccessError("");
+    if (!navigator.onLine) {
+      const cached = readLessonCatalogueCache();
+      if (cached && me) {
+        setIsDirector(false);
+        setCanManageLessonVideos(false);
+        setManagedAvailable(cached.topics.length > 0);
+        setLessonAccessResolved(true);
+      } else {
+        setLessonAccessError("Connect to the internet once to download the lesson catalogue. Then you can browse topics and subtopics offline.");
+        setLessonAccessResolved(true);
+      }
+      return () => { active = false; };
+    }
     if (!supabase || !me) {
       setLessonAccessError("The secure Lessons service is unavailable. Please sign in again.");
       setLessonAccessResolved(true);
@@ -81,7 +94,15 @@ export function LessonsScreen() {
       const message = error && typeof error === "object" && "message" in error
         ? String((error as { message: unknown }).message)
         : "The published lesson catalogue could not be checked.";
-      setLessonAccessError(message);
+      const cached = readLessonCatalogueCache();
+      if (cached && me) {
+        setIsDirector(false);
+        setCanManageLessonVideos(false);
+        setManagedAvailable(cached.topics.length > 0);
+        setLessonAccessError("");
+      } else {
+        setLessonAccessError(message);
+      }
     }).finally(() => {
       if (active) setLessonAccessResolved(true);
     });
