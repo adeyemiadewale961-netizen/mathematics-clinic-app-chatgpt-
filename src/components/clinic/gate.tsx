@@ -10,7 +10,8 @@ import { LEVELS, type Level } from "@/lib/clinic/types";
 import { supabase } from "@/lib/auth/supabase-client";
 import { RegistrationAgreement, CLINIC_TERMS_VERSION, CLINIC_PRIVACY_VERSION } from "@/components/clinic/legal";
 import { AnimatedClinicLogo } from "@/components/clinic/splash";
-import COUNTRY_STATE_DATA from "@/data/country-states.json";\nconst COUNTRY_STATE_LOOKUP = COUNTRY_STATE_DATA as unknown as Record<string, string[]>;
+import COUNTRY_STATE_DATA from "@/data/country-states.json";
+const COUNTRY_STATE_LOOKUP = COUNTRY_STATE_DATA as unknown as Record<string, string[]>;
 
 
 function calculateAgeFromBirthDate(year:number,month:number,day:number) {
