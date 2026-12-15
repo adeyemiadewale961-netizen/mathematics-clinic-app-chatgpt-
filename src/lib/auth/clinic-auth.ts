@@ -12,8 +12,6 @@ export type SecureClinicAccount = {
   academic_level: number | null;
   marital_status?: "Married" | "Divorced" | null;
   number_of_children?: number | null;
-  marital_status?: "Married" | "Divorced" | null;
-  number_of_children?: number | null;
   academic_track: "Science" | "Commercial" | "Arts" | null;
   state: string | null;
   country: string | null;
@@ -47,6 +45,12 @@ export type PhonePinRegistration = {
   birth_month?: number;
   academic_level: number | null;
   academic_track?: "Science" | "Commercial" | "Arts" | null;
+  marital_status?: "Married" | "Divorced" | null;
+  number_of_children?: number | null;
+  parent_qualification?: "Primary school graduate" | "Secondary school graduate" | "First degree (Bachelor's degree)" | "Second degree (Master's degree)" | "Third degree (Doctorate/PhD)" | null;
+  occupation?: string | null;
+  is_single_parent?: boolean | null;
+  wants_to_link_children?: boolean | null;
   state?: string;
   country?: string;
   terms_version: string;
