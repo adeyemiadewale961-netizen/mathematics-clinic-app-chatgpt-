@@ -50,8 +50,7 @@ function syncNativeTTTAlarms(userId: string, slots: Slot[]) {
   const bridge = nativeAlarmBridge();
   if (!bridge?.getAlarmSupport || !bridge.scheduleNotificationEx) return;
   const support = bridge.getAlarmSupport();
-  if (support === "needs_exact_alarm") { bridge.requestExactAlarms?.(); return; }
-  if (support === "needs_notification_permission") { bridge.requestNotificationPermission?.(); return; }
+  if (support === "needs_exact_alarm" || support === "needs_notification_permission") return;
   if (support !== "ready") return;
   const prefix = "mc-ttt-" + userId + "-";
   try {
