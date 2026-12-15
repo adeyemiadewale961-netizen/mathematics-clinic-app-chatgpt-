@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { createRootRoute, HeadContent, Outlet, Scripts } from "@tanstack/react-router";
 import { AuthProvider } from "@/lib/auth/provider";
 import appCss from "../styles.css?url";
@@ -18,7 +19,16 @@ export const Route = createRootRoute({
       { rel: "stylesheet", href: appCss },
     ],
   }),
-  component: () => (
+  component: () => {
+    useEffect(() => {
+      if (typeof window === "undefined" || !("serviceWorker" in navigator) || window.location.protocol === "file:") return;
+      const base = new URL(import.meta.env.BASE_URL, window.location.href);
+      if (base.origin !== window.location.origin) return;
+      void navigator.serviceWorker.register(new URL("sw.js", base), { scope: base.pathname }).catch(() => {
+        // AppMint's packaged WebView assets are already local; unsupported SW environments remain usable.
+      });
+    }, []);
+    return (
     <html lang="en" data-theme="soft" data-size="md" suppressHydrationWarning>
       <head>
         <HeadContent />
@@ -30,5 +40,6 @@ export const Route = createRootRoute({
         <Scripts />
       </body>
     </html>
-  ),
+    );
+  },
 });
