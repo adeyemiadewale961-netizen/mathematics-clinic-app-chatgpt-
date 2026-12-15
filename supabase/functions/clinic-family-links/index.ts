@@ -31,6 +31,89 @@ Deno.serve(async (request: Request) => {
   try { body = await request.json(); } catch { return json({ error: "Invalid family-link request." }, 400); }
 
   if (body.action === "set_parent_phone") {
+    const { count: failedAttempts, error: attemptsError } = await admin.from("mc_family_link_attempts")
+      .select("id", { count: "exact", head: true })
+      .eq("student_user_id", userId).eq("succeeded", false)
+      .gte("attempted_at", new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString());
+    if (attemptsError) return reply({ error: "Link attempts could not be checked." }, 503);
+    if ((failedAttempts ?? 0) >= 3) {
+      return reply({ error: "For your safety, further parent-link attempts are paused. Please contact Customer Care for help.", customer_care_required: true, attempts: failedAttempts }, 429);
+    }
+    const phone = typeof body.parent_phone === "string" ? body.parent_phone : "";
+    const { data, error } = await admin.rpc("mc_set_student_parent_phone", {
+      p_student_user_id: auth.user.id,
+      p_parent_phone: phone,
+    });
+    if (error) {
+      await admin.from("mc_family_link_attempts").insert({ student_user_id: userId, succeeded: false, error_code: error.code ?? "link_error" });
+      const { count } = await admin.from("mc_family_link_attempts").select("id", { count: "exact", head: true })
+        .eq("student_user_id", userId).eq("succeeded", false)
+        .gte("attempted_at", new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString());
+      const required = (count ?? 0) >= 3;
+      const message = error.code === "P0002" || error.code === "21000" || error.code === "22023"
+        ? error.message
+        : "The parent link could not be saved. Please try again.";
+      return reply({ error: required ? message + " Please contact Customer Care for help.", customer_care_required: required, attempts: count ?? 0 }, error.code === "42501" ? 403 : required ? 429 : 400);
+    }
+    await admin.from("mc_family_link_attempts").insert({ student_user_id: userId, succeeded: true });
+    return reply(data);
+  }
+
+  if (body.action === "customer_care_request") {
+    const message = asText(body.message, 2000);
+    if (message.length < 5) return reply({ error: "Please describe the issue in at least five characters." }, 400);
+    const { data: identity } = await admin.from("mc_clinic_identity_links").select("clinic_id").eq("user_id", userId).maybeSingle();
+    const { data: request, error } = await admin.from("mc_family_support_requests")
+      .insert({ requester_user_id: userId, requester_clinic_id: identity?.clinic_id ?? null, message })
+      .select("id").single();
+    if (error || !request) return reply({ error: "Your Customer Care request could not be sent. Please try again." }, 503);
+    const { data: admins } = await admin.from("user_roles").select("user_id").in("role", ["director", "admin", "lead"]);
+    const recipients = [...new Set((admins ?? []).map((row: { user_id: string }) => row.user_id).filter(Boolean))];
+    if (recipients.length) {
+      await admin.from("mc_notifications").insert(recipients.map((recipient) => ({
+        user_id: recipient, category: "customer_care", title: "New family-link support request",
+        body: "A student has requested help with parent linking. Open the support request queue.",
+        payload: { type: "family_link_support", request_id: request.id },
+        scheduled_for: new Date().toISOString(),
+        idempotency_key: "family-link-support:" + request.id + ":" + recipient,
+      })));
+    }
+    return reply({ ok: true, request_id: request.id, message: "Your message has been sent to Mathematics Clinic Customer Care." });
+  }
+
+  if (body.action === "child_app_minimized") {
+    const { data: identity, error: identityError } = await admin.from("mc_clinic_identity_links")
+      .select("clinic_id").eq("user_id", userId).maybeSingle();
+    if (identityError || !identity?.clinic_id) return reply({ error: "Student account could not be verified." }, 403);
+    const { data: student, error: studentError } = await admin.from("mc_clinic_accounts")
+      .select("clinic_id,full_name,account_role,account_status").eq("clinic_id", identity.clinic_id).maybeSingle();
+    if (studentError || !student || student.account_role !== "student" || student.account_status !== "active") {
+      return reply({ error: "Only active student accounts can send this alert." }, 403);
+    }
+    const { data: links, error: linksError } = await admin.from("mc_parent_child_links")
+      .select("parent_clinic_id").eq("child_clinic_id", student.clinic_id);
+    if (linksError) return reply({ error: "Parent link could not be checked." }, 503);
+    const recipients: string[] = [];
+    for (const link of links ?? []) {
+      const { data: parentIdentity } = await admin.from("mc_clinic_auth_identities")
+        .select("user_id").eq("clinic_id", link.parent_clinic_id).limit(1).maybeSingle();
+      if (parentIdentity?.user_id) recipients.push(parentIdentity.user_id);
+    }
+    const uniqueRecipients = [...new Set(recipients)];
+    if (!uniqueRecipients.length) return reply({ ok: true, notified: 0, reason: "No linked parent account." });
+    const bucket = Math.floor(Date.now() / (10 * 60 * 1000));
+    const rows = uniqueRecipients.map((recipient) => ({
+      user_id: recipient, category: "child_activity", title: "Your child left Mathematics Clinic",
+      body: student.full_name + " has minimized or left the Mathematics Clinic app.",
+      payload: { type: "child_app_minimized", student_clinic_id: student.clinic_id },
+      scheduled_for: new Date().toISOString(),
+      idempotency_key: "child-minimized:" + student.clinic_id + ":" + bucket + ":" + recipient,
+    }));
+    const { error: notificationError } = await admin.from("mc_notifications").upsert(rows, { onConflict: "idempotency_key", ignoreDuplicates: true });
+    if (notificationError) return reply({ error: "Parent notification could not be queued." }, 503);
+    return reply({ ok: true, notified: uniqueRecipients.length });
+  }
+
     const phone = typeof body.parent_phone === "string" ? body.parent_phone : "";
     const { data, error } = await admin.rpc("mc_set_student_parent_phone", {
       p_student_user_id: auth.user.id,
