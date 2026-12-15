@@ -65,10 +65,9 @@ function syncNativeTTTAlarms(userId: string, slots: Slot[]) {
     next.setDate(now.getDate() + daysUntil);
     next.setHours(slot.hour_of_day, 0, 0, 0);
     if (next.getTime() <= now.getTime()) next.setDate(next.getDate() + 7);
-    const isoDay = slot.day_of_week === 0 ? 7 : slot.day_of_week;
     const task = slot.activity + (slot.subject ? " · " + slot.subject : "");
     bridge.scheduleNotificationEx(prefix + slot.day_of_week + "-" + slot.hour_of_day, JSON.stringify({
-      at: next.getTime(), repeat: "weekly", days: [isoDay], alarm: true,
+      at: next.getTime(), repeat: "weekly", alarm: true,
       title: "Mathematics Clinic · TTT",
       body: "It is time for " + task + ". Open Mathematics Clinic to mark it complete.",
       sound: "", vibrate: true, ringSeconds: 600, snoozeMinutes: 5
@@ -565,10 +564,10 @@ export function TTTAlarmWatcher() {
       }
     };
     void load();
-    const online = () => { void load(); };
+    const online = () => { syncNativeTTTAlarms(me.id, slots); void load(); };
     window.addEventListener("online", online);
     const timer = window.setInterval(announce, 15000);
-    const resume = () => { void load(); announce(); };
+    const resume = () => { syncNativeTTTAlarms(me.id, slots); void load(); announce(); };
     document.addEventListener("visibilitychange", resume);
     window.addEventListener("focus", resume);
     return () => {
