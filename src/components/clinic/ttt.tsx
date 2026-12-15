@@ -552,6 +552,7 @@ export function TTTAlarmWatcher() {
           if (snoozes < 3) localStorage.setItem(snoozeKey, String(snoozes + 1));
           else {
             // Remove the fourth snooze and restore the next weekly alarm occurrence.
+            nativeAlarmBridge()?.cancelNotification?.(detail.id);
             syncNativeTTTAlarms(ownerId, schedule.slots, schedule.name);
             localStorage.removeItem(snoozeKey);
           }
