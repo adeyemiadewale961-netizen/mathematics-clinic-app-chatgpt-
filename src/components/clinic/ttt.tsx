@@ -32,6 +32,62 @@ const SUBJECTS: Record<string, string[]> = {
 };
 const COLORS = ["#2563eb", "#16a34a", "#9333ea", "#ea580c", "#db2777", "#0891b2", "#64748b", "#ca8a04"];
 const EMPTY_PREFS: Prefs = { custom_activities: [], custom_subjects: { Basic: [], Science: [], Commercial: [], Arts: [] } };
+const TTT_CACHE_PREFIX = "mc-ttt-cache:";
+const TTT_QUEUE_PREFIX = "mc-ttt-pending:";
+type TTTOfflineQueueItem = { kind: "slot"; action: "upsert" | "delete" | "done"; ownerId: string | null; values: { day_of_week: number; hour_of_day: number; activity?: string; subject?: string | null; color?: string; notes?: string; enabled?: boolean; timezone?: string; completed_at?: string | null } };
+function readTTTCache(userId: string, childId: string) {
+  try { const raw = localStorage.getItem(TTT_CACHE_PREFIX + userId + ":" + childId); return raw ? JSON.parse(raw) as { slots: Slot[]; children: Child[]; prefs: Prefs } : null; } catch { return null; }
+}
+function writeTTTCache(userId: string, childId: string, value: { slots: Slot[]; children: Child[]; prefs: Prefs }) {
+  try { localStorage.setItem(TTT_CACHE_PREFIX + userId + ":" + childId, JSON.stringify(value)); } catch { /* Keep current session usable if storage is full. */ }
+}
+function queueTTT(userId: string, item: TTTOfflineQueueItem) {
+  const key = TTT_QUEUE_PREFIX + userId;
+  try { const current = JSON.parse(localStorage.getItem(key) || "[]") as TTTOfflineQueueItem[]; current.push(item); localStorage.setItem(key, JSON.stringify(current)); } catch { /* Local timetable remains visible for this session. */ }
+}
+async function syncTTTQueue(userId: string) {
+  if (!supabase || !navigator.onLine) return;
+  const key = TTT_QUEUE_PREFIX + userId;
+  let queue: TTTOfflineQueueItem[];
+  try { queue = JSON.parse(localStorage.getItem(key) || "[]") as TTTOfflineQueueItem[]; } catch { return; }
+  const remaining: TTTOfflineQueueItem[] = [];
+  for (const item of queue) {
+    try {
+      if (item.action === "upsert") {
+        if (item.ownerId) {
+          const v = item.values;
+          const { error } = await supabase.rpc("mc_ttt_upsert_child_slot", { p_child_user_id: item.ownerId, p_day: v.day_of_week, p_hour: v.hour_of_day, p_activity: v.activity, p_subject: v.subject ?? null, p_color: v.color, p_notes: v.notes ?? "", p_enabled: v.enabled ?? true, p_timezone: v.timezone ?? "Africa/Lagos" });
+          if (error) throw error;
+        } else {
+          const auth = await supabase.auth.getUser(); if (!auth.data.user) throw new Error("Sign-in required");
+          const { error } = await supabase.from("mc_ttt_slots").upsert({ ...item.values, user_id: auth.data.user.id, updated_at: new Date().toISOString() }, { onConflict: "user_id,day_of_week,hour_of_day" });
+          if (error) throw error;
+        }
+      } else if (item.action === "delete") {
+        if (item.ownerId) {
+          const { error } = await supabase.rpc("mc_ttt_delete_child_slot", { p_child_user_id: item.ownerId, p_day: item.values.day_of_week, p_hour: item.values.hour_of_day });
+          if (error) throw error;
+        } else {
+          const auth = await supabase.auth.getUser(); if (!auth.data.user) throw new Error("Sign-in required");
+          const { error } = await supabase.from("mc_ttt_slots").delete().eq("user_id", auth.data.user.id).eq("day_of_week", item.values.day_of_week).eq("hour_of_day", item.values.hour_of_day);
+          if (error) throw error;
+        }
+      } else {
+        const done = Boolean(item.values.completed_at);
+        if (item.ownerId) {
+          const { error } = await supabase.rpc("mc_ttt_mark_child_done", { p_child_user_id: item.ownerId, p_day: item.values.day_of_week, p_hour: item.values.hour_of_day, p_done: done });
+          if (error) throw error;
+        } else {
+          const auth = await supabase.auth.getUser(); if (!auth.data.user) throw new Error("Sign-in required");
+          const { error } = await supabase.from("mc_ttt_slots").update({ completed_at: item.values.completed_at ?? null, updated_at: new Date().toISOString() }).eq("user_id", auth.data.user.id).eq("day_of_week", item.values.day_of_week).eq("hour_of_day", item.values.hour_of_day);
+          if (error) throw error;
+        }
+      }
+    } catch { remaining.push(item); }
+  }
+  try { if (remaining.length) localStorage.setItem(key, JSON.stringify(remaining)); else localStorage.removeItem(key); } catch { /* Retry on next app launch. */ }
+}
+
 const hourLabel = (hour: number) => {
   const h = hour % 12 || 12;
   return h + (hour < 12 ? " AM" : " PM");
@@ -90,51 +146,57 @@ export function TTTScreen() {
   }, [prefs.custom_subjects, activeSubjectGroup, isBasicStudent, selectedAcademicLevel]);
 
   const load = useCallback(async () => {
-    if (!supabase || !me) { setMessage("Secure timetable storage is unavailable."); setLoading(false); return; }
-    setLoading(true);
-    setMessage("");
+    if (!me) { setLoading(false); return; }
+    const cached = readTTTCache(me.id, childId);
+    if (cached) { setSlots(cached.slots); setChildren(cached.children); setPrefs(cached.prefs); setLoading(false); }
+    if (!navigator.onLine || !supabase) { setLoading(false); return; }
     try {
+      await syncTTTQueue(me.id);
       const auth = await supabase.auth.getUser();
       if (auth.error || !auth.data.user) throw new Error("Please sign in again to open your timetable.");
-      const defaults = await supabase.rpc("mc_ttt_ensure_defaults");
-      if (defaults.error) throw defaults.error;
+      await supabase.rpc("mc_ttt_ensure_defaults");
+      let linked: Child[] = cached?.children ?? [];
       if (isParent) {
         const result = await supabase.rpc("mc_ttt_list_children");
         if (result.error) throw result.error;
-        const linked = (result.data ?? []) as Child[];
+        linked = (result.data ?? []) as Child[];
         setChildren(linked);
         if (childId && !linked.some((child) => child.child_user_id === childId)) setChildId("");
       }
+      let nextPrefs = cached?.prefs ?? EMPTY_PREFS;
       const prefResult = await supabase.from("mc_ttt_preferences").select("custom_activities,custom_subjects").eq("user_id", auth.data.user.id).maybeSingle();
       if (!prefResult.error && prefResult.data) {
-        setPrefs({
-          custom_activities: prefResult.data.custom_activities ?? [],
-          custom_subjects: { ...EMPTY_PREFS.custom_subjects, ...(prefResult.data.custom_subjects ?? {}) },
-        });
+        nextPrefs = { custom_activities: prefResult.data.custom_activities ?? [], custom_subjects: { ...EMPTY_PREFS.custom_subjects, ...(prefResult.data.custom_subjects ?? {}) } };
+        setPrefs(nextPrefs);
       }
+      let nextSlots: Slot[] = [];
       if (isParent && childId) {
-        const childDefaults = await supabase.rpc("mc_ttt_ensure_child_defaults", { p_child_user_id: childId });
-        if (childDefaults.error) throw childDefaults.error;
+        await supabase.rpc("mc_ttt_ensure_child_defaults", { p_child_user_id: childId });
         const result = await supabase.rpc("mc_ttt_get_child_slots", { p_child_user_id: childId });
         if (result.error) throw result.error;
-        setSlots((result.data ?? []) as Slot[]);
+        nextSlots = (result.data ?? []) as Slot[];
       } else {
         const result = await supabase.from("mc_ttt_slots").select("*").eq("user_id", auth.data.user.id).order("day_of_week").order("hour_of_day");
         if (result.error) throw result.error;
-        setSlots((result.data ?? []) as Slot[]);
+        nextSlots = (result.data ?? []) as Slot[];
       }
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Could not load the timetable.");
-    } finally {
-      setLoading(false);
-    }
+      setSlots(nextSlots);
+      writeTTTCache(me.id, childId, { slots: nextSlots, children: linked, prefs: nextPrefs });
+      setMessage("");
+    } catch {
+      // Keep the locally saved timetable; reconnect and refresh quietly.
+      if (!cached) setSlots((current) => current);
+    } finally { setLoading(false); }
+  }
   }, [me?.id, me?.role, isParent, childId]);
 
   useEffect(() => { void load(); }, [load]);
+  useEffect(() => { if (!me) return; const sync = () => { if (navigator.onLine) void load(); }; window.addEventListener("online", sync); return () => window.removeEventListener("online", sync); }, [me?.id, load]);
 
   const savePrefs = async (next: Prefs) => {
     setPrefs(next);
-    if (!supabase || !me) return;
+    if (me) writeTTTCache(me.id, childId, { slots, children, prefs: next });
+    if (!supabase || !me || !navigator.onLine) return;
     const auth = await supabase.auth.getUser();
     if (!auth.data.user) return;
     const { error } = await supabase.from("mc_ttt_preferences").upsert({
@@ -156,25 +218,27 @@ export function TTTScreen() {
   };
 
   const saveSlot = async () => {
-    if (!supabase || !me || !editing) return;
+    if (!me || !editing) return;
     if (!activity.trim()) { setMessage(`You have not added a task for ${hourLabel(editing.hour)}. Choose a task before saving.`); return; }
     if ((activity === "Study" || activity === "Read") && !subject.trim()) { setMessage(activity === "Read" ? "What exactly do you want to read? Enter the title or topic before saving." : "Choose the subject you want to study before saving."); return; }
     setSaving(true);
     setMessage("");
+    const values = {
+      day_of_week: editing.day, hour_of_day: editing.hour, activity: activity.trim(),
+      subject: (isStudyLike(activity) || activity === "Read") ? (subject.trim() || null) : null,
+      color, notes: notes.trim(), enabled: true, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "Africa/Lagos", updated_at: new Date().toISOString(),
+    };
+    if (!navigator.onLine || !supabase) {
+      const current = slots.filter((slot) => !(slot.day_of_week === editing.day && slot.hour_of_day === editing.hour));
+      const localSlot: Slot = { id: "offline-" + editing.day + "-" + editing.hour, user_id: ownerId ?? me.id, ...values, completed_at: null };
+      const nextSlots = [...current, localSlot]; setSlots(nextSlots);
+      writeTTTCache(me.id, childId, { slots: nextSlots, children, prefs });
+      queueTTT(me.id, { kind: "slot", action: "upsert", ownerId, values });
+      setEditing(null); setSaving(false); return;
+    }
     try {
       const auth = await supabase.auth.getUser();
       if (auth.error || !auth.data.user) throw new Error("Please sign in again.");
-      const values = {
-        day_of_week: editing.day,
-        hour_of_day: editing.hour,
-        activity: activity.trim(),
-        subject: (isStudyLike(activity) || activity === "Read") ? (subject.trim() || null) : null,
-        color,
-        notes: notes.trim(),
-        enabled: true,
-        timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || "Africa/Lagos",
-        updated_at: new Date().toISOString(),
-      };
       if (isChildView && ownerId) {
         const { error } = await supabase.rpc("mc_ttt_upsert_child_slot", {
           p_child_user_id: ownerId, p_day: values.day_of_week, p_hour: values.hour_of_day,
@@ -194,7 +258,11 @@ export function TTTScreen() {
   };
 
   const deleteSlot = async (slotDay: number, slotHour: number) => {
-    if (!supabase || !me) return;
+    if (!me) return;
+    if (!navigator.onLine || !supabase) {
+      const nextSlots = slots.filter((slot) => !(slot.day_of_week === slotDay && slot.hour_of_day === slotHour)); setSlots(nextSlots);
+      writeTTTCache(me.id, childId, { slots: nextSlots, children, prefs }); queueTTT(me.id, { kind: "slot", action: "delete", ownerId, values: { day_of_week: slotDay, hour_of_day: slotHour } }); return;
+    }
     try {
       if (isChildView && ownerId) {
         const { error } = await supabase.rpc("mc_ttt_delete_child_slot", { p_child_user_id: ownerId, p_day: slotDay, p_hour: slotHour });
@@ -210,14 +278,19 @@ export function TTTScreen() {
   };
 
   const markDone = async (slot: Slot) => {
-    if (!supabase || !me) return;
+    if (!me) return;
     const done = !slotDone(slot);
+    const completedAt = done ? new Date().toISOString() : null;
+    if (!navigator.onLine || !supabase) {
+      const nextSlots = slots.map((item) => item.day_of_week === slot.day_of_week && item.hour_of_day === slot.hour_of_day ? { ...item, completed_at: completedAt } : item); setSlots(nextSlots);
+      writeTTTCache(me.id, childId, { slots: nextSlots, children, prefs }); queueTTT(me.id, { kind: "slot", action: "done", ownerId, values: { day_of_week: slot.day_of_week, hour_of_day: slot.hour_of_day, completed_at: completedAt } }); return;
+    }
     try {
       if (isChildView && ownerId) {
         const { error } = await supabase.rpc("mc_ttt_mark_child_done", { p_child_user_id: ownerId, p_day: slot.day_of_week, p_hour: slot.hour_of_day, p_done: done });
         if (error) throw error;
       } else {
-        const { error } = await supabase.from("mc_ttt_slots").update({ completed_at: done ? new Date().toISOString() : null, updated_at: new Date().toISOString() }).eq("id", slot.id);
+        const { error } = await supabase.from("mc_ttt_slots").update({ completed_at: completedAt, updated_at: new Date().toISOString() }).eq("id", slot.id);
         if (error) throw error;
       }
       await load();
@@ -304,7 +377,7 @@ export function TTTScreen() {
       <header className="rounded-3xl bg-navy p-4 text-white">
         <div className="flex items-center gap-2"><CalendarDays className="size-5" /><span className="text-sm font-semibold">Time / Task Timetable</span></div>
         <h1 className="mt-2 font-display text-3xl">Your week, organised.</h1>
-        <p className="mt-1 text-sm text-white/80">Choose a day, open any hour, and set what needs to happen. Your timetable is saved to your Clinic account.</p>
+        <p className="mt-1 text-sm text-white/80">Choose a day, open any hour, and set what needs to happen. Your timetable is saved on this phone and syncs to your Clinic account when connected.</p>
         {isParent ? (
           <label className="mt-4 block text-sm font-semibold">Viewing timetable
             <select className="mt-1 min-h-11 w-full rounded-xl bg-white px-3 text-ink" value={childId} onChange={(event) => setChildId(event.target.value)}>
@@ -327,7 +400,7 @@ export function TTTScreen() {
       </section>
 
       {isParent && !childId && children.length === 0 ? <section className="rounded-2xl border border-line bg-card p-4 text-sm text-muted">No linked children were found. Your own timetable is ready. A child must first link your registered parent account from their profile.</section> : null}
-      {message ? <p role="status" className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">{message}</p> : null}
+      {message && navigator.onLine ? <p role="status" className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">{message}</p> : null}
       {loading ? <p className="p-6 text-center text-sm text-muted">Loading your timetable…</p> : null}
       {!loading && missingHours.length > 0 ? <section className="rounded-2xl border border-amber-300 bg-amber-50 p-3 text-amber-950">
         <h2 className="font-semibold">This day's timetable is not complete</h2>
