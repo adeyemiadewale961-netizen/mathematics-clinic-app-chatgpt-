@@ -436,7 +436,7 @@ export function Gate({ forcePasswordRecovery = false, onPasswordRecoveryComplete
           {form.photo ? <img src={form.photo} alt="" className="size-16 rounded-full object-cover" /> : null}
           {error ? <p className="text-sm text-miss">{error}</p> : null}
           <Btn type="submit" className="w-full" tone="clinic" disabled={busy}>
-            Create my record
+            Sign up
           </Btn>
         </form>
       ) : null}
@@ -488,7 +488,7 @@ export function Gate({ forcePasswordRecovery = false, onPasswordRecoveryComplete
           Sign in
         </button>
         <button className={mode === "register" ? "rounded-lg bg-mist px-3 py-2 text-clinic underline underline-offset-4" : "rounded-lg px-3 py-2 text-muted"} onClick={() => { setMode("register"); setError(""); setConfirmPin(""); setPolicyAccepted(false); setGuardianConsent(false); setGuardianName(""); setGuardianRelationship(""); setGuardianPhone(""); }}>
-          Register
+          Sign up
         </button>
         <button className={mode === "reset" ? "rounded-lg bg-mist px-3 py-2 text-clinic underline underline-offset-4" : "rounded-lg px-3 py-2 text-muted underline underline-offset-4"} onClick={() => { setMode("reset"); setError(""); }}>
           Reset PIN
