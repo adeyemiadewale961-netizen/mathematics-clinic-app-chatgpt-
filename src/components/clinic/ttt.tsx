@@ -345,6 +345,7 @@ export function TTTScreen() {
     window.addEventListener("focus", resume);
     return () => {
       window.clearInterval(timer);
+      window.removeEventListener("online", online);
       document.removeEventListener("visibilitychange", resume);
       window.removeEventListener("focus", resume);
     };
@@ -475,13 +476,19 @@ export function TTTAlarmWatcher() {
     if (!me || !client) return;
     let active = true;
     let slots: Slot[] = [];
+    try {
+      const cached = localStorage.getItem(TTT_CACHE_PREFIX + me.id + ":");
+      if (cached) slots = (JSON.parse(cached) as { slots: Slot[] }).slots ?? [];
+    } catch { /* No saved TTT yet. */ }
     let channel: ReturnType<NonNullable<typeof client>["channel"]> | null = null;
     const load = async () => {
+      if (!navigator.onLine) return;
       const auth = await client.auth.getUser();
       if (!active || !auth.data.user) return;
       const result = await client.from("mc_ttt_slots").select("*").eq("user_id", auth.data.user.id);
       if (!active || result.error) return;
       slots = (result.data ?? []) as Slot[];
+      try { const key = TTT_CACHE_PREFIX + me.id + ":"; const existing = JSON.parse(localStorage.getItem(key) || "{}"); localStorage.setItem(key, JSON.stringify({ ...existing, slots })); } catch { /* Keep in-memory alarm schedule. */ }
       if (!channel) {
         channel = client.channel("mc-ttt-alarm-" + auth.data.user.id)
           .on("postgres_changes", { event: "*", schema: "public", table: "mc_ttt_slots", filter: "user_id=eq." + auth.data.user.id }, () => { void load(); })
@@ -512,6 +519,8 @@ export function TTTAlarmWatcher() {
       }
     };
     void load();
+    const online = () => { void load(); };
+    window.addEventListener("online", online);
     const timer = window.setInterval(announce, 15000);
     const resume = () => { void load(); announce(); };
     document.addEventListener("visibilitychange", resume);
