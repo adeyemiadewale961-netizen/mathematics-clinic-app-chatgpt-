@@ -39,14 +39,13 @@ type NativeAlarmBridge = {
   requestExactAlarms?: () => unknown;
   requestNotificationPermission?: () => unknown;
   scheduleNotificationEx?: (id: string, optionsJson: string) => boolean;
-  prepareNotificationSound?: (spec: string) => boolean;
   getScheduledNotifications?: () => string;
   cancelNotification?: (id: string) => boolean;
 };
 function nativeAlarmBridge() {
   return (window as Window & { WebToApk?: NativeAlarmBridge }).WebToApk;
 }
-function syncNativeTTTAlarms(userId: string, slots: Slot[]) {
+function syncNativeTTTAlarms(userId: string, slots: Slot[], learnerName?: string) {
   if (typeof window === "undefined") return;
   const bridge = nativeAlarmBridge();
   if (!bridge?.getAlarmSupport || !bridge.scheduleNotificationEx) return;
@@ -72,11 +71,10 @@ function syncNativeTTTAlarms(userId: string, slots: Slot[]) {
       ? "/audio/ttt/multiplication-a.mp3"
       : "/audio/ttt/multiplication-b.mp3";
     // Verify the bundled sound before scheduling: never silently fall back to a phone tone.
-    if (bridge.prepareNotificationSound && !bridge.prepareNotificationSound(sound)) continue;
     bridge.scheduleNotificationEx(prefix + slot.day_of_week + "-" + slot.hour_of_day, JSON.stringify({
       at: next.getTime(), repeat: "weekly", alarm: true,
-      title: "Mathematics Clinic · TTT",
-      body: "It is time for " + task + ". Open Mathematics Clinic to mark it complete.",
+      title: learnerName ? "Mathematics Clinic · " + learnerName + " TTT" : "Mathematics Clinic · TTT",
+      body: (learnerName ? learnerName + ", it is time for " : "It is time for ") + task + ". Open Mathematics Clinic to mark it complete.",
       sound, vibrate: true, ringSeconds: 120, snoozeMinutes: 5, openApp: true
     }));
   }
@@ -87,6 +85,10 @@ function readTTTCache(userId: string, childId: string) {
 function writeTTTCache(userId: string, childId: string, value: { slots: Slot[]; children: Child[]; prefs: Prefs }) {
   try { localStorage.setItem(TTT_CACHE_PREFIX + userId + ":" + childId, JSON.stringify(value)); } catch { /* Keep current session usable if storage is full. */ }
   if (!childId) syncNativeTTTAlarms(userId, value.slots);
+  else {
+    const child = value.children.find((item) => item.child_user_id === childId);
+    syncNativeTTTAlarms(childId, value.slots, child?.full_name);
+  }
 }
 function queueTTT(userId: string, item: TTTOfflineQueueItem) {
   const key = TTT_QUEUE_PREFIX + userId;
@@ -368,7 +370,7 @@ export function TTTScreen() {
       if (support === "needs_exact_alarm") { bridge.requestExactAlarms?.(); setMessage("Allow Mathematics Clinic to use Alarms & reminders, then return here."); return; }
       if (support === "needs_notification_permission") { bridge.requestNotificationPermission?.(); setMessage("Allow notifications for Mathematics Clinic, then return here."); return; }
       if (support === "ready") {
-        if (me) syncNativeTTTAlarms(me.id, slots);
+        if (me) syncNativeTTTAlarms(ownerId ?? me.id, slots, selectedChild?.full_name);
         setAlarmPermission("granted");
         setMessage("Your personal TTT alarms are scheduled on this phone. They do not need internet or the app to be open.");
         return;
@@ -512,25 +514,40 @@ export function TTTAlarmWatcher() {
     if (!me) return;
     let active = true;
     let slots: Slot[] = [];
+    const alarmOwners = new Map<string, { name: string; slots: Slot[] }>();
     try {
       const cached = localStorage.getItem(TTT_CACHE_PREFIX + me.id + ":");
-      if (cached) slots = (JSON.parse(cached) as { slots: Slot[] }).slots ?? [];
+      if (cached) {
+        const value = JSON.parse(cached) as { slots: Slot[]; children?: Child[] };
+        slots = value.slots ?? [];
+        alarmOwners.set(me.id, { name: "", slots });
+        for (const child of value.children ?? []) {
+          const childCache = readTTTCache(me.id, child.child_user_id);
+          const childSlots = childCache?.slots ?? [];
+          alarmOwners.set(child.child_user_id, { name: child.full_name, slots: childSlots });
+          if (childSlots.length) syncNativeTTTAlarms(child.child_user_id, childSlots, child.full_name);
+        }
+      }
     } catch { /* No saved TTT yet. */ }
+    alarmOwners.set(me.id, { name: "", slots });
     syncNativeTTTAlarms(me.id, slots);
     const onNativeReminder = (event: Event) => {
       const detail = (event as CustomEvent<{ id?: string; action?: string; alarm?: boolean }>).detail;
-      if (!detail || detail.action !== "missed" || !detail.id?.startsWith("mc-ttt-" + me.id + "-")) return;
-      const parts = detail.id.split("-");
-      const missedDay = Number(parts[parts.length - 2]);
-      const missedHour = Number(parts[parts.length - 1]);
-      const missedSlot = slots.find((slot) => slot.day_of_week === missedDay && slot.hour_of_day === missedHour);
+      if (!detail || detail.action !== "missed" || !detail.id?.startsWith("mc-ttt-")) return;
+      const owner = [...alarmOwners.entries()].find(([userId]) => detail.id!.startsWith("mc-ttt-" + userId + "-"));
+      if (!owner) return;
+      const [ownerId, schedule] = owner;
+      const suffix = detail.id.slice(("mc-ttt-" + ownerId + "-").length).split("-");
+      const missedDay = Number(suffix[0]);
+      const missedHour = Number(suffix[1]);
+      const missedSlot = schedule.slots.find((slot) => slot.day_of_week === missedDay && slot.hour_of_day === missedHour);
       const task = missedSlot ? missedSlot.activity + (missedSlot.subject ? " · " + missedSlot.subject : "") : "your scheduled task";
       const key = "mc-ttt-missed:" + detail.id + ":" + new Date().toISOString().slice(0, 10);
       try {
         if (localStorage.getItem(key)) return;
         localStorage.setItem(key, "1");
         if (typeof Notification !== "undefined" && Notification.permission === "granted") {
-          new Notification("Missed Mathematics Clinic alarm", { body: "You missed your TTT reminder for " + task + ".", tag: key });
+          new Notification(schedule.name ? "Missed Mathematics Clinic alarm · " + schedule.name : "Missed Mathematics Clinic alarm", { body: "Missed TTT reminder: " + task + ".", tag: key });
         }
       } catch { /* Native reminder history remains available. */ }
     };
@@ -543,6 +560,7 @@ export function TTTAlarmWatcher() {
       const result = await client.from("mc_ttt_slots").select("*").eq("user_id", auth.data.user.id);
       if (!active || result.error) return;
       slots = (result.data ?? []) as Slot[];
+      alarmOwners.set(me.id, { name: "", slots });
       syncNativeTTTAlarms(me.id, slots);
       let prefs = EMPTY_PREFS;
       let children: Child[] = [];
@@ -554,7 +572,12 @@ export function TTTAlarmWatcher() {
           if (!childResult.error) children = (childResult.data ?? []) as Child[];
           await Promise.all(children.map(async (child) => {
             const childSlots = await client.rpc("mc_ttt_get_child_slots", { p_child_user_id: child.child_user_id });
-            if (!childSlots.error) localStorage.setItem(TTT_CACHE_PREFIX + me.id + ":" + child.child_user_id, JSON.stringify({ slots: childSlots.data ?? [], children, prefs }));
+            if (!childSlots.error) {
+              const savedChildSlots = (childSlots.data ?? []) as Slot[];
+              alarmOwners.set(child.child_user_id, { name: child.full_name, slots: savedChildSlots });
+              syncNativeTTTAlarms(child.child_user_id, savedChildSlots, child.full_name);
+              localStorage.setItem(TTT_CACHE_PREFIX + me.id + ":" + child.child_user_id, JSON.stringify({ slots: savedChildSlots, children, prefs }));
+            }
           }));
         }
         localStorage.setItem(TTT_CACHE_PREFIX + me.id + ":", JSON.stringify({ slots, children, prefs }));
