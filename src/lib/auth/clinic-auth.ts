@@ -499,3 +499,11 @@ export async function resetClinicPinAfterWhatsAppOtp(challengeId: string, recove
   if (error || data?.ok !== true) return { ok: false, error: typeof data?.error === "string" ? data.error : "Your new PIN could not be saved." };
   return { ok: true };
 }
+
+
+export async function requestClinicPinRecoveryAdminHelp(challengeId: string): Promise<{ ok: true } | { ok: false; error: string }> {
+  if (!supabase) return { ok: false, error: "Secure recovery is not configured." };
+  const { data, error } = await supabase.functions.invoke("clinic-pin-recovery", { body: { action: "fallback_to_admin", challenge_id: challengeId } });
+  if (error || data?.ok !== true) return { ok: false, error: typeof data?.error === "string" ? data.error : "The administrator request could not be sent." };
+  return { ok: true };
+}
