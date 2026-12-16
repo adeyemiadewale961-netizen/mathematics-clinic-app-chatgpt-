@@ -1755,10 +1755,11 @@ export function ParentScreen() {
   const [childDashboards, setChildDashboards] = useState<Record<string, unknown>[]>([]);
   const [dashboardMessage, setDashboardMessage] = useState("");
   useEffect(() => {
-    if (me?.role !== "parent" || !supabase) return;
+    const client = supabase;
+    if (me?.role !== "parent" || !client) return;
     let active = true;
     const refreshFamilyRequests = async () => {
-      const { data, error } = await supabase.functions.invoke("clinic-family-links", { body: { action: "list_link_requests" } });
+      const { data, error } = await client.functions.invoke("clinic-family-links", { body: { action: "list_link_requests" } });
       if (active && !error && data?.ok) setFamilyRequests(data.requests || []);
     };
     void refreshFamilyRequests();
