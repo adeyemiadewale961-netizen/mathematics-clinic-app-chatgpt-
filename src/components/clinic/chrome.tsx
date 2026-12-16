@@ -785,11 +785,14 @@ export function Shell({ children }: { children: ReactNode }) {
                       );
                     })}
                   </ul>
-                  <div className="mt-8 border-t border-line pt-4">
+                  <div className="mt-8 border-t border-line pt-4 space-y-2">
+                    <Btn type="button" tone="clinic" className="w-full" onClick={() => { setSwitcher(false); logout(); }}>
+                      Create account
+                    </Btn>
                     <Btn type="button" tone="ghost" className="w-full" onClick={() => { setSwitcher(false); logout(); }}>
                       <LogOut className="size-4" /> Sign out of this account
                     </Btn>
-                    <p className="mt-2 text-center text-xs text-muted">Create account and sign-up options are not shown while switching accounts.</p>
+                    <p className="text-center text-xs text-muted">Both options return to the welcome page. Choose Sign up there to register a new account.</p>
                   </div>
                 </div>
               </div>
