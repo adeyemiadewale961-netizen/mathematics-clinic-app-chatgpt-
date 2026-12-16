@@ -14,7 +14,8 @@ test("device enrollment requires a verified Google identity and existing Clinic 
   assert.match(fn, /authClient\.auth\.getUser\(token\)/);
   assert.match(fn, /providers\.includes\("google"\)/);
   assert.match(fn, /auth\.user\.email_confirmed_at/);
-  assert.match(fn, /bcrypt\.compare\(pin, account\.pin_hash\)/);\n  assert.doesNotMatch(fn, /Google-based Clinic enrollment is reserved for the Director/);\n  assert.doesNotMatch(fn, /account\.email\.trim\(\)\.toLowerCase\(\) !== auth\.user\.email\.trim\(\)\.toLowerCase\(\)/);
+  assert.match(fn, /bcrypt\.compare\(pin, account\.pin_hash\)/);
+  assert.doesNotMatch(fn, /Google-based Clinic enrollment is reserved for the Director/);\n  assert.doesNotMatch(fn, /account\.email\.trim\(\)\.toLowerCase\(\) !== auth\.user\.email\.trim\(\)\.toLowerCase\(\)/);
 });
 
 test("first PIN setup requires the existing Director-approved identity link", () => {
