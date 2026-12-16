@@ -12,6 +12,8 @@ import {
 import {
   Bell,
   BarChart3,
+  Eye,
+  EyeOff,
   BookOpen,
   CalendarDays,
   Check,
@@ -238,6 +240,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const coinNeed = useClinic((s) => s.coinNeed);
   const clearCoinNeed = useClinic((s) => s.clearCoinNeed);
   const [switchPin, setSwitchPin] = useState("");
+  const [switchPinVisible, setSwitchPinVisible] = useState(false);
   const [switchTarget, setSwitchTarget] = useState<string | null>(null);
   const focusNavigation = useClinic((s) => s.focusNavigation);
   const staffTriggered = useRef(false);
@@ -388,7 +391,7 @@ export function Shell({ children }: { children: ReactNode }) {
       setTabFocused(false);
       return;
     }
-    if (atRoot && (tabFocused || (focusNavigation && activeTab !== "home"))) {
+    if (atRoot && activeTab !== "home") {
       setTab("home");
       setTabFocused(false);
       return;
@@ -400,7 +403,7 @@ export function Shell({ children }: { children: ReactNode }) {
     const pushState = () => history.pushState({ matsHub: true }, "");
     pushState();
     const onPop = () => {
-      if (atRoot && !(tabFocused || (focusNavigation && activeTab !== "home"))) {
+      if (atRoot && activeTab === "home") {
         const now = Date.now();
         if (now - lastRootBackAt.current <= 2000) {
           lastRootBackAt.current = 0;
@@ -739,7 +742,12 @@ export function Shell({ children }: { children: ReactNode }) {
                   setSwitchTarget(null);
                 }}
               >
-                <Field value={switchPin} onChange={(event) => setSwitchPin(event.target.value.replace(/\D/g, "").slice(0, 4))} inputMode="numeric" maxLength={4} type="password" aria-label="Account PIN" placeholder="4-digit PIN" />
+                <div className="relative">
+                  <Field value={switchPin} onChange={(event) => setSwitchPin(event.target.value.replace(/\D/g, "").slice(0, 4))} inputMode="numeric" maxLength={4} type={switchPinVisible ? "text" : "password"} className="pr-12" aria-label="Account PIN" placeholder="4-digit PIN" />
+                  <button type="button" className="absolute right-2 top-1/2 flex size-9 -translate-y-1/2 items-center justify-center rounded-full text-muted" onClick={() => setSwitchPinVisible((visible) => !visible)} aria-label={switchPinVisible ? "Hide PIN" : "Show PIN"} aria-pressed={switchPinVisible}>
+                    {switchPinVisible ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}
+                  </button>
+                </div>
                 <Btn type="submit" className="w-full">Switch</Btn>
               </form>
             ) : null}
