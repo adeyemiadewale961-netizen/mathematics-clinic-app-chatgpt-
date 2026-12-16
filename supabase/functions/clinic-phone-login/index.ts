@@ -175,8 +175,22 @@ Deno.serve(async (request: Request) => {
     return json({ error: "Director access could not be verified." }, 403);
   }
   const { data: authUser, error: authUserError } = await admin.auth.admin.getUserById(identity.user_id);
-  const authEmail = authUser?.user?.email;
-  if (authUserError || !authEmail) return json({ error: "Sign-in could not be completed. Please contact support." }, 503);
+  if (authUserError || !authUser?.user) return json({ error: "Sign-in could not be completed. Please contact support." }, 503);
+  let authEmail = authUser.user.email;
+  // Upgrade an older phone-only identity to a private synthetic email alias.
+  // This keeps its existing Clinic ID, role, PIN hash and records unchanged.
+  if (!authEmail) {
+    const legacyEmail = await syntheticEmail(phone);
+    const { data: migrated, error: migrateError } = await admin.auth.admin.updateUserById(identity.user_id, {
+      email: legacyEmail,
+      email_confirm: true,
+    });
+    if (migrateError || !migrated.user?.email) {
+      console.error("legacy phone identity email alias migration failed", { code: migrateError?.status, message: migrateError?.message });
+      return json({ error: "This account could not complete its secure sign-in setup. Please try again." }, 503);
+    }
+    authEmail = migrated.user.email;
+  }
 
   const { error: auditError } = await admin.from("mc_clinic_pin_security_audit").insert({
     clinic_id: account.clinic_id, actor_user_id: identity.user_id, action: "pin_login_succeeded",
