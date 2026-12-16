@@ -228,6 +228,8 @@ export function Shell({ children }: { children: ReactNode }) {
   const [staffHint, setStaffHint] = useState(false);
   const [exitHint, setExitHint] = useState(false);
   const lastRootBackAt = useRef(0);
+  const tabHistory = useRef<TabId[]>([]);
+  const previousTab = useRef<TabId>(activeTab);
   const exitHintTimer = useRef<number | null>(null);
   const start = useRef<{ x: number; y: number; lock: "x" | "y" | null } | null>(null);
   const hold = useRef<number | null>(null);
@@ -310,6 +312,13 @@ export function Shell({ children }: { children: ReactNode }) {
   const title = screenTitle(screen);
 
   useEffect(() => {
+    if (previousTab.current !== activeTab) {
+      tabHistory.current = [...tabHistory.current.filter((tab) => tab !== previousTab.current), previousTab.current].slice(-20);
+      previousTab.current = activeTab;
+    }
+  }, [activeTab]);
+
+  useEffect(() => {
     if (!focusNavigation) {
       setTabFocused(false);
       setTabsPickerOpen(false);
@@ -387,14 +396,16 @@ export function Shell({ children }: { children: ReactNode }) {
       window.dispatchEvent(directorBack);
       if (directorBack.defaultPrevented) return;
       pop();
-      setTab("home");
       setTabFocused(false);
       return;
     }
-    if (atRoot && activeTab !== "home") {
-      setTab("home");
-      setTabFocused(false);
-      return;
+    if (atRoot) {
+      const previous = tabHistory.current.pop();
+      if (previous && previous !== activeTab) {
+        setTab(previous);
+        setTabFocused(false);
+        return;
+      }
     }
     pop();
   };
@@ -701,7 +712,7 @@ export function Shell({ children }: { children: ReactNode }) {
         </div>
 
         {switcher ? (
-          <Sheet title="Switch account" onClose={() => { setSwitcher(false); setSwitchTarget(null); setSwitchPin(""); }}>
+          <Sheet title="Switch account" onClose={() => { setSwitcher(false); setSwitchTarget(null); setSwitchPin(""); setSwitchPinVisible(false); }}>
             <p className="mb-2 text-sm text-muted">Switch between saved Student, Parent, and Teacher accounts on this phone. Each account must be unlocked with its own four-digit PIN.</p>
             <p className="mb-3 rounded-xl bg-mist px-3 py-2 text-xs font-semibold text-ink">Currently using: {me?.role ? `${me.role[0].toUpperCase()}${me.role.slice(1)} account` : "Clinic account"}</p>
             <ul className="max-h-64 space-y-2 overflow-y-auto">
@@ -713,8 +724,9 @@ export function Shell({ children }: { children: ReactNode }) {
                     <button
                       type="button"
                       disabled={isActive}
-                      className={`flex min-h-12 w-full items-center gap-3 rounded-2xl border border-line px-3 py-2 text-left ${isActive ? "bg-mist" : "hover:bg-mist"}`}
-                      onClick={() => { setSwitchTarget(account.id); setSwitchPin(""); }}
+                      className={`flex min-h-12 w-full items-center gap-3 rounded-2xl border px-3 py-2 text-left transition-colors ${switchTarget === account.id ? "border-clinic bg-clinic/15 ring-2 ring-clinic/40" : isActive ? "border-line bg-mist" : "border-line hover:bg-mist"}`}
+                      aria-pressed={switchTarget === account.id}
+                      onClick={() => { setSwitchTarget(account.id); setSwitchPin(""); setSwitchPinVisible(false); }}
                     >
                       <img src={account.photo || logo} alt="" className="size-10 rounded-full object-cover" />
                       <span className="min-w-0 flex-1">
@@ -742,10 +754,14 @@ export function Shell({ children }: { children: ReactNode }) {
                   setSwitchTarget(null);
                 }}
               >
+                <div className="rounded-xl border border-clinic bg-clinic/10 p-3">
+                  {(() => { const selected = knownAccounts.find((account) => account.id === switchTarget); return selected ? <div className="flex items-center gap-3"><img src={selected.photo || logo} alt="" className="size-11 rounded-full object-cover" /><div className="min-w-0"><p className="truncate text-sm font-bold text-ink">{selected.fullName}</p><p className="text-xs font-semibold text-muted">{selected.role ? `${selected.role[0].toUpperCase()}${selected.role.slice(1)}` : "Clinic"} · Clinic ID: {compactId(selected.id)}</p></div><span className="ml-auto rounded-full bg-clinic px-2 py-1 text-[10px] font-bold text-white">Selected</span></div> : null; })()}
+                </div>
+                <label className="block text-sm font-semibold" htmlFor="mc-switch-account-pin">Enter this account’s 4-digit PIN</label>
                 <div className="relative">
-                  <Field value={switchPin} onChange={(event) => setSwitchPin(event.target.value.replace(/\D/g, "").slice(0, 4))} inputMode="numeric" maxLength={4} type={switchPinVisible ? "text" : "password"} className="pr-12" aria-label="Account PIN" placeholder="4-digit PIN" />
-                  <button type="button" className="absolute right-2 top-1/2 flex size-9 -translate-y-1/2 items-center justify-center rounded-full text-muted" onClick={() => setSwitchPinVisible((visible) => !visible)} aria-label={switchPinVisible ? "Hide PIN" : "Show PIN"} aria-pressed={switchPinVisible}>
-                    {switchPinVisible ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}
+                  <Field id="mc-switch-account-pin" value={switchPin} onChange={(event) => setSwitchPin(event.target.value.replace(/\D/g, "").slice(0, 4))} inputMode="numeric" maxLength={4} type={switchPinVisible ? "text" : "password"} className="pr-12" aria-label="Account PIN" placeholder="4-digit PIN" />
+                  <button type="button" className="absolute right-1 top-1/2 flex size-10 -translate-y-1/2 items-center justify-center rounded-xl border border-line bg-card text-ink shadow-sm" onClick={() => setSwitchPinVisible((visible) => !visible)} aria-label={switchPinVisible ? "Hide PIN" : "Show PIN"} aria-pressed={switchPinVisible}>
+                    {switchPinVisible ? <EyeOff size={20} aria-hidden="true" /> : <Eye size={20} aria-hidden="true" />}
                   </button>
                 </div>
                 <Btn type="submit" className="w-full">Switch</Btn>
@@ -1053,7 +1069,7 @@ function ChargeSheet({
 export function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   return (
     <div className="fixed inset-0 z-40 flex items-end justify-center bg-ink/40 p-3 sm:items-center">
-      <section className="max-h-[85vh] w-full max-w-lg overflow-y-auto rounded-card bg-card p-4">
+      <section className="max-h-[calc(100dvh-1.5rem)] w-full max-w-lg overflow-y-auto overscroll-contain rounded-card bg-card p-4">
         <div className="mb-3 flex items-center justify-between gap-3">
           <h2 className="font-display text-2xl text-navy">{title}</h2>
           <button aria-label="Close" className="inline-flex size-11 items-center justify-center" onClick={onClose}>
