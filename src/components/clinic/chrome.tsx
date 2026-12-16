@@ -216,6 +216,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const graduate = useClinic((s) => s.graduate);
   const [online, setOnline] = useState(() => typeof navigator === "undefined" ? true : navigator.onLine);
   const [switcher, setSwitcher] = useState(false);
+  const [confirmSignOut, setConfirmSignOut] = useState(false);
   const [tabFocused, setTabFocused] = useState(false);
   const [tabsPickerOpen, setTabsPickerOpen] = useState(false);
   const [knownAccounts, setKnownAccounts] = useState<Array<{ id: string; fullName: string; photo: string; role?: string }>>([]);
@@ -786,17 +787,42 @@ export function Shell({ children }: { children: ReactNode }) {
                     })}
                   </ul>
                   <div className="mt-8 border-t border-line pt-4 space-y-2">
-                    <Btn type="button" tone="clinic" className="w-full" onClick={() => { setSwitcher(false); logout(); }}>
+                    <Btn type="button" tone="clinic" className="w-full" onClick={() => {
+                      try { localStorage.setItem("mc-open-register-on-gate", "1"); } catch { /* The welcome page still offers Sign up. */ }
+                      setConfirmSignOut(false);
+                      setSwitcher(false);
+                      logout();
+                    }}>
                       Create account
                     </Btn>
-                    <Btn type="button" tone="ghost" className="w-full" onClick={() => { setSwitcher(false); logout(); }}>
+                    <Btn type="button" tone="ghost" className="w-full" onClick={() => setConfirmSignOut(true)}>
                       <LogOut className="size-4" /> Sign out of this account
                     </Btn>
-                    <p className="text-center text-xs text-muted">Both options return to the welcome page. Choose Sign up there to register a new account.</p>
+                    <p className="text-center text-xs text-muted">Create account opens registration. Sign out asks for confirmation first.</p>
                   </div>
                 </div>
               </div>
             )}
+          </div>
+        ) : null}
+
+        {confirmSignOut ? (
+          <div className="fixed inset-0 z-[80] flex items-center justify-center bg-black/60 p-5" role="alertdialog" aria-modal="true" aria-labelledby="mc-signout-title" aria-describedby="mc-signout-description">
+            <div className="w-full max-w-sm rounded-3xl border border-line bg-card p-5 text-ink shadow-2xl">
+              <h2 id="mc-signout-title" className="text-lg font-bold">Confirm sign out</h2>
+              <p id="mc-signout-description" className="mt-3 text-sm text-muted">Are you sure you want to sign out?</p>
+              <div className="mt-6 grid grid-cols-2 gap-3">
+                <Btn type="button" tone="ghost" className="w-full" onClick={() => setConfirmSignOut(false)}>No</Btn>
+                <Btn type="button" tone="clinic" className="w-full" onClick={() => {
+                  setConfirmSignOut(false);
+                  setSwitcher(false);
+                  setSwitchTarget(null);
+                  setSwitchPin("");
+                  setSwitchPinVisible(false);
+                  logout();
+                }}>Yes</Btn>
+              </div>
+            </div>
           </div>
         ) : null}
 
