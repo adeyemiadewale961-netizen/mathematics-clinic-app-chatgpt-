@@ -347,8 +347,8 @@ export function Gate({ forcePasswordRecovery = false, onPasswordRecoveryComplete
               }
               setCreatedClinicId(result.clinic_id ?? "");
               setCreatedClinicPhoto(form.photo);
-            } catch (cause) {
-              setError(cause instanceof Error ? cause.message : "Registration could not be completed. Please try again.");
+            } catch {
+              setError("We could not complete your registration. Please try again.");
             } finally {
               setBusy(false);
             }
