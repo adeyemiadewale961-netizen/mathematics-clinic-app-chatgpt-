@@ -6,6 +6,14 @@ alter table public.mc_clinic_pin_recovery_requests
   add constraint mc_clinic_pin_recovery_requests_recovery_method_check
   check (recovery_method in ('email_otp','whatsapp_otp','administrator'));
 alter table public.mc_clinic_pin_recovery_requests
+  drop constraint if exists mc_clinic_pin_recovery_resolution_check;
+alter table public.mc_clinic_pin_recovery_requests
+  add constraint mc_clinic_pin_recovery_resolution_check check (
+    (status in ('completed','denied') and resolved_at is not null and
+      (resolved_by is not null or (status='completed' and recovery_method='whatsapp_otp')))
+    or (status in ('pending','in_review') and resolved_at is null and resolved_by is null)
+  );
+alter table public.mc_clinic_pin_recovery_requests
   add column if not exists recovery_phone text,
   add column if not exists delivery_status text not null default 'not_applicable'
     check (delivery_status in ('not_applicable','queued','sent','failed','unavailable'));
@@ -36,7 +44,7 @@ alter table public.mc_clinic_pin_security_audit
   add constraint mc_clinic_pin_security_audit_action_check
   check (action in (
     'pin_login_succeeded','pin_login_locked','email_recovery_requested','email_otp_verified',
-    'pin_reset_by_email','admin_recovery_requested','pin_reset_by_admin',
+    'pin_reset_by_email','admin_recovery_requested','pin_reset_by_admin','pin_reset_by_whatsapp',
     'whatsapp_recovery_requested','whatsapp_otp_verified','whatsapp_delivery_failed'
   ));
 
