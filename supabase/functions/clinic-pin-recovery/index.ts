@@ -185,11 +185,12 @@ Deno.serve(async (request: Request) => {
     else query = query.in("phone", phoneLookupValues(identifier));
     const { data: accounts, error } = await query.limit(3);
     if (error) return json({ error: "Recovery is temporarily unavailable. Please try again." }, 503);
-    if (!accounts?.length) return json({ ok: true, status: "submitted" });
+    if (!accounts?.length) return json({ ok: true, status: "not_found" });
     if (accounts.length !== 1) return json({ error: "This phone number is shared. Enter the account's Clinic ID instead." }, 409);
     const account = accounts[0];
-    if (account.clinic_id === "MCA01") return json({ ok: true, status: "submitted" });
+    if (account.clinic_id === "MCA01") { const requestId = await createAdminFallback(admin, account, account.phone ?? "", "unavailable"); return json({ ok: true, status: "administrator", request_id: requestId }); }
     const phone = normalizePhone(account.phone ?? "");
+    if (!phone) { const requestId = await createAdminFallback(admin, account, account.phone ?? "", "unavailable"); return json({ ok: true, status: "administrator", request_id: requestId }); }
     const otp = randomOtp();
     const otpHash = await sha256(`${account.clinic_id}:${otp}`);
     const { data: recovery, error: recoveryError } = await admin.from("mc_clinic_pin_recovery_requests").insert({
