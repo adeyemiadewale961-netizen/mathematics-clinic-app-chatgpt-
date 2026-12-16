@@ -7,7 +7,6 @@ import {
   Coins,
   HeartHandshake,
   MessagesSquare,
-  Sparkles,
   Trophy,
   Users,
   Video,
