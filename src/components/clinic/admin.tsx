@@ -420,7 +420,7 @@ function PinRecoveryQueue() {
     setLoading(true);
     const { data, error: invokeError } = await supabase.functions.invoke("clinic-pin-recovery", { body: { action: "admin_list" } });
     if (invokeError || data?.ok !== true) setError(typeof data?.error === "string" ? data.error : "Recovery requests could not be loaded.");
-    else { setItems(data.requests ?? []); setError(""); }
+    else { setItems((data.requests ?? []).filter((item: any) => item.recovery_method === "administrator" || ["failed", "unavailable"].includes(item.delivery_status))); setError(""); }
     setLoading(false);
   }, []);
   useEffect(() => { void refresh(); }, [refresh]);
