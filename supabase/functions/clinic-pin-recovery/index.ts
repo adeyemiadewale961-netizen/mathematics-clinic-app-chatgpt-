@@ -270,13 +270,21 @@ Deno.serve(async (request: Request) => {
         !challenge.verified_at || Date.now() - Date.parse(challenge.verified_at) > 10 * 60 * 1000) {
       return json({ error: "Verify a fresh WhatsApp code before setting a new PIN." }, 403);
     }
+    const { data: recoveryRequest } = await admin.from("mc_clinic_pin_recovery_requests")
+      .select("id,status").eq("id", requestId).maybeSingle();
+    if (!recoveryRequest || recoveryRequest.status !== "in_review") return json({ error: "This recovery request is no longer active. Please start again." }, 409);
+    // Atomically consume the verified challenge before changing the credential;
+    // this prevents a verified OTP from being replayed to set multiple PINs.
+    const { data: consumed, error: consumeError } = await admin.from("mc_clinic_pin_recovery_challenges")
+      .update({ status: "expired" }).eq("id", challengeId).eq("status", "verified").select("id").maybeSingle();
+    if (consumeError || !consumed) return json({ error: "This WhatsApp code has already been used. Request a new code." }, 409);
     const hash = await bcrypt.hash(newPin, 12);
     const { error: updateError } = await admin.from("mc_clinic_accounts").update({
       pin_hash: hash, pin_hash_scheme: "bcrypt", pin_hash_updated_at: new Date().toISOString(),
       pin_failed_attempts: 0, pin_locked_until: null,
     }).eq("clinic_id", challenge.clinic_id).eq("account_status", "active");
-    if (updateError) return json({ error: "Your PIN could not be reset. Please try again." }, 503);
-    await admin.from("mc_clinic_pin_recovery_requests").update({ status: "completed", resolved_at: new Date().toISOString() }).eq("id", requestId);
+    if (updateError) return json({ error: "Your PIN could not be reset. Please request a new recovery code." }, 503);
+    await admin.from("mc_clinic_pin_recovery_requests").update({ status: "completed", resolved_at: new Date().toISOString() }).eq("id", requestId).eq("status", "in_review");
     await admin.from("mc_clinic_pin_security_audit").insert({ clinic_id: challenge.clinic_id, action: "pin_reset_by_whatsapp", recovery_request_id: requestId });
     return json({ ok: true, status: "completed" });
   }
