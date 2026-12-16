@@ -96,8 +96,23 @@ export async function signInWithClinicPin(identifier: string, pin: string): Prom
     : { phone: clean, pin };
   const { data, error } = await supabase.functions.invoke("clinic-phone-login", { body: payload });
   if (error) throw new Error(errorMessage(error, "Sign-in failed."));
-  if (!data?.access_token || !data?.refresh_token) throw new Error(data?.error ?? "Sign-in failed.");
-  await finishPhoneSession(data.access_token, data.refresh_token);
+
+  // The current secure phone-login function returns a one-time hashed token,
+  // not raw access/refresh tokens. Verify it through Supabase Auth so account
+  // switching establishes the selected account's session instead of retaining
+  // the previously active account's session.
+  if (typeof data?.hashed_token === "string" && data.hashed_token) {
+    const { error: verifyError } = await supabase.auth.verifyOtp({
+      token_hash: data.hashed_token,
+      type: "email",
+    });
+    if (verifyError) throw new Error("Phone sign-in could not be completed. Please try again.");
+  } else if (typeof data?.access_token === "string" && typeof data?.refresh_token === "string") {
+    // Backward compatibility while older deployed function versions roll forward.
+    await finishPhoneSession(data.access_token, data.refresh_token);
+  } else {
+    throw new Error(data?.error ?? "Sign-in failed.");
+  }
   return loadSignedInClinicPerson();
 }
 
