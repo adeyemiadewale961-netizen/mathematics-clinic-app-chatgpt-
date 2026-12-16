@@ -496,7 +496,7 @@ export function Shell({ children }: { children: ReactNode }) {
               </button>
               <button className="min-w-0 flex-1 text-left" onClick={() => push({ name: "profile" })}>
                 <span className="block truncate text-sm font-semibold">{me?.fullName}</span>
-                <span className="block text-[11px] text-paper/70">{me ? compactId(me.id) : ""}</span>
+                <span className="block truncate text-[11px] text-paper/70">{me?.id ? `Clinic ID: ${compactId(me.id)}` : ""}</span>
               </button>
               {shown("header.points") ? <span className="text-xs font-semibold tabular-nums">{me?.points ?? 0} pts</span> : null}
               {shown("header.coins") ? <button className="inline-flex items-center gap-1 text-xs font-semibold text-clinic tabular-nums" onClick={() => push({ name: "coins" })}><Coins className="size-4" />{me?.coins ?? 0}</button> : null}
@@ -716,7 +716,7 @@ export function Shell({ children }: { children: ReactNode }) {
                       <img src={account.photo || logo} alt="" className="size-10 rounded-full object-cover" />
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-sm font-semibold">{account.fullName}</span>
-                        <span className="block text-xs text-muted">{account.role ? `${account.role[0].toUpperCase()}${account.role.slice(1)} account` : "Clinic account"} · {compactId(account.id)}</span>
+                        <span className="block text-xs text-muted">{account.role ? `${account.role[0].toUpperCase()}${account.role.slice(1)} account` : "Clinic account"} · Clinic ID: {compactId(account.id)}</span>
                       </span>
                       {isActive ? <span className="shrink-0 rounded-full bg-clinic/15 px-2 py-1 text-[10px] font-bold text-clinic">Active now</span> : <span className="shrink-0 text-xs font-semibold text-clinic">Switch</span>}
                     </button>
