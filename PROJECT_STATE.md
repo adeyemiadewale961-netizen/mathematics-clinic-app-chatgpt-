@@ -77,6 +77,17 @@ Names only. Secret values are held in Supabase Secrets / GitHub Secrets and must
 - All three pending SQL migrations (automatic scheduling/finance, Question Bank taxonomy/revisions, OneSignal queue dispatch) have been applied successfully to the live Supabase project. All 28 repository Edge Functions, including `clinic-workflows`, `question-bank`, and `onesignal-dispatch`, are ACTIVE.
 - Final verified CI for `4ef6d5cb136a5b590765bcbafaf636545d6b7587`: `npm run typecheck`, `npm run check:auth`, `npm test`, `npm run lint`, and `npm run build:web` all passed. Validation run `47553942596` and production verification run `47553942625` both succeeded. All five checks passed; the production run generated the compiled WebView artifact.
 
+
+## Parent–child linking correction — 2026-12-16
+
+- The earlier parent-link implementation was not the required two-sided consent flow: a student could enter a parent's registered phone and the server directly created a link. This did not meet the agreed parent approval and child-entered verification-code process.
+- Added private server-only table `mc_family_link_requests` with pending, awaiting-code, approved, declined and expired states; one-time code hashes, ten-minute expiry and attempt limits. Migration `parent_child_two_sided_verification` was applied to the live Supabase project.
+- Updated `clinic-family-links` Edge Function to support Clinic-ID link requests from either side, parent-only one-time code generation, child-only code confirmation, request listing and notification. Direct phone-number linking now returns a deprecation response instead of silently linking accounts. Function deployed ACTIVE as version 10 with JWT verification enabled.
+- Updated Parent Desk to have **Parent** then **Children** tabs, with horizontally scrollable **Child 1, Child 2, Child 3...** subtabs. Added parent entry of a child's Clinic ID and code generation for pending requests. Added student entry of a parent's Clinic ID, request submission, request refresh and code confirmation.
+- Database currently reports zero approved parent-child links, so no live family-link relationship has yet been demonstrated.
+- **Not yet verified end-to-end:** request notification delivery, parent code generation from the live UI, child code confirmation, and dashboard appearance after approval. Do not mark parent-child linking complete until tested with the actual parent and child accounts and CI/deployment pass.
+- The saved agenda's Tasks 1–3 remain recorded as complete (Paystack, YouTube subscription verification, and competition/practice/Question Bank workflows). Task 4 must not be treated as fully verified for parent-child linking until the above end-to-end test passes.
+
 ## WebView packaging
 
 - Vite uses `base: "./"` so compiled asset references are relative and resolve from the Android WebView app-assets directory.
