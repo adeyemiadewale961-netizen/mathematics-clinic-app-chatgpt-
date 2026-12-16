@@ -93,7 +93,7 @@ test("PIN recovery uses WhatsApp OTP with secure administrator fallback and neve
   assert.ok(clinicAuth.includes('action: "fallback_to_admin"'));
   assert.ok(recoveryFunction.includes("META_WHATSAPP_ACCESS_TOKEN"));
   assert.ok(recoveryFunction.includes("META_WHATSAPP_PHONE_NUMBER_ID"));
-  assert.ok(recoveryFunction.includes("whatsapp_pin_recovery_otp"));
+  assert.ok(recoveryFunction.includes("clinic_pin_recovery_otp"));
   assert.ok(recoveryFunction.includes("mc_consume_pin_recovery_otp"));
   assert.ok(recoveryFunction.includes("bcrypt.hash(newPin, 12)"));
   assert.ok(recoveryFunction.includes("X-Hub-Signature-256") || recoveryFunction.includes("x-hub-signature-256"));
