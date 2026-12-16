@@ -84,8 +84,8 @@ Deno.serve(async (request: Request) => {
   const phone = canonicalPhone(identifier);
   const pin = typeof body.pin === "string" ? body.pin : "";
   const clinicId = typeof body.clinic_id === "string" ? body.clinic_id.trim().toUpperCase().replace(/\s+/g, "") : "";
-  if (phone.length < 8 || phone.length > 15 || !/^\d{4}$/.test(pin)) {
-    return json({ error: "Enter your registered phone number and four-digit PIN. Email sign-in uses the Director password login." }, 400);
+  if ((!phone && !clinicId) || (phone && (phone.length < 8 || phone.length > 15)) || !/^\d{4}$/.test(pin)) {
+    return json({ error: "Enter your phone number or Clinic ID and four-digit PIN." }, 400);
   }
   if (clinicId && !/^[A-Z]{2,5}\d{1,12}$/.test(clinicId)) {
     return json({ error: "Enter a valid Clinic ID." }, 400);
@@ -93,7 +93,7 @@ Deno.serve(async (request: Request) => {
 
 
   try {
-    const identifierKey = clinicId ? `${clinicId}:${phone}` : phone;
+    const identifierKey = clinicId ? `${clinicId}:${phone || "clinic-id-only"}` : phone;
     const identifierLimit = await consumeRateLimit(admin, "phone_login_identifier", identifierKey, 10, 900);
     if (!identifierLimit.allowed) return json({ error: "Too many sign-in attempts. Please wait before trying again." }, 429);
     const ip = requestIp(request);
@@ -105,13 +105,13 @@ Deno.serve(async (request: Request) => {
     return json({ error: "Sign-in protection is temporarily unavailable. Please try again shortly." }, 503);
   }
 
-  const phoneValues = phoneLookupValues(identifier);
+  const phoneValues = phone ? phoneLookupValues(identifier) : [];
   let accountQuery = admin
     .from("mc_clinic_accounts")
     .select("clinic_id, pin_hash, pin_hash_scheme, account_status")
-    .eq("account_status", "active")
-    .in("phone", phoneValues);
+    .eq("account_status", "active");
   if (clinicId) accountQuery = accountQuery.eq("clinic_id", clinicId);
+  if (phone) accountQuery = accountQuery.in("phone", phoneValues);
   const { data: phoneAccounts, error: phoneAccountError } = await accountQuery.limit(20);
   if (phoneAccountError) return json({ error: "Sign-in is temporarily unavailable. Please try again." }, 503);
 
@@ -119,19 +119,19 @@ Deno.serve(async (request: Request) => {
   // supplies their own Clinic ID and PIN. A shared phone alone never grants
   // access to a linked child's account.
   let guardianAccounts: typeof phoneAccounts = [];
-  if (clinicId) {
+  if (phone && clinicId) {
     const { data, error } = await admin
       .from("mc_clinic_accounts")
       .select("clinic_id, pin_hash, pin_hash_scheme, account_status")
       .eq("account_status", "active")
       .eq("clinic_id", clinicId)
-      .in("parent_phone", phoneLookupValues(identifier))
+      .in("parent_phone", phoneValues)
       .limit(1);
     if (error) return json({ error: "Sign-in is temporarily unavailable. Please try again." }, 503);
     guardianAccounts = data ?? [];
   }
   const accounts = [...new Map([...(phoneAccounts ?? []), ...guardianAccounts].map((account) => [account.clinic_id, account])).values()];
-  if (!accounts.length) return json({ error: "Phone number or PIN is incorrect." }, 401);
+  if (!accounts.length) return json({ error: "Phone number, Clinic ID or PIN is incorrect." }, 401);
 
   const matches: typeof accounts = [];
   for (const account of accounts) {
@@ -165,7 +165,7 @@ Deno.serve(async (request: Request) => {
         clinic_id: account.clinic_id, action: "pin_verification_failed",
       });
     }
-    return json({ error: "Phone number or PIN is incorrect." }, 401);
+    return json({ error: "Phone number, Clinic ID or PIN is incorrect." }, 401);
   }
 
   const account = matches[0];
@@ -197,7 +197,7 @@ Deno.serve(async (request: Request) => {
   // Upgrade an older phone-only identity to a private synthetic email alias.
   // This keeps its existing Clinic ID, role, PIN hash and records unchanged.
   if (!authEmail) {
-    const legacyEmail = await syntheticEmail(phone);
+    const legacyEmail = await syntheticEmail(phone || clinicId);
     const { data: migrated, error: migrateError } = await admin.auth.admin.updateUserById(identity.user_id, {
       email: legacyEmail,
       email_confirm: true,
