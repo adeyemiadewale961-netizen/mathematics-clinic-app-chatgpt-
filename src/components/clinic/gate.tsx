@@ -528,7 +528,7 @@ export function Gate({ forcePasswordRecovery = false, onPasswordRecoveryComplete
         setConfirmNewPassword("");
         setPassword("");
         setMode("enter");
-        setError("Director password saved. Sign in with the Director email and your new password.");
+        setError("Director access is through Sign in with Google.");
       }}>
         <h2 className="font-semibold">Set Director password</h2>
         <SecretField value={newPassword} onChange={(event) => setNewPassword(event.target.value)} placeholder="New password (at least 8 characters)" aria-label="New Director password" autoComplete="new-password" />
@@ -541,7 +541,7 @@ export function Gate({ forcePasswordRecovery = false, onPasswordRecoveryComplete
         <div className="mt-6 space-y-3 rounded-2xl border border-line bg-card p-4">
           <p className="font-semibold">Free PIN recovery</p>
           <p className="text-sm text-muted">
-            Student, teacher and parent accounts use phone number and PIN only. If a phone-only user forgets a PIN, the Clinic administrator must verify the account and assist with recovery. The Director uses a separate email-and-password sign-in.
+            Student, teacher and parent accounts can use their phone number or Clinic ID with their 4-digit PIN. The Director signs in with Google.
           </p>
           <p className="text-sm text-muted">PIN recovery is not yet automated in this build.</p>
         </div>
