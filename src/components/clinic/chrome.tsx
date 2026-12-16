@@ -256,20 +256,26 @@ export function Shell({ children }: { children: ReactNode }) {
   }, []);
 
   const [menuMain, setMenuMain] = useState<TabId[]>(DEFAULT_MAIN_TABS);
+  const [menuMore, setMenuMore] = useState<TabId[]>(DEFAULT_MORE_TABS);
   const [menuHidden, setMenuHidden] = useState<TabId[]>(DEFAULT_HIDDEN_TABS);
   useEffect(() => {
     let live = true;
     const load = async () => {
       if (!supabase) return;
-      const { data } = await supabase.from("mc_customer_menu_layout").select("menu_key,item_order").in("menu_key",["main","hidden"]);
+      const { data } = await supabase.from("mc_customer_menu_layout").select("menu_key,item_order").in("menu_key",["main","more","hidden"]);
       if (live && data) {
         const mainRow = data.find((row) => row.menu_key === "main");
+        const moreRow = data.find((row) => row.menu_key === "more");
         const hiddenRow = data.find((row) => row.menu_key === "hidden");
         const allowed = TABS.map((item) => item.id).filter((id) => id !== "more");
         if (mainRow?.item_order?.length) {
           const main = [...new Set((mainRow.item_order as string[]).filter((id): id is TabId => allowed.includes(id as Exclude<TabId, "more">)))];
           if (!main.includes("home")) main.unshift("home");
           setMenuMain(main);
+        }
+        if (moreRow?.item_order) {
+          const more = [...new Set((moreRow.item_order as string[]).filter((id): id is TabId => allowed.includes(id as Exclude<TabId, "more">)))];
+          setMenuMore(more);
         }
         if (hiddenRow?.item_order) {
           const hidden = [...new Set((hiddenRow.item_order as string[]).filter((id): id is TabId => allowed.includes(id as Exclude<TabId, "more">)))].filter((id) => id !== "home");
@@ -282,9 +288,9 @@ export function Shell({ children }: { children: ReactNode }) {
     window.addEventListener("mc-menu-layout-updated", update);
     return () => { live = false; window.removeEventListener("mc-menu-layout-updated", update); };
   }, []);
-  const tabs = [...menuMain, "more" as TabId]
+  const tabs = [...menuMain, ...menuMore.filter((id) => !menuMain.includes(id))]
     .map((id) => TABS.find((tab) => tab.id === id))
-    .filter((tab): tab is (typeof TABS)[number] => Boolean(tab && (tab.id === "more" || !menuHidden.includes(tab.id)) && shown(tab.feature) && (tab.id !== "sponsor" || me?.role !== "student")))
+    .filter((tab): tab is (typeof TABS)[number] => Boolean(tab && tab.id !== "more" && !menuHidden.includes(tab.id) && shown(tab.feature) && (tab.id !== "sponsor" || me?.role !== "student")))
     .map((tab) => tab.id === "lessons" ? { ...tab, label: me?.role === "student" ? "Lessons" : "Academic" } : tab.id === "difficult" ? { ...tab, label: "Submit" } : tab);
   const [progressReminderDay, setProgressReminderDay] = useState(() => new Intl.DateTimeFormat("en-NG", { timeZone: "Africa/Lagos", weekday: "short" }).format(new Date()));
   useEffect(() => {
