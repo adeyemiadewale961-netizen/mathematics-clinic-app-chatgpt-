@@ -90,3 +90,9 @@ verify_jwt = true
 # Account loading signs private profile-photo URLs server-side.
 [functions.clinic-account]
 verify_jwt = true
+
+
+# Public PIN recovery start/OTP endpoints enforce their own rate limits and verification;
+# Meta webhook requests are authenticated by the X-Hub-Signature-256 HMAC in the handler.
+[functions.clinic-pin-recovery]
+verify_jwt = false
