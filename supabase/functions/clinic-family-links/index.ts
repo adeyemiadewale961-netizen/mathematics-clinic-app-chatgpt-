@@ -51,175 +51,118 @@ Deno.serve(async (request: Request) => {
   };
 
   if (body.action === "request_link") {
-    if (!ownAccount || ownAccount.account_status !== "active" || !["parent", "student"].includes(ownAccount.account_role)) {
-      return reply({ error: "Only an active parent or student account can request a family link." }, 403);
-    }
+    if (!ownAccount || ownAccount.account_status !== "active" || !["parent", "student"].includes(ownAccount.account_role)) return reply({ error: "Only active parent and student accounts can link." }, 403);
     const otherId = asText(body.other_clinic_id, 32).toUpperCase().replace(/\\s+/g, "");
-    if (!otherId) return reply({ error: "Enter the other person's Clinic ID." }, 400);
+    if (!otherId || otherId === ownAccount.clinic_id) return reply({ error: "Enter the other person's Clinic ID." }, 400);
     const otherRole = ownAccount.account_role === "student" ? "parent" : "student";
-    const { data: other, error: otherError } = await admin.from("mc_clinic_accounts")
-      .select("clinic_id,account_role,account_status,full_name,birth_year,birth_month,birth_day").eq("clinic_id", otherId).maybeSingle();
-    if (otherError || !other || other.account_role !== otherRole || other.account_status !== "active") {
-      return reply({ error: otherRole === "parent" ? "No active parent account was found with that Clinic ID." : "No active student account was found with that Clinic ID." }, 404);
-    }
+    const { data: other } = await admin.from("mc_clinic_accounts").select("clinic_id,account_role,account_status,full_name,birth_year,birth_month,birth_day").eq("clinic_id", otherId).maybeSingle();
+    if (!other || other.account_role !== otherRole || other.account_status !== "active") return reply({ error: otherRole === "parent" ? "No active parent account was found with that Clinic ID." : "No active student account was found with that Clinic ID." }, 404);
     const childId = ownAccount.account_role === "student" ? ownAccount.clinic_id : other.clinic_id;
     const parentId = ownAccount.account_role === "parent" ? ownAccount.clinic_id : other.clinic_id;
-    const childAccount = ownAccount.account_role === "student" ? ownAccount : other;
-    const parentAccount = ownAccount.account_role === "parent" ? ownAccount : other;
-    const birthDate = (account: {birth_year?:number|null;birth_month?:number|null;birth_day?:number|null}) => {
-      const y = Number(account.birth_year), m = Number(account.birth_month), d = Number(account.birth_day);
-      if (!Number.isInteger(y) || y < 1900 || !Number.isInteger(m) || m < 1 || m > 12 || !Number.isInteger(d) || d < 1 || d > 31) return null;
-      const value = new Date(Date.UTC(y, m - 1, d));
-      return value.getUTCFullYear() === y && value.getUTCMonth() === m - 1 && value.getUTCDate() === d ? value : null;
+    const child = ownAccount.account_role === "student" ? ownAccount : other;
+    const parent = ownAccount.account_role === "parent" ? ownAccount : other;
+    const validDob = (x: {birth_year?:number|null;birth_month?:number|null;birth_day?:number|null}) => {
+      const y=Number(x.birth_year),m=Number(x.birth_month),d=Number(x.birth_day);
+      if(!Number.isInteger(y)||y<1900||!Number.isInteger(m)||m<1||m>12||!Number.isInteger(d)||d<1||d>31)return null;
+      const v=new Date(Date.UTC(y,m-1,d));return v.getUTCFullYear()===y&&v.getUTCMonth()===m-1&&v.getUTCDate()===d?v:null;
     };
-    const childDob = birthDate(childAccount), parentDob = birthDate(parentAccount);
-    if (!childDob || !parentDob) return reply({ error: "The date of birth on both accounts must be verified before family linking. Please contact Customer Care." }, 400);
-    const minimumParentDob = new Date(childDob.getTime());
-    minimumParentDob.setUTCFullYear(minimumParentDob.getUTCFullYear() - 12);
-    if (parentDob.getTime() > minimumParentDob.getTime()) return reply({ error: "The parent account must be at least 12 years older than the student. Contact Customer Care if the details are incorrect." }, 403);
-    const { data: existing } = await admin.from("mc_parent_child_links").select("parent_clinic_id")
-      .eq("child_clinic_id", childId).maybeSingle();
-    if (existing) return reply({ error: existing.parent_clinic_id === parentId ? "These accounts are already linked." : "This child is already linked to another parent. Contact Customer Care to review the existing link." }, 409);
-    const { data: pending } = await admin.from("mc_family_link_requests").select("id")
-      .eq("child_clinic_id", childId).eq("parent_clinic_id", parentId)
-      .in("status", ["pending_parent_code", "awaiting_child_code"]).maybeSingle();
-    if (pending) return reply({ ok: true, request_id: pending.id, message: "A family-link request is already waiting for approval." });
-    const { data: created, error: createError } = await admin.from("mc_family_link_requests")
-      .insert({ child_clinic_id: childId, parent_clinic_id: parentId, requested_by_user_id: userId })
-      .select("id").single();
-    if (createError || !created) return reply({ error: "The family-link request could not be created." }, 503);
-    const recipientClinicId = ownAccount.account_role === "student" ? parentId : childId;
-    const { data: recipient } = await admin.from("mc_clinic_auth_identities").select("user_id")
-      .eq("clinic_id", recipientClinicId).limit(1).maybeSingle();
-    if (recipient?.user_id) await notifyUser(recipient.user_id, "Family-link request received",
-      ownAccount.account_role === "student" ? "A student has requested to link to your parent account. Review the request and generate a verification code if you recognise the child." : "A parent has requested to link your student account. Review the request and enter the verification code shared by the parent.",
-      { type: "family_link_request", request_id: created.id }, "family-link-request:" + created.id + ":" + recipient.user_id);
-    return reply({ ok: true, request_id: created.id, message: "Request sent. The other account must review it before linking can finish." });
+    const cd=validDob(child),pd=validDob(parent);
+    if(!cd||!pd)return reply({error:"The date of birth on both accounts must be verified before linking. Please contact Customer Care."},400);
+    const min=new Date(cd.getTime());min.setUTCFullYear(min.getUTCFullYear()-12);
+    if(pd.getTime()>min.getTime())return reply({error:"The parent account must be at least 12 years older than the student. Contact Customer Care if the details are incorrect."},403);
+    const {data:existing}=await admin.from("mc_parent_child_links").select("parent_clinic_id").eq("child_clinic_id",childId).maybeSingle();
+    if(existing)return reply({error:existing.parent_clinic_id===parentId?"These accounts are already linked.":"This child is already linked to another parent. Contact Customer Care."},409);
+    const {data:pending}=await admin.from("mc_family_link_requests").select("id").eq("child_clinic_id",childId).eq("parent_clinic_id",parentId).eq("status","pending_confirmation").maybeSingle();
+    if(pending)return reply({ok:true,request_id:pending.id,message:"A link request is already waiting for confirmation. It will remain until accepted or declined."});
+    const {data:created,error:createError}=await admin.from("mc_family_link_requests").insert({child_clinic_id:childId,parent_clinic_id:parentId,requested_by_user_id:userId,status:"pending_confirmation",code_hash:null,code_expires_at:null,code_attempts:0}).select("id").single();
+    if(createError||!created)return reply({error:"The family-link request could not be created."},503);
+    const recipientClinicId=ownAccount.account_role==="student"?parentId:childId;
+    const {data:recipient}=await admin.from("mc_clinic_auth_identities").select("user_id").eq("clinic_id",recipientClinicId).limit(1).maybeSingle();
+    if(recipient?.user_id)await notifyUser(recipient.user_id,"Parent–child link request",ownAccount.full_name+" wants to link your Mathematics Clinic accounts. Open Notifications or the Parents/Children area to accept or decline.",{type:"family_link_request",request_id:created.id},"family-link-request:"+created.id+":"+recipient.user_id);
+    return reply({ok:true,request_id:created.id,message:"Request sent. It will stay in Notifications until the other account responds."});
   }
 
   if (body.action === "list_link_requests") {
-    if (!ownAccount || !["parent", "student"].includes(ownAccount.account_role)) return reply({ error: "Family-link requests are only available to parents and students." }, 403);
-    const column = ownAccount.account_role === "parent" ? "parent_clinic_id" : "child_clinic_id";
-    const { data, error } = await admin.from("mc_family_link_requests")
-      .select("id,child_clinic_id,parent_clinic_id,status,created_at,code_expires_at")
-      .eq(column, ownAccount.clinic_id).in("status", ["pending_parent_code", "awaiting_child_code"])
-      .order("created_at", { ascending: false });
-    if (error) return reply({ error: "Family-link requests could not be loaded." }, 503);
-    const rows = await Promise.all((data ?? []).map(async (row) => {
-      const otherId = ownAccount.account_role === "parent" ? row.child_clinic_id : row.parent_clinic_id;
-      const { data: other } = await admin.from("mc_clinic_accounts").select("full_name")
-        .eq("clinic_id", otherId).maybeSingle();
-      return { ...row, other_name: other?.full_name ?? "", other_clinic_id: otherId };
+    if (!ownAccount || !["parent","student"].includes(ownAccount.account_role)) return reply({error:"Family-link requests are only available to parents and students."},403);
+    const column=ownAccount.account_role==="parent"?"parent_clinic_id":"child_clinic_id";
+    const {data,error}=await admin.from("mc_family_link_requests").select("id,child_clinic_id,parent_clinic_id,status,created_at,requested_by_user_id").eq(column,ownAccount.clinic_id).eq("status","pending_confirmation").order("created_at",{ascending:false});
+    if(error)return reply({error:"Family-link requests could not be loaded."},503);
+    const rows=await Promise.all((data??[]).map(async(row)=>{
+      const otherId=ownAccount.account_role==="parent"?row.child_clinic_id:row.parent_clinic_id;
+      const {data:other}=await admin.from("mc_clinic_accounts").select("full_name").eq("clinic_id",otherId).maybeSingle();
+      return {...row,other_name:other?.full_name??"",other_clinic_id:otherId,can_accept:row.requested_by_user_id!==userId};
     }));
-    return reply({ ok: true, requests: rows });
+    return reply({ok:true,requests:rows});
   }
 
-  if (body.action === "generate_link_code") {
-    if (!ownAccount || ownAccount.account_role !== "parent" || ownAccount.account_status !== "active") return reply({ error: "Only the parent account can generate the verification code." }, 403);
-    const requestId = asText(body.request_id, 64);
-    const { data: linkRequest, error } = await admin.from("mc_family_link_requests").select("*")
-      .eq("id", requestId).eq("parent_clinic_id", ownAccount.clinic_id).eq("status", "pending_parent_code").maybeSingle();
-    if (error || !linkRequest) return reply({ error: "This request is no longer waiting for a parent code." }, 404);
-    const random = new Uint32Array(1);
-    crypto.getRandomValues(random);
-    const code = String(random[0] % 1000000).padStart(6, "0");
-    const expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString();
-    const { error: updateError } = await admin.from("mc_family_link_requests").update({
-      status: "awaiting_child_code", code_hash: await hashCode(code), code_expires_at: expiresAt,
-      code_attempts: 0, updated_at: new Date().toISOString(),
-    }).eq("id", requestId);
-    if (updateError) return reply({ error: "The verification code could not be generated." }, 503);
-    const { data: childIdentity } = await admin.from("mc_clinic_auth_identities").select("user_id")
-      .eq("clinic_id", linkRequest.child_clinic_id).limit(1).maybeSingle();
-    if (childIdentity?.user_id) await notifyUser(childIdentity.user_id, "Your parent has approved the link request",
-      "Your parent has generated a verification code. Ask them for the six-digit code and enter it in Link Parent to finish linking.",
-      { type: "family_link_code_ready", request_id: requestId }, "family-link-code-ready:" + requestId);
-    return reply({ ok: true, code, expires_at: expiresAt, message: "Share this six-digit code with the child. It expires in 10 minutes and can be used once." });
+  if (body.action === "accept_link_request") {
+    if(!ownAccount||ownAccount.account_status!=="active"||!["parent","student"].includes(ownAccount.account_role))return reply({error:"Only an active parent or student can accept a family link."},403);
+    const requestId=asText(body.request_id,64);
+    const column=ownAccount.account_role==="parent"?"parent_clinic_id":"child_clinic_id";
+    const {data:linkRequest,error}=await admin.from("mc_family_link_requests").select("*").eq("id",requestId).eq(column,ownAccount.clinic_id).eq("status","pending_confirmation").maybeSingle();
+    if(error||!linkRequest)return reply({error:"This request is no longer waiting for your confirmation."},404);
+    if(linkRequest.requested_by_user_id===userId)return reply({error:"The other account must accept this request."},403);
+    const {data:existing}=await admin.from("mc_parent_child_links").select("parent_clinic_id").eq("child_clinic_id",linkRequest.child_clinic_id).maybeSingle();
+    if(existing&&existing.parent_clinic_id!==linkRequest.parent_clinic_id)return reply({error:"This child is already linked to another parent. Contact Customer Care."},409);
+    if(!existing){
+      const {error:insertError}=await admin.from("mc_parent_child_links").insert({child_clinic_id:linkRequest.child_clinic_id,parent_clinic_id:linkRequest.parent_clinic_id,linked_by:userId});
+      if(insertError)return reply({error:"The family link could not be saved. Please try again."},503);
+    }
+    const {error:updateError}=await admin.from("mc_family_link_requests").update({status:"accepted",code_hash:null,code_expires_at:null,confirmed_at:new Date().toISOString(),updated_at:new Date().toISOString()}).eq("id",requestId).eq("status","pending_confirmation");
+    if(updateError)return reply({error:"The link was created but its request status could not be updated. Refresh the page."},503);
+    const {data:requester}=await admin.from("mc_clinic_auth_identities").select("user_id").eq("user_id",linkRequest.requested_by_user_id).maybeSingle();
+    if(requester?.user_id)await notifyUser(requester.user_id,"Parent–child accounts linked","The other account accepted your request. Your family link is now active.",{type:"family_link_confirmed",request_id:requestId},"family-link-confirmed:"+requestId);
+    return reply({ok:true,message:"Parent and child accounts are now linked."});
   }
 
-  if (body.action === "confirm_link_code") {
-    if (!ownAccount || ownAccount.account_role !== "student" || ownAccount.account_status !== "active") return reply({ error: "Only the child student account can enter the verification code." }, 403);
-    const requestId = asText(body.request_id, 64);
-    const code = asText(body.code, 6);
-    if (!/^\\d{6}$/.test(code)) return reply({ error: "Enter the six-digit code from your parent." }, 400);
-    const { data: linkRequest, error } = await admin.from("mc_family_link_requests").select("*")
-      .eq("id", requestId).eq("child_clinic_id", ownAccount.clinic_id).eq("status", "awaiting_child_code").maybeSingle();
-    if (error || !linkRequest) return reply({ error: "No active parent verification request was found." }, 404);
-    if (!linkRequest.code_expires_at || new Date(linkRequest.code_expires_at).getTime() < Date.now()) {
-      await admin.from("mc_family_link_requests").update({ status: "expired", code_hash: null, updated_at: new Date().toISOString() }).eq("id", requestId);
-      return reply({ error: "This code has expired. Ask your parent to generate a new one." }, 410);
-    }
-    if ((linkRequest.code_attempts ?? 0) >= 5) return reply({ error: "Too many incorrect attempts. Ask your parent to generate a new code." }, 429);
-    if (await hashCode(code) !== linkRequest.code_hash) {
-      await admin.from("mc_family_link_requests").update({ code_attempts: (linkRequest.code_attempts ?? 0) + 1, updated_at: new Date().toISOString() }).eq("id", requestId);
-      return reply({ error: "That code is incorrect. Check the six digits with your parent." }, 400);
-    }
-    const { data: existing } = await admin.from("mc_parent_child_links").select("parent_clinic_id").eq("child_clinic_id", ownAccount.clinic_id).maybeSingle();
-    if (existing && existing.parent_clinic_id !== linkRequest.parent_clinic_id) return reply({ error: "This child is already linked to another parent. Contact Customer Care." }, 409);
-    if (!existing) {
-      const { error: insertError } = await admin.from("mc_parent_child_links").insert({
-        child_clinic_id: ownAccount.clinic_id, parent_clinic_id: linkRequest.parent_clinic_id, linked_by: userId,
-      });
-      if (insertError) return reply({ error: "The family link could not be saved. Contact Customer Care if this continues." }, 503);
-    }
-    await admin.from("mc_family_link_requests").update({
-      status: "approved", code_hash: null, code_expires_at: null,
-      confirmed_at: new Date().toISOString(), updated_at: new Date().toISOString(),
-    }).eq("id", requestId);
-    const { data: parentIdentity } = await admin.from("mc_clinic_auth_identities").select("user_id")
-      .eq("clinic_id", linkRequest.parent_clinic_id).limit(1).maybeSingle();
-    if (parentIdentity?.user_id) await notifyUser(parentIdentity.user_id, "Child linked successfully",
-      ownAccount.full_name + " has entered your verification code. The family link is now active.",
-      { type: "family_link_confirmed", request_id: requestId, child_clinic_id: ownAccount.clinic_id },
-      "family-link-confirmed:" + requestId);
-    return reply({ ok: true, message: "Your parent link is now active." });
+  if (body.action === "decline_link_request") {
+    if(!ownAccount||!["parent","student"].includes(ownAccount.account_role))return reply({error:"Only a parent or student can decline a family link."},403);
+    const requestId=asText(body.request_id,64);
+    const column=ownAccount.account_role==="parent"?"parent_clinic_id":"child_clinic_id";
+    const {data:row,error}=await admin.from("mc_family_link_requests").select("id,requested_by_user_id").eq("id",requestId).eq(column,ownAccount.clinic_id).eq("status","pending_confirmation").maybeSingle();
+    if(error||!row||row.requested_by_user_id===userId)return reply({error:"This request cannot be declined from this account."},404);
+    const {error:updateError}=await admin.from("mc_family_link_requests").update({status:"declined",updated_at:new Date().toISOString()}).eq("id",requestId);
+    if(updateError)return reply({error:"The request could not be declined."},503);
+    return reply({ok:true,message:"The link request was declined."});
   }
 
-  if (body.action === "set_parent_phone") {
-    return reply({ error: "Direct phone-number linking is disabled. Use the verified Clinic ID and one-time code process." }, 410);
+  if (body.action === "create_parent_task") {
+    if(!ownAccount||ownAccount.account_role!=="parent"||ownAccount.account_status!=="active")return reply({error:"Only an active parent account can assign a child task."},403);
+    const childId=asText(body.child_clinic_id,32).toUpperCase();
+    const title=asText(body.title,120),instructions=asText(body.instructions,2000);
+    if(title.length<2)return reply({error:"Enter a task title."},400);
+    const {data:link}=await admin.from("mc_parent_child_links").select("child_clinic_id").eq("parent_clinic_id",ownAccount.clinic_id).eq("child_clinic_id",childId).maybeSingle();
+    if(!link)return reply({error:"You can only assign tasks to a child linked to your account."},403);
+    const {data:task,error}=await admin.from("mc_parent_tasks").insert({parent_clinic_id:ownAccount.clinic_id,child_clinic_id:childId,title,instructions}).select("id,title,instructions,created_at,completed_at").single();
+    if(error||!task)return reply({error:"The task could not be assigned."},503);
+    const {data:identity}=await admin.from("mc_clinic_auth_identities").select("user_id").eq("clinic_id",childId).limit(1).maybeSingle();
+    if(identity?.user_id)await notifyUser(identity.user_id,"New task from your parent",title+(instructions?" — "+instructions:""),{type:"parent_task",task_id:task.id},"parent-task:"+task.id);
+    return reply({ok:true,task,message:"Task added to the child's Parents area."});
   }
 
-  if (body.action === "set_parent_phone") {
-    const { count: failedAttempts, error: attemptsError } = await admin.from("mc_family_link_attempts")
-      .select("id", { count: "exact", head: true })
-      .eq("student_user_id", userId).eq("succeeded", false)
-      .gte("attempted_at", new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString());
-    if (attemptsError) return reply({ error: "Link attempts could not be checked." }, 503);
-    if ((failedAttempts ?? 0) >= 3) {
-      return reply({ error: "For your safety, further parent-link attempts are paused. Please contact Customer Care for help.", customer_care_required: true, attempts: failedAttempts }, 429);
-    }
-    const phone = typeof body.parent_phone === "string" ? body.parent_phone : "";
-    const { data, error } = await admin.rpc("mc_set_student_parent_phone", {
-      p_student_user_id: auth.user.id,
-      p_parent_phone: phone,
-    });
-    if (error) {
-      await admin.from("mc_family_link_attempts").insert({ student_user_id: userId, succeeded: false, error_code: error.code ?? "link_error" });
-      const { count } = await admin.from("mc_family_link_attempts").select("id", { count: "exact", head: true })
-        .eq("student_user_id", userId).eq("succeeded", false)
-        .gte("attempted_at", new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString());
-      const required = (count ?? 0) >= 3;
-      const message = error.code === "P0002" || error.code === "21000" || error.code === "22023"
-        ? error.message
-        : "The parent link could not be saved. Please try again.";
-      return reply({ error: required ? message + " Please contact Customer Care for help." : message, customer_care_required: required, attempts: count ?? 0 }, error.code === "42501" ? 403 : required ? 429 : 400);
-    }
-    await admin.from("mc_family_link_attempts").insert({ student_user_id: userId, succeeded: true });
-    if (data?.parent_clinic_id) {
-      const { data: parentIdentity } = await admin.from("mc_clinic_auth_identities")
-        .select("user_id").eq("clinic_id", data.parent_clinic_id).limit(1).maybeSingle();
-      if (parentIdentity?.user_id) {
-        await admin.from("mc_notifications").insert({
-          user_id: parentIdentity.user_id, category: "family_link",
-          title: "A student linked your parent account",
-          body: "A Mathematics Clinic student account has linked to you as a parent or guardian. Please check your Parent Desk.",
-          payload: { type: "student_parent_linked", student_clinic_id: data.student_clinic_id ?? null },
-          scheduled_for: new Date().toISOString(),
-          idempotency_key: "student-parent-linked:" + userId + ":" + parentIdentity.user_id,
-        });
-      }
-    }
-    return reply(data);
+  if (body.action === "list_parent_tasks") {
+    if(!ownAccount||!["parent","student"].includes(ownAccount.account_role))return reply({error:"Only parents and students can view family tasks."},403);
+    let query=admin.from("mc_parent_tasks").select("id,parent_clinic_id,child_clinic_id,title,instructions,created_at,completed_at");
+    query=ownAccount.account_role==="student"?query.eq("child_clinic_id",ownAccount.clinic_id):query.eq("parent_clinic_id",ownAccount.clinic_id);
+    const {data,error}=await query.order("created_at",{ascending:false}).limit(100);
+    if(error)return reply({error:"Parent tasks could not be loaded."},503);
+    const rows=await Promise.all((data??[]).map(async(task)=>{
+      const otherId=ownAccount.account_role==="student"?task.parent_clinic_id:task.child_clinic_id;
+      const {data:other}=await admin.from("mc_clinic_accounts").select("full_name").eq("clinic_id",otherId).maybeSingle();
+      return {...task,other_name:other?.full_name??""};
+    }));
+    return reply({ok:true,tasks:rows});
+  }
+
+  if (body.action === "complete_parent_task") {
+    if(!ownAccount||ownAccount.account_role!=="student"||ownAccount.account_status!=="active")return reply({error:"Only the assigned student can complete this task."},403);
+    const taskId=asText(body.task_id,64);
+    const {data:task,error}=await admin.from("mc_parent_tasks").update({completed_at:new Date().toISOString(),completed_by_user_id:userId}).eq("id",taskId).eq("child_clinic_id",ownAccount.clinic_id).is("completed_at",null).select("id").maybeSingle();
+    if(error)return reply({error:"The task could not be marked complete."},503);
+    if(!task)return reply({error:"This task is already complete or was not assigned to your account."},404);
+    const {data:parentIdentity}=await admin.from("mc_clinic_auth_identities").select("user_id").eq("clinic_id",task.parent_clinic_id).limit(1).maybeSingle();
+    if(parentIdentity?.user_id)await notifyUser(parentIdentity.user_id,"Child completed a task",ownAccount.full_name+" completed: "+task.title,{type:"parent_task_completed",task_id:task.id},"parent-task-completed:"+task.id);
+    return reply({ok:true,message:"Task marked as completed."});
   }
 
   if (body.action === "customer_care_request") {
