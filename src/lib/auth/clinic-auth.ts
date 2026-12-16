@@ -67,10 +67,13 @@ export type PhonePinRegistration = {
  * Exchanges a one-time token returned only after the server has created or
  * verified a phone+PIN account. The PIN itself is never used as an Auth password.
  */
-async function establishPhonePinSession(accessToken: string, refreshToken: string): Promise<ClinicAuthResult> {
+async function establishPhonePinSessionFromHash(tokenHash: string): Promise<ClinicAuthResult> {
   if (!supabase) return { ok: false, error: "Secure sign-in is not configured." };
-  const { error } = await supabase.auth.setSession({ access_token: accessToken, refresh_token: refreshToken });
-  if (error) return { ok: false, error: "Phone sign-in could not be completed. Please try again." };
+  const { error } = await supabase.auth.verifyOtp({ token_hash: tokenHash, type: "email" });
+  if (error) {
+    console.error("Clinic PIN session exchange failed", { message: error.message });
+    return { ok: false, error: "Phone sign-in could not be completed. Please try again." };
+  }
   return { ok: true };
 }
 
@@ -143,21 +146,12 @@ export async function signInClinicWithPhonePin(
   const { data, error } = await supabase.functions.invoke("clinic-phone-login", {
     body: { phone, pin, clinic_id: clinicId || undefined },
   });
-  let serverMessage = "";
-  if (error && !serverMessage && error instanceof Error) {
-    const context = (error as Error & { context?: unknown }).context;
-    if (context instanceof Response) {
-      try {
-        const payload = await context.clone().json() as { error?: unknown };
-        // Keep provider and backend diagnostics out of customer-facing UI.
-      } catch { /* keep provider message */ }
-    }
-    // Detailed provider errors remain in server logs only.
+  if (error || data?.ok !== true || typeof data?.hashed_token !== "string") {
+    return { ok: false, error: typeof data?.error === "string"
+      ? data.error
+      : "We could not sign you in. Check your phone number and PIN, then try again." };
   }
-  if (error || data?.ok !== true || (typeof data?.access_token !== "string" || typeof data?.refresh_token !== "string")) {
-    return { ok: false, error: "We could not sign you in. Check your phone number and PIN, then try again." };
-  }
-  const session = await establishPhonePinSession(data.access_token, data.refresh_token);
+  const session = await establishPhonePinSessionFromHash(data.hashed_token);
   return session.ok ? { ok: true, clinic_id: data.clinic_id } : session;
 }
 
