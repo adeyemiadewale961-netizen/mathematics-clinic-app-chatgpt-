@@ -43,7 +43,7 @@ const sha256 = async (value: string) => {
 const randomOtp = () => String(crypto.getRandomValues(new Uint32Array(1))[0] % 1000000).padStart(6, "0");
 const graphVersion = Deno.env.get("META_GRAPH_API_VERSION") || "v22.0";
 const templateName = Deno.env.get("META_WHATSAPP_TEMPLATE_NAME") || "clinic_pin_recovery_otp";
-const templateLanguage = Deno.env.get("META_WHATSAPP_TEMPLATE_LANGUAGE") || "en";
+const templateLanguage = Deno.env.get("META_WHATSAPP_TEMPLATE_LANGUAGE") || "en_US";
 
 async function sendWhatsApp(phone: string, otp: string) {
   const token = Deno.env.get("META_WHATSAPP_ACCESS_TOKEN");
@@ -60,7 +60,7 @@ async function sendWhatsApp(phone: string, otp: string) {
       template: {
         name: templateName,
         language: { code: templateLanguage },
-        components: [{ type: "body", parameters: [{ type: "text", text: otp }] }],
+        components: [\n          { type: "body", parameters: [{ type: "text", text: otp }] },\n          { type: "button", sub_type: "url", index: "0", parameters: [{ type: "text", text: otp }] },\n        ],
       },
     }),
   });
