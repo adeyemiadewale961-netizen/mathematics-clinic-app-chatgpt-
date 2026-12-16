@@ -406,6 +406,50 @@ export function MultiplicationControls() {
   );
 }
 
+
+
+function PinRecoveryQueue() {
+  const [items, setItems] = useState<Array<{id:string;clinic_id:string;full_name:string;account_role:string;phone:string;recovery_method:string;status:string;delivery_status:string;created_at:string}>>([]);
+  const [pins, setPins] = useState<Record<string,string>>({});
+  const [notes, setNotes] = useState<Record<string,string>>({});
+  const [loading, setLoading] = useState(true);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [error, setError] = useState("");
+  const refresh = useCallback(async () => {
+    if (!supabase) { setError("Secure recovery service is unavailable."); setLoading(false); return; }
+    setLoading(true);
+    const { data, error: invokeError } = await supabase.functions.invoke("clinic-pin-recovery", { body: { action: "admin_list" } });
+    if (invokeError || data?.ok !== true) setError(typeof data?.error === "string" ? data.error : "Recovery requests could not be loaded.");
+    else { setItems(data.requests ?? []); setError(""); }
+    setLoading(false);
+  }, []);
+  useEffect(() => { void refresh(); }, [refresh]);
+  const reset = async (id:string) => {
+    const pin = pins[id] ?? "";
+    if (!/^\\d{4}$/.test(pin)) { setError("Enter a four-digit temporary PIN."); return; }
+    setBusyId(id); setError("");
+    const { data, error: invokeError } = await supabase!.functions.invoke("clinic-pin-recovery", { body: { action: "admin_reset_pin", request_id: id, new_pin: pin, admin_note: notes[id] ?? "" } });
+    setBusyId(null);
+    if (invokeError || data?.ok !== true) { setError(typeof data?.error === "string" ? data.error : "The PIN could not be reset."); return; }
+    setPins(prev => ({ ...prev, [id]: "" }));
+    await refresh();
+  };
+  return <Card>
+    <div className="flex items-center justify-between gap-2"><h3 className="font-semibold">WhatsApp PIN recovery requests</h3><Btn tone="ghost" onClick={() => void refresh()} disabled={loading}>Refresh</Btn></div>
+    <p className="mt-1 text-xs text-muted">Requests that could not be completed through WhatsApp. Verify the member's identity before issuing a temporary PIN. The system never displays the old PIN.</p>
+    {error ? <p role="alert" className="mt-2 text-sm text-miss">{error}</p> : null}
+    {loading ? <p className="mt-3 text-sm text-muted">Loading requests…</p> : null}
+    {!loading && items.length === 0 ? <p className="mt-3 text-sm text-muted">There are no pending PIN recovery requests.</p> : null}
+    {items.map(item => <div key={item.id} className="mt-3 space-y-2 rounded-xl border border-line p-3">
+      <div className="flex flex-wrap items-center justify-between gap-2"><strong className="text-sm">{item.full_name} · {item.clinic_id}</strong><span className="text-xs text-muted">{item.status} · {item.delivery_status}</span></div>
+      <p className="text-xs text-muted">{item.account_role} · {item.phone || "No registered phone"} · {new Date(item.created_at).toLocaleString()}</p>
+      <Field value={pins[item.id] ?? ""} onChange={e => setPins(prev => ({...prev,[item.id]:e.target.value.replace(/\\D/g,"").slice(0,4)}))} inputMode="numeric" placeholder="Set 4-digit temporary PIN" aria-label="Temporary PIN" />
+      <Field value={notes[item.id] ?? ""} onChange={e => setNotes(prev => ({...prev,[item.id]:e.target.value}))} placeholder="Identity check / admin note" aria-label="Administrator note" />
+      <Btn className="w-full" disabled={busyId===item.id || (pins[item.id] ?? "").length!==4} onClick={() => void reset(item.id)}>{busyId===item.id ? "Resetting PIN…" : "Verify identity and reset PIN"}</Btn>
+    </div>)}
+  </Card>;
+}
+
 export function AdminScreen() {
   const me = useClinic((s) => s.me());
   const hidden = useClinic((s) => s.hidden);
@@ -472,8 +516,8 @@ export function AdminScreen() {
   const [options, setOptions] = useState("10,20,30,40,50");
   const [correct, setCorrect] = useState<Choice>("C");
   const [level, setLevel] = useState<Level>(2);
-  const [deskSection, setDeskSection] = useState<"controls"|"questionBank"|"finance"|"media"|"people"|"multiplication">("controls");
-  const deskSections = [["controls","App controls"],["questionBank","Question Bank"],["finance","Finance"],["media","Media & adverts"],["people","People & safety"], ...(directorAccess ? [["multiplication","Multiplication"] as const] : [])] as const;
+  const [deskSection, setDeskSection] = useState<"controls"|"questionBank"|"finance"|"media"|"people"|"multiplication"|"security">("controls");
+  const deskSections = [["controls","App controls"],["questionBank","Question Bank"],["finance","Finance"],["media","Media & adverts"],["people","People & safety"], ["security","PIN recovery"], ...(directorAccess ? [["multiplication","Multiplication"] as const] : [])] as const;
   const alphabeticFeatures = [...FEATURES].sort((a,b) => a.label.localeCompare(b.label));
 
   if (!me) return <Card>Sign in to access the Lead Desk.</Card>;
@@ -494,6 +538,7 @@ export function AdminScreen() {
       <DeskRules lead={lead} />
 
       <div hidden={deskSection !== "people"}>{lead ? <ClinicSecurityReports /> : null}</div>
+      <div hidden={deskSection !== "security"}>{lead ? <PinRecoveryQueue /> : null}</div>
       {directorAccess ? <div hidden={deskSection !== "media"}><Card>
         <h3 className="font-semibold">Connect App 1 Google Drive</h3>
         <p className="mt-1 text-sm text-muted">Profile pictures and approved media are stored in the authorised Google Drive account. Supabase keeps only the Drive file reference, not profile-picture files.</p>
