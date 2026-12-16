@@ -612,7 +612,7 @@ export function Gate({ forcePasswordRecovery = false, onPasswordRecoveryComplete
           Sign up
         </button>
         <button className={mode === "reset" ? "rounded-lg bg-mist px-3 py-2 text-clinic underline underline-offset-4" : "rounded-lg px-3 py-2 text-muted underline underline-offset-4"} onClick={() => { setMode("reset"); setRecoveryStep("identify"); setRecoveryIdentifier(""); setRecoveryOtp(""); setRecoveryNewPin(""); setRecoveryConfirmPin(""); setError(""); }}>
-          Reset PIN
+          Forgot PIN?
         </button>
       </div>
 
