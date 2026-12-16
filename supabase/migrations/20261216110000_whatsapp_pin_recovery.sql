@@ -43,9 +43,11 @@ alter table public.mc_clinic_pin_security_audit
 alter table public.mc_clinic_pin_security_audit
   add constraint mc_clinic_pin_security_audit_action_check
   check (action in (
-    'pin_login_succeeded','pin_login_locked','email_recovery_requested','email_otp_verified',
-    'pin_reset_by_email','admin_recovery_requested','pin_reset_by_admin','pin_reset_by_whatsapp',
-    'whatsapp_recovery_requested','whatsapp_otp_verified','whatsapp_delivery_failed'
+    'pin_login_succeeded','pin_login_locked','pin_verification_failed','identity_mismatch',
+    'device_enrolled','pin_enrollment_completed','phone_account_registered','email_recovery_requested',
+    'email_otp_verified','pin_reset_by_email','admin_recovery_requested','pin_reset_by_admin',
+    'director_lead_desk_unlock_succeeded','pin_reset_by_whatsapp','whatsapp_recovery_requested',
+    'whatsapp_otp_verified','whatsapp_delivery_failed'
   ));
 
 create or replace function public.mc_consume_pin_recovery_otp(
