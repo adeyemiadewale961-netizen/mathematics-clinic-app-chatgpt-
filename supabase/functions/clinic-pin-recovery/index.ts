@@ -230,6 +230,22 @@ Deno.serve(async (request: Request) => {
     return json({ ok: true, status: "otp_sent", challenge_id: challenge.id });
   }
 
+  if (action === "fallback_to_admin") {
+    const challengeId = typeof body.challenge_id === "string" ? body.challenge_id : "";
+    if (!/^[0-9a-f-]{36}$/i.test(challengeId)) return json({ error: "This recovery attempt is invalid." }, 400);
+    const { data: challenge } = await admin.from("mc_clinic_pin_recovery_challenges")
+      .select("id,clinic_id,recovery_request_id,status").eq("id", challengeId).maybeSingle();
+    if (!challenge || !["sent", "failed"].includes(challenge.status)) return json({ error: "This WhatsApp recovery attempt is no longer active." }, 409);
+    await admin.from("mc_clinic_pin_recovery_challenges").update({ status: "failed" }).eq("id", challengeId).eq("status", challenge.status);
+    await admin.from("mc_clinic_pin_recovery_requests").update({ delivery_status: "failed" }).eq("id", challenge.recovery_request_id);
+    const { data: account } = await admin.from("mc_clinic_accounts").select("clinic_id,full_name").eq("clinic_id", challenge.clinic_id).maybeSingle();
+    await admin.from("mc_clinic_pin_security_audit").insert({ clinic_id: challenge.clinic_id, action: "whatsapp_delivery_failed", recovery_request_id: challenge.recovery_request_id });
+    await notifyAdmins(admin, "Member requested PIN recovery assistance",
+      `A member (${account?.clinic_id ?? "Clinic account"} · ${account?.full_name ?? "name unavailable"}) did not receive the WhatsApp code and requested administrator help. Please verify their identity before resetting the PIN.`,
+      challenge.recovery_request_id);
+    return json({ ok: true, status: "administrator" });
+  }
+
   if (action === "verify_otp") {
     const challengeId = typeof body.challenge_id === "string" ? body.challenge_id : "";
     const otp = typeof body.otp === "string" ? body.otp : "";
