@@ -301,7 +301,7 @@ Deno.serve(async (request: Request) => {
   if (action === "admin_list") {
     const { data, error } = await admin.from("mc_clinic_pin_recovery_requests")
       .select("id,clinic_id,recovery_method,status,created_at,recovery_phone,delivery_status,admin_note")
-      .in("status", ["pending", "in_review"]).order("created_at", { ascending: true }).limit(100);
+      .in("status", ["pending", "in_review"]).or("recovery_method.eq.administrator,delivery_status.eq.failed,delivery_status.eq.unavailable").order("created_at", { ascending: true }).limit(100);
     if (error) return json({ error: "Recovery requests could not be loaded." }, 503);
     const rows = await Promise.all((data ?? []).map(async (row: any) => {
       const { data: account } = await admin.from("mc_clinic_accounts")
@@ -317,8 +317,8 @@ Deno.serve(async (request: Request) => {
     const note = typeof body.admin_note === "string" ? body.admin_note.slice(0, 1000) : "";
     if (!/^[0-9a-f-]{36}$/i.test(requestId) || !/^\d{4}$/.test(newPin)) return json({ error: "Enter a four-digit temporary PIN." }, 400);
     const { data: recovery, error: recoveryError } = await admin.from("mc_clinic_pin_recovery_requests")
-      .select("id,clinic_id,status").eq("id", requestId).maybeSingle();
-    if (recoveryError || !recovery || !["pending", "in_review"].includes(recovery.status)) return json({ error: "This recovery request is no longer open." }, 409);
+      .select("id,clinic_id,status,recovery_method,delivery_status").eq("id", requestId).maybeSingle();
+    if (recoveryError || !recovery || !["pending", "in_review"].includes(recovery.status) || !(recovery.recovery_method === "administrator" || ["failed", "unavailable"].includes(recovery.delivery_status))) return json({ error: "This recovery request is no longer open." }, 409);
     const hash = await bcrypt.hash(newPin, 12);
     const { error: updateError } = await admin.from("mc_clinic_accounts").update({
       pin_hash: hash, pin_hash_scheme: "bcrypt", pin_hash_updated_at: new Date().toISOString(),
