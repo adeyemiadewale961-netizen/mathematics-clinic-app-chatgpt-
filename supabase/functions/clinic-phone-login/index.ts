@@ -35,6 +35,23 @@ const consumeRateLimit = async (
 };
 
 const phoneDigits = (value: unknown) => typeof value === "string" ? value.replace(/[^0-9]/g, "") : "";
+// Store and compare Nigerian numbers in local 11-digit form, while accepting
+// local, 234XXXXXXXXXX and +234XXXXXXXXXX input and legacy stored variants.
+const canonicalPhone = (value: unknown) => {
+  const digits = phoneDigits(value);
+  if (digits.length === 13 && digits.startsWith("234")) return `0${digits.slice(3)}`;
+  return digits;
+};
+const phoneLookupValues = (value: unknown) => {
+  const digits = phoneDigits(value);
+  const canonical = canonicalPhone(value);
+  const values = new Set<string>([digits, `+${digits}`, canonical, `+${canonical}`]);
+  if (canonical.length === 11 && canonical.startsWith("0")) {
+    values.add(`234${canonical.slice(1)}`);
+    values.add(`+234${canonical.slice(1)}`);
+  }
+  return [...values].filter(Boolean);
+};
 const syntheticEmail = async (phone: string) => {
   const bytes = new TextEncoder().encode(phone);
   const digest = await crypto.subtle.digest("SHA-256", bytes);
@@ -64,7 +81,7 @@ Deno.serve(async (request: Request) => {
   try { body = await request.json(); } catch { return json({ error: "Invalid sign-in details." }, 400); }
   const identifier = typeof body.phone === "string" ? body.phone.trim() : "";
   if (identifier.includes("@")) return json({ error: "Email sign-in is reserved for the Director and requires a password." }, 403);
-  const phone = phoneDigits(identifier);
+  const phone = canonicalPhone(identifier);
   const pin = typeof body.pin === "string" ? body.pin : "";
   const clinicId = typeof body.clinic_id === "string" ? body.clinic_id.trim().toUpperCase().replace(/\s+/g, "") : "";
   if (phone.length < 8 || phone.length > 15 || !/^\d{4}$/.test(pin)) {
@@ -88,7 +105,7 @@ Deno.serve(async (request: Request) => {
     return json({ error: "Sign-in protection is temporarily unavailable. Please try again shortly." }, 503);
   }
 
-  const phoneValues = [phone, `+${phone}`];
+  const phoneValues = phoneLookupValues(identifier);
   let accountQuery = admin
     .from("mc_clinic_accounts")
     .select("clinic_id, pin_hash, pin_hash_scheme, account_status")
@@ -108,7 +125,7 @@ Deno.serve(async (request: Request) => {
       .select("clinic_id, pin_hash, pin_hash_scheme, account_status")
       .eq("account_status", "active")
       .eq("clinic_id", clinicId)
-      .in("parent_phone", phoneValues)
+      .in("parent_phone", phoneLookupValues(identifier))
       .limit(1);
     if (error) return json({ error: "Sign-in is temporarily unavailable. Please try again." }, 503);
     guardianAccounts = data ?? [];
