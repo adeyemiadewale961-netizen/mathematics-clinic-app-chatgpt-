@@ -79,25 +79,12 @@ Deno.serve(async (request: Request) => {
   if (!account || account.account_status !== "active") {
     return json({ error: genericDenied }, 403);
   }
-  const { data: directorGrants, error: directorGrantError } = await admin.from("user_roles")
-    .select("role, branch_id").eq("user_id", auth.user.id);
-  if (directorGrantError) return json({ error: "Director permission could not be verified." }, 503);
-  const isDirector = clinicId === "MCA01" &&
-    (directorGrants ?? []).some((grant) => grant.role === "director" && grant.branch_id === null);
-  if (!isDirector) return json({ error: "Google-based Clinic enrollment is reserved for the Director." }, 403);
-  if (!account.email || account.email.trim().toLowerCase() !== auth.user.email.trim().toLowerCase()) {
-    // A valid Clinic ID paired with a different Google identity is also a
-    // suspicious access attempt. Notify the account's already-enrolled devices.
-    const attemptedContact = await getAttemptedContact();
-    const { error: failureError } = await admin.rpc("mc_clinic_record_identity_mismatch_alert", {
-      p_clinic_id: clinicId,
-      p_actor_user_id: auth.user.id,
-      p_attempted_phone: attemptedContact.phone,
-      p_attempted_phone_verified: attemptedContact.verified,
-    });
-    if (failureError) return json({ error: "Clinic account verification is temporarily unavailable." }, 503);
-    return json({ error: genericDenied }, 403);
-  }
+  // A verified Google identity plus the existing Clinic ID and PIN is the
+  // proof required to link this Google identity to an existing account.
+  // The PIN is checked below with bcrypt and rate-limited per Clinic account.
+  // Email equality is deliberately not required: many existing Clinic
+  // accounts were registered without an email address.
+
 
   const { data: attempts, error: attemptsError } = await admin
     .from("mc_clinic_pin_attempt_limits")
