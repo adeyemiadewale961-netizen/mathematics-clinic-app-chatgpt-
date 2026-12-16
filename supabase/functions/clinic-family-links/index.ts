@@ -157,7 +157,7 @@ Deno.serve(async (request: Request) => {
   if (body.action === "complete_parent_task") {
     if(!ownAccount||ownAccount.account_role!=="student"||ownAccount.account_status!=="active")return reply({error:"Only the assigned student can complete this task."},403);
     const taskId=asText(body.task_id,64);
-    const {data:task,error}=await admin.from("mc_parent_tasks").update({completed_at:new Date().toISOString(),completed_by_user_id:userId}).eq("id",taskId).eq("child_clinic_id",ownAccount.clinic_id).is("completed_at",null).select("id").maybeSingle();
+    const {data:task,error}=await admin.from("mc_parent_tasks").update({completed_at:new Date().toISOString(),completed_by_user_id:userId}).eq("id",taskId).eq("child_clinic_id",ownAccount.clinic_id).is("completed_at",null).select("id,parent_clinic_id,title").maybeSingle();
     if(error)return reply({error:"The task could not be marked complete."},503);
     if(!task)return reply({error:"This task is already complete or was not assigned to your account."},404);
     const {data:parentIdentity}=await admin.from("mc_clinic_auth_identities").select("user_id").eq("clinic_id",task.parent_clinic_id).limit(1).maybeSingle();
