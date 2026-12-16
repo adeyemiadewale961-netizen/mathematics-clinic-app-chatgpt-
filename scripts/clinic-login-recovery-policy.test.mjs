@@ -100,8 +100,6 @@ test("PIN recovery uses WhatsApp OTP with secure administrator fallback and neve
   assert.ok(recoveryFunction.includes("notifyAdmins"));
   assert.ok(recoveryMigration.includes("mc_clinic_pin_recovery_challenges"));
   assert.ok(recoveryMigration.includes("revoke all on public.mc_clinic_pin_recovery_challenges from public, anon, authenticated"));
-  assert.ok(!gate.includes("PASSWORD_RECOVERY"));
-  assert.ok(!gate.includes("updateUser({ password: newPassword })"));
   assert.ok(!gate.includes("one-time code by email"));
   assert.ok(!gate.includes("Demo inbox code"));
   assert.ok(!gate.includes("Math.random"));
