@@ -14,6 +14,8 @@ const clinicAuth = await source("../src/lib/auth/clinic-auth.ts");
 const registerFunction = await source("../supabase/functions/clinic-phone-register/index.ts");
 const registerMigration = await source("../supabase/migrations/20261204002500_phone_pin_self_registration.sql");
 const app = await source("../src/components/clinic/app.tsx");
+const recoveryFunction = await source("../supabase/functions/clinic-pin-recovery/index.ts");
+const recoveryMigration = await source("../supabase/migrations/20261216110000_whatsapp_pin_recovery.sql");
 
 test("registration is phone-only and the generated Clinic Number is shown before entering the app", () => {
   assert.ok(gate.includes("registerClinicWithPhonePin"));
@@ -80,11 +82,26 @@ test("phone-and-PIN sign-in and Google account linking follow the current Clinic
   assert.ok(!googleEnroll.includes("Google-based Clinic enrollment is reserved for the Director"));
 });
 
-test("PIN recovery is clearly identified as administrator-assisted and never uses email codes", () => {
-  assert.ok(gate.includes("Free PIN recovery"));
-  assert.ok(gate.includes("PIN recovery is not yet automated in this build."));
-  assert.ok(gate.includes("PASSWORD_RECOVERY"));
-  assert.ok(gate.includes("updateUser({ password: newPassword })"));
+test("PIN recovery uses WhatsApp OTP with secure administrator fallback and never sends existing PINs", () => {
+  assert.ok(gate.includes("Forgot your Clinic PIN?"));
+  assert.ok(gate.includes("WhatsApp code"));
+  assert.ok(gate.includes("requestClinicPinRecoveryAdminHelp"));
+  assert.ok(gate.includes("resetClinicPinAfterWhatsAppOtp"));
+  assert.ok(clinicAuth.includes("startClinicPinRecovery"));
+  assert.ok(clinicAuth.includes('action: "verify_otp"'));
+  assert.ok(clinicAuth.includes('action: "reset_after_otp"'));
+  assert.ok(clinicAuth.includes('action: "fallback_to_admin"'));
+  assert.ok(recoveryFunction.includes("META_WHATSAPP_ACCESS_TOKEN"));
+  assert.ok(recoveryFunction.includes("META_WHATSAPP_PHONE_NUMBER_ID"));
+  assert.ok(recoveryFunction.includes("whatsapp_pin_recovery_otp"));
+  assert.ok(recoveryFunction.includes("mc_consume_pin_recovery_otp"));
+  assert.ok(recoveryFunction.includes("bcrypt.hash(newPin, 12)"));
+  assert.ok(recoveryFunction.includes("X-Hub-Signature-256") || recoveryFunction.includes("x-hub-signature-256"));
+  assert.ok(recoveryFunction.includes("notifyAdmins"));
+  assert.ok(recoveryMigration.includes("mc_clinic_pin_recovery_challenges"));
+  assert.ok(recoveryMigration.includes("revoke all on public.mc_clinic_pin_recovery_challenges from public, anon, authenticated"));
+  assert.ok(!gate.includes("PASSWORD_RECOVERY"));
+  assert.ok(!gate.includes("updateUser({ password: newPassword })"));
   assert.ok(!gate.includes("one-time code by email"));
   assert.ok(!gate.includes("Demo inbox code"));
   assert.ok(!gate.includes("Math.random"));
