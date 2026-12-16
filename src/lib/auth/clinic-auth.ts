@@ -121,17 +121,6 @@ export async function registerClinicWithPhonePin(
       guardian_phone: input.guardian_phone || "",
     },
   });
-  let serverMessage = "";
-  if (error && !serverMessage && error instanceof Error) {
-    const context = (error as Error & { context?: unknown }).context;
-    if (context instanceof Response) {
-      try {
-        const payload = await context.clone().json() as { error?: unknown };
-        // Keep provider and backend diagnostics out of customer-facing UI.
-      } catch { /* retain the provider message below */ }
-    }
-    // Detailed provider errors remain in server logs only.
-  }
   if (data?.ok === true && data?.sign_in_required === true && typeof data?.clinic_id === "string") {
     return { ok: true, clinic_id: data.clinic_id, requires_sign_in: true };
   }
