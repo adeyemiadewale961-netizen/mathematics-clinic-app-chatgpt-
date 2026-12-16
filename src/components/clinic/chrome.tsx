@@ -712,67 +712,89 @@ export function Shell({ children }: { children: ReactNode }) {
         </div>
 
         {switcher ? (
-          <Sheet title="Switch account" onClose={() => { setSwitcher(false); setSwitchTarget(null); setSwitchPin(""); setSwitchPinVisible(false); }}>
-            <p className="mb-2 text-sm text-muted">Switch between saved Student, Parent, and Teacher accounts on this phone. Each account must be unlocked with its own four-digit PIN.</p>
-            <p className="mb-3 rounded-xl bg-mist px-3 py-2 text-xs font-semibold text-ink">Currently using: {me?.role ? `${me.role[0].toUpperCase()}${me.role.slice(1)} account` : "Clinic account"}</p>
-            <ul className="max-h-64 space-y-2 overflow-y-auto">
-              {knownAccounts.length === 0 ? <li className="rounded-xl bg-mist p-3 text-sm text-muted">No saved Clinic accounts are recorded on this phone yet. Choose “Use another account” to sign in to an existing account.</li> : null}
-              {knownAccounts.map((account) => {
-                const isActive = account.id === me?.id;
-                return (
-                  <li key={account.id}>
-                    <button
-                      type="button"
-                      disabled={isActive}
-                      className={`flex min-h-12 w-full items-center gap-3 rounded-2xl border px-3 py-2 text-left transition-colors ${switchTarget === account.id ? "border-clinic bg-clinic/15 ring-2 ring-clinic/40" : isActive ? "border-line bg-mist" : "border-line hover:bg-mist"}`}
-                      aria-pressed={switchTarget === account.id}
-                      onClick={() => { setSwitchTarget(account.id); setSwitchPin(""); setSwitchPinVisible(false); }}
-                    >
-                      <img src={account.photo || logo} alt="" className="size-10 rounded-full object-cover" />
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-sm font-semibold">{account.fullName}</span>
-                        <span className="block text-xs text-muted">{account.role ? `${account.role[0].toUpperCase()}${account.role.slice(1)} account` : "Clinic account"} · Clinic ID: {compactId(account.id)}</span>
-                      </span>
-                      {isActive ? <span className="shrink-0 rounded-full bg-clinic/15 px-2 py-1 text-[10px] font-bold text-clinic">Active now</span> : <span className="shrink-0 text-xs font-semibold text-clinic">Switch</span>}
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
+          <div className="fixed inset-0 z-[60] flex min-h-dvh flex-col bg-paper text-ink" role="dialog" aria-modal="true" aria-label="Switch account">
+            <header className="flex shrink-0 items-center justify-between border-b border-line bg-bar px-4 py-3 text-white">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-wide text-white/70">Mathematics Clinic</p>
+                <h2 className="text-xl font-bold">{switchTarget ? "Confirm account" : "Switch account"}</h2>
+              </div>
+              <button type="button" aria-label="Close account switcher" className="inline-flex size-11 items-center justify-center rounded-xl bg-white/10" onClick={() => { setSwitcher(false); setSwitchTarget(null); setSwitchPin(""); setSwitchPinVisible(false); }}>
+                <X className="size-6" />
+              </button>
+            </header>
             {switchTarget ? (
-              <form
-                className="mt-3 space-y-2"
-                onSubmit={async (event) => {
-                  event.preventDefault();
-                  const error = await login(switchTarget, switchPin);
-                  if (error) {
-                    flash(error);
-                    return;
-                  }
-                  setSwitcher(false);
-                  setSwitchPin("");
-                  setSwitchTarget(null);
-                }}
-              >
-                <div className="rounded-xl border border-clinic bg-clinic/10 p-3">
-                  {(() => { const selected = knownAccounts.find((account) => account.id === switchTarget); return selected ? <div className="flex items-center gap-3"><img src={selected.photo || logo} alt="" className="size-11 rounded-full object-cover" /><div className="min-w-0"><p className="truncate text-sm font-bold text-ink">{selected.fullName}</p><p className="text-xs font-semibold text-muted">{selected.role ? `${selected.role[0].toUpperCase()}${selected.role.slice(1)}` : "Clinic"} · Clinic ID: {compactId(selected.id)}</p></div><span className="ml-auto rounded-full bg-clinic px-2 py-1 text-[10px] font-bold text-white">Selected</span></div> : null; })()}
+              <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain px-5 py-6" style={{ paddingBottom: "max(1.5rem, env(safe-area-inset-bottom))" }}>
+                {(() => { const selected = knownAccounts.find((account) => account.id === switchTarget); return selected ? (
+                  <div className="mx-auto mt-4 w-full max-w-md">
+                    <button type="button" className="mb-6 inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-clinic" onClick={() => { setSwitchTarget(null); setSwitchPin(""); setSwitchPinVisible(false); }}>
+                      <ChevronLeft className="size-5" /> Back to accounts
+                    </button>
+                    <section className="rounded-3xl border border-clinic bg-clinic/10 p-5 text-center">
+                      <img src={selected.photo || logo} alt="" className="mx-auto size-20 rounded-full border-2 border-clinic object-cover" />
+                      <h3 className="mt-3 text-xl font-bold text-ink">{selected.fullName}</h3>
+                      <p className="mt-1 text-sm font-semibold text-muted">{selected.role ? `${selected.role[0].toUpperCase()}${selected.role.slice(1)} account` : "Clinic account"}</p>
+                      <p className="mt-1 text-sm font-bold text-ink">Clinic ID: {compactId(selected.id)}</p>
+                      <span className="mt-3 inline-flex rounded-full bg-clinic px-3 py-1 text-xs font-bold text-white">Selected account</span>
+                    </section>
+                    <form className="mt-7 space-y-4" onSubmit={async (event) => {
+                      event.preventDefault();
+                      if (switchPin.length !== 4) { flash("Enter the four-digit PIN for this account."); return; }
+                      const error = await login(switchTarget, switchPin);
+                      if (error) { flash(error); return; }
+                      setSwitcher(false);
+                      setSwitchPin("");
+                      setSwitchTarget(null);
+                      setSwitchPinVisible(false);
+                    }}>
+                      <div>
+                        <label className="mb-2 block text-base font-bold text-ink" htmlFor="mc-switch-account-pin">Enter this account's 4-digit PIN</label>
+                        <div className="relative">
+                          <Field id="mc-switch-account-pin" value={switchPin} onChange={(event) => setSwitchPin(event.target.value.replace(/\\D/g, "").slice(0, 4))} inputMode="numeric" autoComplete="off" maxLength={4} type={switchPinVisible ? "text" : "password"} className="pr-14 text-center text-xl tracking-[0.4em]" aria-label="Account PIN" placeholder="••••" />
+                          <button type="button" className="absolute right-1 top-1/2 flex size-11 -translate-y-1/2 items-center justify-center rounded-xl border border-line bg-card text-ink shadow-sm" onClick={() => setSwitchPinVisible((visible) => !visible)} aria-label={switchPinVisible ? "Hide PIN" : "Show PIN"} aria-pressed={switchPinVisible}>
+                            {switchPinVisible ? <EyeOff size={21} aria-hidden="true" /> : <Eye size={21} aria-hidden="true" />}
+                          </button>
+                        </div>
+                        <p className="mt-2 text-xs text-muted">Your PIN unlocks only the selected account.</p>
+                      </div>
+                      <Btn type="submit" className="w-full min-h-14 text-base" disabled={switchPin.length !== 4}>Switch to this account</Btn>
+                      <Btn type="button" tone="ghost" className="w-full" onClick={() => { setSwitchTarget(null); setSwitchPin(""); setSwitchPinVisible(false); }}>Cancel</Btn>
+                    </form>
+                  </div>
+                ) : null; })()}
+              </div>
+            ) : (
+              <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-5" style={{ paddingBottom: "max(1.5rem, env(safe-area-inset-bottom))" }}>
+                <div className="mx-auto w-full max-w-md">
+                  <p className="mb-2 text-sm text-muted">Choose the saved account you want to open. You will confirm it on the next screen.</p>
+                  <p className="mb-4 rounded-xl bg-mist px-3 py-3 text-sm font-semibold text-ink">Currently using: {me?.role ? `${me.role[0].toUpperCase()}${me.role.slice(1)} account` : "Clinic account"}</p>
+                  <ul className="space-y-3">
+                    {knownAccounts.length === 0 ? <li className="rounded-xl bg-mist p-4 text-sm text-muted">No saved Clinic accounts are recorded on this phone yet. Close this screen and use the sign-in page to access another account.</li> : null}
+                    {knownAccounts.map((account) => {
+                      const isActive = account.id === me?.id;
+                      return (
+                        <li key={account.id}>
+                          <button type="button" disabled={isActive} className={`flex min-h-16 w-full items-center gap-3 rounded-2xl border px-4 py-3 text-left transition-colors ${isActive ? "border-clinic bg-clinic/10" : "border-line bg-card hover:bg-mist"}`} aria-pressed={isActive} onClick={() => { if (isActive) return; setSwitchTarget(account.id); setSwitchPin(""); setSwitchPinVisible(false); }}>
+                            <img src={account.photo || logo} alt="" className="size-12 rounded-full object-cover" />
+                            <span className="min-w-0 flex-1">
+                              <span className="block truncate text-base font-bold">{account.fullName}</span>
+                              <span className="block text-xs text-muted">{account.role ? `${account.role[0].toUpperCase()}${account.role.slice(1)} account` : "Clinic account"} · Clinic ID: {compactId(account.id)}</span>
+                            </span>
+                            {isActive ? <span className="shrink-0 rounded-full bg-clinic px-2 py-1 text-[10px] font-bold text-white">Active now</span> : <span className="shrink-0 text-sm font-bold text-clinic">Select</span>}
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                  <div className="mt-8 border-t border-line pt-4">
+                    <Btn type="button" tone="ghost" className="w-full" onClick={() => { setSwitcher(false); logout(); }}>
+                      <LogOut className="size-4" /> Sign out of this account
+                    </Btn>
+                    <p className="mt-2 text-center text-xs text-muted">Create account and sign-up options are not shown while switching accounts.</p>
+                  </div>
                 </div>
-                <label className="block text-sm font-semibold" htmlFor="mc-switch-account-pin">Enter this account’s 4-digit PIN</label>
-                <div className="relative">
-                  <Field id="mc-switch-account-pin" value={switchPin} onChange={(event) => setSwitchPin(event.target.value.replace(/\D/g, "").slice(0, 4))} inputMode="numeric" maxLength={4} type={switchPinVisible ? "text" : "password"} className="pr-12" aria-label="Account PIN" placeholder="4-digit PIN" />
-                  <button type="button" className="absolute right-1 top-1/2 flex size-10 -translate-y-1/2 items-center justify-center rounded-xl border border-line bg-card text-ink shadow-sm" onClick={() => setSwitchPinVisible((visible) => !visible)} aria-label={switchPinVisible ? "Hide PIN" : "Show PIN"} aria-pressed={switchPinVisible}>
-                    {switchPinVisible ? <EyeOff size={20} aria-hidden="true" /> : <Eye size={20} aria-hidden="true" />}
-                  </button>
-                </div>
-                <Btn type="submit" className="w-full">Switch</Btn>
-              </form>
-            ) : null}
-            <Btn className="mt-4 w-full" tone="clinic" onClick={() => { localStorage.setItem("mc-open-register-on-gate", "1"); setSwitcher(false); logout(); }}>Create new account</Btn>
-            <div className="mt-2 grid grid-cols-2 gap-2">
-              <Btn tone="ghost" onClick={() => { setSwitcher(false); logout(); }}>Use another account</Btn>
-              <Btn tone="navy" onClick={() => { setSwitcher(false); logout(); }}><LogOut className="size-4" /> Sign out</Btn>
-            </div>
-          </Sheet>
+              </div>
+            )}
+          </div>
         ) : null}
 
         {charge ? (
