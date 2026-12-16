@@ -14,7 +14,7 @@ const adminClient = () => {
   const key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
   return url && key ? createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } }) : null;
 };
-const normalizePhone = (value: string) => {
+const rateLimitHash = async (action: string, value: string) => {\n  const secret = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;\n  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);\n  const signature = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(`${action}:${value}`));\n  return Array.from(new Uint8Array(signature), b => b.toString(16).padStart(2, "0")).join("");\n};\nconst consumeRateLimit = async (admin: NonNullable<ReturnType<typeof adminClient>>, action: string, value: string, max: number, seconds: number) => {\n  const { data, error } = await admin.rpc("mc_consume_auth_rate_limit", { p_bucket_hash: await rateLimitHash(action, value), p_action: action, p_max_attempts: max, p_window_seconds: seconds });\n  return !error && Array.isArray(data) && data[0]?.allowed === true;\n};\nconst normalizePhone = (value: string) => {
   const digits = value.replace(/\D/g, "");
   return digits.length >= 8 && digits.length <= 15 ? digits : "";
 };
@@ -252,7 +252,7 @@ Deno.serve(async (request: Request) => {
     }).eq("clinic_id", challenge.clinic_id).eq("account_status", "active");
     if (updateError) return json({ error: "Your PIN could not be reset. Please try again." }, 503);
     await admin.from("mc_clinic_pin_recovery_requests").update({ status: "completed", resolved_at: new Date().toISOString() }).eq("id", requestId);
-    await admin.from("mc_clinic_pin_security_audit").insert({ clinic_id: challenge.clinic_id, action: "pin_reset_by_email", recovery_request_id: requestId });
+    await admin.from("mc_clinic_pin_security_audit").insert({ clinic_id: challenge.clinic_id, action: "pin_reset_by_whatsapp", recovery_request_id: requestId });
     return json({ ok: true, status: "completed" });
   }
 
