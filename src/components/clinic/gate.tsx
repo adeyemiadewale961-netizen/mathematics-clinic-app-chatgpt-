@@ -338,6 +338,13 @@ export function Gate({ forcePasswordRecovery = false, onPasswordRecoveryComplete
                 guardian_phone: isMinor ? guardianPhone : "",
               });
               if (!result.ok) { setError(result.error); return; }
+              if (result.requires_sign_in) {
+                setClinicId(form.phone);
+                setPin(form.pin);
+                setMode("enter");
+                setError("Your account is ready. Sign in with your phone number and PIN to continue.");
+                return;
+              }
               setCreatedClinicId(result.clinic_id ?? "");
               setCreatedClinicPhoto(form.photo);
             } catch (cause) {
