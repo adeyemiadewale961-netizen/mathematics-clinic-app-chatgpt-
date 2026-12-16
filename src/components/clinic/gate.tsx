@@ -4,7 +4,7 @@ import { Btn, Field, Card, ThemeSwitch, primeAudio } from "@/components/clinic/c
 import { compactId } from "@/lib/clinic/cloud";
 import { loadClinicAdverts, loadClinicAssignments, loadClinicVideoClips } from "@/lib/clinic/backend-auth";
 import { useClinic, type RegisterInput } from "@/lib/clinic/store";
-import { registerClinicWithPhonePin, signInClinicWithPhonePin, loadVerifiedClinicAccount, loadVerifiedClinicWallet, restoreClinicSession } from "@/lib/auth/clinic-auth";
+import { registerClinicWithPhonePin, signInClinicWithPhonePin, beginClinicGoogleSignIn, verifyClinicPinAndEnroll, loadVerifiedClinicAccount, loadVerifiedClinicWallet, restoreClinicSession } from "@/lib/auth/clinic-auth";
 import type { Person, Role } from "@/lib/clinic/types";
 import { LEVELS, type Level } from "@/lib/clinic/types";
 import { supabase } from "@/lib/auth/supabase-client";
@@ -138,6 +138,9 @@ export function Gate({ forcePasswordRecovery = false, onPasswordRecoveryComplete
   const [guardianName,setGuardianName]=useState("");
   const [guardianRelationship,setGuardianRelationship]=useState("");
   const [guardianPhone,setGuardianPhone]=useState("");
+  const [googleClinicId, setGoogleClinicId] = useState("");
+  const [googlePin, setGooglePin] = useState("");
+  const [googleLinkRequired, setGoogleLinkRequired] = useState(false);
 
   useEffect(() => {
     try {
@@ -150,13 +153,32 @@ export function Gate({ forcePasswordRecovery = false, onPasswordRecoveryComplete
 
   useEffect(() => {
     if (!supabase) return;
-    const { data: listener } = supabase.auth.onAuthStateChange((event) => {
+    let active = true;
+    const handleGoogleSession = async () => {
+      const verified = await loadVerifiedClinicAccount();
+      if (!active) return;
+      if (verified.ok && verified.result.status === "active") {
+        const message = await activateVerifiedAccount();
+        if (active && message) setError(message);
+      } else if (verified.ok && verified.result.status === "not_linked") {
+        setGoogleLinkRequired(true);
+        setError("Google is signed in. Enter your existing Clinic ID and PIN once to link this Google account to your existing Clinic account.");
+      } else if (!verified.ok) {
+        setError(verified.error);
+      }
+    };
+    const { data: listener } = supabase.auth.onAuthStateChange((event, session) => {
       if (event === "PASSWORD_RECOVERY") {
         setMode("set-password");
         setError("");
+      } else if (event === "SIGNED_IN" && session) {
+        void Promise.resolve().then(handleGoogleSession);
       }
     });
-    return () => listener.subscription.unsubscribe();
+    void supabase.auth.getSession().then(({ data }) => {
+      if (data.session) void handleGoogleSession();
+    });
+    return () => { active = false; listener.subscription.unsubscribe(); };
   }, []);
 
   const [form, setForm] = useState<RegisterInput>({
@@ -202,70 +224,91 @@ export function Gate({ forcePasswordRecovery = false, onPasswordRecoveryComplete
         <span className="block">Clinic</span>
       </h1>
       <p className="mt-2 text-center text-sm text-muted">
-        Sign in with your registered phone number and 4-digit PIN. The Director may use email and password.
+        Sign in with Google, or use your registered phone number and 4-digit PIN.
       </p>
 
 
 
       {mode === "enter" ? (
-        <form
-          className="mt-6 space-y-3"
-          onSubmit={async (event) => {
+        <div className="mt-6 space-y-4">
+          <button
+            type="button"
+            className="flex min-h-12 w-full items-center justify-center gap-3 rounded-xl border border-line bg-card px-4 py-3 text-sm font-bold"
+            disabled={busy || !supabase}
+            onClick={async () => {
+              primeAudio();
+              setBusy(true);
+              setError("");
+              const result = await beginClinicGoogleSignIn();
+              if (!result.ok) {
+                setBusy(false);
+                setError(result.error);
+              }
+            }}
+          >
+            <svg aria-hidden="true" viewBox="0 0 48 48" className="size-5">
+              <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.46 13.72 17.74 9.5 24 9.5Z"/>
+              <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.75 7.18l7.73 6C44.43 37.9 46.98 31.8 46.98 24.55Z"/>
+              <path fill="#FBBC05" d="M10.53 28.59A14.4 14.4 0 0 1 9.75 24c0-1.59.27-3.13.76-4.59l-7.98-6.19A23.9 23.9 0 0 0 0 24c0 3.87.93 7.52 2.56 10.78l7.97-6.19Z"/>
+              <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.91-5.8l-7.73-6c-2.14 1.44-4.88 2.3-8.18 2.3-6.26 0-11.55-4.22-13.46-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48Z"/>
+            </svg>
+            {busy ? "Opening Google…" : "Sign in with Google"}
+          </button>
+
+          {googleLinkRequired ? (
+            <form className="space-y-3 rounded-xl border border-line p-4" onSubmit={async (event) => {
+              event.preventDefault();
+              setBusy(true);
+              setError("");
+              const linked = await verifyClinicPinAndEnroll(googleClinicId, googlePin);
+              if (!linked.ok) {
+                setBusy(false);
+                setError(linked.error);
+                return;
+              }
+              setGoogleLinkRequired(false);
+              setGooglePin("");
+              const message = await activateVerifiedAccount();
+              setBusy(false);
+              setError(message ?? "");
+            }}>
+              <p className="text-sm font-semibold">Link Google to your existing Clinic account</p>
+              <p className="text-xs text-muted">This one-time check keeps your existing account, role, children and records. It will not create a second Clinic account.</p>
+              <label className="block text-sm font-semibold">Your Clinic ID
+                <Field className="mt-1" value={googleClinicId} onChange={(event) => setGoogleClinicId(event.target.value.toUpperCase())} placeholder="e.g. MCP01" aria-label="Clinic ID" />
+              </label>
+              <label className="block text-sm font-semibold">Your 4-digit Clinic PIN
+                <SecretField className="mt-1" value={googlePin} onChange={(event) => setGooglePin(event.target.value.replace(/\D/g, "").slice(0, 4))} inputMode="numeric" maxLength={4} aria-label="4-digit Clinic PIN" />
+              </label>
+              <Btn type="submit" className="w-full" disabled={busy || !googleClinicId.trim() || googlePin.length !== 4}>{busy ? "Linking…" : "Link my existing account"}</Btn>
+            </form>
+          ) : null}
+
+          <div className="flex items-center gap-3 text-xs text-muted"><span className="h-px flex-1 bg-line" /><span>OR</span><span className="h-px flex-1 bg-line" /></div>
+          <form className="space-y-3" onSubmit={async (event) => {
             event.preventDefault();
             primeAudio();
             setBusy(true);
-            if (loginIdentifierIsEmail) {
-              if (!password.trim()) { setBusy(false); setError("Enter the Director password."); return; }
-              if (!supabase) { setBusy(false); setError("Secure sign-in is not configured."); return; }
-              const { error: passwordError } = await supabase.auth.signInWithPassword({ email: clinicId.trim(), password });
-              if (passwordError) { setBusy(false); setError("Director email or password is incorrect."); return; }
-              const message = await activateVerifiedAccount();
-              setBusy(false);
-              if (message) { await supabase.auth.signOut(); setError(message); return; }
-              setError("");
-            } else {
-              const result = await signInClinicWithPhonePin(clinicId, pin, accountId);
-              setBusy(false);
-              if (!result.ok) { setError(result.error); return; }
-              const message = await activateVerifiedAccount();
-              setError(message ?? "");
-            }
-          }}
-        >
-          <p className="text-center text-xs text-muted">
-            Sign in securely with the phone number and 4-digit PIN registered to your Clinic account.
-          </p>
-          <label className="block text-sm font-semibold">
-            Phone number or Director email
-            <Field className="mt-1" type="text" value={clinicId} onChange={(event) => setClinicId(event.target.value)} placeholder="Registered phone number (or Director email)" aria-label="Phone number or Director email" />
-          </label>
-          {!loginIdentifierIsEmail ? <>
-            <label className="block text-sm font-semibold">
-              Child's Clinic ID (required when using a parent/guardian phone number)
-              <Field className="mt-1" value={accountId} onChange={(event) => setAccountId(event.target.value.toUpperCase())} placeholder="Enter your own Clinic ID" aria-label="Optional Clinic ID" />
+            const result = await signInClinicWithPhonePin(clinicId, pin, accountId);
+            setBusy(false);
+            if (!result.ok) { setError(result.error); return; }
+            const message = await activateVerifiedAccount();
+            setError(message ?? "");
+          }}>
+            <p className="text-center text-xs text-muted">Or use your registered phone number and 4-digit PIN.</p>
+            <label className="block text-sm font-semibold">Registered phone number
+              <Field className="mt-1" type="tel" value={clinicId} onChange={(event) => setClinicId(event.target.value)} placeholder="Registered phone number" aria-label="Registered phone number" />
             </label>
-            <label className="block text-sm font-semibold">
-              4-digit PIN
+            <label className="block text-sm font-semibold">Your Clinic ID
+              <Field className="mt-1" value={accountId} onChange={(event) => setAccountId(event.target.value.toUpperCase())} placeholder="Enter your own Clinic ID" aria-label="Clinic ID" />
+            </label>
+            <label className="block text-sm font-semibold">4-digit PIN
               <SecretField className="mt-1" value={pin} onChange={(event) => setPin(event.target.value.replace(/\D/g, "").slice(0, 4))} inputMode="numeric" maxLength={4} aria-label="4-digit PIN" />
             </label>
-          </> : <label className="block text-sm font-semibold">
-            Director password
-            <SecretField className="mt-1" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="current-password" aria-label="Director password" />
-          </label>}
-          {loginIdentifierIsEmail ? <button type="button" className="w-full rounded-xl border border-line px-3 py-2 text-sm font-semibold" disabled={busy || !supabase} onClick={async () => {
-            if (!supabase) return;
-            setBusy(true);
-            setError("");
-            const { data, error: requestError } = await supabase.functions.invoke("clinic-director-password-reset", { body: { email: clinicId.trim() } });
-            setBusy(false);
-            if (requestError || data?.ok !== true) { setError(typeof data?.error === "string" ? data.error : "The Director password setup email could not be sent."); return; }
-            setError("A secure password setup link has been requested for the Director email.");
-          }}>Set or reset Director password by email</button> : null}
-          {error ? <p className="text-sm text-miss">{error}</p> : null}
-          <Btn type="submit" className="w-full" disabled={busy}>
-            {busy ? "Signing in…" : "Enter the hub"}
-          </Btn>
-        </form>
+            {error ? <p className="text-sm text-miss">{error}</p> : null}
+            <Btn type="submit" className="w-full" disabled={busy}>{busy ? "Signing in…" : "Enter the hub"}</Btn>
+          </form>
+        </div>
       ) : null}
 
       {mode === "register" && !createdClinicId ? (
