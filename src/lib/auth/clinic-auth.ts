@@ -76,7 +76,7 @@ async function establishPhonePinSession(accessToken: string, refreshToken: strin
 
 async function establishPhonePinSessionFromHash(tokenHash: string): Promise<ClinicAuthResult> {
   if (!supabase) return { ok: false, error: "Secure sign-in is not configured." };
-  const { error } = await supabase.auth.verifyOtp({ token_hash: tokenHash, type: "magiclink" });
+  const { error } = await supabase.auth.verifyOtp({ token_hash: tokenHash, type: "email" });
   if (error) {
     return { ok: false, error: "Phone sign-in could not be completed. Please try again." };
   }
