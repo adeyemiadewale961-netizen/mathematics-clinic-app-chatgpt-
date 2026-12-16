@@ -1718,6 +1718,8 @@ function InviteBox() {
 
 export function ParentScreen() {
   const me = useClinic((s) => s.me());
+  const [parentSection, setParentSection] = useState<"parent" | "children">("parent");
+  const [activeChildId, setActiveChildId] = useState("");
   const [secureChildren, setSecureChildren] = useState<ParentLinkedChild[]>([]);
   const [familyMessage, setFamilyMessage] = useState("Loading linked children…");
   const [coinRequests, setCoinRequests] = useState<ParentCoinRequest[]>([]);
@@ -1731,7 +1733,8 @@ export function ParentScreen() {
       if (!active) return;
       if (result.ok) {
         setSecureChildren(result.children);
-        setFamilyMessage(result.children.length ? "" : "No child accounts are linked yet. Ask your child to add this parent's phone number in their profile.");
+        setActiveChildId((current) => current && result.children.some((child) => child.clinic_id === current) ? current : result.children[0]?.clinic_id ?? "");
+        setFamilyMessage(result.children.length ? "" : "No child accounts are linked yet. A child must complete the verified parent-link process first.");
       } else {
         setFamilyMessage(result.error);
       }
@@ -1808,11 +1811,18 @@ export function ParentScreen() {
       <h2 className="font-display text-3xl text-navy">Parent desk</h2>
       <Card>
         <p className="text-sm text-muted">Linking a child is free. There is no child limit and no monthly child fee. You see progress, not their PIN. Coin requests from a child wait for your accept.</p>
-        <div className="mt-3 border-t border-line pt-3">
+        <div className="mt-3 flex gap-2 border-b border-line pb-2" role="tablist" aria-label="Parent account sections">
+          <button type="button" role="tab" aria-selected={parentSection === "parent"} onClick={() => setParentSection("parent")} className={`rounded-xl px-4 py-2 text-sm font-semibold ${parentSection === "parent" ? "bg-clinic text-white" : "bg-paper text-ink"}`}>Parent</button>
+          <button type="button" role="tab" aria-selected={parentSection === "children"} onClick={() => setParentSection("children")} className={`rounded-xl px-4 py-2 text-sm font-semibold ${parentSection === "children" ? "bg-clinic text-white" : "bg-paper text-ink"}`}>Children ({orderedChildren.length})</button>
+        </div>
+        {parentSection === "children" ? <div className="mt-3 border-t border-line pt-3">
           <p className="font-semibold">Children linked to this parent account</p>
+          {orderedChildren.length ? <div className="mt-2 flex gap-2 overflow-x-auto pb-2" role="tablist" aria-label="Select child">
+            {orderedChildren.map((child, index) => <button key={child.clinic_id} type="button" role="tab" aria-selected={activeChildId === child.clinic_id} onClick={() => setActiveChildId(child.clinic_id)} className={`shrink-0 rounded-xl px-3 py-2 text-sm font-semibold ${activeChildId === child.clinic_id ? "bg-clinic text-white" : "bg-paper text-ink"}`}>Child {index + 1}</button>)}
+          </div> : null}
           {familyMessage ? <p className="mt-2 text-sm text-muted">{familyMessage}</p> : null}
           {dashboardMessage ? <p className="mt-2 text-xs text-muted">{dashboardMessage}</p> : null}
-          {orderedChildren.map((child) => {
+          {orderedChildren.filter((child) => child.clinic_id === activeChildId).map((child) => {
             const dashboard = childDashboards.find((row) => row.child_clinic_id === child.clinic_id);
             const assignments = Array.isArray(dashboard?.assignments) ? dashboard.assignments as Record<string, unknown>[] : [];
             const activities = Array.isArray(dashboard?.recent_activity) ? dashboard.recent_activity as Record<string, unknown>[] : [];
@@ -1871,9 +1881,11 @@ export function ParentScreen() {
               </div>
             );
           })}
-        </div>
-        <div className="mt-4 border-t border-line pt-3">
-          <p className="font-semibold">Coin requests from your children</p>
+        </div> : null}
+        {parentSection === "parent" ? <div className="mt-4 border-t border-line pt-3">
+          <p className="font-semibold">Parent account</p>
+          <p className="mt-2 text-sm text-muted">Manage parent account requests and review family-link invitations here.</p>
+          <p className="mt-3 font-semibold">Coin requests from your children</p>
           <Btn className="mt-2" tone="ghost" onClick={() => {
             if ("speechSynthesis" in window) {
               window.speechSynthesis.cancel();
@@ -1921,7 +1933,7 @@ export function ParentScreen() {
             </div>
           ))}
           <p className="mt-2 text-xs text-muted">Accepting a request does not charge you or add coins. A verified Paystack purchase and direct child-wallet credit are still required.</p>
-        </div>
+        </div> : null}
       </Card>
     </div>
   );
