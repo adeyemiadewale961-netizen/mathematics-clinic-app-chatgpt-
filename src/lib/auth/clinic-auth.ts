@@ -28,7 +28,7 @@ export type SecureClinicAccountResult =
   | { status: "not_linked" | "awaiting_account_review" | "pending_review" | "suspended" | "archived"; account: null };
 
 export type ClinicAuthResult =
-  | { ok: true; clinic_id?: string }
+  | { ok: true; clinic_id?: string; requires_sign_in?: boolean }
   | { ok: false; error: string };
 
 export type PhonePinRegistration = {
@@ -112,19 +112,22 @@ export async function registerClinicWithPhonePin(
       guardian_phone: input.guardian_phone || "",
     },
   });
-  let serverMessage = typeof data?.error === "string" ? data.error : "";
+  let serverMessage = "";
   if (error && !serverMessage && error instanceof Error) {
     const context = (error as Error & { context?: unknown }).context;
     if (context instanceof Response) {
       try {
         const payload = await context.clone().json() as { error?: unknown };
-        if (typeof payload.error === "string") serverMessage = payload.error;
+        // Keep provider and backend diagnostics out of customer-facing UI.
       } catch { /* retain the provider message below */ }
     }
-    if (!serverMessage) serverMessage = error.message;
+    // Detailed provider errors remain in server logs only.
+  }
+  if (data?.ok === true && data?.sign_in_required === true && typeof data?.clinic_id === "string") {
+    return { ok: true, clinic_id: data.clinic_id, requires_sign_in: true };
   }
   if (error || data?.ok !== true || (typeof data?.access_token !== "string" || typeof data?.refresh_token !== "string")) {
-    return { ok: false, error: serverMessage || "Registration failed before the Clinic account was created. Please retry or contact support." };
+    return { ok: false, error: "We could not complete your registration. Please check your details and try again." };
   }
   const session = await establishPhonePinSession(data.access_token, data.refresh_token);
   return session.ok ? { ok: true, clinic_id: data.clinic_id } : session;
@@ -140,19 +143,19 @@ export async function signInClinicWithPhonePin(
   const { data, error } = await supabase.functions.invoke("clinic-phone-login", {
     body: { phone, pin, clinic_id: clinicId || undefined },
   });
-  let serverMessage = typeof data?.error === "string" ? data.error : "";
+  let serverMessage = "";
   if (error && !serverMessage && error instanceof Error) {
     const context = (error as Error & { context?: unknown }).context;
     if (context instanceof Response) {
       try {
         const payload = await context.clone().json() as { error?: unknown };
-        if (typeof payload.error === "string") serverMessage = payload.error;
+        // Keep provider and backend diagnostics out of customer-facing UI.
       } catch { /* keep provider message */ }
     }
-    if (!serverMessage) serverMessage = error.message;
+    // Detailed provider errors remain in server logs only.
   }
   if (error || data?.ok !== true || (typeof data?.access_token !== "string" || typeof data?.refresh_token !== "string")) {
-    return { ok: false, error: serverMessage || "Phone number or PIN is incorrect." };
+    return { ok: false, error: "We could not sign you in. Check your phone number and PIN, then try again." };
   }
   const session = await establishPhonePinSession(data.access_token, data.refresh_token);
   return session.ok ? { ok: true, clinic_id: data.clinic_id } : session;
