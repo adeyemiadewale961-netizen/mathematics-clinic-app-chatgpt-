@@ -78,7 +78,6 @@ async function establishPhonePinSessionFromHash(tokenHash: string): Promise<Clin
   if (!supabase) return { ok: false, error: "Secure sign-in is not configured." };
   const { error } = await supabase.auth.verifyOtp({ token_hash: tokenHash, type: "email" });
   if (error) {
-    console.error("Clinic PIN session exchange failed", { message: error.message });
     return { ok: false, error: "Phone sign-in could not be completed. Please try again." };
   }
   return { ok: true };
