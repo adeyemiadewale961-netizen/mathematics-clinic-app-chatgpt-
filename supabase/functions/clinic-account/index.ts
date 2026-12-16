@@ -89,8 +89,9 @@ Deno.serve(async (request: Request) => {
     return json({ error: "Your Clinic access has not been assigned yet. Contact the administrator." }, 403);
   }
 
-  // The only email/password-capable Clinic identity is the original Director
-  // account (MCA01). Every other Clinic account must use its phone-PIN identity.
+  // Director access remains tied to the original Director Google identity.
+  // Other Clinic members may use either their phone-PIN identity or a Google
+  // identity that has already passed clinic-pin-enroll with their existing PIN.
   const isDirector = clinicId === "MCA01" &&
     roleGrants.some((grant) => grant.role === "director" && grant.branch_id === null);
   if (isDirector) {
@@ -98,8 +99,8 @@ Deno.serve(async (request: Request) => {
         (auth.user.email ?? "").toLowerCase() !== (account.email ?? "").toLowerCase()) {
       return json({ error: "Director identity verification failed." }, 403);
     }
-  } else if (deviceIdentity.identity_kind !== "phone_pin") {
-    return json({ error: "Only the Director may use email-based sign-in. Use your registered phone number and PIN." }, 403);
+  } else if (!["phone_pin", "google_pin"].includes(deviceIdentity.identity_kind)) {
+    return json({ error: "Use your registered phone and PIN, or a Google account linked to this Clinic account." }, 403);
   }
 
   return json({
