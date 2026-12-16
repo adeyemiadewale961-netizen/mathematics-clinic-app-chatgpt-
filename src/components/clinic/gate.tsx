@@ -140,7 +140,14 @@ export function Gate({ forcePasswordRecovery = false, onPasswordRecoveryComplete
   const [guardianPhone,setGuardianPhone]=useState("");
   const [googleClinicId, setGoogleClinicId] = useState("");
   const [googlePin, setGooglePin] = useState("");
-  const [googleLinkRequired, setGoogleLinkRequired] = useState(false);\n  const [recoveryIdentifier, setRecoveryIdentifier] = useState("");\n  const [recoveryChallengeId, setRecoveryChallengeId] = useState("");\n  const [recoveryRequestId, setRecoveryRequestId] = useState("");\n  const [recoveryOtp, setRecoveryOtp] = useState("");\n  const [recoveryNewPin, setRecoveryNewPin] = useState("");\n  const [recoveryConfirmPin, setRecoveryConfirmPin] = useState("");\n  const [recoveryStep, setRecoveryStep] = useState<"identify" | "otp" | "new-pin" | "admin">("identify");
+  const [googleLinkRequired, setGoogleLinkRequired] = useState(false);
+  const [recoveryIdentifier, setRecoveryIdentifier] = useState("");
+  const [recoveryChallengeId, setRecoveryChallengeId] = useState("");
+  const [recoveryRequestId, setRecoveryRequestId] = useState("");
+  const [recoveryOtp, setRecoveryOtp] = useState("");
+  const [recoveryNewPin, setRecoveryNewPin] = useState("");
+  const [recoveryConfirmPin, setRecoveryConfirmPin] = useState("");
+  const [recoveryStep, setRecoveryStep] = useState<"identify" | "otp" | "new-pin" | "admin">("identify");
 
   useEffect(() => {
     try {
