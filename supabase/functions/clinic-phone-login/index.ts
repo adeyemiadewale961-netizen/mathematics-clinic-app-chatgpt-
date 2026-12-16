@@ -80,7 +80,7 @@ Deno.serve(async (request: Request) => {
   let body: Record<string, unknown>;
   try { body = await request.json(); } catch { return json({ error: "Invalid sign-in details." }, 400); }
   const identifier = typeof body.phone === "string" ? body.phone.trim() : "";
-  if (identifier.includes("@")) return json({ error: "Email sign-in is reserved for the Director and requires a password." }, 403);
+  if (identifier.includes("@")) return json({ error: "For Director access, select Sign in with Google." }, 403);
   const phone = canonicalPhone(identifier);
   const pin = typeof body.pin === "string" ? body.pin : "";
   const clinicId = typeof body.clinic_id === "string" ? body.clinic_id.trim().toUpperCase().replace(/\s+/g, "") : "";
