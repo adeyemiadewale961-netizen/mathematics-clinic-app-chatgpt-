@@ -4,7 +4,7 @@ import { Btn, Field, Card, ThemeSwitch, primeAudio } from "@/components/clinic/c
 import { compactId } from "@/lib/clinic/cloud";
 import { loadClinicAdverts, loadClinicAssignments, loadClinicVideoClips } from "@/lib/clinic/backend-auth";
 import { useClinic, type RegisterInput } from "@/lib/clinic/store";
-import { registerClinicWithPhonePin, signInClinicWithPhonePin, beginClinicGoogleSignIn, verifyClinicPinAndEnroll, loadVerifiedClinicAccount, loadVerifiedClinicWallet, restoreClinicSession, startClinicPinRecovery, verifyClinicPinRecoveryOtp, resetClinicPinAfterWhatsAppOtp } from "@/lib/auth/clinic-auth";
+import { registerClinicWithPhonePin, signInClinicWithPhonePin, beginClinicGoogleSignIn, verifyClinicPinAndEnroll, loadVerifiedClinicAccount, loadVerifiedClinicWallet, restoreClinicSession, startClinicPinRecovery, verifyClinicPinRecoveryOtp, resetClinicPinAfterWhatsAppOtp, requestClinicPinRecoveryAdminHelp } from "@/lib/auth/clinic-auth";
 import type { Person, Role } from "@/lib/clinic/types";
 import { LEVELS, type Level } from "@/lib/clinic/types";
 import { supabase } from "@/lib/auth/supabase-client";
@@ -571,6 +571,14 @@ export function Gate({ forcePasswordRecovery = false, onPasswordRecoveryComplete
               </label>
               {error ? <p role="status" className="text-sm text-clinic">{error}</p> : null}
               <Btn type="submit" className="w-full" disabled={busy || recoveryOtp.length !== 6}>{busy ? "Verifying…" : "Verify WhatsApp code"}</Btn>
+              <Btn type="button" tone="ghost" className="w-full" disabled={busy} onClick={async () => {
+                setBusy(true); setError("");
+                const fallback = await requestClinicPinRecoveryAdminHelp(recoveryChallengeId);
+                setBusy(false);
+                if (!fallback.ok) { setError(fallback.error); return; }
+                setRecoveryStep("admin");
+                setError("Your request has been sent to the Clinic administrator. They will verify your identity and help you reset your PIN.");
+              }}>I didn't receive the code — contact administrator</Btn>
             </form>
           ) : null}
           {recoveryStep === "new-pin" ? (
