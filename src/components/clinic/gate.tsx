@@ -4,7 +4,7 @@ import { Btn, Field, Card, ThemeSwitch, primeAudio } from "@/components/clinic/c
 import { compactId } from "@/lib/clinic/cloud";
 import { loadClinicAdverts, loadClinicAssignments, loadClinicVideoClips } from "@/lib/clinic/backend-auth";
 import { useClinic, type RegisterInput } from "@/lib/clinic/store";
-import { registerClinicWithPhonePin, signInClinicWithPhonePin, beginClinicGoogleSignIn, verifyClinicPinAndEnroll, loadVerifiedClinicAccount, loadVerifiedClinicWallet, restoreClinicSession } from "@/lib/auth/clinic-auth";
+import { registerClinicWithPhonePin, signInClinicWithPhonePin, beginClinicGoogleSignIn, verifyClinicPinAndEnroll, loadVerifiedClinicAccount, loadVerifiedClinicWallet, restoreClinicSession, startClinicPinRecovery, verifyClinicPinRecoveryOtp, resetClinicPinAfterWhatsAppOtp } from "@/lib/auth/clinic-auth";
 import type { Person, Role } from "@/lib/clinic/types";
 import { LEVELS, type Level } from "@/lib/clinic/types";
 import { supabase } from "@/lib/auth/supabase-client";
@@ -140,7 +140,7 @@ export function Gate({ forcePasswordRecovery = false, onPasswordRecoveryComplete
   const [guardianPhone,setGuardianPhone]=useState("");
   const [googleClinicId, setGoogleClinicId] = useState("");
   const [googlePin, setGooglePin] = useState("");
-  const [googleLinkRequired, setGoogleLinkRequired] = useState(false);
+  const [googleLinkRequired, setGoogleLinkRequired] = useState(false);\n  const [recoveryIdentifier, setRecoveryIdentifier] = useState("");\n  const [recoveryChallengeId, setRecoveryChallengeId] = useState("");\n  const [recoveryRequestId, setRecoveryRequestId] = useState("");\n  const [recoveryOtp, setRecoveryOtp] = useState("");\n  const [recoveryNewPin, setRecoveryNewPin] = useState("");\n  const [recoveryConfirmPin, setRecoveryConfirmPin] = useState("");\n  const [recoveryStep, setRecoveryStep] = useState<"identify" | "otp" | "new-pin" | "admin">("identify");
 
   useEffect(() => {
     try {
@@ -539,11 +539,67 @@ export function Gate({ forcePasswordRecovery = false, onPasswordRecoveryComplete
 
       {mode === "reset" ? (
         <div className="mt-6 space-y-3 rounded-2xl border border-line bg-card p-4">
-          <p className="font-semibold">Free PIN recovery</p>
-          <p className="text-sm text-muted">
-            Student, teacher and parent accounts can use their phone number or Clinic ID with their 4-digit PIN. The Director signs in with Google.
-          </p>
-          <p className="text-sm text-muted">PIN recovery is not yet automated in this build.</p>
+          <h2 className="font-semibold">Forgot your Clinic PIN?</h2>
+          <p className="text-sm text-muted">Recover access with a one-time WhatsApp code. If WhatsApp cannot receive the message, your request goes to the Clinic administrator. Your existing PIN is never sent to anyone.</p>
+          {recoveryStep === "identify" ? (
+            <form className="space-y-3" onSubmit={async (event) => {
+              event.preventDefault(); setBusy(true); setError("");
+              const result = await startClinicPinRecovery(recoveryIdentifier);
+              setBusy(false);
+              if (!result.ok) { setError(result.error); return; }
+              if (result.status === "otp_sent") { setRecoveryChallengeId(result.challenge_id); setRecoveryStep("otp"); setError("A one-time code has been sent to your registered WhatsApp number. It expires in 5 minutes."); }
+              else { setRecoveryStep("admin"); setError("Your recovery request has been sent to the Clinic administrator. They will verify your identity and help you reset your PIN."); }
+            }}>
+              <label className="block text-sm font-semibold">Registered phone number or Clinic ID
+                <Field className="mt-1" value={recoveryIdentifier} onChange={(event) => setRecoveryIdentifier(event.target.value)} placeholder="Phone number or e.g. MCP01" aria-label="Registered phone number or Clinic ID" />
+              </label>
+              {error ? <p role="status" className="text-sm text-clinic">{error}</p> : null}
+              <Btn type="submit" className="w-full" disabled={busy || !recoveryIdentifier.trim()}>{busy ? "Checking recovery options…" : "Continue"}</Btn>
+            </form>
+          ) : null}
+          {recoveryStep === "otp" ? (
+            <form className="space-y-3" onSubmit={async (event) => {
+              event.preventDefault(); setBusy(true); setError("");
+              const result = await verifyClinicPinRecoveryOtp(recoveryChallengeId, recoveryOtp);
+              setBusy(false);
+              if (!result.ok) { setError(result.error); if (result.administrator) setRecoveryStep("admin"); return; }
+              setRecoveryRequestId(result.recovery_request_id); setRecoveryStep("new-pin"); setError("Your WhatsApp code is verified. Choose a new four-digit PIN.");
+            }}>
+              <label className="block text-sm font-semibold">Six-digit WhatsApp code
+                <Field className="mt-1" inputMode="numeric" maxLength={6} value={recoveryOtp} onChange={(event) => setRecoveryOtp(event.target.value.replace(/\D/g, "").slice(0, 6))} placeholder="Enter OTP" aria-label="Six-digit WhatsApp code" />
+              </label>
+              {error ? <p role="status" className="text-sm text-clinic">{error}</p> : null}
+              <Btn type="submit" className="w-full" disabled={busy || recoveryOtp.length !== 6}>{busy ? "Verifying…" : "Verify WhatsApp code"}</Btn>
+            </form>
+          ) : null}
+          {recoveryStep === "new-pin" ? (
+            <form className="space-y-3" onSubmit={async (event) => {
+              event.preventDefault();
+              if (!/^\d{4}$/.test(recoveryNewPin) || recoveryNewPin !== recoveryConfirmPin) { setError("Enter the same four-digit PIN twice."); return; }
+              setBusy(true); setError("");
+              const result = await resetClinicPinAfterWhatsAppOtp(recoveryChallengeId, recoveryRequestId, recoveryNewPin);
+              setBusy(false);
+              if (!result.ok) { setError(result.error); return; }
+              setRecoveryNewPin(""); setRecoveryConfirmPin(""); setRecoveryOtp(""); setRecoveryStep("identify"); setMode("enter");
+              setRecoveryIdentifier(""); setRecoveryChallengeId(""); setRecoveryRequestId("");
+              setError("Your Clinic PIN has been reset successfully. Sign in with your new PIN.");
+            }}>
+              <label className="block text-sm font-semibold">New four-digit PIN
+                <SecretField className="mt-1" value={recoveryNewPin} onChange={(event) => setRecoveryNewPin(event.target.value.replace(/\D/g, "").slice(0, 4))} inputMode="numeric" maxLength={4} aria-label="New four-digit PIN" />
+              </label>
+              <label className="block text-sm font-semibold">Confirm new PIN
+                <SecretField className="mt-1" value={recoveryConfirmPin} onChange={(event) => setRecoveryConfirmPin(event.target.value.replace(/\D/g, "").slice(0, 4))} inputMode="numeric" maxLength={4} aria-label="Confirm new PIN" />
+              </label>
+              {error ? <p role="status" className="text-sm text-clinic">{error}</p> : null}
+              <Btn type="submit" className="w-full" disabled={busy || recoveryNewPin.length !== 4 || recoveryConfirmPin.length !== 4}>{busy ? "Saving new PIN…" : "Save new PIN"}</Btn>
+            </form>
+          ) : null}
+          {recoveryStep === "admin" ? (
+            <div className="space-y-3">
+              <p role="status" className="text-sm text-clinic">{error || "Your request is with the Clinic administrator."}</p>
+              <Btn className="w-full" tone="ghost" onClick={() => { setRecoveryStep("identify"); setRecoveryIdentifier(""); setError(""); }}>Start another recovery request</Btn>
+            </div>
+          ) : null}
         </div>
       ) : null}
 
@@ -554,7 +610,7 @@ export function Gate({ forcePasswordRecovery = false, onPasswordRecoveryComplete
         <button className={mode === "register" ? "rounded-lg bg-mist px-3 py-2 text-clinic underline underline-offset-4" : "rounded-lg px-3 py-2 text-muted"} onClick={() => { setMode("register"); setError(""); setConfirmPin(""); setPolicyAccepted(false); setGuardianConsent(false); setGuardianName(""); setGuardianRelationship(""); setGuardianPhone(""); }}>
           Sign up
         </button>
-        <button className={mode === "reset" ? "rounded-lg bg-mist px-3 py-2 text-clinic underline underline-offset-4" : "rounded-lg px-3 py-2 text-muted underline underline-offset-4"} onClick={() => { setMode("reset"); setError(""); }}>
+        <button className={mode === "reset" ? "rounded-lg bg-mist px-3 py-2 text-clinic underline underline-offset-4" : "rounded-lg px-3 py-2 text-muted underline underline-offset-4"} onClick={() => { setMode("reset"); setRecoveryStep("identify"); setRecoveryIdentifier(""); setRecoveryOtp(""); setRecoveryNewPin(""); setRecoveryConfirmPin(""); setError(""); }}>
           Reset PIN
         </button>
       </div>
