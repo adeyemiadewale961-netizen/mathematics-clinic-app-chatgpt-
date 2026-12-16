@@ -67,6 +67,13 @@ export type PhonePinRegistration = {
  * Exchanges a one-time token returned only after the server has created or
  * verified a phone+PIN account. The PIN itself is never used as an Auth password.
  */
+async function establishPhonePinSession(accessToken: string, refreshToken: string): Promise<ClinicAuthResult> {
+  if (!supabase) return { ok: false, error: "Secure sign-in is not configured." };
+  const { error } = await supabase.auth.setSession({ access_token: accessToken, refresh_token: refreshToken });
+  if (error) return { ok: false, error: "Phone sign-in could not be completed. Please try again." };
+  return { ok: true };
+}
+
 async function establishPhonePinSessionFromHash(tokenHash: string): Promise<ClinicAuthResult> {
   if (!supabase) return { ok: false, error: "Secure sign-in is not configured." };
   const { error } = await supabase.auth.verifyOtp({ token_hash: tokenHash, type: "email" });
