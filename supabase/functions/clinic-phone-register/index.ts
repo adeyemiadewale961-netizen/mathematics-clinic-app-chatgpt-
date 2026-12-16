@@ -35,11 +35,10 @@ const consumeRateLimit = async (
 };
 
 const phoneDigits = (value: unknown) => typeof value === "string" ? value.replace(/[^0-9]/g, "") : "";
-const authPhone = (value: string) => {
-  const digits = phoneDigits(value);
-  if (digits.startsWith("0")) return `+234${digits.slice(1)}`;
-  if (digits.startsWith("234")) return `+${digits}`;
-  return `+${digits}`;
+const syntheticEmail = async (phone: string) => {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(phone));
+  const hash = Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
+  return `phone-${hash}@accounts.mathematicsclinic.invalid`;
 };
 const internalAuthPassword = async (clinicId: string) => {
   const secret = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
@@ -56,10 +55,10 @@ const getAdmin = () => {
   if (!url || !key) return null;
   return createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
 };
-const issuePhoneSession = async (admin: ReturnType<typeof getAdmin>, phone: string, clinicId: string) => {
+const issuePhoneSession = async (admin: ReturnType<typeof getAdmin>, email: string, clinicId: string) => {
   if (!admin) return null;
   const password = await internalAuthPassword(clinicId);
-  const { data, error } = await admin.auth.signInWithPassword({ phone: authPhone(phone), password });
+  const { data, error } = await admin.auth.signInWithPassword({ email, password });
   if (error || !data.session) {
     console.error("phone PIN session issuance failed", { code: error?.status, message: error?.message });
     return null;
@@ -160,11 +159,11 @@ Deno.serve(async (request: Request) => {
     return json({ error: "Registration protection is temporarily unavailable. Please try again shortly." }, 503);
   }
 
-  const authPhoneNumber = authPhone(phone);
+  const authEmail = await syntheticEmail(phone);
   const randomPassword = Array.from(crypto.getRandomValues(new Uint8Array(32)), (b) => b.toString(16).padStart(2, "0")).join("");
   const { data: created, error: createError } = await admin.auth.admin.createUser({
-    phone: authPhoneNumber,
-    phone_confirm: true,
+    email: authEmail,
+    email_confirm: true,
     password: randomPassword,
     user_metadata: { full_name: fullName, phone_number: phone, clinic_auth_method: "phone_pin" },
   });
@@ -172,7 +171,7 @@ Deno.serve(async (request: Request) => {
     console.error("clinic-phone-register auth.createUser failed", { code: createError?.status, message: createError?.message });
     const reason = createError?.message?.toLowerCase().includes("already") || createError?.message?.toLowerCase().includes("registered")
       ? "An authentication account with these details already exists. Use Sign in or contact support to link your existing Clinic account."
-      : "Supabase could not create the secure phone sign-in identity. Confirm Phone provider is enabled in Supabase Auth. Support reference: AUTH_CREATE_USER.";
+      : "Supabase could not create the secure sign-in identity. Confirm the Email provider is enabled in Supabase Auth. Support reference: AUTH_CREATE_USER.";
     return json({ error: reason }, 409);
   }
 
@@ -232,9 +231,12 @@ Deno.serve(async (request: Request) => {
     const { error: passwordError } = await admin.auth.admin.updateUserById(created.user.id, {
       password: await internalAuthPassword(account.clinic_id),
     });
-    if (passwordError) return json({ error: "Your account was created, but secure phone sign-in could not be prepared. Please try signing in." }, 503);
-    const session = await issuePhoneSession(admin, phone, account.clinic_id);
-    if (!session) return json({ error: "Your account was created, but phone sign-in is not enabled or could not start. Enable Phone under Supabase Auth providers, then sign in with your phone and PIN." }, 503);
+    if (passwordError) {
+      console.error("clinic-phone-register internal sign-in preparation failed", { code: passwordError.status, message: passwordError.message });
+      return json({ ok: true, clinic_id: account.clinic_id, sign_in_required: true });
+    }
+    const session = await issuePhoneSession(admin, authEmail, account.clinic_id);
+    if (!session) return json({ ok: true, clinic_id: account.clinic_id, sign_in_required: true });
     return json({ ok: true, clinic_id: account.clinic_id, ...session });
   } catch {
     await admin.auth.admin.deleteUser(created.user.id);
