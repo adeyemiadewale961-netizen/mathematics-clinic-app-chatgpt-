@@ -548,7 +548,8 @@ export function Gate({ forcePasswordRecovery = false, onPasswordRecoveryComplete
               setBusy(false);
               if (!result.ok) { setError(result.error); return; }
               if (result.status === "otp_sent") { setRecoveryChallengeId(result.challenge_id); setRecoveryStep("otp"); setError("A one-time code has been sent to your registered WhatsApp number. It expires in 5 minutes."); }
-              else { setRecoveryStep("admin"); setError("Your recovery request has been sent to the Clinic administrator. They will verify your identity and help you reset your PIN."); }
+              else if (result.status === "administrator") { setRecoveryStep("admin"); setError("WhatsApp recovery is unavailable for this number. Your request has been sent to the Clinic administrator, who will verify your identity and help you reset your PIN."); }
+              else { setError("We could not match those details to an active Clinic account. Check your phone number or Clinic ID."); }
             }}>
               <label className="block text-sm font-semibold">Registered phone number or Clinic ID
                 <Field className="mt-1" value={recoveryIdentifier} onChange={(event) => setRecoveryIdentifier(event.target.value)} placeholder="Phone number or e.g. MCP01" aria-label="Registered phone number or Clinic ID" />
