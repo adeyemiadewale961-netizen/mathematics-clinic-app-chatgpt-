@@ -36,7 +36,7 @@ Deno.serve(async (request: Request) => {
   const { data: ownIdentity } = await admin.from("mc_clinic_auth_identities")
     .select("clinic_id").eq("user_id", userId).maybeSingle();
   const { data: ownAccount } = ownIdentity?.clinic_id
-    ? await admin.from("mc_clinic_accounts").select("clinic_id,account_role,account_status,full_name")
+    ? await admin.from("mc_clinic_accounts").select("clinic_id,account_role,account_status,full_name,birth_year,birth_month,birth_day")
         .eq("clinic_id", ownIdentity.clinic_id).maybeSingle()
     : { data: null };
   const hashCode = async (value: string) => {
@@ -58,12 +58,25 @@ Deno.serve(async (request: Request) => {
     if (!otherId) return reply({ error: "Enter the other person's Clinic ID." }, 400);
     const otherRole = ownAccount.account_role === "student" ? "parent" : "student";
     const { data: other, error: otherError } = await admin.from("mc_clinic_accounts")
-      .select("clinic_id,account_role,account_status,full_name").eq("clinic_id", otherId).maybeSingle();
+      .select("clinic_id,account_role,account_status,full_name,birth_year,birth_month,birth_day").eq("clinic_id", otherId).maybeSingle();
     if (otherError || !other || other.account_role !== otherRole || other.account_status !== "active") {
       return reply({ error: otherRole === "parent" ? "No active parent account was found with that Clinic ID." : "No active student account was found with that Clinic ID." }, 404);
     }
     const childId = ownAccount.account_role === "student" ? ownAccount.clinic_id : other.clinic_id;
     const parentId = ownAccount.account_role === "parent" ? ownAccount.clinic_id : other.clinic_id;
+    const childAccount = ownAccount.account_role === "student" ? ownAccount : other;
+    const parentAccount = ownAccount.account_role === "parent" ? ownAccount : other;
+    const birthDate = (account: {birth_year?:number|null;birth_month?:number|null;birth_day?:number|null}) => {
+      const y = Number(account.birth_year), m = Number(account.birth_month), d = Number(account.birth_day);
+      if (!Number.isInteger(y) || y < 1900 || !Number.isInteger(m) || m < 1 || m > 12 || !Number.isInteger(d) || d < 1 || d > 31) return null;
+      const value = new Date(Date.UTC(y, m - 1, d));
+      return value.getUTCFullYear() === y && value.getUTCMonth() === m - 1 && value.getUTCDate() === d ? value : null;
+    };
+    const childDob = birthDate(childAccount), parentDob = birthDate(parentAccount);
+    if (!childDob || !parentDob) return reply({ error: "The date of birth on both accounts must be verified before family linking. Please contact Customer Care." }, 400);
+    const minimumParentDob = new Date(childDob.getTime());
+    minimumParentDob.setUTCFullYear(minimumParentDob.getUTCFullYear() - 12);
+    if (parentDob.getTime() > minimumParentDob.getTime()) return reply({ error: "The parent account must be at least 12 years older than the student. Contact Customer Care if the details are incorrect." }, 403);
     const { data: existing } = await admin.from("mc_parent_child_links").select("parent_clinic_id")
       .eq("child_clinic_id", childId).maybeSingle();
     if (existing) return reply({ error: existing.parent_clinic_id === parentId ? "These accounts are already linked." : "This child is already linked to another parent. Contact Customer Care to review the existing link." }, 409);
