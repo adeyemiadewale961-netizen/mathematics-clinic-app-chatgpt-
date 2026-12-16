@@ -170,7 +170,6 @@ export function HomeScreen() {
     { feature: "nav.chat", label: "Chat", icon: MessagesSquare, tab: "chat" },
     { feature: "nav.counselor", label: "Customer Care", icon: HeartHandshake, tab: "counselor" },
     { feature: "nav.home", label: "Share what you learned", icon: Video, screen: { name: "share-what-learned" } },
-    { feature: "nav.more", label: "More services", icon: Sparkles, tab: "more" },
   ];
 
   return (
