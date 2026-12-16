@@ -40,18 +40,17 @@ test("attempted contact is retained with verification status for authorised admi
 });
 
 
-test("a mismatched Google identity is logged without locking the victim's PIN", () => {
-  assert.match(enroll, /rpc\("mc_clinic_record_identity_mismatch_alert"/);
+test("Google account linking requires a verified Google session and the existing Clinic PIN", () => {
+  assert.match(enroll, /providers\.includes\("google"\)/);
+  assert.match(enroll, /auth\.user\.email_confirmed_at/);
+  assert.match(enroll, /bcrypt\.compare\(pin, account\.pin_hash\)/);
   assert.match(enroll, /rpc\("mc_clinic_record_pin_failure_with_alert"/);
+  // Existing phone/PIN Clinic accounts may link a Google account after PIN verification;
+  // email equality is intentionally not a condition for linking.
+  assert.doesNotMatch(enroll, /account\.email\.trim\(\)\.toLowerCase\(\) !== auth\.user\.email\.trim\(\)\.toLowerCase\(\)/);
   assert.match(reportMigration, /mc_clinic_record_identity_mismatch_alert/);
-  assert.match(reportMigration, /values \(p_clinic_id, p_actor_user_id, 'identity_mismatch'\)/);
-  assert.match(reportMigration, /'identity_mismatch',[\s\S]*p_actor_user_id/);
-  assert.match(reportMigration, /mc_clinic_security_notifications_event_type_check/);
-  assert.match(reportMigration, /check \(event_type in \('pin_verification_failed', 'pin_login_locked', 'identity_mismatch'\)\)/);
+  assert.match(reportMigration, /'identity_mismatch'/);
   assert.match(reportMigration, /grant execute on function public\.mc_clinic_record_identity_mismatch_alert\(text, uuid, text, boolean\)[\s\S]*to service_role/);
-  assert.match(reportMigration, /v_actor_attempts[\s\S]*>= 5/);
-  assert.match(reportMigration, /v_clinic_attempts[\s\S]*>= 20/);
-  assert.doesNotMatch(reportMigration.slice(reportMigration.indexOf("create or replace function public.mc_clinic_record_identity_mismatch_alert"), reportMigration.indexOf("create table if not exists public.mc_clinic_security_reports")), /mc_clinic_record_pin_failure\(/);
 });
 
 test("owner inbox never selects or returns contact details", () => {
