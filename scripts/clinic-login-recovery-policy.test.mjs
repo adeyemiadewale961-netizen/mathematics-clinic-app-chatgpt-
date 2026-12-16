@@ -62,33 +62,27 @@ test("phone and PIN login is verified by the Supabase Edge Function, not the loc
   assert.ok(!gate.includes("const login = useClinic"));
 });
 
-test("only the Director can use email/password; every other account uses phone and PIN", async () => {
+test("phone-and-PIN sign-in and Google account linking follow the current Clinic access policy", async () => {
   const accountFunction = await source("../supabase/functions/clinic-account/index.ts");
   const phoneLogin = await source("../supabase/functions/clinic-phone-login/index.ts");
   const googleEnroll = await source("../supabase/functions/clinic-pin-enroll/index.ts");
-  assert.ok(gate.includes("loginIdentifierIsEmail"));
-  assert.ok(gate.includes("supabase.auth.signInWithPassword"));
-  assert.ok(gate.includes("Director password"));
   assert.ok(gate.includes("signInClinicWithPhonePin(clinicId, pin, accountId)"));
-  assert.ok(gate.includes("Optional Clinic ID"));
-  assert.ok(gate.includes('placeholder="Registered phone number (required)"'));
-  assert.ok(!gate.includes("Continue with Google"));
-  assert.ok(!gate.includes("beginClinicGoogleSignIn"));
-  assert.ok(!gate.includes("verifyClinicPinAndEnroll"));
+  assert.ok(gate.includes("beginClinicGoogleSignIn"));
+  assert.ok(gate.includes("verifyClinicPinAndEnroll"));
+  assert.ok(gate.includes("Sign in with Google"));
+  assert.ok(!gate.includes("supabase.auth.signInWithPassword"));
   assert.ok(phoneLogin.includes('identifier.includes("@")'));
   assert.ok(phoneLogin.includes('identity.identity_kind !== "phone_pin" && !isDirector'));
   assert.ok(phoneLogin.includes('grant.role === "director" && grant.branch_id === null'));
   assert.ok(accountFunction.includes('clinicId === "MCA01"'));
-  assert.ok(accountFunction.includes('deviceIdentity.identity_kind !== "phone_pin"'));
-  assert.ok(accountFunction.includes("Only the Director may use email-based sign-in"));
-  assert.ok(googleEnroll.includes('clinicId === "MCA01"'));
-  assert.ok(googleEnroll.includes("Google-based Clinic enrollment is reserved for the Director"));
+  assert.ok(googleEnroll.includes('providers.includes("google")'));
+  assert.ok(googleEnroll.includes("bcrypt.compare(pin, account.pin_hash)"));
+  assert.ok(!googleEnroll.includes("Google-based Clinic enrollment is reserved for the Director"));
 });
 
-test("PIN-only users get administrator-assisted recovery; Director has a separate password setup flow", () => {
+test("PIN recovery is clearly identified as administrator-assisted and never uses email codes", () => {
   assert.ok(gate.includes("Free PIN recovery"));
-  assert.ok(gate.includes("Clinic administrator must verify the account"));
-  assert.ok(gate.includes("clinic-director-password-reset"));
+  assert.ok(gate.includes("PIN recovery is not yet automated in this build."));
   assert.ok(gate.includes("PASSWORD_RECOVERY"));
   assert.ok(gate.includes("updateUser({ password: newPassword })"));
   assert.ok(!gate.includes("one-time code by email"));
