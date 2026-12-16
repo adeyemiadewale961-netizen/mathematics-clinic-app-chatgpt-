@@ -471,7 +471,7 @@ export async function updateMyClinicProfile(profile: ClinicProfileUpdate): Promi
 
 export type ClinicPinRecoveryStart =
   | { ok: true; status: "otp_sent"; challenge_id: string }
-  | { ok: true; status: "administrator" | "submitted" }
+  | { ok: true; status: "administrator" | "submitted" | "not_found" }
   | { ok: false; error: string };
 
 export async function startClinicPinRecovery(identifier: string): Promise<ClinicPinRecoveryStart> {
@@ -480,6 +480,7 @@ export async function startClinicPinRecovery(identifier: string): Promise<Clinic
   if (error || data?.ok !== true) return { ok: false, error: typeof data?.error === "string" ? data.error : "PIN recovery could not be started. Please try again." };
   if (data.status === "otp_sent" && typeof data.challenge_id === "string") return { ok: true, status: "otp_sent", challenge_id: data.challenge_id };
   if (data.status === "administrator") return { ok: true, status: "administrator" };
+  if (data.status === "not_found") return { ok: true, status: "not_found" };
   return { ok: true, status: "submitted" };
 }
 
