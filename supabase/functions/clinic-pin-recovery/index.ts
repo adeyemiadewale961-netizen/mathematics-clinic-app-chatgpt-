@@ -14,9 +14,27 @@ const adminClient = () => {
   const key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
   return url && key ? createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } }) : null;
 };
-const rateLimitHash = async (action: string, value: string) => {\n  const secret = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;\n  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);\n  const signature = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(`${action}:${value}`));\n  return Array.from(new Uint8Array(signature), b => b.toString(16).padStart(2, "0")).join("");\n};\nconst consumeRateLimit = async (admin: NonNullable<ReturnType<typeof adminClient>>, action: string, value: string, max: number, seconds: number) => {\n  const { data, error } = await admin.rpc("mc_consume_auth_rate_limit", { p_bucket_hash: await rateLimitHash(action, value), p_action: action, p_max_attempts: max, p_window_seconds: seconds });\n  return !error && Array.isArray(data) && data[0]?.allowed === true;\n};\nconst normalizePhone = (value: string) => {
+const rateLimitHash = async (action: string, value: string) => {
+  const secret = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const signature = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(`${action}:${value}`));
+  return Array.from(new Uint8Array(signature), b => b.toString(16).padStart(2, "0")).join("");
+};
+const consumeRateLimit = async (admin: NonNullable<ReturnType<typeof adminClient>>, action: string, value: string, max: number, seconds: number) => {
+  const { data, error } = await admin.rpc("mc_consume_auth_rate_limit", { p_bucket_hash: await rateLimitHash(action, value), p_action: action, p_max_attempts: max, p_window_seconds: seconds });
+  return !error && Array.isArray(data) && data[0]?.allowed === true;
+};
+const normalizePhone = (value: string) => {
   const digits = value.replace(/\D/g, "");
+  if (digits.length === 11 && digits.startsWith("0")) return `234${digits.slice(1)}`;
   return digits.length >= 8 && digits.length <= 15 ? digits : "";
+};
+const phoneLookupValues = (value: string) => {
+  const digits = value.replace(/\D/g, "");
+  const values = new Set([value, digits, `+${digits}`]);
+  if (digits.length === 11 && digits.startsWith("0")) { values.add(`234${digits.slice(1)}`); values.add(`+234${digits.slice(1)}`); }
+  if (digits.length === 13 && digits.startsWith("234")) { values.add(`0${digits.slice(3)}`); values.add(`+${digits}`); }
+  return [...values].filter(Boolean);
 };
 const sha256 = async (value: string) => {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
@@ -156,12 +174,15 @@ Deno.serve(async (request: Request) => {
   if (action === "start_recovery") {
     const identifier = typeof body.identifier === "string" ? body.identifier.trim() : "";
     if (!identifier || identifier.length > 64) return json({ error: "Enter your registered phone number or Clinic ID." }, 400);
+    if (!(await consumeRateLimit(admin, "pin_recovery_identifier", identifier.toLowerCase(), 3, 86400))) return json({ error: "Too many recovery requests. Please try again later or contact the administrator." }, 429);
+    const ip = (request.headers.get("cf-connecting-ip") || request.headers.get("x-forwarded-for")?.split(",")[0] || "").trim();
+    if (ip && !(await consumeRateLimit(admin, "pin_recovery_ip", ip, 20, 3600))) return json({ error: "Too many recovery requests from this connection. Please try again later." }, 429);
     const isClinicId = /^[A-Z]{2,5}\d{1,12}$/i.test(identifier.replace(/\s+/g, ""));
     let query = admin.from("mc_clinic_accounts")
       .select("clinic_id,full_name,phone,account_role,account_status")
       .eq("account_status", "active");
     if (isClinicId) query = query.eq("clinic_id", identifier.toUpperCase().replace(/\s+/g, ""));
-    else query = query.eq("phone", identifier);
+    else query = query.in("phone", phoneLookupValues(identifier));
     const { data: accounts, error } = await query.limit(3);
     if (error) return json({ error: "Recovery is temporarily unavailable. Please try again." }, 503);
     if (!accounts?.length) return json({ ok: true, status: "submitted" });
