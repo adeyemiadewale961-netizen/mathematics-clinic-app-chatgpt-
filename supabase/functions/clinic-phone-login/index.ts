@@ -144,9 +144,18 @@ Deno.serve(async (request: Request) => {
     if (limitsError) return json({ error: "Sign-in is temporarily unavailable." }, 503);
     if (limits?.locked_until && new Date(limits.locked_until).getTime() > Date.now()) continue;
     try {
-      if (await bcrypt.compare(pin, account.pin_hash)) matches.push(account);
+      // Temporary safe diagnostics: never log the PIN, hash, phone, or Clinic ID.
+      console.info("clinic PIN input diagnostics", {
+        isString: typeof pin === "string",
+        length: pin.length,
+        isFourDigits: /^\\d{4}$/.test(pin),
+      });
+      const pinMatches = await bcrypt.compare(pin, account.pin_hash);
+      console.info("clinic PIN verification result", { matches: pinMatches });
+      if (pinMatches) matches.push(account);
     } catch {
       // Treat malformed hashes as non-matches; never expose hash details.
+      console.warn("clinic PIN verification raised an error");
     }
   }
 
