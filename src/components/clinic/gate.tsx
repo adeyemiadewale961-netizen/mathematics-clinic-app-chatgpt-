@@ -295,19 +295,18 @@ export function Gate({ forcePasswordRecovery = false, onPasswordRecoveryComplete
             const message = await activateVerifiedAccount();
             setError(message ?? "");
           }}>
-            <p className="text-center text-xs text-muted">Or use your registered phone number and 4-digit PIN.</p>
-            <label className="block text-sm font-semibold">Registered phone number
-              <Field className="mt-1" type="tel" value={clinicId} onChange={(event) => setClinicId(event.target.value)} placeholder="Registered phone number" aria-label="Registered phone number" />
+            <p className="text-center text-xs text-muted">Sign in with your phone number or Clinic ID and 4-digit PIN.</p>
+            <label className="block text-sm font-semibold">Phone number <span className="font-normal text-muted">(optional if you enter your Clinic ID)</span>
+              <Field className="mt-1" type="tel" value={clinicId} onChange={(event) => setClinicId(event.target.value)} placeholder="Registered phone number" aria-label="Phone number" />
             </label>
-            <label className="block text-sm font-semibold">Your Clinic ID
-              <Field className="mt-1" value={accountId} onChange={(event) => setAccountId(event.target.value.toUpperCase())} placeholder="Enter your own Clinic ID" aria-label="Clinic ID" />
+            <label className="block text-sm font-semibold">Clinic ID <span className="font-normal text-muted">(needed if your phone is shared; can be used alone)</span>
+              <Field className="mt-1" value={accountId} onChange={(event) => setAccountId(event.target.value.toUpperCase())} placeholder="Enter Clinic ID" aria-label="Clinic ID" />
             </label>
             <label className="block text-sm font-semibold">4-digit PIN
               <SecretField className="mt-1" value={pin} onChange={(event) => setPin(event.target.value.replace(/\D/g, "").slice(0, 4))} inputMode="numeric" maxLength={4} aria-label="4-digit PIN" />
             </label>
             {error ? <p className="text-sm text-miss">{error}</p> : null}
-            <Btn type="submit" className="w-full" disabled={busy}>{busy ? "Signing in…" : "Enter the hub"}</Btn>
-          </form>
+            <Btn type="submit" className="w-full" disabled={busy || (!clinicId.trim() && !accountId.trim()) || pin.length !== 4}>{busy ? "Signing in…" : "Enter the hub"}</Btn></form>
         </div>
       ) : null}
 
