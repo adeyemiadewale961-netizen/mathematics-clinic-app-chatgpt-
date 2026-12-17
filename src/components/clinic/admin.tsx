@@ -452,6 +452,56 @@ function PinRecoveryQueue() {
   </Card>;
 }
 
+function ClaimSpacePanel() {
+  const [summary, setSummary] = useState<{notifications_total:number;notifications_expired:number;notifications_important:number;drive_connected:boolean;drive_email:string|null;automatic_retention:string}|null>(null);
+  const [pin, setPin] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+  const refresh = useCallback(async () => {
+    if (!supabase) { setError("Supabase is unavailable."); setLoading(false); return; }
+    setLoading(true); setError("");
+    const { data, error: invokeError } = await supabase.functions.invoke("claim-space", { body: { action: "summary" } });
+    if (invokeError || data?.ok !== true) setError(typeof data?.error === "string" ? data.error : "Claim Space summary could not be loaded.");
+    else setSummary(data);
+    setLoading(false);
+  }, []);
+  useEffect(() => { void refresh(); }, [refresh]);
+  const clean = async () => {
+    if (!/^\\d{4}$/.test(pin)) { setError("Enter your four-digit Director PIN."); return; }
+    if (!window.confirm("Clean only non-important notifications older than 48 hours? Profiles, learning records, scores, assignments and account data will not be deleted.")) return;
+    if (!supabase) return;
+    setBusy(true); setError(""); setMessage("");
+    const { data, error: invokeError } = await supabase.functions.invoke("claim-space", { body: { action: "cleanup_notifications", pin } });
+    setBusy(false); setPin("");
+    if (invokeError || data?.ok !== true) { setError(typeof data?.error === "string" ? data.error : "The cleanup was not completed."); return; }
+    setMessage("Cleaned " + Number(data.deleted_count ?? 0) + " expired notification(s). Important notifications were preserved.");
+    await refresh();
+  };
+  return <Card>
+    <div className="flex items-center justify-between gap-2">
+      <h3 className="font-semibold">Claim Space</h3>
+      <Btn tone="ghost" onClick={() => void refresh()} disabled={loading || busy}>Refresh</Btn>
+    </div>
+    <p className="mt-1 text-sm text-muted">Review Supabase space and safely clear expired temporary notifications. This panel cannot delete profiles, account records, learning progress, competition results or financial records.</p>
+    {loading ? <p className="mt-3 text-sm text-muted">Checking Supabase…</p> : null}
+    {summary ? <div className="mt-3 grid grid-cols-2 gap-2">
+      <div className="rounded-xl bg-mist p-3"><p className="text-xs text-muted">Notifications saved</p><p className="text-2xl font-bold tabular-nums">{summary.notifications_total}</p></div>
+      <div className="rounded-xl bg-mist p-3"><p className="text-xs text-muted">Expired and cleanable</p><p className="text-2xl font-bold tabular-nums">{summary.notifications_expired}</p></div>
+      <div className="rounded-xl bg-mist p-3"><p className="text-xs text-muted">Important notifications</p><p className="text-2xl font-bold tabular-nums">{summary.notifications_important}</p></div>
+      <div className="rounded-xl bg-mist p-3"><p className="text-xs text-muted">Google Drive archive</p><p className="text-sm font-bold">{summary.drive_connected ? "Connected" : "Not connected"}</p>{summary.drive_email ? <p className="text-xs text-muted">{summary.drive_email}</p> : null}</div>
+    </div> : null}
+    <p className="mt-3 text-xs text-muted">Automatic retention: non-important notifications are deleted after 48 hours. Important notifications are retained.</p>
+    <div className="mt-3 space-y-2">
+      <Field type="password" inputMode="numeric" maxLength={4} value={pin} onChange={e => setPin(e.target.value.replace(/\\D/g,"").slice(0,4))} placeholder="Enter Director PIN to clean" aria-label="Director PIN" />
+      <Btn className="w-full" tone="miss" disabled={busy || loading || !summary || summary.notifications_expired === 0 || pin.length !== 4} onClick={() => void clean()}>{busy ? "Cleaning…" : "Verify PIN and clean expired notifications"}</Btn>
+    </div>
+    {error ? <p role="alert" className="mt-2 text-sm text-miss">{error}</p> : null}
+    {message ? <p role="status" className="mt-2 text-sm text-clinic">{message}</p> : null}
+  </Card>;
+}
+
 export function AdminScreen() {
   const me = useClinic((s) => s.me());
   const hidden = useClinic((s) => s.hidden);
@@ -518,8 +568,8 @@ export function AdminScreen() {
   const [options, setOptions] = useState("10,20,30,40,50");
   const [correct, setCorrect] = useState<Choice>("C");
   const [level, setLevel] = useState<Level>(2);
-  const [deskSection, setDeskSection] = useState<"controls"|"questionBank"|"finance"|"media"|"people"|"multiplication"|"security">("controls");
-  const deskSections = [["controls","App controls"],["questionBank","Question Bank"],["finance","Finance"],["media","Media & adverts"],["people","People & safety"], ["security","PIN recovery"], ...(directorAccess ? [["multiplication","Multiplication"] as const] : [])] as const;
+  const [deskSection, setDeskSection] = useState<"controls"|"questionBank"|"finance"|"media"|"people"|"multiplication"|"security"|"claimSpace">("controls");
+  const deskSections = [["controls","App controls"],["questionBank","Question Bank"],["finance","Finance"],["media","Media & adverts"],["people","People & safety"], ["security","PIN recovery"], ...(directorAccess ? [["multiplication","Multiplication"] as const, ["claimSpace","Claim Space"] as const] : [])] as const;
   const alphabeticFeatures = [...FEATURES].sort((a,b) => a.label.localeCompare(b.label));
 
   if (!me) return <Card>Sign in to access the Lead Desk.</Card>;
@@ -541,6 +591,7 @@ export function AdminScreen() {
 
       <div hidden={deskSection !== "people"}>{lead ? <ClinicSecurityReports /> : null}</div>
       <div hidden={deskSection !== "security"}>{lead ? <PinRecoveryQueue /> : null}</div>
+      {directorAccess ? <div hidden={deskSection !== "claimSpace"}><ClaimSpacePanel /></div> : null}
       {directorAccess ? <div hidden={deskSection !== "media"}><Card>
         <h3 className="font-semibold">Connect App 1 Google Drive</h3>
         <p className="mt-1 text-sm text-muted">Profile pictures and approved media are stored in the authorised Google Drive account. Supabase keeps only the Drive file reference, not profile-picture files.</p>
