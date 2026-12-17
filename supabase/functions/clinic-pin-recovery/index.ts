@@ -337,6 +337,7 @@ Deno.serve(async (request: Request) => {
     const newPin = typeof body.new_pin === "string" ? body.new_pin : "";
     const note = typeof body.admin_note === "string" ? body.admin_note.slice(0, 1000) : "";
     if (!/^[0-9a-f-]{36}$/i.test(requestId) || !/^\d{4}$/.test(newPin)) return json({ error: "Enter a four-digit temporary PIN." }, 400);
+    if (note.trim().length < 8) return json({ error: "Record the identity-check question and the member's answer before resetting the PIN." }, 400);
     const { data: recovery, error: recoveryError } = await admin.from("mc_clinic_pin_recovery_requests")
       .select("id,clinic_id,status,recovery_method,delivery_status").eq("id", requestId).maybeSingle();
     if (recoveryError || !recovery || !["pending", "in_review"].includes(recovery.status) || !(recovery.recovery_method === "administrator" || ["failed", "unavailable"].includes(recovery.delivery_status))) return json({ error: "This recovery request is no longer open." }, 409);
