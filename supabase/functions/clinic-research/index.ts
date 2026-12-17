@@ -55,13 +55,15 @@ Deno.serve(async(req:Request)=>{
  }
  if(action==="submit"||action==="resubmit"){
   const id=String(b.project_id||"");const{data:p}=await db.from("mc_research_projects").select("*").eq("id",id).eq("owner_user_id",uid).maybeSingle();if(!p)return fail("Research draft not found.",404);
+  if(action==="submit"&&p.status!=="draft")return fail("Only a saved draft can be submitted.",409);
+  if(action==="resubmit"&&p.status!=="review_required")return fail("Only research returned for review can be resubmitted.",409);
   const kind=p.owner_role==="student"?"student_coin":action==="resubmit"?"resubmission":"submission";const{data:paid}=await db.from("mc_research_payments").select("id").eq("project_id",id).eq("user_id",uid).eq("payment_kind",kind).eq("status","confirmed").order("confirmed_at",{ascending:false}).limit(1).maybeSingle();
   if(!paid)return fail("Complete the required payment and wait for Admin confirmation before submitting.",402);
   if(p.owner_role!=="student"){
     const requiredKinds=["duration",...(p.intensive?["intensive"]:[])];
     for(const required of requiredKinds){const{data:confirmed}=await db.from("mc_research_payments").select("id").eq("project_id",id).eq("user_id",uid).eq("payment_kind",required).eq("status","confirmed").limit(1).maybeSingle();if(!confirmed)return fail("The "+required+" fee must be confirmed by Admin before submission.",402);}
   }
-  const next=action==="resubmit"?"pending":"pending";const{data,error}=await db.from("mc_research_projects").update({status:next,review_count:action==="resubmit"?Number(p.review_count||0)+1:p.review_count,submitted_at:new Date().toISOString(),updated_at:new Date().toISOString()}).eq("id",id).select("*").single();if(error)return fail("Research could not be submitted.",503);return reply({ok:true,project:data});
+  const next=action==="resubmit"?"pending":"pending";const{data,error}=await db.from("mc_research_projects").update({status:next,reviewer_note:null,submitted_at:new Date().toISOString(),updated_at:new Date().toISOString()}).eq("id",id).select("*").single();if(error)return fail("Research could not be submitted.",503);return reply({ok:true,project:data});
  }
  if(action==="my_research"){
   const{data,error}=await db.from("mc_research_projects").select("*").eq("owner_user_id",uid).order("updated_at",{ascending:false}).limit(100);if(error)return fail("Your research could not be loaded.",503);return reply({ok:true,projects:data||[]});
@@ -83,6 +85,7 @@ Deno.serve(async(req:Request)=>{
  }
  if(action==="respond"){
   const id=String(b.project_id||"");const answers=b.answers&&typeof b.answers==="object"?b.answers:{};const{data:assignment}=await db.from("mc_research_assignments").select("id,status").eq("project_id",id).eq("respondent_user_id",uid).maybeSingle();if(!assignment||assignment.status!=="assigned")return fail("This research is not assigned to your account.",403);
+  const{data:questionnaire}=await db.from("mc_research_projects").select("questions").eq("id",id).maybeSingle();const qs=Array.isArray(questionnaire?.questions)?questionnaire.questions:[];if(!qs.length||qs.some((q:any,index:number)=>typeof answers[String(index)]!=="string"||!Array.isArray(q.options)||!q.options.includes(answers[String(index)])))return fail("Answer every question using one of its four choices before submitting.",400);
   const{error:insertError}=await db.from("mc_research_responses").upsert({project_id:id,respondent_user_id:uid,answers,completed_at:new Date().toISOString()},{onConflict:"project_id,respondent_user_id"});if(insertError)return fail("Your answers could not be saved.",503);
   await db.from("mc_research_assignments").update({status:"completed",completed_at:new Date().toISOString()}).eq("id",assignment.id);return reply({ok:true,message:"Thank you. Your research response has been submitted."});
  }
