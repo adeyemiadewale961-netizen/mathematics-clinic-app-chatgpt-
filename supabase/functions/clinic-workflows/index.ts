@@ -579,6 +579,10 @@ Deno.serve(async (req: Request) => {
     const academicLevels = requestedLevels.length ? requestedLevels : [1, 2, 3];
     const title = asText(body.title, 200) || "Mathematics Clinic Notice";
     const message = asText(body.message, 4000);
+    const allowedNotificationCategories = ["general", "competition", "ttt", "assignments", "family", "teacher", "learning", "research", "other"];
+    const requestedCategory = asText(body.category, 60).toLowerCase();
+    const notificationCategory = allowedNotificationCategories.includes(requestedCategory) ? requestedCategory : "general";
+    const isImportant = body.is_important === true;
     if (!message) return fail("Write the notification message first.");
     const requestedSchedule = typeof body.scheduled_for === "string" ? Date.parse(body.scheduled_for) : Date.now();
     if (!Number.isFinite(requestedSchedule)) return fail("Choose a valid notification date and time.");
@@ -612,10 +616,11 @@ Deno.serve(async (req: Request) => {
     const broadcastId = crypto.randomUUID();
     const rows = userIds.map((recipientId) => ({
       user_id: recipientId,
-      category: "announcement",
+      category: notificationCategory,
+      is_important: isImportant,
       title,
       body: message,
-      payload: { type: "clinic_broadcast", audience_roles: audienceRoles, academic_levels: academicLevels },
+      payload: { type: "clinic_broadcast", category: notificationCategory, is_important: isImportant, audience_roles: audienceRoles, academic_levels: academicLevels },
       scheduled_for: scheduledFor,
       idempotency_key: "clinic-broadcast:" + broadcastId + ":" + recipientId,
     }));
@@ -637,6 +642,7 @@ Deno.serve(async (req: Request) => {
     const rows = userIds.map((id: string) => ({
       user_id: id,
       category: asText(body.category, 60) || "general",
+      is_important: body.is_important === true,
       title,
       body: asText(body.message, 4000),
       payload: body.payload && typeof body.payload === "object" ? body.payload : {},
