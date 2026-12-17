@@ -97,7 +97,7 @@ export function ResearchScreen() {
     const timer=window.setTimeout(async()=>{
       setBusy(true);
       try{
-        const result=await call("save_draft",{project_id:editing?.id,topic,questions,audience:me?.role==="student"?{}:{roles,levels,tracks,parent_age_bands:parentAges,teacher_science:teacherScience,mathematics_teachers_only:mathOnly},duration_days:duration,intensive});
+        const result=await call("save_draft",{project_id:editing?.id,topic,questions,audience:me?.role==="student"?{roles:["student"]}:{roles,levels,tracks,parent_age_bands:parentAges,include_parent_marital_status:includeParentMaritalStatus,teacher_science:teacherScience,mathematics_teachers_only:mathOnly,states:researchStates},anonymous,duration_days:duration,intensive});
         setEditing(result.project);autoSaveKey.current=draftSnapshot;autoSaveFailedKey.current="";setProjects(current=>[result.project,...current.filter(item=>item.id!==result.project.id)]);setMessage("Draft saved automatically.");
       }catch(e){autoSaveFailedKey.current=draftSnapshot;setMessage(e instanceof Error?e.message:"Automatic draft save failed. Edit the draft or use Save draft to retry.");}
       finally{setBusy(false);}
