@@ -223,6 +223,17 @@ export function TTTScreen() {
         if (result.error) throw result.error;
         linked = (result.data ?? []) as Child[];
         setChildren(linked);
+        // A parent can jump directly from a child's dashboard into that child's TTT.
+        // Resolve the Clinic ID to the verified linked child user ID before loading slots.
+        const requestedClinicId = localStorage.getItem("mc-ttt-open-child-clinic");
+        const requestedChild = requestedClinicId ? linked.find((child) => child.clinic_id === requestedClinicId) : undefined;
+        if (requestedChild) {
+          localStorage.removeItem("mc-ttt-open-child-clinic");
+          if (requestedChild.child_user_id !== childId) setChildId(requestedChild.child_user_id);
+        } else if (requestedClinicId) {
+          localStorage.removeItem("mc-ttt-open-child-clinic");
+          setMessage("That student is not linked to your parent account. Link the account first.");
+        }
         if (childId && !linked.some((child) => child.child_user_id === childId)) setChildId("");
       }
       let nextPrefs = cached?.prefs ?? EMPTY_PREFS;
@@ -431,6 +442,11 @@ export function TTTScreen() {
               {children.map((child) => <option key={child.child_user_id} value={child.child_user_id}>{child.full_name} · {child.clinic_id}</option>)}
             </select>
           </label>
+        ) : null}
+        {isParent && isChildView && selectedChild ? (
+          <p className="mt-3 rounded-xl bg-white/10 p-3 text-sm font-semibold text-white">
+            Editing {selectedChild.full_name}'s student TTT · {selectedChild.clinic_id}. Changes are saved to the student's timetable and synced to their phone.
+          </p>
         ) : null}
       </header>
 
