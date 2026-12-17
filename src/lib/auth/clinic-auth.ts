@@ -383,13 +383,13 @@ export async function signOutClinicIdentity(): Promise<ClinicAuthResult> {
 
 
 /** Saves the signed-in user's own callable phone number to the private Clinic account record. */
-export async function updateMyClinicPhone(phone: string): Promise<
+export async function updateMyClinicPhone(phone: string, accountPassword: string, clinicPin: string): Promise<
   | { ok: true; phone: string }
   | { ok: false; error: string }
 > {
   if (!supabase) return { ok: false, error: "Secure sign-in is not configured." };
   const { data, error } = await supabase.functions.invoke("clinic-profile-phone", {
-    body: { phone },
+    body: { phone, account_password: accountPassword, clinic_pin: clinicPin },
   });
   if (error || data?.ok !== true || typeof data.phone !== "string") {
     return {
