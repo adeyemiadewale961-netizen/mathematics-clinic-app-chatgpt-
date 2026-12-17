@@ -80,7 +80,7 @@ export function ResearchScreen() {
     setBusy(true);setMessage("");
     try{
       if(me.role==="student"){const coin=await call("request_payment",{project_id:p.id,payment_kind:"student_coin"});setMessage(coin.message||"Coins used for research.");await refresh();return;}
-      const kinds=["submission","duration",...(p.intensive?["intensive"]:[])];
+      const kinds=[p.status==="review_required"?"resubmission":"submission",...(p.questions?.length>5?["extra_questions"]:[]),...(p.status==="review_required"?[]:["duration",...(p.intensive?["intensive"]:[])])];
       for(const kind of kinds)await call("request_payment",{project_id:p.id,payment_kind:kind});
       setMessage("Required research fees have been sent to the Admin payment queue. Submission unlocks after confirmation.");
       await refresh();
