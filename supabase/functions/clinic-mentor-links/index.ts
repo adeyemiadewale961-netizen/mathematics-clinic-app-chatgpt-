@@ -130,10 +130,6 @@ Deno.serve(async (request: Request) => {
     if (error || !profile) return json({ error: "Your teacher application could not be loaded." }, 503);
     return json({ ok: true, profile });
   }
-  if (own.account_role === "teacher" && !await approvedTeacher(own.clinic_id)) {
-    return json({ error: "Your teacher registration is awaiting Director approval. You will be able to link and mentor students after approval." }, 403);
-  }
-
   if (body.action === "request_link") {
     const otherId = text(body.other_clinic_id, 32).toUpperCase().replace(/\s+/g, "");
     if (!/^MCT[0-9]{2,8}$/.test(own.account_role === "student" ? otherId : "MCT00") && own.account_role === "student") return json({ error: "Enter the teacher's valid Clinic ID (MCT followed by the number)." }, 400);
@@ -145,7 +141,6 @@ Deno.serve(async (request: Request) => {
     const teacherClinic = own.account_role === "teacher" ? own.clinic_id : other.clinic_id;
     const studentClinic = own.account_role === "student" ? own.clinic_id : other.clinic_id;
     const requesterIsTeacher = own.account_role === "teacher";
-    if (!requesterIsTeacher && !await approvedTeacher(teacherClinic)) return json({ error: "That teacher's registration has not yet been approved by the Director." }, 403);
     {
       const { data: teacherIdentity } = await admin.from("mc_clinic_auth_identities").select("user_id").eq("clinic_id", teacherClinic).eq("identity_kind", "phone_pin").maybeSingle();
       const [{ data: teacherProfile }, { data: capSettings }, { count: activeCount }] = await Promise.all([
