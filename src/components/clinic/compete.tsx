@@ -98,7 +98,7 @@ export function CompeteHome() {
   );
 }
 
-function LocalCompetitionDesk() {
+export function LocalCompetitionDesk() {
   const me = useClinic((s) => s.me());
   const [rooms, setRooms] = useState<Array<Record<string, unknown>>>([]);
   const [invitations, setInvitations] = useState<Array<Record<string, unknown>>>([]);
