@@ -193,7 +193,7 @@ export function KnowledgeAdminScreen() {
             is_important:notificationImportant,
             scheduled_for:scheduledAt
           });
-          successNote=`Notification added to ${broadcast.queued} recipient inboxes. ${broadcast.push_ready?"Phone push is configured.":"In-app notifications are ready; phone push still needs the OneSignal REST API key corrected."}`;
+          successNote=`Notification added to ${broadcast.queued} recipient inboxes. ${broadcast.push_ready?"Phone push credentials are present; delivery will be verified on the next send.":"In-app notifications are ready; phone push still needs the OneSignal REST API key corrected."}`;
         }
       }else{
         const r=await supabase.from("mc_clinic_formulas").insert({id:code.trim(),section_number:Number(section),section_title:SECTIONS[Number(section)-1],topic:topic.trim(),subtopic:subtopic.trim()||null,title:title.trim()||"Formula",expression:body.trim(),explanation:explanation.trim()||null,created_by:auth.user.id,sort_order:formulas.length+1,active:true,show_in_banner:true});error=r.error;
