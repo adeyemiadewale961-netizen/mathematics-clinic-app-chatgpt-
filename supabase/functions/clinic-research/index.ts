@@ -155,6 +155,28 @@ Deno.serve(async(req:Request)=>{
  if(action==="admin_list"){
   if(!await adminCheck())return fail("Director access is required.",403);const{data,error}=await db.from("mc_research_projects").select("*").order("updated_at",{ascending:false}).limit(500);if(error)return fail("Admin research queue could not be loaded.",503);return reply({ok:true,projects:data||[]});
  }
+ if(action==="admin_update_questions"){
+  if(!await adminCheck())return fail("Director access is required.",403);
+  const id=String(b.project_id||"");
+  if(!id||!Array.isArray(b.questions)||b.questions.length<1||b.questions.length>100)return fail("Provide the research project and its questions.");
+  const questions:any[]=[];
+  for(const item of b.questions){
+   const prompt=typeof item?.prompt==="string"?item.prompt.trim():"";
+   const options=Array.isArray(item?.options)?item.options.map((x:any)=>typeof x==="string"?x.trim():""):[];
+   if(prompt.length<5||prompt.length>2000||options.length!==4||options.some((x:string)=>!x||x.length>300))return fail("Each edited question needs a clear statement and exactly four answer options.");
+   const rawVideo=String(item?.youtube_video_id||"").trim();
+   let youtube_video_id="";
+   if(rawVideo){
+    const match=rawVideo.match(/(?:youtu\\.be\\/|youtube\\.com\\/(?:embed\\/|watch\\?v=))([A-Za-z0-9_-]{11})/);
+    youtube_video_id=match?.[1]||( /^[A-Za-z0-9_-]{11}$/.test(rawVideo)?rawVideo:"");
+    if(!youtube_video_id)return fail("Enter a valid YouTube video ID or YouTube watch link.");
+   }
+   questions.push({prompt,options,...(youtube_video_id?{youtube_video_id}:{})});
+  }
+  const {data:p,error}=await db.from("mc_research_projects").update({questions,updated_at:new Date().toISOString()}).eq("id",id).select("*").maybeSingle();
+  if(error||!p)return fail("Edited research questions could not be saved.",503);
+  return reply({ok:true,project:p});
+ }
  if(action==="admin_review"){
   if(!await adminCheck())return fail("Director access is required.",403);const id=String(b.project_id||""),decision=String(b.decision||""),note=String(b.note||"").slice(0,2000);if(!["approve","review","reject"].includes(decision))return fail("Choose an approval decision.");const status=decision==="approve"?"approved":decision==="review"?"review_required":"rejected";const{data:prior}=await db.from("mc_research_projects").select("review_count").eq("id",id).maybeSingle();const{data:p,error}=await db.from("mc_research_projects").update({status,reviewer_note:note,review_count:decision==="review"?Number(prior?.review_count||0)+1:Number(prior?.review_count||0),updated_at:new Date().toISOString()}).eq("id",id).in("status",["pending","review_required","rejected"]).select("*").maybeSingle();if(error||!p)return fail("Research review could not be saved.",503);return reply({ok:true,project:p});
  }
