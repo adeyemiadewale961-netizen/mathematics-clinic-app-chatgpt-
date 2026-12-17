@@ -57,6 +57,10 @@ Deno.serve(async(req:Request)=>{
   const id=String(b.project_id||"");const{data:p}=await db.from("mc_research_projects").select("*").eq("id",id).eq("owner_user_id",uid).maybeSingle();if(!p)return fail("Research draft not found.",404);
   const kind=p.owner_role==="student"?"student_coin":action==="resubmit"?"resubmission":"submission";const{data:paid}=await db.from("mc_research_payments").select("id").eq("project_id",id).eq("user_id",uid).eq("payment_kind",kind).eq("status","confirmed").order("confirmed_at",{ascending:false}).limit(1).maybeSingle();
   if(!paid)return fail("Complete the required payment and wait for Admin confirmation before submitting.",402);
+  if(p.owner_role!=="student"){
+    const requiredKinds=["duration",...(p.intensive?["intensive"]:[])];
+    for(const required of requiredKinds){const{data:confirmed}=await db.from("mc_research_payments").select("id").eq("project_id",id).eq("user_id",uid).eq("payment_kind",required).eq("status","confirmed").limit(1).maybeSingle();if(!confirmed)return fail("The "+required+" fee must be confirmed by Admin before submission.",402);}
+  }
   const next=action==="resubmit"?"pending":"pending";const{data,error}=await db.from("mc_research_projects").update({status:next,review_count:action==="resubmit"?Number(p.review_count||0)+1:p.review_count,submitted_at:new Date().toISOString(),updated_at:new Date().toISOString()}).eq("id",id).select("*").single();if(error)return fail("Research could not be submitted.",503);return reply({ok:true,project:data});
  }
  if(action==="my_research"){
@@ -67,6 +71,15 @@ Deno.serve(async(req:Request)=>{
  }
  if(action==="general_research"){
   const{data,error}=await db.from("mc_research_projects").select("id,topic,status,published_at,closes_at,result_summary,owner_role").in("status",["active","completed","approved"]).order("published_at",{ascending:false}).limit(100);if(error)return fail("General research could not be loaded.",503);return reply({ok:true,projects:data||[]});
+ }
+ if(action==="view_result"){
+  const id=String(b.project_id||"");const{data:p}=await db.from("mc_research_projects").select("id,status,result_summary").eq("id",id).in("status",["active","completed","approved"]).maybeSingle();if(!p)return fail("Research result is not available.",404);
+  const{data:paid}=await db.from("mc_research_payments").select("id").eq("project_id",id).eq("user_id",uid).eq("payment_kind","view_result").eq("status","confirmed").limit(1).maybeSingle();if(!paid)return fail("Pay the result-view fee and wait for Admin confirmation.",402);
+  return reply({ok:true,result_summary:p.result_summary||"The research result has not yet been uploaded by the Admin."});
+ }
+ if(action==="download_pdf"){
+  const id=String(b.project_id||"");const{data:paid}=await db.from("mc_research_payments").select("id").eq("project_id",id).eq("user_id",uid).eq("payment_kind","download_pdf").eq("status","confirmed").limit(1).maybeSingle();if(!paid)return fail("Pay the PDF download fee and wait for Admin confirmation.",402);
+  return reply({ok:true,ready:false,message:"PDF payment is confirmed. The Director will enable the final PDF delivery workflow when its format is approved."});
  }
  if(action==="respond"){
   const id=String(b.project_id||"");const answers=b.answers&&typeof b.answers==="object"?b.answers:{};const{data:assignment}=await db.from("mc_research_assignments").select("id,status").eq("project_id",id).eq("respondent_user_id",uid).maybeSingle();if(!assignment||assignment.status!=="assigned")return fail("This research is not assigned to your account.",403);
