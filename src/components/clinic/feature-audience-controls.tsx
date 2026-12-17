@@ -23,6 +23,7 @@ export function FeatureAudienceControls() {
   const [relationshipBusy, setRelationshipBusy] = useState("");
   const [applications, setApplications] = useState<TeacherApplication[]>([]);
   const [reviewBusy, setReviewBusy] = useState("");
+  const [solverBusy, setSolverBusy] = useState("");
   const [filter, setFilter] = useState("All");
   const groups = useMemo(() => ["All", ...new Set(FEATURES.map((feature) => feature.group))], []);
 
@@ -104,6 +105,41 @@ export function FeatureAudienceControls() {
     } finally { setBusyKey(""); }
   };
 
+  const verifyMicrophoneAndEnableSolver = async (application: TeacherApplication) => {
+    if (!supabase) return;
+    setSolverBusy(application.user_id); setError(""); setNotice("");
+    try {
+      const { data: verifyData, error: verifyError } = await supabase.functions.invoke("assignment-admin", {
+        body: { action: "verify_teacher_lapel_mic", teacher_user_id: application.user_id, owned: true, note: "Verified by Director during teacher solver onboarding." },
+      });
+      if (verifyError || verifyData?.error) throw new Error(verifyData?.error || verifyError?.message || "Microphone verification failed.");
+      if (application.status === "approved" && application.solve_difficult_questions_opt_in) {
+        const { data: grantData, error: grantError } = await supabase.functions.invoke("assignment-admin", {
+          body: { action: "grant_teacher", teacher_user_id: application.user_id, allowed_levels: [1,2,3] },
+        });
+        if (grantError || grantData?.error) throw new Error(grantData?.error || grantError?.message || "Solver eligibility could not be enabled.");
+      }
+      setApplications((current) => current.map((item) => item.user_id === application.user_id ? { ...item, lapel_microphone_verified_at: new Date().toISOString() } : item));
+      setNotice(application.status === "approved" ? "Lapel microphone verified and solver eligibility enabled for all academic levels." : "Lapel microphone verified. Solver eligibility will be enabled when you approve the teacher.");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Teacher solver eligibility could not be updated.");
+    } finally { setSolverBusy(""); }
+  };
+
+  const enableSolverEligibility = async (application: TeacherApplication) => {
+    if (!supabase) return;
+    setSolverBusy(application.user_id); setError(""); setNotice("");
+    try {
+      const { data, error: invokeError } = await supabase.functions.invoke("assignment-admin", {
+        body: { action: "grant_teacher", teacher_user_id: application.user_id, allowed_levels: [1,2,3] },
+      });
+      if (invokeError || data?.error) throw new Error(data?.error || invokeError?.message || "Solver eligibility could not be enabled.");
+      setNotice("Solver eligibility enabled for all three academic levels. Assignment release still follows the Clinic's secure delivery controls.");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Solver eligibility could not be enabled.");
+    } finally { setSolverBusy(""); }
+  };
+
   const visibleFeatures = FEATURES.filter((feature) => filter === "All" || feature.group === filter);
   return <div className="space-y-3">
     <Card>
@@ -155,6 +191,8 @@ export function FeatureAudienceControls() {
         <p className="mt-2 text-sm">{application.teacher_type === "class_teacher" ? "Class teacher" : "Subject teacher"} · {application.course_of_study}</p>
         <p className="text-xs text-muted">Teaches Mathematics: {application.teaches_mathematics ? "Yes" : "No"} · Difficult-question solver: {application.solve_difficult_questions_opt_in ? "Opted in" : "Not selected"}</p>
         {application.solve_difficult_questions_opt_in ? <p className="mt-1 text-xs text-muted">Lapel microphone: {application.lapel_microphone_owned ? "Declared" : "Not declared"} · Director verification: {application.lapel_microphone_verified_at ? "Verified" : "Pending"} (required before paid solver eligibility)</p> : null}
+        {application.solve_difficult_questions_opt_in && application.lapel_microphone_owned && !application.lapel_microphone_verified_at ? <Btn className="mt-3 w-full" disabled={!!solverBusy} onClick={() => void verifyMicrophoneAndEnableSolver(application)}>{solverBusy===application.user_id?"Verifying…":"Verify lapel microphone"}</Btn> : null}
+        {application.solve_difficult_questions_opt_in && application.status === "approved" && application.lapel_microphone_verified_at ? <Btn className="mt-2 w-full" disabled={!!solverBusy} onClick={() => void enableSolverEligibility(application)}>{solverBusy===application.user_id?"Enabling…":"Enable solver eligibility"}</Btn> : null}
         {application.status === "pending" ? <div className="mt-3 flex gap-2"><Btn disabled={!!reviewBusy} onClick={() => void reviewTeacher(application.user_id,"approve")}>{reviewBusy===application.user_id?"Saving…":"Approve teacher"}</Btn><Btn tone="miss" disabled={!!reviewBusy} onClick={() => void reviewTeacher(application.user_id,"reject")}>Reject</Btn></div> : null}
       </div>) : <p className="mt-3 text-sm text-muted">No teacher applications have been submitted.</p>}
     </Card>
