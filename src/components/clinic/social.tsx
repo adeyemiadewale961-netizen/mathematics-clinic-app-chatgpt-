@@ -1288,12 +1288,8 @@ export function NoticeScreen() {
   const [announcements, setAnnouncements] = useState<Record<string, unknown>[]>([]);
   const [announcementError, setAnnouncementError] = useState("");
   const [announcementLoading, setAnnouncementLoading] = useState(false);
-  const [openedAnnouncement, setOpenedAnnouncement] = useState<string | null>(null);
   const [pushMessage, setPushMessage] = useState("");
   const [securityNotices, setSecurityNotices] = useState<ClinicSecurityNotice[]>([]);
-  const [securityClinicId, setSecurityClinicId] = useState<string | null>(null);
-  const [reportedNotificationIds, setReportedNotificationIds] = useState<string[]>([]);
-  const [reportingId, setReportingId] = useState<string | null>(null);
   const [securityState, setSecurityState] = useState<"loading" | "ready" | "signed_out" | "error">("loading");
   const [securityError, setSecurityError] = useState("");
 
@@ -1328,8 +1324,6 @@ export function NoticeScreen() {
       setSecurityState("error");
       return;
     }
-    setSecurityClinicId(typeof data?.clinic_id === "string" ? data.clinic_id : null);
-    setReportedNotificationIds(Array.isArray(data?.reported_notification_ids) ? data.reported_notification_ids : []);
     setSecurityNotices(Array.isArray(data?.notifications) ? data.notifications : []);
     setSecurityState("ready");
   }, []);
@@ -1341,133 +1335,192 @@ export function NoticeScreen() {
       void loadAnnouncements();
       void loadSecurityNotices();
     }, 30000);
-    return () => {
-      window.clearInterval(refresh);
-      if ("speechSynthesis" in window) window.speechSynthesis.cancel();
-    };
+    return () => window.clearInterval(refresh);
   }, [loadAnnouncements, loadSecurityNotices]);
-
-  const openAnnouncement = async (notice: Record<string, unknown>) => {
-    const id = String(notice.id);
-    setOpenedAnnouncement(id);
-    const title = String(notice.title ?? "Announcement");
-    const body = String(notice.body ?? "");
-    if ("speechSynthesis" in window) {
-      window.speechSynthesis.cancel();
-      const utterance = new SpeechSynthesisUtterance(body ? title + ". " + body : title);
-      utterance.lang = "en-NG";
-      window.speechSynthesis.speak(utterance);
-    }
-    if (!notice.read_at) {
-      try {
-        await markClinicNotificationRead(id);
-        setAnnouncements((rows) => rows.map((row) => String(row.id) === id ? { ...row, read_at: new Date().toISOString() } : row));
-      } catch (error) {
-        setAnnouncementError(error instanceof Error ? error.message : "Announcement could not be marked as read.");
-      }
-    }
-  };
 
   const enablePush = async () => {
     setPushMessage("");
     try {
       const prompted = await promptOneSignalPermission();
-      setPushMessage(prompted ? "OneSignal notification permission prompt opened." : "Push notifications are not configured yet. In-app announcements remain available.");
+      setPushMessage(prompted ? "Phone permission was requested. Push delivery still depends on the Clinic notification service being correctly configured." : "Phone push is not fully configured yet. In-app notifications remain available.");
     } catch (error) {
       setPushMessage(error instanceof Error ? error.message : "Push notification setup could not be opened.");
     }
   };
 
-  const markSecurityNoticeRead = async (id: string) => {
-    if (!supabase) return;
-    const { error } = await supabase.functions.invoke("clinic-security-notifications", { body: { action: "mark_read", notification_id: id } });
-    if (error) {
-      setSecurityError("That alert could not be marked as read.");
-      return;
-    }
-    setSecurityNotices((rows) => rows.map((row) => row.id === id ? { ...row, read_at: new Date().toISOString() } : row));
-  };
-
-  const reportSecurityNotice = async (id: string) => {
-    if (!supabase || reportedNotificationIds.includes(id)) return;
-    setReportingId(id);
-    setSecurityError("");
-    const { error } = await supabase.functions.invoke("clinic-security-notifications", { body: { action: "report", notification_id: id } });
-    setReportingId(null);
-    if (error) {
-      setSecurityError("The report could not be sent. Please try again.");
-      return;
-    }
-    setReportedNotificationIds((rows) => rows.includes(id) ? rows : [...rows, id]);
-  };
-
-  const unread = securityNotices.filter((notice) => !notice.read_at).length;
+  const securityUnread = securityNotices.filter((notice) => !notice.read_at).length;
+  const unread = announcements.filter((notice) => !notice.read_at).length + securityUnread;
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between gap-2">
-        <h2 className="font-display text-3xl text-navy">Notifications</h2>
-        <Btn tone="clinic" onClick={() => void enablePush()}>Enable phone alerts</Btn>
-        <Btn tone="ghost" onClick={() => { void loadAnnouncements(); void loadSecurityNotices(); }} disabled={announcementLoading || securityState === "loading"} aria-label="Refresh notifications">
-          <RefreshCw size={16} className={announcementLoading || securityState === "loading" ? "animate-spin" : ""} /> Refresh
-        </Btn>
+        <div>
+          <h2 className="font-display text-3xl text-navy">Notifications</h2>
+          <p className="mt-1 text-xs text-muted">{unread ? `${unread} unread notification${unread === 1 ? "" : "s"}` : "You are all caught up."}</p>
+        </div>
+        <div className="flex items-center gap-2">
+          <Btn tone="clinic" onClick={() => void enablePush()}>Enable phone alerts</Btn>
+          <Btn tone="ghost" onClick={() => { void loadAnnouncements(); void loadSecurityNotices(); }} disabled={announcementLoading || securityState === "loading"} aria-label="Refresh notifications">
+            <RefreshCw size={16} className={announcementLoading || securityState === "loading" ? "animate-spin" : ""} />
+          </Btn>
+        </div>
       </div>
-
+      {pushMessage ? <p role="status" className="text-xs text-muted">{pushMessage}</p> : null}
       {announcementError ? <p role="alert" className="text-sm text-miss">{announcementError}</p> : null}
       <section className="space-y-2">
-        {announcements.length ? <h3 className="text-sm font-semibold">Notifications</h3> : null}
+        {announcements.length ? <h3 className="text-sm font-semibold">Clinic announcements</h3> : null}
         {announcements.map((notice) => {
           const id = String(notice.id);
-          const opened = openedAnnouncement === id;
           return (
             <Card key={id}>
-              <button className="w-full text-left" aria-expanded={opened} onClick={() => void openAnnouncement(notice)}>
+              <button type="button" className="w-full text-left" onClick={() => push({ name: "notification-detail", id, source: "announcement" })}>
                 <div className="flex items-start justify-between gap-2">
                   <span className="font-semibold">{String(notice.title ?? "Announcement")}</span>
                   {!notice.read_at ? <span className="rounded-full bg-miss/10 px-2 py-1 text-[10px] font-bold text-miss">NEW</span> : <span className="text-xs text-muted">Read</span>}
                 </div>
                 <p className="mt-1 text-xs text-muted">{String(notice.category ?? "General")} · {notice.created_at ? new Date(String(notice.created_at)).toLocaleString() : ""}</p>
-                {opened ? <p className="mt-3 whitespace-pre-wrap text-sm">{String(notice.body ?? "")}</p> : <p className="mt-2 text-xs text-clinic">Open announcement · read aloud</p>}
-
+                <p className="mt-2 text-xs font-semibold text-clinic">Open full notification <span aria-hidden="true">→</span></p>
               </button>
-              {["family_link_request","parent_task","parent_task_completed","family_link_confirmed"].includes(String((notice.payload as Record<string, unknown> | undefined)?.type ?? "")) ? <div className="mt-2"><Btn tone="ghost" onClick={() => push({ name: "parents" })}>Open Parents / Children</Btn></div> : null}
-              {["mentor_link_request","mentor_task","mentor_task_completed","mentor_link_confirmed","mentor_link_ended"].includes(String((notice.payload as Record<string, unknown> | undefined)?.type ?? "")) ? <div className="mt-2"><Btn tone="ghost" onClick={() => push({ name: "mentees" })}>Open Teachers / Mentees</Btn></div> : null}
-              {String((notice.payload as Record<string, unknown> | undefined)?.type ?? "") === "pin_recovery" ? <div className="mt-2"><Btn tone="ghost" onClick={() => push({ name: "admin" })}>Open PIN recovery queue</Btn></div> : null}
-              {String((notice.payload as Record<string, unknown> | undefined)?.type ?? "") === "ttt_schedule_updated" ? <div className="mt-2"><Btn tone="ghost" onClick={() => push({ name: "ttt" })}>Open TTT timetable</Btn></div> : null}
             </Card>
           );
         })}
-
+        {!announcementLoading && !announcements.length && !announcementError ? <p className="rounded-xl border border-dashed border-line p-4 text-sm text-muted">No Clinic announcements yet.</p> : null}
       </section>
-      {securityNotices.length || securityError ? <Card>
+      {securityNotices.length || securityError ? <section className="space-y-2">
         <div className="flex items-center gap-2">
           <ShieldAlert size={20} className="text-clinic" />
-          <p className="font-semibold">Account access alerts {unread ? `· ${unread} unread` : ""}</p>
+          <h3 className="font-semibold">Account access alerts</h3>
+          {securityUnread ? <span className="rounded-full bg-miss/10 px-2 py-1 text-[10px] font-bold text-miss">{securityUnread} NEW</span> : null}
         </div>
-        {securityState === "error" ? <p className="mt-3 text-sm text-miss">{securityError}</p> : null}
-
+        {securityState === "error" ? <p className="text-sm text-miss">{securityError}</p> : null}
         {securityNotices.map((notice) => (
-          <div key={notice.id} className={`mt-3 rounded-xl border p-3 ${notice.read_at ? "border-line bg-card" : "border-miss/40 bg-miss/5"}`}>
-            <div className="flex items-start justify-between gap-2">
-              <div className="min-w-0">
-                <p className="text-sm font-semibold">{notice.event_type === "pin_login_locked" ? "Account temporarily locked" : "Unsuccessful sign-in attempt"}</p>
-                <p className="mt-1 text-xs text-muted">{new Date(notice.created_at).toLocaleString()}</p>
+          <Card key={notice.id}>
+            <button type="button" className="w-full text-left" onClick={() => push({ name: "notification-detail", id: notice.id, source: "security" })}>
+              <div className="flex items-start justify-between gap-2">
+                <span className="text-sm font-semibold">{notice.event_type === "pin_login_locked" ? "Account temporarily locked" : "Unsuccessful sign-in attempt"}</span>
+                {!notice.read_at ? <span className="rounded-full bg-miss/10 px-2 py-1 text-[10px] font-bold text-miss">NEW</span> : <span className="text-xs text-muted">Read</span>}
               </div>
-              {!notice.read_at ? <span className="rounded-full bg-miss/10 px-2 py-1 text-[10px] font-bold text-miss">NEW</span> : null}
-            </div>
-            <p className="mt-2 text-sm">Failed attempts: {notice.failed_attempt_count}</p>
-            {notice.locked_until ? <p className="mt-1 text-xs font-semibold text-miss">Locked until {new Date(notice.locked_until).toLocaleString()}</p> : null}
-            <div className="mt-3 flex flex-wrap items-center gap-3">
-              {!reportedNotificationIds.includes(notice.id) ? (
-                <button className="text-sm font-semibold text-miss underline underline-offset-2 disabled:opacity-50" disabled={reportingId === notice.id} onClick={() => void reportSecurityNotice(notice.id)}>
-                  {reportingId === notice.id ? "Sending report…" : "Report to Admin"}
-                </button>
-              ) : <span className="text-xs font-semibold text-clinic">Reported to Admin</span>}
-              {!notice.read_at ? <button className="inline-flex items-center gap-1 text-xs font-semibold text-muted" onClick={() => void markSecurityNoticeRead(notice.id)}><CheckCheck size={14} /> Mark as read</button> : null}
-            </div>
-          </div>
+              <p className="mt-1 text-xs text-muted">{new Date(notice.created_at).toLocaleString()}</p>
+              <p className="mt-2 text-xs font-semibold text-clinic">Open full alert <span aria-hidden="true">→</span></p>
+            </button>
+          </Card>
         ))}
-        {securityError && securityState !== "error" ? <p className="mt-2 text-xs text-miss">{securityError}</p> : null}
-      </Card> : null}
+      </section> : null}
+    </div>
+  );
+}
+
+export function NotificationDetailScreen({ id, source = "announcement" }: { id: string; source?: "announcement" | "security" }) {
+  const push = useClinic((s) => s.push);
+  const [notice, setNotice] = useState<Record<string, unknown> | null>(null);
+  const [securityNotice, setSecurityNotice] = useState<ClinicSecurityNotice | null>(null);
+  const [reported, setReported] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [reporting, setReporting] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    const load = async () => {
+      setLoading(true);
+      setError("");
+      if (source === "security") {
+        if (!supabase) { setError("Sign in to view this account alert."); setLoading(false); return; }
+        const { data, error: invokeError } = await supabase.functions.invoke("clinic-security-notifications", { body: { action: "list" } });
+        if (invokeError) { setError("This account alert could not be loaded."); setLoading(false); return; }
+        const rows = Array.isArray(data?.notifications) ? data.notifications as ClinicSecurityNotice[] : [];
+        const selected = rows.find((row) => row.id === id) ?? null;
+        if (!selected) { setError("This notification is no longer available."); setLoading(false); return; }
+        if (!active) return;
+        setSecurityNotice(selected);
+        setReported(Array.isArray(data?.reported_notification_ids) && data.reported_notification_ids.includes(id));
+        if (!selected.read_at) {
+          const { error: readError } = await supabase.functions.invoke("clinic-security-notifications", { body: { action: "mark_read", notification_id: id } });
+          if (!readError && active) setSecurityNotice((current) => current ? { ...current, read_at: new Date().toISOString() } : current);
+        }
+      } else {
+        try {
+          const result = await listClinicNotifications();
+          const selected = result.notifications.find((row) => String(row.id) === id) ?? null;
+          if (!selected) { setError("This notification is no longer available."); setLoading(false); return; }
+          if (!active) return;
+          setNotice(selected);
+          if (!selected.read_at) {
+            await markClinicNotificationRead(id);
+            if (active) setNotice((current) => current ? { ...current, read_at: new Date().toISOString() } : current);
+          }
+        } catch (cause) {
+          if (active) setError(cause instanceof Error ? cause.message : "This notification could not be loaded.");
+        }
+      }
+      if (active) {
+        setLoading(false);
+        window.dispatchEvent(new Event("mc-notifications-updated"));
+      }
+    };
+    void load();
+    return () => { active = false; if ("speechSynthesis" in window) window.speechSynthesis.cancel(); };
+  }, [id, source]);
+
+  useEffect(() => {
+    if (!notice || !("speechSynthesis" in window)) return;
+    const title = String(notice.title ?? "Announcement");
+    const body = String(notice.body ?? "");
+    const utterance = new SpeechSynthesisUtterance(body ? title + ". " + body : title);
+    utterance.lang = "en-NG";
+    window.speechSynthesis.cancel();
+    window.speechSynthesis.speak(utterance);
+    return () => window.speechSynthesis.cancel();
+  }, [notice?.id]);
+
+  const reportSecurityNotice = async () => {
+    if (!supabase || reported || reporting) return;
+    setReporting(true);
+    const { error: reportError } = await supabase.functions.invoke("clinic-security-notifications", { body: { action: "report", notification_id: id } });
+    setReporting(false);
+    if (reportError) { setError("The report could not be sent. Please try again."); return; }
+    setReported(true);
+  };
+
+  if (loading) return <div className="rounded-2xl border border-line bg-card p-4 text-sm text-muted">Opening notification…</div>;
+  if (error && !notice && !securityNotice) return <Card><p role="alert" className="text-sm text-miss">{error}</p></Card>;
+
+  if (source === "security" && securityNotice) {
+    return (
+      <div className="space-y-3">
+        <div className="rounded-2xl border border-miss/40 bg-miss/5 p-4">
+          <div className="flex items-center gap-2"><ShieldAlert className="size-5 text-miss" /><span className="text-xs font-bold uppercase tracking-wide text-miss">Account security alert</span></div>
+          <h2 className="mt-2 text-xl font-bold text-navy">{securityNotice.event_type === "pin_login_locked" ? "Account temporarily locked" : "Unsuccessful sign-in attempt"}</h2>
+          <p className="mt-2 text-xs text-muted">{new Date(securityNotice.created_at).toLocaleString()}</p>
+          <p className="mt-4 text-sm">Failed attempts recorded: <strong>{securityNotice.failed_attempt_count}</strong></p>
+          {securityNotice.locked_until ? <p className="mt-2 text-sm font-semibold text-miss">Locked until {new Date(securityNotice.locked_until).toLocaleString()}</p> : null}
+          <p className="mt-3 text-xs text-muted">{securityNotice.read_at ? "You have viewed this alert." : "This alert is unread."}</p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {!reported ? <Btn tone="miss" disabled={reporting} onClick={() => void reportSecurityNotice()}>{reporting ? "Sending report…" : "Report to Admin"}</Btn> : <span className="self-center text-xs font-semibold text-clinic">Reported to Admin</span>}
+          <Btn tone="ghost" onClick={() => push({ name: "admin" })}>Open PIN recovery queue</Btn>
+        </div>
+        {error ? <p role="alert" className="text-sm text-miss">{error}</p> : null}
+      </div>
+    );
+  }
+
+  if (!notice) return null;
+  const payload = notice.payload && typeof notice.payload === "object" ? notice.payload as Record<string, unknown> : {};
+  const payloadType = String(payload.type ?? "");
+  return (
+    <div className="space-y-3">
+      <Card>
+        <p className="text-xs font-bold uppercase tracking-wide text-clinic">{String(notice.category ?? "General")}</p>
+        <h2 className="mt-2 font-display text-2xl text-navy">{String(notice.title ?? "Announcement")}</h2>
+        <p className="mt-2 text-xs text-muted">{notice.created_at ? new Date(String(notice.created_at)).toLocaleString() : ""}</p>
+        <div className="mt-4 whitespace-pre-wrap break-words text-sm leading-relaxed text-ink">{String(notice.body ?? "")}</div>
+        <p className="mt-4 text-[11px] font-semibold text-muted">{notice.read_at ? "Read" : "Unread"}</p>
+      </Card>
+      {["family_link_request","parent_task","parent_task_completed","family_link_confirmed"].includes(payloadType) ? <Btn tone="ghost" className="w-full" onClick={() => push({ name: "parents" })}>Open Parents / Children</Btn> : null}
+      {["mentor_link_request","mentor_task","mentor_task_completed","mentor_link_confirmed","mentor_link_ended"].includes(payloadType) ? <Btn tone="ghost" className="w-full" onClick={() => push({ name: "mentees" })}>Open Teachers / Mentees</Btn> : null}
+      {payloadType === "pin_recovery" ? <Btn tone="ghost" className="w-full" onClick={() => push({ name: "admin" })}>Open PIN recovery queue</Btn> : null}
+      {payloadType === "ttt_schedule_updated" ? <Btn tone="ghost" className="w-full" onClick={() => push({ name: "ttt" })}>Open TTT timetable</Btn> : null}
+      {error ? <p role="alert" className="text-sm text-miss">{error}</p> : null}
     </div>
   );
 }
