@@ -15,12 +15,57 @@ import { PolicyLibrary } from "@/components/clinic/legal";
 
 export { LessonsScreen, BankDesk } from "@/components/clinic/banktree";
 
+function speakResearchText(text: string) {
+  if (typeof window === "undefined" || !("speechSynthesis" in window) || !text.trim()) return;
+  window.speechSynthesis.cancel();
+  const utterance = new SpeechSynthesisUtterance(text);
+  utterance.lang = "en-NG";
+  utterance.rate = 0.92;
+  window.speechSynthesis.speak(utterance);
+}
+
+function ResearchQuestionCard({ title, prompt, options }: { title: string; prompt: string; options: string[] }) {
+  const [muted, setMuted] = useState(false);
+  const [choice, setChoice] = useState<number | null>(null);
+  useEffect(() => {
+    setMuted(false);
+    setChoice(null);
+    speakResearchText(`${title}. ${prompt}. The options are: ${options.map((option, index) => `Option ${String.fromCharCode(65 + index)}: ${option}`).join(". ")}.`);
+    return () => {
+      if (typeof window !== "undefined" && "speechSynthesis" in window) window.speechSynthesis.cancel();
+    };
+  }, [title, prompt, options]);
+  const selectOption = (index: number) => {
+    setChoice(index);
+    const letter = String.fromCharCode(65 + index);
+    speakResearchText(`Your opinion is option ${letter}. Your choice is option ${letter}: ${options[index]}.`);
+  };
+  return (
+    <div className="mt-3 rounded-xl border border-line bg-paper p-3">
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-sm font-semibold">{prompt}</p>
+        <button type="button" className="shrink-0 rounded-full border border-line px-3 py-2 text-xs font-semibold" onClick={() => { setMuted(true); window.speechSynthesis?.cancel(); }} aria-label="Mute this research question">Mute this question</button>
+      </div>
+      <div className="mt-2 grid gap-2">
+        {options.map((option, index) => {
+          const letter = String.fromCharCode(65 + index);
+          return <button key={index} type="button" onClick={() => selectOption(index)} className={`min-h-10 rounded-lg border px-3 py-2 text-left text-sm ${choice === index ? "border-clinic bg-clinic/10 font-bold" : "border-line bg-card"}`}>
+            <span className="mr-2 font-bold">{letter}.</span>{option}
+          </button>;
+        })}
+      </div>
+      {choice !== null ? <p className="mt-2 text-xs font-semibold text-clinic">Your choice is option {String.fromCharCode(65 + choice)}.</p> : null}
+      {muted ? <p className="mt-1 text-xs text-muted">This question is muted. The next research question will still read aloud.</p> : null}
+    </div>
+  );
+}
+
 export function ResearchScreen() {
   const me = useClinic((s) => s.me());
   const items = useClinic((s) => s.research);
   const submit = useClinic((s) => s.submitResearch);
   const setResearch = useClinic((s) => s.setResearch);
-  const [title, setTitle] = useState("");
+  const [title, setTitle] = useState("What's your opinion?");
   const [prompt, setPrompt] = useState("");
   const [options, setOptions] = useState("Yes\nNo");
   const [audioOn, setAudioOn] = useState(false);
@@ -37,16 +82,17 @@ export function ResearchScreen() {
   const send = (id: string, roles: Role[]) => share(id, roles, caption, shareVoice || undefined);
   return (
     <div className="space-y-3">
-      <h2 className="font-display text-3xl text-navy">Research</h2>
-      <p className="text-sm text-muted">Teachers and parents pay first. A voice note adds ₦{audioFee} (admin can change it). Lead can share one paper to students, teachers, parents, or the admin desk, with a caption and a voice note.</p>
+      <h2 className="font-display text-3xl text-navy">What's your opinion?</h2>
       {me.role !== "student" ? (
         <Card>
-          <Field value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Research title" aria-label="Title" />
-          <Area className="mt-2" value={prompt} onChange={(e) => setPrompt(e.target.value)} placeholder="Question" aria-label="Question" />
-          <Area className="mt-2" value={options} onChange={(e) => setOptions(e.target.value)} placeholder="One option per line" aria-label="Options" />
+          <p className="text-sm text-muted">Create a short research question. Each option should be brief (ideally one line). Questions and options are read aloud automatically; participants can mute the current question only.</p>
+          <Field value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Research title" aria-label="Research title" />
+          <Area className="mt-2" value={prompt} onChange={(e) => setPrompt(e.target.value)} placeholder="Research question" aria-label="Research question" />
+          <Area className="mt-2" value={options} onChange={(e) => setOptions(e.target.value.split("\n").map((line) => line.slice(0, 70)).join("\n"))} placeholder="One short option per line" aria-label="Answer options" />
+          <p className="mt-1 text-xs text-muted">Keep each option to 70 characters or fewer. Add or remove lines to match the question (including True/False questions).</p>
           <label className="mt-2 flex items-center gap-2 text-sm font-semibold">
             <input type="checkbox" checked={audioOn} onChange={(e) => setAudioOn(e.target.checked)} />
-            Attach a voice note · extra ₦{audioFee}
+            Attach an optional voice note · extra ₦{audioFee}
           </label>
           {audioOn ? <VoiceNote disabled={false} onSave={setVoice} /> : null}
           {voice && audioOn ? <audio controls src={voice} className="mt-2 w-full" /> : null}
@@ -55,11 +101,17 @@ export function ResearchScreen() {
             className="mt-3"
             tone="clinic"
             onClick={() => {
-              const message = submit(title, [{ prompt, options: options.split("\n").map((s) => s.trim()).filter(Boolean) }], audioOn ? voice || "voice-note" : undefined);
+              const cleanOptions = options.split("\n").map((s) => s.trim().slice(0, 70)).filter(Boolean).slice(0, 6);
+              if (!prompt.trim() || cleanOptions.length < 2) {
+                setError("Enter a research question and at least two short answer options.");
+                return;
+              }
+              const message = submit(title.trim() || "What's your opinion?", [{ prompt: prompt.trim(), options: cleanOptions }], audioOn ? voice || "voice-note" : undefined);
               setError(message ?? "");
               if (!message) {
-                setTitle("");
+                setTitle("What's your opinion?");
                 setPrompt("");
+                setOptions("Yes\nNo");
                 setVoice("");
                 setAudioOn(false);
               }
@@ -69,7 +121,7 @@ export function ResearchScreen() {
           </Btn>
         </Card>
       ) : (
-        <p className="text-sm">Live research appears here after approval or when it is shared to students. Each answer adds points. 1,000 points can become 50 coins.</p>
+        <p className="text-sm">Research questions and their options are read aloud automatically. Select your answer; your selected option will be spoken back to you.</p>
       )}
       <ul className="space-y-2">
         {visible.map((item) => (
@@ -78,7 +130,8 @@ export function ResearchScreen() {
             {item.audio && item.audio.startsWith("data:") ? <audio controls src={item.audio} className="mt-2 w-full" /> : item.audio ? <p className="text-xs text-clinic">Voice note attached</p> : null}
             {item.caption ? <p className="text-sm">{item.caption}</p> : null}
             {item.shareVoice ? <audio controls src={item.shareVoice} className="mt-2 w-full" /> : null}
-            {item.shareTo?.length ? <p className="text-xs text-muted">Shared to {item.shareTo.join(", ")}</p> : null}
+            {item.questions.map((question, index) => <ResearchQuestionCard key={`${item.id}-${index}`} title={item.title} prompt={question.prompt} options={question.options} />)}
+            {item.shareTo?.length ? <p className="mt-2 text-xs text-muted">Shared to {item.shareTo.join(", ")}</p> : null}
             <p className="text-muted">{item.status}{item.pendHours ? ` · pend ${item.pendHours}h` : ""}</p>
             {me.role === "lead" || me.subAdmin ? (
               <div className="mt-2 space-y-2">
