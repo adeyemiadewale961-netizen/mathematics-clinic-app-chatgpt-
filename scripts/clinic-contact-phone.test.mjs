@@ -11,7 +11,7 @@ const registration = readFileSync("supabase/functions/clinic-phone-register/inde
 
 test("members can add and update their own callable phone number from Profile", () => {
   assert.match(profile, /Your contact phone number/);
-  assert.match(profile, /updateMyClinicPhone\(contactPhone\)/);
+  assert.match(profile, /updateMyClinicPhone\(contactPhone,\s*phonePassword,\s*phoneClinicPin\)/);
   assert.match(auth, /functions\.invoke\("clinic-profile-phone"/);
   assert.match(phoneFunction, /auth\.getUser\(token\)/);
   assert.match(phoneFunction, /\.eq\("user_id", auth\.user\.id\)/);
