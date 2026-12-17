@@ -92,7 +92,7 @@ export function ResearchScreen() {
   const save=async()=>{
     setBusy(true);setMessage("");
     try{
-      const result=await call("save_draft",{project_id:editing?.id,topic,questions,audience:me?.role==="student"?{roles:["student"],research_purpose:researchPurpose,degree_level:researchPurpose==="academic"?degreeLevel:null}:{roles,levels,tracks,parent_age_bands:parentAges,include_parent_marital_status:includeParentMaritalStatus,teacher_science:teacherScience,mathematics_teachers_only:mathOnly,states:researchStates,research_purpose:researchPurpose,degree_level:researchPurpose==="academic"?degreeLevel:null},anonymous,duration_days:duration,intensive});
+      const result=await call("save_draft",{project_id:editing?.id,topic,questions,audience:me?.role==="student"?{roles:["student"],research_purpose:researchPurpose,degree_level:researchPurpose==="academic"?degreeLevel:null}:{roles,levels,tracks,parent_age_bands:parentAges,include_parent_marital_status:includeParentMaritalStatus,teacher_science:teacherScience,mathematics_teachers_only:mathOnly,states:researchStates,research_purpose:researchPurpose,degree_level:researchPurpose==="academic"?degreeLevel:null},anonymous,show_researcher_photo:showResearcherPhoto,duration_days:duration,intensive});
       setEditing(result.project);autoSaveKey.current=draftSnapshot;autoSaveFailedKey.current="";setMessage("Draft saved. You can continue editing before submission.");await refresh();
     }catch(e){setMessage(e instanceof Error?e.message:"Draft could not be saved.");}finally{setBusy(false);}
   };
@@ -117,7 +117,7 @@ export function ResearchScreen() {
   const requestProjectFees=async(p:Project)=>{
     setBusy(true);setMessage("");
     try{
-      if(me.role==="student"){const coin=await call("request_payment",{project_id:p.id,payment_kind:"student_coin"});setMessage(coin.message||"Coins used for research.");await refresh();return;}
+      if(me.role==="student"){const coin=await call("request_payment",{project_id:p.id,payment_kind:"student_coin"});if(p.show_researcher_photo&&n("presenter_photo_fee_ngn",5000)>0)await call("request_payment",{project_id:p.id,payment_kind:"presenter_photo"});setMessage(coin.message||"Coins used for research. Researcher photo fee sent to Admin for confirmation.");await refresh();return;}
       const kinds:string[]=[];
       if(p.status==="review_required"){if(n("resubmission_fee_ngn",200)>0)kinds.push("resubmission");}
       else{
@@ -126,7 +126,7 @@ export function ResearchScreen() {
         if(p.intensive&&n("intensive_fee_ngn",5000)>0)kinds.push("intensive");if(p.show_researcher_photo&&n("presenter_photo_fee_ngn",5000)>0)kinds.push("presenter_photo");
         const a=p.audience||{};const selectedRoles=Array.isArray(a.roles)?a.roles as string[]:[];if(n("per_state_fee_ngn",0)>0)kinds.push("state_scope");if(selectedRoles.length>1&&n("multi_role_fee_ngn",0)>0)kinds.push("multi_role");
       }
-      if(p.status==="review_required"){const a=p.audience||{};const roles=Array.isArray(a.roles)?a.roles as string[]:[];if(n("per_state_fee_ngn",0)>0)kinds.push("state_scope");if(roles.length>1&&n("multi_role_fee_ngn",0)>0)kinds.push("multi_role");}for(const kind of kinds)await call("request_payment",{project_id:p.id,payment_kind:kind});
+      if(p.status==="review_required"){const a=p.audience||{};const roles=Array.isArray(a.roles)?a.roles as string[]:[];if(n("per_state_fee_ngn",0)>0)kinds.push("state_scope");if(roles.length>1&&n("multi_role_fee_ng",0)>0)kinds.push("multi_role");}if(p.show_researcher_photo&&n("presenter_photo_fee_ngn",5000)>0&&!kinds.includes("presenter_photo"))kinds.push("presenter_photo");for(const kind of kinds)await call("request_payment",{project_id:p.id,payment_kind:kind});
       setMessage("Required research fees have been sent to the Admin payment queue. Submission unlocks after confirmation.");
       await refresh();
     }catch(e){setMessage(e instanceof Error?e.message:"Research fees could not be requested.");}finally{setBusy(false);}
