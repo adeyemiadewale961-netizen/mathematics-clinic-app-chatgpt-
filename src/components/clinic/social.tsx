@@ -1512,17 +1512,6 @@ export function NotificationDetailScreen({ id, source = "announcement" }: { id: 
     return () => { active = false; if ("speechSynthesis" in window) window.speechSynthesis.cancel(); };
   }, [id, source]);
 
-  useEffect(() => {
-    if (!notice || !("speechSynthesis" in window)) return;
-    const title = String(notice.title ?? "Announcement");
-    const body = String(notice.body ?? "");
-    const utterance = new SpeechSynthesisUtterance(body ? title + ". " + body : title);
-    utterance.lang = "en-NG";
-    window.speechSynthesis.cancel();
-    window.speechSynthesis.speak(utterance);
-    return () => window.speechSynthesis.cancel();
-  }, [notice?.id]);
-
   const reportSecurityNotice = async () => {
     if (!supabase || reported || reporting) return;
     setReporting(true);
