@@ -56,6 +56,7 @@ export type PhonePinRegistration = {
   teacher_type?: "subject_teacher" | "class_teacher";
   teacher_course_of_study?: string;
   teacher_teaches_mathematics?: boolean;
+  teacher_is_science_teacher?: boolean;
   solve_difficult_questions_opt_in?: boolean;
   state?: string;
   country?: string;
@@ -118,6 +119,7 @@ export async function registerClinicWithPhonePin(
       teacher_type: input.teacher_type || null,
       teacher_course_of_study: input.teacher_course_of_study || null,
       teacher_teaches_mathematics: input.teacher_teaches_mathematics ?? null,
+      teacher_is_science_teacher: input.teacher_is_science_teacher ?? null,
       solve_difficult_questions_opt_in: input.solve_difficult_questions_opt_in === true,
       academic_track: input.academic_track || null,
       state: input.state || "",
