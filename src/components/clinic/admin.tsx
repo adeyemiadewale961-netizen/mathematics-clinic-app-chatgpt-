@@ -603,52 +603,6 @@ function CounsellingLibraryManager() {
   </Card>;
 }
 
-function GoogleSignInControls() {
-  const [enabled, setEnabled] = useState(false);
-  const [loading, setLoading] = useState(true);
-  const [busy, setBusy] = useState(false);
-  const [note, setNote] = useState("");
-
-  const refresh = useCallback(async () => {
-    if (!supabase) { setNote("Secure database connection unavailable."); setLoading(false); return; }
-    const { data, error } = await supabase.rpc("mc_google_signin_enabled");
-    if (error) throw error;
-    setEnabled(data === true);
-    setLoading(false);
-  }, []);
-
-  useEffect(() => { void refresh().catch((error) => { setNote(error instanceof Error ? error.message : "Could not load Google sign-in setting."); setLoading(false); }); }, [refresh]);
-
-  const save = async (next: boolean) => {
-    if (!supabase || busy) return;
-    setBusy(true); setNote("");
-    try {
-      const { data: auth, error: authError } = await supabase.auth.getUser();
-      if (authError || !auth.user) throw new Error("Please sign in again.");
-      const { error } = await supabase.from("mc_app_settings").update({
-        google_sign_in_enabled: next,
-        updated_by: auth.user.id,
-        updated_at: new Date().toISOString(),
-      }).eq("id", true);
-      if (error) throw error;
-      await refresh();
-      setNote(next ? "Google sign-in is now available on the welcome screen." : "Google sign-in has been switched off and removed from the welcome screen.");
-    } catch (error) {
-      setNote(error instanceof Error ? error.message : "The Google sign-in setting could not be saved.");
-    } finally { setBusy(false); }
-  };
-
-  return <Card>
-    <h3 className="font-semibold">Google sign-in / sign-up</h3>
-    <p className="mt-1 text-sm text-muted">When switched off, the Google option disappears from the opening screen. Phone number and PIN sign-in remain available. New registrations still require a phone number.</p>
-    <div className="mt-3 flex items-center justify-between gap-3">
-      <span className="text-sm font-semibold">{loading ? "Checking setting…" : enabled ? "Google sign-in is ON" : "Google sign-in is OFF"}</span>
-      <Btn disabled={loading || busy} tone={enabled ? "miss" : "clinic"} onClick={() => void save(!enabled)}>{busy ? "Saving…" : enabled ? "Turn Google OFF" : "Turn Google ON"}</Btn>
-    </div>
-    {note ? <p role="status" className="mt-2 text-xs text-muted">{note}</p> : null}
-  </Card>;
-}
-
 export function AdminScreen() {
   const me = useClinic((s) => s.me());
   const hidden = useClinic((s) => s.hidden);
@@ -754,7 +708,6 @@ export function AdminScreen() {
       {lead ? (
         <div hidden={deskSection !== "controls"}>
           <NavigationLayoutControls />
-          {directorAccess ? <GoogleSignInControls /> : null}
           <Card>
             <h3 className="font-semibold">Focused screen layout</h3>
             <p className="mt-1 text-sm text-muted">When ON, the bottom tab bar is hidden after opening a section so the content gets more room. Home keeps the tab bar visible. Use the Tabs button in the header to switch sections. Turn this OFF to keep all tabs visible all the time.</p>
