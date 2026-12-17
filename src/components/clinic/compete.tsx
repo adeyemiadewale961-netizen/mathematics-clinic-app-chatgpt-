@@ -18,7 +18,7 @@ import {
   listClinicInvites, listCompetitions, listTeacherAssignments, registerForCompetition, reenterStateCompetition,
   reviewAssignmentSubmission, submitTeacherAssignment, createLocalCompetition,
   inviteFriendToLocalCompetition, listLocalCompetitionInvitations, respondToLocalCompetitionInvitation,
-  startLocalCompetitionPaper, answerLocalCompetitionQuestion,
+  startLocalCompetitionPaper, answerLocalCompetitionQuestion, recordLocalCompetitionFocusEvent,
 } from "@/lib/clinic/workflows";
 import {
   loadClinicVideoClips, moderateClinicVideoClip, requestClinicVideoUpload,
@@ -115,7 +115,7 @@ function LocalCompetitionDesk() {
   const [contacts, setContacts] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
-  const [activeCompetitionId, setActiveCompetitionId] = useState<string | null>(null);
+  const [activeCompetitionId, setActiveCompetitionId] = useState<string | null>(() => sessionStorage.getItem("mc-local-competition-active-id"));
   const refresh = useCallback(async () => {
     try {
       const result = await listLocalCompetitionInvitations();
@@ -175,7 +175,7 @@ function LocalCompetitionDesk() {
   const joined = invitations.filter((item) => item.direction === "incoming" && item.status === "accepted");
   const outgoing = invitations.filter((item) => item.direction === "outgoing");
   const availableForDifficulty = difficulty === "mixed" ? (availableDifficultyCounts.mixed ?? 0) : (availableDifficultyCounts[difficulty] ?? 0);
-  if (activeCompetitionId) return <LocalCompetitionPaper competitionId={activeCompetitionId} onClose={() => { setActiveCompetitionId(null); void refresh(); }} />;
+  if (activeCompetitionId) return <LocalCompetitionPaper competitionId={activeCompetitionId} onClose={() => { setActiveCompetitionId(null); sessionStorage.removeItem("mc-local-competition-active-id"); window.dispatchEvent(new CustomEvent("mc-competition-focus-lock", { detail: { active: false } })); void refresh(); }} />;
   return (
     <Card>
       <div className="flex items-center justify-between gap-2">
@@ -225,7 +225,7 @@ function LocalCompetitionDesk() {
           <div key={id} className="mt-3 rounded-xl border border-line p-3">
             <p className="font-semibold text-sm">{String(room.title ?? "Local Competition")}</p>
             <p className="mt-1 text-xs text-muted">Private friend challenge · {String(room.status)}</p>
-            <Btn className="mt-2 w-full" disabled={busy} onClick={() => setActiveCompetitionId(id)}>Start / resume competition paper</Btn>
+            <Btn className="mt-2 w-full" disabled={busy} onClick={() => { sessionStorage.setItem("mc-local-competition-active-id", id); setActiveCompetitionId(id); }}>Start / resume competition paper</Btn>
             <Field value={contacts[id] ?? ""} onChange={(event) => setContacts((current) => ({ ...current, [id]: event.target.value }))} placeholder="Friend's phone number or Clinic ID" aria-label="Friend phone number or Clinic ID" />
             <Btn className="mt-2" disabled={busy || !(contacts[id] ?? "").trim()} onClick={() => void invite(id)}>Invite friend</Btn>
             {roomInvites.map((item) => {
@@ -241,7 +241,7 @@ function LocalCompetitionDesk() {
           const competition = item.competition as Record<string, unknown> | null;
           return <div key={String(item.id)} className="mt-2 rounded-xl border border-line p-3">
             <p className="text-sm font-semibold">{String(competition?.title ?? "Local Competition")}</p>
-            <Btn className="mt-2 w-full" disabled={busy} onClick={() => setActiveCompetitionId(String(item.competition_id))}>Open competition paper</Btn>
+            <Btn className="mt-2 w-full" disabled={busy} onClick={() => { sessionStorage.setItem("mc-local-competition-active-id", String(item.competition_id)); setActiveCompetitionId(String(item.competition_id)); }}>Open competition paper</Btn>
           </div>;
         })}
       </div> : null}
@@ -276,12 +276,33 @@ function LocalCompetitionPaper({ competitionId, onClose }: { competitionId: stri
   useEffect(() => {
     let active = true;
     void startLocalCompetitionPaper(competitionId).then((value) => {
-      if (active) { setPaper(value); const nextIndex = value.questions.findIndex((question) => !Object.prototype.hasOwnProperty.call(value.attempt.responses ?? {}, String(question.id))); setCursor(nextIndex < 0 ? value.questions.length : nextIndex); }
+      if (active) { setPaper(value); sessionStorage.setItem("mc-local-competition-attempt-id", value.attempt.id); sessionStorage.setItem("mc-local-competition-active", "1"); window.dispatchEvent(new CustomEvent("mc-competition-focus-lock", { detail: { active: true } })); const nextIndex = value.questions.findIndex((question) => !Object.prototype.hasOwnProperty.call(value.attempt.responses ?? {}, String(question.id))); setCursor(nextIndex < 0 ? value.questions.length : nextIndex); }
     }).catch((cause) => {
       if (active) setError(cause instanceof Error ? cause.message : "The competition paper could not be opened.");
     });
     return () => { active = false; };
   }, [competitionId]);
+  useEffect(() => {
+    if (!paper || result?.completed) return;
+    let lastEventAt = 0;
+    const report = (eventType: "app_hidden" | "app_resumed") => {
+      const now = Date.now();
+      if (now - lastEventAt < 1500) return;
+      lastEventAt = now;
+      void recordLocalCompetitionFocusEvent(paper.attempt.id, eventType).then((response) => {
+        if (eventType === "app_hidden" && response.disqualified) setError("You left or minimized the competition screen. This attempt has been disqualified. You may return to the competition later, but missed questions cannot be recovered.");
+      }).catch(() => setError("The competition exit event could not be confirmed with the server. Keep this screen open and reconnect to the internet."));
+    };
+    const onVisibility = () => { if (document.visibilityState === "hidden") report("app_hidden"); else report("app_resumed"); };
+    const onPageHide = () => report("app_hidden");
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("pagehide", onPageHide);
+    window.addEventListener("pageshow", () => report("app_resumed"));
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("pagehide", onPageHide);
+    };
+  }, [paper?.attempt.id, result?.completed]);
   const question = paper?.questions[cursor];
   const options = Array.isArray(question?.options) ? question.options as unknown[] : [];
   const answer = async (choice:"A"|"B"|"C"|"D"|"E") => {
@@ -303,7 +324,7 @@ function LocalCompetitionPaper({ competitionId, onClose }: { competitionId: stri
     <Btn className="mt-3" onClick={onClose}>Return to invitations</Btn>
   </Card>;
   return <Card>
-    <div className="flex items-center justify-between gap-2"><Btn tone="ghost" onClick={onClose}>Exit paper</Btn><span className="text-xs font-semibold text-muted">Question {cursor+1} of {paper.questions.length}</span></div>
+    <div className="mb-3 rounded-xl border border-clinic bg-clinic/10 p-3"><p className="text-sm font-bold">Competition mode is active</p><p className="mt-1 text-xs">Please do not minimize this screen or switch apps. Leaving Mathematics Clinic will be recorded and this attempt will be disqualified.</p></div><div className="flex items-center justify-between gap-2"><span className="text-xs font-semibold text-muted">Question {cursor+1} of {paper.questions.length}</span></div>
     {paper.attempt.deadline_at ? <p className="mt-2 text-xs text-muted">Countdown ends at {new Date(paper.attempt.deadline_at).toLocaleTimeString("en-NG",{hour:"numeric",minute:"2-digit"})}.</p> : <p className="mt-2 text-xs text-muted">Normal mode · No countdown</p>}
     <p className="mt-3 text-xs font-semibold text-clinic">{[question.exam_type,question.exam_year,question.source_question_number ? "No. "+question.source_question_number : "",question.source_part].filter(Boolean).join(" · ") || String(question.topic ?? "")}</p>
     <p className="mt-2 text-lg font-semibold">{String(question.prompt ?? "")}</p>
