@@ -17,7 +17,8 @@ export type TabId =
   | "notifications"
   | "leaderboard"
   | "ttt"
-  | "parents";
+  | "parents"
+  | "mentees";
 
 export const CHOICES: Choice[] = ["A", "B", "C", "D", "E"];
 
@@ -73,6 +74,7 @@ export const FEATURES = [
   { id: "role.teacher", label: "Teacher studio", group: "Roles" },
   { id: "role.parent", label: "Parent desk", group: "Roles" },
   { id: "nav.parents", label: "Parents area", group: "Navigation" },
+  { id: "nav.mentees", label: "Teachers / Mentees area", group: "Navigation" },
   { id: "assoc", label: "Associations", group: "Roles" },
   { id: "coins.desk", label: "Coin desk", group: "Desk" },
   { id: "directory", label: "People directory", group: "Desk" },
@@ -114,6 +116,7 @@ export type Screen =
   | { name: "teacher" }
   | { name: "parent" }
   | { name: "parents" }
+  | { name: "mentees" }
   | { name: "bank" }
   | { name: "lessons" }
   | { name: "live" }
@@ -433,6 +436,7 @@ export const TABS: { id: TabId; label: string; feature: FeatureId; root: Screen 
   { id: "more", label: "More", feature: "nav.more", root: { name: "more" } },
   { id: "ttt", label: "TTT", feature: "nav.ttt", root: { name: "ttt" } },
   { id: "parents", label: "Parents", feature: "nav.parents", root: { name: "parents" } },
+  { id: "mentees", label: "Teachers / Mentees", feature: "nav.mentees", root: { name: "mentees" } },
 ];
 
 export const DEFAULT_MAIN_TABS: TabId[] = ["home", "lessons", "competitions", "difficult", "progress", "leaderboard"];
