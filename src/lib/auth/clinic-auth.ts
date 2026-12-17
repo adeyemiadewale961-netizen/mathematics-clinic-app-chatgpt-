@@ -502,7 +502,7 @@ export async function verifyClinicPinRecoveryOtp(challengeId: string, otp: strin
   return { ok: true, recovery_request_id: data.challenge_id };
 }
 
-export async function resetClinicPinAfterWhatsAppOtp(challengeId: string, recoveryRequestId: string, newPin: string): Promise<{ ok: true } | { ok: false; error: string }> {
+export async function resetClinicPinAfterEmailOtp(challengeId: string, recoveryRequestId: string, newPin: string): Promise<{ ok: true } | { ok: false; error: string }> {
   if (!supabase) return { ok: false, error: "Secure recovery is not configured." };
   const { data, error } = await supabase.functions.invoke("clinic-email-security", { body: { action: "recovery_reset", challenge_id: recoveryRequestId || challengeId, new_pin: newPin } });
   if (error || data?.ok !== true) return { ok: false, error: typeof data?.error === "string" ? data.error : "Your PIN could not be reset with this email code." };
