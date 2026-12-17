@@ -1217,6 +1217,7 @@ type ClinicSecurityNotice = {
 };
 
 export function NoticeScreen() {
+  const push = useClinic((s) => s.push);
   const [announcements, setAnnouncements] = useState<Record<string, unknown>[]>([]);
   const [announcementError, setAnnouncementError] = useState("");
   const [announcementLoading, setAnnouncementLoading] = useState(false);
@@ -1359,6 +1360,7 @@ export function NoticeScreen() {
                 </div>
                 <p className="mt-1 text-xs text-muted">{String(notice.category ?? "General")} · {notice.created_at ? new Date(String(notice.created_at)).toLocaleString() : ""}</p>
                 {opened ? <p className="mt-3 whitespace-pre-wrap text-sm">{String(notice.body ?? "")}</p> : <p className="mt-2 text-xs text-clinic">Open announcement · read aloud</p>}
+                {["family_link_request","parent_task","parent_task_completed","family_link_confirmed"].includes(String((notice.payload as Record<string, unknown> | undefined)?.type ?? "")) ? <span className="mt-3 inline-flex"><Btn tone="ghost" onClick={(event) => { event.stopPropagation(); push({ name: "parents" }); }}>Open Parents / Children</Btn></span> : null}
               </button>
             </Card>
           );
