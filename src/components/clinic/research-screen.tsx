@@ -16,8 +16,10 @@ export function ResearchScreen() {
   const [tab,setTab]=useState<"active"|"general"|"mine">("active");
   const [projects,setProjects]=useState<Project[]>([]);
   const [active,setActive]=useState<Assignment[]>([]);
-  const [queue,setQueue]=useState<Project[]>([]);\n  const [payments,setPayments]=useState<Array<Record<string,unknown>>>([]);
-  const [settings,setSettings]=useState<Settings>({});\n  const [durationPricesText,setDurationPricesText]=useState("{}");
+  const [queue,setQueue]=useState<Project[]>([]);
+  const [payments,setPayments]=useState<Array<Record<string,unknown>>>([]);
+  const [settings,setSettings]=useState<Settings>({});
+  const [durationPricesText,setDurationPricesText]=useState("{}");
   const [editing,setEditing]=useState<Project|null>(null);
   const [topic,setTopic]=useState("");
   const [questions,setQuestions]=useState<Question[]>([{prompt:"",options:[...OPTIONS]}]);
@@ -57,7 +59,8 @@ export function ResearchScreen() {
       setMessage("");
     }catch(e){setMessage(e instanceof Error?e.message:"Research could not be loaded.");}
   },[me?.id,me?.role,me?.subAdmin,call,tab]);
-  useEffect(()=>{void refresh();},[refresh]);\n  useEffect(()=>{if(!answerProject)return;try{const utterance=new SpeechSynthesisUtterance("Please be faithful with this question. It is for research purposes.");utterance.lang="en-NG";window.speechSynthesis?.cancel();window.speechSynthesis?.speak(utterance);}catch{/* Spoken reminder is optional on devices without speech support. */}},[answerProject?.id]);
+  useEffect(()=>{void refresh();},[refresh]);
+  useEffect(()=>{if(!answerProject)return;try{const utterance=new SpeechSynthesisUtterance("Please be faithful with this question. It is for research purposes.");utterance.lang="en-NG";window.speechSynthesis?.cancel();window.speechSynthesis?.speak(utterance);}catch{/* Spoken reminder is optional on devices without speech support. */}},[answerProject?.id]);
   if(!me)return null;
   const n=(key:string, fallback:number)=>Number(settings[key]??fallback);
   const priceForDuration=Number((settings.duration_prices as Record<string,number>|undefined)?.[String(duration)]??(duration===7?1000:duration===14?2000:duration===21?3000:0));
@@ -88,7 +91,9 @@ export function ResearchScreen() {
   const review=async(p:Project,decision:"approve"|"review"|"reject")=>{
     setBusy(true);try{await call("admin_review",{project_id:p.id,decision,note:reviewNotes[p.id]||""});setMessage("Review decision saved.");await refresh();}catch(e){setMessage(e instanceof Error?e.message:"Review failed.");}finally{setBusy(false);}
   };
-  const saveResearchSettings=async()=>{setBusy(true);try{let duration_prices:Record<string,number>={};try{duration_prices=JSON.parse(durationPricesText);}catch{throw new Error("Enter valid JSON for duration prices.");}const changes:Record<string,unknown>={duration_prices};for(const k of ["extra_question_fee_ngn","submission_fee_ngn","resubmission_fee_ngn","result_view_fee_ngn","result_pdf_fee_ngn","intensive_fee_ngn","max_research_per_student_per_day","student_research_coin_fee"])changes[k]=Number(settings[k]);await call("admin_settings_update",{changes});setMessage("Research prices and distribution settings saved.");await refresh();}catch(e){setMessage(e instanceof Error?e.message:"Research settings could not be saved.");}finally{setBusy(false);}};\n  const confirmPayment=async(id:string)=>{setBusy(true);try{await call("admin_confirm_payment",{payment_id:id,confirmed:true});setMessage("Payment confirmed.");await refresh();}catch(e){setMessage(e instanceof Error?e.message:"Payment could not be confirmed.");}finally{setBusy(false);}};\n  const publish=async(p:Project)=>{
+  const saveResearchSettings=async()=>{setBusy(true);try{let duration_prices:Record<string,number>={};try{duration_prices=JSON.parse(durationPricesText);}catch{throw new Error("Enter valid JSON for duration prices.");}const changes:Record<string,unknown>={duration_prices};for(const k of ["extra_question_fee_ngn","submission_fee_ngn","resubmission_fee_ngn","result_view_fee_ngn","result_pdf_fee_ngn","intensive_fee_ngn","max_research_per_student_per_day","student_research_coin_fee"])changes[k]=Number(settings[k]);await call("admin_settings_update",{changes});setMessage("Research prices and distribution settings saved.");await refresh();}catch(e){setMessage(e instanceof Error?e.message:"Research settings could not be saved.");}finally{setBusy(false);}};
+  const confirmPayment=async(id:string)=>{setBusy(true);try{await call("admin_confirm_payment",{payment_id:id,confirmed:true});setMessage("Payment confirmed.");await refresh();}catch(e){setMessage(e instanceof Error?e.message:"Payment could not be confirmed.");}finally{setBusy(false);}};
+  const publish=async(p:Project)=>{
     setBusy(true);try{const result=await call("admin_publish",{project_id:p.id,roles,levels,tracks,parent_age_bands:parentAges,teacher_science:teacherScience,mathematics_teachers_only:mathOnly,max_recipients:Number(maxRecipients)||100,duration_days:p.duration_days});setMessage("Research published to "+result.recipients+" eligible respondents.");await refresh();}catch(e){setMessage(e instanceof Error?e.message:"Publishing failed.");}finally{setBusy(false);}
   };
   const submitAnswers=async()=>{
