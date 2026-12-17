@@ -146,14 +146,15 @@ Deno.serve(async (request: Request) => {
     const studentClinic = own.account_role === "student" ? own.clinic_id : other.clinic_id;
     const requesterIsTeacher = own.account_role === "teacher";
     if (!requesterIsTeacher && !await approvedTeacher(teacherClinic)) return json({ error: "That teacher's registration has not yet been approved by the Director." }, 403);
-    if (requesterIsTeacher) {
+    {
+      const { data: teacherIdentity } = await admin.from("mc_clinic_auth_identities").select("user_id").eq("clinic_id", teacherClinic).eq("identity_kind", "phone_pin").maybeSingle();
       const [{ data: teacherProfile }, { data: capSettings }, { count: activeCount }] = await Promise.all([
-        admin.from("mc_teacher_profiles").select("mentee_capacity").eq("user_id", userId).maybeSingle(),
-        admin.from("mc_teacher_capacity_settings").select("default_capacity").eq("id", true).maybeSingle(),
-        admin.from("mc_teacher_student_links").select("id", { count: "exact", head: true }).eq("teacher_clinic_id", own.clinic_id).eq("status", "active"),
+        teacherIdentity?.user_id ? admin.from("mc_teacher_profiles").select("mentee_capacity").eq("user_id", teacherIdentity.user_id).maybeSingle() : Promise.resolve({ data: null }),
+        admin.from("mc_teacher_capacity_settings").select("default_capacity,expansion_price_ngn").eq("id", true).maybeSingle(),
+        admin.from("mc_teacher_student_links").select("id", { count: "exact", head: true }).eq("teacher_clinic_id", teacherClinic).eq("status", "active"),
       ]);
       const capacity = Number(teacherProfile?.mentee_capacity ?? capSettings?.default_capacity ?? 20);
-      if ((activeCount ?? 0) >= capacity) return json({ error: "You have reached your current limit of " + capacity + " active mentees. Request a paid capacity increase from your Mentees area before connecting another student.", capacity_limit: capacity, expansion_fee_ngn: 1000 }, 409);
+      if ((activeCount ?? 0) >= capacity) return json({ error: "This teacher has reached the current limit of " + capacity + " active mentees. The teacher must request a paid capacity increase before another student can connect.", capacity_limit: capacity, expansion_fee_ngn: capSettings?.expansion_price_ngn ?? 1000 }, 409);
     }
     const { data: existing, error: lookupError } = await admin.from("mc_teacher_student_links").select("id,status,requested_by_user_id").eq("teacher_clinic_id", teacherClinic).eq("student_clinic_id", studentClinic).maybeSingle();
     if (lookupError) return json({ error: "The existing mentoring link could not be checked." }, 503);
