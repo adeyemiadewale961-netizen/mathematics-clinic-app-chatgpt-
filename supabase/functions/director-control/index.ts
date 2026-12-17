@@ -115,6 +115,48 @@ Deno.serve(async(req:Request)=>{
   });
   return reply({setting:data});
  }
+
+ if(body.action==="relationship_settings_overview"){
+  const {data,error}=await admin.from("mc_relationship_settings").select("parent_links_enabled,teacher_links_enabled,updated_at").eq("id",true).maybeSingle();
+  if(error)return reply({error:"Relationship controls could not be loaded."},503);
+  return reply({settings:data??{parent_links_enabled:true,teacher_links_enabled:true}});
+ }
+ if(body.action==="set_relationship_setting"){
+  const key=String(body.setting_key??"");
+  if(!["parent_links_enabled","teacher_links_enabled"].includes(key)||typeof body.enabled!=="boolean")
+   return reply({error:"Choose a valid parent or teacher connection switch."},400);
+  const changes:Record<string,unknown>={[key]:body.enabled,updated_by:actorId,updated_at:new Date().toISOString()};
+  const {data,error}=await admin.from("mc_relationship_settings").upsert({id:true,...changes},{onConflict:"id"}).select("parent_links_enabled,teacher_links_enabled,updated_at").single();
+  if(error)return reply({error:"The relationship setting could not be saved."},500);
+  await admin.from("mc_director_audit_log").insert({actor_user_id:actorId,action:"relationship_connection_setting_changed",target_type:"relationship_setting",target_id:key,details:{enabled:body.enabled}});
+  return reply({settings:data});
+ }
+ if(body.action==="teacher_applications_overview"){
+  const {data:profiles,error}=await admin.from("mc_teacher_profiles").select("user_id,display_name,highest_degree,teacher_type,course_of_study,teaches_mathematics,solve_difficult_questions_opt_in,status,created_at,application_submitted_at").order("created_at",{ascending:false}).limit(200);
+  if(error)return reply({error:"Teacher applications could not be loaded."},503);
+  const ids=(profiles??[]).map((row:Record<string,unknown>)=>String(row.user_id));
+  const identities=ids.length?await admin.from("mc_clinic_auth_identities").select("user_id,clinic_id").in("user_id",ids).eq("identity_kind","phone_pin"):{data:[],error:null};
+  if(identities.error)return reply({error:"Teacher Clinic IDs could not be loaded."},503);
+  const clinicIds=(identities.data??[]).map((row:Record<string,unknown>)=>String(row.clinic_id));
+  const accounts=clinicIds.length?await admin.from("mc_clinic_accounts").select("clinic_id,account_status,phone,country,state").in("clinic_id",clinicIds):{data:[],error:null};
+  if(accounts.error)return reply({error:"Teacher account details could not be loaded."},503);
+  const identityByUser=new Map((identities.data??[]).map((row:Record<string,unknown>)=>[String(row.user_id),String(row.clinic_id)]));
+  const accountByClinic=new Map((accounts.data??[]).map((row:Record<string,unknown>)=>[String(row.clinic_id),row]));
+  return reply({applications:(profiles??[]).map((profile:Record<string,unknown>)=>({ ...profile,clinic_id:identityByUser.get(String(profile.user_id))??"",account:accountByClinic.get(identityByUser.get(String(profile.user_id))??"")??null }))});
+ }
+ if(body.action==="review_teacher_application"){
+  const userId=String(body.user_id??"");
+  const decision=String(body.decision??"");
+  if(!uuid.test(userId)||!["approve","reject","suspend"].includes(decision))return reply({error:"Choose a teacher and a valid review decision."},400);
+  const status=decision==="approve"?"approved":decision==="reject"?"rejected":"suspended";
+  const {data:profile,error}=await admin.from("mc_teacher_profiles").update({status,approved_by:decision==="approve"?actorId:null,approved_at:decision==="approve"?new Date().toISOString():null,updated_at:new Date().toISOString()}).eq("user_id",userId).select("user_id,status,display_name,solve_difficult_questions_opt_in").maybeSingle();
+  if(error||!profile)return reply({error:"The teacher application could not be updated."},503);
+  const title=decision==="approve"?"Your teacher application has been approved":decision==="reject"?"Your teacher application was not approved":"Your teacher access has been suspended";
+  const bodyText=decision==="approve"?"You can now use the Students/Mentees area and request confirmed mentoring links. Solver participation is available only if you opted in and the relevant solver service is enabled.":decision==="reject"?"Your teacher application was not approved. Please contact Mathematics Clinic support if you need clarification.":"Your teacher mentoring and solver access have been suspended by the Director.";
+  await admin.from("mc_notifications").insert({user_id:userId,category:"teacher_application",title,body:bodyText,payload:{type:"teacher_application_review",status,solver_opt_in:profile.solve_difficult_questions_opt_in},scheduled_for:new Date().toISOString(),idempotency_key:"teacher-application-review:"+userId+":"+status+":"+Date.now()});
+  await admin.from("mc_director_audit_log").insert({actor_user_id:actorId,action:"teacher_application_reviewed",target_type:"teacher",target_id:userId,details:{status,solver_opt_in:profile.solve_difficult_questions_opt_in}});
+  return reply({application:profile});
+ }
  const fail=(e:{code?:string;message?:string}|null,fallback:string)=>{if(!e)return null;if(e.code==="42501")return reply({error:"You are not authorised to perform this action."},403);if(e.code==="23505")return reply({error:"That record already exists."},409);if(e.code==="22023")return reply({error:e.message||"The supplied information is invalid."},400);if(e.code==="P0002")return reply({error:"The requested record was not found."},404);if(e.code==="55000")return reply({error:e.message||"The requested state change is not allowed."},409);return reply({error:fallback},500);};
  if(body.action==="task_assignees"){
   const {data:roles,error:rolesError}=await admin.from("user_roles").select("user_id,role,branch_id").in("role",["admin","lead","manager"]).is("branch_id",null).order("created_at",{ascending:false});
