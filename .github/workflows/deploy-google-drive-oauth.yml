@@ -1,9 +1,8 @@
 name: Activate Google Drive OAuth
 
+# Manual-only until the repository SUPABASE_ACCESS_TOKEN secret is refreshed.
+# The current Google Drive OAuth function has been deployed through the connected Supabase project.
 on:
-  push:
-    branches:
-      - supabase-only-no-grok-no-vercel
   workflow_dispatch:
 
 permissions:
