@@ -21,6 +21,8 @@ import { checkYoutubeSubscriptionForLesson, connectYoutubeSubscriptionAccount, t
 import { startServerPractice, submitServerPracticeAnswer, type ServerPracticeStart } from "@/lib/clinic/server-practice";
 import { purchaseCloudSolution, loadPurchasedWrittenSolution, loadPurchasedVideoSolution } from "@/lib/clinic/question-bank";
 import { supabase } from "@/lib/auth/supabase-client";
+import { FamilyHub } from "@/components/clinic/family-hub";
+import { TeacherHub } from "@/components/clinic/teacher-hub";
 import { loadClinicLiveBroadcast, saveClinicLiveBroadcast, watchClinicLiveBroadcast, clinicYoutubeVideoId, type ClinicLiveAudience, type ClinicLiveBroadcast } from "@/lib/clinic/live-broadcast";
 
 
@@ -107,6 +109,24 @@ export function LiveScreen() {
 }
 
 export function HomeScreen() {
+  const me = useClinic((s) => s.me());
+  const [section,setSection] = useState<"student"|"parent"|"teacher">("student");
+  const sections = me?.role === "student"
+    ? [{id:"student" as const,label:"Student Home"},{id:"parent" as const,label:"Parent"},{id:"teacher" as const,label:"Teacher"}]
+    : me?.role === "parent"
+      ? [{id:"student" as const,label:"Home"},{id:"parent" as const,label:"Parent"}]
+      : me?.role === "teacher"
+        ? [{id:"student" as const,label:"Home"},{id:"teacher" as const,label:"Teacher"}]
+        : [];
+  return <div className="space-y-3">
+    {sections.length ? <div className="grid grid-cols-3 gap-1 rounded-xl bg-mist p-1" aria-label="Home sections">
+      {sections.map(item=><button key={item.id} type="button" onClick={()=>setSection(item.id)} className={"min-h-10 rounded-lg px-2 text-xs font-bold "+(section===item.id?"bg-navy text-white":"text-ink")}>{item.label}</button>)}
+    </div> : null}
+    {section==="parent" ? <FamilyHub/> : section==="teacher" ? <TeacherHub/> : <HomeDashboard/>}
+  </div>;
+}
+
+function HomeDashboard() {
   const me = useClinic((s) => s.me());
   const banners = useClinic((s) => s.banners);
   const attempts = useClinic((s) => s.attempts);
