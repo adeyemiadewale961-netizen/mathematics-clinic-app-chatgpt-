@@ -18,7 +18,8 @@ export type TabId =
   | "leaderboard"
   | "ttt"
   | "parents"
-  | "mentees";
+  | "mentees"
+  | "research";
 
 export const CHOICES: Choice[] = ["A", "B", "C", "D", "E"];
 
@@ -75,6 +76,7 @@ export const FEATURES = [
   { id: "role.parent", label: "Parent desk", group: "Roles" },
   { id: "nav.parents", label: "Parents area", group: "Navigation" },
   { id: "nav.mentees", label: "Teachers / Mentees area", group: "Navigation" },
+  { id: "nav.research", label: "Research area", group: "Navigation" },
   { id: "assoc", label: "Associations", group: "Roles" },
   { id: "coins.desk", label: "Coin desk", group: "Desk" },
   { id: "directory", label: "People directory", group: "Desk" },
@@ -437,9 +439,10 @@ export const TABS: { id: TabId; label: string; feature: FeatureId; root: Screen 
   { id: "ttt", label: "TTT", feature: "nav.ttt", root: { name: "ttt" } },
   { id: "parents", label: "Parents", feature: "nav.parents", root: { name: "parents" } },
   { id: "mentees", label: "Teachers / Mentees", feature: "nav.mentees", root: { name: "mentees" } },
+  { id: "research", label: "Research", feature: "nav.research", root: { name: "research" } },
 ];
 
-export const DEFAULT_MAIN_TABS: TabId[] = ["home", "lessons", "competitions", "difficult", "progress", "leaderboard"];
+export const DEFAULT_MAIN_TABS: TabId[] = ["home", "lessons", "competitions", "difficult", "progress", "leaderboard", "research"];
 export const DEFAULT_MORE_TABS: TabId[] = ["assignments", "chat", "counselor", "sponsor", "guide", "notifications", "ttt", "parents"];
 
 export const DEFAULT_HIDDEN_TABS: TabId[] = [];
