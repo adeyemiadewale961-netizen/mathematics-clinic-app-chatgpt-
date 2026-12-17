@@ -55,7 +55,7 @@ Deno.serve(async (request: Request) => {
   if (relationshipSettingsError) return reply({ error: "Parent connection settings could not be checked." }, 503);
   const parentLinksEnabled = relationshipSettings?.parent_links_enabled !== false;
   if (body.action === "relationship_settings") return reply({ ok: true, settings: { parent_links_enabled: parentLinksEnabled, teacher_links_enabled: relationshipSettings?.teacher_links_enabled !== false } });
-  const parentConnectionActions = new Set(["request_link","list_link_requests","accept_link_request","decline_link_request","list_parents","list_children","create_parent_task","list_parent_tasks","complete_parent_task"]);
+  const parentConnectionActions = new Set(["request_link","list_link_requests","accept_link_request","decline_link_request","list_parents","list_children","child_app_minimized","create_parent_task","list_parent_tasks","complete_parent_task"]);
   if (parentConnectionActions.has(String(body.action)) && !parentLinksEnabled) {
     return reply({ error: "Parent–student connections have been temporarily disabled by the Director." }, 403);
   }
