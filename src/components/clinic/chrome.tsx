@@ -43,7 +43,7 @@ import {
 } from "lucide-react";
 import { audioContext, playLock } from "@/lib/clinic/audio";
 import { compactId } from "@/lib/clinic/cloud";
-import { screenBrief, screenTitle, useClinic } from "@/lib/clinic/store";
+import { screenTitle, useClinic } from "@/lib/clinic/store";
 import type { FeatureId, Screen, TabId } from "@/lib/clinic/types";
 import { TABS } from "@/lib/clinic/types";
 import { supabase } from "@/lib/auth/supabase-client";
@@ -245,7 +245,6 @@ export function Shell({ children }: { children: ReactNode }) {
   const theme = useClinic((s) => s.theme);
   const logo = theme === "soft" ? `${import.meta.env.BASE_URL}brand/logo-dark.jpg` : `${import.meta.env.BASE_URL}brand/logo.jpg`;
   const textSize = useClinic((s) => s.textSize);
-  const tts = useClinic((s) => s.tts);
   const setLook = useClinic((s) => s.setLook);
   const lockDesk = useClinic((s) => s.lockDesk);
   const coinNeed = useClinic((s) => s.coinNeed);
@@ -419,19 +418,6 @@ export function Shell({ children }: { children: ReactNode }) {
       window.removeEventListener("pageshow", resume);
     };
   }, []);
-
-  useEffect(() => {
-    if (!tts || typeof window === "undefined" || !window.speechSynthesis) return;
-    const day = new Date().toISOString().slice(0, 10);
-    const key = `mats-greet-${activeTab}-${day}`;
-    if (localStorage.getItem(key)) return;
-    localStorage.setItem(key, "1");
-    const utter = new SpeechSynthesisUtterance(screenBrief(screen));
-    utter.rate = 0.9;
-    window.speechSynthesis.cancel();
-    window.speechSynthesis.speak(utter);
-    return () => window.speechSynthesis.cancel();
-  }, [screen, tts, activeTab]);
 
   const leaveOrBack = () => {
     if (charge) { setCharge(null); return; }
