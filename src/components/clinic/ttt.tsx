@@ -214,23 +214,30 @@ export function TTTScreen() {
       if (auth.error || !auth.data.user) throw new Error("Please sign in again to open your timetable.");
       await supabase.rpc("mc_ttt_ensure_defaults");
       let linked: Child[] = cached?.children ?? [];
+      let guardianMessage = "";
       if (isParent) {
         const result = await supabase.rpc("mc_ttt_list_children");
-        if (result.error) throw result.error;
-        linked = (result.data ?? []) as Child[];
-        setChildren(linked);
-        // A parent or approved teacher can jump directly from a student's dashboard into that student's TTT.
-        // Resolve the Clinic ID to the verified linked student user ID before loading slots.
-        const requestedClinicId = localStorage.getItem("mc-ttt-open-child-clinic");
-        const requestedChild = requestedClinicId ? linked.find((child) => child.clinic_id === requestedClinicId) : undefined;
-        if (requestedChild) {
-          localStorage.removeItem("mc-ttt-open-child-clinic");
-          if (requestedChild.child_user_id !== childId) setChildId(requestedChild.child_user_id);
-        } else if (requestedClinicId) {
-          localStorage.removeItem("mc-ttt-open-child-clinic");
-          setMessage("That student is not linked to your parent account. Link the account first.");
+        if (result.error) {
+          linked = [];
+          setChildren([]);
+          guardianMessage = result.error.message || "Your linked-student access is not currently available.";
+          if (childId) setChildId("");
+        } else {
+          linked = (result.data ?? []) as Child[];
+          setChildren(linked);
+          // A parent or approved teacher can jump directly from a student's dashboard into that student's TTT.
+          // Resolve the Clinic ID to the verified linked student user ID before loading slots.
+          const requestedClinicId = localStorage.getItem("mc-ttt-open-child-clinic");
+          const requestedChild = requestedClinicId ? linked.find((child) => child.clinic_id === requestedClinicId) : undefined;
+          if (requestedChild) {
+            localStorage.removeItem("mc-ttt-open-child-clinic");
+            if (requestedChild.child_user_id !== childId) setChildId(requestedChild.child_user_id);
+          } else if (requestedClinicId) {
+            localStorage.removeItem("mc-ttt-open-child-clinic");
+            guardianMessage = "That student is not linked to your parent or approved teacher account. Link the account first.";
+          }
+          if (childId && !linked.some((child) => child.child_user_id === childId)) setChildId("");
         }
-        if (childId && !linked.some((child) => child.child_user_id === childId)) setChildId("");
       }
       let nextPrefs = cached?.prefs ?? EMPTY_PREFS;
       const prefResult = await supabase.from("mc_ttt_preferences").select("custom_activities,custom_subjects").eq("user_id", auth.data.user.id).maybeSingle();
@@ -239,7 +246,7 @@ export function TTTScreen() {
         setPrefs(nextPrefs);
       }
       let nextSlots: Slot[] = [];
-      if (isParent && childId) {
+      if (isParent && childId && linked.some((child) => child.child_user_id === childId)) {
         await supabase.rpc("mc_ttt_ensure_child_defaults", { p_child_user_id: childId });
         const result = await supabase.rpc("mc_ttt_get_child_slots", { p_child_user_id: childId });
         if (result.error) throw result.error;
@@ -251,7 +258,7 @@ export function TTTScreen() {
       }
       setSlots(nextSlots);
       writeTTTCache(me.id, childId, { slots: nextSlots, children: linked, prefs: nextPrefs });
-      setMessage("");
+      setMessage(guardianMessage);
     } catch {
       // Keep the locally saved timetable; reconnect and refresh quietly.
       if (!cached) setSlots((current) => current);
