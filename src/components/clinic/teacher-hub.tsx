@@ -33,7 +33,7 @@ export function TeacherHub() {
   const invoke = useCallback(async (action: string, extra: Record<string, unknown> = {}) => {
     if (!supabase) throw new Error("Secure connection unavailable.");
     const { data, error } = await supabase.functions.invoke("clinic-mentor-links", { body: { action, ...extra } });
-    if (error || !data?.ok) throw new Error(data?.error || error?.message || "Please try again.");
+    if (error || !data?.ok) { let detail=data?.error; try { if(!detail && error && "context" in error){const response=(error as {context?:Response}).context;if(response){const body=await response.clone().json().catch(()=>null);detail=body?.error||body?.message;}} } catch {} throw new Error(detail || "We could not reach the teacher-link service. Check your connection and try Refresh again."); }
     return data;
   }, []);
 
@@ -45,14 +45,7 @@ export function TeacherHub() {
       setEnabled(on);
       if (teacher) {
         const teacherStatus = await invoke("teacher_profile_status");
-        const profile = teacherStatus.profile as TeacherProfile;
-        setTeacherProfile(profile);
-        setOwnsMicrophone(profile.lapel_microphone_owned);
-        if (profile.status !== "approved") {
-          setRequests([]); setMembers([]); setTasks([]);
-          setMessage(profile.status === "pending" ? "Your teacher application is awaiting Director approval. Declare your lapel microphone below; the Director must verify it before approval." : "Your teacher access is currently " + profile.status + ". Contact the Director if you believe this is incorrect.");
-          return;
-        }
+        setTeacherProfile(teacherStatus.profile as TeacherProfile);
       }
       if (!on) { setRequests([]); setMembers([]); setTasks([]); setMessage("Teacher–student mentoring has been turned off by the Director."); return; }
       const [requestResult, memberResult, taskResult, capacityResult] = await Promise.all([
@@ -97,21 +90,6 @@ export function TeacherHub() {
 
   return <div className="space-y-3">
     <div className="flex items-center gap-2"><Users className="size-6 text-clinic"/><div><h2 className="font-display text-3xl text-navy">{teacher ? "Students / Mentees" : "Teachers / Mentors"}</h2><p className="text-xs text-muted">{teacher ? "Connect with students who have confirmed you as their mentor." : "Connect with teachers who can guide and support your learning."}</p></div></div>
-    {teacher && teacherProfile ? <Card>
-      <p className="font-semibold">Teacher onboarding</p>
-      <p className="mt-1 text-xs text-muted">Teacher approval requires a lapel microphone ownership declaration and Director verification. This is separate from student mentoring.</p>
-      {teacherProfile.solve_difficult_questions_opt_in ? <p className="mt-2 text-xs text-muted"><strong>Solve Difficult Questions to Earn:</strong> You opted in. Paid solver eligibility also requires teacher approval, verified equipment and an open assignment service. The current assignment intake and private solution-delivery workflow are not yet released, so this registration does not create an order or payment.</p> : <p className="mt-2 text-xs text-muted">You did not opt in to the optional paid difficult-question solver programme.</p>}
-      {teacherProfile.lapel_microphone_verified_at ? <p className="mt-3 text-sm font-semibold text-clinic">Lapel microphone verified by the Director.</p> : teacherProfile.lapel_microphone_owned ? <p className="mt-3 text-sm text-muted">You have declared ownership. Waiting for Director verification before your teacher application can be approved.</p> : <div className="mt-3 space-y-2">
-        <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1 size-4" checked={ownsMicrophone} onChange={(event)=>setOwnsMicrophone(event.target.checked)}/><span>I confirm that I own a lapel microphone for clear teaching and solution recordings.</span></label>
-        <Field value={microphoneNote} onChange={(event)=>setMicrophoneNote(event.target.value)} placeholder="Optional note about your microphone"/>
-        <Btn className="w-full" disabled={busy || !ownsMicrophone} onClick={()=>void run(async()=>{
-          if(!supabase) throw new Error("Secure connection unavailable.");
-          const {data,error}=await supabase.functions.invoke("assignment-teacher",{body:{action:"declare_lapel_microphone",owned:true,note:microphoneNote}});
-          if(error || data?.error) throw new Error(data?.error || error?.message || "Declaration could not be saved.");
-          setMessage(data?.message || "Declaration saved. The Director must verify it.");
-        })}>Submit microphone ownership declaration</Btn>
-      </div>}
-    </Card> : null}
     {teacher && teacherProfile?.status === "approved" && capacityInfo ? <Card>
       <div className="flex items-center justify-between gap-2"><p className="font-semibold">Mentee capacity</p><span className="text-sm font-bold">{capacityInfo.active_mentees} / {capacityInfo.capacity}</span></div>
       <p className="mt-1 text-xs text-muted">Your current maximum is {capacityInfo.capacity} active students. Initial expansion fee: ₦{capacityInfo.expansion_price_ngn.toLocaleString()}. A Director confirms payment before increasing your limit.</p>
@@ -122,7 +100,7 @@ export function TeacherHub() {
     {!enabled ? <Card><p className="font-semibold">Mentoring connections are currently disabled</p><p className="mt-1 text-sm text-muted">The Director can turn teacher–student connections back on. Your existing records are preserved.</p></Card> : <>
       <Card>
         <p className="font-semibold">{teacher ? "Connect a student" : "Request a teacher as your mentor"}</p>
-        <p className="mt-1 text-xs text-muted">Enter the other person's Clinic ID. The other account must accept once. Requests do not expire. Teachers must be approved by the Director before links become active.</p>
+        <p className="mt-1 text-xs text-muted">Enter the other person's Clinic ID. The other person can accept or decline it. A link becomes active after both accounts confirm.</p>
         <label className="mt-3 block text-sm font-semibold">{teacher ? "Student Clinic ID" : "Teacher Clinic ID"}</label>
         <Field className="mt-1" value={clinicId} onChange={(event) => setClinicId(event.target.value.toUpperCase().replace(/[^A-Z0-9]/g,"").slice(0,20))} placeholder={teacher ? "MCS1234" : "MCT1234"}/>
         <Btn className="mt-2 w-full" disabled={busy || !clinicId.trim()} onClick={() => void run(async () => {
