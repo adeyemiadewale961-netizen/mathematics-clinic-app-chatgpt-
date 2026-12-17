@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Btn, Card, Field, Area } from "@/components/clinic/chrome";
 import { supabase } from "@/lib/auth/supabase-client";
 import { useClinic } from "@/lib/clinic/store";
@@ -37,6 +37,7 @@ export function ResearchScreen() {
   const [answerProject,setAnswerProject]=useState<Project|null>(null);
   const [answers,setAnswers]=useState<Record<string,string>>({});
   const [message,setMessage]=useState("");
+  const autoSaveKey=useRef("");
   const [busy,setBusy]=useState(false);
   const [reviewNotes,setReviewNotes]=useState<Record<string,string>>({});
   const [viewProject,setViewProject]=useState<Project|null>(null);
@@ -72,13 +73,26 @@ export function ResearchScreen() {
   if(!me)return null;
   const n=(key:string, fallback:number)=>Number(settings[key]??fallback);
   const priceForDuration=Number((settings.duration_prices as Record<string,number>|undefined)?.[String(duration)]??(duration===7?1000:duration===14?2000:duration===21?3000:0));
+  const draftSnapshot=JSON.stringify({topic,questions,audience:me?.role==="student"?{}:{roles,levels,tracks,parent_age_bands:parentAges,teacher_science:teacherScience,mathematics_teachers_only:mathOnly},duration_days:duration,intensive});
   const save=async()=>{
     setBusy(true);setMessage("");
     try{
       const result=await call("save_draft",{project_id:editing?.id,topic,questions,audience:me.role==="student"?{}:{roles,levels,tracks,parent_age_bands:parentAges,teacher_science:teacherScience,mathematics_teachers_only:mathOnly},duration_days:duration,intensive});
-      setEditing(result.project);setMessage("Draft saved. You can continue editing before submission.");await refresh();
+      setEditing(result.project);autoSaveKey.current=draftSnapshot;setMessage("Draft saved. You can continue editing before submission.");await refresh();
     }catch(e){setMessage(e instanceof Error?e.message:"Draft could not be saved.");}finally{setBusy(false);}
   };
+  useEffect(()=>{
+    if(tab!=="mine"||!topic.trim()||questions.length===0||questions.some(q=>!q.prompt.trim())||busy||autoSaveKey.current===draftSnapshot)return;
+    const timer=window.setTimeout(async()=>{
+      setBusy(true);
+      try{
+        const result=await call("save_draft",{project_id:editing?.id,topic,questions,audience:me?.role==="student"?{}:{roles,levels,tracks,parent_age_bands:parentAges,teacher_science:teacherScience,mathematics_teachers_only:mathOnly},duration_days:duration,intensive});
+        setEditing(result.project);autoSaveKey.current=draftSnapshot;setProjects(current=>[result.project,...current.filter(item=>item.id!==result.project.id)]);setMessage("Draft saved automatically.");
+      }catch(e){setMessage(e instanceof Error?e.message:"Automatic draft save will retry when you edit again.");}
+      finally{setBusy(false);}
+    },1200);
+    return()=>window.clearTimeout(timer);
+  },[tab,draftSnapshot,editing?.id,busy,call,me?.role,topic,questions,roles,levels,tracks,parentAges,teacherScience,mathOnly,duration,intensive]);
   const requestPayment=async(kind:string,id:string)=>{
     setBusy(true);setMessage("");
     try{const result=await call("request_payment",{project_id:id,payment_kind:kind});setMessage(result.message||("Payment request created: ₦"+result.amount_ngn));await refresh();}
