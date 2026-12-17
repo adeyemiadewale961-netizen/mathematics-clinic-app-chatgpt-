@@ -55,8 +55,29 @@ function syncNativeTTTAlarms(userId: string, slots: Slot[], learnerName?: string
   if (support !== "ready") return;
   const prefix = "mc-ttt-" + userId + "-";
   const now = new Date();
-  const activeSlots = slots.filter((slot) => slot.enabled && slot.activity.toLowerCase() !== "free time")
-    .sort((a, b) => a.day_of_week - b.day_of_week || a.hour_of_day - b.hour_of_day);
+  // Install an hourly TTT check-in from 6 a.m. through 10 p.m.
+  // Weekday school hours (7 a.m.–2:59 p.m.) are deliberately excluded.
+  const activeSlots: Slot[] = Array.from({ length: 7 }, (_, day) =>
+    Array.from({ length: 17 }, (_, index) => {
+      const hour = index + 6;
+      const saved = slots.find((slot) => slot.day_of_week === day && slot.hour_of_day === hour);
+      return saved?.enabled && saved.activity.toLowerCase() !== "free time"
+        ? saved
+        : {
+            id: "hourly-" + day + "-" + hour,
+            user_id: userId,
+            day_of_week: day,
+            hour_of_day: hour,
+            activity: "Hourly TTT check-in",
+            subject: null,
+            color: "#64748b",
+            notes: "",
+            completed_at: null,
+            enabled: true,
+            timezone: "Africa/Lagos",
+          } as Slot;
+    }).filter((slot) => !(day >= 1 && day <= 5 && slot.hour_of_day >= 7 && slot.hour_of_day < 15))
+  ).flat().sort((a, b) => a.day_of_week - b.day_of_week || a.hour_of_day - b.hour_of_day);
   const validIds = new Set(activeSlots.map((slot) => prefix + slot.day_of_week + "-" + slot.hour_of_day));
   try {
     const scheduled = JSON.parse(bridge.getScheduledNotifications?.() || "[]") as { id?: string }[];
@@ -81,8 +102,8 @@ function syncNativeTTTAlarms(userId: string, slots: Slot[], learnerName?: string
     bridge.scheduleNotificationEx(prefix + slot.day_of_week + "-" + slot.hour_of_day, JSON.stringify({
       at: next.getTime(), repeat: "weekly", alarm: true,
       title: learnerName ? "Mathematics Clinic · " + learnerName + " TTT" : "Mathematics Clinic · TTT",
-      body: (learnerName ? learnerName + ", it is time for " : "It is time for ") + task + "." + (slot.notes ? " Target: " + slot.notes + "." : "") + " Open Mathematics Clinic to mark it complete.",
-      sound, vibrate: true, ringSeconds: 120, snoozeMinutes: 5, openApp: true
+      body: (learnerName ? learnerName + ", " : "") + "It is time for " + task + "." + (slot.notes ? " Target: " + slot.notes + "." : "") + " Were you able to complete this task? Open TTT and choose Done or Not done.",
+      sound, vibrate: false, ringSeconds: 120, snoozeMinutes: 5, openApp: true
     }));
   }
 }
@@ -633,14 +654,21 @@ export function TTTAlarmWatcher() {
       if (now.getMinutes() !== 0) return;
       const today = now.getDay();
       const hour = now.getHours();
-      const due = slots.find((slot) => slot.day_of_week === today && slot.hour_of_day === hour && slot.enabled && slot.activity.toLowerCase() !== "free time");
-      if (!due || slotDone(due)) return;
+      if (today >= 1 && today <= 5 && hour >= 7 && hour < 15) return;
+      const due = slots.find((slot) => slot.day_of_week === today && slot.hour_of_day === hour && slot.enabled && slot.activity.toLowerCase() !== "free time")
+        ?? ({
+          id: "hourly-" + today + "-" + hour, user_id: me.id, day_of_week: today, hour_of_day: hour,
+          activity: "Hourly TTT check-in", subject: null, color: "#64748b", notes: "",
+          completed_at: null, enabled: true, timezone: "Africa/Lagos",
+        } as Slot);
+      if (slotDone(due)) return;
       const key = `mc-ttt-alarm:${due.user_id}:${today}:${hour}:${now.toISOString().slice(0, 10)}`;
       try { if (localStorage.getItem(key)) return; localStorage.setItem(key, "1"); } catch { /* Continue with this reminder. */ }
       const nextTask = slots.filter((item) => item.day_of_week === today && item.hour_of_day > hour && item.enabled).sort((a, b) => a.hour_of_day - b.hour_of_day)[0];
       const nextText = nextTask ? ` Next, ${nextTask.activity}${nextTask.subject ? " " + nextTask.subject : ""} is scheduled for ${hourLabel(nextTask.hour_of_day)}.` : "";
-      const spoken = `It is time to ${due.activity}${due.subject ? " " + due.subject : ""}.${due.notes ? " Your target is " + due.notes + "." : ""} Were you able to complete this task?${nextText}`;
-      if ("vibrate" in navigator) navigator.vibrate([500, 250, 500]);
+      const spoken = due.activity === "Hourly TTT check-in"
+        ? "It is time for your hourly Time, Task and Target check-in. Were you able to complete your task? Please open Mathematics Clinic and choose Done or Not done."
+        : `It is time to ${due.activity}${due.subject ? " " + due.subject : ""}.${due.notes ? " Your target is " + due.notes + "." : ""} Were you able to complete this task? Please open Mathematics Clinic and choose Done or Not done.${nextText}`;
       if ("speechSynthesis" in window) {
         window.speechSynthesis.cancel();
         const utterance = new SpeechSynthesisUtterance(spoken);
