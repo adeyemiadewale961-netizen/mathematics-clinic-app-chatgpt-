@@ -200,6 +200,7 @@ const ICONS: Record<TabId, typeof Home> = {
   parents: Users,
   mentees: Users,
   research: FlaskConical,
+  formula: BookOpen,
 };
 
 export function Shell({ children }: { children: ReactNode }) {
@@ -304,7 +305,7 @@ export function Shell({ children }: { children: ReactNode }) {
     ...(me?.role === "student" || me?.role === "parent" ? ["parents" as TabId] : []),
     ...(me?.role === "student" || me?.role === "teacher" ? ["mentees" as TabId] : []),
   ];
-  const tabs = [...menuMain, ...menuMore.filter((id) => !menuMain.includes(id)), ...forcedRelationshipTabs]
+  const tabs = [...menuMain, ...menuMore.filter((id) => !menuMain.includes(id)), ...forcedRelationshipTabs, ...(!menuMain.includes("formula") && !menuMore.includes("formula") && !menuHidden.includes("formula") ? ["formula" as TabId] : [])]
     .filter((id, index, all) => all.indexOf(id) === index)
     .map((id) => TABS.find((tab) => tab.id === id))
     .filter((tab): tab is (typeof TABS)[number] => Boolean(tab && tab.id !== "more" && (!menuHidden.includes(tab.id) || forcedRelationshipTabs.includes(tab.id)) && shown(tab.feature) && (tab.id !== "sponsor" || me?.role !== "student") && (tab.id !== "parents" || me?.role === "student" || me?.role === "parent") && (tab.id !== "mentees" || me?.role === "student" || me?.role === "teacher")))
