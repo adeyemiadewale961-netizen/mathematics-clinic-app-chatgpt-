@@ -34,7 +34,7 @@ export function ChatHome() {
   return (
     <div className="flex min-h-[65vh] flex-col">
       <div className="flex items-center justify-between">
-        <h2 className="font-display text-3xl text-navy">Mathematics Group</h2>
+        <h2 className="font-display text-3xl text-navy">Mathematics Room</h2>
         <MessageCircle className="size-6 text-clinic" />
       </div>
       {director ? <Btn tone="paper" className="mt-3 w-full" onClick={() => push({ name: "live" })}>Manage audience live meetings</Btn> : null}
