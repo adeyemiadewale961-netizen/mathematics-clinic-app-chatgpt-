@@ -139,6 +139,9 @@ export function KnowledgeAdminScreen() {
   const [formulas,setFormulas]=useState<Formula[]>([]);
   const [kind,setKind]=useState<"fact"|"message"|"formula">("fact");
   const [title,setTitle]=useState("");
+  const [notificationTitle,setNotificationTitle]=useState("Mathematics Clinic Notice");
+  const [notificationCategory,setNotificationCategory]=useState("general");
+  const [notificationImportant,setNotificationImportant]=useState(false);
   const [body,setBody]=useState("");
   const [explanation,setExplanation]=useState("");
   const [section,setSection]=useState("5");
@@ -184,8 +187,10 @@ export function KnowledgeAdminScreen() {
           const broadcast=await broadcastClinicNotification({
             audience_roles:(audience_roles.length?audience_roles:ROLES) as Array<"student"|"teacher"|"parent">,
             academic_levels:academic_levels.length?academic_levels:[1,2,3],
-            title:"Mathematics Clinic Notice",
+            title:notificationTitle.trim()||"Mathematics Clinic Notice",
             message:body.trim(),
+            category:notificationCategory,
+            is_important:notificationImportant,
             scheduled_for:scheduledAt
           });
           successNote=`Notification added to ${broadcast.queued} recipient inboxes. ${broadcast.push_ready?"Phone push is configured.":"In-app notifications are ready; phone push still needs the OneSignal REST API key corrected."}`;
@@ -194,7 +199,7 @@ export function KnowledgeAdminScreen() {
         const r=await supabase.from("mc_clinic_formulas").insert({id:code.trim(),section_number:Number(section),section_title:SECTIONS[Number(section)-1],topic:topic.trim(),subtopic:subtopic.trim()||null,title:title.trim()||"Formula",expression:body.trim(),explanation:explanation.trim()||null,created_by:auth.user.id,sort_order:formulas.length+1,active:true,show_in_banner:true});error=r.error;
       }
       if(error)throw error;
-      setTitle("");setBody("");setExplanation("");setNote(successNote);await refresh();
+      setTitle("");setBody("");setExplanation("");setNotificationImportant(false);setNote(successNote);await refresh();
     }catch(e){setNote(e instanceof Error?e.message:"Could not publish this item.");}
     finally{setBusy(false);}
   };
