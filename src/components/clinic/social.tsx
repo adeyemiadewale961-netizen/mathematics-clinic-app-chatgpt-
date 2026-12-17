@@ -919,11 +919,25 @@ export function ProfileScreen() {
   const [emailBusy,setEmailBusy]=useState(false);
   const [emailMessage,setEmailMessage]=useState("");
   const [emailError,setEmailError]=useState("");
+  const [emailReminderOpen,setEmailReminderOpen]=useState(false);
 
   useEffect(() => {
     if (!me) return;
     setRecoveryEmail(me.email ?? "");
-    if (supabase) void supabase.functions.invoke("clinic-email-security",{body:{action:"email_status"}}).then(({data,error})=>{if(!error&&data?.ok){setRecoveryEmail(data.email||"");setEmailVerified(data.verified===true);}}).catch(()=>undefined);
+    if (supabase) void supabase.functions.invoke("clinic-email-security",{body:{action:"email_status"}}).then(({data,error})=>{
+      if(!error&&data?.ok){
+        setRecoveryEmail(data.email||"");setEmailVerified(data.verified===true);
+        if(data.verified!==true){
+          const firstKey=`mc-recovery-email-first-seen:${me.id}`, promptKey=`mc-recovery-email-last-prompt:${me.id}`;
+          const now=Date.now(); let first=Number(localStorage.getItem(firstKey)||0);
+          if(!first){first=now;localStorage.setItem(firstKey,String(first));}
+          const last=Number(localStorage.getItem(promptKey)||0);
+          if(now-first>=7*24*60*60*1000 && (!last||now-last>=7*24*60*60*1000)){
+            setEmailReminderOpen(true);localStorage.setItem(promptKey,String(now));
+          }
+        } else {setEmailReminderOpen(false);}
+      }
+    }).catch(()=>undefined);
     setDetails({
       fullName: me.fullName ?? "",
       salutation: me.salutation ?? "",
@@ -1050,6 +1064,14 @@ export function ProfileScreen() {
 
   return (
     <div className="space-y-3">
+      {emailReminderOpen ? <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 p-4" role="dialog" aria-modal="true" aria-labelledby="recovery-email-reminder-title">
+        <Card>
+          <h3 id="recovery-email-reminder-title" className="text-lg font-bold">Add an email for easy PIN recovery</h3>
+          <p className="mt-2 text-sm text-muted">Add and verify a recovery email now. If you ever forget your PIN, Mathematics Clinic can send a one-time code to your email.</p>
+          <Btn className="mt-4 w-full" onClick={()=>{setEmailReminderOpen(false);setView("email");}}>Add recovery email</Btn>
+          <Btn tone="ghost" className="mt-2 w-full" onClick={()=>setEmailReminderOpen(false)}>Remind me later</Btn>
+        </Card>
+      </div> : null}
       <div className="flex items-center gap-2">
         {view !== "menu" ? <button type="button" className="min-h-10 rounded-xl border border-line px-3 text-sm font-semibold" onClick={() => setView("menu")}>← Profile</button> : null}
         <h2 className="font-display text-3xl text-navy">{view === "menu" ? "Profile" : view === "details" ? "Personal information" : view === "email" ? "Recovery email" : view === "photo" ? "Profile picture" : view === "pin" ? "Change login PIN" : view === "lead-desk" ? "Lead Desk PIN & Recovery" : view === "link-parents" ? "Link Parents" : view === "customer-care" ? "Customer Care" : "Account access"}</h2>
