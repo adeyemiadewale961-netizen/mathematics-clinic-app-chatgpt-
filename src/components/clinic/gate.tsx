@@ -144,15 +144,19 @@ export function Gate({ forcePasswordRecovery = false, onPasswordRecoveryComplete
   const [googleSignInEnabled, setGoogleSignInEnabled] = useState(false);
 
   useEffect(() => {
+    const client = supabase;
+    if (!client) return;
     let active = true;
-    if (!supabase) return () => { active = false; };
-    const refreshGoogleSetting = () => {
-      void supabase.rpc("mc_google_signin_enabled").then(({ data, error }) => {
+    const refreshGoogleSetting = async () => {
+      try {
+        const { data, error } = await client.rpc("mc_google_signin_enabled");
         if (active) setGoogleSignInEnabled(!error && data === true);
-      }).catch(() => { if (active) setGoogleSignInEnabled(false); });
+      } catch {
+        if (active) setGoogleSignInEnabled(false);
+      }
     };
-    refreshGoogleSetting();
-    const timer = window.setInterval(refreshGoogleSetting, 10000);
+    void refreshGoogleSetting();
+    const timer = window.setInterval(() => { void refreshGoogleSetting(); }, 10000);
     return () => { active = false; window.clearInterval(timer); };
   }, []);
   const [recoveryIdentifier, setRecoveryIdentifier] = useState("");
