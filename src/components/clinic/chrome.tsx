@@ -286,7 +286,7 @@ export function Shell({ children }: { children: ReactNode }) {
           setMenuMain(main);
         }
         if (moreRow?.item_order) {
-          const more = [...new Set((moreRow.item_order as string[]).filter((id): id is TabId => allowed.includes(id as Exclude<TabId, "more">)))];
+          const more = [...new Set((moreRow.item_order as string[]).filter((id): id is TabId => id !== "research" && allowed.includes(id as Exclude<TabId, "more">)))];
           setMenuMore(more);
         }
         if (hiddenRow?.item_order) {
