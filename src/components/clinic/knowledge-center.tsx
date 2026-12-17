@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Lightbulb, Save, Trash2 } from "lucide-react";
 import { Btn, Card, Field, Area } from "@/components/clinic/chrome";
 import { useClinic } from "@/lib/clinic/store";
@@ -17,6 +17,8 @@ export function HomeKnowledgeTicker() {
   const [formulas,setFormulas] = useState<Formula[]>([]);
   const [messages,setMessages] = useState<BannerMessage[]>([]);
   const [index,setIndex] = useState(0);
+  const swipeStart=useRef<number|null>(null);
+  const suppressClick=useRef(false);
   useEffect(()=>{
     if(!supabase || !me) return;
     let live=true;
@@ -44,19 +46,21 @@ export function HomeKnowledgeTicker() {
   },[me?.id,me?.role,me?.level]);
   const items=useMemo(()=>[
     ...formulas.map(f=>({kind:"formula" as const,id:f.id,label:f.title,body:f.expression,sub:f.topic+" · "+(f.subtopic||f.section_title),seconds:8})),
-    ...messages.map(m=>({kind:"message" as const,id:m.id,label:m.message_type==="notification"?"Clinic notice":"Motivation",body:m.message,sub:"Mathematics Clinic",seconds:Math.max(3,Math.min(300,Number(m.display_seconds)||8))}))
+    ...messages.map(m=>({kind:"message" as const,id:m.id,label:m.message_type==="notification"?"Clinic notice":"Motivation",body:m.message,sub:"Mathematics Clinic",seconds:6}))
   ],[formulas,messages]);
-  useEffect(()=>{if(items.length<2)return;const delay=Math.max(3,Math.min(300,Number(items[index%items.length]?.seconds)||8))*1000;const timer=window.setTimeout(()=>setIndex(n=>(n+1)%items.length),delay);return()=>window.clearTimeout(timer);},[items,index]);
+  useEffect(()=>{if(items.length<2)return;const timer=window.setTimeout(()=>setIndex(n=>(n+1)%items.length),6000);return()=>window.clearTimeout(timer);},[items,index]);
   if(!items.length)return <div className="overflow-hidden rounded-xl border border-line bg-mist px-3 py-2 text-center text-sm font-semibold text-navy">Let inspiration find expression. Keep learning, keep growing.</div>;
   const item=items[index%items.length];
-  return <><style>{`@keyframes mc-knowledge-marquee { 0% { transform: translateX(100%); } 100% { transform: translateX(-100%); } } .mc-knowledge-marquee { display:inline-block; min-width:max-content; animation:mc-knowledge-marquee 14s linear infinite; }`}</style><button type="button" className="w-full overflow-hidden rounded-xl border border-clinic/30 bg-mist px-3 py-2 text-left" onClick={()=>{
+  const move=(direction:number)=>setIndex(n=>(n+direction+items.length)%items.length);
+  return <button type="button" className="w-full rounded-xl border border-clinic/30 bg-mist px-3 py-3 text-left touch-pan-y select-none" onPointerDown={e=>{swipeStart.current=e.clientX;suppressClick.current=false;}} onPointerUp={e=>{if(swipeStart.current===null)return;const delta=e.clientX-swipeStart.current;swipeStart.current=null;if(Math.abs(delta)>40){suppressClick.current=true;move(delta<0?1:-1);}}} onPointerCancel={()=>{swipeStart.current=null;}} onClick={()=>{
+    if(suppressClick.current){suppressClick.current=false;return;}
     if(item.kind==="formula"){try{localStorage.setItem("mc-formula-target",item.id);}catch{/* Continue without a remembered formula target if storage is unavailable. */}}
     if(item.kind==="formula")setTab("formula");
-  }} aria-label="Open this formula or message in Mathematics Clinic">
-    <div className="flex items-center gap-2"><span className="shrink-0 rounded-full bg-clinic/10 px-2 py-1 text-[10px] font-extrabold uppercase text-clinic">{item.kind==="formula"?"Formula":"Clinic message"}</span><span className="min-w-0 flex-1 truncate text-xs font-bold text-navy">{item.sub}</span><span className="shrink-0 text-[10px] text-muted">Tap to open</span></div>
-    <div className="mt-1 overflow-hidden whitespace-nowrap"><span className="mc-knowledge-marquee text-sm font-extrabold leading-snug text-navy" style={{animationDuration:`${item.seconds}s`}}>{item.body}</span></div>
-    <p className="mt-1 truncate text-[10px] font-semibold text-muted">{item.label}</p>
-  </button></>;
+  }} aria-label="Swipe left for the next message or right for the previous message">
+    <div className="flex items-center gap-2"><span className="shrink-0 rounded-full bg-clinic/10 px-2 py-1 text-[10px] font-extrabold uppercase text-clinic">{item.kind==="formula"?"Formula":"Clinic message"}</span><span className="min-w-0 flex-1 truncate text-xs font-bold text-navy">{item.sub}</span><span className="shrink-0 text-[10px] text-muted">{items.length>1?"Swipe to browse":"Mathematics Clinic"}</span></div>
+    <p className="mt-2 whitespace-normal break-words text-sm font-extrabold leading-relaxed text-navy">{item.body}</p>
+    <div className="mt-2 flex items-center justify-between gap-2"><p className="min-w-0 truncate text-[10px] font-semibold text-muted">{item.label}</p><div className="flex shrink-0 items-center gap-1" aria-label={`Message ${index+1} of ${items.length}`}>{items.map((entry,i)=><span key={entry.kind+entry.id} className={`h-1.5 rounded-full ${i===index?"w-4 bg-clinic":"w-1.5 bg-clinic/30"}`}/>)}</div></div>
+  </button>;
 }
 
 export function StudentDoYouKnowPopup() {
@@ -183,11 +187,11 @@ export function KnowledgeAdminScreen() {
   };
   return <div className="space-y-3">
     <h2 className="font-display text-2xl font-extrabold text-navy">Knowledge & Notification Studio</h2>
-    <p className="text-sm text-muted">Manage student knowledge pop-ups, the scrolling home banner, scheduled messages and the formula library.</p>
+    <p className="text-sm text-muted">Manage student knowledge pop-ups, the six-second swipeable home banner, scheduled messages and the formula library.</p>
     <div className="grid grid-cols-3 gap-1">{(["fact","message","formula"] as const).map(x=><button key={x} onClick={()=>setKind(x)} className={"rounded-xl px-2 py-2 text-xs font-bold "+(kind===x?"bg-navy text-white":"bg-mist text-ink")}>{x==="fact"?"Do You Know":x==="message"?"Banner":"Formula"}</button>)}</div>
     {kind==="formula"?<><Field value={code} onChange={e=>setCode(e.target.value)} placeholder="FM-017" aria-label="Permanent formula ID"/><select className="w-full rounded-xl border border-line bg-card p-3" value={section} onChange={e=>setSection(e.target.value)}>{SECTIONS.map((s,i)=><option key={s} value={i+1}>Section {i+1}: {s}</option>)}</select><Field value={topic} onChange={e=>setTopic(e.target.value)} placeholder="Lesson topic"/><Field value={subtopic} onChange={e=>setSubtopic(e.target.value)} placeholder="Subtopic (optional)"/></>:null}
     {kind!=="message"?<Field value={title} onChange={e=>setTitle(e.target.value)} placeholder={kind==="fact"?"Do You Know? heading":"Formula name"} aria-label="Title"/>:<select className="w-full rounded-xl border border-line bg-card p-3" value={title} onChange={e=>setTitle(e.target.value)}><option value="">Motivation</option><option value="Notification">Notification</option></select>}
-    <Area rows={3} value={body} onChange={e=>setBody(e.target.value)} placeholder={kind==="fact"?"Write a short knowledge fact…":kind==="formula"?"Enter the formula expression…":"Write the scrolling banner message…"}/>
+    <Area rows={3} value={body} onChange={e=>setBody(e.target.value)} placeholder={kind==="fact"?"Write a short knowledge fact…":kind==="formula"?"Enter the formula expression…":"Write the banner message…"}/>
     {kind!=="message"?<Area rows={2} value={explanation} onChange={e=>setExplanation(e.target.value)} placeholder="Explanation or worked note (optional)"/>:null}
     {kind==="message"?<Field type="number" value={duration} onChange={e=>setDuration(e.target.value)} placeholder="Display seconds (default 8)" aria-label="Display duration in seconds"/>:null}
     <Field value={roles} onChange={e=>setRoles(e.target.value)} placeholder="Audience roles: student,teacher,parent" aria-label="Audience roles"/>
