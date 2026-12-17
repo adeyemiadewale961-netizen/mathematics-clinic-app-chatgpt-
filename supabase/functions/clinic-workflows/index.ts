@@ -676,6 +676,9 @@ Deno.serve(async (req: Request) => {
   }
 
   if (action === "parent_coin_request") {
+    const { data: relationshipSettings, error: relationshipSettingsError } = await db.from("mc_relationship_settings").select("parent_links_enabled").eq("id", true).maybeSingle();
+    if (relationshipSettingsError) return fail("Parent connection settings could not be checked.", 503);
+    if (relationshipSettings?.parent_links_enabled === false) return fail("Parent–student connections have been temporarily disabled by the Director.", 403);
     const coins = Number(body.coins);
     if (!Number.isInteger(coins) || coins < 1 || coins > 100000) return fail("Enter a valid coin amount.");
     const { data, error } = await db.rpc("mc_create_parent_coin_request", { p_student_user_id: userId, p_requested_coins: coins, p_note: asText(body.note, 300) });
