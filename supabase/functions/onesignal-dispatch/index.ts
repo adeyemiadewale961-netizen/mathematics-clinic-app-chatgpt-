@@ -22,6 +22,11 @@ Deno.serve(async (request: Request) => {
   if (!request.headers.get("apikey")) return json({ error: "A project API key is required." }, 401);
   if (!url || !service) return json({ error: "Notification dispatcher is not configured." }, 503);
   if (!appId || !apiKey) return json({ ok: true, status: "skipped", reason: "OneSignal secrets are not configured." });
+  // Fail before claiming queue rows if a PEM or multiline credential was
+  // mistakenly saved as the OneSignal REST API key. This preserves retries.
+  if (/[\\r\\n\\t ]/.test(apiKey.trim()) || /-----BEGIN .*PRIVATE KEY-----/i.test(apiKey)) {
+    return json({ ok: false, status: "misconfigured", reason: "ONESIGNAL_REST_API_KEY must be a single-line OneSignal REST API key, not a PEM private key." }, 503);
+  }
   const db = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } });
   const { data, error } = await db.rpc("mc_claim_pending_push_notifications", { p_limit: 250 });
   if (error) return json({ error: "Notification queue could not be claimed." }, 503);
