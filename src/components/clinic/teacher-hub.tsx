@@ -40,7 +40,6 @@ export function TeacherHub() {
       const setting = await invoke("relationship_settings");
       const on = Boolean(setting.settings?.teacher_links_enabled);
       setEnabled(on);
-      if (!on) { setRequests([]); setMembers([]); setTasks([]); setMessage("Teacher–student mentoring has been turned off by the Director."); return; }
       if (teacher) {
         const teacherStatus = await invoke("teacher_profile_status");
         const profile = teacherStatus.profile as TeacherProfile;
@@ -48,10 +47,11 @@ export function TeacherHub() {
         setOwnsMicrophone(profile.lapel_microphone_owned);
         if (profile.status !== "approved") {
           setRequests([]); setMembers([]); setTasks([]);
-          setMessage(profile.status === "pending" ? "Your teacher application is awaiting Director approval. Your mentoring area will open after approval." : "Your teacher access is currently " + profile.status + ". Contact the Director if you believe this is incorrect.");
+          setMessage(profile.status === "pending" ? "Your teacher application is awaiting Director approval. Declare your lapel microphone below; the Director must verify it before approval." : "Your teacher access is currently " + profile.status + ". Contact the Director if you believe this is incorrect.");
           return;
         }
       }
+      if (!on) { setRequests([]); setMembers([]); setTasks([]); setMessage("Teacher–student mentoring has been turned off by the Director."); return; }
       const [requestResult, memberResult, taskResult] = await Promise.all([
         invoke("list_link_requests"),
         invoke(teacher ? "list_mentees" : "list_mentors"),
