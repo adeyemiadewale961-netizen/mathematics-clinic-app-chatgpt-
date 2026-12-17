@@ -89,6 +89,27 @@ function ClinicApp({ passwordRecovery, onPasswordRecoveryComplete }: { passwordR
   const userId = useClinic((s) => s.sessionUserId);
   const hub = useClinic((s) => s.hubOpen);
   const locked = useClinic((s) => s.locked);
+  const push = useClinic((s) => s.push);
+  const [showRecoveryEmailReminder, setShowRecoveryEmailReminder] = useState(false);
+
+  useEffect(() => {
+    if (!userId || !supabase) return;
+    let active = true;
+    void supabase.functions.invoke("clinic-email-security", { body: { action: "email_status" } }).then(({ data, error }) => {
+      if (!active || error || data?.ok !== true || data.verified === true) return;
+      const firstKey = `mc-recovery-email-first-seen:${userId}`;
+      const promptKey = `mc-recovery-email-last-prompt:${userId}`;
+      const now = Date.now();
+      let firstSeen = Number(localStorage.getItem(firstKey) || 0);
+      if (!firstSeen) { firstSeen = now; localStorage.setItem(firstKey, String(firstSeen)); }
+      const lastPrompt = Number(localStorage.getItem(promptKey) || 0);
+      if (now - firstSeen >= 7 * 24 * 60 * 60 * 1000 && (!lastPrompt || now - lastPrompt >= 7 * 24 * 60 * 60 * 1000)) {
+        setShowRecoveryEmailReminder(true);
+        localStorage.setItem(promptKey, String(now));
+      }
+    }).catch(() => undefined);
+    return () => { active = false; };
+  }, [userId]);
   useEffect(() => {
     if (!userId || !supabase || !navigator.onLine) return;
     let active = true;
@@ -183,6 +204,14 @@ function ClinicApp({ passwordRecovery, onPasswordRecoveryComplete }: { passwordR
       <NotificationSoundWatcher />
       <TTTAlarmWatcher />
       <YoutubeSubscriptionInvite clinicUserId={userId} />
+      {showRecoveryEmailReminder ? <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 p-4" role="dialog" aria-modal="true" aria-labelledby="clinic-recovery-email-title">
+        <div className="w-full max-w-sm rounded-2xl border border-line bg-card p-5 shadow-2xl">
+          <h2 id="clinic-recovery-email-title" className="text-lg font-bold text-navy">Add an email for easy PIN recovery</h2>
+          <p className="mt-2 text-sm text-muted">Add and verify a recovery email now. If you ever forget your PIN, Mathematics Clinic can send a one-time code to your email.</p>
+          <button className="mt-4 w-full rounded-xl bg-clinic px-4 py-3 text-sm font-semibold text-white" onClick={() => { setShowRecoveryEmailReminder(false); push({ name: "profile" }); }}>Add recovery email</button>
+          <button className="mt-2 w-full rounded-xl px-4 py-3 text-sm font-semibold text-muted" onClick={() => setShowRecoveryEmailReminder(false)}>Remind me later</button>
+        </div>
+      </div> : null}
     </Shell>
   );
 }
