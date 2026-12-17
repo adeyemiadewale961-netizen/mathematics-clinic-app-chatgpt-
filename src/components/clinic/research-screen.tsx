@@ -62,6 +62,12 @@ export function ResearchScreen() {
     }catch(e){setMessage(e instanceof Error?e.message:"Research could not be loaded.");}
   },[me?.id,me?.role,me?.subAdmin,call,tab]);
   useEffect(()=>{void refresh();},[refresh]);
+  useEffect(()=>{
+    if(tab==="active"&&!answerProject&&active.length>0&&active[0].mc_research_projects){
+      setAnswers({});
+      setAnswerProject(active[0].mc_research_projects);
+    }
+  },[tab,active,answerProject]);
   useEffect(()=>{if(!answerProject)return;try{const utterance=new SpeechSynthesisUtterance("Please be faithful with this question. It is for research purposes.");utterance.lang="en-NG";window.speechSynthesis?.cancel();window.speechSynthesis?.speak(utterance);}catch{/* Spoken reminder is optional on devices without speech support. */}},[answerProject]);
   if(!me)return null;
   const n=(key:string, fallback:number)=>Number(settings[key]??fallback);
