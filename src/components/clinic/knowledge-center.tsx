@@ -43,10 +43,10 @@ export function HomeKnowledgeTicker() {
     return()=>{live=false;void supabase?.removeChannel(channel);};
   },[me?.id,me?.role,me?.level]);
   const items=useMemo(()=>[
-    ...formulas.map(f=>({kind:"formula" as const,id:f.id,label:f.title,body:f.expression,sub:f.topic+" · "+(f.subtopic||f.section_title)})),
-    ...messages.map(m=>({kind:"message" as const,id:m.id,label:m.message_type==="notification"?"Clinic notice":"Motivation",body:m.message,sub:"Mathematics Clinic"}))
+    ...formulas.map(f=>({kind:"formula" as const,id:f.id,label:f.title,body:f.expression,sub:f.topic+" · "+(f.subtopic||f.section_title),seconds:8})),
+    ...messages.map(m=>({kind:"message" as const,id:m.id,label:m.message_type==="notification"?"Clinic notice":"Motivation",body:m.message,sub:"Mathematics Clinic",seconds:Math.max(3,Math.min(300,Number(m.display_seconds)||8))}))
   ],[formulas,messages]);
-  useEffect(()=>{if(items.length<2)return;const timer=window.setInterval(()=>setIndex(n=>(n+1)%items.length),8000);return()=>window.clearInterval(timer);},[items.length]);
+  useEffect(()=>{if(items.length<2)return;const delay=Math.max(3,Math.min(300,Number(items[index%items.length]?.seconds)||8))*1000;const timer=window.setTimeout(()=>setIndex(n=>(n+1)%items.length),delay);return()=>window.clearTimeout(timer);},[items,index]);
   if(!items.length)return <div className="overflow-hidden rounded-xl border border-line bg-mist px-3 py-2 text-center text-sm font-semibold text-navy">Let inspiration find expression. Keep learning, keep growing.</div>;
   const item=items[index%items.length];
   return <button type="button" className="w-full overflow-hidden rounded-xl border border-clinic/30 bg-mist px-3 py-2 text-left" onClick={()=>{
