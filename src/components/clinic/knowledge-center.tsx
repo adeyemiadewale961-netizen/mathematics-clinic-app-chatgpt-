@@ -140,7 +140,7 @@ export function KnowledgeAdminScreen() {
   const [kind,setKind]=useState<"fact"|"message"|"formula">("fact");
   const [title,setTitle]=useState("");
   const [notificationTitle,setNotificationTitle]=useState("Mathematics Clinic Notice");
-  const [notificationCategory,setNotificationCategory]=useState("general");
+  const [notificationCategory,setNotificationCategory]=useState<"general"|"competition"|"ttt"|"assignments"|"family"|"teacher"|"learning"|"research"|"other">("general");
   const [notificationImportant,setNotificationImportant]=useState(false);
   const [body,setBody]=useState("");
   const [explanation,setExplanation]=useState("");
