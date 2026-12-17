@@ -69,7 +69,11 @@ Deno.serve(async(req:Request)=>{
   const{data,error}=await db.from("mc_research_projects").select("*").eq("owner_user_id",uid).order("updated_at",{ascending:false}).limit(100);if(error)return fail("Your research could not be loaded.",503);return reply({ok:true,projects:data||[]});
  }
  if(action==="active_research"){
-  const{data,error}=await db.from("mc_research_assignments").select("id,project_id,status,assigned_at,completed_at,mc_research_projects(id,topic,questions,closes_at,owner_role)").eq("respondent_user_id",uid).eq("status","assigned").order("assigned_at",{ascending:true}).limit(100);if(error)return fail("Active research could not be loaded.",503);return reply({ok:true,assignments:data||[]});
+  const{data,error}=await db.from("mc_research_assignments").select("id,project_id,status,assigned_at,completed_at,mc_research_projects(id,questions,closes_at,owner_role,status)").eq("respondent_user_id",uid).eq("status","assigned").order("assigned_at",{ascending:true}).limit(100);
+  if(error)return fail("Active research could not be loaded.",503);
+  const now=Date.now();
+  const assignments=(data||[]).filter((row:any)=>row.mc_research_projects?.status==="active"&&row.mc_research_projects?.closes_at&&Date.parse(row.mc_research_projects.closes_at)>now);
+  return reply({ok:true,assignments});
  }
  if(action==="general_research"){
   const{data,error}=await db.from("mc_research_projects").select("id,topic,status,published_at,closes_at,result_summary,owner_role").in("status",["active","completed"]).order("published_at",{ascending:false}).limit(100);if(error)return fail("General research could not be loaded.",503);return reply({ok:true,projects:data||[]});
