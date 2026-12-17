@@ -68,7 +68,7 @@ export function StudentDoYouKnowPopup() {
     let live=true;
     const key="mc-do-you-know:"+me.id+":"+dayKey();
     let count=0;
-    try{count=Number(localStorage.getItem(key)||0);}catch{/* Continue with the daily limit held in memory if local storage is unavailable. */}
+    try{count=Number(localStorage.getItem(key)||0);}catch{/* Continue without persisting the daily counter if local storage is unavailable. */}
     if(count>=3)return;
     void supabase.from("mc_do_you_know_items").select("*").eq("active",true).order("priority",{ascending:false}).limit(100)
       .then(({data,error})=>{
@@ -77,7 +77,7 @@ export function StudentDoYouKnowPopup() {
         const eligible=(data as Fact[]).filter(x=>(x.audience_roles??["student"]).includes("student")&&(x.academic_levels??[1,2,3]).includes(Number(me.level))&&(!x.starts_at||new Date(x.starts_at).getTime()<=now)&&(!x.ends_at||new Date(x.ends_at).getTime()>now));
         if(!eligible.length)return;
         setFact(eligible[count%eligible.length]);
-        try{localStorage.setItem(key,String(count+1));}catch{}
+        try{localStorage.setItem(key,String(count+1));}catch{/* Storage may be disabled; continue with the current screen state. */}
         setOpen(true);
       });
     return()=>{live=false;};
@@ -106,7 +106,7 @@ export function FormulaScreen() {
     let live=true;
     void supabase.from("mc_clinic_formulas").select("*").eq("active",true).order("section_number").order("sort_order").then(({data})=>{
       if(!live)return;setItems((data??[]) as Formula[]);setLoading(false);
-      try{const target=localStorage.getItem("mc-formula-target")||"";if(target){setSelected(target);localStorage.removeItem("mc-formula-target");}}catch{}
+      try{const target=localStorage.getItem("mc-formula-target")||"";if(target){setSelected(target);localStorage.removeItem("mc-formula-target");}}catch{/* Storage may be disabled; continue with the current screen state. */}
     });
     return()=>{live=false;};
   },[]);
