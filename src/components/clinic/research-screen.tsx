@@ -25,6 +25,8 @@ export function ResearchScreen() {
   const [audienceCategoriesText,setAudienceCategoriesText]=useState("[]");
   const [editing,setEditing]=useState<Project|null>(null);
   const [topic,setTopic]=useState("");
+  const [researchPurpose,setResearchPurpose]=useState<"academic"|"general_knowledge">("academic");
+  const [degreeLevel,setDegreeLevel]=useState<"undergraduate"|"postgraduate"|"doctoral">("undergraduate");
   const [questions,setQuestions]=useState<Question[]>([{prompt:"",options:[...OPTIONS]}]);
   const [duration,setDuration]=useState(7);
   const [intensive,setIntensive]=useState(false);
@@ -84,11 +86,11 @@ export function ResearchScreen() {
   const durationPriceMap=(settings.duration_prices as Record<string,number>|undefined)||{};
   const durationOptions=[7,14,21,30,60,180,365].filter(d=>d<=21||Object.prototype.hasOwnProperty.call(durationPriceMap,String(d)));
   const priceForDuration=Number(durationPriceMap[String(duration)]??0);
-  const draftSnapshot=JSON.stringify({topic,questions,anonymous,audience:me?.role==="student"?{roles:["student"]}:{roles,levels,tracks,parent_age_bands:parentAges,include_parent_marital_status:includeParentMaritalStatus,teacher_science:teacherScience,mathematics_teachers_only:mathOnly,states:researchStates},duration_days:duration,intensive});
+  const draftSnapshot=JSON.stringify({topic,questions,researchPurpose,degreeLevel,anonymous,audience:me?.role==="student"?{roles:["student"],research_purpose:researchPurpose,degree_level:researchPurpose==="academic"?degreeLevel:null}:{roles,levels,tracks,parent_age_bands:parentAges,include_parent_marital_status:includeParentMaritalStatus,teacher_science:teacherScience,mathematics_teachers_only:mathOnly,states:researchStates,research_purpose:researchPurpose,degree_level:researchPurpose==="academic"?degreeLevel:null},duration_days:duration,intensive});
   const save=async()=>{
     setBusy(true);setMessage("");
     try{
-      const result=await call("save_draft",{project_id:editing?.id,topic,questions,audience:me?.role==="student"?{roles:["student"]}:{roles,levels,tracks,parent_age_bands:parentAges,include_parent_marital_status:includeParentMaritalStatus,teacher_science:teacherScience,mathematics_teachers_only:mathOnly,states:researchStates},anonymous,duration_days:duration,intensive});
+      const result=await call("save_draft",{project_id:editing?.id,topic,questions,audience:me?.role==="student"?{roles:["student"],research_purpose:researchPurpose,degree_level:researchPurpose==="academic"?degreeLevel:null}:{roles,levels,tracks,parent_age_bands:parentAges,include_parent_marital_status:includeParentMaritalStatus,teacher_science:teacherScience,mathematics_teachers_only:mathOnly,states:researchStates,research_purpose:researchPurpose,degree_level:researchPurpose==="academic"?degreeLevel:null},anonymous,duration_days:duration,intensive});
       setEditing(result.project);autoSaveKey.current=draftSnapshot;autoSaveFailedKey.current="";setMessage("Draft saved. You can continue editing before submission.");await refresh();
     }catch(e){setMessage(e instanceof Error?e.message:"Draft could not be saved.");}finally{setBusy(false);}
   };
@@ -97,7 +99,7 @@ export function ResearchScreen() {
     const timer=window.setTimeout(async()=>{
       setBusy(true);
       try{
-        const result=await call("save_draft",{project_id:editing?.id,topic,questions,audience:me?.role==="student"?{roles:["student"]}:{roles,levels,tracks,parent_age_bands:parentAges,include_parent_marital_status:includeParentMaritalStatus,teacher_science:teacherScience,mathematics_teachers_only:mathOnly,states:researchStates},anonymous,duration_days:duration,intensive});
+        const result=await call("save_draft",{project_id:editing?.id,topic,questions,audience:me?.role==="student"?{roles:["student"],research_purpose:researchPurpose,degree_level:researchPurpose==="academic"?degreeLevel:null}:{roles,levels,tracks,parent_age_bands:parentAges,include_parent_marital_status:includeParentMaritalStatus,teacher_science:teacherScience,mathematics_teachers_only:mathOnly,states:researchStates,research_purpose:researchPurpose,degree_level:researchPurpose==="academic"?degreeLevel:null},anonymous,duration_days:duration,intensive});
         setEditing(result.project);autoSaveKey.current=draftSnapshot;autoSaveFailedKey.current="";setProjects(current=>[result.project,...current.filter(item=>item.id!==result.project.id)]);setMessage("Draft saved automatically.");
       }catch(e){autoSaveFailedKey.current=draftSnapshot;setMessage(e instanceof Error?e.message:"Automatic draft save failed. Edit the draft or use Save draft to retry.");}
       finally{setBusy(false);}
@@ -137,7 +139,7 @@ export function ResearchScreen() {
   };
   const toggle=(values:string[],value:string,set:(v:string[])=>void)=>set(values.includes(value)?values.filter(x=>x!==value):[...values,value]);
   const startEdit=(p?:Project)=>{
-    setEditing(p||null);setTopic(p?.topic||"");setQuestions(p?.questions?.length?p.questions.map(q=>({prompt:q.prompt,options:q.options})): [{prompt:"",options:[...OPTIONS]}]);
+    setEditing(p||null);setTopic(p?.topic||"");setResearchPurpose(((p?.audience as any)?.research_purpose==="general_knowledge"?"general_knowledge":"academic"));setDegreeLevel(((p?.audience as any)?.degree_level==="postgraduate"?"postgraduate":(p?.audience as any)?.degree_level==="doctoral"?"doctoral":"undergraduate"));setQuestions(p?.questions?.length?p.questions.map(q=>({prompt:q.prompt,options:q.options})): [{prompt:"",options:[...OPTIONS]}]);
     setDuration(p?.duration_days||7);setIntensive(Boolean(p?.intensive));
     const a=p?.audience||{};setRoles(Array.isArray(a.roles)?a.roles as string[]:["student"]);setLevels(Array.isArray(a.levels)?a.levels as number[]:[1,2,3]);setTracks(Array.isArray(a.tracks)?a.tracks as string[]:["Science","Arts","Commercial"]);setParentAges(Array.isArray(a.parent_age_bands)?a.parent_age_bands as string[]:AGE_BANDS.map(x=>x.id));setIncludeParentMaritalStatus(a.include_parent_marital_status===true);setResearchStates(Array.isArray(a.states)?a.states as string[]:[]);setAnonymous(Boolean(p?.anonymous));
     setTab("mine");
@@ -194,7 +196,7 @@ export function ResearchScreen() {
       {myTab==="create"&&((me.role==="teacher"||me.role==="parent")||me.role==="student")?<Card>
         <div className="flex items-center justify-between"><p className="font-semibold">{editing?"Edit research draft":"Create a research project"}</p><span className="text-xs text-muted">{me.role}</span></div>
         <p className="mt-1 text-xs text-muted">Example topic: Investigating the reasons for children’s failure in Mathematics. Respondents see the questions, not the research topic.</p>
-        <label className="mt-3 block text-sm font-semibold">Research topic<textarea className="mt-1 min-h-20 w-full rounded-xl border border-line bg-card p-3 text-sm" value={topic} onChange={e=>setTopic(e.target.value)} placeholder="Enter your research topic"/></label>
+        <div className="mt-3"><p className="text-sm font-semibold">Purpose of this research</p><div className="mt-2 flex flex-wrap gap-4 text-sm"><label className="inline-flex items-center gap-2"><input type="radio" name="research-purpose" checked={researchPurpose==="academic"} onChange={()=>setResearchPurpose("academic")}/>Academic purpose</label><label className="inline-flex items-center gap-2"><input type="radio" name="research-purpose" checked={researchPurpose==="general_knowledge"} onChange={()=>setResearchPurpose("general_knowledge")}/>General knowledge</label></div>{researchPurpose==="academic"?<label className="mt-3 block text-sm">Which degree is this research for?<select className="mt-1 w-full rounded-xl border border-line bg-card p-2" value={degreeLevel} onChange={e=>setDegreeLevel(e.target.value as typeof degreeLevel)}><option value="undergraduate">Undergraduate degree</option><option value="postgraduate">Postgraduate degree</option><option value="doctoral">Doctoral degree (PhD)</option></select></label>:<p className="mt-2 text-xs text-muted">General knowledge research does not need a degree classification.</p>}</div><label className="mt-3 block text-sm font-semibold">Research topic<textarea className="mt-1 min-h-20 w-full rounded-xl border border-line bg-card p-3 text-sm" value={topic} onChange={e=>setTopic(e.target.value)} placeholder="Enter your research topic"/></label>
         {questions.map((q,i)=><div key={i} className="mt-3 rounded-xl border border-line p-3"><p className="text-sm font-bold">Question {i+1}</p><Area className="mt-2" value={q.prompt} onChange={e=>setQuestions(xs=>xs.map((x,j)=>j===i?{...x,prompt:e.target.value}:x))} placeholder="My Mathematics teachers are always very scary."/><div className="mt-2 grid grid-cols-2 gap-2">{q.options.map((o,j)=><Field key={j} value={o} onChange={e=>setQuestions(xs=>xs.map((x,k)=>k===i?{...x,options:x.options.map((v,z)=>z===j?e.target.value:v)}:x))}/>)}</div></div>)}
         <div className="mt-3 flex flex-wrap gap-2"><Btn tone="paper" disabled={questions.length>=100||busy||(!editing&&questions.length>=5)} onClick={()=>{if(me.role!=="student"&&questions.length>=5&&editing&&n("extra_question_fee_ngn",1000)>0)void requestPayment("extra_questions",editing.id);setQuestions(x=>[...x,{prompt:"",options:[...OPTIONS]}]);}}>Add question ({questions.length<=5?questions.length+"/5":questions.length+" total"})</Btn><Btn tone="ghost" disabled={questions.length<=1} onClick={()=>setQuestions(x=>x.slice(0,-1))}>Remove last</Btn></div>
         {questions.length>=5?<p className="text-xs text-muted">More than five questions requires the additional-question fee (₦{n("extra_question_fee_ngn",1000)}).</p>:null}
