@@ -379,6 +379,7 @@ export function TTTScreen() {
   };
 
   const requestAlarmPermission = async () => {
+    if (isChildView) { setMessage("This timetable belongs to the student. Their own phone schedules the alarms when they open Mathematics Clinic and refresh the timetable."); return; }
     const bridge = nativeAlarmBridge();
     if (bridge?.getAlarmSupport) {
       const support = bridge.getAlarmSupport();
@@ -495,7 +496,7 @@ export function TTTScreen() {
       <section className="rounded-2xl border border-line bg-card p-4">
         <h2 className="font-semibold text-navy">Task reminders</h2>
         <p className="mt-1 text-sm text-muted">Your own tasks use this phone's native alarm service. A parent or approved teacher can edit your timetable remotely; your phone refreshes those alarms when your account next opens while connected.</p>
-        <button onClick={() => void requestAlarmPermission()} className="mt-3 inline-flex min-h-11 items-center gap-2 rounded-xl bg-clinic px-4 text-sm font-semibold text-white"><Volume2 className="size-4" />{alarmPermission === "granted" ? "Native alarms enabled" : "Enable phone alarms"}</button>
+        <button disabled={isChildView} onClick={() => void requestAlarmPermission()} className="mt-3 inline-flex min-h-11 items-center gap-2 rounded-xl bg-clinic px-4 text-sm font-semibold text-white disabled:opacity-50"><Volume2 className="size-4" />{isChildView ? "Student phone schedules alarms" : alarmPermission === "granted" ? "Native alarms enabled" : "Enable phone alarms"}</button>
         <p className="mt-2 text-xs text-muted">For a task that has passed, mark it complete from its timetable entry. The app will ask about completion in its spoken reminder.</p>
       </section>
 
