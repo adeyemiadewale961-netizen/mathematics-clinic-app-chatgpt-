@@ -195,7 +195,6 @@ Deno.serve(async (request: Request) => {
       return json({ ok: true, message: "The request was declined." });
     }
     const teacherClinic = link.teacher_clinic_id;
-    if (!await approvedTeacher(teacherClinic)) return json({ error: "The teacher must be active and approved by the Director before the link can be activated." }, 403);
     const { data: studentAccount } = await admin.from("mc_clinic_accounts").select("account_role,account_status").eq("clinic_id", link.student_clinic_id).maybeSingle();
     if (studentAccount?.account_role !== "student" || studentAccount.account_status !== "active") return json({ error: "The student account is no longer active." }, 409);
     // The database function locks the teacher profile and performs the
