@@ -17,6 +17,7 @@ import {
   GuideScreen,
   InspectorScreen,
   NoticeScreen,
+  NotificationDetailScreen,
   NotificationSoundWatcher,
   ParentScreen,
   ProfileScreen,
@@ -275,6 +276,8 @@ function Screens() {
       return <CoinDesk />;
     case "notifications":
       return <NoticeScreen />;
+    case "notification-detail":
+      return <NotificationDetailScreen id={screen.id} source={screen.source} />;
     case "directory":
       return <DirectoryScreen />;
     case "inspector":
