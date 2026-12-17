@@ -95,7 +95,7 @@ Deno.serve(async (request: Request) => {
     }
     const recipientClinic = requesterIsTeacher ? studentClinic : teacherClinic;
     const { data: recipient } = await admin.from("mc_clinic_auth_identities").select("user_id").eq("clinic_id", recipientClinic).eq("identity_kind", "phone_pin").maybeSingle();
-    if (recipient?.user_id) await notify(recipient.user_id, "Teacher–student mentoring request", own.full_name + " wants to connect with your Mathematics Clinic account. Open the Teachers/Mentees area to accept or decline.", { type: "mentor_link_request", request_id: requestId }, "mentor-link-request:" + requestId + ":" + recipient.user_id);
+    if (recipient?.user_id) await notify(recipient.user_id, "Teacher–student mentoring request", own.full_name + " wants to connect with your Mathematics Clinic account. Open the Teachers/Mentees area to accept or decline.", { type: "mentor_link_request", request_id: requestId }, "mentor-link-request:" + requestId + ":" + recipient.user_id + ":" + Date.now());
     return json({ ok: true, request_id: requestId, message: "Request sent. The other account must confirm it. The request does not expire." });
   }
 
@@ -129,7 +129,7 @@ Deno.serve(async (request: Request) => {
     const { error: updateError } = await admin.from("mc_teacher_student_links").update({ status: "active", confirmed_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq("id", requestId).eq("status", "pending_confirmation");
     if (updateError) return json({ error: "The mentoring link could not be activated." }, 503);
     const { data: otherIdentity } = await admin.from("mc_clinic_auth_identities").select("user_id").eq("clinic_id", otherClinic).eq("identity_kind", "phone_pin").maybeSingle();
-    if (otherIdentity?.user_id) await notify(otherIdentity.user_id, "Teacher–student mentoring connected", "The other account accepted your request. The mentoring connection is now active.", { type: "mentor_link_confirmed", request_id: requestId }, "mentor-link-confirmed:" + requestId);
+    if (otherIdentity?.user_id) await notify(otherIdentity.user_id, "Teacher–student mentoring connected", "The other account accepted your request. The mentoring connection is now active.", { type: "mentor_link_confirmed", request_id: requestId }, "mentor-link-confirmed:" + requestId + ":" + Date.now());
     return json({ ok: true, message: "Teacher and student accounts are now connected." });
   }
 
