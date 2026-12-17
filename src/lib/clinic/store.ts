@@ -95,6 +95,7 @@ function emptyStacks(): Stacks {
     parents: [{ name: "parents" }],
     mentees: [{ name: "mentees" }],
     research: [{ name: "research" }],
+    formula: [{ name: "formula" }],
   };
 }
 
