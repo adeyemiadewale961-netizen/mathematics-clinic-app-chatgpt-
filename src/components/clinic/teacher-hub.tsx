@@ -55,11 +55,13 @@ export function TeacherHub() {
         }
       }
       if (!on) { setRequests([]); setMembers([]); setTasks([]); setMessage("Teacher–student mentoring has been turned off by the Director."); return; }
-      const [requestResult, memberResult, taskResult] = await Promise.all([
+      const [requestResult, memberResult, taskResult, capacityResult] = await Promise.all([
         invoke("list_link_requests"),
         invoke(teacher ? "list_mentees" : "list_mentors"),
         invoke("list_tasks"),
+        teacher ? invoke("capacity_status") : Promise.resolve(null),
       ]);
+      if (capacityResult) setCapacityInfo(capacityResult);
       setRequests(requestResult.requests ?? []);
       const list = (teacher ? memberResult.mentees : memberResult.mentors) ?? [];
       setMembers(list);
