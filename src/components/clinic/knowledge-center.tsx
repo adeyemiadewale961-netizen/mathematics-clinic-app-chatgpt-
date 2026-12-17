@@ -3,6 +3,7 @@ import { Lightbulb, Save, Trash2 } from "lucide-react";
 import { Btn, Card, Field, Area } from "@/components/clinic/chrome";
 import { useClinic } from "@/lib/clinic/store";
 import { supabase } from "@/lib/auth/supabase-client";
+import { broadcastClinicNotification } from "@/lib/clinic/workflows";
 
 type Formula = { id:string; section_number:number; section_title:string; topic:string; subtopic:string|null; title:string; expression:string; explanation:string|null; active:boolean; show_in_banner:boolean; sort_order:number };
 type BannerMessage = { id:string; message:string; message_type:"motivation"|"notification"; audience_roles:string[]; academic_levels:number[]; display_seconds:number; schedule_mode:"anytime"|"scheduled"; starts_at:string|null; ends_at:string|null; active:boolean; priority:number };
@@ -167,6 +168,7 @@ export function KnowledgeAdminScreen() {
     if(!supabase||!body.trim())return;
     setBusy(true);setNote("");
     try{
+      let successNote="Published successfully.";
       const {data:auth}=await supabase.auth.getUser();if(!auth.user)throw new Error("Sign in again.");
       const audience_roles=roles.split(",").map(x=>x.trim()).filter(x=>ROLES.includes(x));
       const academic_levels=levels.split(",").map(Number).filter(x=>[1,2,3].includes(x));
@@ -174,12 +176,25 @@ export function KnowledgeAdminScreen() {
       if(kind==="fact"){
         const r=await supabase.from("mc_do_you_know_items").insert({title:title.trim()||"Do You Know?",body:body.trim(),explanation:explanation.trim()||null,audience_roles:audience_roles.length?audience_roles:["student"],academic_levels:academic_levels.length?academic_levels:[3],created_by:auth.user.id,active:true,priority:10,starts_at:schedule==="scheduled"&&starts?new Date(starts).toISOString():null,ends_at:schedule==="scheduled"&&ends?new Date(ends).toISOString():null});error=r.error;
       }else if(kind==="message"){
-        const r=await supabase.from("mc_motivational_messages").insert({message:body.trim(),message_type:title==="Notification"?"notification":"motivation",audience_roles:audience_roles.length?audience_roles:ROLES,academic_levels:academic_levels.length?academic_levels:[1,2,3],display_seconds:Math.max(3,Math.min(300,Number(duration)||8)),schedule_mode:schedule,starts_at:schedule==="scheduled"&&starts?new Date(starts).toISOString():null,ends_at:schedule==="scheduled"&&ends?new Date(ends).toISOString():null,created_by:auth.user.id,active:true,priority:10});error=r.error;
+        const isNotification=title==="Notification";
+        if(isNotification&&schedule==="scheduled"&&!starts)throw new Error("Choose the start date and time for this scheduled notification.");
+        const scheduledAt=schedule==="scheduled"&&starts?new Date(starts).toISOString():undefined;
+        const r=await supabase.from("mc_motivational_messages").insert({message:body.trim(),message_type:isNotification?"notification":"motivation",audience_roles:audience_roles.length?audience_roles:ROLES,academic_levels:academic_levels.length?academic_levels:[1,2,3],display_seconds:Math.max(3,Math.min(300,Number(duration)||8)),schedule_mode:schedule,starts_at:scheduledAt??null,ends_at:schedule==="scheduled"&&ends?new Date(ends).toISOString():null,created_by:auth.user.id,active:true,priority:10});error=r.error;
+        if(!error&&isNotification){
+          const broadcast=await broadcastClinicNotification({
+            audience_roles:(audience_roles.length?audience_roles:ROLES) as Array<"student"|"teacher"|"parent">,
+            academic_levels:academic_levels.length?academic_levels:[1,2,3],
+            title:"Mathematics Clinic Notice",
+            message:body.trim(),
+            scheduled_for:scheduledAt
+          });
+          successNote=`Notification added to ${broadcast.queued} recipient inboxes. ${broadcast.push_ready?"Phone push is configured.":"In-app notifications are ready; phone push still needs the OneSignal REST API key corrected."}`;
+        }
       }else{
         const r=await supabase.from("mc_clinic_formulas").insert({id:code.trim(),section_number:Number(section),section_title:SECTIONS[Number(section)-1],topic:topic.trim(),subtopic:subtopic.trim()||null,title:title.trim()||"Formula",expression:body.trim(),explanation:explanation.trim()||null,created_by:auth.user.id,sort_order:formulas.length+1,active:true,show_in_banner:true});error=r.error;
       }
       if(error)throw error;
-      setTitle("");setBody("");setExplanation("");setNote("Published successfully.");await refresh();
+      setTitle("");setBody("");setExplanation("");setNote(successNote);await refresh();
     }catch(e){setNote(e instanceof Error?e.message:"Could not publish this item.");}
     finally{setBusy(false);}
   };
