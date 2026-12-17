@@ -1,0 +1,180 @@
+import { createClient } from "npm:@supabase/supabase-js@2";
+
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
+  status, headers: { ...corsHeaders, "Content-Type": "application/json", "Cache-Control": "no-store" },
+});
+type Account = { clinic_id: string; account_role: string; account_status: string; full_name: string };
+Deno.serve(async (request: Request) => {
+  if (request.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+  if (request.method !== "POST") return json({ error: "Method not allowed." }, 405);
+  const token = (request.headers.get("Authorization") || "").replace(/^Bearer\s+/i, "");
+  if (!token) return json({ error: "Sign in to manage teacher–student links." }, 401);
+  const url = Deno.env.get("SUPABASE_URL"), anon = Deno.env.get("SUPABASE_ANON_KEY"), service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  if (!url || !anon || !service) return json({ error: "Mentor linking is not configured." }, 503);
+  const authClient = createClient(url, anon, { auth: { persistSession: false, autoRefreshToken: false } });
+  const { data: auth, error: authError } = await authClient.auth.getUser(token);
+  if (authError || !auth.user) return json({ error: "Your sign-in could not be verified." }, 401);
+  const admin = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } });
+  let body: Record<string, unknown>;
+  try { body = await request.json(); } catch { return json({ error: "Invalid mentor request." }, 400); }
+  const userId = auth.user.id;
+  const text = (value: unknown, max = 200) => typeof value === "string" ? value.trim().slice(0, max) : "";
+  const { data: identity } = await admin.from("mc_clinic_auth_identities").select("clinic_id").eq("user_id", userId).eq("identity_kind", "phone_pin").maybeSingle();
+  const { data: own } = identity?.clinic_id
+    ? await admin.from("mc_clinic_accounts").select("clinic_id,account_role,account_status,full_name").eq("clinic_id", identity.clinic_id).maybeSingle()
+    : { data: null };
+  const settings = async () => {
+    const { data, error } = await admin.from("mc_relationship_settings").select("parent_links_enabled,teacher_links_enabled").eq("id", true).maybeSingle();
+    if (error) throw new Error("Relationship settings could not be checked.");
+    return { parent_links_enabled: data?.parent_links_enabled !== false, teacher_links_enabled: data?.teacher_links_enabled !== false };
+  };
+  const notify = async (recipient: string, title: string, message: string, payload: Record<string, unknown>, key: string) => {
+    await admin.from("mc_notifications").insert({ user_id: recipient, category: "teacher_mentoring", title, body: message, payload, scheduled_for: new Date().toISOString(), idempotency_key: key });
+  };
+  const approvedTeacher = async (clinicId: string) => {
+    const { data: teacherIdentity } = await admin.from("mc_clinic_auth_identities").select("user_id").eq("clinic_id", clinicId).eq("identity_kind", "phone_pin").maybeSingle();
+    if (!teacherIdentity?.user_id) return null;
+    const { data: profile } = await admin.from("mc_teacher_profiles").select("status").eq("user_id", teacherIdentity.user_id).maybeSingle();
+    return profile?.status === "approved" ? teacherIdentity.user_id : null;
+  };
+  if (body.action === "relationship_settings") {
+    if (!own || own.account_status !== "active") return json({ error: "An active Clinic account is required." }, 403);
+    try { return json({ ok: true, settings: await settings() }); }
+    catch (error) { return json({ error: error instanceof Error ? error.message : "Settings unavailable." }, 503); }
+  }
+  if (!own || own.account_status !== "active" || !["teacher", "student"].includes(own.account_role)) {
+    return json({ error: "Only active teacher and student accounts can use the mentoring area." }, 403);
+  }
+  let enabled: { parent_links_enabled: boolean; teacher_links_enabled: boolean };
+  try { enabled = await settings(); } catch (error) { return json({ error: error instanceof Error ? error.message : "Settings unavailable." }, 503); }
+  if (!enabled.teacher_links_enabled && body.action !== "relationship_settings") return json({ error: "Teacher–student mentoring has been temporarily disabled by the Director." }, 403);
+  if (own.account_role === "teacher" && !await approvedTeacher(own.clinic_id)) {
+    return json({ error: "Your teacher registration is awaiting Director approval. You will be able to link and mentor students after approval." }, 403);
+  }
+
+  if (body.action === "request_link") {
+    const otherId = text(body.other_clinic_id, 32).toUpperCase().replace(/\s+/g, "");
+    if (!/^MCT[0-9]{2,8}$/.test(own.account_role === "student" ? otherId : "MCT00") && own.account_role === "student") return json({ error: "Enter the teacher's valid Clinic ID (MCT followed by the number)." }, 400);
+    if (!/^MCS[0-9]{2,8}$/.test(own.account_role === "teacher" ? otherId : "MCS00") && own.account_role === "teacher") return json({ error: "Enter the student's valid Clinic ID (MCS followed by the number)." }, 400);
+    if (!otherId || otherId === own.clinic_id) return json({ error: "Enter the other person's Clinic ID." }, 400);
+    const otherRole = own.account_role === "teacher" ? "student" : "teacher";
+    const { data: other } = await admin.from("mc_clinic_accounts").select("clinic_id,account_role,account_status,full_name").eq("clinic_id", otherId).maybeSingle();
+    if (!other || other.account_role !== otherRole || other.account_status !== "active") return json({ error: otherRole === "teacher" ? "No active teacher account was found with that Clinic ID." : "No active student account was found with that Clinic ID." }, 404);
+    const teacherClinic = own.account_role === "teacher" ? own.clinic_id : other.clinic_id;
+    const studentClinic = own.account_role === "student" ? own.clinic_id : other.clinic_id;
+    const requesterIsTeacher = own.account_role === "teacher";
+    if (!requesterIsTeacher && !await approvedTeacher(teacherClinic)) return json({ error: "That teacher's registration has not yet been approved by the Director." }, 403);
+    const { data: existing, error: lookupError } = await admin.from("mc_teacher_student_links").select("id,status,requested_by_user_id").eq("teacher_clinic_id", teacherClinic).eq("student_clinic_id", studentClinic).maybeSingle();
+    if (lookupError) return json({ error: "The existing mentoring link could not be checked." }, 503);
+    if (existing?.status === "active") return json({ error: "These teacher and student accounts are already linked." }, 409);
+    if (existing?.status === "pending_confirmation") return json({ ok: true, request_id: existing.id, message: "A request is already waiting for the other account to confirm." });
+    let requestId = "";
+    if (existing) {
+      const { data, error } = await admin.from("mc_teacher_student_links").update({ requested_by_user_id: userId, status: "pending_confirmation", updated_at: new Date().toISOString(), confirmed_at: null, revoked_at: null }).eq("id", existing.id).select("id").single();
+      if (error || !data) return json({ error: "The mentoring request could not be restarted." }, 503);
+      requestId = data.id;
+    } else {
+      const { data, error } = await admin.from("mc_teacher_student_links").insert({ teacher_clinic_id: teacherClinic, student_clinic_id: studentClinic, requested_by_user_id: userId, status: "pending_confirmation" }).select("id").single();
+      if (error || !data) return json({ error: "The mentoring request could not be created." }, 503);
+      requestId = data.id;
+    }
+    const recipientClinic = requesterIsTeacher ? studentClinic : teacherClinic;
+    const { data: recipient } = await admin.from("mc_clinic_auth_identities").select("user_id").eq("clinic_id", recipientClinic).eq("identity_kind", "phone_pin").maybeSingle();
+    if (recipient?.user_id) await notify(recipient.user_id, "Teacher–student mentoring request", own.full_name + " wants to connect with your Mathematics Clinic account. Open the Teachers/Mentees area to accept or decline.", { type: "mentor_link_request", request_id: requestId }, "mentor-link-request:" + requestId + ":" + recipient.user_id);
+    return json({ ok: true, request_id: requestId, message: "Request sent. The other account must confirm it. The request does not expire." });
+  }
+
+  if (body.action === "list_link_requests") {
+    const column = own.account_role === "teacher" ? "teacher_clinic_id" : "student_clinic_id";
+    const { data, error } = await admin.from("mc_teacher_student_links").select("id,teacher_clinic_id,student_clinic_id,status,created_at,requested_by_user_id").eq(column, own.clinic_id).eq("status", "pending_confirmation").order("created_at", { ascending: false }).limit(100);
+    if (error) return json({ error: "Mentoring requests could not be loaded." }, 503);
+    const requests = await Promise.all((data ?? []).map(async (row) => {
+      const otherClinic = own.account_role === "teacher" ? row.student_clinic_id : row.teacher_clinic_id;
+      const { data: other } = await admin.from("mc_clinic_accounts").select("full_name").eq("clinic_id", otherClinic).maybeSingle();
+      return { ...row, other_name: other?.full_name ?? "Clinic member", other_clinic_id: otherClinic, can_accept: row.requested_by_user_id !== userId };
+    }));
+    return json({ ok: true, requests });
+  }
+
+  if (body.action === "accept_link_request" || body.action === "decline_link_request") {
+    const requestId = text(body.request_id, 64);
+    const column = own.account_role === "teacher" ? "teacher_clinic_id" : "student_clinic_id";
+    const { data: link, error } = await admin.from("mc_teacher_student_links").select("*").eq("id", requestId).eq(column, own.clinic_id).eq("status", "pending_confirmation").maybeSingle();
+    if (error || !link || link.requested_by_user_id === userId) return json({ error: "This request is not waiting for your confirmation." }, 404);
+    const otherClinic = own.account_role === "teacher" ? link.student_clinic_id : link.teacher_clinic_id;
+    if (body.action === "decline_link_request") {
+      const { error: updateError } = await admin.from("mc_teacher_student_links").update({ status: "declined", updated_at: new Date().toISOString() }).eq("id", requestId);
+      if (updateError) return json({ error: "The mentoring request could not be declined." }, 503);
+      return json({ ok: true, message: "The request was declined." });
+    }
+    const teacherClinic = link.teacher_clinic_id;
+    if (!await approvedTeacher(teacherClinic)) return json({ error: "The teacher must be approved by the Director before the link can be activated." }, 403);
+    const { error: updateError } = await admin.from("mc_teacher_student_links").update({ status: "active", confirmed_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq("id", requestId).eq("status", "pending_confirmation");
+    if (updateError) return json({ error: "The mentoring link could not be activated." }, 503);
+    const { data: otherIdentity } = await admin.from("mc_clinic_auth_identities").select("user_id").eq("clinic_id", otherClinic).eq("identity_kind", "phone_pin").maybeSingle();
+    if (otherIdentity?.user_id) await notify(otherIdentity.user_id, "Teacher–student mentoring connected", "The other account accepted your request. The mentoring connection is now active.", { type: "mentor_link_confirmed", request_id: requestId }, "mentor-link-confirmed:" + requestId);
+    return json({ ok: true, message: "Teacher and student accounts are now connected." });
+  }
+
+  if (body.action === "list_mentees" || body.action === "list_mentors") {
+    const wantsMentees = body.action === "list_mentees";
+    if ((wantsMentees && own.account_role !== "teacher") || (!wantsMentees && own.account_role !== "student")) return json({ error: "This list is not available to your account role." }, 403);
+    const column = wantsMentees ? "teacher_clinic_id" : "student_clinic_id";
+    const otherColumn = wantsMentees ? "student_clinic_id" : "teacher_clinic_id";
+    const { data, error } = await admin.from("mc_teacher_student_links").select("id," + otherColumn + ",created_at").eq(column, own.clinic_id).eq("status", "active").order("created_at", { ascending: true }).limit(500);
+    if (error) return json({ error: "Your mentoring connections could not be loaded." }, 503);
+    const list = await Promise.all((data ?? []).map(async (row) => {
+      const otherClinic = String((row as Record<string, unknown>)[otherColumn]);
+      const { data: account } = await admin.from("mc_clinic_accounts").select("clinic_id,full_name,academic_level,academic_track").eq("clinic_id", otherClinic).eq("account_status", "active").maybeSingle();
+      if (!account) return null;
+      const { data: identity } = await admin.from("mc_clinic_auth_identities").select("user_id").eq("clinic_id", otherClinic).eq("identity_kind", "phone_pin").maybeSingle();
+      return { id: row.id, clinic_id: account.clinic_id, full_name: account.full_name, academic_level: account.academic_level, academic_track: account.academic_track, other_user_id: identity?.user_id ?? null, linked_at: row.created_at };
+    }));
+    return json({ ok: true, [wantsMentees ? "mentees" : "mentors"]: list.filter(Boolean) });
+  }
+
+  if (body.action === "create_task") {
+    if (own.account_role !== "teacher") return json({ error: "Only teachers can assign mentoring tasks." }, 403);
+    const studentClinic = text(body.student_clinic_id, 32).toUpperCase();
+    const title = text(body.title, 120), instructions = text(body.instructions, 2000);
+    if (title.length < 2) return json({ error: "Enter a task title." }, 400);
+    const { data: link } = await admin.from("mc_teacher_student_links").select("id").eq("teacher_clinic_id", own.clinic_id).eq("student_clinic_id", studentClinic).eq("status", "active").maybeSingle();
+    if (!link) return json({ error: "You can only assign tasks to a student who confirmed a link with you." }, 403);
+    const { data: task, error } = await admin.from("mc_teacher_student_tasks").insert({ teacher_clinic_id: own.clinic_id, student_clinic_id: studentClinic, title, instructions }).select("id,title,instructions,created_at,completed_at").single();
+    if (error || !task) return json({ error: "The task could not be assigned." }, 503);
+    const { data: identity } = await admin.from("mc_clinic_auth_identities").select("user_id").eq("clinic_id", studentClinic).eq("identity_kind", "phone_pin").maybeSingle();
+    if (identity?.user_id) await notify(identity.user_id, "New task from your teacher", title + (instructions ? " — " + instructions : ""), { type: "mentor_task", task_id: task.id }, "mentor-task:" + task.id);
+    return json({ ok: true, task, message: "Task sent to the student's Teachers/Mentors area." });
+  }
+
+  if (body.action === "list_tasks") {
+    let query = admin.from("mc_teacher_student_tasks").select("id,teacher_clinic_id,student_clinic_id,title,instructions,created_at,completed_at");
+    query = own.account_role === "student" ? query.eq("student_clinic_id", own.clinic_id) : query.eq("teacher_clinic_id", own.clinic_id);
+    const { data, error } = await query.order("created_at", { ascending: false }).limit(200);
+    if (error) return json({ error: "Mentoring tasks could not be loaded." }, 503);
+    const tasks = await Promise.all((data ?? []).map(async (task) => {
+      const otherClinic = own.account_role === "student" ? task.teacher_clinic_id : task.student_clinic_id;
+      const { data: other } = await admin.from("mc_clinic_accounts").select("full_name").eq("clinic_id", otherClinic).maybeSingle();
+      return { ...task, other_name: other?.full_name ?? "Clinic member" };
+    }));
+    return json({ ok: true, tasks });
+  }
+
+  if (body.action === "complete_task") {
+    if (own.account_role !== "student") return json({ error: "Only the assigned student can complete this task." }, 403);
+    const taskId = text(body.task_id, 64);
+    const { data: task, error } = await admin.from("mc_teacher_student_tasks").update({ completed_at: new Date().toISOString(), completed_by_user_id: userId }).eq("id", taskId).eq("student_clinic_id", own.clinic_id).is("completed_at", null).select("id,teacher_clinic_id,title").maybeSingle();
+    if (error) return json({ error: "The task could not be marked complete." }, 503);
+    if (!task) return json({ error: "This task is already complete or was not assigned to your account." }, 404);
+    const { data: teacherIdentity } = await admin.from("mc_clinic_auth_identities").select("user_id").eq("clinic_id", task.teacher_clinic_id).eq("identity_kind", "phone_pin").maybeSingle();
+    if (teacherIdentity?.user_id) await notify(teacherIdentity.user_id, "Student completed a mentoring task", own.full_name + " completed: " + task.title, { type: "mentor_task_completed", task_id: task.id }, "mentor-task-completed:" + task.id);
+    return json({ ok: true, message: "Task marked as completed. Your teacher has been notified." });
+  }
+
+  return json({ error: "Unsupported mentoring action." }, 400);
+});
