@@ -216,6 +216,7 @@ export function Gate({ forcePasswordRecovery = false, onPasswordRecoveryComplete
     teacherType: "",
     teacherCourseOfStudy: "",
     teacherTeachesMathematics: undefined,
+    teacherIsScienceTeacher: undefined,
     solveDifficultQuestionsOptIn: false,
   });
 
@@ -388,6 +389,7 @@ export function Gate({ forcePasswordRecovery = false, onPasswordRecoveryComplete
                 teacher_type: form.role === "teacher" ? form.teacherType as "subject_teacher" | "class_teacher" : undefined,
                 teacher_course_of_study: form.role === "teacher" ? form.teacherCourseOfStudy?.trim() : undefined,
                 teacher_teaches_mathematics: form.role === "teacher" ? form.teacherTeachesMathematics : undefined,
+                teacher_is_science_teacher: form.role === "teacher" ? form.teacherIsScienceTeacher : undefined,
                 solve_difficult_questions_opt_in: form.role === "teacher" ? form.solveDifficultQuestionsOptIn === true : false,
                 state: form.state,
                 country: form.country,
@@ -496,6 +498,11 @@ export function Gate({ forcePasswordRecovery = false, onPasswordRecoveryComplete
               <label className="mt-3 block text-sm font-semibold">Do you teach Mathematics?
                 <select required className="mt-1 min-h-11 w-full rounded-2xl border border-line bg-card px-3 text-sm" value={form.teacherTeachesMathematics === undefined ? "" : form.teacherTeachesMathematics ? "yes" : "no"} onChange={(event)=>setForm({...form,teacherTeachesMathematics:event.target.value===""?undefined:event.target.value==="yes"})}>
                   <option value="">Choose Yes or No</option><option value="yes">Yes</option><option value="no">No</option>
+                </select>
+              </label>
+              <label className="mt-3 block text-sm font-semibold">Are you a Science teacher?
+                <select required className="mt-1 min-h-11 w-full rounded-2xl border border-line bg-card px-3 text-sm" value={form.teacherIsScienceTeacher === undefined ? "" : form.teacherIsScienceTeacher ? "yes" : "no"} onChange={(event)=>setForm({...form,teacherIsScienceTeacher:event.target.value===""?undefined:event.target.value==="yes"})}>
+                  <option value="">Choose Yes or No</option><option value="yes">Yes, Science teacher</option><option value="no">No, non-Science teacher</option>
                 </select>
               </label>
               <label className="mt-4 flex items-start gap-2 text-sm">
