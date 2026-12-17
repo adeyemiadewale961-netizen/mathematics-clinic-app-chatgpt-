@@ -55,6 +55,50 @@ Deno.serve(async (request: Request) => {
   let enabled: { parent_links_enabled: boolean; teacher_links_enabled: boolean };
   try { enabled = await settings(); } catch (error) { return json({ error: error instanceof Error ? error.message : "Settings unavailable." }, 503); }
   if (!enabled.teacher_links_enabled && body.action !== "relationship_settings") return json({ error: "Teacher–student mentoring has been temporarily disabled by the Director." }, 403);
+  if (body.action === "capacity_status") {
+    if (own.account_role !== "teacher") return json({ error: "Only teachers have mentee capacity settings." }, 403);
+    const [{ data: profile }, { data: settingsRow }, { data: requests }] = await Promise.all([
+      admin.from("mc_teacher_profiles").select("mentee_capacity,status").eq("user_id", userId).maybeSingle(),
+      admin.from("mc_teacher_capacity_settings").select("default_capacity,expansion_price_ngn").eq("id", true).maybeSingle(),
+      admin.from("mc_teacher_capacity_requests").select("id,requested_capacity,amount_ngn,payment_status,status,admin_note,created_at").eq("teacher_user_id", userId).order("created_at", { ascending: false }).limit(5),
+    ]);
+    const { count } = await admin.from("mc_teacher_student_links").select("id", { count: "exact", head: true }).eq("teacher_clinic_id", own.clinic_id).eq("status", "active");
+    return json({ ok: true, active_mentees: count ?? 0, capacity: profile?.mentee_capacity ?? settingsRow?.default_capacity ?? 20, expansion_price_ngn: settingsRow?.expansion_price_ngn ?? 1000, requests: requests ?? [] });
+  }
+  if (body.action === "request_capacity_expansion") {
+    if (own.account_role !== "teacher" || !await approvedTeacher(own.clinic_id)) return json({ error: "Only approved teachers can request a capacity increase." }, 403);
+    const requested = Number(body.requested_capacity);
+    if (!Number.isInteger(requested) || requested <= 20 || requested > 10000) return json({ error: "Choose a capacity greater than 20 and no more than 10,000." }, 400);
+    const { data: profile } = await admin.from("mc_teacher_profiles").select("mentee_capacity").eq("user_id", userId).maybeSingle();
+    const { data: settingsRow } = await admin.from("mc_teacher_capacity_settings").select("default_capacity,expansion_price_ngn").eq("id", true).maybeSingle();
+    const current = Number(profile?.mentee_capacity ?? settingsRow?.default_capacity ?? 20);
+    if (requested <= current) return json({ error: "Your requested capacity must be higher than your current limit." }, 400);
+    const { data: pending } = await admin.from("mc_teacher_capacity_requests").select("id").eq("teacher_user_id", userId).eq("status", "pending").limit(1).maybeSingle();
+    if (pending) return json({ error: "You already have a capacity expansion request awaiting payment confirmation or Director review." }, 409);
+    const fee = Number(settingsRow?.expansion_price_ngn ?? 1000);
+    const { data: created, error } = await admin.from("mc_teacher_capacity_requests").insert({ teacher_user_id: userId, requested_capacity: requested, amount_ngn: fee, payment_status: "pending", status: "pending" }).select("id,requested_capacity,amount_ngn,payment_status,status").single();
+    if (error || !created) return json({ error: "Your capacity expansion request could not be saved." }, 503);
+    return json({ ok: true, request: created, message: "Your request is saved. The Director will confirm the ₦" + fee + " payment and approve the new limit." }, 201);
+  }
+  if (body.action === "admin_review_capacity_expansion") {
+    const { data: grants } = await admin.from("user_roles").select("role,branch_id").eq("user_id", userId);
+    if (!(grants ?? []).some((g: Record<string, unknown>) => ["director", "lead", "admin"].includes(String(g.role)) && g.branch_id === null)) return json({ error: "Only the Global Director or an authorised global administrator can approve capacity increases." }, 403);
+    const requestId = text(body.request_id, 64), decision = String(body.decision ?? ""), note = text(body.admin_note, 500);
+    if (!/^[0-9a-f-]{36}$/i.test(requestId) || !["approve", "reject"].includes(decision)) return json({ error: "Choose a valid capacity request and decision." }, 400);
+    const { data: capacityRequest } = await admin.from("mc_teacher_capacity_requests").select("*").eq("id", requestId).eq("status", "pending").maybeSingle();
+    if (!capacityRequest) return json({ error: "This capacity request is no longer pending." }, 404);
+    if (decision === "approve" && body.payment_confirmed !== true) return json({ error: "Confirm that the ₦" + capacityRequest.amount_ngn + " payment has been received before approving the increase." }, 402);
+    const nextStatus = decision === "approve" ? "approved" : "rejected";
+    const { error: updateError } = await admin.from("mc_teacher_capacity_requests").update({ payment_status: decision === "approve" ? "confirmed" : "rejected", status: nextStatus, admin_note: note || null, reviewed_by: userId, reviewed_at: new Date().toISOString() }).eq("id", requestId).eq("status", "pending");
+    if (updateError) return json({ error: "The capacity request could not be reviewed." }, 503);
+    if (decision === "approve") {
+      const { error: profileError } = await admin.from("mc_teacher_profiles").update({ mentee_capacity: capacityRequest.requested_capacity }).eq("user_id", capacityRequest.teacher_user_id);
+      if (profileError) return json({ error: "Payment was confirmed but the teacher capacity could not be updated. Please retry the approval." }, 503);
+    }
+    await admin.from("mc_director_audit_log").insert({ actor_user_id: userId, action: "teacher_capacity_" + nextStatus, target_type: "teacher_capacity_request", target_id: requestId, details: { requested_capacity: capacityRequest.requested_capacity, amount_ngn: capacityRequest.amount_ngn, payment_confirmed: decision === "approve", note } });
+    return json({ ok: true, status: nextStatus, requested_capacity: capacityRequest.requested_capacity });
+  }
+
   if (body.action === "teacher_profile_status") {
     if (own.account_role !== "teacher") return json({ error: "Teacher profile information is available only to teacher accounts." }, 403);
     const { data: profile, error } = await admin.from("mc_teacher_profiles")
@@ -79,6 +123,15 @@ Deno.serve(async (request: Request) => {
     const studentClinic = own.account_role === "student" ? own.clinic_id : other.clinic_id;
     const requesterIsTeacher = own.account_role === "teacher";
     if (!requesterIsTeacher && !await approvedTeacher(teacherClinic)) return json({ error: "That teacher's registration has not yet been approved by the Director." }, 403);
+    if (requesterIsTeacher) {
+      const [{ data: teacherProfile }, { data: capSettings }, { count: activeCount }] = await Promise.all([
+        admin.from("mc_teacher_profiles").select("mentee_capacity").eq("user_id", userId).maybeSingle(),
+        admin.from("mc_teacher_capacity_settings").select("default_capacity").eq("id", true).maybeSingle(),
+        admin.from("mc_teacher_student_links").select("id", { count: "exact", head: true }).eq("teacher_clinic_id", own.clinic_id).eq("status", "active"),
+      ]);
+      const capacity = Number(teacherProfile?.mentee_capacity ?? capSettings?.default_capacity ?? 20);
+      if ((activeCount ?? 0) >= capacity) return json({ error: "You have reached your current limit of " + capacity + " active mentees. Request a paid capacity increase from your Mentees area before connecting another student.", capacity_limit: capacity, expansion_fee_ngn: 1000 }, 409);
+    }
     const { data: existing, error: lookupError } = await admin.from("mc_teacher_student_links").select("id,status,requested_by_user_id").eq("teacher_clinic_id", teacherClinic).eq("student_clinic_id", studentClinic).maybeSingle();
     if (lookupError) return json({ error: "The existing mentoring link could not be checked." }, 503);
     if (existing?.status === "active") return json({ error: "These teacher and student accounts are already linked." }, 409);
