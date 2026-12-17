@@ -6,7 +6,7 @@ import { supabase } from "@/lib/auth/supabase-client";
 type Audience = "student" | "teacher" | "parent";
 type Setting = { feature_key: string; audience: Audience; enabled: boolean; updated_at?: string };
 type RelationshipSettings = { parent_links_enabled: boolean; teacher_links_enabled: boolean; updated_at?: string };
-type TeacherApplication = { user_id: string; clinic_id: string; display_name: string; highest_degree: string; teacher_type: string; course_of_study: string; teaches_mathematics: boolean; solve_difficult_questions_opt_in: boolean; status: "pending" | "approved" | "suspended" | "rejected"; created_at: string };
+type TeacherApplication = { user_id: string; clinic_id: string; display_name: string; highest_degree: string; teacher_type: string; course_of_study: string; teaches_mathematics: boolean; solve_difficult_questions_opt_in: boolean; lapel_microphone_owned: boolean; lapel_microphone_verified_at: string | null; status: "pending" | "approved" | "suspended" | "rejected"; created_at: string };
 const audiences: { id: Audience; label: string }[] = [
   { id: "student", label: "Students" },
   { id: "teacher", label: "Teachers" },
@@ -154,6 +154,7 @@ export function FeatureAudienceControls() {
         <div className="flex flex-wrap items-start justify-between gap-2"><div><p className="font-semibold">{application.display_name}</p><p className="text-xs text-muted">{application.clinic_id} · {application.highest_degree || "Qualification not recorded"}</p></div><span className="rounded-full bg-mist px-2 py-1 text-[11px] font-bold">{application.status.toUpperCase()}</span></div>
         <p className="mt-2 text-sm">{application.teacher_type === "class_teacher" ? "Class teacher" : "Subject teacher"} · {application.course_of_study}</p>
         <p className="text-xs text-muted">Teaches Mathematics: {application.teaches_mathematics ? "Yes" : "No"} · Difficult-question solver: {application.solve_difficult_questions_opt_in ? "Opted in" : "Not selected"}</p>
+        {application.solve_difficult_questions_opt_in ? <p className="mt-1 text-xs text-muted">Lapel microphone: {application.lapel_microphone_owned ? "Declared" : "Not declared"} · Director verification: {application.lapel_microphone_verified_at ? "Verified" : "Pending"} (required before paid solver eligibility)</p> : null}
         {application.status === "pending" ? <div className="mt-3 flex gap-2"><Btn disabled={!!reviewBusy} onClick={() => void reviewTeacher(application.user_id,"approve")}>{reviewBusy===application.user_id?"Saving…":"Approve teacher"}</Btn><Btn tone="miss" disabled={!!reviewBusy} onClick={() => void reviewTeacher(application.user_id,"reject")}>Reject</Btn></div> : null}
       </div>) : <p className="mt-3 text-sm text-muted">No teacher applications have been submitted.</p>}
     </Card>
