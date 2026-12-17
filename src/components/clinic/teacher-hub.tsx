@@ -15,6 +15,7 @@ export function TeacherHub() {
   const teacher = me?.role === "teacher";
   const [clinicId, setClinicId] = useState("");
   const [selected, setSelected] = useState("");
+  const [memberSearch, setMemberSearch] = useState("");
   const [title, setTitle] = useState("");
   const [instructions, setInstructions] = useState("");
   const [requests, setRequests] = useState<LinkRequest[]>([]);
@@ -88,6 +89,7 @@ export function TeacherHub() {
 
   if (!me || (!teacher && me.role !== "student")) return null;
   const selectedStudent = members.find((member) => member.clinic_id === selected);
+  const visibleMembers = members.filter((member) => (member.full_name + " " + member.clinic_id).toLowerCase().includes(memberSearch.trim().toLowerCase()));
 
   return <div className="space-y-3">
     <div className="flex items-center gap-2"><Users className="size-6 text-clinic"/><div><h2 className="font-display text-3xl text-navy">{teacher ? "Students / Mentees" : "Teachers / Mentors"}</h2><p className="text-xs text-muted">{teacher ? "Connect with students who have confirmed you as their mentor." : "Connect with teachers who can guide and support your learning."}</p></div></div>
@@ -131,15 +133,17 @@ export function TeacherHub() {
       </Card>
       <Card>
         <div className="flex items-center justify-between gap-2"><p className="font-semibold">{teacher ? "My mentees" : "My teachers / mentors"}</p><span className="text-xs text-muted">{members.length} connected</span></div>
-        {members.length ? members.map((member) => <div key={member.clinic_id} className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line p-3">
+        {members.length ? <Field className="mt-2" value={memberSearch} onChange={(event)=>setMemberSearch(event.target.value)} placeholder="Search by student name or Clinic ID"/> : null}
+        {members.length ? visibleMembers.map((member) => <div key={member.clinic_id} className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line p-3">
           <div className="min-w-0"><p className="font-semibold">{member.full_name}</p><p className="text-xs text-muted">{member.clinic_id}{member.academic_level ? " · Level " + member.academic_level : ""}</p></div>
           {teacher ? <Btn className="min-h-9 px-3 text-xs" disabled={busy} onClick={() => openTTT(member.clinic_id)}><CalendarDays className="size-4"/>Manage TTT</Btn> : null}
         </div>) : <p className="mt-2 text-sm text-muted">{teacher ? "No students have confirmed a mentoring link yet." : "No teacher has been linked yet."}</p>}
+        {members.length > 0 && visibleMembers.length === 0 ? <p className="mt-2 text-sm text-muted">No connected accounts match that search.</p> : null}
       </Card>
       {teacher ? <Card>
         <p className="font-semibold">Send a task or TTT instruction</p>
         <label className="mt-2 block text-sm">Student</label>
-        <select className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-3" value={selected} onChange={(event) => setSelected(event.target.value)}><option value="">Choose a linked mentee</option>{members.map((member) => <option key={member.clinic_id} value={member.clinic_id}>{member.full_name} · {member.clinic_id}</option>)}</select>
+        <select className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-3" value={selected} onChange={(event) => setSelected(event.target.value)}><option value="">Choose a linked mentee</option>{visibleMembers.map((member) => <option key={member.clinic_id} value={member.clinic_id}>{member.full_name} · {member.clinic_id}</option>)}</select>
         <label className="mt-2 block text-sm">Task title</label><Field className="mt-1" value={title} onChange={(event) => setTitle(event.target.value)} placeholder="e.g. Today's mathematics practice"/>
         <label className="mt-2 block text-sm">Instructions</label><Area className="mt-1" rows={3} value={instructions} onChange={(event) => setInstructions(event.target.value)} placeholder="Describe what the student should do. For timetable changes, use Manage TTT to set the exact time, task and target."/>
         <Btn className="mt-2 w-full" disabled={busy || !selected || title.trim().length < 2} onClick={() => void run(async () => { await invoke("create_task", { student_clinic_id: selected, title, instructions }); setTitle(""); setInstructions(""); setMessage("Task sent to the student's Teachers/Mentors area."); })}><Send className="size-4"/>Send task to mentee</Btn>
