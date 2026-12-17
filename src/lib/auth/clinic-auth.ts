@@ -492,6 +492,7 @@ export async function startClinicPinRecovery(identifier: string): Promise<Clinic
   if (error || data?.ok !== true) return { ok: false, error: typeof data?.error === "string" ? data.error : "Email PIN recovery could not be started." };
   if (data.status === "otp_sent" && typeof data.challenge_id === "string") return { ok: true, status: "otp_sent", challenge_id: data.challenge_id };
   if (data.status === "not_found") return { ok: true, status: "not_found" };
+  if (data.status === "administrator") return { ok: true, status: "administrator" };
   return { ok: false, error: "No verified recovery email is available for this account." };
 }
 
@@ -511,7 +512,7 @@ export async function resetClinicPinAfterEmailOtp(challengeId: string, recoveryR
 
 export async function requestClinicPinRecoveryAdminHelp(challengeId: string): Promise<{ ok: true } | { ok: false; error: string }> {
   if (!supabase) return { ok: false, error: "Secure recovery is not configured." };
-  const { data, error } = await supabase.functions.invoke("clinic-pin-recovery", { body: { action: "fallback_to_admin", challenge_id: challengeId } });
+  const { data, error } = await supabase.functions.invoke("clinic-email-security", { body: { action: "recovery_admin_fallback", challenge_id: challengeId } });
   if (error || data?.ok !== true) return { ok: false, error: typeof data?.error === "string" ? data.error : "The administrator request could not be sent." };
   return { ok: true };
 }
