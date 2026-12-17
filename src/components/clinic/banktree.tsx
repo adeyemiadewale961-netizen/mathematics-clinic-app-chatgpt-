@@ -243,6 +243,7 @@ function ManagedLessonsScreen({ isDirector = false, canManage = false }: { isDir
   const [videoTopics,setVideoTopics]=useState<Array<{video_id:string;topic_id:string}>>([]);
   const [selectedLevel,setSelectedLevel]=useState<number>(me?.level??1);
   const [selectedTopic,setSelectedTopic]=useState("");
+  const [showAllTopics,setShowAllTopics]=useState(false);
   const [error,setError]=useState("");
   const [catalogueOffline,setCatalogueOffline]=useState(false);
   const [directorToolsOpen,setDirectorToolsOpen]=useState(false);
@@ -339,6 +340,8 @@ function ManagedLessonsScreen({ isDirector = false, canManage = false }: { isDir
   };
   const displayTopicTitle=(item:ManagedTopic)=>`${curriculumNumber(item)}. ${item.title}`;
   const children=chosen?visible.filter(x=>x.parent_topic_id===chosen.id):[];
+  const curriculumSections=visible.filter(x=>!x.parent_topic_id);
+  const allCurriculumTopics=curriculumSections.flatMap(section=>visible.filter(x=>x.parent_topic_id===section.id));
   const linked=chosen?videoTopics.filter(x=>x.topic_id===chosen.id).map(x=>videos.find(v=>v.id===x.video_id)).filter((x):x is ManagedVideo=>Boolean(x)):[];
   const parentTopic=chosen?.parent_topic_id?visible.find(x=>x.id===chosen.parent_topic_id):undefined;
   const linkedQuestions=chosen && parentTopic ? questions.filter(q=>q.topic===parentTopic.title && q.subtopic===chosen.title && q.bankStatus!=="draft" && (q.level<=selectedLevel || (q.crossLevels??[]).includes(selectedLevel as 1|2|3))) : [];
@@ -383,6 +386,17 @@ function ManagedLessonsScreen({ isDirector = false, canManage = false }: { isDir
         <div className="flex flex-nowrap gap-2 overflow-x-auto pb-1">{allowedLevels.map(n=><Btn key={n} tone={selectedLevel===n?"clinic":"ghost"} onClick={()=>{setSelectedLevel(n);setSelectedTopic("");}}>Level {n}</Btn>)}</div>
         {allowedLevels.length > 1 ? <p className="mt-1 text-xs text-muted">Swipe left for the next level, or right to return. You can also tap a level above.</p> : null}
       </div>
+      <div className="flex flex-wrap gap-2">
+        <Btn tone={showAllTopics?"clinic":"ghost"} onClick={()=>{setShowAllTopics(value=>!value);setSelectedTopic("");}}>{showAllTopics?"Show curriculum sections":"All Topics"}</Btn>
+      </div>
+      {showAllTopics ? <div className="space-y-2">
+        <p className="text-xs text-muted">All published topics in one continuous list, drawn from the same curriculum sections below.</p>
+        {allCurriculumTopics.map((item,index)=><button key={item.id} type="button" className="w-full rounded-xl border border-line bg-card px-4 py-3 text-left" onClick={()=>{setSelectedTopic(item.id);setShowAllTopics(false);}}>
+          <span className="font-bold">{index+1}. {item.title}</span>
+          <span className="mt-1 block text-xs text-muted">{curriculumSections.find(section=>section.id===item.parent_topic_id)?.title}</span>
+        </button>)}
+        {!allCurriculumTopics.length?<p className="rounded-xl border border-line p-3 text-sm text-muted">No published topics are available for this level yet.</p>:null}
+      </div> : <div className="space-y-2">
       {visible.filter(x=>!x.parent_topic_id).map((item,index)=>{
         // Section 1 is the director's own introductory section. Curriculum references
         // begin with the next section, so Section 2 maps to Reference 1.
@@ -391,6 +405,7 @@ function ManagedLessonsScreen({ isDirector = false, canManage = false }: { isDir
         return <div key={item.id} className="w-full rounded-xl border border-line bg-card p-3"><button className="w-full text-left" onClick={()=>setSelectedTopic(item.id)}><b className="font-bold">Section {sectionNumber}. {item.title}</b>{sectionNumber > 1 ? <span className="mt-1 block text-xs text-muted">Curriculum Section Reference {referenceNumber}</span> : null}</button>{definition(item)}{isDirector ? <div className="mt-2 flex flex-wrap items-center gap-2 text-xs"><Btn tone="ghost" disabled={savingTopic===item.id} onClick={()=>void toggleTopicPublished(item)}>{item.is_published ? "Hide section" : "Show section"}</Btn>{[1,2,3].map(n=><label key={n} className="flex items-center gap-1"><input type="checkbox" checked={topicLevels.some(x=>x.topic_id===item.id && x.academic_level===n)} onChange={e=>void toggleTopicLevel(item.id,n,e.target.checked)}/>L{n}</label>)}</div> : null}</div>;
       })}
       {!visible.length?<p className="rounded-xl border border-line p-3 text-sm text-muted">No lessons have been published for this level yet.</p>:null}
+      </div>}
     </>:<>
       <Btn tone="ghost" onClick={()=>{const parent=visible.find(x=>x.id===chosen.parent_topic_id);setSelectedTopic(parent?.id??"");}}>Back</Btn>
       <h3 className="font-bold">{displayTopicTitle(chosen)}</h3>{definition(chosen)}
