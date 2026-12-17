@@ -27,9 +27,6 @@ import {
 } from "@/components/clinic/social";
 import { BankDesk, DirectorControlPanel, LeaderboardScreen, LessonsScreen, ProgressScreen, SettingsScreen, StaffScreen } from "@/components/clinic/more";
 import { ResearchScreen } from "@/components/clinic/research-screen";
-
-declare global { interface Window { YT?: { Player: new (element: HTMLElement, options: Record<string, unknown>) => { destroy?: () => void } }; } }
-type ResearchVideoLock = { key: string; videoId: string; topic: string; question: string };
 import { useClinic } from "@/lib/clinic/store";
 import { supabase } from "@/lib/auth/supabase-client";
 import { registerOneSignalIdentity } from "@/lib/clinic/onesignal";
@@ -44,6 +41,9 @@ import { DifficultAssignmentScreen } from "@/components/clinic/difficult-assignm
 import { FamilyHub } from "@/components/clinic/family-hub";
 import { FormulaScreen, KnowledgeAdminScreen } from "@/components/clinic/knowledge-center";
 import { TeacherHub } from "@/components/clinic/teacher-hub";
+
+type ResearchVideoLock = { key: string; videoId: string; topic: string; question: string };
+
 
 export function ClinicRoot() {
   const [booted, setBooted] = useState(false);
@@ -60,12 +60,13 @@ export function ClinicRoot() {
   }, []);
 
   useEffect(() => {
-    if (!userId || !supabase) return;
+    const client = supabase;
+    if (!userId || !client) return;
     let live = true;
     const checkAssignedResearch = async () => {
       if (!live || document.visibilityState !== "visible") return;
       try {
-        const { data, error } = await supabase!.functions.invoke("clinic-research", { body: { action: "active_research" } });
+        const { data, error } = await client.functions.invoke("clinic-research", { body: { action: "active_research" } });
         if (!live || error || !data?.ok || !Array.isArray(data.assignments)) return;
         const assignments = data.assignments as Array<{project_id:string;mc_research_projects?:{id:string;topic?:string;questions?:Array<{prompt?:string;youtube_video_id?:string}>}}>;
         const nextVideo = assignments.flatMap((assignment) => {
@@ -240,8 +241,9 @@ function ResearchVideoLockOverlay({ lock, onEnded }: { lock: ResearchVideoLock; 
     let player: { destroy?: () => void } | null = null;
     let timer = 0;
     const createPlayer = () => {
-      if (!active || !window.YT?.Player || !host.current) return;
-      player = new window.YT.Player(host.current, {
+      const api = (window as any).YT;
+      if (!active || !api?.Player || !host.current) return;
+      player = new api.Player(host.current, {
         width: "100%", height: "100%", videoId: lock.videoId,
         playerVars: { autoplay: 1, controls: 1, rel: 0, playsinline: 1 },
         events: { onStateChange: (event: { data: number }) => { if (event.data === 0) onEndedRef.current(); } },
@@ -250,7 +252,7 @@ function ResearchVideoLockOverlay({ lock, onEnded }: { lock: ResearchVideoLock; 
     if (!document.querySelector('script[src="https://www.youtube.com/iframe_api"]')) {
       const script = document.createElement("script"); script.src = "https://www.youtube.com/iframe_api"; document.head.appendChild(script);
     }
-    timer = window.setInterval(() => { if (window.YT?.Player) { window.clearInterval(timer); createPlayer(); } }, 100);
+    timer = window.setInterval(() => { if ((window as any).YT?.Player) { window.clearInterval(timer); createPlayer(); } }, 100);
     return () => { active = false; window.clearInterval(timer); player?.destroy?.(); };
   }, [lock.videoId]);
   return <div className="fixed inset-0 z-[10000] flex items-center justify-center overflow-y-auto bg-navy p-4 text-white" role="dialog" aria-modal="true" aria-labelledby="research-video-lock-title">
