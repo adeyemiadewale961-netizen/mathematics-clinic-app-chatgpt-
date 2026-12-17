@@ -38,6 +38,7 @@ export function ResearchScreen() {
   const [answers,setAnswers]=useState<Record<string,string>>({});
   const [message,setMessage]=useState("");
   const autoSaveKey=useRef("");
+  const autoSaveFailedKey=useRef("");
   const [busy,setBusy]=useState(false);
   const [reviewNotes,setReviewNotes]=useState<Record<string,string>>({});
   const [viewProject,setViewProject]=useState<Project|null>(null);
@@ -78,17 +79,17 @@ export function ResearchScreen() {
     setBusy(true);setMessage("");
     try{
       const result=await call("save_draft",{project_id:editing?.id,topic,questions,audience:me.role==="student"?{}:{roles,levels,tracks,parent_age_bands:parentAges,teacher_science:teacherScience,mathematics_teachers_only:mathOnly},duration_days:duration,intensive});
-      setEditing(result.project);autoSaveKey.current=draftSnapshot;setMessage("Draft saved. You can continue editing before submission.");await refresh();
+      setEditing(result.project);autoSaveKey.current=draftSnapshot;autoSaveFailedKey.current="";setMessage("Draft saved. You can continue editing before submission.");await refresh();
     }catch(e){setMessage(e instanceof Error?e.message:"Draft could not be saved.");}finally{setBusy(false);}
   };
   useEffect(()=>{
-    if(tab!=="mine"||!topic.trim()||questions.length===0||questions.some(q=>!q.prompt.trim())||busy||autoSaveKey.current===draftSnapshot)return;
+    if(tab!=="mine"||!topic.trim()||questions.length===0||questions.some(q=>!q.prompt.trim())||busy||autoSaveKey.current===draftSnapshot||autoSaveFailedKey.current===draftSnapshot)return;
     const timer=window.setTimeout(async()=>{
       setBusy(true);
       try{
         const result=await call("save_draft",{project_id:editing?.id,topic,questions,audience:me?.role==="student"?{}:{roles,levels,tracks,parent_age_bands:parentAges,teacher_science:teacherScience,mathematics_teachers_only:mathOnly},duration_days:duration,intensive});
-        setEditing(result.project);autoSaveKey.current=draftSnapshot;setProjects(current=>[result.project,...current.filter(item=>item.id!==result.project.id)]);setMessage("Draft saved automatically.");
-      }catch(e){setMessage(e instanceof Error?e.message:"Automatic draft save will retry when you edit again.");}
+        setEditing(result.project);autoSaveKey.current=draftSnapshot;autoSaveFailedKey.current="";setProjects(current=>[result.project,...current.filter(item=>item.id!==result.project.id)]);setMessage("Draft saved automatically.");
+      }catch(e){autoSaveFailedKey.current=draftSnapshot;setMessage(e instanceof Error?e.message:"Automatic draft save failed. Edit the draft or use Save draft to retry.");}
       finally{setBusy(false);}
     },1200);
     return()=>window.clearTimeout(timer);
