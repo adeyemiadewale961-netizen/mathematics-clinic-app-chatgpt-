@@ -173,7 +173,7 @@ Deno.serve(async(req:Request)=>{
    }
    questions.push({prompt,options,...(youtube_video_id?{youtube_video_id}:{})});
   }
-  const {data:p,error}=await db.from("mc_research_projects").update({questions,updated_at:new Date().toISOString()}).eq("id",id).select("*").maybeSingle();
+  const {data:p,error}=await db.from("mc_research_projects").update({questions,updated_at:new Date().toISOString()}).eq("id",id).in("status",["pending","review_required","rejected","approved"]).is("published_at",null).select("*").maybeSingle();
   if(error||!p)return fail("Edited research questions could not be saved.",503);
   return reply({ok:true,project:p});
  }
