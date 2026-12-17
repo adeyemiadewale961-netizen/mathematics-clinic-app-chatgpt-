@@ -95,6 +95,7 @@ Deno.serve(async (request: Request) => {
   const teacherType = typeof body.teacher_type === "string" ? body.teacher_type : "";
   const teacherCourseOfStudy = typeof body.teacher_course_of_study === "string" ? body.teacher_course_of_study.trim() : "";
   const teacherTeachesMathematics = typeof body.teacher_teaches_mathematics === "boolean" ? body.teacher_teaches_mathematics : null;
+  const teacherIsScienceTeacher = typeof body.teacher_is_science_teacher === "boolean" ? body.teacher_is_science_teacher : null;
   const solveDifficultQuestionsOptIn = body.solve_difficult_questions_opt_in === true;
   const state = typeof body.state === "string" ? body.state.trim() : "";
   const country = typeof body.country === "string" ? body.country.trim() : "";
@@ -225,7 +226,7 @@ Deno.serve(async (request: Request) => {
       const { error: teacherProfileError } = await admin.from("mc_teacher_profiles").insert({
         user_id: created.user.id, display_name: fullName, qualification: teacherHighestDegree,
         highest_degree: teacherHighestDegree, teacher_type: teacherType, course_of_study: teacherCourseOfStudy,
-        teaches_mathematics: teacherTeachesMathematics, solve_difficult_questions_opt_in: solveDifficultQuestionsOptIn,
+        teaches_mathematics: teacherTeachesMathematics, is_science_teacher: teacherIsScienceTeacher, solve_difficult_questions_opt_in: solveDifficultQuestionsOptIn,
         subjects, biography: "", status: "pending",
         application_checklist: { registration_submitted: true, director_review_required: true, solver_opt_in: solveDifficultQuestionsOptIn },
         application_submitted_at: new Date().toISOString(),
