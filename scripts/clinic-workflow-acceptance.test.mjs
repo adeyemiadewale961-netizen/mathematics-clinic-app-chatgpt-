@@ -86,7 +86,7 @@ test("member and competition workflow desk actions call authenticated Supabase w
   assert.match(memberScreens, /listClinicLeaderboard/);
 });
 
-test("OneSignal push is optional, authenticated identities register, and announcements read aloud", () => {
+test("OneSignal push is optional, authenticated identities register, and generic system speech stays disabled", () => {
   assert.match(workflows, /ONESIGNAL_APP_ID/);
   assert.match(workflows, /ONESIGNAL_REST_API_KEY/);
   assert.match(pushDispatcher, /status: "skipped"/);
@@ -98,8 +98,8 @@ test("OneSignal push is optional, authenticated identities register, and announc
   assert.match(oneSignalClient, /sdk\.login\(userId\)/);
   assert.match(appShell, /registerOneSignalIdentity\(userId\)/);
   assert.match(socialScreens, /listClinicNotifications/);
-  assert.match(socialScreens, /SpeechSynthesisUtterance/);
-  assert.match(socialScreens, /speechSynthesis\.speak/);
+  assert.match(socialScreens, /Enable phone notifications/);
+  assert.doesNotMatch(socialScreens, /SpeechSynthesisUtterance|speechSynthesis\.speak/);
 });
 
 test("remaining competition and member entry screens use server-owned records", () => {
