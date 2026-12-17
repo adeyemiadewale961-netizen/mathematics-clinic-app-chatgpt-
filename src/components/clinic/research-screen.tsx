@@ -64,8 +64,8 @@ export function ResearchScreen() {
     try{
       const [s,m,a,g,q,pay]=await Promise.all([
         call("settings"),call("my_research"),call("active_research"),call("general_research"),
-        (me.role==="lead")?call("admin_list"):Promise.resolve({projects:[]}),
-        (me.role==="lead")?call("admin_payments"):Promise.resolve({payments:[]})
+        (["lead","director","admin"].includes(me.role))?call("admin_list"):Promise.resolve({projects:[]}),
+        (["lead","director","admin"].includes(me.role))?call("admin_payments"):Promise.resolve({payments:[]})
       ]);
       setSettings(s.settings||{});setDurationPricesText(JSON.stringify(s.settings?.duration_prices||{},null,2));setAudienceCategoriesText(JSON.stringify(s.settings?.audience_categories||[],null,2));setProjects(m.projects||[]);setActive(a.assignments||[]);setQueue(q.projects||[]);setPayments(pay.payments||[]);
       if(tab==="general")setProjects(g.projects||[]);
