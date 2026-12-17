@@ -553,9 +553,18 @@ Deno.serve(async (req: Request) => {
   }
 
   if (action === "onesignal_config") {
-    const appId = Deno.env.get("ONESIGNAL_APP_ID") ?? "";
-    const apiKey = Deno.env.get("ONESIGNAL_REST_API_KEY") ?? "";
-    return reply({ ok: true, enabled: Boolean(appId && apiKey), app_id: appId && apiKey ? appId : null });
+    const appId = (Deno.env.get("ONESIGNAL_APP_ID") ?? "").trim();
+    const apiKey = (Deno.env.get("ONESIGNAL_REST_API_KEY") ?? "").trim();
+    // A PEM service-account key is not a OneSignal REST API key. Do not
+    // initialise the client SDK when the server-side push credential is malformed.
+    const validApiKey = Boolean(apiKey) && !/[\\r\\n\\t ]/.test(apiKey) && !/-----BEGIN .*PRIVATE KEY-----/i.test(apiKey);
+    const enabled = Boolean(appId && validApiKey);
+    return reply({
+      ok: true,
+      enabled,
+      app_id: enabled ? appId : null,
+      reason: enabled ? null : "OneSignal server credentials are missing or invalid.",
+    });
   }
 
   if (action === "notification_send") {
