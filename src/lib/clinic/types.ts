@@ -439,7 +439,6 @@ export const TABS: { id: TabId; label: string; feature: FeatureId; root: Screen 
   { id: "notifications", label: "Notifications", feature: "nav.notifications", root: { name: "notifications" } },
   { id: "progress", label: "Progress Report", feature: "nav.progress", root: { name: "progress" } },
   { id: "leaderboard", label: "Leaderboard", feature: "nav.leaderboard", root: { name: "leaderboard" } },
-  { id: "more", label: "More", feature: "nav.more", root: { name: "more" } },
   { id: "ttt", label: "TTT", feature: "nav.ttt", root: { name: "ttt" } },
   { id: "parents", label: "Parents", feature: "nav.parents", root: { name: "parents" } },
   { id: "mentees", label: "Teachers / Mentees", feature: "nav.mentees", root: { name: "mentees" } },
