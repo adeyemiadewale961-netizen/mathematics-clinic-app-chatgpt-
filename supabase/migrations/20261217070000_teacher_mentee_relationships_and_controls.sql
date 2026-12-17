@@ -76,8 +76,7 @@ begin
  return false;
 end;
 $fn$;
-revoke all on function public.mc_ttt_can_manage_student(uuid) from public, anon;
-grant execute on function public.mc_ttt_can_manage_student(uuid) to authenticated;
+revoke all on function public.mc_ttt_can_manage_student(uuid) from public, anon, authenticated;
 
 create or replace function public.mc_ttt_list_children()
 returns table(child_user_id uuid,clinic_id text,full_name text,academic_level smallint,academic_track text)
