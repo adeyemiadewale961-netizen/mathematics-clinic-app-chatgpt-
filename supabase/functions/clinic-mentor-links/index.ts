@@ -146,14 +146,22 @@ Deno.serve(async (request: Request) => {
       data.push(...(page.data ?? []) as Record<string, unknown>[]);
       if ((page.data ?? []).length < 1000) break;
     }
-    const list = await Promise.all(data.map(async (row) => {
-      const otherClinic = String((row as Record<string, unknown>)[otherColumn]);
-      const { data: account } = await admin.from("mc_clinic_accounts").select("clinic_id,full_name,academic_level,academic_track").eq("clinic_id", otherClinic).eq("account_status", "active").maybeSingle();
-      if (!account) return null;
-      const { data: identity } = await admin.from("mc_clinic_auth_identities").select("user_id").eq("clinic_id", otherClinic).eq("identity_kind", "phone_pin").maybeSingle();
-      return { id: row.id, clinic_id: account.clinic_id, full_name: account.full_name, academic_level: account.academic_level, academic_track: account.academic_track, other_user_id: identity?.user_id ?? null, linked_at: row.created_at };
-    }));
-    return json({ ok: true, [wantsMentees ? "mentees" : "mentors"]: list.filter(Boolean) });
+    const clinicIds = [...new Set(data.map((row) => String(row[otherColumn])))];
+    const [accountsResult, identitiesResult] = clinicIds.length ? await Promise.all([
+      admin.from("mc_clinic_accounts").select("clinic_id,full_name,academic_level,academic_track").in("clinic_id", clinicIds).eq("account_status", "active"),
+      admin.from("mc_clinic_auth_identities").select("clinic_id,user_id").in("clinic_id", clinicIds).eq("identity_kind", "phone_pin"),
+    ]) : [{ data: [], error: null }, { data: [], error: null }];
+    if (accountsResult.error || identitiesResult.error) return json({ error: "Connected account details could not be loaded." }, 503);
+    const accountByClinic = new Map((accountsResult.data ?? []).map((row: Record<string, unknown>) => [String(row.clinic_id), row]));
+    const userByClinic = new Map((identitiesResult.data ?? []).map((row: Record<string, unknown>) => [String(row.clinic_id), String(row.user_id)]));
+    const list = data.map((row) => {
+      const otherClinic = String(row[otherColumn]);
+      const account = accountByClinic.get(otherClinic);
+      const otherUserId = userByClinic.get(otherClinic);
+      if (!account || !otherUserId) return null;
+      return { id: row.id, clinic_id: account.clinic_id, full_name: account.full_name, academic_level: account.academic_level, academic_track: account.academic_track, other_user_id: otherUserId, linked_at: row.created_at };
+    }).filter(Boolean);
+    return json({ ok: true, [wantsMentees ? "mentees" : "mentors"]: list });
   }
 
   if (body.action === "create_task") {
