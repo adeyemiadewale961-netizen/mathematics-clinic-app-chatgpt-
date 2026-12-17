@@ -4,7 +4,7 @@ import { Btn, Field, Card, ThemeSwitch, primeAudio } from "@/components/clinic/c
 import { compactId } from "@/lib/clinic/cloud";
 import { loadClinicAdverts, loadClinicAssignments, loadClinicVideoClips } from "@/lib/clinic/backend-auth";
 import { useClinic, type RegisterInput } from "@/lib/clinic/store";
-import { registerClinicWithPhonePin, signInClinicWithPhonePin, beginClinicGoogleSignIn, verifyClinicPinAndEnroll, loadVerifiedClinicAccount, loadVerifiedClinicWallet, restoreClinicSession, startClinicPinRecovery, verifyClinicPinRecoveryOtp, resetClinicPinAfterWhatsAppOtp, requestClinicPinRecoveryAdminHelp } from "@/lib/auth/clinic-auth";
+import { registerClinicWithPhonePin, signInClinicWithPhonePin, beginClinicGoogleSignIn, verifyClinicPinAndEnroll, loadVerifiedClinicAccount, loadVerifiedClinicWallet, restoreClinicSession, startClinicPinRecovery, verifyClinicPinRecoveryOtp, resetClinicPinAfterEmailOtp, requestClinicPinRecoveryAdminHelp } from "@/lib/auth/clinic-auth";
 import type { Person, Role } from "@/lib/clinic/types";
 import { LEVELS, type Level } from "@/lib/clinic/types";
 import { supabase } from "@/lib/auth/supabase-client";
@@ -645,7 +645,7 @@ export function Gate({ forcePasswordRecovery = false, onPasswordRecoveryComplete
               event.preventDefault();
               if (!/^\d{4}$/.test(recoveryNewPin) || recoveryNewPin !== recoveryConfirmPin) { setError("Enter the same four-digit PIN twice."); return; }
               setBusy(true); setError("");
-              const result = await resetClinicPinAfterWhatsAppOtp(recoveryChallengeId, recoveryRequestId, recoveryNewPin);
+              const result = await resetClinicPinAfterEmailOtp(recoveryChallengeId, recoveryRequestId, recoveryNewPin);
               setBusy(false);
               if (!result.ok) { setError(result.error); return; }
               setRecoveryNewPin(""); setRecoveryConfirmPin(""); setRecoveryOtp(""); setRecoveryStep("identify"); setMode("enter");
