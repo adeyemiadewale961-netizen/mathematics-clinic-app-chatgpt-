@@ -191,9 +191,12 @@ export function FeatureAudienceControls() {
         <p className="mt-2 text-sm">{application.teacher_type === "class_teacher" ? "Class teacher" : "Subject teacher"} · {application.course_of_study}</p>
         <p className="text-xs text-muted">Teaches Mathematics: {application.teaches_mathematics ? "Yes" : "No"} · Difficult-question solver: {application.solve_difficult_questions_opt_in ? "Opted in" : "Not selected"}</p>
         {application.solve_difficult_questions_opt_in ? <p className="mt-1 text-xs text-muted">Lapel microphone: {application.lapel_microphone_owned ? "Declared" : "Not declared"} · Director verification: {application.lapel_microphone_verified_at ? "Verified" : "Pending"} (required before paid solver eligibility)</p> : null}
-        {application.solve_difficult_questions_opt_in && application.lapel_microphone_owned && !application.lapel_microphone_verified_at ? <Btn className="mt-3 w-full" disabled={!!solverBusy} onClick={() => void verifyMicrophoneAndEnableSolver(application)}>{solverBusy===application.user_id?"Verifying…":"Verify lapel microphone"}</Btn> : null}
+        {application.lapel_microphone_owned && !application.lapel_microphone_verified_at ? <Btn className="mt-3 w-full" disabled={!!solverBusy} onClick={() => void verifyMicrophoneAndEnableSolver(application)}>{solverBusy===application.user_id?"Verifying…":"Verify lapel microphone"}</Btn> : null}
         {application.solve_difficult_questions_opt_in && application.status === "approved" && application.lapel_microphone_verified_at ? <Btn className="mt-2 w-full" disabled={!!solverBusy} onClick={() => void enableSolverEligibility(application)}>{solverBusy===application.user_id?"Enabling…":"Enable solver eligibility"}</Btn> : null}
-        {application.status === "pending" ? <div className="mt-3 flex gap-2"><Btn disabled={!!reviewBusy} onClick={() => void reviewTeacher(application.user_id,"approve")}>{reviewBusy===application.user_id?"Saving…":"Approve teacher"}</Btn><Btn tone="miss" disabled={!!reviewBusy} onClick={() => void reviewTeacher(application.user_id,"reject")}>Reject</Btn></div> : null}
+        {application.status === "pending" ? <div className="mt-3">
+          {application.lapel_microphone_verified_at ? <Btn disabled={!!reviewBusy} onClick={() => void reviewTeacher(application.user_id,"approve")}>{reviewBusy===application.user_id?"Saving…":"Approve teacher"}</Btn> : <p className="text-xs text-muted">Approval is locked until the teacher declares a lapel microphone and the Director verifies it.</p>}
+          <Btn className="mt-2" tone="miss" disabled={!!reviewBusy} onClick={() => void reviewTeacher(application.user_id,"reject")}>Reject</Btn>
+        </div> : null}
       </div>) : <p className="mt-3 text-sm text-muted">No teacher applications have been submitted.</p>}
     </Card>
   </div>;
