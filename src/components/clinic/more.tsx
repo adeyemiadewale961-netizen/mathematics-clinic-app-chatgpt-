@@ -506,7 +506,7 @@ export function LeaderboardScreen() {
 const SETTINGS: { key: string; title: string; body: string }[] = [
   { key: "theme", title: "Soft night colours", body: "Turns the clinic from a pale green paper to a WhatsApp-like dark green. It is not pure black and white, so it is easier on the eyes." },
   { key: "size", title: "Text size", body: "Medium is the default. Small, large, and extra large change every screen at once." },
-  { key: "tts", title: "Read aloud", body: "When on, opening a screen speaks a short welcome. Mute it from the speaker button in the header at any time." },
+  { key: "tts", title: "Mathematics Clinic voice", body: "Automatic reading is muted for now. The app will use the approved Mathematics Clinic voice recording when voice narration is connected; it will not substitute the phone’s generic synthetic voice." },
   { key: "retention", title: "Deleted items", body: "Choose how long deleted records are retained." },
   { key: "practice", title: "Daily practice", body: "The first practice of the day costs 20 coins. If you are short, the clinic tells you to watch Lessons or purchase coins." },
   { key: "care", title: "Customer Care calls", body: "You call the clinic. A call costs 10 coins per minute. Watch Lessons or buy coins if you do not have enough." },
