@@ -80,12 +80,16 @@ Deno.serve(async(req:Request)=>{
  }
  if(action==="view_result"){
   const id=String(b.project_id||"");const{data:p}=await db.from("mc_research_projects").select("id,status,result_summary").eq("id",id).in("status",["active","completed","approved"]).maybeSingle();if(!p)return fail("Research result is not available.",404);
-  const{data:paid}=await db.from("mc_research_payments").select("id").eq("project_id",id).eq("user_id",uid).eq("payment_kind","view_result").eq("status","confirmed").limit(1).maybeSingle();if(!paid)return fail("Pay the result-view fee and wait for Admin confirmation.",402);
+  const fee=Number(settings?.result_view_fee_ngn||0);
+  if(account.account_role==="student"&&fee>0)return fail("Students do not make bank payments for research. Ask a parent or view free research.",403);
+  if(fee>0){const{data:paid}=await db.from("mc_research_payments").select("id").eq("project_id",id).eq("user_id",uid).eq("payment_kind","view_result").eq("status","confirmed").limit(1).maybeSingle();if(!paid)return fail("Pay the result-view fee and wait for Admin confirmation.",402);}
   return reply({ok:true,result_summary:p.result_summary||"The research result has not yet been uploaded by the Admin."});
  }
  if(action==="download_pdf"){
-  const id=String(b.project_id||"");const{data:paid}=await db.from("mc_research_payments").select("id").eq("project_id",id).eq("user_id",uid).eq("payment_kind","download_pdf").eq("status","confirmed").limit(1).maybeSingle();if(!paid)return fail("Pay the PDF download fee and wait for Admin confirmation.",402);
-  return reply({ok:true,ready:false,message:"PDF payment is confirmed. The Director will enable the final PDF delivery workflow when its format is approved."});
+  const id=String(b.project_id||"");const fee=Number(settings?.result_pdf_fee_ngn||0);
+  if(account.account_role==="student"&&fee>0)return fail("Students do not make bank payments for research. Ask a parent or use free research.",403);
+  if(fee>0){const{data:paid}=await db.from("mc_research_payments").select("id").eq("project_id",id).eq("user_id",uid).eq("payment_kind","download_pdf").eq("status","confirmed").limit(1).maybeSingle();if(!paid)return fail("Pay the PDF download fee and wait for Admin confirmation.",402);}
+  return reply({ok:true,ready:false,message:fee>0?"PDF payment is confirmed. The Director will enable the final PDF delivery workflow when its format is approved.":"The PDF delivery workflow will be enabled when its format is approved."});
  }
  if(action==="respond"){
   const id=String(b.project_id||"");const answers=b.answers&&typeof b.answers==="object"?b.answers:{};const{data:assignment}=await db.from("mc_research_assignments").select("id,status").eq("project_id",id).eq("respondent_user_id",uid).maybeSingle();if(!assignment||assignment.status!=="assigned")return fail("This research is not assigned to your account.",403);
