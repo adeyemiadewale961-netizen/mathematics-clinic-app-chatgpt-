@@ -132,7 +132,7 @@ Deno.serve(async(req:Request)=>{
   return reply({settings:data});
  }
  if(body.action==="teacher_applications_overview"){
-  const {data:profiles,error}=await admin.from("mc_teacher_profiles").select("user_id,display_name,highest_degree,teacher_type,course_of_study,teaches_mathematics,solve_difficult_questions_opt_in,status,created_at,application_submitted_at").order("created_at",{ascending:false}).limit(200);
+  const {data:profiles,error}=await admin.from("mc_teacher_profiles").select("user_id,display_name,highest_degree,teacher_type,course_of_study,teaches_mathematics,solve_difficult_questions_opt_in,lapel_microphone_owned,lapel_microphone_verified_at,status,created_at,application_submitted_at").order("created_at",{ascending:false}).limit(200);
   if(error)return reply({error:"Teacher applications could not be loaded."},503);
   const ids=(profiles??[]).map((row:Record<string,unknown>)=>String(row.user_id));
   const identities=ids.length?await admin.from("mc_clinic_auth_identities").select("user_id,clinic_id").in("user_id",ids).eq("identity_kind","phone_pin"):{data:[],error:null};
@@ -149,9 +149,9 @@ Deno.serve(async(req:Request)=>{
   const decision=String(body.decision??"");
   if(!uuid.test(userId)||!["approve","reject","suspend"].includes(decision))return reply({error:"Choose a teacher and a valid review decision."},400);
   const status=decision==="approve"?"approved":decision==="reject"?"rejected":"suspended";
-  const {data:profile,error}=await admin.from("mc_teacher_profiles").update({status,approved_by:decision==="approve"?actorId:null,approved_at:decision==="approve"?new Date().toISOString():null,updated_at:new Date().toISOString()}).eq("user_id",userId).select("user_id,status,display_name,solve_difficult_questions_opt_in").maybeSingle();
+  const {data:profile,error}=await admin.from("mc_teacher_profiles").update({status,approved_by:decision==="approve"?actorId:null,approved_at:decision==="approve"?new Date().toISOString():null,updated_at:new Date().toISOString()}).eq("user_id",userId).select("user_id,status,display_name,solve_difficult_questions_opt_in,lapel_microphone_owned,lapel_microphone_verified_at").maybeSingle();
   if(error||!profile)return reply({error:"The teacher application could not be updated."},503);
-  if(decision==="approve" && profile.solve_difficult_questions_opt_in){
+  if(decision==="approve" && profile.solve_difficult_questions_opt_in && profile.lapel_microphone_owned && profile.lapel_microphone_verified_at){
    const {error:solverGrantError}=await admin.from("mc_assignment_teacher_permissions").upsert({
     teacher_user_id:userId,granted_by:actorId,granted_at:new Date().toISOString(),revoked_by:null,revoked_at:null,allowed_levels:[1,2,3]
    },{onConflict:"teacher_user_id"});
@@ -172,7 +172,7 @@ Deno.serve(async(req:Request)=>{
    }
   }
   const title=decision==="approve"?"Your teacher application has been approved":decision==="reject"?"Your teacher application was not approved":"Your teacher access has been suspended";
-  const bodyText=decision==="approve"?"You can now use the Students/Mentees area and request confirmed mentoring links. Solver participation is available only if you opted in and the relevant solver service is enabled.":decision==="reject"?"Your teacher application was not approved. Please contact Mathematics Clinic support if you need clarification.":"Your teacher mentoring and solver access have been suspended by the Director.";
+  const bodyText=decision==="approve"?"You can now use the Students/Mentees area and request confirmed mentoring links. "+(profile.solve_difficult_questions_opt_in?(profile.lapel_microphone_owned&&profile.lapel_microphone_verified_at?"Your difficult-question solver opt-in is recorded and your solver permission is enabled.":"Your difficult-question solver opt-in is recorded. Paid assignment eligibility remains pending Director-verified lapel microphone and solver permission checks."):"You did not opt in to the difficult-question solver programme.") :decision==="reject"?"Your teacher application was not approved. Please contact Mathematics Clinic support if you need clarification.":"Your teacher mentoring and solver access have been suspended by the Director.";
   await admin.from("mc_notifications").insert({user_id:userId,category:"teacher_application",title,body:bodyText,payload:{type:"teacher_application_review",status,solver_opt_in:profile.solve_difficult_questions_opt_in},scheduled_for:new Date().toISOString(),idempotency_key:"teacher-application-review:"+userId+":"+status+":"+Date.now()});
   await admin.from("mc_director_audit_log").insert({actor_user_id:actorId,action:"teacher_application_reviewed",target_type:"teacher",target_id:userId,details:{status,solver_opt_in:profile.solve_difficult_questions_opt_in}});
   return reply({application:profile});
