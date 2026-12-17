@@ -26,7 +26,9 @@ export function TeacherHub() {
   const [microphoneNote, setMicrophoneNote] = useState("");
   const [enabled, setEnabled] = useState(true);
   const [message, setMessage] = useState("");
-  const [busy, setBusy] = useState(false);\n  const [capacityInfo, setCapacityInfo] = useState<{active_mentees:number;capacity:number;expansion_price_ngn:number;requests:Array<{id:string;requested_capacity:number;amount_ngn:number;payment_status:string;status:string}>}|null>(null);\n  const [requestedCapacity, setRequestedCapacity] = useState("30");
+  const [busy, setBusy] = useState(false);
+  const [capacityInfo, setCapacityInfo] = useState<{active_mentees:number;capacity:number;expansion_price_ngn:number;requests:Array<{id:string;requested_capacity:number;amount_ngn:number;payment_status:string;status:string}>}|null>(null);
+  const [requestedCapacity, setRequestedCapacity] = useState("30");
 
   const invoke = useCallback(async (action: string, extra: Record<string, unknown> = {}) => {
     if (!supabase) throw new Error("Secure connection unavailable.");
