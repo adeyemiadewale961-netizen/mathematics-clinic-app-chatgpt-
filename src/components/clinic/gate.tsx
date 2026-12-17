@@ -607,7 +607,7 @@ export function Gate({ forcePasswordRecovery = false, onPasswordRecoveryComplete
               setBusy(false);
               if (!result.ok) { setError(result.error); return; }
               if (result.status === "otp_sent") { setRecoveryChallengeId(result.challenge_id); setRecoveryStep("otp"); setError("A one-time code has been sent to your registered verified profile email. It expires in 5 minutes."); }
-              else if (result.status === "administrator") { setRecoveryStep("admin"); setError("Email recovery is unavailable for this number. Your request has been sent to the Clinic administrator, who will verify your identity and help you reset your PIN."); }
+              else if (result.status === "administrator") { setRecoveryStep("admin"); setError("No verified recovery email is linked to this account. Your request has been sent to the Clinic administrator, who will call you, verify your identity and help you reset your PIN."); }
               else { setError("We could not match those details to an active Clinic account. Check your phone number or Clinic ID."); }
             }}>
               <label className="block text-sm font-semibold">Registered phone number or Clinic ID
@@ -679,7 +679,7 @@ export function Gate({ forcePasswordRecovery = false, onPasswordRecoveryComplete
           Sign up
         </button>
         <button className={mode === "reset" ? "rounded-lg bg-mist px-3 py-2 text-clinic underline underline-offset-4" : "rounded-lg px-3 py-2 text-muted underline underline-offset-4"} onClick={() => { setMode("reset"); setRecoveryStep("identify"); setRecoveryIdentifier(""); setRecoveryOtp(""); setRecoveryNewPin(""); setRecoveryConfirmPin(""); setError(""); }}>
-          Forgot PIN?
+          Forgot password?
         </button>
       </div>
 
