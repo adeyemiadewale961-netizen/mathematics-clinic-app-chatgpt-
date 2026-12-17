@@ -76,7 +76,7 @@ Deno.serve(async(req:Request)=>{
   return reply({ok:true,assignments});
  }
  if(action==="general_research"){
-  const{data,error}=await db.from("mc_research_projects").select("id,topic,status,published_at,closes_at,result_summary,owner_role").in("status",["active","completed"]).order("published_at",{ascending:false}).limit(100);if(error)return fail("General research could not be loaded.",503);return reply({ok:true,projects:data||[]});
+  const{data,error}=await db.from("mc_research_projects").select("id,topic,status,published_at,closes_at,result_summary,owner_role,result_view_price_ngn,result_pdf_price_ngn").in("status",["active","completed"]).order("published_at",{ascending:false}).limit(100);if(error)return fail("General research could not be loaded.",503);return reply({ok:true,projects:data||[]});
  }
  if(action==="view_result"){
   const id=String(b.project_id||"");const{data:p}=await db.from("mc_research_projects").select("id,status,result_summary,result_view_price_ngn").eq("id",id).in("status",["active","completed","approved"]).maybeSingle();if(!p)return fail("Research result is not available.",404);
