@@ -68,7 +68,7 @@ Deno.serve(async (request: Request) => {
   if (body.action === "request_capacity_expansion") {
     if (own.account_role !== "teacher" || !await approvedTeacher(own.clinic_id)) return json({ error: "Only approved teachers can request a capacity increase." }, 403);
     const requested = Number(body.requested_capacity);
-    if (!Number.isInteger(requested) || requested <= 20 || requested > 10000) return json({ error: "Choose a capacity greater than 20 and no more than 10,000." }, 400);
+    if (!Number.isInteger(requested) || requested < 1 || requested > 10000) return json({ error: "Choose a capacity greater than your current limit and no more than 10,000." }, 400);
     const { data: profile } = await admin.from("mc_teacher_profiles").select("mentee_capacity").eq("user_id", userId).maybeSingle();
     const { data: settingsRow } = await admin.from("mc_teacher_capacity_settings").select("default_capacity,expansion_price_ngn").eq("id", true).maybeSingle();
     const current = Number(profile?.mentee_capacity ?? settingsRow?.default_capacity ?? 20);
