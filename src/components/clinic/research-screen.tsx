@@ -4,7 +4,7 @@ import { supabase } from "@/lib/auth/supabase-client";
 import { useClinic } from "@/lib/clinic/store";
 
 type Question = { prompt: string; options: string[] };
-type Project = { id: string; topic: string; questions: Question[]; status: string; audience?: Record<string, unknown>; duration_days: number; intensive: boolean; anonymous?: boolean; review_count: number; reviewer_note?: string | null; closes_at?: string | null; result_summary?: string | null; result_view_price_ngn?: number | null; result_pdf_price_ngn?: number | null; owner_role?: string };
+type Project = { id: string; topic: string; questions: Question[]; status: string; audience?: Record<string, unknown>; duration_days: number; intensive: boolean; anonymous?: boolean; research_code?: string; review_count: number; reviewer_note?: string | null; closes_at?: string | null; result_summary?: string | null; result_view_price_ngn?: number | null; result_pdf_price_ngn?: number | null; owner_role?: string };
 type Assignment = { id: string; project_id: string; status: string; mc_research_projects: Project };
 type Settings = Record<string, unknown>;
 
