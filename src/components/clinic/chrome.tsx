@@ -42,7 +42,7 @@ import {
 } from "lucide-react";
 import { audioContext, playLock } from "@/lib/clinic/audio";
 import { compactId } from "@/lib/clinic/cloud";
-import { screenTitle, useClinic } from "@/lib/clinic/store";
+import { screenBrief, screenTitle, useClinic } from "@/lib/clinic/store";
 import type { FeatureId, Screen, TabId } from "@/lib/clinic/types";
 import { TABS } from "@/lib/clinic/types";
 import { supabase } from "@/lib/auth/supabase-client";
