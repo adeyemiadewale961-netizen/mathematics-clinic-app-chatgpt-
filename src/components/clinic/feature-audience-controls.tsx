@@ -5,6 +5,8 @@ import { supabase } from "@/lib/auth/supabase-client";
 
 type Audience = "student" | "teacher" | "parent";
 type Setting = { feature_key: string; audience: Audience; enabled: boolean; updated_at?: string };
+type RelationshipSettings = { parent_links_enabled: boolean; teacher_links_enabled: boolean; updated_at?: string };
+type TeacherApplication = { user_id: string; clinic_id: string; display_name: string; highest_degree: string; teacher_type: string; course_of_study: string; teaches_mathematics: boolean; solve_difficult_questions_opt_in: boolean; status: "pending" | "approved" | "suspended" | "rejected"; created_at: string };
 const audiences: { id: Audience; label: string }[] = [
   { id: "student", label: "Students" },
   { id: "teacher", label: "Teachers" },
@@ -17,6 +19,10 @@ export function FeatureAudienceControls() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [relationshipSettings, setRelationshipSettings] = useState<RelationshipSettings>({ parent_links_enabled: true, teacher_links_enabled: true });
+  const [relationshipBusy, setRelationshipBusy] = useState("");
+  const [applications, setApplications] = useState<TeacherApplication[]>([]);
+  const [reviewBusy, setReviewBusy] = useState("");
   const [filter, setFilter] = useState("All");
   const groups = useMemo(() => ["All", ...new Set(FEATURES.map((feature) => feature.group))], []);
 
@@ -35,7 +41,50 @@ export function FeatureAudienceControls() {
     } finally { setLoading(false); }
   }, []);
 
-  useEffect(() => { void refresh(); }, [refresh]);
+  const refreshRelationshipControls = useCallback(async () => {
+    if (!supabase) return;
+    try {
+      const [settingsResult, applicationsResult] = await Promise.all([
+        supabase.functions.invoke("director-control", { body: { action: "relationship_settings_overview" } }),
+        supabase.functions.invoke("director-control", { body: { action: "teacher_applications_overview" } }),
+      ]);
+      if (settingsResult.error || settingsResult.data?.error) throw new Error(settingsResult.data?.error || settingsResult.error?.message);
+      if (applicationsResult.error || applicationsResult.data?.error) throw new Error(applicationsResult.data?.error || applicationsResult.error?.message);
+      if (settingsResult.data?.settings) setRelationshipSettings(settingsResult.data.settings as RelationshipSettings);
+      setApplications((applicationsResult.data?.applications ?? []) as TeacherApplication[]);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Relationship controls could not be loaded.");
+    }
+  }, []);
+
+  useEffect(() => { void refresh(); void refreshRelationshipControls(); }, [refresh, refreshRelationshipControls]);
+
+  const toggleRelationship = async (key: "parent_links_enabled" | "teacher_links_enabled") => {
+    if (!supabase) return;
+    const enabled = !relationshipSettings[key];
+    setRelationshipBusy(key); setError(""); setNotice("");
+    try {
+      const { data, error: invokeError } = await supabase.functions.invoke("director-control", { body: { action: "set_relationship_setting", setting_key: key, enabled } });
+      if (invokeError || data?.error) throw new Error(data?.error || invokeError?.message);
+      setRelationshipSettings(data.settings as RelationshipSettings);
+      setNotice((key === "parent_links_enabled" ? "Parent–student connections" : "Teacher–student mentoring") + " are now " + (enabled ? "ON." : "OFF."));
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "The relationship setting could not be saved.");
+    } finally { setRelationshipBusy(""); }
+  };
+
+  const reviewTeacher = async (userId: string, decision: "approve" | "reject") => {
+    if (!supabase) return;
+    setReviewBusy(userId); setError(""); setNotice("");
+    try {
+      const { data, error: invokeError } = await supabase.functions.invoke("director-control", { body: { action: "review_teacher_application", user_id: userId, decision } });
+      if (invokeError || data?.error) throw new Error(data?.error || invokeError?.message);
+      setApplications((current) => current.map((item) => item.user_id === userId ? { ...item, status: decision === "approve" ? "approved" : "rejected" } : item));
+      setNotice("Teacher application " + (decision === "approve" ? "approved." : "rejected.") + " The teacher has been notified.");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Teacher review could not be saved.");
+    } finally { setReviewBusy(""); }
+  };
 
   const toggle = async (featureKey: string, audience: Audience) => {
     if (!supabase) return;
@@ -84,6 +133,29 @@ export function FeatureAudienceControls() {
       {error ? <p role="alert" className="mt-3 text-sm text-miss">{error}</p> : null}
       {notice ? <p role="status" className="mt-3 text-sm text-clinic">{notice}</p> : null}
       <Btn className="mt-3 w-full" tone="ghost" disabled={loading || !!busyKey} onClick={() => void refresh()}>Refresh saved settings</Btn>
+    </Card>
+    <Card>
+      <h3 className="font-semibold">Parent and teacher connection controls</h3>
+      <p className="mt-1 text-xs text-muted">These Director switches control the relationship itself, not just whether a tab is visible. OFF blocks new requests, confirmations, task actions and guardian TTT management. Existing records remain preserved and can be re-enabled later.</p>
+      {(["parent_links_enabled","teacher_links_enabled"] as const).map((key) => {
+        const label = key === "parent_links_enabled" ? "Parent ↔ Student connections" : "Teacher ↔ Student mentoring";
+        const enabled = relationshipSettings[key];
+        return <div key={key} className="mt-3 flex items-center justify-between gap-3 rounded-xl border border-line p-3">
+          <div className="min-w-0"><p className="text-sm font-semibold">{label}</p><p className="text-xs text-muted">{enabled ? "Connections enabled" : "Connections disabled"}</p></div>
+          <button type="button" disabled={!!relationshipBusy} onClick={() => void toggleRelationship(key)} className={`min-h-10 min-w-16 rounded-xl px-3 text-xs font-bold text-white disabled:opacity-50 ${enabled ? "bg-clinic" : "bg-miss"}`}>{relationshipBusy===key?"Saving…":enabled?"ON":"OFF"}</button>
+        </div>;
+      })}
+      <Btn className="mt-3 w-full" tone="ghost" onClick={() => void refreshRelationshipControls()}>Refresh relationship controls</Btn>
+    </Card>
+    <Card>
+      <h3 className="font-semibold">Teacher registrations and solver applications</h3>
+      <p className="mt-1 text-xs text-muted">New teachers remain pending until the Director approves them. Approval unlocks confirmed student mentoring. Solver opt-in is recorded separately and does not automatically approve or guarantee paid assignments.</p>
+      {applications.length ? applications.map((application) => <div key={application.user_id} className="mt-3 rounded-xl border border-line p-3">
+        <div className="flex flex-wrap items-start justify-between gap-2"><div><p className="font-semibold">{application.display_name}</p><p className="text-xs text-muted">{application.clinic_id} · {application.highest_degree || "Qualification not recorded"}</p></div><span className="rounded-full bg-mist px-2 py-1 text-[11px] font-bold">{application.status.toUpperCase()}</span></div>
+        <p className="mt-2 text-sm">{application.teacher_type === "class_teacher" ? "Class teacher" : "Subject teacher"} · {application.course_of_study}</p>
+        <p className="text-xs text-muted">Teaches Mathematics: {application.teaches_mathematics ? "Yes" : "No"} · Difficult-question solver: {application.solve_difficult_questions_opt_in ? "Opted in" : "Not selected"}</p>
+        {application.status === "pending" ? <div className="mt-3 flex gap-2"><Btn disabled={!!reviewBusy} onClick={() => void reviewTeacher(application.user_id,"approve")}>{reviewBusy===application.user_id?"Saving…":"Approve teacher"}</Btn><Btn tone="miss" disabled={!!reviewBusy} onClick={() => void reviewTeacher(application.user_id,"reject")}>Reject</Btn></div> : null}
+      </div>) : <p className="mt-3 text-sm text-muted">No teacher applications have been submitted.</p>}
     </Card>
   </div>;
 }
