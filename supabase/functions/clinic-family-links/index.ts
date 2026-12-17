@@ -126,6 +126,17 @@ Deno.serve(async (request: Request) => {
     return reply({ok:true,message:"The link request was declined."});
   }
 
+  if (body.action === "list_parents") {
+    if (!ownAccount || ownAccount.account_role !== "student") return reply({ error: "Only student accounts can view linked parents." }, 403);
+    const { data: links, error } = await admin.from("mc_parent_child_links").select("parent_clinic_id,created_at").eq("child_clinic_id", ownAccount.clinic_id).order("created_at", { ascending: true });
+    if (error) return reply({ error: "Linked parents could not be loaded." }, 503);
+    const parents = await Promise.all((links ?? []).map(async (link) => {
+      const { data: parent } = await admin.from("mc_clinic_accounts").select("clinic_id,full_name").eq("clinic_id", link.parent_clinic_id).maybeSingle();
+      return parent ? { ...parent, linked_at: link.created_at } : null;
+    }));
+    return reply({ ok: true, parents: parents.filter(Boolean) });
+  }
+
   if (body.action === "create_parent_task") {
     if(!ownAccount||ownAccount.account_role!=="parent"||ownAccount.account_status!=="active")return reply({error:"Only an active parent account can assign a child task."},403);
     const childId=asText(body.child_clinic_id,32).toUpperCase();
