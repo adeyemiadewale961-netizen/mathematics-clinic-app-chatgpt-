@@ -312,6 +312,7 @@ Deno.serve(async (req: Request) => {
       .select("*").eq("stage_id", stage.id).eq("user_id", userId).maybeSingle();
     if (existingError) return fail("Your competition attempt could not be checked.", 503);
     if (existing?.status === "completed") return fail("You have already completed this Local Competition paper.", 409);
+    if (existing?.status === "disqualified") return fail("This attempt was disqualified after leaving the competition screen. Contact the competition administrator.", 409);
     let attempt = existing;
     if (!attempt) {
       const settings = competition.settings && typeof competition.settings === "object" ? competition.settings as Record<string, unknown> : {};
@@ -338,6 +339,43 @@ Deno.serve(async (req: Request) => {
       attempt: { id: attempt.id, started_at: attempt.started_at, deadline_at: attempt.deadline_at, total: orderedQuestions.length, score: attempt.score, responses: attempt.responses ?? {} },
       questions: orderedQuestions,
     });
+  }
+
+  if (action === "local_competition_focus_event") {
+    if (!isUuid(body.attempt_id) || !["app_hidden","app_resumed"].includes(String(body.event_type))) return fail("A valid competition focus event is required.");
+    const { data: attempt, error: attemptError } = await db.from("mc_local_competition_attempts")
+      .select("id,competition_id,stage_id,status,score,responses,question_ids")
+      .eq("id", body.attempt_id).eq("user_id", userId).maybeSingle();
+    if (attemptError || !attempt) return fail("Your active competition attempt could not be verified.", 404);
+    const eventType = String(body.event_type);
+    const now = new Date().toISOString();
+    if (eventType === "app_hidden" && attempt.status === "in_progress") {
+      const { error: updateError } = await db.from("mc_local_competition_attempts")
+        .update({ status: "disqualified", completed_at: now }).eq("id", attempt.id).eq("status", "in_progress");
+      if (updateError) return fail("The competition exit could not be recorded. Please stay on this screen and retry.", 503);
+    }
+    const { error: eventError } = await db.from("mc_competition_events").insert({
+      competition_id: attempt.competition_id, stage_id: attempt.stage_id, actor_user_id: userId,
+      event_type: eventType === "app_hidden" ? "participant_app_hidden" : "participant_app_resumed",
+      reason: eventType === "app_hidden" ? "Participant left or minimized the competition app." : "Participant returned to the competition app.",
+      payload: { attempt_id: attempt.id, score_at_event: Number(attempt.score ?? 0), answered_questions: Object.keys(attempt.responses ?? {}).length, total_questions: (attempt.question_ids ?? []).length, observed_at: now },
+    });
+    if (eventError) return fail("The competition integrity event could not be saved.", 503);
+    if (eventType === "app_hidden") {
+      const { data: staffRows } = await db.from("user_roles").select("user_id,role,branch_id").in("role", ["director","admin","lead","manager"]);
+      const recipients = [...new Set((staffRows ?? []).filter((row: Record<string, unknown>) => row.branch_id == null).map((row: Record<string, unknown>) => String(row.user_id)))];
+      if (recipients.length) {
+        const { data: competition } = await db.from("mc_competitions").select("title").eq("id", attempt.competition_id).maybeSingle();
+        await db.from("mc_notifications").insert(recipients.map((recipient) => ({
+          user_id: recipient, category: "competition", title: "Competition integrity alert",
+          body: "A participant minimized or left the Mathematics Clinic competition screen. Review the competition event log.",
+          payload: { competition_id: attempt.competition_id, attempt_id: attempt.id, participant_user_id: userId, event_type: "participant_app_hidden", competition_title: competition?.title ?? "Competition" },
+          scheduled_for: now, sent_at: now, is_important: true,
+          idempotency_key: "competition-focus:" + attempt.id + ":" + now,
+        })));
+      }
+    }
+    return reply({ ok: true, disqualified: eventType === "app_hidden" });
   }
 
   if (action === "local_competition_paper_answer") {
