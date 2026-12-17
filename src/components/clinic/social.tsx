@@ -1296,7 +1296,7 @@ export function NoticeScreen() {
   const [securityNotices, setSecurityNotices] = useState<ClinicSecurityNotice[]>([]);
   const [securityState, setSecurityState] = useState<"loading" | "ready" | "signed_out" | "error">("loading");
   const [securityError, setSecurityError] = useState("");
-  const [activeTab, setActiveTab] = useState<"all" | "competition" | "ttt" | "assignments" | "family" | "teacher" | "multiplication" | "learning" | "research" | "security" | "important" | "other">("all");
+  const [activeTab, setActiveTab] = useState<"all" | "competition" | "ttt" | "assignments" | "family" | "teacher" | "multiplication" | "learning" | "research" | "security" | "registration" | "important" | "other">("all");
 
   const loadAnnouncements = useCallback(async () => {
     setAnnouncementLoading(true);
@@ -1367,6 +1367,7 @@ export function NoticeScreen() {
     if (/lesson|learning|formula/.test(key)) return "learning";
     if (/research|project|report/.test(key)) return "research";
     if (/security|pin_recovery|account_access/.test(key)) return "security";
+    if (/registration|sign.?up|new_account|google_signup/.test(key)) return "registration";
     if (/other|unspecified/.test(category)) return "other";
     return "other";
   };
@@ -1405,6 +1406,7 @@ export function NoticeScreen() {
     { id: "learning", label: "Learning" },
     { id: "research", label: "Research" },
     { id: "security", label: "Security" },
+    { id: "registration", label: "Registration" },
     { id: "important", label: "Important" },
     { id: "other", label: "Other" },
   ] as const;
