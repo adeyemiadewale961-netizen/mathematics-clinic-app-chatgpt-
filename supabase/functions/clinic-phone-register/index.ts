@@ -127,10 +127,10 @@ Deno.serve(async (request: Request) => {
   if (role !== "parent" && (parentQualification !== null || occupation !== null || isSingleParent !== null || wantsToLinkChildren !== null)) return json({ error: "Parent-only details are not valid for this account type." }, 400);
   if (role !== "parent" && (maritalStatus !== null || numberOfChildren !== null)) return json({ error: "Parent details are only valid for parent accounts." }, 400);
   const teacherDegrees = ["NCE","ND","HND","Bachelor's degree","PGDE","Master's degree","Doctorate/PhD","Other"];
-  if (role === "teacher" && (!teacherDegrees.includes(teacherHighestDegree) || !["subject_teacher","class_teacher"].includes(teacherType) || teacherCourseOfStudy.length < 2 || teacherCourseOfStudy.length > 120 || typeof teacherTeachesMathematics !== "boolean")) {
-    return json({ error: "Complete your highest qualification, teacher type, course of study and Mathematics teaching status." }, 400);
+  if (role === "teacher" && (!teacherDegrees.includes(teacherHighestDegree) || !["subject_teacher","class_teacher"].includes(teacherType) || teacherCourseOfStudy.length < 2 || teacherCourseOfStudy.length > 120 || typeof teacherTeachesMathematics !== "boolean" || typeof teacherIsScienceTeacher !== "boolean")) {
+    return json({ error: "Complete your highest qualification, teacher type, course of study, Mathematics teaching status and Science/non-Science classification." }, 400);
   }
-  if (role !== "teacher" && (teacherHighestDegree || teacherType || teacherCourseOfStudy || teacherTeachesMathematics !== null || solveDifficultQuestionsOptIn)) {
+  if (role !== "teacher" && (teacherHighestDegree || teacherType || teacherCourseOfStudy || teacherTeachesMathematics !== null || teacherIsScienceTeacher !== null || solveDifficultQuestionsOptIn)) {
     return json({ error: "Teacher application details are only valid for teacher accounts." }, 400);
   }
   if (country.length < 2 || country.length > 100) return json({ error: "Enter your country." }, 400);
