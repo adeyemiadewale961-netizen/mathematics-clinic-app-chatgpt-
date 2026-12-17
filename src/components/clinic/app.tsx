@@ -118,6 +118,39 @@ function ClinicApp({ passwordRecovery, onPasswordRecoveryComplete }: { passwordR
     if (userId) void registerOneSignalIdentity(userId);
   }, [userId]);
   useEffect(() => {
+    if (!userId || !supabase) return;
+    let live = true;
+    const checkAssignedResearch = async () => {
+      if (!live || document.visibilityState !== "visible") return;
+      const state = useClinic.getState();
+      const stack = state.stacks[state.activeTab] ?? [];
+      const currentScreen = stack[stack.length - 1]?.name ?? "home";
+      // Research must never interrupt lessons, practice, videos or competitions.
+      // When the learner is back at the Home screen, bring any unfinished
+      // assigned questionnaire forward; the assignment remains on the server
+      // until the learner submits it.
+      if (state.activeTab !== "home" || currentScreen !== "home") return;
+      try {
+        const { data, error } = await supabase!.functions.invoke("clinic-research", { body: { action: "active_research" } });
+        if (live && !error && data?.ok && Array.isArray(data.assignments) && data.assignments.length > 0) {
+          useClinic.getState().setTab("research");
+        }
+      } catch { /* Retry when the app returns to Home or on the next check. */ }
+    };
+    void checkAssignedResearch();
+    const timer = window.setInterval(() => void checkAssignedResearch(), 60000);
+    const onResume = () => void checkAssignedResearch();
+    document.addEventListener("visibilitychange", onResume);
+    window.addEventListener("focus", onResume);
+    return () => {
+      live = false;
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", onResume);
+      window.removeEventListener("focus", onResume);
+    };
+  }, [userId]);
+
+  useEffect(() => {
     const client = supabase;
     if (!userId || !client) return;
     let lastSent = 0;
