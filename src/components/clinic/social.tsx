@@ -1292,7 +1292,7 @@ export function NoticeScreen() {
   const [securityNotices, setSecurityNotices] = useState<ClinicSecurityNotice[]>([]);
   const [securityState, setSecurityState] = useState<"loading" | "ready" | "signed_out" | "error">("loading");
   const [securityError, setSecurityError] = useState("");
-  const [activeTab, setActiveTab] = useState<"all" | "competition" | "ttt" | "assignments" | "family" | "teacher" | "learning" | "research" | "security" | "important" | "other">("all");
+  const [activeTab, setActiveTab] = useState<"all" | "competition" | "ttt" | "assignments" | "family" | "teacher" | "multiplication" | "learning" | "research" | "security" | "important" | "other">("all");
 
   const loadAnnouncements = useCallback(async () => {
     setAnnouncementLoading(true);
@@ -1359,7 +1359,8 @@ export function NoticeScreen() {
     if (/assignment|submission|difficult_question|question_review/.test(key)) return "assignments";
     if (/family|parent|child|guardian/.test(key)) return "family";
     if (/mentor|teacher|mentee/.test(key)) return "teacher";
-    if (/lesson|learning|formula|practice|multiplication|drill/.test(key)) return "learning";
+    if (/multiplication|drill|practice/.test(key)) return "multiplication";
+    if (/lesson|learning|formula/.test(key)) return "learning";
     if (/research|project|report/.test(key)) return "research";
     if (/security|pin_recovery|account_access/.test(key)) return "security";
     if (/other|unspecified/.test(category)) return "other";
@@ -1396,6 +1397,7 @@ export function NoticeScreen() {
     { id: "assignments", label: "Assignments" },
     { id: "family", label: "Parent & Family" },
     { id: "teacher", label: "Teacher / Mentee" },
+    { id: "multiplication", label: "Multiplication" },
     { id: "learning", label: "Learning" },
     { id: "research", label: "Research" },
     { id: "security", label: "Security" },
