@@ -111,10 +111,13 @@ Deno.serve(async (req: Request) => {
     else { const digits = identifier.replace(/\D/g, ""); const values = [identifier, digits, "+" + digits]; if (digits.length === 11 && digits.startsWith("0")) values.push("234" + digits.slice(1), "+234" + digits.slice(1)); if (digits.length === 13 && digits.startsWith("234")) values.push("0" + digits.slice(3)); q = q.in("phone", [...new Set(values.filter(Boolean))]); }
     const { data: accounts, error } = await q.limit(2);
     if (error) return json({ error: "PIN recovery is temporarily unavailable." }, 503);
+    // Keep account existence and recovery-email enrollment private. A missing
+    // account and an account without a verified recovery email get the same
+    // public response.
     if (!accounts?.length) return json({ ok: true, status: "not_found" });
     if (accounts.length !== 1) return json({ error: "Enter your Clinic ID because this phone number is shared." }, 409);
     const account = accounts[0];
-    if (!account.email || !account.email_verified_at) return json({ error: "No verified email is saved on this account. Contact the Director for recovery assistance." }, 409);
+    if (!account.email || !account.email_verified_at) return json({ ok: true, status: "not_found" });
     const result = await createChallenge(account.clinic_id, null, account.email, "pin_recovery");
     if (result.error) return json({ error: result.error }, 503);
     return json({ ok: true, status: "otp_sent", challenge_id: result.id, masked_email: mask(account.email) });
