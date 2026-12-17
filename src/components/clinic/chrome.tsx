@@ -459,6 +459,7 @@ export function Shell({ children }: { children: ReactNode }) {
     const pushState = () => history.pushState({ matsHub: true }, "");
     pushState();
     const onPop = () => {
+      if (sessionStorage.getItem("mc-local-competition-active") === "1") { pushState(); return; }
       if (atRoot && activeTab === "home") {
         const now = Date.now();
         if (now - lastRootBackAt.current <= 2000) {
