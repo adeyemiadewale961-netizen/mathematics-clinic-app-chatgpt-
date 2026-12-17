@@ -81,7 +81,7 @@ function syncNativeTTTAlarms(userId: string, slots: Slot[], learnerName?: string
     bridge.scheduleNotificationEx(prefix + slot.day_of_week + "-" + slot.hour_of_day, JSON.stringify({
       at: next.getTime(), repeat: "weekly", alarm: true,
       title: learnerName ? "Mathematics Clinic · " + learnerName + " TTT" : "Mathematics Clinic · TTT",
-      body: (learnerName ? learnerName + ", it is time for " : "It is time for ") + task + ". Open Mathematics Clinic to mark it complete.",
+      body: (learnerName ? learnerName + ", it is time for " : "It is time for ") + task + "." + (slot.notes ? " Target: " + slot.notes + "." : "") + " Open Mathematics Clinic to mark it complete.",
       sound, vibrate: true, ringSeconds: 120, snoozeMinutes: 5, openApp: true
     }));
   }
@@ -293,6 +293,7 @@ export function TTTScreen() {
     if (!me || !editing) return;
     if (!activity.trim()) { setMessage(`You have not added a task for ${hourLabel(editing.hour)}. Choose a task before saving.`); return; }
     if ((activity === "Study" || activity === "Read") && !subject.trim()) { setMessage(activity === "Read" ? "What exactly do you want to read? Enter the title or topic before saving." : "Choose the subject you want to study before saving."); return; }
+    if (isStudyLike(activity) && !notes.trim()) { setMessage("Add a clear target: what should the student achieve during this task?"); return; }
     setSaving(true);
     setMessage("");
     const values = {
@@ -432,9 +433,9 @@ export function TTTScreen() {
   return (
     <main className="space-y-4 pb-8" onTouchStart={(event) => { touchStartX.current = event.touches[0]?.clientX ?? null; }} onTouchEnd={(event) => { const end = event.changedTouches[0]?.clientX; if (touchStartX.current !== null && end !== undefined) { const delta = end - touchStartX.current; if (Math.abs(delta) > 60) setDay((current) => Math.min(6, Math.max(0, current + (delta < 0 ? 1 : -1)))); } touchStartX.current = null; }}>
       <header className="rounded-3xl bg-navy p-4 text-white">
-        <div className="flex items-center gap-2"><CalendarDays className="size-5" /><span className="text-sm font-semibold">Time / Task Timetable</span></div>
+        <div className="flex items-center gap-2"><CalendarDays className="size-5" /><span className="text-sm font-semibold">Time, Task and Target (TTT)</span></div>
         <h1 className="mt-2 font-display text-3xl">Your week, organised.</h1>
-        <p className="mt-1 text-sm text-white/80">Choose a day, open any hour, and set what needs to happen. Your timetable is saved on this phone and syncs to your Clinic account when connected.</p>
+        <p className="mt-1 text-sm text-white/80">Choose a day and time, set the task, and define the target to achieve. Your timetable is saved on this phone and syncs to your Clinic account when connected.</p>
         {isParent ? (
           <label className="mt-4 block text-sm font-semibold">Viewing timetable
             <select className="mt-1 min-h-11 w-full rounded-xl bg-white px-3 text-ink" value={childId} onChange={(event) => setChildId(event.target.value)}>
@@ -445,7 +446,7 @@ export function TTTScreen() {
         ) : null}
         {isParent && isChildView && selectedChild ? (
           <p className="mt-3 rounded-xl bg-white/10 p-3 text-sm font-semibold text-white">
-            Editing {selectedChild.full_name}'s student TTT · {selectedChild.clinic_id}. Changes are saved to the student's timetable and synced to their phone.
+            Editing {selectedChild.full_name}'s student TTT · {selectedChild.clinic_id}. Changes are saved to the student's account. Their phone refreshes the alarm schedule when connected and the app next opens.
           </p>
         ) : null}
       </header>
@@ -487,7 +488,7 @@ export function TTTScreen() {
           return <div key={hour} className="flex min-h-[68px] items-center gap-2 rounded-2xl border border-line bg-card p-2" style={{ borderLeft: `6px solid ${slot?.color ?? (fallback ? "#64748b" : "#e2e8f0")}` }}>
             <button onClick={() => openEditor(day, hour)} className="flex min-w-0 flex-1 items-center gap-3 p-1 text-left">
               <span className="w-16 shrink-0 text-sm font-bold tabular-nums text-navy">{hourLabel(hour)}</span>
-              <span className="min-w-0 flex-1"><span className="block font-semibold">{title || "＋ Add an activity"}</span><span className="text-xs text-muted">{slot?.notes || (fallback ? "Default schedule · tap to edit" : "Tap to choose a task")}</span></span>
+              <span className="min-w-0 flex-1"><span className="block font-semibold">{title || "＋ Add an activity"}</span><span className="text-xs text-muted">{slot?.notes ? "Target: " + slot.notes : (fallback ? "Default schedule · tap to edit" : "Tap to choose a task")}</span></span>
               <ChevronDown className="size-4 shrink-0 text-muted" />
             </button>
             {slot ? <button onClick={() => void markDone(slot)} className={`min-h-10 shrink-0 rounded-xl px-3 text-xs font-semibold ${slotDone(slot) ? "bg-green-100 text-green-800" : "bg-paper text-navy"}`} aria-label={slotDone(slot) ? "Mark task incomplete" : "Mark task complete"}>{slotDone(slot) ? <Check className="size-4" /> : "Done"}</button> : null}
@@ -519,7 +520,7 @@ export function TTTScreen() {
               <div className="flex gap-2"><input className="min-h-11 min-w-0 flex-1 rounded-xl border border-line px-3" value={customSubject} onChange={(event) => setCustomSubject(event.target.value)} placeholder="Add a subject to this group" /><button onClick={() => void addCustomSubject()} className="rounded-xl bg-navy px-3 text-white"><Plus className="size-5" /></button></div>
             </div> : null}
             <label className="mt-3 block text-sm font-semibold">Task colour<div className="mt-2 flex flex-wrap gap-3">{COLORS.map((swatch) => <button key={swatch} onClick={() => setColor(swatch)} aria-label={`Choose ${swatch}`} className={`size-9 rounded-full border-4 ${color === swatch ? "border-navy" : "border-transparent"}`} style={{ backgroundColor: swatch }} />)}</div></label>
-            <label className="mt-3 block text-sm font-semibold">Notes (optional)<textarea className="mt-1 min-h-20 w-full rounded-xl border border-line p-3" value={notes} onChange={(event) => setNotes(event.target.value)} placeholder="Add details…" /></label>
+            <label className="mt-3 block text-sm font-semibold">Target (what should be achieved?)<textarea className="mt-1 min-h-20 w-full rounded-xl border border-line p-3" value={notes} onChange={(event) => setNotes(event.target.value)} placeholder="e.g. Solve 10 algebra questions correctly" /></label>
             <div className="mt-4 flex gap-2"><button disabled={saving} onClick={() => void saveSlot()} className="min-h-12 flex-1 rounded-xl bg-clinic px-4 font-semibold text-white disabled:opacity-50">{saving ? "Saving…" : "Save task"}</button><button onClick={() => { void deleteSlot(editing.day, editing.hour); setEditing(null); }} className="min-h-12 rounded-xl border border-line px-3 text-red-600"><Trash2 className="size-5" /></button></div>
           </section>
         </div>
@@ -637,7 +638,7 @@ export function TTTAlarmWatcher() {
       try { if (localStorage.getItem(key)) return; localStorage.setItem(key, "1"); } catch { /* Continue with this reminder. */ }
       const nextTask = slots.filter((item) => item.day_of_week === today && item.hour_of_day > hour && item.enabled).sort((a, b) => a.hour_of_day - b.hour_of_day)[0];
       const nextText = nextTask ? ` Next, ${nextTask.activity}${nextTask.subject ? " " + nextTask.subject : ""} is scheduled for ${hourLabel(nextTask.hour_of_day)}.` : "";
-      const spoken = `It is time to ${due.activity}${due.subject ? " " + due.subject : ""}. Were you able to complete this task?${nextText}`;
+      const spoken = `It is time to ${due.activity}${due.subject ? " " + due.subject : ""}.${due.notes ? " Your target is " + due.notes + "." : ""} Were you able to complete this task?${nextText}`;
       if ("vibrate" in navigator) navigator.vibrate([500, 250, 500]);
       if ("speechSynthesis" in window) {
         window.speechSynthesis.cancel();
