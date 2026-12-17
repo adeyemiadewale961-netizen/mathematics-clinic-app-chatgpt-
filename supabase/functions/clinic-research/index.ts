@@ -1,0 +1,88 @@
+import { createClient } from "npm:@supabase/supabase-js@2";
+const cors={ "Access-Control-Allow-Origin":"*", "Access-Control-Allow-Headers":"authorization, x-client-info, apikey, content-type", "Access-Control-Allow-Methods":"POST, OPTIONS" };
+const reply=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status,headers:{...cors,"Content-Type":"application/json","Cache-Control":"no-store"}});
+Deno.serve(async(req:Request)=>{
+ if(req.method==="OPTIONS")return new Response("ok",{headers:cors});if(req.method!=="POST")return reply({error:"Method not allowed."},405);
+ const url=Deno.env.get("SUPABASE_URL"),anon=Deno.env.get("SUPABASE_ANON_KEY"),key=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");if(!url||!anon||!key)return reply({error:"Research service is not configured."},503);
+ const token=req.headers.get("Authorization")?.replace(/^Bearer\s+/i,"")||"";if(!token)return reply({error:"Sign in to use Research."},401);
+ const authClient=createClient(url,anon,{auth:{persistSession:false,autoRefreshToken:false}});const{data:auth,error:authError}=await authClient.auth.getUser(token);if(authError||!auth.user)return reply({error:"Your session could not be verified."},401);
+ const db=createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false}});let b:Record<string,unknown>;try{b=await req.json();}catch{return reply({error:"Invalid research request."},400);}
+ const uid=auth.user.id,action=String(b.action||"");
+ const{data:identity}=await db.from("mc_clinic_auth_identities").select("clinic_id").eq("user_id",uid).eq("identity_kind","phone_pin").maybeSingle();if(!identity?.clinic_id)return reply({error:"Your Clinic identity could not be found."},403);
+ const{data:account}=await db.from("mc_clinic_accounts").select("clinic_id,account_role,account_status,full_name,academic_level,academic_track,age").eq("clinic_id",identity.clinic_id).maybeSingle();if(!account||account.account_status!=="active")return reply({error:"An active Clinic account is required."},403);
+ const adminCheck=async()=>{const{data}=await db.from("user_roles").select("role,branch_id").eq("user_id",uid);return(data||[]).some((x:any)=>["director","lead","admin"].includes(x.role)&&x.branch_id===null);};
+ const fail=(msg:string,status=400)=>reply({error:msg},status);
+ const{data:settings}=await db.from("mc_research_settings").select("*").eq("id",true).maybeSingle();
+ if(action==="settings")return reply({ok:true,settings});
+ if(action==="save_draft"){
+  if(!["teacher","parent","student"].includes(account.account_role))return fail("Only student, parent and teacher accounts can create research.",403);
+  const topic=typeof b.topic==="string"?b.topic.trim():"";const questions=Array.isArray(b.questions)?b.questions:[];
+  if(topic.length<5||topic.length>2000||questions.length<1||questions.length>100)return fail("Enter a research topic and at least one question.");
+  for(const q of questions){if(!q||typeof q.prompt!=="string"||q.prompt.trim().length<5||!Array.isArray(q.options)||q.options.length!==4||q.options.some((o:any)=>typeof o!=="string"||!o.trim()))return fail("Every questionnaire item must have a statement and exactly four answer options.");}
+  const projectId=typeof b.project_id==="string"?b.project_id:"";
+  const payload={topic,questions,audience:account.account_role==="student"?{}:(b.audience&&typeof b.audience==="object"?b.audience:{}),duration_days:Math.max(1,Math.min(365,Number(b.duration_days)||7)),intensive:account.account_role==="student"?false:b.intensive===true,updated_at:new Date().toISOString()};
+  let result;
+  if(projectId){result=await db.from("mc_research_projects").update(payload).eq("id",projectId).eq("owner_user_id",uid).in("status",["draft","review_required"]).select("*").maybeSingle();}
+  else result=await db.from("mc_research_projects").insert({...payload,owner_user_id:uid,owner_clinic_id:identity.clinic_id,owner_role:account.account_role}).select("*").single();
+  if(result.error||!result.data)return fail("Your research draft could not be saved.",503);
+  return reply({ok:true,project:result.data});
+ }
+ if(action==="request_payment"){
+  const id=String(b.project_id||"");const kind=String(b.payment_kind||"");const allowed=["extra_questions","submission","resubmission","duration","intensive","view_result","download_pdf","student_coin"];
+  if(!allowed.includes(kind))return fail("Choose a valid research payment type.");
+  const{data:p}=await db.from("mc_research_projects").select("id,owner_user_id,owner_role,questions,duration_days,intensive,review_count").eq("id",id).maybeSingle();
+  if(!p||p.owner_user_id!==uid)return fail("Research project not found.",404);
+  const price=kind==="extra_questions"?settings?.extra_question_fee_ngn:kind==="submission"?settings?.submission_fee_ngn:kind==="resubmission"?settings?.resubmission_fee_ngn:kind==="duration"?Number(settings?.duration_prices?.[String(p.duration_days)]||0):kind==="intensive"?settings?.intensive_fee_ngn:kind==="view_result"?settings?.result_view_fee_ngn:kind==="download_pdf"?settings?.result_pdf_fee_ngn:0;
+  if(p.owner_role==="student"&&kind!=="student_coin")return fail("Students use coins for research, not bank payments.",403);
+  const {data:payment,error}=await db.from("mc_research_payments").insert({project_id:id,user_id:uid,payment_kind:kind,amount_ngn:price||0,amount_coins:kind==="student_coin"?(settings?.student_research_coin_fee||50):0,status:"pending"}).select("*").single();
+  if(error||!payment)return fail("The payment request could not be recorded.",503);
+  return reply({ok:true,payment,amount_ngn:price||0,amount_coins:payment.amount_coins,message:"Payment request recorded. Admin confirmation is required before this paid action is enabled."},201);
+ }
+ if(action==="submit"||action==="resubmit"){
+  const id=String(b.project_id||"");const{data:p}=await db.from("mc_research_projects").select("*").eq("id",id).eq("owner_user_id",uid).maybeSingle();if(!p)return fail("Research draft not found.",404);
+  const kind=action==="resubmit"?"resubmission":"submission";const{data:paid}=await db.from("mc_research_payments").select("id").eq("project_id",id).eq("user_id",uid).eq("payment_kind",kind).eq("status","confirmed").order("confirmed_at",{ascending:false}).limit(1).maybeSingle();
+  if(!paid)return fail("Complete the required payment and wait for Admin confirmation before submitting.",402);
+  const next=action==="resubmit"?"pending":"pending";const{data,error}=await db.from("mc_research_projects").update({status:next,review_count:action==="resubmit"?Number(p.review_count||0)+1:p.review_count,submitted_at:new Date().toISOString(),updated_at:new Date().toISOString()}).eq("id",id).select("*").single();if(error)return fail("Research could not be submitted.",503);return reply({ok:true,project:data});
+ }
+ if(action==="my_research"){
+  const{data,error}=await db.from("mc_research_projects").select("*").eq("owner_user_id",uid).order("updated_at",{ascending:false}).limit(100);if(error)return fail("Your research could not be loaded.",503);return reply({ok:true,projects:data||[]});
+ }
+ if(action==="active_research"){
+  const{data,error}=await db.from("mc_research_assignments").select("id,project_id,status,assigned_at,completed_at,mc_research_projects(id,topic,questions,closes_at,owner_role)").eq("respondent_user_id",uid).eq("status","assigned").order("assigned_at",{ascending:true}).limit(100);if(error)return fail("Active research could not be loaded.",503);return reply({ok:true,assignments:data||[]});
+ }
+ if(action==="general_research"){
+  const{data,error}=await db.from("mc_research_projects").select("id,topic,status,published_at,closes_at,result_summary,owner_role").in("status",["active","completed","approved"]).order("published_at",{ascending:false}).limit(100);if(error)return fail("General research could not be loaded.",503);return reply({ok:true,projects:data||[]});
+ }
+ if(action==="respond"){
+  const id=String(b.project_id||"");const answers=b.answers&&typeof b.answers==="object"?b.answers:{};const{data:assignment}=await db.from("mc_research_assignments").select("id,status").eq("project_id",id).eq("respondent_user_id",uid).maybeSingle();if(!assignment||assignment.status!=="assigned")return fail("This research is not assigned to your account.",403);
+  const{error:insertError}=await db.from("mc_research_responses").upsert({project_id:id,respondent_user_id:uid,answers,completed_at:new Date().toISOString()},{onConflict:"project_id,respondent_user_id"});if(insertError)return fail("Your answers could not be saved.",503);
+  await db.from("mc_research_assignments").update({status:"completed",completed_at:new Date().toISOString()}).eq("id",assignment.id);return reply({ok:true,message:"Thank you. Your research response has been submitted."});
+ }
+ if(action==="admin_list"){
+  if(!await adminCheck())return fail("Director access is required.",403);const{data,error}=await db.from("mc_research_projects").select("*").in("status",["pending","review_required","rejected"]).order("submitted_at",{ascending:true}).limit(200);if(error)return fail("Admin research queue could not be loaded.",503);return reply({ok:true,projects:data||[]});
+ }
+ if(action==="admin_review"){
+  if(!await adminCheck())return fail("Director access is required.",403);const id=String(b.project_id||""),decision=String(b.decision||""),note=String(b.note||"").slice(0,2000);if(!["approve","review","reject"].includes(decision))return fail("Choose an approval decision.");const status=decision==="approve"?"approved":decision==="review"?"review_required":"rejected";const{data:p,error}=await db.from("mc_research_projects").update({status,reviewer_note:note,review_count:decision==="review"?undefined:undefined,updated_at:new Date().toISOString()}).eq("id",id).in("status",["pending","review_required","rejected"]).select("*").maybeSingle();if(error||!p)return fail("Research review could not be saved.",503);return reply({ok:true,project:p});
+ }
+ if(action==="admin_publish"){
+  if(!await adminCheck())return fail("Director access is required.",403);const id=String(b.project_id||"");const{data:p}=await db.from("mc_research_projects").select("*").eq("id",id).eq("status","approved").maybeSingle();if(!p)return fail("Only approved research can be published.",409);
+  const days=Math.max(1,Math.min(365,Number(b.duration_days)||p.duration_days||7));const closes=new Date(Date.now()+days*86400000).toISOString();
+  const roles=Array.isArray(b.roles)?b.roles.filter((x:any)=>["student","parent","teacher"].includes(x)):[];const levels=Array.isArray(b.levels)?b.levels.map(Number).filter((x:number)=>[1,2,3].includes(x)):[1,2,3];const tracks=Array.isArray(b.tracks)?b.tracks.filter((x:any)=>["Science","Arts","Commercial"].includes(x)):[];
+  const{data:accounts,error}=await db.from("mc_clinic_accounts").select("clinic_id,account_role,academic_level,academic_track,age").eq("account_status","active").in("account_role",roles.length?roles:["student","parent","teacher"]).limit(10000);if(error)return fail("Audience could not be loaded.",503);
+  let eligible=(accounts||[]).filter((a:any)=>{if(roles.length&&!roles.includes(a.account_role))return false;if(a.account_role==="student"&&b.all_levels!==true&&!levels.includes(Number(a.academic_level)))return false;if(a.account_role==="student"&&tracks.length&&Number(a.academic_level)===3&&!tracks.includes(a.academic_track))return false;if(a.account_role==="parent"){const age=Number(a.age||0);const bands=Array.isArray(b.parent_age_bands)?b.parent_age_bands:[];if(bands.length&&!bands.some((band:string)=>band==="under30"?age<30:band==="30_34"?age>=30&&age<35:band==="35_39"?age>=35&&age<40:band==="40_49"?age>=40&&age<50:band==="50_59"?age>=50&&age<60:band==="60_plus"?age>=60:false))return false;}return true;});
+  const ids=eligible.map((a:any)=>a.clinic_id);const{data:identities}=ids.length?await db.from("mc_clinic_auth_identities").select("clinic_id,user_id").in("clinic_id",ids).eq("identity_kind","phone_pin"):{data:[]};const byClinic=new Map((identities||[]).map((x:any)=>[x.clinic_id,x.user_id]));const candidates=eligible.map((a:any)=>({clinic_id:a.clinic_id,user_id:byClinic.get(a.clinic_id)})).filter((x:any)=>x.user_id&&x.user_id!==p.owner_user_id);
+  const cap=Math.max(1,Math.min(10000,Number(b.max_recipients)||candidates.length));const assignedToday=new Set<string>();const dayStart=new Date();dayStart.setUTCHours(0,0,0,0);
+  for(const x of candidates){const{count}=await db.from("mc_research_assignments").select("id",{count:"exact",head:true}).eq("respondent_user_id",x.user_id).gte("assigned_at",dayStart.toISOString());if((count||0)<Number(settings?.max_research_per_student_per_day||5))assignedToday.add(x.user_id);}
+  const chosen=candidates.filter((x:any)=>assignedToday.has(x.user_id)).sort(()=>Math.random()-.5).slice(0,cap);
+  if(!chosen.length)return fail("No eligible respondents are available within the daily research limit.",409);
+  const rows=chosen.map((x:any)=>({project_id:id,respondent_user_id:x.user_id,respondent_clinic_id:x.clinic_id}));const{error:assignError}=await db.from("mc_research_assignments").upsert(rows,{onConflict:"project_id,respondent_user_id",ignoreDuplicates:true});if(assignError)return fail("Research audience could not be assigned.",503);
+  const{data:published,error:pubError}=await db.from("mc_research_projects").update({status:"active",audience:{roles,levels,tracks,parent_age_bands:b.parent_age_bands||[],max_recipients:cap},published_at:new Date().toISOString(),closes_at:closes,updated_at:new Date().toISOString()}).eq("id",id).select("*").single();if(pubError)return fail("Research was assigned but its publication record could not be saved.",503);return reply({ok:true,project:published,recipients:chosen.length});
+ }
+ if(action==="admin_settings_update"){
+  if(!await adminCheck())return fail("Director access is required.",403);const allowed=["extra_question_fee_ngn","submission_fee_ngn","resubmission_fee_ngn","result_view_fee_ngn","result_pdf_fee_ngn","intensive_fee_ngn","duration_prices","max_questions_free","max_research_per_student_per_day","student_research_coin_fee"];const patch:Record<string,unknown>={updated_at:new Date().toISOString(),updated_by:uid};for(const k of allowed)if(k in (b.changes as object||{}))patch[k]=(b.changes as Record<string,unknown>)[k];const{data,error}=await db.from("mc_research_settings").update(patch).eq("id",true).select("*").single();if(error)return fail("Research settings could not be saved.",503);return reply({ok:true,settings:data});
+ }
+ if(action==="admin_confirm_payment"){
+  if(!await adminCheck())return fail("Director access is required.",403);const id=String(b.payment_id||"");const{data:p,error}=await db.from("mc_research_payments").update({status:b.confirmed===true?"confirmed":"rejected",confirmed_by:uid,confirmed_at:new Date().toISOString(),reference:String(b.reference||"").slice(0,120)}).eq("id",id).eq("status","pending").select("*").maybeSingle();if(error||!p)return fail("Payment record could not be updated.",503);return reply({ok:true,payment:p});
+ }
+ return fail("Unsupported research action.");
+});
