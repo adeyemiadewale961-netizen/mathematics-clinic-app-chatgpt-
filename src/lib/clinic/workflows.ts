@@ -89,6 +89,8 @@ export const broadcastClinicNotification = (input: {
   academic_levels: number[];
   title: string;
   message: string;
+  category?: "general" | "competition" | "ttt" | "assignments" | "family" | "teacher" | "learning" | "research" | "other";
+  is_important?: boolean;
   scheduled_for?: string;
 }) => invokeClinicWorkflow<{ queued: number; scheduled_for: string; push_ready: boolean }>("notification_broadcast", input);
 
