@@ -272,7 +272,14 @@ export function Shell({ children }: { children: ReactNode }) {
     const refreshUnread = async () => {
       try {
         const result = await listClinicNotifications();
-        if (active) setUnreadNotificationCount(result.notifications.filter((notice) => !notice.read_at).length);
+        let count = result.notifications.filter((notice) => !notice.read_at).length;
+        if (supabase) {
+          const { data, error } = await supabase.functions.invoke("clinic-security-notifications", { body: { action: "list" } });
+          if (!error && Array.isArray(data?.notifications)) {
+            count += data.notifications.filter((notice: { read_at?: string | null }) => !notice.read_at).length;
+          }
+        }
+        if (active) setUnreadNotificationCount(count);
       } catch {
         // Keep the last known unread count during a temporary network failure.
       }
