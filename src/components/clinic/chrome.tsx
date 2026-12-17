@@ -32,6 +32,7 @@ import {
   Megaphone,
   MessagesSquare,
   Pin,
+  Users,
   Share2,
   Smile,
   Trophy,
@@ -195,6 +196,7 @@ const ICONS: Record<TabId, typeof Home> = {
   guide: BookOpen,
   leaderboard: Trophy,
   ttt: CalendarDays,
+  parents: Users,
 };
 
 export function Shell({ children }: { children: ReactNode }) {
@@ -296,7 +298,7 @@ export function Shell({ children }: { children: ReactNode }) {
   }, []);
   const tabs = [...menuMain, ...menuMore.filter((id) => !menuMain.includes(id))]
     .map((id) => TABS.find((tab) => tab.id === id))
-    .filter((tab): tab is (typeof TABS)[number] => Boolean(tab && tab.id !== "more" && !menuHidden.includes(tab.id) && shown(tab.feature) && (tab.id !== "sponsor" || me?.role !== "student")))
+    .filter((tab): tab is (typeof TABS)[number] => Boolean(tab && tab.id !== "more" && !menuHidden.includes(tab.id) && shown(tab.feature) && (tab.id !== "sponsor" || me?.role !== "student") && (tab.id !== "parents" || me?.role === "student"))
     .map((tab) => tab.id === "lessons" ? { ...tab, label: me?.role === "student" ? "Lessons" : "Academic" } : tab.id === "difficult" ? { ...tab, label: "Submit" } : tab);
   const [progressReminderDay, setProgressReminderDay] = useState(() => new Intl.DateTimeFormat("en-NG", { timeZone: "Africa/Lagos", weekday: "short" }).format(new Date()));
   useEffect(() => {
