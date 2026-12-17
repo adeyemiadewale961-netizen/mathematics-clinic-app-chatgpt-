@@ -48,7 +48,7 @@ export function TeacherHub() {
         setOwnsMicrophone(profile.lapel_microphone_owned);
         if (profile.status !== "approved") {
           setRequests([]); setMembers([]); setTasks([]);
-          setMessage("Your teacher application is awaiting Director approval. Your mentoring area will open after approval.");
+          setMessage(profile.status === "pending" ? "Your teacher application is awaiting Director approval. Your mentoring area will open after approval." : "Your teacher access is currently " + profile.status + ". Contact the Director if you believe this is incorrect.");
           return;
         }
       }
