@@ -648,6 +648,25 @@ export function Shell({ children }: { children: ReactNode }) {
             ) : null}
           </header> : <div className="sticky top-0 z-30 border-b border-clinic bg-bar px-4 py-3 text-center text-sm font-bold text-white">Competition in progress — do not minimize or switch apps. Leaving this screen is recorded.</div>}
 
+          {!competitionFocusLock && (atRoot || tabsPickerOpen) && (!focusNavigation || activeTab === "home" || tabsPickerOpen) ? (
+            <nav aria-label="Main sections" className="relative z-10 flex gap-1 overflow-x-auto overscroll-x-contain touch-pan-x border-b border-line bg-card px-2 py-2">
+            {tabs.map((tab) => {
+              const Icon = ICONS[tab.id];
+              const on = tab.id === activeTab;
+              return (
+                <button
+                  key={tab.id}
+                  className={`mc-taskbar-item flex min-h-11 min-w-[72px] shrink-0 flex-col items-center justify-center rounded-2xl px-2 text-xs font-bold ${tab.id === "notifications" && unreadNotificationCount > 0 ? "mc-notification-blink" : tab.id === "progress" && progressReminder ? "mc-progress-blink" : on ? "bg-navy text-paper" : "text-ink"}`}
+                  onClick={() => { setTab(tab.id); setTabFocused(focusNavigation && tab.id !== "home"); setTabsPickerOpen(false); }}
+                  aria-label={tab.label}
+                >
+                  <span className="relative inline-flex"><Icon className="mc-taskbar-icon size-6" strokeWidth={2.4} />{tab.id === "notifications" && unreadNotificationCount > 0 ? <span className="absolute -right-2 -top-1 min-w-4 rounded-full bg-red-600 px-1 text-center text-[9px] font-black leading-4 text-white">{unreadNotificationCount > 99 ? "99+" : unreadNotificationCount}</span> : null}</span>
+                  <span className="max-w-full whitespace-normal break-words text-center leading-tight">{tab.label}</span>{tab.id === "lessons" && me?.role !== "student" ? <span className="text-[10px] font-semibold leading-none">Lesson</span> : null}{tab.id === "difficult" ? <><span className="text-[10px] font-semibold leading-none">Difficult</span><span className="text-[10px] font-semibold leading-none">Question</span></> : null}
+                </button>
+              );
+            })}
+            </nav>
+          ) : null}
           <main
             key={`${activeTab}-${stack.length}-${screen.name}`}
             className="screen-zoom flex-1 px-3 py-4"
@@ -727,25 +746,7 @@ export function Shell({ children }: { children: ReactNode }) {
             {children}
           </main>
 
-          {!competitionFocusLock && (atRoot || tabsPickerOpen) && (!focusNavigation || activeTab === "home" || tabsPickerOpen) ? (
-            <nav aria-label="Main sections" className="sticky bottom-0 z-20 flex gap-1 overflow-x-auto border-t border-line bg-card px-2 py-2">
-            {tabs.map((tab) => {
-              const Icon = ICONS[tab.id];
-              const on = tab.id === activeTab;
-              return (
-                <button
-                  key={tab.id}
-                  className={`mc-taskbar-item flex min-h-11 min-w-[72px] shrink-0 flex-col items-center justify-center rounded-2xl px-2 text-xs font-bold ${tab.id === "notifications" && unreadNotificationCount > 0 ? "mc-notification-blink" : tab.id === "progress" && progressReminder ? "mc-progress-blink" : on ? "bg-navy text-paper" : "text-ink"}`}
-                  onClick={() => { setTab(tab.id); setTabFocused(focusNavigation && tab.id !== "home"); setTabsPickerOpen(false); }}
-                  aria-label={tab.label}
-                >
-                  <span className="relative inline-flex"><Icon className="mc-taskbar-icon size-6" strokeWidth={2.4} />{tab.id === "notifications" && unreadNotificationCount > 0 ? <span className="absolute -right-2 -top-1 min-w-4 rounded-full bg-red-600 px-1 text-center text-[9px] font-black leading-4 text-white">{unreadNotificationCount > 99 ? "99+" : unreadNotificationCount}</span> : null}</span>
-                  <span className="max-w-full whitespace-normal break-words text-center leading-tight">{tab.label}</span>{tab.id === "lessons" && me?.role !== "student" ? <span className="text-[10px] font-semibold leading-none">Lesson</span> : null}{tab.id === "difficult" ? <><span className="text-[10px] font-semibold leading-none">Difficult</span><span className="text-[10px] font-semibold leading-none">Question</span></> : null}
-                </button>
-              );
-            })}
-            </nav>
-          ) : null}
+
           {toast ? (
             <div role="status" className="fixed bottom-24 left-1/2 z-30 flex max-w-[min(92vw,24rem)] -translate-x-1/2 flex-col items-center rounded-2xl border border-line bg-card px-5 py-3 text-center text-sm font-bold text-ink shadow-xl">
               {/success|saved|created|updated|published|approved|completed|pinned|forwarded|copied|submitted|activated|assigned|recorded|unlocked|correct/i.test(toast) && !/could not|not saved|failed|incorrect|wrong|error|unable|blocked/i.test(toast) ? <Check className="mb-1 size-10 text-green-600" strokeWidth={3.5} /> : /could not|not saved|failed|incorrect|wrong|error|unable|blocked|does not|doesn.t/i.test(toast) ? <X className="mb-1 size-10 text-red-600" strokeWidth={3.5} /> : null}
