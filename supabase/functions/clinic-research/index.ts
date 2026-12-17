@@ -49,6 +49,9 @@ Deno.serve(async(req:Request)=>{
     if(coinError||!coinPayment)return fail("Coins were charged but the research payment record could not be saved. Contact support with project ID "+id+".",503);
     return reply({ok:true,payment:coinPayment,amount_coins:coins,message:coins+" coins were used for your research."},201);
   }
+  const existingStatuses=kind==="resubmission"?["pending"]:["pending","confirmed"];
+  const{data:existingPayment}=await db.from("mc_research_payments").select("*").eq("project_id",id).eq("user_id",uid).eq("payment_kind",kind).in("status",existingStatuses).order("created_at",{ascending:false}).limit(1).maybeSingle();
+  if(existingPayment)return reply({ok:true,payment:existingPayment,amount_ngn:existingPayment.amount_ngn,message:existingPayment.status==="confirmed"?"This research fee is already confirmed.":"A payment request for this research fee is already awaiting Admin confirmation."});
   const {data:payment,error}=await db.from("mc_research_payments").insert({project_id:id,user_id:uid,payment_kind:kind,amount_ngn:price||0,amount_coins:0,status:"pending"}).select("*").single();
   if(error||!payment)return fail("The payment request could not be recorded.",503);
   return reply({ok:true,payment,amount_ngn:price||0,amount_coins:payment.amount_coins,message:"Payment request recorded. Admin confirmation is required before this paid action is enabled."},201);
