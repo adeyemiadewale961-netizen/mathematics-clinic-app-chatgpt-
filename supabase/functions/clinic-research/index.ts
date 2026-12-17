@@ -167,7 +167,7 @@ Deno.serve(async(req:Request)=>{
    const rawVideo=String(item?.youtube_video_id||"").trim();
    let youtube_video_id="";
    if(rawVideo){
-    const match=rawVideo.match(/(?:youtu\\.be\\/|youtube\\.com\\/(?:embed\\/|watch\\?v=))([A-Za-z0-9_-]{11})/);
+    const match=rawVideo.match(/([A-Za-z0-9_-]{11})(?:$|[?&])/);
     youtube_video_id=match?.[1]||( /^[A-Za-z0-9_-]{11}$/.test(rawVideo)?rawVideo:"");
     if(!youtube_video_id)return fail("Enter a valid YouTube video ID or YouTube watch link.");
    }
