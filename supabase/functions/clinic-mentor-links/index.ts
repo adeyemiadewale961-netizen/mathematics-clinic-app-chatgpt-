@@ -203,6 +203,16 @@ Deno.serve(async (request: Request) => {
     if (!await approvedTeacher(teacherClinic)) return json({ error: "The teacher must be active and approved by the Director before the link can be activated." }, 403);
     const { data: studentAccount } = await admin.from("mc_clinic_accounts").select("account_role,account_status").eq("clinic_id", link.student_clinic_id).maybeSingle();
     if (studentAccount?.account_role !== "student" || studentAccount.account_status !== "active") return json({ error: "The student account is no longer active." }, 409);
+    // Recheck capacity at acceptance time as well as request time. Several pending
+    // requests may have been created while the teacher had one remaining place.
+    const { data: teacherIdentity } = await admin.from("mc_clinic_auth_identities").select("user_id").eq("clinic_id", teacherClinic).eq("identity_kind", "phone_pin").maybeSingle();
+    const [{ data: teacherProfile }, { data: capacitySettings }, { count: activeCount }] = await Promise.all([
+      teacherIdentity?.user_id ? admin.from("mc_teacher_profiles").select("mentee_capacity").eq("user_id", teacherIdentity.user_id).maybeSingle() : Promise.resolve({ data: null }),
+      admin.from("mc_teacher_capacity_settings").select("default_capacity").eq("id", true).maybeSingle(),
+      admin.from("mc_teacher_student_links").select("id", { count: "exact", head: true }).eq("teacher_clinic_id", teacherClinic).eq("status", "active"),
+    ]);
+    const capacity = Number(teacherProfile?.mentee_capacity ?? capacitySettings?.default_capacity ?? 20);
+    if ((activeCount ?? 0) >= capacity) return json({ error: "This teacher has reached the current limit of " + capacity + " active mentees. The teacher must request a paid capacity increase before another student can connect.", capacity_limit: capacity }, 409);
     const { error: updateError } = await admin.from("mc_teacher_student_links").update({ status: "active", confirmed_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq("id", requestId).eq("status", "pending_confirmation");
     if (updateError) return json({ error: "The mentoring link could not be activated." }, 503);
     const { data: otherIdentity } = await admin.from("mc_clinic_auth_identities").select("user_id").eq("clinic_id", otherClinic).eq("identity_kind", "phone_pin").maybeSingle();
