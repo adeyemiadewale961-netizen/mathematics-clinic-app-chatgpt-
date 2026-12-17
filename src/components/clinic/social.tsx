@@ -958,10 +958,6 @@ export function ProfileScreen() {
   const [confirmPin, setConfirmPin] = useState("");
   const [pinBusy, setPinBusy] = useState(false);
   const [pinMessage, setPinMessage] = useState("");
-  const [parentClinicId, setParentClinicId] = useState("");
-  const [familyCode, setFamilyCode] = useState("");
-  const [familyRequestId, setFamilyRequestId] = useState("");
-  const [familyRequests, setFamilyRequests] = useState<{id:string;other_name:string;other_clinic_id:string;status:string;created_at:string;can_accept?:boolean}[]>([]);
   const [familyBusy, setFamilyBusy] = useState(false);
   const [familyMessage, setFamilyMessage] = useState("");
   const [familyError, setFamilyError] = useState("");
