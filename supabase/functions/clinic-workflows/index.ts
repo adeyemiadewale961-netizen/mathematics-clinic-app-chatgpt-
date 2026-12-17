@@ -557,7 +557,7 @@ Deno.serve(async (req: Request) => {
     const apiKey = (Deno.env.get("ONESIGNAL_REST_API_KEY") ?? "").trim();
     // A PEM service-account key is not a OneSignal REST API key. Do not
     // initialise the client SDK when the server-side push credential is malformed.
-    const validApiKey = Boolean(apiKey) && !/[\\r\\n\\t ]/.test(apiKey) && !/-----BEGIN .*PRIVATE KEY-----/i.test(apiKey);
+    const validApiKey = Boolean(apiKey) && !/[\r\n\t ]/.test(apiKey) && !/-----BEGIN .*PRIVATE KEY-----/i.test(apiKey);
     const enabled = Boolean(appId && validApiKey);
     return reply({
       ok: true,
