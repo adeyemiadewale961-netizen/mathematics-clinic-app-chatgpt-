@@ -476,7 +476,7 @@ export function Gate({ forcePasswordRecovery = false, onPasswordRecoveryComplete
           {form.role === "teacher" ? <>
             <Card>
               <h3 className="font-semibold">Teacher registration details</h3>
-              <p className="mt-1 text-xs text-muted">These details help Mathematics Clinic understand your teaching background. Teacher mentoring requires Director approval. Paid solver eligibility also requires a Director-verified lapel microphone and an open assignment service.</p>
+              <p className="mt-1 text-xs text-muted">These details help Mathematics Clinic understand your teaching background. Teacher approval requires a lapel microphone declaration and Director verification. Paid solver eligibility additionally requires your opt-in and an open assignment service.</p>
               <label className="mt-3 block text-sm font-semibold">Highest degree / teaching qualification
                 <select required className="mt-1 min-h-11 w-full rounded-2xl border border-line bg-card px-3 text-sm" value={form.teacherHighestDegree ?? ""} onChange={(event)=>setForm({...form,teacherHighestDegree:event.target.value})}>
                   <option value="">Select highest qualification</option>
