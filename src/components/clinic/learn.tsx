@@ -15,7 +15,7 @@ import { Area, Btn, Card, Charge, Killed, Shown, SmilePop } from "@/components/c
 import { playCorrect, playWrong } from "@/lib/clinic/audio";
 import { compLabel, liveSession, screenTitle, useClinic } from "@/lib/clinic/store";
 import { CustomerMenuGrid } from "@/components/clinic/customer-menu-grid";
-import { MotivationalBoard } from "@/components/clinic/motivational-board";
+import { HomeKnowledgeTicker, StudentDoYouKnowPopup } from "@/components/clinic/knowledge-center";
 import { CHOICES, LEVELS, type Choice, type Level, type Screen } from "@/lib/clinic/types";
 import { checkYoutubeSubscriptionForLesson, connectYoutubeSubscriptionAccount, type YoutubeSubscriptionResult } from "@/lib/clinic/youtube";
 import { startServerPractice, submitServerPracticeAnswer, type ServerPracticeStart } from "@/lib/clinic/server-practice";
@@ -260,7 +260,7 @@ export function HomeScreen() {
           </button>
         ) : null}
       </Shown>
-      <MotivationalBoard />
+      <HomeKnowledgeTicker />\n      <StudentDoYouKnowPopup />\n      <div className="grid grid-cols-2 gap-2">\n        <button type="button" className="rounded-xl border border-line bg-card px-3 py-3 text-sm font-bold text-navy" onClick={() => setTab("formula")}>Formula Menu · Browse by topic</button>\n        {me.role === "lead" ? <button type="button" className="rounded-xl border border-line bg-card px-3 py-3 text-sm font-bold text-clinic" onClick={() => push({ name: "knowledge-admin" })}>Knowledge & Notification Studio</button> : null}\n      </div>
       <Shown id="home.grid">
         <p className="mb-2 text-sm font-semibold">Services</p>
         <CustomerMenuGrid
