@@ -1747,7 +1747,7 @@ export function ParentScreen() {
   const [parentSection, setParentSection] = useState<"parent" | "children">("parent");
   const [activeChildId, setActiveChildId] = useState("");
   const [newChildClinicId, setNewChildClinicId] = useState("");
-  const [familyRequests, setFamilyRequests] = useState<{id:string;other_name:string;other_clinic_id:string;status:string;created_at:string}[]>([]);
+  const [familyRequests, setFamilyRequests] = useState<{id:string;other_name:string;other_clinic_id:string;status:string;created_at:string;can_accept?:boolean}[]>([]);
   const [familyLinkCode, setFamilyLinkCode] = useState<{requestId:string;code:string;expiresAt:string}|null>(null);
   const [familyLinkBusy, setFamilyLinkBusy] = useState(false);
   const [familyLinkMessage, setFamilyLinkMessage] = useState("");
