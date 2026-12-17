@@ -213,11 +213,11 @@ Deno.serve(async(req:Request)=>{
   const shareRoles=roomRoles.length?roomRoles:["student","parent","teacher"];
   const shareClient=createClient(url,anon,{global:{headers:{Authorization:"Bearer "+token}},auth:{persistSession:false,autoRefreshToken:false}});
   const questionsText=(p.questions||[]).map((q:any,index:number)=>{
-    const video=q.youtube_video_id?"\\nWatch the short explainer: https://www.youtube.com/watch?v="+q.youtube_video_id:"";
-    return (index+1)+". "+q.prompt+"\\nOptions: "+(Array.isArray(q.options)?q.options.join(" | "):"")+video;
-  }).join("\\n\\n");
+    const video=q.youtube_video_id?"\nWatch the short explainer: https://www.youtube.com/watch?v="+q.youtube_video_id:"";
+    return (index+1)+". "+q.prompt+"\nOptions: "+(Array.isArray(q.options)?q.options.join(" | "):"")+video;
+  }).join("\n\n");
   const roomShares=await Promise.all(shareRoles.map(async(role:string)=>{
-    const body="MATHEMATICS CLINIC NIGERIA · OFFICIAL RESEARCH\\nResearch: "+p.topic+"\\n"+questionsText+"\\nResearch code: "+(p.research_code||"Pending code")+"\\nPlease complete this research in the Mathematics Clinic app.";
+    const body="MATHEMATICS CLINIC NIGERIA · OFFICIAL RESEARCH\nResearch: "+p.topic+"\n"+questionsText+"\nResearch code: "+(p.research_code||"Pending code")+"\nPlease complete this research in the Mathematics Clinic app.";
     const{error}=await shareClient.rpc("mc_send_association_message",{p_association_id:role,p_body:body,p_voice_path:null,p_voice_seconds:null,p_idempotency_key:"research-publish:"+id+":"+role});
     return {room:role,shared:!error,error:error?.message??null};
   }));
