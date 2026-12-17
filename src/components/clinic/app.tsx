@@ -37,6 +37,7 @@ import { TTTAlarmWatcher, TTTScreen } from "@/components/clinic/ttt";
 import { MoreScreen } from "@/components/clinic/navigation";
 import { DifficultAssignmentScreen } from "@/components/clinic/difficult-assignment";
 import { FamilyHub } from "@/components/clinic/family-hub";
+import { TeacherHub } from "@/components/clinic/teacher-hub";
 
 export function ClinicRoot() {
   const [booted, setBooted] = useState(false);
@@ -224,6 +225,8 @@ function Screens() {
       return <ParentScreen />;
     case "parents":
       return <FamilyHub />;
+    case "mentees":
+      return <TeacherHub />;
     case "bank":
       return <BankDesk />;
     case "lessons":
