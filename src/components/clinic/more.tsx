@@ -1,5 +1,5 @@
 // Progress activity and wallet summaries are sourced from mc_practice_attempts, mc_points_accounts and mc_coin_wallets.
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Share2 } from "lucide-react";
 import { Btn, Card, Field, Area } from "@/components/clinic/chrome";
 import { VoiceNote } from "@/components/clinic/social";
@@ -27,13 +27,20 @@ function speakResearchText(text: string) {
 function ResearchQuestionCard({ title, prompt, options }: { title: string; prompt: string; options: string[] }) {
   const [muted, setMuted] = useState(false);
   const [choice, setChoice] = useState<number | null>(null);
+  const cardRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     setMuted(false);
     setChoice(null);
-    speakResearchText(`${title}. ${prompt}. The options are: ${options.map((option, index) => `Option ${String.fromCharCode(65 + index)}: ${option}`).join(". ")}.`);
-    return () => {
-      if (typeof window !== "undefined" && "speechSynthesis" in window) window.speechSynthesis.cancel();
-    };
+    const node = cardRef.current;
+    if (!node || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver((entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) {
+        speakResearchText(`${title}. ${prompt}. The options are: ${options.map((option, index) => `Option ${String.fromCharCode(65 + index)}: ${option}`).join(". ")}.`);
+        observer.disconnect();
+      }
+    }, { threshold: 0.55 });
+    observer.observe(node);
+    return () => observer.disconnect();
   }, [title, prompt, options]);
   const selectOption = (index: number) => {
     setChoice(index);
@@ -41,10 +48,10 @@ function ResearchQuestionCard({ title, prompt, options }: { title: string; promp
     speakResearchText(`Your opinion is option ${letter}. Your choice is option ${letter}: ${options[index]}.`);
   };
   return (
-    <div className="mt-3 rounded-xl border border-line bg-paper p-3">
+    <div ref={cardRef} className="mt-3 rounded-xl border border-line bg-paper p-3">
       <div className="flex items-center justify-between gap-2">
         <p className="text-sm font-semibold">{prompt}</p>
-        <button type="button" className="shrink-0 rounded-full border border-line px-3 py-2 text-xs font-semibold" onClick={() => { setMuted(true); window.speechSynthesis?.cancel(); }} aria-label="Mute this research question">Mute this question</button>
+        <button type="button" className="shrink-0 rounded-full border border-line px-3 py-2 text-xs font-semibold" onClick={() => { setMuted(true); if ("speechSynthesis" in window) window.speechSynthesis.cancel(); }} aria-label="Mute this research question">Mute this question</button>
       </div>
       <div className="mt-2 grid gap-2">
         {options.map((option, index) => {
