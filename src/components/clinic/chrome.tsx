@@ -296,9 +296,9 @@ export function Shell({ children }: { children: ReactNode }) {
     window.addEventListener("mc-menu-layout-updated", update);
     return () => { live = false; window.removeEventListener("mc-menu-layout-updated", update); };
   }, []);
-  const tabs = [...menuMain, ...menuMore.filter((id) => !menuMain.includes(id))]
+  const tabs = [...menuMain, ...menuMore.filter((id) => !menuMain.includes(id)), ...(me?.role === "student" || me?.role === "parent" ? ["parents" as TabId] : [])]
     .map((id) => TABS.find((tab) => tab.id === id))
-    .filter((tab): tab is (typeof TABS)[number] => Boolean(tab && tab.id !== "more" && !menuHidden.includes(tab.id) && shown(tab.feature) && (tab.id !== "sponsor" || me?.role !== "student") && (tab.id !== "parents" || me?.role === "student" || me?.role === "parent")))
+    .filter((tab): tab is (typeof TABS)[number] => Boolean(tab && tab.id !== "more" && (!menuHidden.includes(tab.id) || tab.id === "parents") && shown(tab.feature) && (tab.id !== "sponsor" || me?.role !== "student") && (tab.id !== "parents" || me?.role === "student" || me?.role === "parent")))
     .map((tab) => tab.id === "parents" ? { ...tab, label: me?.role === "parent" ? "Children" : "Parents" } : tab.id === "lessons" ? { ...tab, label: me?.role === "student" ? "Lessons" : "Academic" } : tab.id === "difficult" ? { ...tab, label: "Submit" } : tab);
   const [progressReminderDay, setProgressReminderDay] = useState(() => new Intl.DateTimeFormat("en-NG", { timeZone: "Africa/Lagos", weekday: "short" }).format(new Date()));
   useEffect(() => {
