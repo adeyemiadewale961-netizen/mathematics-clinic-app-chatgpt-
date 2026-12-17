@@ -197,7 +197,7 @@ Deno.serve(async(req:Request)=>{
  }
  if(action==="admin_settings_update"){
   if(!await adminCheck())return fail("Director access is required.",403);
-  const allowed=["extra_question_fee_ngn","submission_fee_ngn","resubmission_fee_ngn","result_view_fee_ngn","result_pdf_fee_ngn","intensive_fee_ngn","duration_prices","max_questions_free","max_research_per_student_per_day","student_research_coin_fee","audience_categories","per_state_fee_ngn","multi_role_fee_ngn"];
+  const allowed=["extra_question_fee_ngn","submission_fee_ngn","resubmission_fee_ngn","result_view_fee_ngn","result_pdf_fee_ngn","intensive_fee_ngn","duration_prices","max_questions_free","max_research_per_student_per_day","student_research_coin_fee","audience_categories","per_state_fee_ngn","multi_role_fee_ngn","include_location_in_reports"];
   const changes=(b.changes&&typeof b.changes==="object"?b.changes:{}) as Record<string,unknown>;
   if("audience_categories" in changes){
     const categories=changes.audience_categories;
