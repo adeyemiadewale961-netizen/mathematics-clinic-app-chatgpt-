@@ -427,6 +427,7 @@ export function CounselorScreen() {
   const [requestBusy, setRequestBusy] = useState(false);
   const [replyDrafts, setReplyDrafts] = useState<Record<string,string>>({});
   const [counselingVideos, setCounselingVideos] = useState<Array<{id:string;topic_key:string;title:string;youtube_video_id:string;thumbnail_url:string|null}>>([]);
+  const [counselingCategories, setCounselingCategories] = useState<Array<{category_key:string;label:string;sort_order:number}>>([]);
   const [selectedCounselingTopic, setSelectedCounselingTopic] = useState("");
   const lastRing = useRef("");
 
@@ -455,8 +456,13 @@ export function CounselorScreen() {
   useEffect(() => {
     let active = true;
     void (async () => {
-      if (!supabase) return;
-      const { data: links, error: linkError } = await supabase.from("mc_counseling_video_topics").select("video_id,topic_key");
+      if (!supabase || !me || !["student","parent","teacher"].includes(me.role)) return;
+      const { data: categoryRows, error: categoryError } = await supabase.from("mc_counseling_categories")
+        .select("category_key,label,sort_order").eq("audience_role", me.role).eq("active", true).order("sort_order");
+      if (categoryError) throw categoryError;
+      if (active) setCounselingCategories((categoryRows ?? []) as Array<{category_key:string;label:string;sort_order:number}>);
+      const { data: links, error: linkError } = await supabase.from("mc_counseling_video_topics")
+        .select("video_id,topic_key,audience_role").in("audience_role", [me.role, "all"]);
       if (linkError) throw linkError;
       const ids = [...new Set((links ?? []).map((row: {video_id:string}) => row.video_id))];
       if (!ids.length) { if (active) setCounselingVideos([]); return; }
@@ -464,14 +470,14 @@ export function CounselorScreen() {
         .select("id,title,youtube_video_id,thumbnail_url,is_published").in("id", ids).eq("is_published", true);
       if (videoError) throw videoError;
       const allowed = new Set((videos ?? []).map((video: {id:string}) => video.id));
-      const rows = (links ?? []).filter((row: {video_id:string}) => allowed.has(row.video_id)).flatMap((row: {video_id:string;topic_key:string}) => {
+      const rows = (links ?? []).filter((row: {video_id:string;audience_role:string}) => allowed.has(row.video_id) && (row.audience_role === "all" || row.audience_role === me.role)).flatMap((row: {video_id:string;topic_key:string;audience_role:string}) => {
         const video = (videos ?? []).find((item: {id:string}) => item.id === row.video_id);
         return video ? [{ id: video.id, topic_key: row.topic_key, title: video.title, youtube_video_id: video.youtube_video_id, thumbnail_url: video.thumbnail_url }] : [];
       });
       if (active) setCounselingVideos(rows);
-    })().catch((e) => { if (active) setError(e.message || "Counseling videos could not be loaded."); });
+    })().catch((e) => { if (active) setError(e.message || "Counselling videos could not be loaded."); });
     return () => { active = false; };
-  }, []);
+  }, [me?.role]);
 
   const sendCounselingMessage = async () => {
     const message = requestMessage.trim();
@@ -616,15 +622,13 @@ export function CounselorScreen() {
       ) : (
         <>
         <Card>
-          <h3 className="font-semibold">Counseling topics</h3>
-          <p className="mt-1 text-sm text-muted">Choose a topic to watch the videos selected by the clinic.</p>
+          <h3 className="font-semibold">Counselling</h3>
+          <p className="mt-1 text-sm text-muted">Choose a category to watch the videos selected for your ${me?.role ?? "account"} account.</p>
           <div className="mt-3 grid grid-cols-2 gap-2">
-            {[
-              {key:"academics",label:"ACADEMICS"},{key:"morals",label:"MORALS"},{key:"school_life",label:"SCHOOL LIFE"},{key:"home_life",label:"HOME LIFE"},{key:"street_life",label:"STREET LIFE"},
-            ].map((topic) => <button key={topic.key} type="button" onClick={() => setSelectedCounselingTopic(topic.key)} className={`rounded-xl border p-4 text-left text-sm font-semibold ${selectedCounselingTopic === topic.key ? "border-clinic bg-mist" : "border-line"}`}>{topic.label}<span className="mt-1 block text-xs font-normal text-muted">{counselingVideos.filter((video) => video.topic_key === topic.key).length} videos</span></button>)}
+            {counselingCategories.map((topic) => <button key={topic.category_key} type="button" onClick={() => setSelectedCounselingTopic(topic.category_key)} className={`rounded-xl border p-4 text-left text-sm font-semibold ${selectedCounselingTopic === topic.category_key ? "border-clinic bg-mist" : "border-line"}`}>{topic.label}<span className="mt-1 block text-xs font-normal text-muted">{counselingVideos.filter((video) => video.topic_key === topic.category_key).length} videos</span></button>)}
           </div>
           {selectedCounselingTopic ? <div className="mt-4 border-t border-line pt-3">
-            <h4 className="font-semibold">{({academics:"ACADEMICS",morals:"MORALS",school_life:"SCHOOL LIFE",home_life:"HOME LIFE",street_life:"STREET LIFE"} as Record<string,string>)[selectedCounselingTopic]}</h4>
+            <h4 className="font-semibold">{counselingCategories.find((topic) => topic.category_key === selectedCounselingTopic)?.label ?? "Counselling"}</h4>
             {counselingVideos.filter((video) => video.topic_key === selectedCounselingTopic).length === 0 ? <p className="mt-2 text-sm text-muted">No videos have been published for this topic yet.</p> : counselingVideos.filter((video) => video.topic_key === selectedCounselingTopic).map((video) => <div key={video.id} className="mt-3 rounded-xl border border-line p-3">{video.thumbnail_url ? <img src={video.thumbnail_url} alt="" className="mb-2 aspect-video w-full rounded-lg object-cover"/> : null}<p className="font-semibold text-sm">{video.title}</p><div className="mt-2 aspect-video overflow-hidden rounded-lg bg-black"><iframe className="h-full w-full" src={`https://www.youtube-nocookie.com/embed/${video.youtube_video_id}`} title={video.title} allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowFullScreen/></div></div>)}
           </div> : null}
         </Card>
