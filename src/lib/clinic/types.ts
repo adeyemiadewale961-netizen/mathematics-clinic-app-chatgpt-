@@ -434,7 +434,7 @@ export const TABS: { id: TabId; label: string; feature: FeatureId; root: Screen 
   { id: "competitions", label: "Competition", feature: "nav.competitions", root: { name: "competitions" } },
   { id: "assignments", label: "Tasks", feature: "nav.assignments", root: { name: "assignments" } },
   { id: "chat", label: "Mathematics Room", feature: "nav.chat", root: { name: "chat" } },
-  { id: "counselor", label: "Customer Care", feature: "nav.counselor", root: { name: "counselor" } },
+  { id: "counselor", label: "Counselling", feature: "nav.counselor", root: { name: "counselor" } },
   { id: "sponsor", label: "Ads", feature: "nav.sponsor", root: { name: "sponsor" } },
   { id: "guide", label: "Guide", feature: "nav.guide", root: { name: "guide" } },
   { id: "notifications", label: "Notifications", feature: "nav.notifications", root: { name: "notifications" } },
@@ -447,7 +447,7 @@ export const TABS: { id: TabId; label: string; feature: FeatureId; root: Screen 
   { id: "formula", label: "Formula", feature: "nav.formula", root: { name: "formula" } },
 ];
 
-export const DEFAULT_MAIN_TABS: TabId[] = ["home", "lessons", "competitions", "difficult", "progress", "leaderboard", "research", "formula"];
-export const DEFAULT_MORE_TABS: TabId[] = ["assignments", "chat", "counselor", "sponsor", "guide", "notifications", "ttt", "parents"];
+export const DEFAULT_MAIN_TABS: TabId[] = ["home", "lessons", "competitions", "difficult", "progress", "leaderboard", "research", "formula", "counselor"];
+export const DEFAULT_MORE_TABS: TabId[] = ["assignments", "chat", "sponsor", "guide", "notifications", "ttt", "parents"];
 
 export const DEFAULT_HIDDEN_TABS: TabId[] = [];
