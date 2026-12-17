@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Btn, Card, Field, Area } from "@/components/clinic/chrome";
-import { supabase } from "@/lib/auth/supabase-client";
+import { getAccessToken, supabase, supabasePublishableKey, supabaseUrl } from "@/lib/auth/supabase-client";
 import { useClinic } from "@/lib/clinic/store";
 
 type Question = { prompt: string; options: string[] };
@@ -51,7 +51,7 @@ export function ResearchScreen() {
   const [viewProject,setViewProject]=useState<Project|null>(null);
   const [reportCode,setReportCode]=useState("");
   const [reportData,setReportData]=useState<any>(null);
-  const isAdmin=me?.role==="lead"||me?.role==="director"||me?.role==="admin";
+  const isAdmin=["lead","director","admin"].includes(String(me?.role));
 
   const call=useCallback(async(action:string,extra:Record<string,unknown>={})=>{
     if(!supabase)throw new Error("Secure connection unavailable.");
@@ -129,7 +129,7 @@ export function ResearchScreen() {
   };
   const openResult=async(id:string)=>{setBusy(true);setReportData(null);try{const r=await call("report_data",{project_id:id});setReportData(r.report);setViewProject(projects.find(p=>p.id===id)||viewProject);setMessage("Paid research analysis loaded.");}catch(e){setMessage(e instanceof Error?e.message:"Pay ₦200 and wait for confirmation before viewing this result.");}finally{setBusy(false);}};
   const verifyResearchCode=async()=>{setBusy(true);setReportData(null);try{const r=await call("verify_report",{research_code:reportCode});setViewProject(r.project);setMessage("Research code verified. Pay the viewing fee to open its analysis.");}catch(e){setMessage(e instanceof Error?e.message:"Research code could not be verified.");}finally{setBusy(false);}};
-  const downloadResult=async(id:string)=>{if(!supabase){setMessage("Secure connection unavailable.");return;}setBusy(true);setMessage("");try{const{data,error}=await supabase.functions.invoke("clinic-research",{body:{action:"download_pdf",project_id:id},responseType:"blob"});if(error){let detail=error.message;const context=(error as any).context;if(context instanceof Response){try{const payload=await context.json();detail=payload.error||detail;}catch{/* Keep the SDK message. */}}throw new Error(detail||"The report could not be downloaded.");}if(!(data instanceof Blob)||data.size===0)throw new Error("The report document was empty.");const url=URL.createObjectURL(data);const link=document.createElement("a");link.href=url;link.download="Mathematics-Clinic-Nigeria-Research-"+id.slice(0,8)+".pdf";document.body.appendChild(link);link.click();link.remove();URL.revokeObjectURL(url);setMessage("Your official research document has been downloaded.");}catch(e){setMessage(e instanceof Error?e.message:"Pay and wait for confirmation before downloading.");}finally{setBusy(false);}};
+  const downloadResult=async(id:string)=>{if(!supabase){setMessage("Secure connection unavailable.");return;}setBusy(true);setMessage("");try{const token=await getAccessToken();if(!token)throw new Error("Sign in again to download this report.");const response=await fetch(`${supabaseUrl}/functions/v1/clinic-research`,{method:"POST",headers:{apikey:supabasePublishableKey,Authorization:`Bearer ${token}`,"Content-Type":"application/json"},body:JSON.stringify({action:"download_pdf",project_id:id})});if(!response.ok){let detail="The report could not be downloaded.";try{const payload=await response.json();detail=payload.error||detail;}catch{/* Keep the fallback message. */}throw new Error(detail);}const data=await response.blob();if(data.size===0)throw new Error("The report document was empty.");const url=URL.createObjectURL(data);const link=document.createElement("a");link.href=url;link.download="Mathematics-Clinic-Nigeria-Research-"+id.slice(0,8)+".pdf";document.body.appendChild(link);link.click();link.remove();URL.revokeObjectURL(url);setMessage("Your official research document has been downloaded.");}catch(e){setMessage(e instanceof Error?e.message:"Pay and wait for confirmation before downloading.");}finally{setBusy(false);}};
   const submit=async(kind:"submit"|"resubmit",id:string)=>{
     setBusy(true);setMessage("");
     try{await call(kind,{project_id:id});setMessage("Research sent to the Admin review queue.");await refresh();}
