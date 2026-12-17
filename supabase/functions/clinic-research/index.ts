@@ -39,7 +39,7 @@ Deno.serve(async(req:Request)=>{
   const{data:p}=await db.from("mc_research_projects").select("id,owner_user_id,owner_role,questions,duration_days,intensive,review_count").eq("id",id).maybeSingle();
   if(!p||(!["view_result","download_pdf"].includes(kind)&&p.owner_user_id!==uid)||(["view_result","download_pdf"].includes(kind)&&!["active","completed","approved"].includes(p.status)))return fail("Research project not found or not available for this action.",404);
   const price=kind==="extra_questions"?settings?.extra_question_fee_ngn:kind==="submission"?settings?.submission_fee_ngn:kind==="resubmission"?settings?.resubmission_fee_ngn:kind==="duration"?Number(settings?.duration_prices?.[String(p.duration_days)]||0):kind==="intensive"?settings?.intensive_fee_ngn:kind==="view_result"?settings?.result_view_fee_ngn:kind==="download_pdf"?settings?.result_pdf_fee_ngn:0;
-  if(p.owner_role==="student"&&kind!=="student_coin")return fail("Students use coins for research, not bank payments.",403);
+  if(account.account_role==="student"&&kind!=="student_coin")return fail("Students use coins for research, not bank payments.",403);
   if(kind==="student_coin"){
     if(account.account_role!=="student")return fail("Coin-funded research is reserved for student accounts.",403);
     const coins=Number(settings?.student_research_coin_fee||50);
@@ -70,7 +70,7 @@ Deno.serve(async(req:Request)=>{
   const{data,error}=await db.from("mc_research_assignments").select("id,project_id,status,assigned_at,completed_at,mc_research_projects(id,topic,questions,closes_at,owner_role)").eq("respondent_user_id",uid).eq("status","assigned").order("assigned_at",{ascending:true}).limit(100);if(error)return fail("Active research could not be loaded.",503);return reply({ok:true,assignments:data||[]});
  }
  if(action==="general_research"){
-  const{data,error}=await db.from("mc_research_projects").select("id,topic,status,published_at,closes_at,result_summary,owner_role").in("status",["active","completed","approved"]).order("published_at",{ascending:false}).limit(100);if(error)return fail("General research could not be loaded.",503);return reply({ok:true,projects:data||[]});
+  const{data,error}=await db.from("mc_research_projects").select("id,topic,status,published_at,closes_at,result_summary,owner_role").in("status",["active","completed"]).order("published_at",{ascending:false}).limit(100);if(error)return fail("General research could not be loaded.",503);return reply({ok:true,projects:data||[]});
  }
  if(action==="view_result"){
   const id=String(b.project_id||"");const{data:p}=await db.from("mc_research_projects").select("id,status,result_summary").eq("id",id).in("status",["active","completed","approved"]).maybeSingle();if(!p)return fail("Research result is not available.",404);
