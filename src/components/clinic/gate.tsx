@@ -141,6 +141,16 @@ export function Gate({ forcePasswordRecovery = false, onPasswordRecoveryComplete
   const [googleClinicId, setGoogleClinicId] = useState("");
   const [googlePin, setGooglePin] = useState("");
   const [googleLinkRequired, setGoogleLinkRequired] = useState(false);
+  const [googleSignInEnabled, setGoogleSignInEnabled] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    if (!supabase) return () => { active = false; };
+    void supabase.rpc("mc_google_signin_enabled").then(({ data, error }) => {
+      if (active) setGoogleSignInEnabled(!error && data === true);
+    }).catch(() => { if (active) setGoogleSignInEnabled(false); });
+    return () => { active = false; };
+  }, []);
   const [recoveryIdentifier, setRecoveryIdentifier] = useState("");
   const [recoveryChallengeId, setRecoveryChallengeId] = useState("");
   const [recoveryRequestId, setRecoveryRequestId] = useState("");
@@ -237,13 +247,14 @@ export function Gate({ forcePasswordRecovery = false, onPasswordRecoveryComplete
         <span className="block">Clinic</span>
       </h1>
       <p className="mt-2 text-center text-sm text-muted">
-        Sign in with Google, or use your registered phone number and 4-digit PIN.
+        {googleSignInEnabled ? "Sign in with Google, or use your registered phone number and 4-digit PIN." : "Sign in with your registered phone number and 4-digit PIN."}
       </p>
 
 
 
       {mode === "enter" ? (
         <div className="mt-6 space-y-4">
+          {googleSignInEnabled ? <>
           <button
             type="button"
             className="flex min-h-12 w-full items-center justify-center gap-3 rounded-xl border border-line bg-card px-4 py-3 text-sm font-bold"
@@ -297,7 +308,8 @@ export function Gate({ forcePasswordRecovery = false, onPasswordRecoveryComplete
             </form>
           ) : null}
 
-          <div className="flex items-center gap-3 text-xs text-muted"><span className="h-px flex-1 bg-line" /><span>OR</span><span className="h-px flex-1 bg-line" /></div>
+          </> : null}
+          {googleSignInEnabled ? <div className="flex items-center gap-3 text-xs text-muted"><span className="h-px flex-1 bg-line" /><span>OR</span><span className="h-px flex-1 bg-line" /></div> : null}
           <form className="space-y-3" onSubmit={async (event) => {
             event.preventDefault();
             primeAudio();
