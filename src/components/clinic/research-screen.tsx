@@ -74,7 +74,9 @@ export function ResearchScreen() {
   useEffect(()=>{if(!answerProject)return;try{const utterance=new SpeechSynthesisUtterance("Please be faithful with this question. It is for research purposes.");utterance.lang="en-NG";window.speechSynthesis?.cancel();window.speechSynthesis?.speak(utterance);}catch{/* Spoken reminder is optional on devices without speech support. */}},[answerProject]);
   if(!me)return null;
   const n=(key:string, fallback:number)=>Number(settings[key]??fallback);
-  const priceForDuration=Number((settings.duration_prices as Record<string,number>|undefined)?.[String(duration)]??(duration===7?1000:duration===14?2000:duration===21?3000:0));
+  const durationPriceMap=(settings.duration_prices as Record<string,number>|undefined)||{};
+  const durationOptions=[7,14,21,30,60,180,365].filter(d=>d<=21||Object.prototype.hasOwnProperty.call(durationPriceMap,String(d)));
+  const priceForDuration=Number(durationPriceMap[String(duration)]??0);
   const draftSnapshot=JSON.stringify({topic,questions,audience:me?.role==="student"?{}:{roles,levels,tracks,parent_age_bands:parentAges,teacher_science:teacherScience,mathematics_teachers_only:mathOnly},duration_days:duration,intensive});
   const save=async()=>{
     setBusy(true);setMessage("");
@@ -104,7 +106,13 @@ export function ResearchScreen() {
     setBusy(true);setMessage("");
     try{
       if(me.role==="student"){const coin=await call("request_payment",{project_id:p.id,payment_kind:"student_coin"});setMessage(coin.message||"Coins used for research.");await refresh();return;}
-      const kinds=[p.status==="review_required"?"resubmission":"submission",...(p.status==="review_required"?[]:["duration",...(p.intensive?["intensive"]:[])])];
+      const kinds:string[]=[];
+      if(p.status==="review_required"){if(n("resubmission_fee_ngn",200)>0)kinds.push("resubmission");}
+      else{
+        if(n("submission_fee_ngn",1000)>0)kinds.push("submission");
+        if(Number((settings.duration_prices as Record<string,number>|undefined)?.[String(p.duration_days)]??0)>0)kinds.push("duration");
+        if(p.intensive&&n("intensive_fee_ngn",5000)>0)kinds.push("intensive");
+      }
       for(const kind of kinds)await call("request_payment",{project_id:p.id,payment_kind:kind});
       setMessage("Required research fees have been sent to the Admin payment queue. Submission unlocks after confirmation.");
       await refresh();
@@ -170,7 +178,7 @@ export function ResearchScreen() {
         <p className="mt-1 text-xs text-muted">Example topic: Investigating the reasons for children’s failure in Mathematics. Respondents see the questions, not the research topic.</p>
         <label className="mt-3 block text-sm font-semibold">Research topic<textarea className="mt-1 min-h-20 w-full rounded-xl border border-line bg-card p-3 text-sm" value={topic} onChange={e=>setTopic(e.target.value)} placeholder="Enter your research topic"/></label>
         {questions.map((q,i)=><div key={i} className="mt-3 rounded-xl border border-line p-3"><p className="text-sm font-bold">Question {i+1}</p><Area className="mt-2" value={q.prompt} onChange={e=>setQuestions(xs=>xs.map((x,j)=>j===i?{...x,prompt:e.target.value}:x))} placeholder="My Mathematics teachers are always very scary."/><div className="mt-2 grid grid-cols-2 gap-2">{q.options.map((o,j)=><Field key={j} value={o} onChange={e=>setQuestions(xs=>xs.map((x,k)=>k===i?{...x,options:x.options.map((v,z)=>z===j?e.target.value:v)}:x))}/>)}</div></div>)}
-        <div className="mt-3 flex flex-wrap gap-2"><Btn tone="paper" disabled={questions.length>=100||busy||(!editing&&questions.length>=5)} onClick={()=>{if(me.role!=="student"&&questions.length>=5&&editing)void requestPayment("extra_questions",editing.id);setQuestions(x=>[...x,{prompt:"",options:[...OPTIONS]}]);}}>Add question ({questions.length<=5?questions.length+"/5":questions.length+" total"})</Btn><Btn tone="ghost" disabled={questions.length<=1} onClick={()=>setQuestions(x=>x.slice(0,-1))}>Remove last</Btn></div>
+        <div className="mt-3 flex flex-wrap gap-2"><Btn tone="paper" disabled={questions.length>=100||busy||(!editing&&questions.length>=5)} onClick={()=>{if(me.role!=="student"&&questions.length>=5&&editing&&n("extra_question_fee_ngn",1000)>0)void requestPayment("extra_questions",editing.id);setQuestions(x=>[...x,{prompt:"",options:[...OPTIONS]}]);}}>Add question ({questions.length<=5?questions.length+"/5":questions.length+" total"})</Btn><Btn tone="ghost" disabled={questions.length<=1} onClick={()=>setQuestions(x=>x.slice(0,-1))}>Remove last</Btn></div>
         {questions.length>=5?<p className="text-xs text-muted">More than five questions requires the additional-question fee (₦{n("extra_question_fee_ngn",1000)}).</p>:null}
         {me.role!=="student"?<div className="mt-4 space-y-2 border-t border-line pt-3">
           <p className="font-semibold text-sm">Intended audience</p>
@@ -181,7 +189,7 @@ export function ResearchScreen() {
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={mathOnly} onChange={e=>setMathOnly(e.target.checked)}/>Mathematics teachers only</label>
           <label className="block text-sm">Teacher group<select className="mt-1 w-full rounded-xl border border-line bg-card p-2" value={teacherScience} onChange={e=>setTeacherScience(e.target.value as typeof teacherScience)}><option value="all">All teachers</option><option value="science">Science teachers</option><option value="non_science">Non-science teachers</option></select></label>
         </div>:<p className="mt-3 text-xs text-muted">Student research is routed to student peers selected by the Director and paid for with coins only.</p>}
-        <label className="mt-3 block text-sm">Research duration<select className="mt-1 w-full rounded-xl border border-line bg-card p-2" value={duration} onChange={e=>setDuration(Number(e.target.value))}>{[7,14,21,30,60,180,365].map(d=><option key={d} value={d}>{d===7?"1 week":d===14?"2 weeks":d===21?"3 weeks":d===30?"1 month":d===60?"2 months":d===180?"6 months":"1 year"}</option>)}</select></label>
+        <label className="mt-3 block text-sm">Research duration<select className="mt-1 w-full rounded-xl border border-line bg-card p-2" value={duration} onChange={e=>setDuration(Number(e.target.value))}>{durationOptions.map(d=><option key={d} value={d}>{d===7?"1 week":d===14?"2 weeks":d===21?"3 weeks":d===30?"1 month":d===60?"2 months":d===180?"6 months":"1 year"}</option>)}</select></label>
         {me.role!=="student"?<label className="mt-2 flex items-center gap-2 text-sm"><input type="checkbox" checked={intensive} onChange={e=>setIntensive(e.target.checked)}/>Intensive Research · extra ₦{n("intensive_fee_ngn",5000)}</label>:null}
         <p className="mt-2 text-xs text-muted">Initial duration fee: ₦{priceForDuration}. Admin can change all prices and reach rules.</p>
         <div className="mt-3 grid grid-cols-2 gap-2"><Btn tone="paper" disabled={busy||!topic.trim()||questions.some(q=>!q.prompt.trim())} onClick={()=>void save()}>{busy?"Saving…":"Save draft"}</Btn>{editing?<Btn disabled={busy} onClick={()=>void requestProjectFees(editing)}>{me.role==="student"?"Use coins":"Request required fees"}</Btn>:<Btn disabled>Save draft first</Btn>}</div>
