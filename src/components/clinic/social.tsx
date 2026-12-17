@@ -2000,15 +2000,6 @@ export function ParentScreen() {
       setCoinRequestStatus("");
       if (newPending.length) {
         const names = newPending.map((request) => request.child_name).join(", ");
-        const announcement = new SpeechSynthesisUtterance(
-          newPending.length === 1
-            ? `New coin request from ${names}.`
-            : `You have ${newPending.length} new coin requests from ${names}.`,
-        );
-        if ("speechSynthesis" in window) {
-          window.speechSynthesis.cancel();
-          window.speechSynthesis.speak(announcement);
-        }
         if ("Notification" in window && Notification.permission === "granted") {
           new Notification("Mathematics Clinic coin request", {
             body: newPending.length === 1 ? `${names} requested coins.` : `${newPending.length} children requested coins.`,
@@ -2144,12 +2135,8 @@ export function ParentScreen() {
           </div>
           <p className="mt-3 font-semibold">Coin requests from your children</p>
           <Btn className="mt-2" tone="ghost" onClick={() => {
-            if ("speechSynthesis" in window) {
-              window.speechSynthesis.cancel();
-              window.speechSynthesis.speak(new SpeechSynthesisUtterance("Mathematics Clinic voice alerts are enabled."));
-            }
             if ("Notification" in window && Notification.permission === "default") void Notification.requestPermission();
-          }}>Enable voice alerts</Btn>
+          }}>Enable phone notifications</Btn>
           {coinRequestStatus ? <p className="mt-2 text-xs text-miss">{coinRequestStatus}</p> : null}
           {coinRequests.length === 0 && !coinRequestStatus ? <p className="mt-2 text-sm text-muted">No coin requests yet.</p> : null}
           {coinRequests.map((request) => (
