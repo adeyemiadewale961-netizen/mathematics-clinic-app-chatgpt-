@@ -72,7 +72,6 @@ export function ResearchScreen() {
     }
   },[tab,active,answerProject]);
   useEffect(()=>{if(!answerProject)return;try{const utterance=new SpeechSynthesisUtterance("Please be faithful with this question. It is for research purposes.");utterance.lang="en-NG";window.speechSynthesis?.cancel();window.speechSynthesis?.speak(utterance);}catch{/* Spoken reminder is optional on devices without speech support. */}},[answerProject]);
-  if(!me)return null;
   const n=(key:string, fallback:number)=>Number(settings[key]??fallback);
   const durationPriceMap=(settings.duration_prices as Record<string,number>|undefined)||{};
   const durationOptions=[7,14,21,30,60,180,365].filter(d=>d<=21||Object.prototype.hasOwnProperty.call(durationPriceMap,String(d)));
@@ -81,7 +80,7 @@ export function ResearchScreen() {
   const save=async()=>{
     setBusy(true);setMessage("");
     try{
-      const result=await call("save_draft",{project_id:editing?.id,topic,questions,audience:me.role==="student"?{}:{roles,levels,tracks,parent_age_bands:parentAges,teacher_science:teacherScience,mathematics_teachers_only:mathOnly},duration_days:duration,intensive});
+      const result=await call("save_draft",{project_id:editing?.id,topic,questions,audience:me?.role==="student"?{}:{roles,levels,tracks,parent_age_bands:parentAges,teacher_science:teacherScience,mathematics_teachers_only:mathOnly},duration_days:duration,intensive});
       setEditing(result.project);autoSaveKey.current=draftSnapshot;autoSaveFailedKey.current="";setMessage("Draft saved. You can continue editing before submission.");await refresh();
     }catch(e){setMessage(e instanceof Error?e.message:"Draft could not be saved.");}finally{setBusy(false);}
   };
@@ -97,6 +96,7 @@ export function ResearchScreen() {
     },1200);
     return()=>window.clearTimeout(timer);
   },[tab,draftSnapshot,editing?.id,busy,call,me?.role,topic,questions,roles,levels,tracks,parentAges,teacherScience,mathOnly,duration,intensive]);
+  if(!me)return null;
   const requestPayment=async(kind:string,id:string)=>{
     setBusy(true);setMessage("");
     try{const result=await call("request_payment",{project_id:id,payment_kind:kind});setMessage(result.message||("Payment request created: ₦"+result.amount_ngn));await refresh();}
