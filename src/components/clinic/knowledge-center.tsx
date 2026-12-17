@@ -49,12 +49,12 @@ export function HomeKnowledgeTicker() {
   useEffect(()=>{if(items.length<2)return;const delay=Math.max(3,Math.min(300,Number(items[index%items.length]?.seconds)||8))*1000;const timer=window.setTimeout(()=>setIndex(n=>(n+1)%items.length),delay);return()=>window.clearTimeout(timer);},[items,index]);
   if(!items.length)return <div className="overflow-hidden rounded-xl border border-line bg-mist px-3 py-2 text-center text-sm font-semibold text-navy">Let inspiration find expression. Keep learning, keep growing.</div>;
   const item=items[index%items.length];
-  return <button type="button" className="w-full overflow-hidden rounded-xl border border-clinic/30 bg-mist px-3 py-2 text-left" onClick={()=>{
+  return <><style>{`@keyframes mc-knowledge-marquee { 0% { transform: translateX(100%); } 100% { transform: translateX(-100%); } } .mc-knowledge-marquee { display:inline-block; min-width:max-content; animation:mc-knowledge-marquee 14s linear infinite; }`}</style><button type="button" className="w-full overflow-hidden rounded-xl border border-clinic/30 bg-mist px-3 py-2 text-left" onClick={()=>{
     if(item.kind==="formula"){try{localStorage.setItem("mc-formula-target",item.id);}catch{}}
     setTab("formula");
   }} aria-label="Open this formula or message in Mathematics Clinic">
     <div className="flex items-center gap-2"><span className="shrink-0 rounded-full bg-clinic/10 px-2 py-1 text-[10px] font-extrabold uppercase text-clinic">{item.kind==="formula"?"Formula":"Clinic message"}</span><span className="min-w-0 flex-1 truncate text-xs font-bold text-navy">{item.sub}</span><span className="shrink-0 text-[10px] text-muted">Tap to open</span></div>
-    <p className="mt-1 text-sm font-extrabold leading-snug text-navy">{item.body}</p>
+    <div className="mt-1 overflow-hidden whitespace-nowrap"><span className="mc-knowledge-marquee text-sm font-extrabold leading-snug text-navy">{item.body}</span></div>
     <p className="mt-1 truncate text-[10px] font-semibold text-muted">{item.label}</p>
   </button>;
 }
@@ -85,7 +85,7 @@ export function StudentDoYouKnowPopup() {
   if(!open||!fact)return null;
   return <div className="fixed inset-0 z-[95] flex items-center justify-center bg-black/60 p-4" role="dialog" aria-modal="true" aria-labelledby="mc-dyk-title">
     <Card className="w-full max-w-sm space-y-3">
-      <div className="flex items-center gap-2 text-clinic"><Lightbulb className="size-5"/><span className="text-xs font-extrabold uppercase tracking-wide">A little knowledge for today</span></div>
+      <div className="flex items-center justify-between gap-2"><div className="flex items-center gap-2 text-clinic"><Lightbulb className="size-5"/><span className="text-xs font-extrabold uppercase tracking-wide">A little knowledge for today</span></div><button type="button" aria-label="Close knowledge pop-up" className="rounded-full px-2 py-1 text-lg font-bold text-muted" onClick={()=>setOpen(false)}>×</button></div>
       <h2 id="mc-dyk-title" className="font-display text-2xl font-extrabold text-navy">{fact.title}</h2>
       <p className="text-base font-semibold leading-relaxed text-ink">{fact.body}</p>
       {fact.explanation?<p className="rounded-xl bg-mist p-3 text-sm font-bold text-navy">{fact.explanation}</p>:null}
