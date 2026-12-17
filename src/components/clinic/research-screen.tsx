@@ -84,7 +84,6 @@ export function ResearchScreen() {
       setAnswerProject(active[0].mc_research_projects);
     }
   },[tab,active,answerProject]);
-  useEffect(()=>{if(!answerProject)return;try{const utterance=new SpeechSynthesisUtterance("Please be faithful with this question. It is for research purposes.");utterance.lang="en-NG";window.speechSynthesis?.cancel();window.speechSynthesis?.speak(utterance);}catch{/* Spoken reminder is optional on devices without speech support. */}},[answerProject]);
   const n=(key:string, fallback:number)=>Number(settings[key]??fallback);
   const durationPriceMap=(settings.duration_prices as Record<string,number>|undefined)||{};
   const durationOptions=[7,14,21,30,60,180,365].filter(d=>d<=21||Object.prototype.hasOwnProperty.call(durationPriceMap,String(d)));
