@@ -115,6 +115,7 @@ export type Screen =
   | { name: "profile" }
   | { name: "coins" }
   | { name: "notifications" }
+  | { name: "notification-detail"; id: string; source?: "announcement" | "security" }
   | { name: "directory" }
   | { name: "inspector"; userId: string }
   | { name: "associations" }
