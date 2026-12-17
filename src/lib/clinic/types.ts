@@ -19,7 +19,8 @@ export type TabId =
   | "ttt"
   | "parents"
   | "mentees"
-  | "research";
+  | "research"
+  | "formula";
 
 export const CHOICES: Choice[] = ["A", "B", "C", "D", "E"];
 
@@ -77,6 +78,7 @@ export const FEATURES = [
   { id: "nav.parents", label: "Parents area", group: "Navigation" },
   { id: "nav.mentees", label: "Teachers / Mentees area", group: "Navigation" },
   { id: "nav.research", label: "Research area", group: "Navigation" },
+  { id: "nav.formula", label: "Formula library", group: "Navigation" },
   { id: "assoc", label: "Associations", group: "Roles" },
   { id: "coins.desk", label: "Coin desk", group: "Desk" },
   { id: "directory", label: "People directory", group: "Desk" },
@@ -87,6 +89,8 @@ export type FeatureId = (typeof FEATURES)[number]["id"];
 export type Screen =
   | { name: "home" }
   | { name: "more" }
+  | { name: "formula" }
+  | { name: "knowledge-admin" }
   | { name: "difficult-assignment" }
   | { name: "practice" }
   | { name: "session" }
@@ -440,9 +444,10 @@ export const TABS: { id: TabId; label: string; feature: FeatureId; root: Screen 
   { id: "parents", label: "Parents", feature: "nav.parents", root: { name: "parents" } },
   { id: "mentees", label: "Teachers / Mentees", feature: "nav.mentees", root: { name: "mentees" } },
   { id: "research", label: "Research", feature: "nav.research", root: { name: "research" } },
+  { id: "formula", label: "Formula", feature: "nav.formula", root: { name: "formula" } },
 ];
 
-export const DEFAULT_MAIN_TABS: TabId[] = ["home", "lessons", "competitions", "difficult", "progress", "leaderboard", "research"];
+export const DEFAULT_MAIN_TABS: TabId[] = ["home", "lessons", "competitions", "difficult", "progress", "leaderboard", "research", "formula"];
 export const DEFAULT_MORE_TABS: TabId[] = ["assignments", "chat", "counselor", "sponsor", "guide", "notifications", "ttt", "parents"];
 
 export const DEFAULT_HIDDEN_TABS: TabId[] = [];
