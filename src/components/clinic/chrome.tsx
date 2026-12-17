@@ -37,7 +37,6 @@ import {
   Share2,
   Smile,
   Trophy,
-  Volume2,
   VolumeX,
   X,
 } from "lucide-react";
@@ -586,13 +585,7 @@ export function Shell({ children }: { children: ReactNode }) {
                 }}>
                 <Share2 className="size-4" />
               </button>
-              <button
-                className="inline-flex size-9 items-center justify-center rounded-full bg-white/15 text-white"
-                aria-label={tts ? "Mute reading" : "Read screens aloud"}
-                onClick={() => setLook({ tts: !tts })}
-              >
-                {tts ? <VolumeX className="size-5" /> : <Volume2 className="size-5" />}
-              </button>
+              <span className="inline-flex size-9 items-center justify-center rounded-full bg-white/10 text-white/60" role="img" aria-label="Mathematics Clinic voice is being prepared" title="Mathematics Clinic voice is being prepared"><VolumeX className="size-5" /></span>
               <button
                 className="inline-flex size-9 items-center justify-center rounded-full bg-white/15 text-xs font-bold text-white"
                 aria-label="Text size"
