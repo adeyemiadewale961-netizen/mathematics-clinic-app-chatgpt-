@@ -8,7 +8,7 @@ import { PayrollDesk } from "@/components/clinic/payroll";
 import { BankDesk } from "@/components/clinic/banktree";
 import { FeatureAudienceControls } from "@/components/clinic/feature-audience-controls";
 import { DirectorSecuritySettings } from "@/components/clinic/director-security";
-import { MultiplicationControls } from "@/components/clinic/admin";
+import { CounsellingLibraryManager, MultiplicationControls } from "@/components/clinic/admin";
 import { MultiplicationMusicControls } from "@/components/clinic/multiplication-music";
 import { HolidayManagement } from "@/components/clinic/holiday-management";
 type Branch={id:string;branch_code:string;branch_name:string;status:"active"|"archived"};
@@ -216,7 +216,7 @@ export function DirectorControlPanel(){
   {visitedTabs.has("pro")?<div hidden={tab!=="pro"}><DirectorFeaturePlan/></div>:null}
   {visitedTabs.has("payroll")?<div hidden={tab!=="payroll"}><PayrollDesk/></div>:null}
   {!loading&&tab==="competitions"?<Card><h3 className="font-semibold">Competition controls</h3><p className="mt-1 text-xs text-muted">Only the global Director can pause or resume a competition here. A reason is required and an in-app notice is created for participants.</p>{competitions.length?competitions.map(comp=><div key={comp.id} className="mt-3 rounded-xl border border-line p-3"><div className="flex items-start justify-between gap-2"><div><b>{comp.title}</b><p className="text-xs text-muted">{comp.competition_tier.replaceAll("_"," ")}{comp.state_code?" · "+comp.state_code:""} · Stage {comp.current_stage}</p></div><span className="text-xs text-muted">{comp.status}</span></div><textarea className="mt-2 w-full rounded-xl border border-line bg-card p-2 text-sm" rows={2} placeholder="Reason (10–500 characters)" value={reasons[comp.id]||""} onChange={e=>setReasons(v=>({...v,[comp.id]:e.target.value}))}/><Btn className="mt-2 w-full" tone={comp.status==="paused"?"paper":"ghost"} disabled={saving||reasons[comp.id]?.trim().length<10||!["active","scheduled","paused"].includes(comp.status)} onClick={()=>void run(()=>invoke("set_competition_status",{competition_id:comp.id,competition_action:comp.status==="paused"?"resume":"pause",reason:reasons[comp.id]}),comp.status==="paused"?"Competition resumed and participants notified.":"Competition paused and participants notified.")}>{comp.status==="paused"?"Resume competition":"Pause competition"}</Btn></div>):<p className="mt-2 text-sm text-muted">No competitions have been created yet. Once competitions exist, their status and controls will appear here.</p>}</Card>:null}
-  {visitedTabs.has("lessons")?<div hidden={tab!=="lessons"}><DirectorLessonAdmin/></div>:null}
+  {visitedTabs.has("lessons")?<div hidden={tab!=="lessons"} className="space-y-3"><DirectorLessonAdmin/><CounsellingLibraryManager/></div>:null}
   {visitedTabs.has("questionBank")?<div hidden={tab!=="questionBank"}><BankDesk/></div>:null}
   {visitedTabs.has("featureAccess")?<div hidden={tab!=="featureAccess"}><FeatureAudienceControls/></div>:null}
   {visitedTabs.has("ai")?<div hidden={tab!=="ai"}><DirectorAiAssistant/></div>:null}
