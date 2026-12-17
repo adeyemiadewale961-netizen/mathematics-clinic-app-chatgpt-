@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Bookmark, Lightbulb, Save, Trash2 } from "lucide-react";
+import { Bookmark, Lightbulb, Save, Search, Trash2 } from "lucide-react";
 import { Btn, Card, Field, Area } from "@/components/clinic/chrome";
 import { useClinic } from "@/lib/clinic/store";
 import { supabase } from "@/lib/auth/supabase-client";
@@ -108,6 +108,7 @@ export function FormulaScreen() {
   const setTab=useClinic(s=>s.setTab);
   const [items,setItems]=useState<Formula[]>([]);
   const [search,setSearch]=useState("");
+  const [searchOpen,setSearchOpen]=useState(false);
   const [selected,setSelected]=useState("");
   const [category,setCategory]=useState<"general"|"important"|"pinned">("general");
   const [pinned,setPinned]=useState<string[]>([]);
@@ -120,8 +121,8 @@ export function FormulaScreen() {
   const togglePin=(id:string)=>setPinned(current=>{const next=current.includes(id)?current.filter(x=>x!==id):[...current,id];try{localStorage.setItem("mc-formula-pins:"+String(me?.id??"guest"),JSON.stringify(next));}catch{/* Keep the in-memory pin. */}return next;});
   return <div className="space-y-3">
     <div className="flex items-center justify-between"><h2 className="font-display text-2xl font-extrabold text-navy">Formula Library</h2><Btn tone="ghost" onClick={()=>setTab("home")}>Home</Btn></div>
-    <label className="block text-sm font-semibold">Search formulas by a word or topic</label>
-    <input value={search} onChange={e=>{setSearch(e.target.value);setSelected("");}} placeholder="Search e.g. average, area, probability…" aria-label="Search formulas" className="min-h-12 w-full rounded-xl border border-line bg-card px-4 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-clinic"/>
+    <button type="button" onClick={()=>{setSearchOpen(v=>!v);setSelected("");}} className="flex min-h-11 w-full items-center justify-center gap-2 rounded-xl border border-clinic bg-card px-4 text-sm font-bold text-clinic"><Search className="size-4"/> Search formulas</button>
+    {searchOpen?<div className="space-y-1"><label className="block text-sm font-semibold">Type a word or topic</label><input autoFocus value={search} onChange={e=>{setSearch(e.target.value);setSelected("");}} placeholder="e.g. average, area, probability…" aria-label="Search formulas" className="min-h-12 w-full rounded-xl border border-line bg-card px-4 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-clinic"/><button type="button" className="text-xs font-semibold text-muted underline" onClick={()=>{setSearch("");setSearchOpen(false);}}>Close search</button></div>:null}
     <div className="grid grid-cols-3 gap-1 rounded-xl bg-mist p-1">{([{id:"general",label:"General"},{id:"important",label:"Most important"},{id:"pinned",label:"Pinned"}] as const).map(item=><button key={item.id} onClick={()=>{setCategory(item.id);setSelected("");}} className={"min-h-10 rounded-lg px-1 text-xs font-bold "+(category===item.id?"bg-navy text-white":"text-ink")}>{item.label}{item.id==="pinned"?" ("+pinned.length+")":""}</button>)}</div>
     {active?<Card className="border-clinic"><div className="flex items-center justify-between gap-2"><span className="text-xs font-extrabold text-clinic">{active.id}</span><div className="flex items-center gap-3"><button onClick={()=>togglePin(active.id)} className="inline-flex items-center gap-1 text-xs font-bold text-clinic"><Bookmark className={"size-4 "+(pinned.includes(active.id)?"fill-current":"")}/>{pinned.includes(active.id)?"Pinned":"Pin formula"}</button><button className="text-xs font-bold text-muted underline" onClick={()=>setSelected("")}>Back to list</button></div></div>
       <h3 className="mt-3 text-xl font-extrabold text-navy">{active.title}</h3><p className="mt-1 text-xs text-muted">{active.section_title} · {active.topic}{active.subtopic?" · "+active.subtopic:""}</p>
