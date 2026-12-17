@@ -7,6 +7,7 @@ import { supabase } from "@/lib/auth/supabase-client";
 type LinkRequest = { id: string; other_name: string; other_clinic_id: string; can_accept: boolean; created_at: string };
 type Member = { id: string; clinic_id: string; full_name: string; academic_level: number | null; linked_at: string };
 type Task = { id: string; title: string; instructions: string; created_at: string; completed_at: string | null; other_name: string };
+type TeacherProfile = { status: string; solve_difficult_questions_opt_in: boolean; lapel_microphone_owned: boolean; lapel_microphone_verified_at: string | null; highest_degree: string; teacher_type: string; course_of_study: string; teaches_mathematics: boolean };
 
 export function TeacherHub() {
   const me = useClinic((state) => state.me());
@@ -19,6 +20,9 @@ export function TeacherHub() {
   const [requests, setRequests] = useState<LinkRequest[]>([]);
   const [members, setMembers] = useState<Member[]>([]);
   const [tasks, setTasks] = useState<Task[]>([]);
+  const [teacherProfile, setTeacherProfile] = useState<TeacherProfile | null>(null);
+  const [ownsMicrophone, setOwnsMicrophone] = useState(false);
+  const [microphoneNote, setMicrophoneNote] = useState("");
   const [enabled, setEnabled] = useState(true);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
@@ -37,6 +41,17 @@ export function TeacherHub() {
       const on = Boolean(setting.settings?.teacher_links_enabled);
       setEnabled(on);
       if (!on) { setRequests([]); setMembers([]); setTasks([]); setMessage("Teacher–student mentoring has been turned off by the Director."); return; }
+      if (teacher) {
+        const teacherStatus = await invoke("teacher_profile_status");
+        const profile = teacherStatus.profile as TeacherProfile;
+        setTeacherProfile(profile);
+        setOwnsMicrophone(profile.lapel_microphone_owned);
+        if (profile.status !== "approved") {
+          setRequests([]); setMembers([]); setTasks([]);
+          setMessage("Your teacher application is awaiting Director approval. Your mentoring area will open after approval.");
+          return;
+        }
+      }
       const [requestResult, memberResult, taskResult] = await Promise.all([
         invoke("list_link_requests"),
         invoke(teacher ? "list_mentees" : "list_mentors"),
@@ -76,6 +91,20 @@ export function TeacherHub() {
 
   return <div className="space-y-3">
     <div className="flex items-center gap-2"><Users className="size-6 text-clinic"/><div><h2 className="font-display text-3xl text-navy">{teacher ? "Students / Mentees" : "Teachers / Mentors"}</h2><p className="text-xs text-muted">{teacher ? "Connect with students who have confirmed you as their mentor." : "Connect with teachers who can guide and support your learning."}</p></div></div>
+    {teacher && teacherProfile?.solve_difficult_questions_opt_in ? <Card>
+      <p className="font-semibold">Solve Difficult Questions to Earn</p>
+      <p className="mt-1 text-xs text-muted">Your solver opt-in is recorded. Paid solver eligibility also requires Director approval and a Director-verified lapel microphone. The current assignment intake and private solution-delivery workflow are not yet released, so this registration does not create an order or payment.</p>
+      {teacherProfile.lapel_microphone_verified_at ? <p className="mt-2 text-sm font-semibold text-clinic">Lapel microphone verified by the Director.</p> : teacherProfile.lapel_microphone_owned ? <p className="mt-2 text-sm text-muted">You have declared ownership. Waiting for Director verification.</p> : <div className="mt-3 space-y-2">
+        <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1 size-4" checked={ownsMicrophone} onChange={(event)=>setOwnsMicrophone(event.target.checked)}/><span>I confirm that I own a lapel microphone for clear teaching and solution recordings.</span></label>
+        <Field value={microphoneNote} onChange={(event)=>setMicrophoneNote(event.target.value)} placeholder="Optional note about your microphone"/>
+        <Btn className="w-full" disabled={busy || !ownsMicrophone} onClick={()=>void run(async()=>{
+          if(!supabase) throw new Error("Secure connection unavailable.");
+          const {data,error}=await supabase.functions.invoke("assignment-teacher",{body:{action:"declare_lapel_microphone",owned:true,note:microphoneNote}});
+          if(error || data?.error) throw new Error(data?.error || error?.message || "Declaration could not be saved.");
+          setMessage(data?.message || "Declaration saved. The Director must verify it.");
+        })}>Submit microphone ownership declaration</Btn>
+      </div>}
+    </Card> : null}
     {!enabled ? <Card><p className="font-semibold">Mentoring connections are currently disabled</p><p className="mt-1 text-sm text-muted">The Director can turn teacher–student connections back on. Your existing records are preserved.</p></Card> : <>
       <Card>
         <p className="font-semibold">{teacher ? "Connect a student" : "Request a teacher as your mentor"}</p>
