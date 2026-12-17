@@ -129,6 +129,14 @@ Deno.serve(async(req:Request)=>{
   const rows=chosen.map((x:any)=>({project_id:id,respondent_user_id:x.user_id,respondent_clinic_id:x.clinic_id}));const{error:assignError}=await db.from("mc_research_assignments").upsert(rows,{onConflict:"project_id,respondent_user_id",ignoreDuplicates:true});if(assignError)return fail("Research audience could not be assigned.",503);
   const{data:published,error:pubError}=await db.from("mc_research_projects").update({status:"active",result_view_price_ngn:resultViewPrice,result_pdf_price_ngn:resultPdfPrice,audience:{roles,levels,tracks,parent_age_bands:b.parent_age_bands||[],teacher_science:b.teacher_science||"all",mathematics_teachers_only:b.mathematics_teachers_only===true,max_recipients:cap},published_at:new Date().toISOString(),closes_at:closes,updated_at:new Date().toISOString()}).eq("id",id).select("*").single();if(pubError)return fail("Research was assigned but its publication record could not be saved.",503);return reply({ok:true,project:published,recipients:chosen.length});
  }
+ if(action==="admin_update_project_prices"){
+  if(!await adminCheck())return fail("Director access is required.",403);
+  const id=String(b.project_id||""),view=Number(b.result_view_price_ngn),pdf=Number(b.result_pdf_price_ngn);
+  if(!id||!Number.isInteger(view)||view<0||view>1000000||!Number.isInteger(pdf)||pdf<0||pdf>1000000)return fail("Enter valid non-negative result and PDF prices.");
+  const{data,error}=await db.from("mc_research_projects").update({result_view_price_ngn:view,result_pdf_price_ngn:pdf,updated_at:new Date().toISOString()}).eq("id",id).in("status",["active","completed","approved"]).select("id,result_view_price_ngn,result_pdf_price_ngn").maybeSingle();
+  if(error||!data)return fail("Research result prices could not be updated.",503);
+  return reply({ok:true,project:data});
+ }
  if(action==="admin_payments"){
   if(!await adminCheck())return fail("Director access is required.",403);
   const{data,error}=await db.from("mc_research_payments").select("*,mc_research_projects(topic,owner_role)").eq("status","pending").order("created_at",{ascending:true}).limit(200);
