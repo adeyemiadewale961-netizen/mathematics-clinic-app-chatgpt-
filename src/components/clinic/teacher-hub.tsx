@@ -114,8 +114,8 @@ export function TeacherHub() {
     </Card> : null}
     {teacher && teacherProfile?.status === "approved" && capacityInfo ? <Card>
       <div className="flex items-center justify-between gap-2"><p className="font-semibold">Mentee capacity</p><span className="text-sm font-bold">{capacityInfo.active_mentees} / {capacityInfo.capacity}</span></div>
-      <p className="mt-1 text-xs text-muted">The standard limit is 20 active students. Initial expansion fee: ₦{capacityInfo.expansion_price_ngn.toLocaleString()}. A Director confirms payment before increasing your limit.</p>
-      <label className="mt-3 block text-sm font-semibold">New maximum number of active mentees<Field className="mt-1" type="number" min={Math.max(21,capacityInfo.capacity+1)} max="10000" value={requestedCapacity} onChange={e=>setRequestedCapacity(e.target.value)}/></label>
+      <p className="mt-1 text-xs text-muted">Your current maximum is {capacityInfo.capacity} active students. Initial expansion fee: ₦{capacityInfo.expansion_price_ngn.toLocaleString()}. A Director confirms payment before increasing your limit.</p>
+      <label className="mt-3 block text-sm font-semibold">New maximum number of active mentees<Field className="mt-1" type="number" min={capacityInfo.capacity+1} max="10000" value={requestedCapacity} onChange={e=>setRequestedCapacity(e.target.value)}/></label>
       <Btn className="mt-2 w-full" disabled={busy||Number(requestedCapacity)<=capacityInfo.capacity||Number(requestedCapacity)>10000} onClick={()=>void run(async()=>{const result=await invoke("request_capacity_expansion",{requested_capacity:Number(requestedCapacity)});setMessage(result.message||"Capacity request saved.");})}>Request paid capacity increase · ₦{capacityInfo.expansion_price_ngn.toLocaleString()}</Btn>
       {capacityInfo.requests?.slice(0,3).map(r=><p key={r.id} className="mt-2 text-xs text-muted">Requested limit {r.requested_capacity} · payment {r.payment_status} · approval {r.status}</p>)}
     </Card>:null}
