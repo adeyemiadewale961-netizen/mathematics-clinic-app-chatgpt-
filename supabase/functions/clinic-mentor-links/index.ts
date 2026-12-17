@@ -53,6 +53,14 @@ Deno.serve(async (request: Request) => {
   let enabled: { parent_links_enabled: boolean; teacher_links_enabled: boolean };
   try { enabled = await settings(); } catch (error) { return json({ error: error instanceof Error ? error.message : "Settings unavailable." }, 503); }
   if (!enabled.teacher_links_enabled && body.action !== "relationship_settings") return json({ error: "Teacher–student mentoring has been temporarily disabled by the Director." }, 403);
+  if (body.action === "teacher_profile_status") {
+    if (own.account_role !== "teacher") return json({ error: "Teacher profile information is available only to teacher accounts." }, 403);
+    const { data: profile, error } = await admin.from("mc_teacher_profiles")
+      .select("status,highest_degree,teacher_type,course_of_study,teaches_mathematics,solve_difficult_questions_opt_in,lapel_microphone_owned,lapel_microphone_verified_at")
+      .eq("user_id", userId).maybeSingle();
+    if (error || !profile) return json({ error: "Your teacher application could not be loaded." }, 503);
+    return json({ ok: true, profile });
+  }
   if (own.account_role === "teacher" && !await approvedTeacher(own.clinic_id)) {
     return json({ error: "Your teacher registration is awaiting Director approval. You will be able to link and mentor students after approval." }, 403);
   }
