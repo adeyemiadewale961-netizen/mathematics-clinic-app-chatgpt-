@@ -37,6 +37,8 @@ Deno.serve(async (request: Request) => {
     await admin.from("mc_notifications").insert({ user_id: recipient, category: "teacher_mentoring", title, body: message, payload, scheduled_for: new Date().toISOString(), idempotency_key: key });
   };
   const approvedTeacher = async (clinicId: string) => {
+    const { data: account } = await admin.from("mc_clinic_accounts").select("account_role,account_status").eq("clinic_id", clinicId).maybeSingle();
+    if (account?.account_role !== "teacher" || account.account_status !== "active") return null;
     const { data: teacherIdentity } = await admin.from("mc_clinic_auth_identities").select("user_id").eq("clinic_id", clinicId).eq("identity_kind", "phone_pin").maybeSingle();
     if (!teacherIdentity?.user_id) return null;
     const { data: profile } = await admin.from("mc_teacher_profiles").select("status").eq("user_id", teacherIdentity.user_id).maybeSingle();
@@ -121,7 +123,9 @@ Deno.serve(async (request: Request) => {
       return json({ ok: true, message: "The request was declined." });
     }
     const teacherClinic = link.teacher_clinic_id;
-    if (!await approvedTeacher(teacherClinic)) return json({ error: "The teacher must be approved by the Director before the link can be activated." }, 403);
+    if (!await approvedTeacher(teacherClinic)) return json({ error: "The teacher must be active and approved by the Director before the link can be activated." }, 403);
+    const { data: studentAccount } = await admin.from("mc_clinic_accounts").select("account_role,account_status").eq("clinic_id", link.student_clinic_id).maybeSingle();
+    if (studentAccount?.account_role !== "student" || studentAccount.account_status !== "active") return json({ error: "The student account is no longer active." }, 409);
     const { error: updateError } = await admin.from("mc_teacher_student_links").update({ status: "active", confirmed_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq("id", requestId).eq("status", "pending_confirmation");
     if (updateError) return json({ error: "The mentoring link could not be activated." }, 503);
     const { data: otherIdentity } = await admin.from("mc_clinic_auth_identities").select("user_id").eq("clinic_id", otherClinic).eq("identity_kind", "phone_pin").maybeSingle();
