@@ -17,7 +17,7 @@ export function ResearchScreen() {
   const [projects,setProjects]=useState<Project[]>([]);
   const [active,setActive]=useState<Assignment[]>([]);
   const [queue,setQueue]=useState<Project[]>([]);\n  const [payments,setPayments]=useState<Array<Record<string,unknown>>>([]);
-  const [settings,setSettings]=useState<Settings>({});
+  const [settings,setSettings]=useState<Settings>({});\n  const [durationPricesText,setDurationPricesText]=useState("{}");
   const [editing,setEditing]=useState<Project|null>(null);
   const [topic,setTopic]=useState("");
   const [questions,setQuestions]=useState<Question[]>([{prompt:"",options:[...OPTIONS]}]);
@@ -52,12 +52,12 @@ export function ResearchScreen() {
         (me.role==="lead"||me.subAdmin)?call("admin_list"):Promise.resolve({projects:[]}),
         (me.role==="lead"||me.subAdmin)?call("admin_payments"):Promise.resolve({payments:[]})
       ]);
-      setSettings(s.settings||{});setProjects(m.projects||[]);setActive(a.assignments||[]);setQueue(q.projects||[]);setPayments(pay.payments||[]);
+      setSettings(s.settings||{});setDurationPricesText(JSON.stringify(s.settings?.duration_prices||{},null,2));setProjects(m.projects||[]);setActive(a.assignments||[]);setQueue(q.projects||[]);setPayments(pay.payments||[]);
       if(tab==="general")setProjects(g.projects||[]);
       setMessage("");
     }catch(e){setMessage(e instanceof Error?e.message:"Research could not be loaded.");}
   },[me?.id,me?.role,me?.subAdmin,call,tab]);
-  useEffect(()=>{void refresh();},[refresh]);
+  useEffect(()=>{void refresh();},[refresh]);\n  useEffect(()=>{if(!answerProject)return;try{const utterance=new SpeechSynthesisUtterance("Please be faithful with this question. It is for research purposes.");utterance.lang="en-NG";window.speechSynthesis?.cancel();window.speechSynthesis?.speak(utterance);}catch{/* Spoken reminder is optional on devices without speech support. */}},[answerProject?.id]);
   if(!me)return null;
   const n=(key:string, fallback:number)=>Number(settings[key]??fallback);
   const priceForDuration=Number((settings.duration_prices as Record<string,number>|undefined)?.[String(duration)]??(duration===7?1000:duration===14?2000:duration===21?3000:0));
@@ -88,7 +88,7 @@ export function ResearchScreen() {
   const review=async(p:Project,decision:"approve"|"review"|"reject")=>{
     setBusy(true);try{await call("admin_review",{project_id:p.id,decision,note:reviewNotes[p.id]||""});setMessage("Review decision saved.");await refresh();}catch(e){setMessage(e instanceof Error?e.message:"Review failed.");}finally{setBusy(false);}
   };
-  const confirmPayment=async(id:string)=>{setBusy(true);try{await call("admin_confirm_payment",{payment_id:id,confirmed:true});setMessage("Payment confirmed.");await refresh();}catch(e){setMessage(e instanceof Error?e.message:"Payment could not be confirmed.");}finally{setBusy(false);}};\n  const publish=async(p:Project)=>{
+  const saveResearchSettings=async()=>{setBusy(true);try{let duration_prices:Record<string,number>={};try{duration_prices=JSON.parse(durationPricesText);}catch{throw new Error("Enter valid JSON for duration prices.");}const changes:Record<string,unknown>={duration_prices};for(const k of ["extra_question_fee_ngn","submission_fee_ngn","resubmission_fee_ngn","result_view_fee_ngn","result_pdf_fee_ngn","intensive_fee_ngn","max_research_per_student_per_day","student_research_coin_fee"])changes[k]=Number(settings[k]);await call("admin_settings_update",{changes});setMessage("Research prices and distribution settings saved.");await refresh();}catch(e){setMessage(e instanceof Error?e.message:"Research settings could not be saved.");}finally{setBusy(false);}};\n  const confirmPayment=async(id:string)=>{setBusy(true);try{await call("admin_confirm_payment",{payment_id:id,confirmed:true});setMessage("Payment confirmed.");await refresh();}catch(e){setMessage(e instanceof Error?e.message:"Payment could not be confirmed.");}finally{setBusy(false);}};\n  const publish=async(p:Project)=>{
     setBusy(true);try{const result=await call("admin_publish",{project_id:p.id,roles,levels,tracks,parent_age_bands:parentAges,teacher_science:teacherScience,mathematics_teachers_only:mathOnly,max_recipients:Number(maxRecipients)||100,duration_days:p.duration_days});setMessage("Research published to "+result.recipients+" eligible respondents.");await refresh();}catch(e){setMessage(e instanceof Error?e.message:"Publishing failed.");}finally{setBusy(false);}
   };
   const submitAnswers=async()=>{
@@ -106,7 +106,7 @@ export function ResearchScreen() {
       {active.length===0?<Card><p className="text-sm text-muted">No active research is assigned to you right now.</p></Card>:active.map(a=><Card key={a.id}><p className="font-semibold">{a.mc_research_projects?.topic||"Research questionnaire"}</p><p className="mt-1 text-xs text-muted">Please complete this questionnaire. Your assigned research remains here until you submit it.</p><Btn className="mt-3 w-full" onClick={()=>{setAnswerProject(a.mc_research_projects);setAnswers({});}}>Open questionnaire</Btn></Card>)}
     </div>:null}
     {tab==="active"&&answerProject?<Card>
-      <p className="font-semibold">{answerProject.topic}</p><p className="text-xs text-muted">Please be faithful with this question. It is for research purposes.</p>
+      <p className="font-semibold">Research questionnaire</p><p className="text-xs text-muted">Please be faithful with this question. It is for research purposes.</p>
       {answerProject.questions.map((q,i)=><div key={i} className="mt-4 border-t border-line pt-3"><p className="font-medium">{i+1}. {q.prompt}</p><div className="mt-2 space-y-2">{q.options.map(o=><label key={o} className="flex items-center gap-2 text-sm"><input type="radio" name={"q"+i} checked={answers[String(i)]===o} onChange={()=>setAnswers(x=>({...x,[String(i)]:o}))}/>{o}</label>)}</div></div>)}
       <Btn className="mt-4 w-full" disabled={busy||answerProject.questions.some((_,i)=>!answers[String(i)])} onClick={()=>void submitAnswers()}>{busy?"Submitting…":"Submit completed research"}</Btn>
     </Card>:null}
@@ -140,7 +140,7 @@ export function ResearchScreen() {
       <h3 className="font-semibold">Director research review queue</h3>
       {queue.map(p=><Card key={p.id}><p className="font-semibold">{p.topic}</p><p className="text-xs text-muted">{p.owner_role} · {p.questions?.length||0} questions · review cycle {p.review_count||0}</p><Btn className="mt-2" tone="ghost" onClick={()=>{const a=p.audience||{};setRoles(Array.isArray(a.roles)?a.roles as string[]:["student"]);setLevels(Array.isArray(a.levels)?a.levels as number[]:[1,2,3]);setTracks(Array.isArray(a.tracks)?a.tracks as string[]:["Science","Arts","Commercial"]);setParentAges(Array.isArray(a.parent_age_bands)?a.parent_age_bands as string[]:AGE_BANDS.map(x=>x.id));setTeacherScience((a.teacher_science as typeof teacherScience)||"all");setMathOnly(a.mathematics_teachers_only===true);}}>Load researcher’s audience selections</Btn><Area className="mt-2" value={reviewNotes[p.id]||""} onChange={e=>setReviewNotes(x=>({...x,[p.id]:e.target.value}))} placeholder="Note to researcher (required when returning for review)"/><div className="mt-2 flex flex-wrap gap-2"><Btn disabled={busy} onClick={()=>void review(p,"approve")}>Approve</Btn><Btn tone="paper" disabled={busy||!reviewNotes[p.id]?.trim()} onClick={()=>void review(p,"review")}>Return for review</Btn><Btn tone="ghost" disabled={busy} onClick={()=>void review(p,"reject")}>Reject</Btn></div>{p.status==="approved"?<div className="mt-3 space-y-2"><p className="text-sm font-semibold">Publish audience</p><Field value={maxRecipients} onChange={e=>setMaxRecipients(e.target.value)} placeholder="Maximum recipients"/><Btn className="w-full" onClick={()=>void publish(p)}>Publish to selected audience</Btn></div>:null}</Card>)}
       <Card><p className="font-semibold">Research payment confirmations</p>{payments.length?payments.map((payment:any)=><div key={String(payment.id)} className="mt-2 rounded-xl border border-line p-3"><p className="text-sm font-semibold">{String(payment.payment_kind).replaceAll("_"," ")} · {String((payment.mc_research_projects as any)?.topic||"Research")}</p><p className="text-xs text-muted">₦{Number(payment.amount_ngn||0).toLocaleString()} · {Number(payment.amount_coins||0)} coins · {String(payment.status)}</p><Btn className="mt-2" disabled={busy} onClick={()=>void confirmPayment(String(payment.id))}>Confirm payment received</Btn></div>):<p className="mt-2 text-sm text-muted">No pending research payments.</p>}</Card>
-      <Card><p className="font-semibold">Research pricing controls</p><p className="text-xs text-muted">Current starting fees are visible below. Admin configuration controls are served by the research backend and can be extended in Director settings.</p>{["extra_question_fee_ngn","submission_fee_ngn","resubmission_fee_ngn","result_view_fee_ngn","result_pdf_fee_ngn","intensive_fee_ngn","max_research_per_student_per_day"].map(k=><p key={k} className="text-sm">{k.replaceAll("_"," ")}: {String(settings[k]??"—")}</p>)}</Card>
+      <Card><p className="font-semibold">Research pricing and distribution controls</p><p className="text-xs text-muted">All fees and respondent limits are editable by the Director.</p><div className="mt-2 grid grid-cols-2 gap-2">{["extra_question_fee_ngn","submission_fee_ngn","resubmission_fee_ngn","result_view_fee_ngn","result_pdf_fee_ngn","intensive_fee_ngn","max_research_per_student_per_day","student_research_coin_fee"].map(k=><label key={k} className="text-xs font-semibold">{k.replaceAll("_"," ")}<Field className="mt-1" type="number" value={String(settings[k]??0)} onChange={e=>setSettings(x=>({...x,[k]:Number(e.target.value)}))}/></label>)}</div><label className="mt-3 block text-xs font-semibold">Duration prices (JSON: days → naira)<Area className="mt-1" value={durationPricesText} onChange={e=>setDurationPricesText(e.target.value)}/></label><Btn className="mt-2 w-full" disabled={busy} onClick={()=>void saveResearchSettings()}>Save Research settings</Btn></Card>
     </div>:null}
   </div>;
 }
