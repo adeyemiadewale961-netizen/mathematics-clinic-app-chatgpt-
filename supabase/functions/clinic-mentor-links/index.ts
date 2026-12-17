@@ -126,9 +126,15 @@ Deno.serve(async (request: Request) => {
     if ((wantsMentees && own.account_role !== "teacher") || (!wantsMentees && own.account_role !== "student")) return json({ error: "This list is not available to your account role." }, 403);
     const column = wantsMentees ? "teacher_clinic_id" : "student_clinic_id";
     const otherColumn = wantsMentees ? "student_clinic_id" : "teacher_clinic_id";
-    const { data, error } = await admin.from("mc_teacher_student_links").select("id," + otherColumn + ",created_at").eq(column, own.clinic_id).eq("status", "active").order("created_at", { ascending: true }).limit(500);
-    if (error) return json({ error: "Your mentoring connections could not be loaded." }, 503);
-    const list = await Promise.all((data ?? []).map(async (row) => {
+    const data: Record<string, unknown>[] = [];
+    for (let offset = 0; ; offset += 1000) {
+      const page = await admin.from("mc_teacher_student_links").select("id," + otherColumn + ",created_at")
+        .eq(column, own.clinic_id).eq("status", "active").order("created_at", { ascending: true }).range(offset, offset + 999);
+      if (page.error) return json({ error: "Your mentoring connections could not be loaded." }, 503);
+      data.push(...(page.data ?? []) as Record<string, unknown>[]);
+      if ((page.data ?? []).length < 1000) break;
+    }
+    const list = await Promise.all(data.map(async (row) => {
       const otherClinic = String((row as Record<string, unknown>)[otherColumn]);
       const { data: account } = await admin.from("mc_clinic_accounts").select("clinic_id,full_name,academic_level,academic_track").eq("clinic_id", otherClinic).eq("account_status", "active").maybeSingle();
       if (!account) return null;
