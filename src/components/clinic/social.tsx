@@ -1363,6 +1363,7 @@ export function NoticeScreen() {
 
               </button>
               {["family_link_request","parent_task","parent_task_completed","family_link_confirmed"].includes(String((notice.payload as Record<string, unknown> | undefined)?.type ?? "")) ? <div className="mt-2"><Btn tone="ghost" onClick={() => push({ name: "parents" })}>Open Parents / Children</Btn></div> : null}
+              {["mentor_link_request","mentor_task","mentor_task_completed","mentor_link_confirmed"].includes(String((notice.payload as Record<string, unknown> | undefined)?.type ?? "")) ? <div className="mt-2"><Btn tone="ghost" onClick={() => push({ name: "mentees" })}>Open Teachers / Mentees</Btn></div> : null}
             </Card>
           );
         })}
