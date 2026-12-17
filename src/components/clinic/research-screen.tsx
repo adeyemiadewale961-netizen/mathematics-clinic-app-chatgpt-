@@ -1,0 +1,144 @@
+import { useCallback, useEffect, useState } from "react";
+import { Btn, Card, Field, Area } from "@/components/clinic/chrome";
+import { supabase } from "@/lib/auth/supabase-client";
+import { useClinic } from "@/lib/clinic/store";
+
+type Question = { prompt: string; options: string[] };
+type Project = { id: string; topic: string; questions: Question[]; status: string; audience?: Record<string, unknown>; duration_days: number; intensive: boolean; review_count: number; reviewer_note?: string | null; closes_at?: string | null; result_summary?: string | null; owner_role?: string };
+type Assignment = { id: string; project_id: string; status: string; mc_research_projects: Project };
+type Settings = Record<string, unknown>;
+
+const OPTIONS = ["Very true", "True", "I don't think so", "This is not true"];
+const AGE_BANDS = [{id:"under30",label:"Under 30"},{id:"30_34",label:"30–34"},{id:"35_39",label:"35–39"},{id:"40_49",label:"40–49"},{id:"50_59",label:"50–59"},{id:"60_plus",label:"60 and above"}];
+
+export function ResearchScreen() {
+  const me = useClinic((s) => s.me());
+  const [tab,setTab]=useState<"active"|"general"|"mine">("active");
+  const [projects,setProjects]=useState<Project[]>([]);
+  const [active,setActive]=useState<Assignment[]>([]);
+  const [queue,setQueue]=useState<Project[]>([]);
+  const [settings,setSettings]=useState<Settings>({});
+  const [editing,setEditing]=useState<Project|null>(null);
+  const [topic,setTopic]=useState("");
+  const [questions,setQuestions]=useState<Question[]>([{prompt:"",options:[...OPTIONS]}]);
+  const [duration,setDuration]=useState(7);
+  const [intensive,setIntensive]=useState(false);
+  const [roles,setRoles]=useState<string[]>(["student"]);
+  const [levels,setLevels]=useState<number[]>([1,2,3]);
+  const [tracks,setTracks]=useState<string[]>(["Science","Arts","Commercial"]);
+  const [parentAges,setParentAges]=useState<string[]>(AGE_BANDS.map(x=>x.id));
+  const [teacherScience,setTeacherScience]=useState<"all"|"science"|"non_science">("all");
+  const [mathOnly,setMathOnly]=useState(false);
+  const [maxRecipients,setMaxRecipients]=useState("100");
+  const [answerProject,setAnswerProject]=useState<Project|null>(null);
+  const [answers,setAnswers]=useState<Record<string,string>>({});
+  const [message,setMessage]=useState("");
+  const [busy,setBusy]=useState(false);
+  const [reviewNotes,setReviewNotes]=useState<Record<string,string>>({});
+  const [viewProject,setViewProject]=useState<Project|null>(null);
+  const isAdmin=me?.role==="lead"||me?.subAdmin!==null;
+
+  const call=useCallback(async(action:string,extra:Record<string,unknown>={})=>{
+    if(!supabase)throw new Error("Secure connection unavailable.");
+    const{data,error}=await supabase.functions.invoke("clinic-research",{body:{action,...extra}});
+    if(error||!data?.ok)throw new Error(data?.error||error?.message||"Research request failed.");
+    return data;
+  },[]);
+  const refresh=useCallback(async()=>{
+    if(!me)return;
+    try{
+      const [s,m,a,g,q]=await Promise.all([
+        call("settings"),call("my_research"),call("active_research"),call("general_research"),
+        (me.role==="lead"||me.subAdmin)?call("admin_list"):Promise.resolve({projects:[]})
+      ]);
+      setSettings(s.settings||{});setProjects(m.projects||[]);setActive(a.assignments||[]);setQueue(q.projects||[]);
+      if(tab==="general")setProjects(g.projects||[]);
+      setMessage("");
+    }catch(e){setMessage(e instanceof Error?e.message:"Research could not be loaded.");}
+  },[me?.id,me?.role,me?.subAdmin,call,tab]);
+  useEffect(()=>{void refresh();},[refresh]);
+  if(!me)return null;
+  const n=(key:string, fallback:number)=>Number(settings[key]??fallback);
+  const priceForDuration=Number((settings.duration_prices as Record<string,number>|undefined)?.[String(duration)]??(duration===7?1000:duration===14?2000:duration===21?3000:0));
+  const save=async()=>{
+    setBusy(true);setMessage("");
+    try{
+      const result=await call("save_draft",{project_id:editing?.id,topic,questions,audience:me.role==="student"?{}:{roles,levels,tracks,parent_age_bands:parentAges,teacher_science:teacherScience,mathematics_teachers_only:mathOnly},duration_days:duration,intensive});
+      setEditing(result.project);setMessage("Draft saved. You can continue editing before submission.");await refresh();
+    }catch(e){setMessage(e instanceof Error?e.message:"Draft could not be saved.");}finally{setBusy(false);}
+  };
+  const requestPayment=async(kind:string,id:string)=>{
+    setBusy(true);setMessage("");
+    try{const result=await call("request_payment",{project_id:id,payment_kind:kind});setMessage(result.message||("Payment request created: ₦"+result.amount_ngn));await refresh();}
+    catch(e){setMessage(e instanceof Error?e.message:"Payment request failed.");}finally{setBusy(false);}
+  };
+  const submit=async(kind:"submit"|"resubmit",id:string)=>{
+    setBusy(true);setMessage("");
+    try{await call(kind,{project_id:id});setMessage("Research sent to the Admin review queue.");await refresh();}
+    catch(e){setMessage(e instanceof Error?e.message:"Research could not be submitted.");}finally{setBusy(false);}
+  };
+  const toggle=(values:string[],value:string,set:(v:string[])=>void)=>set(values.includes(value)?values.filter(x=>x!==value):[...values,value]);
+  const startEdit=(p?:Project)=>{
+    setEditing(p||null);setTopic(p?.topic||"");setQuestions(p?.questions?.length?p.questions.map(q=>({prompt:q.prompt,options:q.options})): [{prompt:"",options:[...OPTIONS]}]);
+    setDuration(p?.duration_days||7);setIntensive(Boolean(p?.intensive));
+    const a=p?.audience||{};setRoles(Array.isArray(a.roles)?a.roles as string[]:["student"]);setLevels(Array.isArray(a.levels)?a.levels as number[]:[1,2,3]);setTracks(Array.isArray(a.tracks)?a.tracks as string[]:["Science","Arts","Commercial"]);setParentAges(Array.isArray(a.parent_age_bands)?a.parent_age_bands as string[]:AGE_BANDS.map(x=>x.id));
+    setTab("mine");
+  };
+  const review=async(p:Project,decision:"approve"|"review"|"reject")=>{
+    setBusy(true);try{await call("admin_review",{project_id:p.id,decision,note:reviewNotes[p.id]||""});setMessage("Review decision saved.");await refresh();}catch(e){setMessage(e instanceof Error?e.message:"Review failed.");}finally{setBusy(false);}
+  };
+  const publish=async(p:Project)=>{
+    setBusy(true);try{const result=await call("admin_publish",{project_id:p.id,roles,levels,tracks,parent_age_bands:parentAges,teacher_science:teacherScience,mathematics_teachers_only:mathOnly,max_recipients:Number(maxRecipients)||100,duration_days:p.duration_days});setMessage("Research published to "+result.recipients+" eligible respondents.");await refresh();}catch(e){setMessage(e instanceof Error?e.message:"Publishing failed.");}finally{setBusy(false);}
+  };
+  const submitAnswers=async()=>{
+    if(!answerProject)return;setBusy(true);
+    try{await call("respond",{project_id:answerProject.id,answers});setAnswerProject(null);setAnswers({});setMessage("Thank you. Your response has been submitted.");await refresh();}
+    catch(e){setMessage(e instanceof Error?e.message:"Your response could not be saved.");}finally{setBusy(false);}
+  };
+  return <div className="space-y-3">
+    <div><h2 className="font-display text-3xl text-navy">Research</h2><p className="text-xs text-muted">Answer assigned studies, explore published research or manage your own research projects.</p></div>
+    <div className="grid grid-cols-3 gap-2" role="tablist" aria-label="Research sections">
+      {(["active","general","mine"] as const).map((v)=><button key={v} role="tab" aria-selected={tab===v} onClick={()=>setTab(v)} className={`rounded-xl px-2 py-3 text-sm font-bold ${tab===v?"bg-clinic text-white":"bg-card border border-line"}`}>{v==="active"?"Active Research":v==="general"?"General Research":"My Research"}</button>)}
+    </div>
+    {message?<p role="status" className="rounded-xl bg-paper p-3 text-sm">{message}</p>:null}
+    {tab==="active"&&!answerProject?<div className="space-y-2">
+      {active.length===0?<Card><p className="text-sm text-muted">No active research is assigned to you right now.</p></Card>:active.map(a=><Card key={a.id}><p className="font-semibold">{a.mc_research_projects?.topic||"Research questionnaire"}</p><p className="mt-1 text-xs text-muted">Please complete this questionnaire. Your assigned research remains here until you submit it.</p><Btn className="mt-3 w-full" onClick={()=>{setAnswerProject(a.mc_research_projects);setAnswers({});}}>Open questionnaire</Btn></Card>)}
+    </div>:null}
+    {tab==="active"&&answerProject?<Card>
+      <p className="font-semibold">{answerProject.topic}</p><p className="text-xs text-muted">Please be faithful with this question. It is for research purposes.</p>
+      {answerProject.questions.map((q,i)=><div key={i} className="mt-4 border-t border-line pt-3"><p className="font-medium">{i+1}. {q.prompt}</p><div className="mt-2 space-y-2">{q.options.map(o=><label key={o} className="flex items-center gap-2 text-sm"><input type="radio" name={"q"+i} checked={answers[String(i)]===o} onChange={()=>setAnswers(x=>({...x,[String(i)]:o}))}/>{o}</label>)}</div></div>)}
+      <Btn className="mt-4 w-full" disabled={busy||answerProject.questions.some((_,i)=>!answers[String(i)])} onClick={()=>void submitAnswers()}>{busy?"Submitting…":"Submit completed research"}</Btn>
+    </Card>:null}
+    {tab==="general"?<div className="space-y-2"><Card><p className="text-sm text-muted">Published research and past studies. Viewing a result and downloading its PDF are separate paid actions when Admin sets a fee.</p></Card>{projects.filter(p=>["active","completed","approved"].includes(p.status)).map(p=><Card key={p.id}><p className="font-semibold">{p.topic}</p><p className="text-xs text-muted">{p.status}</p>{p.result_summary?<p className="mt-2 text-sm">{p.result_summary}</p>:null}<div className="mt-3 flex gap-2"><Btn tone="paper" disabled={busy} onClick={()=>void requestPayment("view_result",p.id)}>View result · ₦{n("result_view_fee_ngn",100)}</Btn><Btn tone="ghost" disabled={busy} onClick={()=>void requestPayment("download_pdf",p.id)}>PDF · ₦{n("result_pdf_fee_ngn",500)}</Btn></div></Card>)}</div>:null}
+    {tab==="mine"?<div className="space-y-3">
+      {(me.role==="teacher"||me.role==="parent")||me.role==="student"?<Card>
+        <div className="flex items-center justify-between"><p className="font-semibold">{editing?"Edit research draft":"Create a research project"}</p><span className="text-xs text-muted">{me.role}</span></div>
+        <p className="mt-1 text-xs text-muted">Example topic: Investigating the reasons for children’s failure in Mathematics. Respondents see the questions, not the research topic.</p>
+        <label className="mt-3 block text-sm font-semibold">Research topic<textarea className="mt-1 min-h-20 w-full rounded-xl border border-line bg-card p-3 text-sm" value={topic} onChange={e=>setTopic(e.target.value)} placeholder="Enter your research topic"/></label>
+        {questions.map((q,i)=><div key={i} className="mt-3 rounded-xl border border-line p-3"><p className="text-sm font-bold">Question {i+1}</p><Area className="mt-2" value={q.prompt} onChange={e=>setQuestions(xs=>xs.map((x,j)=>j===i?{...x,prompt:e.target.value}:x))} placeholder="My Mathematics teachers are always very scary."/><div className="mt-2 grid grid-cols-2 gap-2">{q.options.map((o,j)=><Field key={j} value={o} onChange={e=>setQuestions(xs=>xs.map((x,k)=>k===i?{...x,options:x.options.map((v,z)=>z===j?e.target.value:v)}:x))}/>)}</div></div>)}
+        <div className="mt-3 flex flex-wrap gap-2"><Btn tone="paper" disabled={questions.length>=5||busy} onClick={()=>setQuestions(x=>[...x,{prompt:"",options:[...OPTIONS]}])}>Add question ({questions.length}/5)</Btn><Btn tone="ghost" disabled={questions.length<=1} onClick={()=>setQuestions(x=>x.slice(0,-1))}>Remove last</Btn></div>
+        {questions.length>=5?<p className="text-xs text-muted">More than five questions requires the additional-question fee (₦{n("extra_question_fee_ngn",1000)}).</p>:null}
+        {me.role!=="student"?<div className="mt-4 space-y-2 border-t border-line pt-3">
+          <p className="font-semibold text-sm">Intended audience</p>
+          {["student","parent","teacher"].map(r=><label key={r} className="mr-3 inline-flex items-center gap-1 text-sm"><input type="checkbox" checked={roles.includes(r)} onChange={()=>toggle(roles,r,setRoles)}/>{r==="student"?"Students":r==="parent"?"Parents":"Teachers"}</label>)}
+          <p className="mt-2 text-sm font-semibold">Student levels and tracks</p>{[1,2,3].map(l=><label key={l} className="mr-3 inline-flex items-center gap-1 text-sm"><input type="checkbox" checked={levels.includes(l)} onChange={()=>setLevels(x=>x.includes(l)?x.filter(v=>v!==l):[...x,l])}/>Level {l}</label>)}
+          {["Science","Arts","Commercial"].map(t=><label key={t} className="mr-3 inline-flex items-center gap-1 text-sm"><input type="checkbox" checked={tracks.includes(t)} onChange={()=>toggle(tracks,t,setTracks)}/>{t}</label>)}
+          <p className="mt-2 text-sm font-semibold">Parent age ranges</p>{AGE_BANDS.map(x=><label key={x.id} className="mr-3 inline-flex items-center gap-1 text-sm"><input type="checkbox" checked={parentAges.includes(x.id)} onChange={()=>toggle(parentAges,x.id,setParentAges)}/>{x.label}</label>)}
+          <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={mathOnly} onChange={e=>setMathOnly(e.target.checked)}/>Mathematics teachers only</label>
+          <label className="block text-sm">Teacher group<select className="mt-1 w-full rounded-xl border border-line bg-card p-2" value={teacherScience} onChange={e=>setTeacherScience(e.target.value as typeof teacherScience)}><option value="all">All teachers</option><option value="science">Science teachers</option><option value="non_science">Non-science teachers</option></select></label>
+        </div>:<p className="mt-3 text-xs text-muted">Student research is routed to student peers selected by the Director and paid for with coins only.</p>}
+        <label className="mt-3 block text-sm">Research duration<select className="mt-1 w-full rounded-xl border border-line bg-card p-2" value={duration} onChange={e=>setDuration(Number(e.target.value))}>{[7,14,21,30,60,180,365].map(d=><option key={d} value={d}>{d===7?"1 week":d===14?"2 weeks":d===21?"3 weeks":d===30?"1 month":d===60?"2 months":d===180?"6 months":"1 year"}</option>)}</select></label>
+        {me.role!=="student"?<label className="mt-2 flex items-center gap-2 text-sm"><input type="checkbox" checked={intensive} onChange={e=>setIntensive(e.target.checked)}/>Intensive Research · extra ₦{n("intensive_fee_ngn",5000)}</label>:null}
+        <p className="mt-2 text-xs text-muted">Initial duration fee: ₦{priceForDuration}. Admin can change all prices and reach rules.</p>
+        <div className="mt-3 grid grid-cols-2 gap-2"><Btn tone="paper" disabled={busy||!topic.trim()||questions.some(q=>!q.prompt.trim())} onClick={()=>void save()}>{busy?"Saving…":"Save draft"}</Btn><Btn disabled={busy||!editing} onClick={()=>void requestPayment(me.role==="student"?"student_coin":editing.status==="review_required"?"resubmission":"submission",editing.id)}>Request payment</Btn></div>
+        {editing?<div className="mt-2 flex gap-2"><Btn className="flex-1" disabled={busy} onClick={()=>void submit(editing.status==="review_required"?"resubmit":"submit",editing.id)}>{editing.status==="review_required"?"Resubmit":"Submit for review"}</Btn><Btn tone="ghost" onClick={()=>startEdit()}>New</Btn></div>:null}
+      </Card>:null}
+      <div className="space-y-2">{projects.map(p=><Card key={p.id}><button className="w-full text-left" onClick={()=>startEdit(p)}><p className="font-semibold">{p.topic}</p><p className="text-xs text-muted">{p.status} · {p.questions?.length||0} questions · returned {p.review_count||0} times</p></button>{p.reviewer_note?<p className="mt-2 rounded-lg bg-paper p-2 text-sm">Admin note: {p.reviewer_note}</p>:null}</Card>)}</div>
+    </div>:null}
+    {isAdmin&&tab!=="active"?<div className="space-y-2">
+      <h3 className="font-semibold">Director research review queue</h3>
+      {queue.map(p=><Card key={p.id}><p className="font-semibold">{p.topic}</p><p className="text-xs text-muted">{p.owner_role} · {p.questions?.length||0} questions · review cycle {p.review_count||0}</p><Area className="mt-2" value={reviewNotes[p.id]||""} onChange={e=>setReviewNotes(x=>({...x,[p.id]:e.target.value}))} placeholder="Note to researcher (required when returning for review)"/><div className="mt-2 flex flex-wrap gap-2"><Btn disabled={busy} onClick={()=>void review(p,"approve")}>Approve</Btn><Btn tone="paper" disabled={busy||!reviewNotes[p.id]?.trim()} onClick={()=>void review(p,"review")}>Return for review</Btn><Btn tone="ghost" disabled={busy} onClick={()=>void review(p,"reject")}>Reject</Btn></div>{p.status==="approved"?<div className="mt-3 space-y-2"><p className="text-sm font-semibold">Publish audience</p><Field value={maxRecipients} onChange={e=>setMaxRecipients(e.target.value)} placeholder="Maximum recipients"/><Btn className="w-full" onClick={()=>void publish(p)}>Publish to selected audience</Btn></div>:null}</Card>)}
+      <Card><p className="font-semibold">Research pricing controls</p><p className="text-xs text-muted">Current starting fees are visible below. Admin configuration controls are served by the research backend and can be extended in Director settings.</p>{["extra_question_fee_ngn","submission_fee_ngn","resubmission_fee_ngn","result_view_fee_ngn","result_pdf_fee_ngn","intensive_fee_ngn","max_research_per_student_per_day"].map(k=><p key={k} className="text-sm">{k.replaceAll("_"," ")}: {String(settings[k]??"—")}</p>)}</Card>
+    </div>:null}
+  </div>;
+}
