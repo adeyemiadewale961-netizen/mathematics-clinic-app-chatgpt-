@@ -624,7 +624,7 @@ Deno.serve(async (req: Request) => {
     const appId = (Deno.env.get("ONESIGNAL_APP_ID") ?? "").trim();
     const apiKey = (Deno.env.get("ONESIGNAL_REST_API_KEY") ?? "").trim();
     const pushReady = Boolean(appId && apiKey)
-      && !/[\\r\\n\\t ]/.test(apiKey)
+      && !/[\r\n\t ]/.test(apiKey)
       && !/-----BEGIN .*PRIVATE KEY-----/i.test(apiKey);
     return reply({ ok: true, queued: userIds.length, scheduled_for: scheduledFor, push_ready: pushReady }, 201);
   }
