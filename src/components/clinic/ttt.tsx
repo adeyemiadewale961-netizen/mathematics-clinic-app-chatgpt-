@@ -216,14 +216,28 @@ export function TTTScreen() {
       let linked: Child[] = cached?.children ?? [];
       let guardianMessage = "";
       if (isParent) {
-        const result = await supabase.rpc("mc_ttt_list_children");
-        if (result.error) {
+        let linkedResult: Child[] = [];
+        let linkedError: string | null = null;
+        if (me.role === "teacher") {
+          const result = await supabase.functions.invoke("clinic-mentor-links", { body: { action: "list_mentees" } });
+          if (result.error || result.data?.error) linkedError = result.data?.error || result.error?.message || "Your mentees could not be loaded.";
+          else linkedResult = (result.data?.mentees ?? []).filter((item: Record<string, unknown>) => typeof item.other_user_id === "string").map((item: Record<string, unknown>) => ({
+            child_user_id: String(item.other_user_id), clinic_id: String(item.clinic_id), full_name: String(item.full_name),
+            academic_level: typeof item.academic_level === "number" ? item.academic_level : null,
+            academic_track: typeof item.academic_track === "string" ? item.academic_track : null,
+          })) as Child[];
+        } else {
+          const result = await supabase.rpc("mc_ttt_list_children");
+          if (result.error) linkedError = result.error.message || "Your linked students could not be loaded.";
+          else linkedResult = (result.data ?? []) as Child[];
+        }
+        if (linkedError) {
           linked = [];
           setChildren([]);
-          guardianMessage = result.error.message || "Your linked-student access is not currently available.";
+          guardianMessage = linkedError;
           if (childId) setChildId("");
         } else {
-          linked = (result.data ?? []) as Child[];
+          linked = linkedResult;
           setChildren(linked);
           // A parent or approved teacher can jump directly from a student's dashboard into that student's TTT.
           // Resolve the Clinic ID to the verified linked student user ID before loading slots.
