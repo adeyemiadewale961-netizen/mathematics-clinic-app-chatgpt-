@@ -40,13 +40,22 @@ Deno.serve(async(req:Request)=>{
   if(!p||p.owner_user_id!==uid)return fail("Research project not found.",404);
   const price=kind==="extra_questions"?settings?.extra_question_fee_ngn:kind==="submission"?settings?.submission_fee_ngn:kind==="resubmission"?settings?.resubmission_fee_ngn:kind==="duration"?Number(settings?.duration_prices?.[String(p.duration_days)]||0):kind==="intensive"?settings?.intensive_fee_ngn:kind==="view_result"?settings?.result_view_fee_ngn:kind==="download_pdf"?settings?.result_pdf_fee_ngn:0;
   if(p.owner_role==="student"&&kind!=="student_coin")return fail("Students use coins for research, not bank payments.",403);
-  const {data:payment,error}=await db.from("mc_research_payments").insert({project_id:id,user_id:uid,payment_kind:kind,amount_ngn:price||0,amount_coins:kind==="student_coin"?(settings?.student_research_coin_fee||50):0,status:"pending"}).select("*").single();
+  if(kind==="student_coin"){
+    if(account.account_role!=="student")return fail("Coin-funded research is reserved for student accounts.",403);
+    const coins=Number(settings?.student_research_coin_fee||50);
+    const wallet=await db.rpc("mc_wallet_post_transaction",{p_user_id:uid,p_coin_delta:-coins,p_event_type:"research_submission",p_idempotency_key:"research-student-coin:"+id,p_actor_user_id:uid,p_source_type:"research_project",p_source_id:id,p_metadata:{project_id:id}});
+    if(wallet.error||wallet.data?.charged===false||wallet.data?.ok!==true)return fail(wallet.data?.reason==="coin_charging_temporarily_disabled"?"Coin spending is temporarily disabled. Please try again later.":"You do not have enough coins or the coin payment could not be processed.",402);
+    const{data:coinPayment,error:coinError}=await db.from("mc_research_payments").insert({project_id:id,user_id:uid,payment_kind:kind,amount_ngn:0,amount_coins:coins,status:"confirmed",confirmed_at:new Date().toISOString()}).select("*").single();
+    if(coinError||!coinPayment)return fail("Coins were charged but the research payment record could not be saved. Contact support with project ID "+id+".",503);
+    return reply({ok:true,payment:coinPayment,amount_coins:coins,message:coins+" coins were used for your research."},201);
+  }
+  const {data:payment,error}=await db.from("mc_research_payments").insert({project_id:id,user_id:uid,payment_kind:kind,amount_ngn:price||0,amount_coins:0,status:"pending"}).select("*").single();
   if(error||!payment)return fail("The payment request could not be recorded.",503);
   return reply({ok:true,payment,amount_ngn:price||0,amount_coins:payment.amount_coins,message:"Payment request recorded. Admin confirmation is required before this paid action is enabled."},201);
  }
  if(action==="submit"||action==="resubmit"){
   const id=String(b.project_id||"");const{data:p}=await db.from("mc_research_projects").select("*").eq("id",id).eq("owner_user_id",uid).maybeSingle();if(!p)return fail("Research draft not found.",404);
-  const kind=action==="resubmit"?"resubmission":"submission";const{data:paid}=await db.from("mc_research_payments").select("id").eq("project_id",id).eq("user_id",uid).eq("payment_kind",kind).eq("status","confirmed").order("confirmed_at",{ascending:false}).limit(1).maybeSingle();
+  const kind=p.owner_role==="student"?"student_coin":action==="resubmit"?"resubmission":"submission";const{data:paid}=await db.from("mc_research_payments").select("id").eq("project_id",id).eq("user_id",uid).eq("payment_kind",kind).eq("status","confirmed").order("confirmed_at",{ascending:false}).limit(1).maybeSingle();
   if(!paid)return fail("Complete the required payment and wait for Admin confirmation before submitting.",402);
   const next=action==="resubmit"?"pending":"pending";const{data,error}=await db.from("mc_research_projects").update({status:next,review_count:action==="resubmit"?Number(p.review_count||0)+1:p.review_count,submitted_at:new Date().toISOString(),updated_at:new Date().toISOString()}).eq("id",id).select("*").single();if(error)return fail("Research could not be submitted.",503);return reply({ok:true,project:data});
  }
