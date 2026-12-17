@@ -171,21 +171,7 @@ export function Gate({ forcePasswordRecovery = false, onPasswordRecoveryComplete
   useEffect(() => {
     if (!supabase) return;
     let active = true;
-    const handleGoogleSession = async (session: any) => {
-      const provider = String(session?.user?.app_metadata?.provider ?? "");
-      const hasGoogleIdentity = Array.isArray(session?.user?.identities) && session.user.identities.some((identity: any) => identity?.provider === "google");
-      if (provider === "google" || hasGoogleIdentity) {
-        const { data: enabled, error: settingError } = await supabase.rpc("mc_google_signin_enabled");
-        if (!active) return;
-        if (settingError || enabled !== true) {
-          await supabase.auth.signOut();
-          if (active) {
-            setGoogleLinkRequired(false);
-            setError("Google sign-in is currently turned off by Mathematics Clinic. Please use your registered phone number and PIN.");
-          }
-          return;
-        }
-      }
+    const handleGoogleSession = async () => {
       const verified = await loadVerifiedClinicAccount();
       if (!active) return;
       if (verified.ok && verified.result.status === "active") {
@@ -203,11 +189,11 @@ export function Gate({ forcePasswordRecovery = false, onPasswordRecoveryComplete
         setMode("set-password");
         setError("");
       } else if (event === "SIGNED_IN" && session) {
-        void Promise.resolve().then(() => handleGoogleSession(session));
+        void Promise.resolve().then(handleGoogleSession);
       }
     });
     void supabase.auth.getSession().then(({ data }) => {
-      if (data.session) void handleGoogleSession(data.session);
+      if (data.session) void handleGoogleSession();
     });
     return () => { active = false; listener.subscription.unsubscribe(); };
   }, []);
