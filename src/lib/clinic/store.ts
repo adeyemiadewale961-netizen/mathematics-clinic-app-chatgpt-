@@ -93,6 +93,7 @@ function emptyStacks(): Stacks {
     leaderboard: [{ name: "leaderboard" }],
     ttt: [{ name: "ttt" }],
     parents: [{ name: "parents" }],
+    mentees: [{ name: "mentees" }],
   };
 }
 
