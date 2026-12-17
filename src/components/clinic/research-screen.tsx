@@ -126,7 +126,7 @@ export function ResearchScreen() {
         if(p.intensive&&n("intensive_fee_ngn",5000)>0)kinds.push("intensive");if(p.show_researcher_photo&&n("presenter_photo_fee_ngn",5000)>0)kinds.push("presenter_photo");
         const a=p.audience||{};const selectedRoles=Array.isArray(a.roles)?a.roles as string[]:[];if(n("per_state_fee_ngn",0)>0)kinds.push("state_scope");if(selectedRoles.length>1&&n("multi_role_fee_ngn",0)>0)kinds.push("multi_role");
       }
-      if(p.status==="review_required"){const a=p.audience||{};const roles=Array.isArray(a.roles)?a.roles as string[]:[];if(n("per_state_fee_ngn",0)>0)kinds.push("state_scope");if(roles.length>1&&n("multi_role_fee_ng",0)>0)kinds.push("multi_role");}if(p.show_researcher_photo&&n("presenter_photo_fee_ngn",5000)>0&&!kinds.includes("presenter_photo"))kinds.push("presenter_photo");for(const kind of kinds)await call("request_payment",{project_id:p.id,payment_kind:kind});
+      if(p.status==="review_required"){const a=p.audience||{};const roles=Array.isArray(a.roles)?a.roles as string[]:[];if(n("per_state_fee_ngn",0)>0)kinds.push("state_scope");if(roles.length>1&&n("multi_role_fee_ngn",0)>0)kinds.push("multi_role");}if(p.show_researcher_photo&&n("presenter_photo_fee_ngn",5000)>0&&!kinds.includes("presenter_photo"))kinds.push("presenter_photo");for(const kind of kinds)await call("request_payment",{project_id:p.id,payment_kind:kind});
       setMessage("Required research fees have been sent to the Admin payment queue. Submission unlocks after confirmation.");
       await refresh();
     }catch(e){setMessage(e instanceof Error?e.message:"Research fees could not be requested.");}finally{setBusy(false);}
