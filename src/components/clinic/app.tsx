@@ -24,7 +24,8 @@ import {
   SponsorScreen,
   TeacherScreen,
 } from "@/components/clinic/social";
-import { BankDesk, DirectorControlPanel, LeaderboardScreen, LessonsScreen, ProgressScreen, ResearchScreen, SettingsScreen, StaffScreen } from "@/components/clinic/more";
+import { BankDesk, DirectorControlPanel, LeaderboardScreen, LessonsScreen, ProgressScreen, SettingsScreen, StaffScreen } from "@/components/clinic/more";
+import { ResearchScreen } from "@/components/clinic/research-screen";
 import { useClinic } from "@/lib/clinic/store";
 import { supabase } from "@/lib/auth/supabase-client";
 import { registerOneSignalIdentity } from "@/lib/clinic/onesignal";
