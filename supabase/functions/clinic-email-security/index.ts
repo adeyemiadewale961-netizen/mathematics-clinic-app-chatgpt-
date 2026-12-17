@@ -98,7 +98,7 @@ Deno.serve(async (req: Request) => {
     if (!consumed) return json({ error: "This code has already been used." }, 409);
     const { error } = await admin.from("mc_clinic_accounts").update({ email: ch.email, email_verified_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq("clinic_id", ch.clinic_id).eq("account_status", "active");
     if (error) return json({ error: "Your verified email could not be saved." }, 503);
-    await admin.from("user_profiles").upsert({ user_id: auth.user.id, email: ch.email, updated_at: new Date().toISOString() }, { onConflict: "user_id" });
+
     return json({ ok: true, email: ch.email });
   }
 
@@ -108,7 +108,7 @@ Deno.serve(async (req: Request) => {
     const normal = identifier.toUpperCase().replace(/\s+/g, "");
     let q = admin.from("mc_clinic_accounts").select("clinic_id,email,email_verified_at,account_status").eq("account_status", "active");
     if (/^[A-Z]{2,5}\d{1,12}$/.test(normal)) q = q.eq("clinic_id", normal);
-    else q = q.eq("phone", identifier);
+    else { const digits = identifier.replace(/\D/g, ""); const values = [identifier, digits, "+" + digits]; if (digits.length === 11 && digits.startsWith("0")) values.push("234" + digits.slice(1), "+234" + digits.slice(1)); if (digits.length === 13 && digits.startsWith("234")) values.push("0" + digits.slice(3)); q = q.in("phone", [...new Set(values.filter(Boolean))]); }
     const { data: accounts, error } = await q.limit(2);
     if (error) return json({ error: "PIN recovery is temporarily unavailable." }, 503);
     if (!accounts?.length) return json({ ok: true, status: "not_found" });
