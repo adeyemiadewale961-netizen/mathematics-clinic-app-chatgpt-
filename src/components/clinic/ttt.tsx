@@ -615,7 +615,7 @@ export function TTTAlarmWatcher() {
       alarmOwners.set(me.id, { name: "", slots });
       syncNativeTTTAlarms(me.id, slots);
       let prefs = EMPTY_PREFS;
-      let children: Child[] = [];
+      const children: Child[] = [];
       try {
         const prefResult = await client.from("mc_ttt_preferences").select("custom_activities,custom_subjects").eq("user_id", auth.data.user.id).maybeSingle();
         if (prefResult.data) prefs = { custom_activities: prefResult.data.custom_activities ?? [], custom_subjects: { ...EMPTY_PREFS.custom_subjects, ...(prefResult.data.custom_subjects ?? {}) } };
