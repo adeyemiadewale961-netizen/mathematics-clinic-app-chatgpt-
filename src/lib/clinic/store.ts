@@ -325,6 +325,11 @@ export type RegisterInput = {
   isSingleParent?: boolean | null;
   wantsToLinkChildren?: boolean | null;
   requestedChildClinicId?: string;
+  teacherHighestDegree?: string;
+  teacherType?: "subject_teacher" | "class_teacher" | "";
+  teacherCourseOfStudy?: string;
+  teacherTeachesMathematics?: boolean;
+  solveDifficultQuestionsOptIn?: boolean;
 };
 
 function fresh(): Data {
