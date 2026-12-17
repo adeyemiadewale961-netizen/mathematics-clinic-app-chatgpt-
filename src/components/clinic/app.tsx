@@ -44,7 +44,6 @@ import { TeacherHub } from "@/components/clinic/teacher-hub";
 
 type ResearchVideoLock = { key: string; videoId: string; topic: string; question: string };
 
-
 export function ClinicRoot() {
   const [booted, setBooted] = useState(false);
   const [sessionReady, setSessionReady] = useState(false);
@@ -60,48 +59,44 @@ export function ClinicRoot() {
   }, []);
 
   useEffect(() => {
-    const client = supabase;
-    if (!userId || !client) return;
     let live = true;
-    const checkAssignedResearch = async () => {
-      if (!live || document.visibilityState !== "visible") return;
-      try {
-        const { data, error } = await client.functions.invoke("clinic-research", { body: { action: "active_research" } });
-        if (!live || error || !data?.ok || !Array.isArray(data.assignments)) return;
-        const assignments = data.assignments as Array<{project_id:string;mc_research_projects?:{id:string;topic?:string;questions?:Array<{prompt?:string;youtube_video_id?:string}>}}>;
-        const nextVideo = assignments.flatMap((assignment) => {
-          const project = assignment.mc_research_projects;
-          return (project?.questions ?? []).map((question, index) => {
-            const videoId = String(question.youtube_video_id ?? "").trim();
-            const key = "mc-research-video-watched:" + userId + ":" + assignment.project_id + ":" + index + ":" + videoId;
-            return videoId ? { key, videoId, topic: String(project?.topic ?? "Mathematics Clinic Research"), question: String(question.prompt ?? "") } : null;
-          }).filter((item): item is ResearchVideoLock => Boolean(item));
-        }).find((item) => localStorage.getItem(item.key) !== "1");
-        if (nextVideo) {
-          setResearchVideoLock(nextVideo);
-          useClinic.getState().setTab("research");
-          return;
-        }
-        const state = useClinic.getState();
-        const stack = state.stacks[state.activeTab] ?? [];
-        const currentScreen = stack[stack.length - 1]?.name ?? "home";
-        if (state.activeTab === "home" && currentScreen === "home" && assignments.length > 0) state.setTab("research");
-      } catch { /* Retry when the app resumes or on the next scheduled check. */ }
-    };
-    checkAssignedResearchRef.current = () => { void checkAssignedResearch(); };
-    void checkAssignedResearch();
-    const timer = window.setInterval(() => void checkAssignedResearch(), 30000);
-    const onResume = () => void checkAssignedResearch();
-    document.addEventListener("visibilitychange", onResume);
-    window.addEventListener("focus", onResume);
-    return () => {
-      live = false;
-      window.clearInterval(timer);
-      document.removeEventListener("visibilitychange", onResume);
-      window.removeEventListener("focus", onResume);
-      checkAssignedResearchRef.current = () => {};
-    };
-  }, [userId]);
+    void Promise.resolve(useClinic.persist.rehydrate()).then(async () => {
+      if (!live) return;
+      const state = useClinic.getState();
+      // Keep the previous destination available for an optional recall after returning Home.
+      const previousStack = state.stacks[state.activeTab] ?? [];
+      const hadPreviousActivity = state.activeTab !== "home" || previousStack.length > 1;
+      state.setRecallTarget(hadPreviousActivity ? { activeTab: state.activeTab, stacks: state.stacks, paperTab: state.paperTab, lessonHold: state.lessonHold } : null);
+      state.resetNavigationToHome();
+      if (!state.themeChosen) state.setLook({ theme: "soft", themeChosen: true });
+      document.documentElement.dataset.theme = useClinic.getState().theme;
+      // Render immediately from the persisted app state. A previously verified
+      // local session can open the cached app while Supabase verification runs
+      // in the background; a fresh install waits for that check before showing Gate.
+      if (live) setBooted(true);
+      try { await restoreVerifiedClinicSession(); } catch {
+        // The verified-session helper preserves a valid local session on transient outages.
+      }
+      if (live) setSessionReady(true);
+    }).catch(() => {
+      if (live) setBooted(true);
+    });
+    return () => { live = false; };
+  }, []);
+
+  if (!booted || (!cachedUserId && !sessionReady)) return <div className="min-h-dvh bg-paper" aria-busy="true" />;
+
+  return <ClinicApp passwordRecovery={passwordRecovery} onPasswordRecoveryComplete={() => setPasswordRecovery(false)} />;
+}
+
+function ClinicApp({ passwordRecovery, onPasswordRecoveryComplete }: { passwordRecovery: boolean; onPasswordRecoveryComplete: () => void }) {
+  const userId = useClinic((s) => s.sessionUserId);
+  const hub = useClinic((s) => s.hubOpen);
+  const locked = useClinic((s) => s.locked);
+  const push = useClinic((s) => s.push);
+  const [showRecoveryEmailReminder, setShowRecoveryEmailReminder] = useState(false);
+  const [researchVideoLock, setResearchVideoLock] = useState<ResearchVideoLock | null>(null);
+  const checkAssignedResearchRef = useRef<() => void>(() => {});
 
   useEffect(() => {
     if (!userId || !supabase) return;
@@ -150,27 +145,37 @@ export function ClinicRoot() {
     if (userId) void registerOneSignalIdentity(userId);
   }, [userId]);
   useEffect(() => {
-    if (!userId || !supabase) return;
+    const client = supabase;
+    if (!userId || !client) return;
     let live = true;
     const checkAssignedResearch = async () => {
       if (!live || document.visibilityState !== "visible") return;
-      const state = useClinic.getState();
-      const stack = state.stacks[state.activeTab] ?? [];
-      const currentScreen = stack[stack.length - 1]?.name ?? "home";
-      // Research must never interrupt lessons, practice, videos or competitions.
-      // When the learner is back at the Home screen, bring any unfinished
-      // assigned questionnaire forward; the assignment remains on the server
-      // until the learner submits it.
-      if (state.activeTab !== "home" || currentScreen !== "home") return;
       try {
-        const { data, error } = await supabase!.functions.invoke("clinic-research", { body: { action: "active_research" } });
-        if (live && !error && data?.ok && Array.isArray(data.assignments) && data.assignments.length > 0) {
+        const { data, error } = await client.functions.invoke("clinic-research", { body: { action: "active_research" } });
+        if (!live || error || !data?.ok || !Array.isArray(data.assignments)) return;
+        const assignments = data.assignments as Array<{project_id:string;mc_research_projects?:{id:string;topic?:string;questions?:Array<{prompt?:string;youtube_video_id?:string}>}}>;
+        const nextVideo = assignments.flatMap((assignment) => {
+          const project = assignment.mc_research_projects;
+          return (project?.questions ?? []).map((question, index) => {
+            const videoId = String(question.youtube_video_id ?? "").trim();
+            const key = "mc-research-video-watched:" + userId + ":" + assignment.project_id + ":" + index + ":" + videoId;
+            return videoId ? { key, videoId, topic: String(project?.topic ?? "Mathematics Clinic Research"), question: String(question.prompt ?? "") } : null;
+          }).filter((item): item is ResearchVideoLock => Boolean(item));
+        }).find((item) => localStorage.getItem(item.key) !== "1");
+        if (nextVideo) {
+          setResearchVideoLock(nextVideo);
           useClinic.getState().setTab("research");
+          return;
         }
-      } catch { /* Retry when the app returns to Home or on the next check. */ }
+        const state = useClinic.getState();
+        const stack = state.stacks[state.activeTab] ?? [];
+        const currentScreen = stack[stack.length - 1]?.name ?? "home";
+        if (state.activeTab === "home" && currentScreen === "home" && assignments.length > 0) state.setTab("research");
+      } catch { /* Retry when the app resumes or on the next scheduled check. */ }
     };
+    checkAssignedResearchRef.current = () => { void checkAssignedResearch(); };
     void checkAssignedResearch();
-    const timer = window.setInterval(() => void checkAssignedResearch(), 60000);
+    const timer = window.setInterval(() => void checkAssignedResearch(), 30000);
     const onResume = () => void checkAssignedResearch();
     document.addEventListener("visibilitychange", onResume);
     window.addEventListener("focus", onResume);
@@ -179,6 +184,7 @@ export function ClinicRoot() {
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", onResume);
       window.removeEventListener("focus", onResume);
+      checkAssignedResearchRef.current = () => {};
     };
   }, [userId]);
 
