@@ -929,6 +929,7 @@ export function ProfileScreen() {
   const logout = useClinic((state) => state.logout);
   const logoutOthers = useClinic((state) => state.logoutOthers);
   const push = useClinic((state) => state.push);
+  const setTab = useClinic((state) => state.setTab);
   const [view, setView] = useState<"menu" | "details" | "phone" | "email" | "photo" | "pin" | "lead-desk" | "account" | "link-parents" | "customer-care">("menu");
   const [details, setDetails] = useState({
     fullName: me?.fullName ?? "",
@@ -1148,46 +1149,8 @@ export function ProfileScreen() {
 
       {view === "link-parents" ? (
         <Card>
-          <p className="text-sm text-muted">Enter your parent or guardian’s Clinic ID. This sends a request; it does not link the accounts immediately. Your parent must approve and generate a one-time code, which you enter below to finish linking.</p>
-          <label className="mt-3 block text-sm font-semibold">Parent / guardian Clinic ID<Field className="mt-1" value={parentClinicId} onChange={(event) => setParentClinicId(event.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 20))} placeholder="e.g. MCP01" /></label>
-          {familyError ? <p role="alert" className="mt-3 text-sm text-miss">{familyError}</p> : null}
-          {familyMessage ? <p role="status" className="mt-3 text-sm text-clinic">{familyMessage}</p> : null}
-          <Btn className="mt-3 w-full" disabled={familyBusy || !parentClinicId.trim()} onClick={() => void (async () => {
-            setFamilyBusy(true); setFamilyError(""); setFamilyMessage("");
-            try {
-              const { data, error } = await supabase!.functions.invoke("clinic-family-links", { body: { action: "request_link", other_clinic_id: parentClinicId.trim() } });
-              if (error || !data?.ok) throw new Error(data?.error || error?.message || "The request could not be sent.");
-              setFamilyRequestId(data.request_id || "");
-              setFamilyMessage(data.message || "Request sent to your parent.");
-            } catch (cause) { setFamilyError(cause instanceof Error ? cause.message : "The request could not be sent."); }
-            finally { setFamilyBusy(false); }
-          })()}>{familyBusy ? "Sending…" : "Send request to parent"}</Btn>
-          <div className="mt-4 border-t border-line pt-3">
-            <p className="font-semibold">Enter the code from your parent</p>
-            <label className="mt-2 block text-sm">Six-digit verification code<Field value={familyCode} onChange={(event) => setFamilyCode(event.target.value.replace(/[^0-9]/g, "").slice(0, 6))} inputMode="numeric" placeholder="000000" /></label>
-            <Btn className="mt-2 w-full" disabled={familyBusy || !familyRequestId || !/^\\d{6}$/.test(familyCode)} onClick={() => void (async () => {
-              setFamilyBusy(true); setFamilyError(""); setFamilyMessage("");
-              try {
-                const { data, error } = await supabase!.functions.invoke("clinic-family-links", { body: { action: "confirm_link_code", request_id: familyRequestId, code: familyCode } });
-                if (error || !data?.ok) throw new Error(data?.error || error?.message || "The code could not be verified.");
-                setFamilyMessage(data.message || "Your parent link is now active."); setFamilyCode(""); setFamilyRequestId("");
-              } catch (cause) { setFamilyError(cause instanceof Error ? cause.message : "The code could not be verified."); }
-              finally { setFamilyBusy(false); }
-            })()}>Confirm parent code</Btn>
-          </div>
-          <Btn tone="paper" className="mt-3 w-full" disabled={familyBusy} onClick={() => void (async () => {
-            setFamilyBusy(true);
-            try {
-              const { data, error } = await supabase!.functions.invoke("clinic-family-links", { body: { action: "list_link_requests" } });
-              if (error || !data?.ok) throw new Error(data?.error || "Requests could not be loaded.");
-              setFamilyRequests(data.requests || []);
-              const latest = (data.requests || []).find((row: {status:string}) => row.status === "awaiting_child_code");
-              if (latest) setFamilyRequestId(latest.id);
-              setFamilyMessage(data.requests?.length ? "Your family-link requests have been refreshed." : "No family-link requests are waiting.");
-            } catch (cause) { setFamilyError(cause instanceof Error ? cause.message : "Requests could not be loaded."); }
-            finally { setFamilyBusy(false); }
-          })()}>Refresh parent requests</Btn>
-          {familyRequests.map((row) => <p key={row.id} className="mt-2 text-xs text-muted">{row.other_name} · {row.other_clinic_id} · {row.status.replaceAll("_", " ")}</p>)}
+          <p className="text-sm text-muted">Send a parent-link request from the Parents area. Your parent or guardian can accept or decline the request there. The link becomes active after both accounts confirm.</p>
+          <Btn className="mt-3 w-full" onClick={() => setTab("parents")}>Open Parents area</Btn>
         </Card>
       ) : null}
 
