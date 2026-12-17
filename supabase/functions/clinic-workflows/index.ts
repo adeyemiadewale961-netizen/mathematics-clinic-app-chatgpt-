@@ -221,7 +221,7 @@ Deno.serve(async (req: Request) => {
   if (action === "local_competition_invites_list") {
     const { data: invites, error: invitesError } = await db.from("mc_local_competition_invites")
       .select("*").or("inviter_user_id.eq." + userId + ",invitee_user_id.eq." + userId)
-      .order("created_at", { ascending: false }).limit(100);
+      .order("created_at", { ascending: false }).limit(500);
     if (invitesError) return fail("Local Competition invitations could not be loaded.", 503);
     const rows = invites ?? [];
     const competitionIds = [...new Set(rows.map((row: Record<string, unknown>) => String(row.competition_id)))];
@@ -579,7 +579,7 @@ Deno.serve(async (req: Request) => {
     const academicLevels = requestedLevels.length ? requestedLevels : [1, 2, 3];
     const title = asText(body.title, 200) || "Mathematics Clinic Notice";
     const message = asText(body.message, 4000);
-    const allowedNotificationCategories = ["general", "competition", "ttt", "assignments", "family", "teacher", "learning", "research", "other"];
+    const allowedNotificationCategories = ["general", "competition", "ttt", "assignments", "family", "teacher", "multiplication", "learning", "research", "other"];
     const requestedCategory = asText(body.category, 60).toLowerCase();
     const notificationCategory = allowedNotificationCategories.includes(requestedCategory) ? requestedCategory : "general";
     const isImportant = body.is_important === true;
