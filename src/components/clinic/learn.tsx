@@ -289,9 +289,9 @@ export function HomeScreen() {
         />
       </Shown>
 
-      <Btn tone="paper" className="w-full" onClick={() => push({ name: "research" })}>
+      {shown("nav.research") ? <Btn tone="paper" className="w-full" onClick={() => push({ name: "research" })}>
         {me.role === "student" ? "Open Research" : "Research"}
-      </Btn>
+      </Btn> : null}
       <Btn tone="ghost" className="w-full" onClick={() => push({ name: "settings" })}>
         Display, reading, and clinic settings
       </Btn>
