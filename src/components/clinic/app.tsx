@@ -38,6 +38,7 @@ import { TTTAlarmWatcher, TTTScreen } from "@/components/clinic/ttt";
 import { MoreScreen } from "@/components/clinic/navigation";
 import { DifficultAssignmentScreen } from "@/components/clinic/difficult-assignment";
 import { FamilyHub } from "@/components/clinic/family-hub";
+import { FormulaScreen, KnowledgeAdminScreen } from "@/components/clinic/knowledge-center";
 import { TeacherHub } from "@/components/clinic/teacher-hub";
 
 export function ClinicRoot() {
