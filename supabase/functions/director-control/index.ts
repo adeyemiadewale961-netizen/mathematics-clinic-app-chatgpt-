@@ -160,6 +160,17 @@ Deno.serve(async(req:Request)=>{
    const {error:solverRevokeError}=await admin.from("mc_assignment_teacher_permissions").update({revoked_by:actorId,revoked_at:new Date().toISOString()}).eq("teacher_user_id",userId).is("revoked_at",null);
    if(solverRevokeError)return reply({error:"Teacher status changed, but existing solver access could not be revoked. Please review the solver permissions."},503);
   }
+  if(decision!=="approve"){
+   const {data:teacherIdentity}=await admin.from("mc_clinic_auth_identities").select("clinic_id").eq("user_id",userId).eq("identity_kind","phone_pin").maybeSingle();
+   if(teacherIdentity?.clinic_id){
+    const {data:activeLinks,error:linkReadError}=await admin.from("mc_teacher_student_links").select("id,student_clinic_id").eq("teacher_clinic_id",teacherIdentity.clinic_id).eq("status","active");
+    if(linkReadError)return reply({error:"Teacher access was changed, but mentee connections could not be reviewed. Retry the review."},503);
+    const {error:linkRevokeError}=await admin.from("mc_teacher_student_links").update({status:"revoked",revoked_at:new Date().toISOString(),updated_at:new Date().toISOString()}).eq("teacher_clinic_id",teacherIdentity.clinic_id).in("status",["active","pending_confirmation"]);
+    if(linkRevokeError)return reply({error:"Teacher access was changed, but mentoring links could not be revoked. Retry the review."},503);
+    const studentIdentities=(activeLinks??[]).length?await admin.from("mc_clinic_auth_identities").select("user_id,clinic_id").in("clinic_id",(activeLinks??[]).map((row:Record<string,unknown>)=>String(row.student_clinic_id))).eq("identity_kind","phone_pin"):{data:[],error:null};
+    if(!studentIdentities.error&&studentIdentities.data?.length)await admin.from("mc_notifications").insert(studentIdentities.data.map((row:Record<string,unknown>)=>({user_id:row.user_id,category:"teacher_mentoring",title:"Mentoring connection ended",body:"A teacher's mentoring access has been changed by the Director. Your previous tasks and records remain available for reference.",payload:{type:"mentor_link_ended",teacher_clinic_id:teacherIdentity.clinic_id},scheduled_for:new Date().toISOString(),idempotency_key:"mentor-link-ended:"+teacherIdentity.clinic_id+":"+String(row.user_id)+":"+status})));
+   }
+  }
   const title=decision==="approve"?"Your teacher application has been approved":decision==="reject"?"Your teacher application was not approved":"Your teacher access has been suspended";
   const bodyText=decision==="approve"?"You can now use the Students/Mentees area and request confirmed mentoring links. Solver participation is available only if you opted in and the relevant solver service is enabled.":decision==="reject"?"Your teacher application was not approved. Please contact Mathematics Clinic support if you need clarification.":"Your teacher mentoring and solver access have been suspended by the Director.";
   await admin.from("mc_notifications").insert({user_id:userId,category:"teacher_application",title,body:bodyText,payload:{type:"teacher_application_review",status,solver_opt_in:profile.solve_difficult_questions_opt_in},scheduled_for:new Date().toISOString(),idempotency_key:"teacher-application-review:"+userId+":"+status+":"+Date.now()});
