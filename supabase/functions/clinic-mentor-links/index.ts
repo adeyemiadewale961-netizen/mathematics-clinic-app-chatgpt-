@@ -88,6 +88,7 @@ Deno.serve(async (request: Request) => {
       if (!Number.isInteger(defaultCapacity) || defaultCapacity < 1 || defaultCapacity > 10000 || !Number.isInteger(expansionPrice) || expansionPrice < 0 || expansionPrice > 100000000) return json({ error: "Enter a valid default capacity and expansion price." }, 400);
       const { data, error } = await admin.from("mc_teacher_capacity_settings").update({ default_capacity: defaultCapacity, expansion_price_ngn: expansionPrice, updated_by: userId, updated_at: new Date().toISOString() }).eq("id", true).select("*").single();
       if (error) return json({ error: "Teacher capacity settings could not be saved." }, 503);
+      await admin.from("mc_teacher_profiles").update({ mentee_capacity: defaultCapacity }).eq("mentee_capacity_is_custom", false);
       return json({ ok: true, settings: data });
     }
     const [{ data: requests, error }, { data: settingsRow }] = await Promise.all([
@@ -114,7 +115,7 @@ Deno.serve(async (request: Request) => {
     const { error: updateError } = await admin.from("mc_teacher_capacity_requests").update({ payment_status: decision === "approve" ? "confirmed" : "rejected", status: nextStatus, admin_note: note || null, reviewed_by: userId, reviewed_at: new Date().toISOString() }).eq("id", requestId).eq("status", "pending");
     if (updateError) return json({ error: "The capacity request could not be reviewed." }, 503);
     if (decision === "approve") {
-      const { error: profileError } = await admin.from("mc_teacher_profiles").update({ mentee_capacity: capacityRequest.requested_capacity }).eq("user_id", capacityRequest.teacher_user_id);
+      const { error: profileError } = await admin.from("mc_teacher_profiles").update({ mentee_capacity: capacityRequest.requested_capacity, mentee_capacity_is_custom: true }).eq("user_id", capacityRequest.teacher_user_id);
       if (profileError) return json({ error: "Payment was confirmed but the teacher capacity could not be updated. Please retry the approval." }, 503);
     }
     await admin.from("mc_director_audit_log").insert({ actor_user_id: userId, action: "teacher_capacity_" + nextStatus, target_type: "teacher_capacity_request", target_id: requestId, details: { requested_capacity: capacityRequest.requested_capacity, amount_ngn: capacityRequest.amount_ngn, payment_confirmed: decision === "approve", note } });
