@@ -1393,7 +1393,7 @@ export function NoticeScreen() {
   const tabs = [
     { id: "all", label: "All" },
     { id: "competition", label: "Competition" },
-    { id: "ttt", label: "TTT" },
+    { id: "ttt", label: "TTT / Timetable" },
     { id: "assignments", label: "Assignments" },
     { id: "family", label: "Parent & Family" },
     { id: "teacher", label: "Teacher / Mentee" },
