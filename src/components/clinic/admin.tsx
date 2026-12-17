@@ -427,6 +427,7 @@ function PinRecoveryQueue() {
   const reset = async (id:string) => {
     const pin = pins[id] ?? "";
     if (!/^\\d{4}$/.test(pin)) { setError("Enter a four-digit temporary PIN."); return; }
+    if ((notes[id] ?? "").trim().length < 8) { setError("Record how the member's identity was verified before resetting the PIN."); return; }
     setBusyId(id); setError("");
     const { data, error: invokeError } = await supabase!.functions.invoke("clinic-pin-recovery", { body: { action: "admin_reset_pin", request_id: id, new_pin: pin, admin_note: notes[id] ?? "" } });
     setBusyId(null);
@@ -435,16 +436,17 @@ function PinRecoveryQueue() {
     await refresh();
   };
   return <Card>
-    <div className="flex items-center justify-between gap-2"><h3 className="font-semibold">WhatsApp PIN recovery requests</h3><Btn tone="ghost" onClick={() => void refresh()} disabled={loading}>Refresh</Btn></div>
-    <p className="mt-1 text-xs text-muted">Requests that could not be completed through WhatsApp. Verify the member's identity before issuing a temporary PIN. The system never displays the old PIN.</p>
+    <div className="flex items-center justify-between gap-2"><h3 className="font-semibold">PIN recovery requests</h3><Btn tone="ghost" onClick={() => void refresh()} disabled={loading}>Refresh</Btn></div>
+    <p className="mt-1 text-xs text-muted">For members without a verified recovery email or whose code could not be delivered. Call the member, ask identity-check questions, and record the question and answer before issuing a temporary PIN. The system never displays the old PIN.</p>
     {error ? <p role="alert" className="mt-2 text-sm text-miss">{error}</p> : null}
     {loading ? <p className="mt-3 text-sm text-muted">Loading requests…</p> : null}
     {!loading && items.length === 0 ? <p className="mt-3 text-sm text-muted">There are no pending PIN recovery requests.</p> : null}
     {items.map(item => <div key={item.id} className="mt-3 space-y-2 rounded-xl border border-line p-3">
       <div className="flex flex-wrap items-center justify-between gap-2"><strong className="text-sm">{item.full_name} · {item.clinic_id}</strong><span className="text-xs text-muted">{item.status} · {item.delivery_status}</span></div>
       <p className="text-xs text-muted">{item.account_role} · {item.phone || "No registered phone"} · {new Date(item.created_at).toLocaleString()}</p>
+       {item.phone ? <a className="inline-flex rounded-lg border border-line px-3 py-2 text-sm font-semibold text-clinic" href={`tel:${item.phone}`}>Call member</a> : null}
       <Field value={pins[item.id] ?? ""} onChange={e => setPins(prev => ({...prev,[item.id]:e.target.value.replace(/\\D/g,"").slice(0,4)}))} inputMode="numeric" placeholder="Set 4-digit temporary PIN" aria-label="Temporary PIN" />
-      <Field value={notes[item.id] ?? ""} onChange={e => setNotes(prev => ({...prev,[item.id]:e.target.value}))} placeholder="Identity check / admin note" aria-label="Administrator note" />
+      <Field value={notes[item.id] ?? ""} onChange={e => setNotes(prev => ({...prev,[item.id]:e.target.value}))} placeholder="Required: record the identity-check question and the member's answer" aria-label="Identity verification record" />
       <Btn className="w-full" disabled={busyId===item.id || (pins[item.id] ?? "").length!==4} onClick={() => void reset(item.id)}>{busyId===item.id ? "Resetting PIN…" : "Verify identity and reset PIN"}</Btn>
     </div>)}
   </Card>;
