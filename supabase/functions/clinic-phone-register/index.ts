@@ -91,6 +91,11 @@ Deno.serve(async (request: Request) => {
   const isSingleParent = typeof body.is_single_parent === "boolean" ? body.is_single_parent : null;
   const wantsToLinkChildren = typeof body.wants_to_link_children === "boolean" ? body.wants_to_link_children : null;
   const requestedChildClinicId = typeof body.requested_child_clinic_id === "string" ? body.requested_child_clinic_id.trim().toUpperCase().replace(/\s+/g, "") : null;
+  const teacherHighestDegree = typeof body.teacher_highest_degree === "string" ? body.teacher_highest_degree.trim() : "";
+  const teacherType = typeof body.teacher_type === "string" ? body.teacher_type : "";
+  const teacherCourseOfStudy = typeof body.teacher_course_of_study === "string" ? body.teacher_course_of_study.trim() : "";
+  const teacherTeachesMathematics = typeof body.teacher_teaches_mathematics === "boolean" ? body.teacher_teaches_mathematics : null;
+  const solveDifficultQuestionsOptIn = body.solve_difficult_questions_opt_in === true;
   const state = typeof body.state === "string" ? body.state.trim() : "";
   const country = typeof body.country === "string" ? body.country.trim() : "";
   const termsVersion = typeof body.terms_version === "string" ? body.terms_version.trim() : "";
@@ -120,6 +125,13 @@ Deno.serve(async (request: Request) => {
   if (role === "parent" && occupation && occupation.length > 120) return json({ error: "Occupation must be 120 characters or fewer." }, 400);
   if (role !== "parent" && (parentQualification !== null || occupation !== null || isSingleParent !== null || wantsToLinkChildren !== null)) return json({ error: "Parent-only details are not valid for this account type." }, 400);
   if (role !== "parent" && (maritalStatus !== null || numberOfChildren !== null)) return json({ error: "Parent details are only valid for parent accounts." }, 400);
+  const teacherDegrees = ["NCE","ND","HND","Bachelor's degree","PGDE","Master's degree","Doctorate/PhD","Other"];
+  if (role === "teacher" && (!teacherDegrees.includes(teacherHighestDegree) || !["subject_teacher","class_teacher"].includes(teacherType) || teacherCourseOfStudy.length < 2 || teacherCourseOfStudy.length > 120 || typeof teacherTeachesMathematics !== "boolean")) {
+    return json({ error: "Complete your highest qualification, teacher type, course of study and Mathematics teaching status." }, 400);
+  }
+  if (role !== "teacher" && (teacherHighestDegree || teacherType || teacherCourseOfStudy || teacherTeachesMathematics !== null || solveDifficultQuestionsOptIn)) {
+    return json({ error: "Teacher application details are only valid for teacher accounts." }, 400);
+  }
   if (country.length < 2 || country.length > 100) return json({ error: "Enter your country." }, 400);
   if (role === "student" && level === 3 && !["Science", "Commercial", "Arts"].includes(String(academicTrack))) return json({ error: "Choose Science, Commercial or Arts for a Level 3 student." }, 400);
   if (!(role === "student" && level === 3) && academicTrack !== null) return json({ error: "A senior-secondary field is only valid for a Level 3 student." }, 400);
@@ -206,6 +218,32 @@ Deno.serve(async (request: Request) => {
     if (role === "parent") {
       const { error: parentDetailsError } = await admin.from("mc_clinic_accounts").update({ marital_status: maritalStatus, number_of_children: numberOfChildren, parent_qualification: parentQualification, occupation, is_single_parent: isSingleParent, wants_to_link_children: wantsToLinkChildren, requested_child_clinic_id: requestedChildClinicId }).eq("clinic_id", account.clinic_id);
       if (parentDetailsError) { await admin.auth.admin.deleteUser(created.user.id); return json({ error: "Parent profile details could not be saved. Please try again." }, 503); }
+    }
+
+    if (role === "teacher") {
+      const subjects = [...new Set([teacherCourseOfStudy, ...(teacherTeachesMathematics ? ["Mathematics"] : [])])];
+      const { error: teacherProfileError } = await admin.from("mc_teacher_profiles").insert({
+        user_id: created.user.id, display_name: fullName, qualification: teacherHighestDegree,
+        highest_degree: teacherHighestDegree, teacher_type: teacherType, course_of_study: teacherCourseOfStudy,
+        teaches_mathematics: teacherTeachesMathematics, solve_difficult_questions_opt_in: solveDifficultQuestionsOptIn,
+        subjects, biography: "", status: "pending",
+        application_checklist: { registration_submitted: true, director_review_required: true, solver_opt_in: solveDifficultQuestionsOptIn },
+        application_submitted_at: new Date().toISOString(),
+      });
+      if (teacherProfileError) {
+        console.error("teacher profile registration failed", { code: teacherProfileError.code });
+        await admin.auth.admin.deleteUser(created.user.id);
+        return json({ error: "Your teacher application could not be saved. Please try again." }, 503);
+      }
+      const { data: directors } = await admin.from("user_roles").select("user_id").eq("role", "director").is("branch_id", null);
+      if (directors?.length) {
+        await admin.from("mc_notifications").insert(directors.map((director: { user_id: string }) => ({
+          user_id: director.user_id, category: "teacher_application", title: "New teacher registration for review",
+          body: fullName + " has registered as a teacher. Review the qualification and mentoring/solver application in Director controls.",
+          payload: { type: "teacher_application", teacher_user_id: created.user.id, clinic_id: account.clinic_id },
+          scheduled_for: new Date().toISOString(), idempotency_key: "teacher-application:" + created.user.id + ":" + director.user_id,
+        })));
+      }
     }
 
     const { error: consentError } = await admin.from("mc_policy_acceptances").insert({
