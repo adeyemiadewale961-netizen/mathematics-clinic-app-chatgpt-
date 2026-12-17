@@ -1431,6 +1431,7 @@ export function NoticeScreen() {
               </button>
               {["family_link_request","parent_task","parent_task_completed","family_link_confirmed"].includes(String((notice.payload as Record<string, unknown> | undefined)?.type ?? "")) ? <div className="mt-2"><Btn tone="ghost" onClick={() => push({ name: "parents" })}>Open Parents / Children</Btn></div> : null}
               {["mentor_link_request","mentor_task","mentor_task_completed","mentor_link_confirmed","mentor_link_ended"].includes(String((notice.payload as Record<string, unknown> | undefined)?.type ?? "")) ? <div className="mt-2"><Btn tone="ghost" onClick={() => push({ name: "mentees" })}>Open Teachers / Mentees</Btn></div> : null}
+              {String((notice.payload as Record<string, unknown> | undefined)?.type ?? "") === "pin_recovery" ? <div className="mt-2"><Btn tone="ghost" onClick={() => push({ name: "admin" })}>Open PIN recovery queue</Btn></div> : null}
               {String((notice.payload as Record<string, unknown> | undefined)?.type ?? "") === "ttt_schedule_updated" ? <div className="mt-2"><Btn tone="ghost" onClick={() => push({ name: "ttt" })}>Open TTT timetable</Btn></div> : null}
             </Card>
           );
