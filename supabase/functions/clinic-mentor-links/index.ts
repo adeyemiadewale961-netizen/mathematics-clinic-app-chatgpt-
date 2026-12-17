@@ -80,6 +80,28 @@ Deno.serve(async (request: Request) => {
     if (error || !created) return json({ error: "Your capacity expansion request could not be saved." }, 503);
     return json({ ok: true, request: created, message: "Your request is saved. The Director will confirm the ₦" + fee + " payment and approve the new limit." }, 201);
   }
+  if (body.action === "admin_list_capacity_requests" || body.action === "admin_update_capacity_settings") {
+    const { data: grants } = await admin.from("user_roles").select("role,branch_id").eq("user_id", userId);
+    if (!(grants ?? []).some((g: Record<string, unknown>) => ["director", "lead", "admin"].includes(String(g.role)) && g.branch_id === null)) return json({ error: "Only the Global Director or an authorised global administrator can manage teacher capacity." }, 403);
+    if (body.action === "admin_update_capacity_settings") {
+      const defaultCapacity = Number(body.default_capacity), expansionPrice = Number(body.expansion_price_ngn);
+      if (!Number.isInteger(defaultCapacity) || defaultCapacity < 1 || defaultCapacity > 10000 || !Number.isInteger(expansionPrice) || expansionPrice < 0 || expansionPrice > 100000000) return json({ error: "Enter a valid default capacity and expansion price." }, 400);
+      const { data, error } = await admin.from("mc_teacher_capacity_settings").update({ default_capacity: defaultCapacity, expansion_price_ngn: expansionPrice, updated_by: userId, updated_at: new Date().toISOString() }).eq("id", true).select("*").single();
+      if (error) return json({ error: "Teacher capacity settings could not be saved." }, 503);
+      return json({ ok: true, settings: data });
+    }
+    const [{ data: requests, error }, { data: settingsRow }] = await Promise.all([
+      admin.from("mc_teacher_capacity_requests").select("*").eq("status", "pending").order("created_at", { ascending: true }).limit(200),
+      admin.from("mc_teacher_capacity_settings").select("*").eq("id", true).maybeSingle(),
+    ]);
+    if (error) return json({ error: "Teacher capacity requests could not be loaded." }, 503);
+    const userIds = [...new Set((requests ?? []).map((x: Record<string, unknown>) => String(x.teacher_user_id)))];
+    const { data: identities } = userIds.length ? await admin.from("mc_clinic_auth_identities").select("user_id,clinic_id").in("user_id", userIds).eq("identity_kind", "phone_pin") : { data: [] };
+    const clinics = (identities ?? []).map((x: Record<string, unknown>) => String(x.clinic_id));
+    const { data: accounts } = clinics.length ? await admin.from("mc_clinic_accounts").select("clinic_id,full_name").in("clinic_id", clinics) : { data: [] };
+    const nameByUser = new Map((identities ?? []).map((x: Record<string, unknown>) => [String(x.user_id), String((accounts ?? []).find((a: Record<string, unknown>) => a.clinic_id === x.clinic_id)?.full_name ?? "Teacher") + " · " + String(x.clinic_id)]));
+    return json({ ok: true, requests: (requests ?? []).map((x: Record<string, unknown>) => ({ ...x, teacher_label: nameByUser.get(String(x.teacher_user_id)) ?? "Teacher" })), settings: settingsRow });
+  }
   if (body.action === "admin_review_capacity_expansion") {
     const { data: grants } = await admin.from("user_roles").select("role,branch_id").eq("user_id", userId);
     if (!(grants ?? []).some((g: Record<string, unknown>) => ["director", "lead", "admin"].includes(String(g.role)) && g.branch_id === null)) return json({ error: "Only the Global Director or an authorised global administrator can approve capacity increases." }, 403);
