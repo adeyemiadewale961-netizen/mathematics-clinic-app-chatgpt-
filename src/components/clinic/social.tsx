@@ -1250,7 +1250,8 @@ export function ProfileScreen() {
           {phoneMessage ? <p role="status" className="mt-3 text-sm text-clinic">{phoneMessage}</p> : null}
           <Btn className="mt-3 w-full" disabled={phoneBusy || !phoneNew.trim() || phonePassword.length<8 || !/^\\d{4}$/.test(phoneClinicPin)} onClick={()=>void (async()=>{
             setPhoneBusy(true);setPhoneError("");setPhoneMessage("");
-            const result=await updateMyClinicPhone(phoneNew.trim(),phonePassword,phoneClinicPin);
+            const contactPhone = phoneNew.trim();
+            const result=await updateMyClinicPhone(contactPhone,phonePassword,phoneClinicPin);
             if(result.ok){
               useClinic.setState(state=>({people:state.people.map(person=>person.id===me.id?{...person,phone:result.phone}:person)}));
               setDetails(current=>({...current,phone:result.phone}));
