@@ -45,7 +45,7 @@ function ResearchQuestionCard({ title, prompt, options }: { title: string; promp
   const selectOption = (index: number) => {
     setChoice(index);
     const letter = String.fromCharCode(65 + index);
-    speakResearchText(`Your opinion is option ${letter}. Your choice is option ${letter}: ${options[index]}.`);
+    if (!muted) speakResearchText(`Your opinion is option ${letter}. Your choice is option ${letter}: ${options[index]}.`);
   };
   return (
     <div ref={cardRef} className="mt-3 rounded-xl border border-line bg-paper p-3">
