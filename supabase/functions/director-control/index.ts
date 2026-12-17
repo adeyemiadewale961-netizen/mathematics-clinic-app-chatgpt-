@@ -151,6 +151,15 @@ Deno.serve(async(req:Request)=>{
   const status=decision==="approve"?"approved":decision==="reject"?"rejected":"suspended";
   const {data:profile,error}=await admin.from("mc_teacher_profiles").update({status,approved_by:decision==="approve"?actorId:null,approved_at:decision==="approve"?new Date().toISOString():null,updated_at:new Date().toISOString()}).eq("user_id",userId).select("user_id,status,display_name,solve_difficult_questions_opt_in").maybeSingle();
   if(error||!profile)return reply({error:"The teacher application could not be updated."},503);
+  if(decision==="approve" && profile.solve_difficult_questions_opt_in){
+   const {error:solverGrantError}=await admin.from("mc_assignment_teacher_permissions").upsert({
+    teacher_user_id:userId,granted_by:actorId,granted_at:new Date().toISOString(),revoked_by:null,revoked_at:null,allowed_levels:[1,2,3]
+   },{onConflict:"teacher_user_id"});
+   if(solverGrantError)return reply({error:"Teacher approved, but solver access could not be activated. Reopen this application and retry the review."},503);
+  }else{
+   const {error:solverRevokeError}=await admin.from("mc_assignment_teacher_permissions").update({revoked_by:actorId,revoked_at:new Date().toISOString()}).eq("teacher_user_id",userId).is("revoked_at",null);
+   if(solverRevokeError)return reply({error:"Teacher status changed, but existing solver access could not be revoked. Please review the solver permissions."},503);
+  }
   const title=decision==="approve"?"Your teacher application has been approved":decision==="reject"?"Your teacher application was not approved":"Your teacher access has been suspended";
   const bodyText=decision==="approve"?"You can now use the Students/Mentees area and request confirmed mentoring links. Solver participation is available only if you opted in and the relevant solver service is enabled.":decision==="reject"?"Your teacher application was not approved. Please contact Mathematics Clinic support if you need clarification.":"Your teacher mentoring and solver access have been suspended by the Director.";
   await admin.from("mc_notifications").insert({user_id:userId,category:"teacher_application",title,body:bodyText,payload:{type:"teacher_application_review",status,solver_opt_in:profile.solve_difficult_questions_opt_in},scheduled_for:new Date().toISOString(),idempotency_key:"teacher-application-review:"+userId+":"+status+":"+Date.now()});
