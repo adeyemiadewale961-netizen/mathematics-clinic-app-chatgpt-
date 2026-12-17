@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AdminScreen } from "@/components/clinic/admin";
 import { DirectorAccessGate } from "@/components/clinic/director-access-gate";
 import { Shell } from "@/components/clinic/chrome";
@@ -27,6 +27,9 @@ import {
 } from "@/components/clinic/social";
 import { BankDesk, DirectorControlPanel, LeaderboardScreen, LessonsScreen, ProgressScreen, SettingsScreen, StaffScreen } from "@/components/clinic/more";
 import { ResearchScreen } from "@/components/clinic/research-screen";
+
+declare global { interface Window { YT?: { Player: new (element: HTMLElement, options: Record<string, unknown>) => { destroy?: () => void } }; } }
+type ResearchVideoLock = { key: string; videoId: string; topic: string; question: string };
 import { useClinic } from "@/lib/clinic/store";
 import { supabase } from "@/lib/auth/supabase-client";
 import { registerOneSignalIdentity } from "@/lib/clinic/onesignal";
@@ -57,42 +60,47 @@ export function ClinicRoot() {
   }, []);
 
   useEffect(() => {
+    if (!userId || !supabase) return;
     let live = true;
-    void Promise.resolve(useClinic.persist.rehydrate()).then(async () => {
-      if (!live) return;
-      const state = useClinic.getState();
-      // Keep the previous destination available for an optional recall after returning Home.
-      const previousStack = state.stacks[state.activeTab] ?? [];
-      const hadPreviousActivity = state.activeTab !== "home" || previousStack.length > 1;
-      state.setRecallTarget(hadPreviousActivity ? { activeTab: state.activeTab, stacks: state.stacks, paperTab: state.paperTab, lessonHold: state.lessonHold } : null);
-      state.resetNavigationToHome();
-      if (!state.themeChosen) state.setLook({ theme: "soft", themeChosen: true });
-      document.documentElement.dataset.theme = useClinic.getState().theme;
-      // Render immediately from the persisted app state. A previously verified
-      // local session can open the cached app while Supabase verification runs
-      // in the background; a fresh install waits for that check before showing Gate.
-      if (live) setBooted(true);
-      try { await restoreVerifiedClinicSession(); } catch {
-        // The verified-session helper preserves a valid local session on transient outages.
-      }
-      if (live) setSessionReady(true);
-    }).catch(() => {
-      if (live) setBooted(true);
-    });
-    return () => { live = false; };
-  }, []);
-
-  if (!booted || (!cachedUserId && !sessionReady)) return <div className="min-h-dvh bg-paper" aria-busy="true" />;
-
-  return <ClinicApp passwordRecovery={passwordRecovery} onPasswordRecoveryComplete={() => setPasswordRecovery(false)} />;
-}
-
-function ClinicApp({ passwordRecovery, onPasswordRecoveryComplete }: { passwordRecovery: boolean; onPasswordRecoveryComplete: () => void }) {
-  const userId = useClinic((s) => s.sessionUserId);
-  const hub = useClinic((s) => s.hubOpen);
-  const locked = useClinic((s) => s.locked);
-  const push = useClinic((s) => s.push);
-  const [showRecoveryEmailReminder, setShowRecoveryEmailReminder] = useState(false);
+    const checkAssignedResearch = async () => {
+      if (!live || document.visibilityState !== "visible") return;
+      try {
+        const { data, error } = await supabase!.functions.invoke("clinic-research", { body: { action: "active_research" } });
+        if (!live || error || !data?.ok || !Array.isArray(data.assignments)) return;
+        const assignments = data.assignments as Array<{project_id:string;mc_research_projects?:{id:string;topic?:string;questions?:Array<{prompt?:string;youtube_video_id?:string}>}}>;
+        const nextVideo = assignments.flatMap((assignment) => {
+          const project = assignment.mc_research_projects;
+          return (project?.questions ?? []).map((question, index) => {
+            const videoId = String(question.youtube_video_id ?? "").trim();
+            const key = "mc-research-video-watched:" + userId + ":" + assignment.project_id + ":" + index + ":" + videoId;
+            return videoId ? { key, videoId, topic: String(project?.topic ?? "Mathematics Clinic Research"), question: String(question.prompt ?? "") } : null;
+          }).filter((item): item is ResearchVideoLock => Boolean(item));
+        }).find((item) => localStorage.getItem(item.key) !== "1");
+        if (nextVideo) {
+          setResearchVideoLock(nextVideo);
+          useClinic.getState().setTab("research");
+          return;
+        }
+        const state = useClinic.getState();
+        const stack = state.stacks[state.activeTab] ?? [];
+        const currentScreen = stack[stack.length - 1]?.name ?? "home";
+        if (state.activeTab === "home" && currentScreen === "home" && assignments.length > 0) state.setTab("research");
+      } catch { /* Retry when the app resumes or on the next scheduled check. */ }
+    };
+    checkAssignedResearchRef.current = () => { void checkAssignedResearch(); };
+    void checkAssignedResearch();
+    const timer = window.setInterval(() => void checkAssignedResearch(), 30000);
+    const onResume = () => void checkAssignedResearch();
+    document.addEventListener("visibilitychange", onResume);
+    window.addEventListener("focus", onResume);
+    return () => {
+      live = false;
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", onResume);
+      window.removeEventListener("focus", onResume);
+      checkAssignedResearchRef.current = () => {};
+    };
+  }, [userId]);
 
   useEffect(() => {
     if (!userId || !supabase) return;
@@ -202,6 +210,11 @@ function ClinicApp({ passwordRecovery, onPasswordRecoveryComplete }: { passwordR
   return (
     <Shell>
       <Screens />
+      {researchVideoLock ? <ResearchVideoLockOverlay lock={researchVideoLock} onEnded={() => {
+        localStorage.setItem(researchVideoLock.key, "1");
+        setResearchVideoLock(null);
+        window.setTimeout(() => checkAssignedResearchRef.current(), 500);
+      }} /> : null}
       <MultiplicationChallenge />
       <NotificationSoundWatcher />
       <TTTAlarmWatcher />
@@ -216,6 +229,40 @@ function ClinicApp({ passwordRecovery, onPasswordRecoveryComplete }: { passwordR
       </div> : null}
     </Shell>
   );
+}
+
+function ResearchVideoLockOverlay({ lock, onEnded }: { lock: ResearchVideoLock; onEnded: () => void }) {
+  const host = useRef<HTMLDivElement>(null);
+  const onEndedRef = useRef(onEnded);
+  useEffect(() => { onEndedRef.current = onEnded; }, [onEnded]);
+  useEffect(() => {
+    let active = true;
+    let player: { destroy?: () => void } | null = null;
+    let timer = 0;
+    const createPlayer = () => {
+      if (!active || !window.YT?.Player || !host.current) return;
+      player = new window.YT.Player(host.current, {
+        width: "100%", height: "100%", videoId: lock.videoId,
+        playerVars: { autoplay: 1, controls: 1, rel: 0, playsinline: 1 },
+        events: { onStateChange: (event: { data: number }) => { if (event.data === 0) onEndedRef.current(); } },
+      });
+    };
+    if (!document.querySelector('script[src="https://www.youtube.com/iframe_api"]')) {
+      const script = document.createElement("script"); script.src = "https://www.youtube.com/iframe_api"; document.head.appendChild(script);
+    }
+    timer = window.setInterval(() => { if (window.YT?.Player) { window.clearInterval(timer); createPlayer(); } }, 100);
+    return () => { active = false; window.clearInterval(timer); player?.destroy?.(); };
+  }, [lock.videoId]);
+  return <div className="fixed inset-0 z-[10000] flex items-center justify-center overflow-y-auto bg-navy p-4 text-white" role="dialog" aria-modal="true" aria-labelledby="research-video-lock-title">
+    <div className="w-full max-w-2xl space-y-4">
+      <p className="text-xs font-bold uppercase tracking-widest text-clinic">Mathematics Clinic · Research</p>
+      <h2 id="research-video-lock-title" className="text-2xl font-bold">Please watch this research video</h2>
+      <p className="text-sm text-white/80">{lock.topic}</p>
+      {lock.question ? <p className="rounded-xl border border-white/20 p-3 text-sm">{lock.question}</p> : null}
+      <div className="aspect-video overflow-hidden rounded-xl bg-black"><div ref={host} className="h-full w-full" /></div>
+      <p className="text-center text-sm text-white/80">Other Mathematics Clinic sections are temporarily unavailable. They will return when this video finishes.</p>
+    </div>
+  </div>;
 }
 
 function Screens() {
