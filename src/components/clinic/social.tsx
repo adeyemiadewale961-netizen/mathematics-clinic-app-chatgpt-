@@ -1220,7 +1220,7 @@ export function ProfileScreen() {
           </label>
           <label className="mt-3 block text-sm font-semibold">Full name<Field className="mt-1" value={details.fullName} onChange={(event) => setDetails((current) => ({ ...current, fullName: event.target.value }))} autoComplete="name" /></label>
           
-          <div className="mt-3 rounded-xl border border-line p-3"><p className="text-sm font-semibold">Contact phone number</p><p className="mt-1 text-sm text-muted">{me.phone || "No phone number saved"}</p><Btn className="mt-2 w-full" tone="ghost" onClick={() => { setPhoneNew(me.phone ?? ""); setPhonePassword(""); setPhoneClinicPin(""); setPhoneError(""); setPhoneMessage(""); setView("phone"); }}>Change phone number</Btn></div>
+          <div className="mt-3 rounded-xl border border-line p-3"><p className="text-sm font-semibold">Your contact phone number</p><p className="mt-1 text-sm text-muted">{me.phone || "No phone number saved"}</p><p className="mt-2 text-xs text-muted">Only authorized Mathematics Clinic administrators can see your number and call you. It is not shown in the public member directory.</p><Btn className="mt-2 w-full" tone="ghost" onClick={() => { setPhoneNew(me.phone ?? ""); setPhonePassword(""); setPhoneClinicPin(""); setPhoneError(""); setPhoneMessage(""); setView("phone"); }}>Change phone number</Btn></div>
           <label className="mt-3 block text-sm font-semibold">Gender
             <select className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-3 text-sm" value={details.gender} onChange={(event) => setDetails((current) => ({ ...current, gender: event.target.value }))}>
               <option>Male</option><option>Female</option><option>Other</option><option>Prefer not to say</option>
