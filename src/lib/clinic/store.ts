@@ -331,6 +331,7 @@ export type RegisterInput = {
   teacherType?: "subject_teacher" | "class_teacher" | "";
   teacherCourseOfStudy?: string;
   teacherTeachesMathematics?: boolean;
+  teacherIsScienceTeacher?: boolean;
   solveDifficultQuestionsOptIn?: boolean;
 };
 
