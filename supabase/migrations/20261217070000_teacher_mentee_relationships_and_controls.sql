@@ -48,6 +48,9 @@ create table if not exists public.mc_teacher_student_tasks (
 );
 create index if not exists mc_teacher_student_tasks_teacher_idx on public.mc_teacher_student_tasks(teacher_clinic_id,created_at desc);
 create index if not exists mc_teacher_student_tasks_student_idx on public.mc_teacher_student_tasks(student_clinic_id,created_at desc);
+create index if not exists mc_relationship_settings_updated_by_idx on public.mc_relationship_settings(updated_by);
+create index if not exists mc_teacher_student_links_requested_by_user_id_idx on public.mc_teacher_student_links(requested_by_user_id);
+create index if not exists mc_teacher_student_tasks_completed_by_user_id_idx on public.mc_teacher_student_tasks(completed_by_user_id);
 alter table public.mc_teacher_student_tasks enable row level security;
 revoke all on public.mc_teacher_student_tasks from anon, authenticated;
 
