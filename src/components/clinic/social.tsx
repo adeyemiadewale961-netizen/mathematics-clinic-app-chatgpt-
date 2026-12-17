@@ -1485,13 +1485,14 @@ export function NotificationDetailScreen({ id, source = "announcement" }: { id: 
   if (error && !notice && !securityNotice) return <Card><p role="alert" className="text-sm text-miss">{error}</p></Card>;
 
   if (source === "security" && securityNotice) {
+    const notice = securityNotice;
     return (
       <div className="space-y-3">
         <div className="rounded-2xl border border-miss/40 bg-miss/5 p-4">
           <div className="flex items-center gap-2"><ShieldAlert className="size-5 text-miss" /><span className="text-xs font-bold uppercase tracking-wide text-miss">Account security alert</span></div>
           <h2 className="mt-2 text-xl font-bold text-navy">{securityNotice.event_type === "pin_login_locked" ? "Account temporarily locked" : "Unsuccessful sign-in attempt"}</h2>
           <p className="mt-2 text-xs text-muted">{new Date(securityNotice.created_at).toLocaleString()}</p>
-          <p className="mt-4 text-sm">Failed attempts recorded: <strong>{securityNotice.failed_attempt_count}</strong></p>
+          <p className="mt-4 text-sm">Failed attempts: {notice.failed_attempt_count}</p>
           {securityNotice.locked_until ? <p className="mt-2 text-sm font-semibold text-miss">Locked until {new Date(securityNotice.locked_until).toLocaleString()}</p> : null}
           <p className="mt-3 text-xs text-muted">{securityNotice.read_at ? "You have viewed this alert." : "This alert is unread."}</p>
         </div>
