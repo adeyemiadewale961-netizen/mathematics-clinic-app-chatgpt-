@@ -1292,6 +1292,7 @@ export function NoticeScreen() {
   const [securityNotices, setSecurityNotices] = useState<ClinicSecurityNotice[]>([]);
   const [securityState, setSecurityState] = useState<"loading" | "ready" | "signed_out" | "error">("loading");
   const [securityError, setSecurityError] = useState("");
+  const [activeTab, setActiveTab] = useState<"all" | "competition" | "ttt" | "assignments" | "family" | "teacher" | "learning" | "research" | "security" | "important" | "other">("all");
 
   const loadAnnouncements = useCallback(async () => {
     setAnnouncementLoading(true);
@@ -1300,7 +1301,7 @@ export function NoticeScreen() {
       setAnnouncements(result.notifications);
       setAnnouncementError("");
     } catch (error) {
-      setAnnouncementError(error instanceof Error ? error.message : "Announcements could not be loaded.");
+      setAnnouncementError(error instanceof Error ? error.message : "Notifications could not be loaded.");
     } finally {
       setAnnouncementLoading(false);
     }
@@ -1342,14 +1343,73 @@ export function NoticeScreen() {
     setPushMessage("");
     try {
       const prompted = await promptOneSignalPermission();
-      setPushMessage(prompted ? "Phone permission was requested. Push delivery still depends on the Clinic notification service being correctly configured." : "Phone push is not fully configured yet. In-app notifications remain available.");
+      setPushMessage(prompted ? "Phone permission was requested. Phone delivery still depends on valid OneSignal credentials." : "Phone push is not fully configured yet. In-app notifications remain available.");
     } catch (error) {
       setPushMessage(error instanceof Error ? error.message : "Push notification setup could not be opened.");
     }
   };
 
-  const securityUnread = securityNotices.filter((notice) => !notice.read_at).length;
-  const unread = announcements.filter((notice) => !notice.read_at).length + securityUnread;
+  const classify = (notice: Record<string, unknown>) => {
+    const category = String(notice.category ?? "").toLowerCase().replace(/[\s-]+/g, "_");
+    const payload = notice.payload && typeof notice.payload === "object" ? notice.payload as Record<string, unknown> : {};
+    const type = String(payload.type ?? payload.notification_type ?? payload.event_type ?? "").toLowerCase();
+    const key = category + " " + type;
+    if (notice.is_important === true || payload.is_important === true || payload.important === true) return "important";
+    if (/competition|qualif|tournament|leaderboard|invite/.test(key)) return "competition";
+    if (/ttt|timetable|alarm|reminder|task_schedule/.test(key)) return "ttt";
+    if (/assignment|submission|difficult_question|question_review/.test(key)) return "assignments";
+    if (/family|parent|child|guardian/.test(key)) return "family";
+    if (/mentor|teacher|mentee/.test(key)) return "teacher";
+    if (/lesson|learning|formula|practice|multiplication|drill/.test(key)) return "learning";
+    if (/research|project|report/.test(key)) return "research";
+    if (/security|pin_recovery|account_access/.test(key)) return "security";
+    if (/other|unspecified/.test(category)) return "other";
+    return "other";
+  };
+
+  const inbox = [
+    ...announcements.map((notice) => ({
+      id: String(notice.id),
+      source: "announcement" as const,
+      title: String(notice.title ?? "Notification"),
+      category: String(notice.category ?? "general"),
+      created_at: String(notice.created_at ?? notice.sent_at ?? notice.scheduled_for ?? ""),
+      read_at: notice.read_at ? String(notice.read_at) : null,
+      important: notice.is_important === true || classify(notice) === "important",
+      group: classify(notice),
+    })),
+    ...securityNotices.map((notice) => ({
+      id: notice.id,
+      source: "security" as const,
+      title: notice.event_type === "pin_login_locked" ? "Account temporarily locked" : "Unsuccessful sign-in attempt",
+      category: "security",
+      created_at: notice.created_at,
+      read_at: notice.read_at,
+      important: true,
+      group: "security",
+    })),
+  ].sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
+
+  const tabs = [
+    { id: "all", label: "All" },
+    { id: "competition", label: "Competition" },
+    { id: "ttt", label: "TTT" },
+    { id: "assignments", label: "Assignments" },
+    { id: "family", label: "Parent & Family" },
+    { id: "teacher", label: "Teacher / Mentee" },
+    { id: "learning", label: "Learning" },
+    { id: "research", label: "Research" },
+    { id: "security", label: "Security" },
+    { id: "important", label: "Important" },
+    { id: "other", label: "Other" },
+  ] as const;
+  const filtered = activeTab === "all"
+    ? inbox
+    : activeTab === "important"
+      ? inbox.filter((item) => item.important)
+      : inbox.filter((item) => item.group === activeTab);
+  const unread = inbox.filter((item) => !item.read_at).length;
+
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between gap-2">
@@ -1366,45 +1426,35 @@ export function NoticeScreen() {
       </div>
       {pushMessage ? <p role="status" className="text-xs text-muted">{pushMessage}</p> : null}
       {announcementError ? <p role="alert" className="text-sm text-miss">{announcementError}</p> : null}
-      <section className="space-y-2">
-        {announcements.length ? <h3 className="text-sm font-semibold">Clinic announcements</h3> : null}
-        {announcements.map((notice) => {
-          const id = String(notice.id);
+      {securityState === "error" ? <p role="alert" className="text-sm text-miss">{securityError}</p> : null}
+      <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1" role="tablist" aria-label="Notification categories">
+        {tabs.map((tab) => {
+          const count = tab.id === "all" ? inbox.length : tab.id === "important" ? inbox.filter((item) => item.important).length : inbox.filter((item) => item.group === tab.id).length;
           return (
-            <Card key={id}>
-              <button type="button" className="w-full text-left" onClick={() => push({ name: "notification-detail", id, source: "announcement" })}>
-                <div className="flex items-start justify-between gap-2">
-                  <span className="font-semibold">{String(notice.title ?? "Announcement")}</span>
-                  {!notice.read_at ? <span className="rounded-full bg-miss/10 px-2 py-1 text-[10px] font-bold text-miss">NEW</span> : <span className="text-xs text-muted">Read</span>}
-                </div>
-                <p className="mt-1 text-xs text-muted">{String(notice.category ?? "General")} · {notice.created_at ? new Date(String(notice.created_at)).toLocaleString() : ""}</p>
-                <p className="mt-2 text-xs font-semibold text-clinic">Open full notification <span aria-hidden="true">→</span></p>
-              </button>
-            </Card>
+            <button key={tab.id} type="button" role="tab" aria-selected={activeTab === tab.id} onClick={() => setActiveTab(tab.id)}
+              className={`shrink-0 rounded-full border px-3 py-2 text-xs font-bold ${activeTab === tab.id ? "border-navy bg-navy text-white" : "border-line bg-card text-ink"}`}>
+              {tab.label} <span className="ml-1 opacity-75">{count}</span>
+            </button>
           );
         })}
-        {!announcementLoading && !announcements.length && !announcementError ? <p className="rounded-xl border border-dashed border-line p-4 text-sm text-muted">No Clinic announcements yet.</p> : null}
-      </section>
-      {securityNotices.length || securityError ? <section className="space-y-2">
-        <div className="flex items-center gap-2">
-          <ShieldAlert size={20} className="text-clinic" />
-          <h3 className="font-semibold">Account access alerts</h3>
-          {securityUnread ? <span className="rounded-full bg-miss/10 px-2 py-1 text-[10px] font-bold text-miss">{securityUnread} NEW</span> : null}
-        </div>
-        {securityState === "error" ? <p className="text-sm text-miss">{securityError}</p> : null}
-        {securityNotices.map((notice) => (
-          <Card key={notice.id}>
-            <button type="button" className="w-full text-left" onClick={() => push({ name: "notification-detail", id: notice.id, source: "security" })}>
-              <div className="flex items-start justify-between gap-2">
-                <span className="text-sm font-semibold">{notice.event_type === "pin_login_locked" ? "Account temporarily locked" : "Unsuccessful sign-in attempt"}</span>
-                {!notice.read_at ? <span className="rounded-full bg-miss/10 px-2 py-1 text-[10px] font-bold text-miss">NEW</span> : <span className="text-xs text-muted">Read</span>}
-              </div>
-              <p className="mt-1 text-xs text-muted">{new Date(notice.created_at).toLocaleString()}</p>
-              <p className="mt-2 text-xs font-semibold text-clinic">Open full alert <span aria-hidden="true">→</span></p>
-            </button>
-          </Card>
-        ))}
-      </section> : null}
+      </div>
+      {announcementLoading && !inbox.length ? <p className="rounded-xl border border-dashed border-line p-4 text-sm text-muted">Loading notifications…</p> : null}
+      {filtered.map((item) => (
+        <Card key={item.source + ":" + item.id}>
+          <button type="button" className="w-full text-left" onClick={() => push({ name: "notification-detail", id: item.id, source: item.source })}>
+            <div className="flex items-start justify-between gap-2">
+              <span className="font-semibold">{item.title}</span>
+              <span className="flex shrink-0 items-center gap-1">
+                {item.important ? <span className="rounded-full bg-miss/10 px-2 py-1 text-[10px] font-bold text-miss">IMPORTANT</span> : null}
+                {!item.read_at ? <span className="rounded-full bg-clinic/10 px-2 py-1 text-[10px] font-bold text-clinic">NEW</span> : <span className="text-xs text-muted">Read</span>}
+              </span>
+            </div>
+            <p className="mt-1 text-xs text-muted">{item.category} · {item.created_at ? new Date(item.created_at).toLocaleString() : ""}</p>
+            <p className="mt-2 text-xs font-semibold text-clinic">Open full notification <span aria-hidden="true">→</span></p>
+          </button>
+        </Card>
+      ))}
+      {!announcementLoading && !filtered.length && !announcementError && securityState !== "loading" ? <p className="rounded-xl border border-dashed border-line p-4 text-sm text-muted">No notifications in this tab yet.</p> : null}
     </div>
   );
 }
