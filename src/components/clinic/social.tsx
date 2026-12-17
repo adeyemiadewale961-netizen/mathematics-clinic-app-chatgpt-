@@ -1945,7 +1945,6 @@ export function ParentScreen() {
   const [activeChildId, setActiveChildId] = useState("");
   const [newChildClinicId, setNewChildClinicId] = useState("");
   const [familyRequests, setFamilyRequests] = useState<{id:string;other_name:string;other_clinic_id:string;status:string;created_at:string;can_accept?:boolean}[]>([]);
-  const [familyLinkCode, setFamilyLinkCode] = useState<{requestId:string;code:string;expiresAt:string}|null>(null);
   const [familyLinkBusy, setFamilyLinkBusy] = useState(false);
   const [familyLinkMessage, setFamilyLinkMessage] = useState("");
   const [secureChildren, setSecureChildren] = useState<ParentLinkedChild[]>([]);
@@ -2121,7 +2120,7 @@ export function ParentScreen() {
         </div> : null}
         {parentSection === "parent" ? <div className="mt-4 border-t border-line pt-3">
           <p className="font-semibold">Parent account</p>
-          <p className="mt-2 text-sm text-muted">Enter a child's Clinic ID. The child can accept the request once from Notifications or their Parents area. The request does not expire.</p>
+          <p className="mt-2 text-sm text-muted">Enter your child's Clinic ID to send a connection request. Your child can accept or decline it from Notifications or the Parents area.</p>
           <label className="mt-3 block text-sm font-semibold">Child's Clinic ID<Field className="mt-1" value={newChildClinicId} onChange={(event) => setNewChildClinicId(event.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0,20))} placeholder="e.g. MCS01" /></label>
           <Btn className="mt-2 w-full" disabled={familyLinkBusy || !newChildClinicId.trim()} onClick={() => void (async () => {
             setFamilyLinkBusy(true); setFamilyLinkMessage("");
@@ -2151,7 +2150,7 @@ export function ParentScreen() {
                   if (refreshed.data?.ok) setFamilyRequests(refreshed.data.requests || []);
                 } catch (cause) { setFamilyLinkMessage(cause instanceof Error ? cause.message : "The link could not be accepted."); }
                 finally { setFamilyLinkBusy(false); }
-              })()}>Accept link</Btn> : <p className="mt-2 text-xs text-clinic">Waiting for the child to confirm. No code or expiry.</p>}
+              })()}>Accept link</Btn> : <p className="mt-2 text-xs text-clinic">Waiting for the child to respond.</p>}
               <Btn tone="paper" className="mt-2" disabled={familyLinkBusy} onClick={() => void (async () => {
                 setFamilyLinkBusy(true);
                 try { const { error } = await supabase!.functions.invoke("clinic-family-links", { body: { action: "decline_link_request", request_id: row.id } }); if (error) throw error; setFamilyRequests(rows => rows.filter(item => item.id !== row.id)); }
