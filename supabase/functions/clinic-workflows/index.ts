@@ -883,7 +883,7 @@ Deno.serve(async (req: Request) => {
   }
 
   if (action === "notifications_list") {
-    const { data, error } = await db.from("mc_notifications").select("id,category,title,body,payload,scheduled_for,sent_at,read_at,created_at").eq("user_id", userId).lte("scheduled_for", new Date().toISOString()).order("created_at", { ascending: false }).limit(100);
+    const { data, error } = await db.from("mc_notifications").select("id,category,is_important,title,body,payload,scheduled_for,sent_at,read_at,created_at").eq("user_id", userId).lte("scheduled_for", new Date().toISOString()).order("created_at", { ascending: false }).limit(100);
     return error ? fail("Notifications could not be loaded.", 503) : reply({ ok: true, notifications: data ?? [] });
   }
 
