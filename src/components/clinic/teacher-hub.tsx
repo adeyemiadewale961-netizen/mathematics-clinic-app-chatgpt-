@@ -91,10 +91,11 @@ export function TeacherHub() {
 
   return <div className="space-y-3">
     <div className="flex items-center gap-2"><Users className="size-6 text-clinic"/><div><h2 className="font-display text-3xl text-navy">{teacher ? "Students / Mentees" : "Teachers / Mentors"}</h2><p className="text-xs text-muted">{teacher ? "Connect with students who have confirmed you as their mentor." : "Connect with teachers who can guide and support your learning."}</p></div></div>
-    {teacher && teacherProfile?.solve_difficult_questions_opt_in ? <Card>
-      <p className="font-semibold">Solve Difficult Questions to Earn</p>
-      <p className="mt-1 text-xs text-muted">Your solver opt-in is recorded. Paid solver eligibility also requires Director approval and a Director-verified lapel microphone. The current assignment intake and private solution-delivery workflow are not yet released, so this registration does not create an order or payment.</p>
-      {teacherProfile.lapel_microphone_verified_at ? <p className="mt-2 text-sm font-semibold text-clinic">Lapel microphone verified by the Director.</p> : teacherProfile.lapel_microphone_owned ? <p className="mt-2 text-sm text-muted">You have declared ownership. Waiting for Director verification.</p> : <div className="mt-3 space-y-2">
+    {teacher && teacherProfile ? <Card>
+      <p className="font-semibold">Teacher onboarding</p>
+      <p className="mt-1 text-xs text-muted">Teacher approval requires a lapel microphone ownership declaration and Director verification. This is separate from student mentoring.</p>
+      {teacherProfile.solve_difficult_questions_opt_in ? <p className="mt-2 text-xs text-muted"><strong>Solve Difficult Questions to Earn:</strong> You opted in. Paid solver eligibility also requires teacher approval, verified equipment and an open assignment service. The current assignment intake and private solution-delivery workflow are not yet released, so this registration does not create an order or payment.</p> : <p className="mt-2 text-xs text-muted">You did not opt in to the optional paid difficult-question solver programme.</p>}
+      {teacherProfile.lapel_microphone_verified_at ? <p className="mt-3 text-sm font-semibold text-clinic">Lapel microphone verified by the Director.</p> : teacherProfile.lapel_microphone_owned ? <p className="mt-3 text-sm text-muted">You have declared ownership. Waiting for Director verification before your teacher application can be approved.</p> : <div className="mt-3 space-y-2">
         <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1 size-4" checked={ownsMicrophone} onChange={(event)=>setOwnsMicrophone(event.target.checked)}/><span>I confirm that I own a lapel microphone for clear teaching and solution recordings.</span></label>
         <Field value={microphoneNote} onChange={(event)=>setMicrophoneNote(event.target.value)} placeholder="Optional note about your microphone"/>
         <Btn className="w-full" disabled={busy || !ownsMicrophone} onClick={()=>void run(async()=>{
