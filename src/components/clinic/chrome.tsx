@@ -22,6 +22,7 @@ import {
   Coins,
   Copy,
   Fingerprint,
+  FlaskConical,
   Flag,
   Forward,
   HeartHandshake,
@@ -198,6 +199,7 @@ const ICONS: Record<TabId, typeof Home> = {
   ttt: CalendarDays,
   parents: Users,
   mentees: Users,
+  research: FlaskConical,
 };
 
 export function Shell({ children }: { children: ReactNode }) {
@@ -280,6 +282,7 @@ export function Shell({ children }: { children: ReactNode }) {
         if (mainRow?.item_order?.length) {
           const main = [...new Set((mainRow.item_order as string[]).filter((id): id is TabId => allowed.includes(id as Exclude<TabId, "more">)))];
           if (!main.includes("home")) main.unshift("home");
+          if (!main.includes("research")) main.push("research");
           setMenuMain(main);
         }
         if (moreRow?.item_order) {
