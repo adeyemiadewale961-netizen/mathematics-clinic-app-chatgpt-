@@ -1,4 +1,5 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
+import bcrypt from "npm:bcryptjs@2.4.3";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -28,6 +29,14 @@ Deno.serve(async (request: Request) => {
 
   let body: Record<string, unknown>;
   try { body = await request.json(); } catch { return json({ error: "Invalid request." }, 400); }
+  const accountPassword = typeof body.account_password === "string" ? body.account_password : "";
+  const clinicPin = typeof body.clinic_pin === "string" ? body.clinic_pin : "";
+  if (accountPassword.length < 8 || !/^\\d{4}$/.test(clinicPin)) return json({ error: "Enter your account password and four-digit Clinic PIN." }, 400);
+  const email = auth.user.email;
+  if (!email) return json({ error: "Add a verified email and password to your account before changing the phone number." }, 403);
+  const passwordCheck = await authClient.auth.signInWithPassword({ email, password: accountPassword });
+  if (passwordCheck.error || passwordCheck.data.user?.id !== auth.user.id) return json({ error: "Your account password is incorrect." }, 403);
+
   const rawPhone = typeof body.phone === "string" ? body.phone.trim() : "";
   const phone = rawPhone.replace(/[^0-9+]/g, "");
   if (!/^\+?\d{8,15}$/.test(phone)) {
@@ -45,13 +54,22 @@ Deno.serve(async (request: Request) => {
 
   const { data: account, error: accountError } = await admin
     .from("mc_clinic_accounts")
+    .select("clinic_id,pin_hash,pin_hash_scheme,account_status")
+    .eq("clinic_id", identity.clinic_id).maybeSingle();
+  if (accountError || !account || account.account_status !== "active") return json({ error: "Your active Clinic account could not be verified." }, 403);
+  let pinMatches = false;
+  try { pinMatches = Boolean(account.pin_hash && account.pin_hash_scheme === "bcrypt" && await bcrypt.compare(clinicPin, account.pin_hash)); } catch { pinMatches = false; }
+  if (!pinMatches) {
+    await admin.rpc("mc_clinic_record_pin_failure", { p_clinic_id: identity.clinic_id });
+    return json({ error: "Your Clinic PIN is incorrect." }, 403);
+  }
+  const { data: updatedAccount, error: updateError } = await admin.from("mc_clinic_accounts")
     .update({ phone, updated_at: new Date().toISOString() })
-    .eq("clinic_id", identity.clinic_id)
-    .eq("account_status", "active")
-    .select("clinic_id")
-    .maybeSingle();
-  if (accountError) return json({ error: "Your Clinic contact number could not be saved." }, 503);
-  if (!account) return json({ error: "Your active Clinic account could not be found." }, 404);
+    .eq("clinic_id", identity.clinic_id).eq("account_status", "active").select("clinic_id").maybeSingle();
+  if (updateError) return json({ error: "Your Clinic contact number could not be saved." }, 503);
+  if (!updatedAccount) return json({ error: "Your active Clinic account could not be found." }, 404);
+  const { error: clearError } = await admin.rpc("mc_clinic_clear_pin_failures", { p_clinic_id: identity.clinic_id });
+  if (clearError) return json({ error: "Your phone number was saved, but PIN security counters could not be reset. Contact support." }, 503);
 
   const { error: profileError } = await admin.from("user_profiles")
     .upsert({ user_id: auth.user.id, phone }, { onConflict: "user_id" });
