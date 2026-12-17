@@ -51,7 +51,7 @@ export function HomeKnowledgeTicker() {
   const item=items[index%items.length];
   return <><style>{`@keyframes mc-knowledge-marquee { 0% { transform: translateX(100%); } 100% { transform: translateX(-100%); } } .mc-knowledge-marquee { display:inline-block; min-width:max-content; animation:mc-knowledge-marquee 14s linear infinite; }`}</style><button type="button" className="w-full overflow-hidden rounded-xl border border-clinic/30 bg-mist px-3 py-2 text-left" onClick={()=>{
     if(item.kind==="formula"){try{localStorage.setItem("mc-formula-target",item.id);}catch{}}
-    setTab(item.kind==="formula"?"formula":"notifications");
+    if(item.kind==="formula")setTab("formula");
   }} aria-label="Open this formula or message in Mathematics Clinic">
     <div className="flex items-center gap-2"><span className="shrink-0 rounded-full bg-clinic/10 px-2 py-1 text-[10px] font-extrabold uppercase text-clinic">{item.kind==="formula"?"Formula":"Clinic message"}</span><span className="min-w-0 flex-1 truncate text-xs font-bold text-navy">{item.sub}</span><span className="shrink-0 text-[10px] text-muted">Tap to open</span></div>
     <div className="mt-1 overflow-hidden whitespace-nowrap"><span className="mc-knowledge-marquee text-sm font-extrabold leading-snug text-navy" style={{animationDuration:`${item.seconds}s`}}>{item.body}</span></div>
