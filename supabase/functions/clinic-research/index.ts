@@ -36,9 +36,9 @@ Deno.serve(async(req:Request)=>{
  if(action==="request_payment"){
   const id=String(b.project_id||"");const kind=String(b.payment_kind||"");const allowed=["extra_questions","submission","resubmission","duration","intensive","view_result","download_pdf","student_coin"];
   if(!allowed.includes(kind))return fail("Choose a valid research payment type.");
-  const{data:p}=await db.from("mc_research_projects").select("id,owner_user_id,owner_role,questions,duration_days,intensive,review_count").eq("id",id).maybeSingle();
+  const{data:p}=await db.from("mc_research_projects").select("id,owner_user_id,owner_role,questions,duration_days,intensive,review_count,result_view_price_ngn,result_pdf_price_ngn").eq("id",id).maybeSingle();
   if(!p||(!["view_result","download_pdf"].includes(kind)&&p.owner_user_id!==uid)||(["view_result","download_pdf"].includes(kind)&&!["active","completed","approved"].includes(p.status)))return fail("Research project not found or not available for this action.",404);
-  const price=kind==="extra_questions"?settings?.extra_question_fee_ngn:kind==="submission"?settings?.submission_fee_ngn:kind==="resubmission"?settings?.resubmission_fee_ngn:kind==="duration"?Number(settings?.duration_prices?.[String(p.duration_days)]||0):kind==="intensive"?settings?.intensive_fee_ngn:kind==="view_result"?settings?.result_view_fee_ngn:kind==="download_pdf"?settings?.result_pdf_fee_ngn:0;
+  const price=kind==="extra_questions"?settings?.extra_question_fee_ngn:kind==="submission"?settings?.submission_fee_ngn:kind==="resubmission"?settings?.resubmission_fee_ngn:kind==="duration"?Number(settings?.duration_prices?.[String(p.duration_days)]||0):kind==="intensive"?settings?.intensive_fee_ngn:kind==="view_result"?(p.result_view_price_ngn??settings?.result_view_fee_ngn):kind==="download_pdf"?(p.result_pdf_price_ngn??settings?.result_pdf_fee_ngn):0;
   if(account.account_role==="student"&&kind!=="student_coin")return fail("Students use coins for research, not bank payments.",403);
   if(kind==="student_coin"){
     if(account.account_role!=="student")return fail("Coin-funded research is reserved for student accounts.",403);
@@ -79,14 +79,15 @@ Deno.serve(async(req:Request)=>{
   const{data,error}=await db.from("mc_research_projects").select("id,topic,status,published_at,closes_at,result_summary,owner_role").in("status",["active","completed"]).order("published_at",{ascending:false}).limit(100);if(error)return fail("General research could not be loaded.",503);return reply({ok:true,projects:data||[]});
  }
  if(action==="view_result"){
-  const id=String(b.project_id||"");const{data:p}=await db.from("mc_research_projects").select("id,status,result_summary").eq("id",id).in("status",["active","completed","approved"]).maybeSingle();if(!p)return fail("Research result is not available.",404);
-  const fee=Number(settings?.result_view_fee_ngn||0);
+  const id=String(b.project_id||"");const{data:p}=await db.from("mc_research_projects").select("id,status,result_summary,result_view_price_ngn").eq("id",id).in("status",["active","completed","approved"]).maybeSingle();if(!p)return fail("Research result is not available.",404);
+  const fee=Number(p.result_view_price_ngn??settings?.result_view_fee_ngn??0);
   if(account.account_role==="student"&&fee>0)return fail("Students do not make bank payments for research. Ask a parent or view free research.",403);
   if(fee>0){const{data:paid}=await db.from("mc_research_payments").select("id").eq("project_id",id).eq("user_id",uid).eq("payment_kind","view_result").eq("status","confirmed").limit(1).maybeSingle();if(!paid)return fail("Pay the result-view fee and wait for Admin confirmation.",402);}
   return reply({ok:true,result_summary:p.result_summary||"The research result has not yet been uploaded by the Admin."});
  }
  if(action==="download_pdf"){
-  const id=String(b.project_id||"");const fee=Number(settings?.result_pdf_fee_ngn||0);
+  const id=String(b.project_id||"");const{data:p}=await db.from("mc_research_projects").select("id,status,result_pdf_price_ngn").eq("id",id).in("status",["active","completed","approved"]).maybeSingle();if(!p)return fail("Research PDF is not available.",404);
+  const fee=Number(p.result_pdf_price_ngn??settings?.result_pdf_fee_ngn??0);
   if(account.account_role==="student"&&fee>0)return fail("Students do not make bank payments for research. Ask a parent or use free research.",403);
   if(fee>0){const{data:paid}=await db.from("mc_research_payments").select("id").eq("project_id",id).eq("user_id",uid).eq("payment_kind","download_pdf").eq("status","confirmed").limit(1).maybeSingle();if(!paid)return fail("Pay the PDF download fee and wait for Admin confirmation.",402);}
   return reply({ok:true,ready:false,message:fee>0?"PDF payment is confirmed. The Director will enable the final PDF delivery workflow when its format is approved.":"The PDF delivery workflow will be enabled when its format is approved."});
@@ -106,6 +107,9 @@ Deno.serve(async(req:Request)=>{
  if(action==="admin_publish"){
   if(!await adminCheck())return fail("Director access is required.",403);const id=String(b.project_id||"");const{data:p}=await db.from("mc_research_projects").select("*").eq("id",id).eq("status","approved").maybeSingle();if(!p)return fail("Only approved research can be published.",409);
   const days=Math.max(1,Math.min(365,Number(b.duration_days)||p.duration_days||7));const closes=new Date(Date.now()+days*86400000).toISOString();
+  const resultViewPrice=Number(b.result_view_price_ngn??p.result_view_price_ngn??settings?.result_view_fee_ngn??100);
+  const resultPdfPrice=Number(b.result_pdf_price_ngn??p.result_pdf_price_ngn??settings?.result_pdf_fee_ngn??500);
+  if(!Number.isInteger(resultViewPrice)||resultViewPrice<0||resultViewPrice>1000000||!Number.isInteger(resultPdfPrice)||resultPdfPrice<0||resultPdfPrice>1000000)return fail("Enter valid non-negative result viewing and PDF prices.");
   const roles=Array.isArray(b.roles)?b.roles.filter((x:any)=>["student","parent","teacher"].includes(x)):[];const levels=Array.isArray(b.levels)?b.levels.map(Number).filter((x:number)=>[1,2,3].includes(x)):[1,2,3];const tracks=Array.isArray(b.tracks)?b.tracks.filter((x:any)=>["Science","Arts","Commercial"].includes(x)):[];
   const{data:accounts,error}=await db.from("mc_clinic_accounts").select("clinic_id,account_role,academic_level,academic_track,age").eq("account_status","active").in("account_role",roles.length?roles:["student","parent","teacher"]).limit(10000);if(error)return fail("Audience could not be loaded.",503);
   let eligible=(accounts||[]).filter((a:any)=>{if(roles.length&&!roles.includes(a.account_role))return false;if(a.account_role==="student"&&b.all_levels!==true&&!levels.includes(Number(a.academic_level)))return false;if(a.account_role==="student"&&tracks.length&&Number(a.academic_level)===3&&!tracks.includes(a.academic_track))return false;if(a.account_role==="parent"){const age=Number(a.age||0);const bands=Array.isArray(b.parent_age_bands)?b.parent_age_bands:[];if(bands.length&&!bands.some((band:string)=>band==="under30"?age<30:band==="30_34"?age>=30&&age<35:band==="35_39"?age>=35&&age<40:band==="40_49"?age>=40&&age<50:band==="50_59"?age>=50&&age<60:band==="60_plus"?age>=60:false))return false;}return true;});
@@ -123,7 +127,7 @@ Deno.serve(async(req:Request)=>{
   const chosen=candidates.filter((x:any)=>x.account_role!=="student"||(todayCounts.get(x.user_id)||0)<dailyLimit).sort(()=>Math.random()-.5).slice(0,cap);
   if(!chosen.length)return fail("No eligible respondents are available within the daily research limit.",409);
   const rows=chosen.map((x:any)=>({project_id:id,respondent_user_id:x.user_id,respondent_clinic_id:x.clinic_id}));const{error:assignError}=await db.from("mc_research_assignments").upsert(rows,{onConflict:"project_id,respondent_user_id",ignoreDuplicates:true});if(assignError)return fail("Research audience could not be assigned.",503);
-  const{data:published,error:pubError}=await db.from("mc_research_projects").update({status:"active",audience:{roles,levels,tracks,parent_age_bands:b.parent_age_bands||[],teacher_science:b.teacher_science||"all",mathematics_teachers_only:b.mathematics_teachers_only===true,max_recipients:cap},published_at:new Date().toISOString(),closes_at:closes,updated_at:new Date().toISOString()}).eq("id",id).select("*").single();if(pubError)return fail("Research was assigned but its publication record could not be saved.",503);return reply({ok:true,project:published,recipients:chosen.length});
+  const{data:published,error:pubError}=await db.from("mc_research_projects").update({status:"active",result_view_price_ngn:resultViewPrice,result_pdf_price_ngn:resultPdfPrice,audience:{roles,levels,tracks,parent_age_bands:b.parent_age_bands||[],teacher_science:b.teacher_science||"all",mathematics_teachers_only:b.mathematics_teachers_only===true,max_recipients:cap},published_at:new Date().toISOString(),closes_at:closes,updated_at:new Date().toISOString()}).eq("id",id).select("*").single();if(pubError)return fail("Research was assigned but its publication record could not be saved.",503);return reply({ok:true,project:published,recipients:chosen.length});
  }
  if(action==="admin_payments"){
   if(!await adminCheck())return fail("Director access is required.",403);
