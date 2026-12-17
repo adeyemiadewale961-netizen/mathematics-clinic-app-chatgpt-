@@ -17,6 +17,7 @@ export function HomeKnowledgeTicker() {
   const [formulas,setFormulas] = useState<Formula[]>([]);
   const [messages,setMessages] = useState<BannerMessage[]>([]);
   const [index,setIndex] = useState(0);
+  const [direction,setDirection] = useState(1);
   const swipeStart=useRef<number|null>(null);
   const suppressClick=useRef(false);
   useEffect(()=>{
@@ -48,19 +49,21 @@ export function HomeKnowledgeTicker() {
     ...formulas.map(f=>({kind:"formula" as const,id:f.id,label:f.title,body:f.expression,sub:f.topic+" · "+(f.subtopic||f.section_title),seconds:8})),
     ...messages.map(m=>({kind:"message" as const,id:m.id,label:m.message_type==="notification"?"Clinic notice":"Motivation",body:m.message,sub:"Mathematics Clinic",seconds:6}))
   ],[formulas,messages]);
-  useEffect(()=>{if(items.length<2)return;const timer=window.setTimeout(()=>setIndex(n=>(n+1)%items.length),6000);return()=>window.clearTimeout(timer);},[items,index]);
+  useEffect(()=>{if(items.length<2)return;const timer=window.setTimeout(()=>{setDirection(1);setIndex(n=>(n+1)%items.length);},6000);return()=>window.clearTimeout(timer);},[items,index]);
   if(!items.length)return <div className="overflow-hidden rounded-xl border border-line bg-mist px-3 py-2 text-center text-sm font-semibold text-navy">Let inspiration find expression. Keep learning, keep growing.</div>;
   const item=items[index%items.length];
-  const move=(direction:number)=>setIndex(n=>(n+direction+items.length)%items.length);
-  return <button type="button" className="w-full rounded-xl border border-clinic/30 bg-mist px-3 py-3 text-left touch-pan-y select-none" onPointerDown={e=>{swipeStart.current=e.clientX;suppressClick.current=false;}} onPointerUp={e=>{if(swipeStart.current===null)return;const delta=e.clientX-swipeStart.current;swipeStart.current=null;if(Math.abs(delta)>40){suppressClick.current=true;move(delta<0?1:-1);}}} onPointerCancel={()=>{swipeStart.current=null;}} onClick={()=>{
+  const move=(step:number)=>{setDirection(step);setIndex(n=>(n+step+items.length)%items.length);};
+  return <><style>{`@keyframes mc-banner-enter-next{from{opacity:0;transform:translateX(28px)}to{opacity:1;transform:translateX(0)}}@keyframes mc-banner-enter-prev{from{opacity:0;transform:translateX(-28px)}to{opacity:1;transform:translateX(0)}}.mc-banner-next{animation:mc-banner-enter-next .28s ease-out}.mc-banner-prev{animation:mc-banner-enter-prev .28s ease-out}`}</style><button type="button" className="w-full rounded-xl border border-clinic/30 bg-mist px-3 py-3 text-left touch-pan-y select-none" onPointerDown={e=>{swipeStart.current=e.clientX;suppressClick.current=false;}} onPointerUp={e=>{if(swipeStart.current===null)return;const delta=e.clientX-swipeStart.current;swipeStart.current=null;if(Math.abs(delta)>40){suppressClick.current=true;move(delta<0?1:-1);}}} onPointerCancel={()=>{swipeStart.current=null;}} onClick={()=>{
     if(suppressClick.current){suppressClick.current=false;return;}
     if(item.kind==="formula"){try{localStorage.setItem("mc-formula-target",item.id);}catch{/* Continue without a remembered formula target if storage is unavailable. */}}
     if(item.kind==="formula")setTab("formula");
   }} aria-label="Swipe left for the next message or right for the previous message">
-    <div className="flex items-center gap-2"><span className="shrink-0 rounded-full bg-clinic/10 px-2 py-1 text-[10px] font-extrabold uppercase text-clinic">{item.kind==="formula"?"Formula":"Clinic message"}</span><span className="min-w-0 flex-1 truncate text-xs font-bold text-navy">{item.sub}</span><span className="shrink-0 text-[10px] text-muted">{items.length>1?"Swipe to browse":"Mathematics Clinic"}</span></div>
-    <p className="mt-2 whitespace-normal break-words text-sm font-extrabold leading-relaxed text-navy">{item.body}</p>
-    <div className="mt-2 flex items-center justify-between gap-2"><p className="min-w-0 truncate text-[10px] font-semibold text-muted">{item.label}</p><div className="flex shrink-0 items-center gap-1" aria-label={`Message ${index+1} of ${items.length}`}>{items.map((entry,i)=><span key={entry.kind+entry.id} className={`h-1.5 rounded-full ${i===index?"w-4 bg-clinic":"w-1.5 bg-clinic/30"}`}/>)}</div></div>
-  </button>;
+    <div key={item.kind+item.id} className={direction>0?"mc-banner-next":"mc-banner-prev"}>
+      <div className="flex items-center gap-2"><span className="shrink-0 rounded-full bg-clinic/10 px-2 py-1 text-[10px] font-extrabold uppercase text-clinic">{item.kind==="formula"?"Formula":"Clinic message"}</span><span className="min-w-0 flex-1 truncate text-xs font-bold text-navy">{item.sub}</span><span className="shrink-0 text-[10px] text-muted">{items.length>1?"Swipe to browse":"Mathematics Clinic"}</span></div>
+      <p className="mt-2 whitespace-normal break-words text-sm font-extrabold leading-relaxed text-navy">{item.body}</p>
+      <div className="mt-2 flex items-center justify-between gap-2"><p className="min-w-0 truncate text-[10px] font-semibold text-muted">{item.label}</p><div className="flex shrink-0 items-center gap-1" aria-label={`Message ${index+1} of ${items.length}`}>{items.map((entry,i)=><span key={entry.kind+entry.id} className={`h-1.5 rounded-full ${i===index?"w-4 bg-clinic":"w-1.5 bg-clinic/30"}`}/>)}</div></div>
+    </div>
+  </button></>;
 }
 
 export function StudentDoYouKnowPopup() {
