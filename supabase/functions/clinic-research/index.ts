@@ -123,7 +123,20 @@ Deno.serve(async(req:Request)=>{
   if(error)return fail("Research payment queue could not be loaded.",503);return reply({ok:true,payments:data||[]});
  }
  if(action==="admin_settings_update"){
-  if(!await adminCheck())return fail("Director access is required.",403);const allowed=["extra_question_fee_ngn","submission_fee_ngn","resubmission_fee_ngn","result_view_fee_ngn","result_pdf_fee_ngn","intensive_fee_ngn","duration_prices","max_questions_free","max_research_per_student_per_day","student_research_coin_fee"];const patch:Record<string,unknown>={updated_at:new Date().toISOString(),updated_by:uid};for(const k of allowed)if(k in (b.changes as object||{}))patch[k]=(b.changes as Record<string,unknown>)[k];const{data,error}=await db.from("mc_research_settings").update(patch).eq("id",true).select("*").single();if(error)return fail("Research settings could not be saved.",503);return reply({ok:true,settings:data});
+  if(!await adminCheck())return fail("Director access is required.",403);
+  const allowed=["extra_question_fee_ngn","submission_fee_ngn","resubmission_fee_ngn","result_view_fee_ngn","result_pdf_fee_ngn","intensive_fee_ngn","duration_prices","max_questions_free","max_research_per_student_per_day","student_research_coin_fee","audience_categories"];
+  const changes=(b.changes&&typeof b.changes==="object"?b.changes:{}) as Record<string,unknown>;
+  if("audience_categories" in changes){
+    const categories=changes.audience_categories;
+    if(!Array.isArray(categories)||categories.length>50||categories.some((x:any)=>!x||typeof x.label!=="string"||x.label.trim().length<2||x.label.length>80||!Array.isArray(x.roles)||x.roles.some((v:any)=>!["student","parent","teacher"].includes(v))||!Array.isArray(x.levels)||x.levels.some((v:any)=>![1,2,3].includes(Number(v)))||!Array.isArray(x.tracks)||x.tracks.some((v:any)=>!["Science","Arts","Commercial"].includes(v)))){
+      return fail("Audience categories must be a list of up to 50 labelled presets with valid roles, levels and tracks.");
+    }
+  }
+  const patch:Record<string,unknown>={updated_at:new Date().toISOString(),updated_by:uid};
+  for(const k of allowed)if(k in changes)patch[k]=changes[k];
+  const{data,error}=await db.from("mc_research_settings").update(patch).eq("id",true).select("*").single();
+  if(error)return fail("Research settings could not be saved.",503);
+  return reply({ok:true,settings:data});
  }
  if(action==="admin_confirm_payment"){
   if(!await adminCheck())return fail("Director access is required.",403);const id=String(b.payment_id||"");const{data:p,error}=await db.from("mc_research_payments").update({status:b.confirmed===true?"confirmed":"rejected",confirmed_by:uid,confirmed_at:new Date().toISOString(),reference:String(b.reference||"").slice(0,120)}).eq("id",id).eq("status","pending").select("*").maybeSingle();if(error||!p)return fail("Payment record could not be updated.",503);return reply({ok:true,payment:p});
