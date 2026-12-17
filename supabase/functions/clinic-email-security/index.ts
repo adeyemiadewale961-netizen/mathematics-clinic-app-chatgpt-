@@ -64,6 +64,15 @@ Deno.serve(async (req: Request) => {
     return ch;
   };
 
+  if (action === "email_status") {
+    if (!auth.user) return json({ error: "Sign in to view your profile email." }, 401);
+    const { data: identity } = await admin.from("mc_clinic_auth_identities").select("clinic_id").eq("user_id", auth.user.id).eq("identity_kind", "phone_pin").maybeSingle();
+    if (!identity?.clinic_id) return json({ error: "Clinic account could not be verified." }, 403);
+    const { data: account, error } = await admin.from("mc_clinic_accounts").select("email,email_verified_at").eq("clinic_id", identity.clinic_id).maybeSingle();
+    if (error || !account) return json({ error: "Profile email status could not be loaded." }, 503);
+    return json({ ok: true, email: account.email || "", verified: Boolean(account.email_verified_at) });
+  }
+
   if (action === "profile_email_start") {
     if (!auth.user) return json({ error: "Sign in to update your profile email." }, 401);
     const email = String(body.email ?? "").trim().toLowerCase(), pin = String(body.current_pin ?? "");
