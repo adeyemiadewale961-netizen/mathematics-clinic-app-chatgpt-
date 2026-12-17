@@ -43,10 +43,7 @@ export function TeacherHub() {
       const setting = await invoke("relationship_settings");
       const on = Boolean(setting.settings?.teacher_links_enabled);
       setEnabled(on);
-      if (teacher) {
-        const teacherStatus = await invoke("teacher_profile_status");
-        setTeacherProfile(teacherStatus.profile as TeacherProfile);
-      }
+      if (teacher) setTeacherProfile(null);
       if (!on) { setRequests([]); setMembers([]); setTasks([]); setMessage("Teacher–student mentoring has been turned off by the Director."); return; }
       const [requestResult, memberResult, taskResult, capacityResult] = await Promise.all([
         invoke("list_link_requests"),
@@ -90,7 +87,7 @@ export function TeacherHub() {
 
   return <div className="space-y-3">
     <div className="flex items-center gap-2"><Users className="size-6 text-clinic"/><div><h2 className="font-display text-3xl text-navy">{teacher ? "Students / Mentees" : "Teachers / Mentors"}</h2><p className="text-xs text-muted">{teacher ? "Connect with students who have confirmed you as their mentor." : "Connect with teachers who can guide and support your learning."}</p></div></div>
-    {teacher && teacherProfile?.status === "approved" && capacityInfo ? <Card>
+    {teacher && capacityInfo ? <Card>
       <div className="flex items-center justify-between gap-2"><p className="font-semibold">Mentee capacity</p><span className="text-sm font-bold">{capacityInfo.active_mentees} / {capacityInfo.capacity}</span></div>
       <p className="mt-1 text-xs text-muted">Your current maximum is {capacityInfo.capacity} active students. Initial expansion fee: ₦{capacityInfo.expansion_price_ngn.toLocaleString()}. A Director confirms payment before increasing your limit.</p>
       <label className="mt-3 block text-sm font-semibold">New maximum number of active mentees<Field className="mt-1" type="number" min={capacityInfo.capacity+1} max="10000" value={requestedCapacity} onChange={e=>setRequestedCapacity(e.target.value)}/></label>
