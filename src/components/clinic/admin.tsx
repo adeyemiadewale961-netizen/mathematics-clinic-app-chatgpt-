@@ -502,7 +502,7 @@ function ClaimSpacePanel() {
   </Card>;
 }
 
-function CounsellingLibraryManager() {
+export function CounsellingLibraryManager() {
   const [categories, setCategories] = useState<Array<{id:string;audience_role:string;category_key:string;label:string;sort_order:number;active:boolean}>>([]);
   const [videos, setVideos] = useState<Array<{id:string;title:string;youtube_video_id:string}>>([]);
   const [role, setRole] = useState<"student"|"parent"|"teacher">("student");
