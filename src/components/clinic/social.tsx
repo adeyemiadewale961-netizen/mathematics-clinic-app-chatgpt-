@@ -881,7 +881,7 @@ export function ProfileScreen() {
   const logout = useClinic((state) => state.logout);
   const logoutOthers = useClinic((state) => state.logoutOthers);
   const push = useClinic((state) => state.push);
-  const [view, setView] = useState<"menu" | "details" | "photo" | "pin" | "lead-desk" | "account" | "link-parents" | "customer-care">("menu");
+  const [view, setView] = useState<"menu" | "details" | "email" | "photo" | "pin" | "lead-desk" | "account" | "link-parents" | "customer-care">("menu");
   const [details, setDetails] = useState({
     fullName: me?.fullName ?? "",
     salutation: me?.salutation ?? "",
@@ -911,9 +911,19 @@ export function ProfileScreen() {
   const [familyMessage, setFamilyMessage] = useState("");
   const [familyError, setFamilyError] = useState("");
   const [careMessage, setCareMessage] = useState("");
+  const [recoveryEmail,setRecoveryEmail]=useState(me?.email??"");
+  const [emailCurrentPin,setEmailCurrentPin]=useState("");
+  const [emailOtp,setEmailOtp]=useState("");
+  const [emailChallenge,setEmailChallenge]=useState("");
+  const [emailVerified,setEmailVerified]=useState(false);
+  const [emailBusy,setEmailBusy]=useState(false);
+  const [emailMessage,setEmailMessage]=useState("");
+  const [emailError,setEmailError]=useState("");
 
   useEffect(() => {
     if (!me) return;
+    setRecoveryEmail(me.email ?? "");
+    if (supabase) void supabase.functions.invoke("clinic-email-security",{body:{action:"email_status"}}).then(({data,error})=>{if(!error&&data?.ok){setRecoveryEmail(data.email||"");setEmailVerified(data.verified===true);}}).catch(()=>undefined);
     setDetails({
       fullName: me.fullName ?? "",
       salutation: me.salutation ?? "",
@@ -1042,7 +1052,7 @@ export function ProfileScreen() {
     <div className="space-y-3">
       <div className="flex items-center gap-2">
         {view !== "menu" ? <button type="button" className="min-h-10 rounded-xl border border-line px-3 text-sm font-semibold" onClick={() => setView("menu")}>← Profile</button> : null}
-        <h2 className="font-display text-3xl text-navy">{view === "menu" ? "Profile" : view === "details" ? "Personal information" : view === "photo" ? "Profile picture" : view === "pin" ? "Change login PIN" : view === "lead-desk" ? "Lead Desk PIN & Recovery" : view === "link-parents" ? "Link Parents" : view === "customer-care" ? "Customer Care" : "Account access"}</h2>
+        <h2 className="font-display text-3xl text-navy">{view === "menu" ? "Profile" : view === "details" ? "Personal information" : view === "email" ? "Recovery email" : view === "photo" ? "Profile picture" : view === "pin" ? "Change login PIN" : view === "lead-desk" ? "Lead Desk PIN & Recovery" : view === "link-parents" ? "Link Parents" : view === "customer-care" ? "Customer Care" : "Account access"}</h2>
       </div>
 
       {view === "menu" ? (
@@ -1059,6 +1069,7 @@ export function ProfileScreen() {
           </Card>
           <div className="space-y-2">
             {entry("Personal information", "View and edit your name, contact and academic details.", "details")}
+            {entry("Recovery email", "Add or change the email address used for PIN recovery. Your current PIN is required.", "email")}
             {me.role === "student" ? entry("Link Parents", "Request a verified link to your parent or guardian.", "link-parents") : null}
             {entry("Profile picture", "Submit a new profile picture for review.", "photo")}
             {entry("Change login PIN", "Update only your ordinary account PIN. This does not change other accounts’ PINs or Director Management Centre security.", "pin")}
@@ -1134,14 +1145,14 @@ export function ProfileScreen() {
 
       {view === "details" ? (
         <Card>
-          <p className="text-sm text-muted">Your email address is read-only. Other profile details can be edited here.</p>
+          <p className="text-sm text-muted">Your recovery email is managed separately and must be verified before it can be used to reset your PIN.</p>
           <label className="mt-3 block text-sm font-semibold">Title / salutation
             <select className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-3 text-sm" value={details.salutation} onChange={(event) => setDetails((current) => ({ ...current, salutation: event.target.value as "Mr" | "Miss" | "Mrs" | "" }))}>
               <option value="">No title</option><option value="Mr">Mr</option><option value="Miss">Miss</option><option value="Mrs">Mrs</option>
             </select>
           </label>
           <label className="mt-3 block text-sm font-semibold">Full name<Field className="mt-1" value={details.fullName} onChange={(event) => setDetails((current) => ({ ...current, fullName: event.target.value }))} autoComplete="name" /></label>
-          <label className="mt-3 block text-sm font-semibold">Email address<Field className="mt-1" value={me.email} readOnly aria-label="Email address" /></label>
+          
           <label className="mt-3 block text-sm font-semibold">Your contact phone number<Field className="mt-1" type="tel" inputMode="tel" autoComplete="tel" value={details.phone} onChange={(event) => setDetails((current) => ({ ...current, phone: event.target.value }))} /></label>
           <p className="mt-1 text-xs text-muted">Only authorized Mathematics Clinic administrators can see your number and call you.</p>
           <label className="mt-3 block text-sm font-semibold">Gender
@@ -1160,6 +1171,40 @@ export function ProfileScreen() {
           {detailsError ? <p role="alert" className="mt-3 text-sm text-miss">{detailsError}</p> : null}
           {detailsMessage ? <p role="status" className="mt-3 text-sm text-clinic">{detailsMessage}</p> : null}
           <Btn className="mt-4 w-full" disabled={detailsBusy} onClick={() => void saveDetails()}>{detailsBusy ? "Saving…" : "Save personal information"}</Btn>
+        </Card>
+      ) : null}
+
+      {view === "email" ? (
+        <Card>
+          <p className="text-sm text-muted">This email is not requested during registration. It is used only after verification to send a one-time code when you reset your login PIN.</p>
+          <p className="mt-2 text-xs font-semibold">{emailVerified ? "Verified recovery email" : "No verified recovery email"}</p>
+          <label className="mt-3 block text-sm font-semibold">Email address
+            <Field className="mt-1" type="email" autoComplete="email" value={recoveryEmail} onChange={event=>setRecoveryEmail(event.target.value)} placeholder="you@example.com"/>
+          </label>
+          <label className="mt-3 block text-sm font-semibold">Current login PIN (required to change email)
+            <Field className="mt-1" type="password" inputMode="numeric" maxLength={4} value={emailCurrentPin} onChange={event=>setEmailCurrentPin(event.target.value.replace(/\D/g,"").slice(0,4))} placeholder="Four-digit PIN"/>
+          </label>
+          {emailChallenge ? <label className="mt-3 block text-sm font-semibold">Six-digit email verification code
+            <Field className="mt-1" inputMode="numeric" maxLength={6} value={emailOtp} onChange={event=>setEmailOtp(event.target.value.replace(/\D/g,"").slice(0,6))} placeholder="000000"/>
+          </label>:null}
+          {emailError?<p role="alert" className="mt-3 text-sm text-miss">{emailError}</p>:null}
+          {emailMessage?<p role="status" className="mt-3 text-sm text-clinic">{emailMessage}</p>:null}
+          {!emailChallenge?<Btn className="mt-3 w-full" disabled={emailBusy||!recoveryEmail.trim()||emailCurrentPin.length!==4} onClick={()=>void(async()=>{
+            if(!supabase)return;setEmailBusy(true);setEmailError("");setEmailMessage("");
+            try{const{data,error}=await supabase.functions.invoke("clinic-email-security",{body:{action:"profile_email_start",email:recoveryEmail,current_pin:emailCurrentPin}});
+              if(error||!data?.ok)throw new Error(data?.error||error?.message||"Verification email could not be sent.");
+              setEmailChallenge(data.challenge_id);setEmailMessage("A verification code was sent to "+data.masked_email+".");
+            }catch(cause){setEmailError(cause instanceof Error?cause.message:"Email verification could not be started.");}finally{setEmailBusy(false);}
+          })()}>{emailBusy?"Sending code…":"Verify and save email"}</Btn>:
+          <Btn className="mt-3 w-full" disabled={emailBusy||emailOtp.length!==6} onClick={()=>void(async()=>{
+            if(!supabase)return;setEmailBusy(true);setEmailError("");setEmailMessage("");
+            try{const{data,error}=await supabase.functions.invoke("clinic-email-security",{body:{action:"profile_email_verify",challenge_id:emailChallenge,otp:emailOtp}});
+              if(error||!data?.ok)throw new Error(data?.error||error?.message||"Email could not be verified.");
+              setRecoveryEmail(data.email);setEmailVerified(true);setEmailChallenge("");setEmailOtp("");setEmailCurrentPin("");setEmailMessage("Your recovery email has been verified and saved.");
+              useClinic.setState(state=>({people:state.people.map(person=>person.id===me.id?{...person,email:data.email}:person)}));
+            }catch(cause){setEmailError(cause instanceof Error?cause.message:"Email verification failed.");}finally{setEmailBusy(false);}
+          })()}>{emailBusy?"Verifying…":"Confirm email code"}</Btn>}
+          {emailChallenge?<Btn className="mt-2 w-full" tone="ghost" disabled={emailBusy} onClick={()=>{setEmailChallenge("");setEmailOtp("");setEmailMessage("Enter your email and current PIN to request a fresh code.");}}>Cancel verification</Btn>:null}
         </Card>
       ) : null}
 
