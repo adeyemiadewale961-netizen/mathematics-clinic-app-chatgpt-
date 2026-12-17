@@ -146,10 +146,14 @@ export function Gate({ forcePasswordRecovery = false, onPasswordRecoveryComplete
   useEffect(() => {
     let active = true;
     if (!supabase) return () => { active = false; };
-    void supabase.rpc("mc_google_signin_enabled").then(({ data, error }) => {
-      if (active) setGoogleSignInEnabled(!error && data === true);
-    }).catch(() => { if (active) setGoogleSignInEnabled(false); });
-    return () => { active = false; };
+    const refreshGoogleSetting = () => {
+      void supabase.rpc("mc_google_signin_enabled").then(({ data, error }) => {
+        if (active) setGoogleSignInEnabled(!error && data === true);
+      }).catch(() => { if (active) setGoogleSignInEnabled(false); });
+    };
+    refreshGoogleSetting();
+    const timer = window.setInterval(refreshGoogleSetting, 10000);
+    return () => { active = false; window.clearInterval(timer); };
   }, []);
   const [recoveryIdentifier, setRecoveryIdentifier] = useState("");
   const [recoveryChallengeId, setRecoveryChallengeId] = useState("");
