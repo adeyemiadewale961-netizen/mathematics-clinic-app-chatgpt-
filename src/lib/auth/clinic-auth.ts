@@ -52,6 +52,11 @@ export type PhonePinRegistration = {
   is_single_parent?: boolean | null;
   wants_to_link_children?: boolean | null;
   requested_child_clinic_id?: string | null;
+  teacher_highest_degree?: string;
+  teacher_type?: "subject_teacher" | "class_teacher";
+  teacher_course_of_study?: string;
+  teacher_teaches_mathematics?: boolean;
+  solve_difficult_questions_opt_in?: boolean;
   state?: string;
   country?: string;
   terms_version: string;
