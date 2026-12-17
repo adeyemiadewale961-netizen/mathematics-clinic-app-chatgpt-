@@ -47,6 +47,7 @@ import { screenBrief, screenTitle, useClinic } from "@/lib/clinic/store";
 import type { FeatureId, Screen, TabId } from "@/lib/clinic/types";
 import { TABS } from "@/lib/clinic/types";
 import { supabase } from "@/lib/auth/supabase-client";
+import { listClinicNotifications } from "@/lib/clinic/workflows";
 import { AnimatedClinicLogo } from "@/components/clinic/splash";
 import { DEFAULT_HIDDEN_TABS, DEFAULT_MAIN_TABS, DEFAULT_MORE_TABS } from "@/lib/clinic/types";
 
@@ -221,6 +222,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const graduationForce = useClinic((s) => s.graduationForce);
   const graduate = useClinic((s) => s.graduate);
   const [online, setOnline] = useState(() => typeof navigator === "undefined" ? true : navigator.onLine);
+  const [unreadNotificationCount, setUnreadNotificationCount] = useState(0);
   const [switcher, setSwitcher] = useState(false);
   const [confirmSignOut, setConfirmSignOut] = useState(false);
   const [tabFocused, setTabFocused] = useState(false);
@@ -260,6 +262,31 @@ export function Shell({ children }: { children: ReactNode }) {
     window.addEventListener("offline", update);
     return () => { window.removeEventListener("online", update); window.removeEventListener("offline", update); };
   }, []);
+
+  useEffect(() => {
+    if (!me?.id) {
+      setUnreadNotificationCount(0);
+      return;
+    }
+    let active = true;
+    const refreshUnread = async () => {
+      try {
+        const result = await listClinicNotifications();
+        if (active) setUnreadNotificationCount(result.notifications.filter((notice) => !notice.read_at).length);
+      } catch {
+        // Keep the last known unread count during a temporary network failure.
+      }
+    };
+    const onUpdated = () => { void refreshUnread(); };
+    void refreshUnread();
+    const timer = window.setInterval(() => void refreshUnread(), 20000);
+    window.addEventListener("mc-notifications-updated", onUpdated);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      window.removeEventListener("mc-notifications-updated", onUpdated);
+    };
+  }, [me?.id]);
 
   useEffect(() => {
     const openSwitcher = () => setSwitcher(true);
@@ -493,7 +520,7 @@ export function Shell({ children }: { children: ReactNode }) {
         }
       >
         <div className="mx-auto flex min-h-dvh max-w-3xl flex-col bg-paper">
-          <style>{`@keyframes mc-progress-blink { 0%, 49% { background-color: #2563eb; color: #ffffff; } 50%, 100% { background-color: transparent; color: inherit; } } .mc-progress-blink { animation: mc-progress-blink 1s steps(1,end) infinite; }`}</style>
+          <style>{`@keyframes mc-progress-blink { 0%, 49% { background-color: #2563eb; color: #ffffff; } 50%, 100% { background-color: transparent; color: inherit; } } .mc-progress-blink { animation: mc-progress-blink 1s steps(1,end) infinite; } @keyframes mc-notification-blink { 0%, 49% { color: #ffffff; background-color: #c62828; box-shadow: 0 0 0 3px rgba(255,255,255,.22); } 50%, 100% { color: #ffffff; background-color: rgba(255,255,255,.12); box-shadow: none; } } .mc-notification-blink { animation: mc-notification-blink .9s steps(1,end) infinite; }`}</style>
           <header className="sticky top-0 z-20 border-b border-line bg-bar px-3 pt-2 pb-2 text-white">
             <div className="flex items-center justify-between gap-2">
               <div className="flex min-w-0 items-center gap-2">
@@ -511,6 +538,10 @@ export function Shell({ children }: { children: ReactNode }) {
                 <span className="truncate text-sm font-bold">Mathematics Clinic</span>
               </div>
               <div className="flex items-center gap-2">
+                <button type="button" className={`relative inline-flex size-9 items-center justify-center rounded-full border border-white/30 text-white ${unreadNotificationCount > 0 ? "mc-notification-blink" : "bg-white/10"}`} aria-label={unreadNotificationCount > 0 ? `Notifications, ${unreadNotificationCount} unread` : "Notifications"} title="Notifications" onClick={() => push({ name: "notifications" })}>
+                  <Bell className="size-5" />
+                  {unreadNotificationCount > 0 ? <span className="absolute -right-1 -top-1 min-w-4 rounded-full bg-white px-1 text-center text-[9px] font-black leading-4 text-red-700">{unreadNotificationCount > 99 ? "99+" : unreadNotificationCount}</span> : null}
+                </button>
                 <button type="button" className="size-9 overflow-hidden rounded-full border border-white/40 bg-white/10" aria-label="Switch account" title="Switch account" onClick={() => setSwitcher(true)}>
                   <img src={me?.photo || logo} alt="" className="size-9 object-cover" />
                 </button>
@@ -705,11 +736,11 @@ export function Shell({ children }: { children: ReactNode }) {
               return (
                 <button
                   key={tab.id}
-                  className={`mc-taskbar-item flex min-h-11 min-w-[72px] shrink-0 flex-col items-center justify-center rounded-2xl px-2 text-xs font-bold ${tab.id === "progress" && progressReminder ? "mc-progress-blink" : on ? "bg-navy text-paper" : "text-ink"}`}
+                  className={`mc-taskbar-item flex min-h-11 min-w-[72px] shrink-0 flex-col items-center justify-center rounded-2xl px-2 text-xs font-bold ${tab.id === "notifications" && unreadNotificationCount > 0 ? "mc-notification-blink" : tab.id === "progress" && progressReminder ? "mc-progress-blink" : on ? "bg-navy text-paper" : "text-ink"}`}
                   onClick={() => { setTab(tab.id); setTabFocused(focusNavigation && tab.id !== "home"); setTabsPickerOpen(false); }}
                   aria-label={tab.label}
                 >
-                  <Icon className="mc-taskbar-icon size-6" strokeWidth={2.4} />
+                  <span className="relative inline-flex"><Icon className="mc-taskbar-icon size-6" strokeWidth={2.4} />{tab.id === "notifications" && unreadNotificationCount > 0 ? <span className="absolute -right-2 -top-1 min-w-4 rounded-full bg-red-600 px-1 text-center text-[9px] font-black leading-4 text-white">{unreadNotificationCount > 99 ? "99+" : unreadNotificationCount}</span> : null}</span>
                   <span className="max-w-full whitespace-normal break-words text-center leading-tight">{tab.label}</span>{tab.id === "lessons" && me?.role !== "student" ? <span className="text-[10px] font-semibold leading-none">Lesson</span> : null}{tab.id === "difficult" ? <><span className="text-[10px] font-semibold leading-none">Difficult</span><span className="text-[10px] font-semibold leading-none">Question</span></> : null}
                 </button>
               );
