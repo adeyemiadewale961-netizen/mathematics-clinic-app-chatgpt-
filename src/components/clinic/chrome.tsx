@@ -253,6 +253,15 @@ export function Shell({ children }: { children: ReactNode }) {
   const [switchPinVisible, setSwitchPinVisible] = useState(false);
   const [switchTarget, setSwitchTarget] = useState<string | null>(null);
   const focusNavigation = useClinic((s) => s.focusNavigation);
+  const taskbarRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    const taskbar = taskbarRef.current;
+    const activeItem = taskbar?.querySelector<HTMLElement>(`[data-tab-id="${activeTab}"]`);
+    if (!taskbar || !activeItem) return;
+    const left = activeItem.offsetLeft - (taskbar.clientWidth - activeItem.clientWidth) / 2;
+    taskbar.scrollTo({ left: Math.max(0, left), behavior: "smooth" });
+  }, [activeTab, tabs.length]);
   const staffTriggered = useRef(false);
 
   useEffect(() => {
@@ -646,25 +655,6 @@ export function Shell({ children }: { children: ReactNode }) {
             ) : null}
           </header> : <div className="sticky top-0 z-30 border-b border-clinic bg-bar px-4 py-3 text-center text-sm font-bold text-white">Competition in progress — do not minimize or switch apps. Leaving this screen is recorded.</div>}
 
-          {!competitionFocusLock && (atRoot || tabsPickerOpen) && (!focusNavigation || activeTab === "home" || tabsPickerOpen) ? (
-            <nav aria-label="Main sections" className="relative z-10 flex gap-1 overflow-x-auto overscroll-x-contain touch-pan-x border-b border-line bg-card px-2 py-2">
-            {tabs.map((tab) => {
-              const Icon = ICONS[tab.id];
-              const on = tab.id === activeTab;
-              return (
-                <button
-                  key={tab.id}
-                  className={`mc-taskbar-item flex min-h-11 min-w-[72px] shrink-0 flex-col items-center justify-center rounded-2xl px-2 text-xs font-bold ${tab.id === "notifications" && unreadNotificationCount > 0 ? "mc-notification-blink" : tab.id === "progress" && progressReminder ? "mc-progress-blink" : on ? "bg-navy text-paper" : "text-ink"}`}
-                  onClick={() => { setTab(tab.id); setTabFocused(focusNavigation && tab.id !== "home"); setTabsPickerOpen(false); }}
-                  aria-label={tab.label}
-                >
-                  <span className="relative inline-flex"><Icon className="mc-taskbar-icon size-6" strokeWidth={2.4} />{tab.id === "notifications" && unreadNotificationCount > 0 ? <span className="absolute -right-2 -top-1 min-w-4 rounded-full bg-red-600 px-1 text-center text-[9px] font-black leading-4 text-white">{unreadNotificationCount > 99 ? "99+" : unreadNotificationCount}</span> : null}</span>
-                  <span className="max-w-full whitespace-normal break-words text-center leading-tight">{tab.label}</span>{tab.id === "lessons" && me?.role !== "student" ? <span className="text-[10px] font-semibold leading-none">Lesson</span> : null}{tab.id === "difficult" ? <><span className="text-[10px] font-semibold leading-none">Difficult</span><span className="text-[10px] font-semibold leading-none">Question</span></> : null}
-                </button>
-              );
-            })}
-            </nav>
-          ) : null}
           <main
             key={`${activeTab}-${stack.length}-${screen.name}`}
             className="screen-zoom flex-1 px-3 py-4"
@@ -743,6 +733,28 @@ export function Shell({ children }: { children: ReactNode }) {
             ) : null}
             {children}
           </main>
+
+          {!competitionFocusLock && (atRoot || tabsPickerOpen) ? (
+            <nav ref={taskbarRef} aria-label="Main sections" className="sticky bottom-0 z-20 mt-auto flex shrink-0 gap-1 overflow-x-auto overscroll-x-contain touch-pan-x border-t border-line bg-card px-2 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
+            {tabs.map((tab) => {
+              const Icon = ICONS[tab.id];
+              const on = tab.id === activeTab;
+              return (
+                <button
+                  key={tab.id}
+                  data-tab-id={tab.id}
+                  className={`mc-taskbar-item flex min-h-11 min-w-[72px] shrink-0 flex-col items-center justify-center rounded-2xl px-2 text-xs font-bold ${tab.id === "notifications" && unreadNotificationCount > 0 ? "mc-notification-blink" : tab.id === "progress" && progressReminder ? "mc-progress-blink" : on ? "bg-navy text-paper" : "text-ink"}`}
+                  onClick={() => { setTab(tab.id); setTabFocused(false); setTabsPickerOpen(false); }}
+                  aria-label={tab.label}
+                >
+                  <span className="relative inline-flex"><Icon className="mc-taskbar-icon size-6" strokeWidth={2.4} />{tab.id === "notifications" && unreadNotificationCount > 0 ? <span className="absolute -right-2 -top-1 min-w-4 rounded-full bg-red-600 px-1 text-center text-[9px] font-black leading-4 text-white">{unreadNotificationCount > 99 ? "99+" : unreadNotificationCount}</span> : null}</span>
+                  <span className="max-w-full whitespace-normal break-words text-center leading-tight">{tab.label}</span>{tab.id === "lessons" && me?.role !== "student" ? <span className="text-[10px] font-semibold leading-none">Lesson</span> : null}{tab.id === "difficult" ? <><span className="text-[10px] font-semibold leading-none">Difficult</span><span className="text-[10px] font-semibold leading-none">Question</span></> : null}
+                </button>
+              );
+            })}
+            </nav>
+          ) : null}
+
 
 
           {toast ? (
