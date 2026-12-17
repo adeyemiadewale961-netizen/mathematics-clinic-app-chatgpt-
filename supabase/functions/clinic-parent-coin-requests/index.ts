@@ -24,6 +24,9 @@ Deno.serve(async (request: Request) => {
   const { data: auth, error: authError } = await authClient.auth.getUser(token);
   if (authError || !auth.user) return json({ error: "Your sign-in could not be verified." }, 401);
   const admin = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } });
+  const { data: relationshipSettings, error: relationshipSettingsError } = await admin.from("mc_relationship_settings").select("parent_links_enabled").eq("id", true).maybeSingle();
+  if (relationshipSettingsError) return json({ error: "Parent connection settings could not be checked." }, 503);
+  if (relationshipSettings?.parent_links_enabled === false) return json({ error: "Parent–student connections have been temporarily disabled by the Director." }, 403);
 
   let body: Record<string, unknown>;
   try { body = await request.json(); } catch { return json({ error: "Invalid coin request." }, 400); }
