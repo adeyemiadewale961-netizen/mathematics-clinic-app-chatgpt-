@@ -885,7 +885,7 @@ export function ProfileScreen() {
   const logout = useClinic((state) => state.logout);
   const logoutOthers = useClinic((state) => state.logoutOthers);
   const push = useClinic((state) => state.push);
-  const [view, setView] = useState<"menu" | "details" | "email" | "photo" | "pin" | "lead-desk" | "account" | "link-parents" | "customer-care">("menu");
+  const [view, setView] = useState<"menu" | "details" | "phone" | "email" | "photo" | "pin" | "lead-desk" | "account" | "link-parents" | "customer-care">("menu");
   const [details, setDetails] = useState({
     fullName: me?.fullName ?? "",
     salutation: me?.salutation ?? "",
@@ -902,6 +902,12 @@ export function ProfileScreen() {
   const [profileImageFile, setProfileImageFile] = useState<File | null>(null);
   const [profileImageBusy, setProfileImageBusy] = useState(false);
   const [profileImageMessage, setProfileImageMessage] = useState("");
+  const [phoneNew, setPhoneNew] = useState(me?.phone ?? "");
+  const [phonePassword, setPhonePassword] = useState("");
+  const [phoneClinicPin, setPhoneClinicPin] = useState("");
+  const [phoneBusy, setPhoneBusy] = useState(false);
+  const [phoneMessage, setPhoneMessage] = useState("");
+  const [phoneError, setPhoneError] = useState("");
   const [currentPin, setCurrentPin] = useState("");
   const [newPin, setNewPin] = useState("");
   const [confirmPin, setConfirmPin] = useState("");
@@ -1001,17 +1007,7 @@ export function ProfileScreen() {
     });
     setDetailsBusy(false);
     if (!result.ok) { setDetailsError(result.error); return; }
-    const contactPhone = details.phone.trim();
-    let savedPhone = me.phone ?? "";
-    if (contactPhone !== savedPhone.trim()) {
-      const phoneResult = await updateMyClinicPhone(contactPhone);
-      if (!phoneResult.ok) {
-        setDetailsError("Other profile details were saved, but your contact phone number was not: " + phoneResult.error);
-        setDetailsBusy(false);
-        return;
-      }
-      savedPhone = phoneResult.phone;
-    }
+    const savedPhone = me.phone ?? "";
     const age = birthYear === null ? me.age : new Date().getFullYear() - birthYear;
     useClinic.setState((state) => ({
       people: state.people.map((person) => person.id === me.id ? {
@@ -1078,7 +1074,7 @@ export function ProfileScreen() {
       </div> : null}
       <div className="flex items-center gap-2">
         {view !== "menu" ? <button type="button" className="min-h-10 rounded-xl border border-line px-3 text-sm font-semibold" onClick={() => setView("menu")}>← Profile</button> : null}
-        <h2 className="font-display text-3xl text-navy">{view === "menu" ? "Profile" : view === "details" ? "Personal information" : view === "email" ? "Recovery email" : view === "photo" ? "Profile picture" : view === "pin" ? "Change login PIN" : view === "lead-desk" ? "Lead Desk PIN & Recovery" : view === "link-parents" ? "Link Parents" : view === "customer-care" ? "Customer Care" : "Account access"}</h2>
+        <h2 className="font-display text-3xl text-navy">{view === "menu" ? "Profile" : view === "details" ? "Personal information" : view === "phone" ? "Change phone number" : view === "email" ? "Recovery email" : view === "photo" ? "Profile picture" : view === "pin" ? "Change login PIN" : view === "lead-desk" ? "Lead Desk PIN & Recovery" : view === "link-parents" ? "Link Parents" : view === "customer-care" ? "Customer Care" : "Account access"}</h2>
       </div>
 
       {view === "menu" ? (
@@ -1095,6 +1091,7 @@ export function ProfileScreen() {
           </Card>
           <div className="space-y-2">
             {entry("Personal information", "View and edit your name, contact and academic details.", "details")}
+            {entry("Change phone number", "Update the number used for competition invitations. Account password and Clinic PIN are required.", "phone")}
             {entry("Recovery email", "Add or change the email address used for PIN recovery. Your current PIN is required.", "email")}
             {me.role === "student" ? entry("Link Parents", "Request a verified link to your parent or guardian.", "link-parents") : null}
             {entry("Profile picture", "Submit a new profile picture for review.", "photo")}
@@ -1179,8 +1176,7 @@ export function ProfileScreen() {
           </label>
           <label className="mt-3 block text-sm font-semibold">Full name<Field className="mt-1" value={details.fullName} onChange={(event) => setDetails((current) => ({ ...current, fullName: event.target.value }))} autoComplete="name" /></label>
           
-          <label className="mt-3 block text-sm font-semibold">Your contact phone number<Field className="mt-1" type="tel" inputMode="tel" autoComplete="tel" value={details.phone} onChange={(event) => setDetails((current) => ({ ...current, phone: event.target.value }))} /></label>
-          <p className="mt-1 text-xs text-muted">Only authorized Mathematics Clinic administrators can see your number and call you.</p>
+          <div className="mt-3 rounded-xl border border-line p-3"><p className="text-sm font-semibold">Contact phone number</p><p className="mt-1 text-sm text-muted">{me.phone || "No phone number saved"}</p><Btn className="mt-2 w-full" tone="ghost" onClick={() => { setPhoneNew(me.phone ?? ""); setPhonePassword(""); setPhoneClinicPin(""); setPhoneError(""); setPhoneMessage(""); setView("phone"); }}>Change phone number</Btn></div>
           <label className="mt-3 block text-sm font-semibold">Gender
             <select className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-3 text-sm" value={details.gender} onChange={(event) => setDetails((current) => ({ ...current, gender: event.target.value }))}>
               <option>Male</option><option>Female</option><option>Other</option><option>Prefer not to say</option>
@@ -1197,6 +1193,27 @@ export function ProfileScreen() {
           {detailsError ? <p role="alert" className="mt-3 text-sm text-miss">{detailsError}</p> : null}
           {detailsMessage ? <p role="status" className="mt-3 text-sm text-clinic">{detailsMessage}</p> : null}
           <Btn className="mt-4 w-full" disabled={detailsBusy} onClick={() => void saveDetails()}>{detailsBusy ? "Saving…" : "Save personal information"}</Btn>
+        </Card>
+      ) : null}
+
+      {view === "phone" ? (
+        <Card>
+          <p className="text-sm text-muted">Your new number will be used for Mathematics Clinic contact and local competition invitations. Both your account password and four-digit Clinic PIN are required.</p>
+          <label className="mt-3 block text-sm font-semibold">New phone number<Field className="mt-1" type="tel" inputMode="tel" autoComplete="tel" value={phoneNew} onChange={event=>setPhoneNew(event.target.value)} placeholder="+234..." /></label>
+          <label className="mt-3 block text-sm font-semibold">Account password<Field className="mt-1" type="password" autoComplete="current-password" value={phonePassword} onChange={event=>setPhonePassword(event.target.value)} /></label>
+          <label className="mt-3 block text-sm font-semibold">Clinic PIN<Field className="mt-1" type="password" inputMode="numeric" maxLength={4} value={phoneClinicPin} onChange={event=>setPhoneClinicPin(event.target.value.replace(/\\D/g,"").slice(0,4))} /></label>
+          {phoneError ? <p role="alert" className="mt-3 text-sm text-miss">{phoneError}</p> : null}
+          {phoneMessage ? <p role="status" className="mt-3 text-sm text-clinic">{phoneMessage}</p> : null}
+          <Btn className="mt-3 w-full" disabled={phoneBusy || !phoneNew.trim() || phonePassword.length<8 || !/^\\d{4}$/.test(phoneClinicPin)} onClick={()=>void (async()=>{
+            setPhoneBusy(true);setPhoneError("");setPhoneMessage("");
+            const result=await updateMyClinicPhone(phoneNew.trim(),phonePassword,phoneClinicPin);
+            if(result.ok){
+              useClinic.setState(state=>({people:state.people.map(person=>person.id===me.id?{...person,phone:result.phone}:person)}));
+              setDetails(current=>({...current,phone:result.phone}));
+              setPhonePassword("");setPhoneClinicPin("");setPhoneMessage("Your phone number has been changed successfully.");
+            } else setPhoneError(result.error);
+            setPhoneBusy(false);
+          })()}>{phoneBusy ? "Verifying…" : "Verify and change phone number"}</Btn>
         </Card>
       ) : null}
 
