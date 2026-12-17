@@ -47,11 +47,12 @@ export function ResearchScreen() {
   const refresh=useCallback(async()=>{
     if(!me)return;
     try{
-      const [s,m,a,g,q]=await Promise.all([
+      const [s,m,a,g,q,pay]=await Promise.all([
         call("settings"),call("my_research"),call("active_research"),call("general_research"),
-        (me.role==="lead"||me.subAdmin)?call("admin_list"):Promise.resolve({projects:[]})
+        (me.role==="lead"||me.subAdmin)?call("admin_list"):Promise.resolve({projects:[]}),
+        (me.role==="lead"||me.subAdmin)?call("admin_payments"):Promise.resolve({payments:[]})
       ]);
-      setSettings(s.settings||{});setProjects(m.projects||[]);setActive(a.assignments||[]);setQueue(q.projects||[]);
+      setSettings(s.settings||{});setProjects(m.projects||[]);setActive(a.assignments||[]);setQueue(q.projects||[]);setPayments(pay.payments||[]);
       if(tab==="general")setProjects(g.projects||[]);
       setMessage("");
     }catch(e){setMessage(e instanceof Error?e.message:"Research could not be loaded.");}
