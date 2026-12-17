@@ -20,7 +20,7 @@ Deno.serve(async(req:Request)=>{
   if(topic.length<5||topic.length>2000||questions.length<1||questions.length>100)return fail("Enter a research topic and at least one question.");
   for(const q of questions){if(!q||typeof q.prompt!=="string"||q.prompt.trim().length<5||!Array.isArray(q.options)||q.options.length!==4||q.options.some((o:any)=>typeof o!=="string"||!o.trim()))return fail("Every questionnaire item must have a statement and exactly four answer options.");}
   const freeLimit=Number(settings?.max_questions_free||5);
-  if(questions.length>freeLimit&&account.account_role!=="student"){
+  if(questions.length>freeLimit&&account.account_role!=="student"&&Number(settings?.extra_question_fee_ngn||0)>0){
     const projectCheck=typeof b.project_id==="string"?b.project_id:"";
     const {data:extraPaid}=projectCheck?await db.from("mc_research_payments").select("id").eq("project_id",projectCheck).eq("user_id",uid).eq("payment_kind","extra_questions").eq("status","confirmed").limit(1).maybeSingle():{data:null};
     if(!extraPaid)return fail("Pay the additional-question fee and wait for Admin confirmation before adding more than "+freeLimit+" questions.",402);
@@ -60,10 +60,13 @@ Deno.serve(async(req:Request)=>{
   const id=String(b.project_id||"");const{data:p}=await db.from("mc_research_projects").select("*").eq("id",id).eq("owner_user_id",uid).maybeSingle();if(!p)return fail("Research draft not found.",404);
   if(action==="submit"&&p.status!=="draft")return fail("Only a saved draft can be submitted.",409);
   if(action==="resubmit"&&p.status!=="review_required")return fail("Only research returned for review can be resubmitted.",409);
-  const kind=p.owner_role==="student"?"student_coin":action==="resubmit"?"resubmission":"submission";const{data:paid}=await db.from("mc_research_payments").select("id").eq("project_id",id).eq("user_id",uid).eq("payment_kind",kind).eq("status","confirmed").order("confirmed_at",{ascending:false}).limit(1).maybeSingle();
-  if(!paid)return fail("Complete the required payment and wait for Admin confirmation before submitting.",402);
+  const kind=p.owner_role==="student"?"student_coin":action==="resubmit"?"resubmission":"submission";
+  const submitFee=kind==="student_coin"?1:Number(settings?.[kind+"_fee_ngn"]??0);
+  if(kind==="student_coin"||submitFee>0){const{data:paid}=await db.from("mc_research_payments").select("id").eq("project_id",id).eq("user_id",uid).eq("payment_kind",kind).eq("status","confirmed").order("confirmed_at",{ascending:false}).limit(1).maybeSingle();if(!paid)return fail("Complete the required payment and wait for Admin confirmation before submitting.",402);}
   if(p.owner_role!=="student"){
-    const requiredKinds=["duration",...(p.intensive?["intensive"]:[])];
+    const requiredKinds:string[]=[];
+    if(Number(settings?.duration_prices?.[String(p.duration_days)]||0)>0)requiredKinds.push("duration");
+    if(p.intensive&&Number(settings?.intensive_fee_ngn||0)>0)requiredKinds.push("intensive");
     for(const required of requiredKinds){const{data:confirmed}=await db.from("mc_research_payments").select("id").eq("project_id",id).eq("user_id",uid).eq("payment_kind",required).eq("status","confirmed").limit(1).maybeSingle();if(!confirmed)return fail("The "+required+" fee must be confirmed by Admin before submission.",402);}
   }
   const next=action==="resubmit"?"pending":"pending";const{data,error}=await db.from("mc_research_projects").update({status:next,reviewer_note:null,submitted_at:new Date().toISOString(),updated_at:new Date().toISOString()}).eq("id",id).select("*").single();if(error)return fail("Research could not be submitted.",503);return reply({ok:true,project:data});
