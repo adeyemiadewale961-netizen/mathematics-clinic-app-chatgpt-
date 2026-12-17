@@ -906,7 +906,7 @@ export function ProfileScreen() {
   const [parentClinicId, setParentClinicId] = useState("");
   const [familyCode, setFamilyCode] = useState("");
   const [familyRequestId, setFamilyRequestId] = useState("");
-  const [familyRequests, setFamilyRequests] = useState<{id:string;other_name:string;other_clinic_id:string;status:string;created_at:string}[]>([]);
+  const [familyRequests, setFamilyRequests] = useState<{id:string;other_name:string;other_clinic_id:string;status:string;created_at:string;can_accept?:boolean}[]>([]);
   const [familyBusy, setFamilyBusy] = useState(false);
   const [familyMessage, setFamilyMessage] = useState("");
   const [familyError, setFamilyError] = useState("");
@@ -1924,7 +1924,7 @@ export function ParentScreen() {
         </div> : null}
         {parentSection === "parent" ? <div className="mt-4 border-t border-line pt-3">
           <p className="font-semibold">Parent account</p>
-          <p className="mt-2 text-sm text-muted">Enter a child's Clinic ID to request a verified link. The child must enter the one-time code you generate before the link becomes active.</p>
+          <p className="mt-2 text-sm text-muted">Enter a child's Clinic ID. The child can accept the request once from Notifications or their Parents area. The request does not expire.</p>
           <label className="mt-3 block text-sm font-semibold">Child's Clinic ID<Field className="mt-1" value={newChildClinicId} onChange={(event) => setNewChildClinicId(event.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0,20))} placeholder="e.g. MCS01" /></label>
           <Btn className="mt-2 w-full" disabled={familyLinkBusy || !newChildClinicId.trim()} onClick={() => void (async () => {
             setFamilyLinkBusy(true); setFamilyLinkMessage("");
@@ -1944,19 +1944,22 @@ export function ParentScreen() {
             {familyRequests.map((row) => <div key={row.id} className="mt-2 rounded-xl border border-line p-3">
               <p className="text-sm font-semibold">{row.other_name || "Student"} · {row.other_clinic_id}</p>
               <p className="mt-1 text-xs text-muted">Status: {row.status.replaceAll("_", " ")}</p>
-              {row.status === "pending_parent_code" ? <Btn className="mt-2" disabled={familyLinkBusy} onClick={() => void (async () => {
-                setFamilyLinkBusy(true); setFamilyLinkMessage(""); setFamilyLinkCode(null);
+              {row.can_accept ? <Btn className="mt-2" disabled={familyLinkBusy} onClick={() => void (async () => {
+                setFamilyLinkBusy(true); setFamilyLinkMessage("");
                 try {
-                  const { data, error } = await supabase!.functions.invoke("clinic-family-links", { body: { action: "generate_link_code", request_id: row.id } });
-                  if (error || !data?.ok) throw new Error(data?.error || error?.message || "The code could not be generated.");
-                  setFamilyLinkCode({ requestId: row.id, code: data.code, expiresAt: data.expires_at });
-                  setFamilyLinkMessage("Share this code with the child. It expires in 10 minutes.");
+                  const { data, error } = await supabase!.functions.invoke("clinic-family-links", { body: { action: "accept_link_request", request_id: row.id } });
+                  if (error || !data?.ok) throw new Error(data?.error || error?.message || "The link could not be accepted.");
+                  setFamilyLinkMessage("Parent and child accounts are now linked.");
                   const refreshed = await supabase!.functions.invoke("clinic-family-links", { body: { action: "list_link_requests" } });
                   if (refreshed.data?.ok) setFamilyRequests(refreshed.data.requests || []);
-                } catch (cause) { setFamilyLinkMessage(cause instanceof Error ? cause.message : "The code could not be generated."); }
+                } catch (cause) { setFamilyLinkMessage(cause instanceof Error ? cause.message : "The link could not be accepted."); }
                 finally { setFamilyLinkBusy(false); }
-              })()}>Approve and generate code</Btn> : null}
-              {familyLinkCode?.requestId === row.id ? <p className="mt-2 rounded-lg bg-paper p-3 text-xl font-extrabold tracking-widest">{familyLinkCode.code}</p> : null}
+              })()}>Accept link</Btn> : <p className="mt-2 text-xs text-clinic">Waiting for the child to confirm. No code or expiry.</p>}
+              <Btn tone="paper" className="mt-2" disabled={familyLinkBusy} onClick={() => void (async () => {
+                setFamilyLinkBusy(true);
+                try { const { error } = await supabase!.functions.invoke("clinic-family-links", { body: { action: "decline_link_request", request_id: row.id } }); if (error) throw error; setFamilyRequests(rows => rows.filter(item => item.id !== row.id)); }
+                catch { setFamilyLinkMessage("The request could not be declined."); } finally { setFamilyLinkBusy(false); }
+              })()}>Decline</Btn>
             </div>)}
           </div>
           <p className="mt-3 font-semibold">Coin requests from your children</p>
