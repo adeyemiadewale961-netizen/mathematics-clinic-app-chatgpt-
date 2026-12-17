@@ -226,6 +226,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const [confirmSignOut, setConfirmSignOut] = useState(false);
   const [tabFocused, setTabFocused] = useState(false);
   const [tabsPickerOpen, setTabsPickerOpen] = useState(false);
+  const [competitionFocusLock, setCompetitionFocusLock] = useState(() => sessionStorage.getItem("mc-local-competition-active") === "1");
   const [knownAccounts, setKnownAccounts] = useState<Array<{ id: string; fullName: string; photo: string; role?: string }>>([]);
   const [charge, setCharge] = useState<ChargeRequest | null>(null);
   const [drag, setDrag] = useState(0);
@@ -402,6 +403,18 @@ export function Shell({ children }: { children: ReactNode }) {
     return () => { void client.removeChannel(channel); };
   }, [me?.role, setAudienceVisibility]);
   useEffect(() => {
+    const syncLock = (event?: Event) => {
+      const detail = (event as CustomEvent<{active?:boolean}> | undefined)?.detail;
+      const active = typeof detail?.active === "boolean" ? detail.active : sessionStorage.getItem("mc-local-competition-active") === "1";
+      setCompetitionFocusLock(active);
+    };
+    window.addEventListener("mc-competition-focus-lock", syncLock);
+    const onResume = () => syncLock();
+    window.addEventListener("pageshow", onResume);
+    return () => { window.removeEventListener("mc-competition-focus-lock", syncLock); window.removeEventListener("pageshow", onResume); };
+  }, []);
+
+  useEffect(() => {
     const resume = () => {
       if (document.visibilityState !== "visible") return;
       // Re-open the realtime transport after Android/WebView suspends the page.
@@ -513,7 +526,7 @@ export function Shell({ children }: { children: ReactNode }) {
       >
         <div className="mx-auto flex min-h-dvh max-w-3xl flex-col bg-paper">
           <style>{`@keyframes mc-progress-blink { 0%, 49% { background-color: #2563eb; color: #ffffff; } 50%, 100% { background-color: transparent; color: inherit; } } .mc-progress-blink { animation: mc-progress-blink 1s steps(1,end) infinite; } @keyframes mc-notification-blink { 0%, 49% { color: #ffffff; background-color: #c62828; box-shadow: 0 0 0 3px rgba(255,255,255,.22); } 50%, 100% { color: #ffffff; background-color: rgba(255,255,255,.12); box-shadow: none; } } .mc-notification-blink { animation: mc-notification-blink .9s steps(1,end) infinite; }`}</style>
-          <header className="sticky top-0 z-20 border-b border-line bg-bar px-3 pt-2 pb-2 text-white">
+          {!competitionFocusLock ? <header className="sticky top-0 z-20 border-b border-line bg-bar px-3 pt-2 pb-2 text-white">
             <div className="flex items-center justify-between gap-2">
               <div className="flex min-w-0 items-center gap-2">
                 <button aria-label="Mathematics Clinic settings" className="size-9 shrink-0 overflow-hidden rounded-xl bg-card"
@@ -633,7 +646,7 @@ export function Shell({ children }: { children: ReactNode }) {
                 </button>
               </div>
             ) : null}
-          </header>
+          </header> : <div className="sticky top-0 z-30 border-b border-clinic bg-bar px-4 py-3 text-center text-sm font-bold text-white">Competition in progress — do not minimize or switch apps. Leaving this screen is recorded.</div>}
 
           <main
             key={`${activeTab}-${stack.length}-${screen.name}`}
@@ -714,7 +727,7 @@ export function Shell({ children }: { children: ReactNode }) {
             {children}
           </main>
 
-          {(atRoot || tabsPickerOpen) && (!focusNavigation || activeTab === "home" || tabsPickerOpen) ? (
+          {!competitionFocusLock && (atRoot || tabsPickerOpen) && (!focusNavigation || activeTab === "home" || tabsPickerOpen) ? (
             <nav aria-label="Main sections" className="sticky bottom-0 z-20 flex gap-1 overflow-x-auto border-t border-line bg-card px-2 py-2">
             {tabs.map((tab) => {
               const Icon = ICONS[tab.id];
