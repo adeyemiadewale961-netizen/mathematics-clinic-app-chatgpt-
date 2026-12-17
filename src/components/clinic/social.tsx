@@ -1744,6 +1744,7 @@ function InviteBox() {
 
 export function ParentScreen() {
   const me = useClinic((s) => s.me());
+  const setTab = useClinic((s) => s.setTab);
   const [parentSection, setParentSection] = useState<"parent" | "children">("parent");
   const [activeChildId, setActiveChildId] = useState("");
   const [newChildClinicId, setNewChildClinicId] = useState("");
@@ -1884,6 +1885,12 @@ export function ParentScreen() {
                 <p className="mt-1 text-sm">Assignments: {String(dashboard?.assignment_total ?? "—")} · Submitted: {String(dashboard?.assignment_submitted ?? "—")} · Marked: {String(dashboard?.assignment_reviewed ?? "—")}</p>
                 <p className="text-sm">Competition entries: {String(dashboard?.competition_entries ?? "—")}</p>
                 <p className="mt-1 text-xs text-clinic">Family link active</p>
+                <Btn className="mt-3 w-full" onClick={() => {
+                  try { localStorage.setItem("mc-ttt-open-child-clinic", child.clinic_id); } catch { /* The TTT child selector remains available. */ }
+                  setTab("ttt");
+                }}>
+                  <CalendarDays className="size-4" /> Manage {child.full_name}'s TTT
+                </Btn>
                 {assignments.length ? (
                   <div className="mt-3 border-t border-line pt-2">
                     <p className="text-sm font-semibold">Assignments and feedback</p>
