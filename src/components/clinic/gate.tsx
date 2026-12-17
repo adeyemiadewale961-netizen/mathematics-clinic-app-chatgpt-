@@ -212,6 +212,11 @@ export function Gate({ forcePasswordRecovery = false, onPasswordRecoveryComplete
     isSingleParent: null,
     wantsToLinkChildren: null,
     requestedChildClinicId: "",
+    teacherHighestDegree: "",
+    teacherType: "",
+    teacherCourseOfStudy: "",
+    teacherTeachesMathematics: undefined,
+    solveDifficultQuestionsOptIn: false,
   });
 
   const hasCompleteBirthDate = Boolean(form.birthYear && form.birthMonth && form.birthDay);
@@ -334,6 +339,10 @@ export function Gate({ forcePasswordRecovery = false, onPasswordRecoveryComplete
             if (form.role === "parent" && !form.parentQualification) { setError("Select your highest academic qualification."); return; }
             if (form.role === "parent" && !form.maritalStatus) { setError("Select your marital status."); return; }
             if (form.role === "parent" && (form.numberOfChildren === undefined || form.numberOfChildren === null || form.numberOfChildren < 0)) { setError("Enter the number of children."); return; }
+            if (form.role === "teacher" && !form.teacherHighestDegree) { setError("Select your highest degree or teaching qualification."); return; }
+            if (form.role === "teacher" && !form.teacherType) { setError("Choose whether you are a subject teacher or class teacher."); return; }
+            if (form.role === "teacher" && (form.teacherCourseOfStudy ?? "").trim().length < 2) { setError("Enter your course of study."); return; }
+            if (form.role === "teacher" && typeof form.teacherTeachesMathematics !== "boolean") { setError("Tell us whether you teach Mathematics."); return; }
             if (!policyAccepted) { setError("Please read and accept the Terms of Service and Privacy Policy before registering."); return; }
             if (form.role === "parent" && form.wantsToLinkChildren === true && !/^MCS\s?\d{2,8}$/i.test((form.requestedChildClinicId ?? "").trim())) { setError("Enter the child’s valid Student ID (MCS followed by the student number)."); return; }
             if (form.role === "student" && form.level === 3 && !form.academicTrack) { setError("Choose Science, Commercial or Arts for a Level 3 student."); return; }
@@ -375,6 +384,11 @@ export function Gate({ forcePasswordRecovery = false, onPasswordRecoveryComplete
                 is_single_parent: form.role === "parent" ? form.isSingleParent ?? null : null,
                 wants_to_link_children: form.role === "parent" ? form.wantsToLinkChildren ?? null : null,
                 requested_child_clinic_id: form.role === "parent" && form.wantsToLinkChildren === true ? (form.requestedChildClinicId ?? "").trim().toUpperCase().replace(/\s+/g, "") : null,
+                teacher_highest_degree: form.role === "teacher" ? form.teacherHighestDegree : undefined,
+                teacher_type: form.role === "teacher" ? form.teacherType as "subject_teacher" | "class_teacher" : undefined,
+                teacher_course_of_study: form.role === "teacher" ? form.teacherCourseOfStudy?.trim() : undefined,
+                teacher_teaches_mathematics: form.role === "teacher" ? form.teacherTeachesMathematics : undefined,
+                solve_difficult_questions_opt_in: form.role === "teacher" ? form.solveDifficultQuestionsOptIn === true : false,
                 state: form.state,
                 country: form.country,
                 terms_version: CLINIC_TERMS_VERSION,
@@ -458,6 +472,37 @@ export function Gate({ forcePasswordRecovery = false, onPasswordRecoveryComplete
               </select>
             </label>
             {form.wantsToLinkChildren === true ? <label className="block text-sm font-semibold">Child’s Student ID<Field className="mt-1" value={form.requestedChildClinicId ?? ""} onChange={(event) => setForm({ ...form, requestedChildClinicId: event.target.value.toUpperCase() })} placeholder="MCS1234" aria-label="Child Student ID" required /></label> : null}
+          </> : null}
+          {form.role === "teacher" ? <>
+            <Card>
+              <h3 className="font-semibold">Teacher registration details</h3>
+              <p className="mt-1 text-xs text-muted">These details help Mathematics Clinic understand your teaching background. Teacher mentoring and solver access begin after Director review and approval.</p>
+              <label className="mt-3 block text-sm font-semibold">Highest degree / teaching qualification
+                <select required className="mt-1 min-h-11 w-full rounded-2xl border border-line bg-card px-3 text-sm" value={form.teacherHighestDegree ?? ""} onChange={(event)=>setForm({...form,teacherHighestDegree:event.target.value})}>
+                  <option value="">Select highest qualification</option>
+                  <option value="NCE">NCE</option><option value="ND">National Diploma (ND)</option><option value="HND">Higher National Diploma (HND)</option>
+                  <option value="Bachelor's degree">Bachelor's degree</option><option value="PGDE">Postgraduate Diploma in Education (PGDE)</option>
+                  <option value="Master's degree">Master's degree</option><option value="Doctorate/PhD">Doctorate / PhD</option><option value="Other">Other recognised teaching qualification</option>
+                </select>
+              </label>
+              <label className="mt-3 block text-sm font-semibold">Are you a subject teacher or a class teacher?
+                <select required className="mt-1 min-h-11 w-full rounded-2xl border border-line bg-card px-3 text-sm" value={form.teacherType ?? ""} onChange={(event)=>setForm({...form,teacherType:event.target.value as "subject_teacher"|"class_teacher"|""})}>
+                  <option value="">Choose teacher type</option><option value="subject_teacher">Subject teacher</option><option value="class_teacher">Class teacher</option>
+                </select>
+              </label>
+              <label className="mt-3 block text-sm font-semibold">What was your course of study in school?
+                <Field className="mt-1" value={form.teacherCourseOfStudy ?? ""} onChange={(event)=>setForm({...form,teacherCourseOfStudy:event.target.value})} placeholder="e.g. Mathematics Education, Physics, Primary Education" maxLength={120}/>
+              </label>
+              <label className="mt-3 block text-sm font-semibold">Do you teach Mathematics?
+                <select required className="mt-1 min-h-11 w-full rounded-2xl border border-line bg-card px-3 text-sm" value={form.teacherTeachesMathematics === undefined ? "" : form.teacherTeachesMathematics ? "yes" : "no"} onChange={(event)=>setForm({...form,teacherTeachesMathematics:event.target.value===""?undefined:event.target.value==="yes"})}>
+                  <option value="">Choose Yes or No</option><option value="yes">Yes</option><option value="no">No</option>
+                </select>
+              </label>
+              <label className="mt-4 flex items-start gap-2 text-sm">
+                <input type="checkbox" className="mt-1 size-4" checked={form.solveDifficultQuestionsOptIn === true} onChange={(event)=>setForm({...form,solveDifficultQuestionsOptIn:event.target.checked})}/>
+                <span><strong>Register under Solve Difficult Questions to Earn</strong><span className="mt-1 block text-xs font-normal text-muted">I would like to be considered to solve students' difficult mathematics questions and earn when eligible assignments are released. This is optional and subject to approval and the solver rules.</span></span>
+              </label>
+            </Card>
           </> : null}
           {form.role === "student" && form.level === 3 ? <label className="block text-sm font-semibold">Senior secondary field of study<select required className="mt-1 min-h-11 w-full rounded-2xl border border-line bg-card px-3 text-sm" value={form.academicTrack ?? ""} onChange={(event) => setForm({ ...form, academicTrack: event.target.value as RegisterInput["academicTrack"] })}><option value="">Choose your field</option><option value="Science">Science</option><option value="Commercial">Commercial</option><option value="Arts">Arts</option></select></label> : null}
           {(form.role === "teacher" || form.role === "parent") ? (
