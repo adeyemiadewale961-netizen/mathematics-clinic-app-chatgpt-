@@ -299,6 +299,10 @@ function Screens() {
       return <LiveScreen />;
     case "research":
       return <ResearchScreen />;
+    case "formula":
+      return <FormulaScreen />;
+    case "knowledge-admin":
+      return <DirectorAccessGate mode="director"><KnowledgeAdminScreen /></DirectorAccessGate>;
     case "progress":
       return <ProgressScreen />;
     case "leaderboard":
