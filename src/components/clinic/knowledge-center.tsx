@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Lightbulb, Save, Trash2 } from "lucide-react";
+import { Bookmark, Lightbulb, Save, Trash2 } from "lucide-react";
 import { Btn, Card, Field, Area } from "@/components/clinic/chrome";
 import { useClinic } from "@/lib/clinic/store";
 import { supabase } from "@/lib/auth/supabase-client";
 import { broadcastClinicNotification } from "@/lib/clinic/workflows";
 
-type Formula = { id:string; section_number:number; section_title:string; topic:string; subtopic:string|null; title:string; expression:string; explanation:string|null; active:boolean; show_in_banner:boolean; sort_order:number };
+type Formula = { id:string; section_number:number; section_title:string; topic:string; subtopic:string|null; title:string; expression:string; explanation:string|null; active:boolean; show_in_banner:boolean; is_most_important:boolean; sort_order:number };
 type BannerMessage = { id:string; message:string; message_type:"motivation"|"notification"; audience_roles:string[]; academic_levels:number[]; display_seconds:number; schedule_mode:"anytime"|"scheduled"; starts_at:string|null; ends_at:string|null; active:boolean; priority:number };
 type Fact = { id:string; title:string; body:string; explanation:string|null; audience_roles:string[]; academic_levels:number[]; active:boolean; starts_at:string|null; ends_at:string|null; priority:number };
 const SECTIONS = ["Introduction to Algebraic Expressions","Algebra","Trigonometry","Geometry and Mensuration","Statistics and Probability","Calculus — A-Level / Advanced Level","Additional Topics — WAEC Extension"];
@@ -104,31 +104,33 @@ export function StudentDoYouKnowPopup() {
 }
 
 export function FormulaScreen() {
+  const me=useClinic(s=>s.me());
   const setTab=useClinic(s=>s.setTab);
   const [items,setItems]=useState<Formula[]>([]);
   const [search,setSearch]=useState("");
   const [selected,setSelected]=useState("");
+  const [category,setCategory]=useState<"general"|"important"|"pinned">("general");
+  const [pinned,setPinned]=useState<string[]>([]);
   const [loading,setLoading]=useState(true);
-  useEffect(()=>{
-    if(!supabase){setLoading(false);return;}
-    let live=true;
-    void supabase.from("mc_clinic_formulas").select("*").eq("active",true).order("section_number").order("sort_order").then(({data})=>{
-      if(!live)return;setItems((data??[]) as Formula[]);setLoading(false);
-      try{const target=localStorage.getItem("mc-formula-target")||"";if(target){setSelected(target);localStorage.removeItem("mc-formula-target");}}catch{/* Storage may be disabled; continue with the current screen state. */}
-    });
-    return()=>{live=false;};
-  },[]);
-  const filtered=items.filter(x=>(x.id+" "+x.title+" "+x.topic+" "+(x.subtopic||"")+" "+x.expression).toLowerCase().includes(search.toLowerCase()));
+  useEffect(()=>{try{const saved=localStorage.getItem("mc-formula-pins:"+String(me?.id??"guest"));if(saved)setPinned(JSON.parse(saved) as string[]);}catch{/* Ignore unavailable storage. */}},[me?.id]);
+  useEffect(()=>{if(!supabase){setLoading(false);return;}let live=true;void supabase.from("mc_clinic_formulas").select("*").eq("active",true).order("section_number").order("sort_order").then(({data})=>{if(!live)return;setItems((data??[]) as Formula[]);setLoading(false);try{const target=localStorage.getItem("mc-formula-target")||"";if(target){setSelected(target);localStorage.removeItem("mc-formula-target");}}catch{/* Ignore unavailable storage. */}});return()=>{live=false;}},[]);
+  const filtered=items.filter(x=>(x.id+" "+x.title+" "+x.topic+" "+(x.subtopic||"")+" "+x.expression).toLowerCase().includes(search.trim().toLowerCase())).filter(x=>category==="important"?x.is_most_important:category==="pinned"?pinned.includes(x.id):true);
   const grouped=SECTIONS.map((section,i)=>({section,items:filtered.filter(x=>x.section_number===i+1)})).filter(x=>x.items.length);
   const active=items.find(x=>x.id===selected);
+  const togglePin=(id:string)=>setPinned(current=>{const next=current.includes(id)?current.filter(x=>x!==id):[...current,id];try{localStorage.setItem("mc-formula-pins:"+String(me?.id??"guest"),JSON.stringify(next));}catch{/* Keep the in-memory pin. */}return next;});
   return <div className="space-y-3">
     <div className="flex items-center justify-between"><h2 className="font-display text-2xl font-extrabold text-navy">Formula Library</h2><Btn tone="ghost" onClick={()=>setTab("home")}>Home</Btn></div>
-    <p className="text-sm text-muted">Formulas are arranged by the seven Mathematics Clinic lesson sections and their topics.</p>
-    <Field value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search formula, topic or FM code…" aria-label="Search formulas"/>
-    {active?<Card className="border-clinic"><div className="flex items-center justify-between"><span className="text-xs font-extrabold text-clinic">{active.id}</span><button className="text-xs font-bold text-muted underline" onClick={()=>setSelected("")}>Close</button></div><h3 className="mt-2 text-lg font-extrabold text-navy">{active.title}</h3><p className="mt-1 text-xs text-muted">{active.section_title} · {active.topic}{active.subtopic?" · "+active.subtopic:""}</p><p className="my-4 text-center text-xl font-extrabold text-ink">{active.expression}</p>{active.explanation?<p className="text-sm text-muted">{active.explanation}</p>:null}</Card>:null}
+    <label className="block text-sm font-semibold">Search formulas by a word or topic</label>
+    <input value={search} onChange={e=>{setSearch(e.target.value);setSelected("");}} placeholder="Search e.g. average, area, probability…" aria-label="Search formulas" className="min-h-12 w-full rounded-xl border border-line bg-card px-4 text-sm text-ink focus:outline-none focus:ring-2 focus:ring-clinic"/>
+    <div className="grid grid-cols-3 gap-1 rounded-xl bg-mist p-1">{([{id:"general",label:"General"},{id:"important",label:"Most important"},{id:"pinned",label:"Pinned"}] as const).map(item=><button key={item.id} onClick={()=>{setCategory(item.id);setSelected("");}} className={"min-h-10 rounded-lg px-1 text-xs font-bold "+(category===item.id?"bg-navy text-white":"text-ink")}>{item.label}{item.id==="pinned"?" ("+pinned.length+")":""}</button>)}</div>
+    {active?<Card className="border-clinic"><div className="flex items-center justify-between gap-2"><span className="text-xs font-extrabold text-clinic">{active.id}</span><div className="flex items-center gap-3"><button onClick={()=>togglePin(active.id)} className="inline-flex items-center gap-1 text-xs font-bold text-clinic"><Bookmark className={"size-4 "+(pinned.includes(active.id)?"fill-current":"")}/>{pinned.includes(active.id)?"Pinned":"Pin formula"}</button><button className="text-xs font-bold text-muted underline" onClick={()=>setSelected("")}>Back to list</button></div></div>
+      <h3 className="mt-3 text-xl font-extrabold text-navy">{active.title}</h3><p className="mt-1 text-xs text-muted">{active.section_title} · {active.topic}{active.subtopic?" · "+active.subtopic:""}</p>
+      {active.is_most_important?<p className="mt-3 inline-flex rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-900">Most important formula</p>:null}
+      <div className="my-5 rounded-2xl border border-clinic/20 bg-mist px-3 py-7 text-center"><p className="font-serif text-2xl font-semibold leading-relaxed tracking-wide text-ink" aria-label={"Mathematical formula: "+active.expression}>{active.expression}</p></div>
+      {active.explanation?<div className="space-y-2"><h4 className="text-sm font-bold text-navy">How to understand it</h4><p className="whitespace-pre-wrap text-sm leading-7 text-ink">{active.explanation}</p></div>:null}<Btn className="mt-4 w-full" tone="ghost" onClick={()=>setSelected("")}>Return to formulas</Btn></Card>:null}
     {loading?<Card>Loading formulas…</Card>:null}
-    {grouped.map(group=><Card key={group.section}><h3 className="font-bold text-clinic">{group.section}</h3>{group.items.map(f=><button key={f.id} className="mt-2 w-full rounded-xl border border-line bg-mist p-3 text-left" onClick={()=>setSelected(f.id)}><div className="flex items-center justify-between gap-2"><span className="text-[10px] font-extrabold text-clinic">{f.id}</span><span className="text-[10px] text-muted">{f.subtopic||f.topic}</span></div><p className="mt-1 text-sm font-bold text-navy">{f.title}</p><p className="mt-1 text-sm font-semibold text-ink">{f.expression}</p></button>)}</Card>)}
-    {!loading&&!filtered.length?<Card>No formulas match your search.</Card>:null}
+    {!active&&grouped.map(group=><Card key={group.section}><h3 className="mb-2 font-bold text-clinic">{group.section}</h3>{group.items.map(f=><button key={f.id} className="mt-1 flex min-h-12 w-full items-center gap-2 rounded-xl border border-line bg-card p-3 text-left" onClick={()=>setSelected(f.id)}><span className="min-w-0 flex-1"><span className="block text-sm font-bold text-navy">{f.title}</span><span className="mt-0.5 block text-xs text-muted">{f.topic}{f.subtopic?" · "+f.subtopic:""}</span></span>{f.is_most_important?<span className="shrink-0 text-[10px] font-bold text-amber-700">Important</span>:null}<span className="text-clinic">›</span></button>)}</Card>)}
+    {!loading&&!filtered.length?<Card>{category==="pinned"?"You have not pinned any formulas yet. Open a formula and tap Pin formula.":category==="important"?"No formulas have been marked Most important yet.":"No formulas match your search."}</Card>:null}
   </div>;
 }
 
@@ -148,6 +150,7 @@ export function KnowledgeAdminScreen() {
   const [topic,setTopic]=useState("Measures of Central Tendency and Dispersion (Basic)");
   const [subtopic,setSubtopic]=useState("Ungrouped data");
   const [code,setCode]=useState("FM-017");
+  const [isMostImportant,setIsMostImportant]=useState(false);
   const [duration,setDuration]=useState("8");
   const [schedule,setSchedule]=useState("anytime");
   const [starts,setStarts]=useState("");
@@ -196,10 +199,10 @@ export function KnowledgeAdminScreen() {
           successNote=`Notification added to ${broadcast.queued} recipient inboxes. ${broadcast.push_ready?"Phone push credentials are present; delivery will be verified on the next send.":"In-app notifications are ready; phone push still needs the OneSignal REST API key corrected."}`;
         }
       }else{
-        const r=await supabase.from("mc_clinic_formulas").insert({id:code.trim(),section_number:Number(section),section_title:SECTIONS[Number(section)-1],topic:topic.trim(),subtopic:subtopic.trim()||null,title:title.trim()||"Formula",expression:body.trim(),explanation:explanation.trim()||null,created_by:auth.user.id,sort_order:formulas.length+1,active:true,show_in_banner:true});error=r.error;
+        const r=await supabase.from("mc_clinic_formulas").insert({id:code.trim(),section_number:Number(section),section_title:SECTIONS[Number(section)-1],topic:topic.trim(),subtopic:subtopic.trim()||null,title:title.trim()||"Formula",expression:body.trim(),explanation:explanation.trim()||null,created_by:auth.user.id,sort_order:formulas.length+1,active:true,show_in_banner:true,is_most_important:isMostImportant});error=r.error;
       }
       if(error)throw error;
-      setTitle("");setBody("");setExplanation("");setNotificationImportant(false);setNote(successNote);await refresh();
+      setTitle("");setBody("");setExplanation("");setNotificationImportant(false);setIsMostImportant(false);setNote(successNote);await refresh();
     }catch(e){setNote(e instanceof Error?e.message:"Could not publish this item.");}
     finally{setBusy(false);}
   };
@@ -212,7 +215,7 @@ export function KnowledgeAdminScreen() {
     <h2 className="font-display text-2xl font-extrabold text-navy">Knowledge & Notification Studio</h2>
     <p className="text-sm text-muted">Manage student knowledge pop-ups, the six-second swipeable home banner, scheduled messages and the formula library.</p>
     <div className="grid grid-cols-3 gap-1">{(["fact","message","formula"] as const).map(x=><button key={x} onClick={()=>setKind(x)} className={"rounded-xl px-2 py-2 text-xs font-bold "+(kind===x?"bg-navy text-white":"bg-mist text-ink")}>{x==="fact"?"Do You Know":x==="message"?"Banner":"Formula"}</button>)}</div>
-    {kind==="formula"?<><Field value={code} onChange={e=>setCode(e.target.value)} placeholder="FM-017" aria-label="Permanent formula ID"/><select className="w-full rounded-xl border border-line bg-card p-3" value={section} onChange={e=>setSection(e.target.value)}>{SECTIONS.map((s,i)=><option key={s} value={i+1}>Section {i+1}: {s}</option>)}</select><Field value={topic} onChange={e=>setTopic(e.target.value)} placeholder="Lesson topic"/><Field value={subtopic} onChange={e=>setSubtopic(e.target.value)} placeholder="Subtopic (optional)"/></>:null}
+    {kind==="formula"?<><label className="flex items-center gap-2 rounded-xl border border-clinic/30 bg-clinic/5 p-3 text-sm font-semibold"><input type="checkbox" checked={isMostImportant} onChange={e=>setIsMostImportant(e.target.checked)} className="size-4"/> Mark as a Most important formula</label><Field value={code} onChange={e=>setCode(e.target.value)} placeholder="FM-017" aria-label="Permanent formula ID"/><select className="w-full rounded-xl border border-line bg-card p-3" value={section} onChange={e=>setSection(e.target.value)}>{SECTIONS.map((s,i)=><option key={s} value={i+1}>Section {i+1}: {s}</option>)}</select><Field value={topic} onChange={e=>setTopic(e.target.value)} placeholder="Lesson topic"/><Field value={subtopic} onChange={e=>setSubtopic(e.target.value)} placeholder="Subtopic (optional)"/></>:null}
     {kind!=="message"?<Field value={title} onChange={e=>setTitle(e.target.value)} placeholder={kind==="fact"?"Do You Know? heading":"Formula name"} aria-label="Title"/>:<select className="w-full rounded-xl border border-line bg-card p-3" value={title} onChange={e=>setTitle(e.target.value)}><option value="">Motivation</option><option value="Notification">Notification</option></select>}
     {kind==="message"&&title==="Notification"?<><Field value={notificationTitle} onChange={e=>setNotificationTitle(e.target.value)} placeholder="Notification title" aria-label="Notification title"/><select className="w-full rounded-xl border border-line bg-card p-3" value={notificationCategory} onChange={e=>setNotificationCategory(e.target.value as typeof notificationCategory)} aria-label="Notification category"><option value="general">General</option><option value="competition">Competition</option><option value="ttt">TTT / Timetable</option><option value="assignments">Assignments</option><option value="family">Parent &amp; Family</option><option value="teacher">Teacher / Mentee</option><option value="multiplication">Multiplication</option><option value="learning">Learning</option><option value="research">Research</option><option value="other">Other / Unspecified</option></select><label className="flex items-center gap-2 rounded-xl border border-miss/30 bg-miss/5 p-3 text-sm font-semibold"><input type="checkbox" checked={notificationImportant} onChange={e=>setNotificationImportant(e.target.checked)} className="size-4"/> Mark this notification as IMPORTANT</label></>:null}
     <Area rows={3} value={body} onChange={e=>setBody(e.target.value)} placeholder={kind==="fact"?"Write a short knowledge fact…":kind==="formula"?"Enter the formula expression…":"Write the banner message…"}/>
