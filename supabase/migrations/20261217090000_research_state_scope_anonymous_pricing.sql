@@ -24,3 +24,6 @@ where research_code is null;
 
 create unique index if not exists mc_research_projects_research_code_uidx
   on public.mc_research_projects(research_code);
+
+alter table public.mc_research_settings alter column result_view_fee_ngn set default 200;
+alter table public.mc_research_settings alter column result_pdf_fee_ngn set default 1000;
