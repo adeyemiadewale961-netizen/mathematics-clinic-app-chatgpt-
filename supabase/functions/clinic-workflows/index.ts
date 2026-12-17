@@ -567,6 +567,68 @@ Deno.serve(async (req: Request) => {
     });
   }
 
+  if (action === "notification_broadcast") {
+    if (!requireRole(staffRoles)) return fail("Notification administration permission is required.", 403);
+    const requestedRoles = Array.isArray(body.audience_roles)
+      ? [...new Set(body.audience_roles.filter((role: unknown) => ["student", "teacher", "parent"].includes(String(role))))]
+      : [];
+    const requestedLevels = Array.isArray(body.academic_levels)
+      ? [...new Set(body.academic_levels.map(Number).filter((level: number) => [1, 2, 3].includes(level)))]
+      : [1, 2, 3];
+    const audienceRoles = requestedRoles.length ? requestedRoles : ["student", "teacher", "parent"];
+    const academicLevels = requestedLevels.length ? requestedLevels : [1, 2, 3];
+    const title = asText(body.title, 200) || "Mathematics Clinic Notice";
+    const message = asText(body.message, 4000);
+    if (!message) return fail("Write the notification message first.");
+    const requestedSchedule = typeof body.scheduled_for === "string" ? Date.parse(body.scheduled_for) : Date.now();
+    if (!Number.isFinite(requestedSchedule)) return fail("Choose a valid notification date and time.");
+    const scheduledFor = new Date(requestedSchedule).toISOString();
+    const recipientIds = new Set<string>();
+
+    for (const role of audienceRoles) {
+      let accountQuery = db.from("mc_clinic_accounts")
+        .select("clinic_id")
+        .eq("account_status", "active")
+        .eq("account_role", role)
+        .limit(5000);
+      if (role === "student") accountQuery = accountQuery.in("academic_level", academicLevels);
+      const { data: accounts, error: accountError } = await accountQuery;
+      if (accountError) return fail("Notification recipients could not be selected.", 503);
+      const clinicIds = (accounts ?? []).map((row: { clinic_id: string }) => row.clinic_id);
+      for (let offset = 0; offset < clinicIds.length && recipientIds.size < 5000; offset += 500) {
+        const batch = clinicIds.slice(offset, offset + 500);
+        const { data: links, error: linksError } = await db.from("mc_clinic_identity_links")
+          .select("user_id").in("clinic_id", batch);
+        if (linksError) return fail("Notification account links could not be loaded.", 503);
+        for (const link of links ?? []) {
+          recipientIds.add(String((link as { user_id: string }).user_id));
+          if (recipientIds.size >= 5000) break;
+        }
+      }
+      if (recipientIds.size >= 5000) break;
+    }
+    const userIds = [...recipientIds];
+    if (!userIds.length) return fail("No active accounts match the selected notification audience.", 404);
+    const broadcastId = crypto.randomUUID();
+    const rows = userIds.map((recipientId) => ({
+      user_id: recipientId,
+      category: "announcement",
+      title,
+      body: message,
+      payload: { type: "clinic_broadcast", audience_roles: audienceRoles, academic_levels: academicLevels },
+      scheduled_for: scheduledFor,
+      idempotency_key: "clinic-broadcast:" + broadcastId + ":" + recipientId,
+    }));
+    const { error: insertError } = await db.from("mc_notifications").insert(rows);
+    if (insertError) return fail("The notification could not be added to recipient inboxes.", 500);
+    const appId = (Deno.env.get("ONESIGNAL_APP_ID") ?? "").trim();
+    const apiKey = (Deno.env.get("ONESIGNAL_REST_API_KEY") ?? "").trim();
+    const pushReady = Boolean(appId && apiKey)
+      && !/[\\r\\n\\t ]/.test(apiKey)
+      && !/-----BEGIN .*PRIVATE KEY-----/i.test(apiKey);
+    return reply({ ok: true, queued: userIds.length, scheduled_for: scheduledFor, push_ready: pushReady }, 201);
+  }
+
   if (action === "notification_send") {
     if (!requireRole(staffRoles)) return fail("Notification administration permission is required.", 403);
     const userIds = Array.isArray(body.user_ids) ? [...new Set(body.user_ids.filter(isUuid))].slice(0, 5000) : [];
