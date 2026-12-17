@@ -25,6 +25,10 @@ export function FeatureAudienceControls() {
   const [reviewBusy, setReviewBusy] = useState("");
   const [solverBusy, setSolverBusy] = useState("");
   const [filter, setFilter] = useState("All");
+  const [capacityRequests,setCapacityRequests]=useState<Array<{id:string;teacher_label:string;requested_capacity:number;amount_ngn:number;created_at:string}>>([]);
+  const [capacitySettings,setCapacitySettings]=useState({default_capacity:20,expansion_price_ngn:1000});
+  const [capacityBusy,setCapacityBusy]=useState("");
+  const [paymentConfirmed,setPaymentConfirmed]=useState<Record<string,boolean>>({});
   const groups = useMemo(() => ["All", ...new Set(FEATURES.map((feature) => feature.group))], []);
 
   const refresh = useCallback(async () => {
@@ -45,14 +49,18 @@ export function FeatureAudienceControls() {
   const refreshRelationshipControls = useCallback(async () => {
     if (!supabase) return;
     try {
-      const [settingsResult, applicationsResult] = await Promise.all([
+      const [settingsResult, applicationsResult, capacityResult] = await Promise.all([
         supabase.functions.invoke("director-control", { body: { action: "relationship_settings_overview" } }),
         supabase.functions.invoke("director-control", { body: { action: "teacher_applications_overview" } }),
+        supabase.functions.invoke("clinic-mentor-links", { body: { action: "admin_list_capacity_requests" } }),
       ]);
       if (settingsResult.error || settingsResult.data?.error) throw new Error(settingsResult.data?.error || settingsResult.error?.message);
       if (applicationsResult.error || applicationsResult.data?.error) throw new Error(applicationsResult.data?.error || applicationsResult.error?.message);
       if (settingsResult.data?.settings) setRelationshipSettings(settingsResult.data.settings as RelationshipSettings);
       setApplications((applicationsResult.data?.applications ?? []) as TeacherApplication[]);
+      if(capacityResult.error||capacityResult.data?.error) throw new Error(capacityResult.data?.error||capacityResult.error?.message);
+      setCapacityRequests(capacityResult.data?.requests??[]);
+      if(capacityResult.data?.settings)setCapacitySettings({default_capacity:Number(capacityResult.data.settings.default_capacity||20),expansion_price_ngn:Number(capacityResult.data.settings.expansion_price_ngn||1000)});
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Relationship controls could not be loaded.");
     }
@@ -85,6 +93,22 @@ export function FeatureAudienceControls() {
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Teacher review could not be saved.");
     } finally { setReviewBusy(""); }
+  };
+
+  const saveCapacitySettings=async()=>{
+    if(!supabase)return;setCapacityBusy("settings");setError("");setNotice("");
+    try{const{data,error:invokeError}=await supabase.functions.invoke("clinic-mentor-links",{body:{action:"admin_update_capacity_settings",...capacitySettings}});
+      if(invokeError||data?.error)throw new Error(data?.error||invokeError?.message);
+      setCapacitySettings({default_capacity:Number(data.settings.default_capacity),expansion_price_ngn:Number(data.settings.expansion_price_ngn)});
+      setNotice("Teacher capacity defaults and expansion price saved.");
+    }catch(cause){setError(cause instanceof Error?cause.message:"Capacity settings could not be saved.");}finally{setCapacityBusy("");}
+  };
+  const reviewCapacity=async(id:string,decision:"approve"|"reject")=>{
+    if(!supabase)return;setCapacityBusy(id);setError("");setNotice("");
+    try{const{data,error:invokeError}=await supabase.functions.invoke("clinic-mentor-links",{body:{action:"admin_review_capacity_expansion",request_id:id,decision,payment_confirmed:paymentConfirmed[id]===true,admin_note:"Reviewed by Director."}});
+      if(invokeError||data?.error)throw new Error(data?.error||invokeError?.message);
+      setCapacityRequests(rows=>rows.filter(row=>row.id!==id));setNotice(decision==="approve"?"Payment confirmed and teacher capacity increased.":"Capacity request rejected.");
+    }catch(cause){setError(cause instanceof Error?cause.message:"Capacity request could not be reviewed.");}finally{setCapacityBusy("");}
   };
 
   const toggle = async (featureKey: string, audience: Audience) => {
@@ -182,6 +206,21 @@ export function FeatureAudienceControls() {
         </div>;
       })}
       <Btn className="mt-3 w-full" tone="ghost" onClick={() => void refreshRelationshipControls()}>Refresh relationship controls</Btn>
+    </Card>
+    <Card>
+      <h3 className="font-semibold">Teacher mentee capacity and paid expansion</h3>
+      <p className="mt-1 text-xs text-muted">New teachers start at the configured default. The initial expansion fee is ₦1,000. Confirm that payment has been received before approving an increase.</p>
+      <div className="mt-3 grid grid-cols-2 gap-2">
+        <label className="text-xs font-semibold">Default student limit<input type="number" min="1" max="10000" className="mt-1 min-h-10 w-full rounded-xl border border-line bg-card px-2" value={capacitySettings.default_capacity} onChange={e=>setCapacitySettings(x=>({...x,default_capacity:Number(e.target.value)}))}/></label>
+        <label className="text-xs font-semibold">Expansion fee (₦)<input type="number" min="0" className="mt-1 min-h-10 w-full rounded-xl border border-line bg-card px-2" value={capacitySettings.expansion_price_ngn} onChange={e=>setCapacitySettings(x=>({...x,expansion_price_ngn:Number(e.target.value)}))}/></label>
+      </div>
+      <Btn className="mt-2 w-full" disabled={!!capacityBusy} onClick={()=>void saveCapacitySettings()}>{capacityBusy==="settings"?"Saving…":"Save capacity rules"}</Btn>
+      {capacityRequests.map(r=><div key={r.id} className="mt-3 rounded-xl border border-line p-3">
+        <p className="font-semibold">{r.teacher_label}</p><p className="text-xs text-muted">Requested maximum: {r.requested_capacity} · Amount due: ₦{r.amount_ngn.toLocaleString()}</p>
+        <label className="mt-2 flex items-center gap-2 text-sm"><input type="checkbox" checked={paymentConfirmed[r.id]===true} onChange={e=>setPaymentConfirmed(x=>({...x,[r.id]:e.target.checked}))}/>I confirm the ₦{r.amount_ngn.toLocaleString()} payment has been received.</label>
+        <div className="mt-2 flex gap-2"><Btn disabled={!!capacityBusy||!paymentConfirmed[r.id]} onClick={()=>void reviewCapacity(r.id,"approve")}>Approve increase</Btn><Btn tone="miss" disabled={!!capacityBusy} onClick={()=>void reviewCapacity(r.id,"reject")}>Reject</Btn></div>
+      </div>)}
+      {!capacityRequests.length?<p className="mt-2 text-sm text-muted">No pending teacher capacity requests.</p>:null}
     </Card>
     <Card>
       <h3 className="font-semibold">Teacher registrations and solver applications</h3>
