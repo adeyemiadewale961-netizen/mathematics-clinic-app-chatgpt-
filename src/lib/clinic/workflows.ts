@@ -84,6 +84,14 @@ export const queueClinicNotifications = (input: {
   scheduled_for?: string;
 }) => invokeClinicWorkflow<{ queued: number }>("notification_send", input);
 
+export const broadcastClinicNotification = (input: {
+  audience_roles: Array<"student" | "teacher" | "parent">;
+  academic_levels: number[];
+  title: string;
+  message: string;
+  scheduled_for?: string;
+}) => invokeClinicWorkflow<{ queued: number; scheduled_for: string; push_ready: boolean }>("notification_broadcast", input);
+
 export const createClinicInvite = (input: { email?: string; phone?: string; reward_coins?: number }) =>
   invokeClinicWorkflow<{ invite: Record<string, unknown> }>("invite_create", input);
 
