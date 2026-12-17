@@ -221,7 +221,20 @@ Deno.serve(async(req:Request)=>{
     const{error}=await shareClient.rpc("mc_send_association_message",{p_association_id:role,p_body:body,p_voice_path:null,p_voice_seconds:null,p_idempotency_key:"research-publish:"+id+":"+role});
     return {room:role,shared:!error,error:error?.message??null};
   }));
-  return reply({ok:true,project:published,recipients:chosen.length,room_shares:roomShares});
+  const now=new Date().toISOString();
+  const notificationRows=chosen.map((recipient:any)=>({
+    user_id:recipient.user_id,
+    category:"research",
+    title:"New research assignment",
+    body:"Mathematics Clinic has assigned you a research study: "+p.topic+". Open Research to read the questions and watch any attached video.",
+    payload:{type:"research_assignment",project_id:id,research_code:p.research_code||null,video_count:(p.questions||[]).filter((q:any)=>Boolean(q.youtube_video_id)).length},
+    scheduled_for:now,
+    created_at:now,
+    idempotency_key:"research-assignment:"+id+":"+recipient.user_id,
+    is_important:false
+  }));
+  const{error:notificationError}=await db.from("mc_notifications").upsert(notificationRows,{onConflict:"idempotency_key",ignoreDuplicates:true});
+  return reply({ok:true,project:published,recipients:chosen.length,room_shares:roomShares,notifications_sent:!notificationError});
  }
  if(action==="admin_update_project_prices"){
   if(!await adminCheck())return fail("Director access is required.",403);
