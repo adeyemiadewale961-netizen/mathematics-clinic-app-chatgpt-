@@ -1287,6 +1287,7 @@ type ClinicSecurityNotice = {
   read_at: string | null;
 };
 
+// Generic browser speech is intentionally muted until the approved Mathematics Clinic voice is integrated.
 export function NoticeScreen() {
   const push = useClinic((s) => s.push);
   const [announcements, setAnnouncements] = useState<Record<string, unknown>[]>([]);
