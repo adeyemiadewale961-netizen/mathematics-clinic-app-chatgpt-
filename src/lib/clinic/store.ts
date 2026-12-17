@@ -1883,6 +1883,10 @@ export function screenTitle(screen: Screen) {
       return "Teacher studio";
     case "parent":
       return "Parent desk";
+    case "parents":
+      return "Parents / Children";
+    case "mentees":
+      return "Teachers / Mentees";
     case "bank":
       return "Question bank";
     case "videos":
