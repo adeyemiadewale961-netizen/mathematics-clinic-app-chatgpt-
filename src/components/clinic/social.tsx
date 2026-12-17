@@ -845,29 +845,73 @@ export function SponsorScreen() {
   );
 }
 
+const HOW_TO_ARTICLES = [
+  { title:"Getting started and signing in", body:"Open Mathematics Clinic using the link or installed app supplied by the Clinic. Allow the app to finish loading. Sign in using the method enabled for your account, such as phone number and Clinic PIN or Google sign-in when enabled. New users should choose registration and complete every required field accurately. Follow the verification instructions. If sign-in fails, do not create another account to get around the problem; contact Customer Care so the existing account can be checked." },
+  { title:"Profile, Clinic ID and account security", body:"Open Profile to view your unique Clinic ID and personal details. Your Clinic ID helps the Clinic identify the correct account. Use Personal Information to update fields that can be edited. Use Profile Picture to change your picture. To change your Clinic PIN, enter the current four-digit PIN, enter a new PIN and confirm it. Add and verify a recovery email when prompted. Never share your PIN, password or one-time verification code." },
+  { title:"Home: Student Home, Parent and Teacher", body:"Home is the starting page. Student accounts have Student Home, Parent and Teacher sections. Student Home contains the learner's dashboard. Parent is intended for parent-related information and tasks; Teacher is intended for teacher-related information and tasks. What appears depends on approved account relationships and role permissions. Parents and teachers should use the official linking process and verify the learner's Clinic ID." },
+  { title:"Lessons and learning materials", body:"Open Lessons, select the appropriate academic level, then choose a topic and subtopic. Where provided, a lesson may contain an introduction, video, audio explanation, classwork and Try this activity. Study the explanation before attempting the activity. Some videos require internet access and may not be available offline. Use the back control to return to the previous lesson." },
+  { title:"Practice and difficult questions", body:"Open a practice activity, read each mathematics question carefully and choose the requested answer. Review feedback and explanations to understand mistakes. Use Submit Difficult Assignment when you cannot solve a question. Describe the question clearly and include working or context where requested. Submission does not guarantee an instant response." },
+  { title:"Competition and Arena", body:"Open Competition to view available rounds, rules and standings. Check eligibility, connection and battery before joining. During a timed round, remain in the competition screen. Some formats may record app-background events and apply focus rules. Android itself can still open Home or another app; do not switch apps while competing. Expired questions may not be reopened." },
+  { title:"Time, Task and Target (TTT)", body:"TTT means Time, Task and Target. Use it to plan an activity, the hour or day it should happen and the target you intend to complete. Select a day and hour, choose an activity, add a subject or target where available and save. Review your timetable and mark tasks Done or Not done when asked. Offline changes may wait on the phone until internet access returns. Hourly phone alarms depend on Android notification and exact-alarm permissions and device support." },
+  { title:"Tasks and assignments", body:"Open Tasks to read work assigned to your account. Check instructions, due dates and attached material. Complete the work and use the submission control. Check that written answers and uploaded files are readable. Parents and teachers may have additional views according to their roles and approved relationships." },
+  { title:"Progress Report and Leaderboard", body:"Progress Report helps you review recorded learning activity and identify topics that need more practice. Some records appear only after offline activity synchronises. Leaderboard displays rankings available to your account; positions may change as new valid results arrive. Use both tools to guide learning, not merely to chase a position." },
+  { title:"Formula Library", body:"Open Formula and search by formula name, topic or related words. Browse General, Most important and Pinned sections where available. Tap a formula name to open its expression and explanation. Pin a formula to keep it in your quick-reference list, or unpin it when you no longer need it. Important formulas are selected by authorised administrators." },
+  { title:"Research — What's your opinion?", body:"Research collects opinions using a title, a question and short answer options. The question creator can edit the question and add, remove or change options. Options are not permanently limited to Yes and No; True/False and other short choices can be used. When a question appears, the app is designed to read its title, question and options aloud. Mute this question stops speech for the current question only. Select the option that best represents your opinion. The app is designed to speak your selected option back. Speech depends on device text-to-speech support and voice settings. Answer respectfully and do not submit unnecessary private information." },
+  { title:"Mathematics Room and Associations", body:"Use Mathematics Room for role-appropriate mathematics conversations. Associations provide community spaces depending on whether you are a student, teacher or parent. Communicate respectfully. Never post passwords, PINs, verification codes or another person's private information. Check displayed terms before using any feature that may charge coins." },
+  { title:"Counselling", body:"Open Counselling when you need guidance in an area supported by the Clinic. Choose the closest category and explain the issue clearly and respectfully. Counselling is not an emergency service. If someone is in immediate danger, contact a trusted adult or local emergency service." },
+  { title:"Notifications", body:"Open Notifications to read alerts and messages sent to your account. If a notification is missing, check Android notification permission, confirm you are signed into the right account and reconnect to the internet so pending records can synchronise." },
+  { title:"Advertisements", body:"Advertisements are controlled by administrator approval and audience settings. Students should see adverts only when student visibility is enabled by the Director. Parents and teachers may have advert-related options according to their permissions. Only approved adverts should be shown. Do not submit misleading or unsafe material." },
+  { title:"Parent account and child supervision", body:"Use the official Link Parents or family-link process to connect with a child. Confirm identity using the child's Clinic ID and the verification steps shown. The Parent area may show linked children, tasks and learning information, and may provide timetable or practice controls when authorised. Do not complete learning work on the child's behalf. If a relationship is incorrect, use Customer Care." },
+  { title:"Teacher account and learner support", body:"Use the teacher account and approved learner-link process. The Teacher area may provide linked learner information, teaching tools, assigned tasks and progress information according to permissions. Access only learners correctly linked to your account. Set clear tasks and review work fairly." },
+  { title:"Sub-admin and administrator workspaces", body:"The Director and authorised administrators manage settings, accounts, approved content and operational functions. Sub-admin permissions should be limited to assigned responsibilities. Use only the management pages granted to your account. Never share administrator credentials. Confirm success messages and saved records; a visible control does not prove an external service is connected." },
+  { title:"Using Mathematics Clinic offline", body:"Some screens and previously loaded information may remain available offline. TTT changes can be cached and queued for later synchronisation. Streaming video, live meetings, online competitions, chat delivery, account verification and remote submissions require internet access. Reconnect and allow the app to synchronise before assuming other accounts can see your work. Do not clear app storage while unsynchronised work may remain." },
+  { title:"Display, navigation and account switching", body:"Use Dark or Day to change the appearance. Move between visible tabs and the More area. A page back control returns to the previous screen; Android Back should also follow app screen history where supported. If account switching is available, select the intended account and complete the PIN or verification step. Confirm the displayed name and Clinic ID. Sign out on a shared device." },
+  { title:"Customer Care", body:"Contact Customer Care when normal steps do not solve a problem. Explain what you were doing, what happened, the exact error and approximately when it occurred. Provide your Clinic ID when requested, but never send your PIN, password or one-time code. For child-link or account issues, explain the relationship without exposing secret credentials." },
+  { title:"Safety, privacy and responsible use", body:"Use your own account, keep credentials private, respect other learners and staff, and share only material you are allowed to share. Do not bypass role restrictions, competition rules, account verification or content approval. Report suspicious activity through Customer Care. Parents and teachers should protect children's personal information." },
+  { title:"Troubleshooting", body:"If sign-in fails, check the enabled sign-in method, phone number, PIN and connection; use official recovery rather than creating a duplicate account. If alarms do not ring, check notification and exact-alarm permissions, volume, Do Not Disturb and battery restrictions. If another account cannot see a timetable update, reconnect and confirm the relationship is approved. If a video fails, check internet and any YouTube prompt. If a tab is missing, it may have been moved, hidden or restricted by an administrator. Record exact errors for Customer Care." },
+  { title:"Administrator: How To articles and tutorial videos", body:"The requested administration design is one separate How To article per feature. Each article should have an editable title, full explanation and optional YouTube tutorial link. Users should first see a simple topic list and tap a topic to read the complete instructions. The planned Add to advert action should place the selected How To item in an advert queue under a short label such as How to compete or How to set TTT. The administrator should then choose the banner or advert placement, preview the result and publish it. The current guide component is being expanded; global article editing, YouTube link management and advert-queue integration must be implemented and tested before being treated as live." },
+  { title:"Administrator: arranging navigation tabs", body:"The application includes administrator navigation layout controls for moving registered tabs between the main tab row, More and Hidden, and moving items up or down. The requested final order is How To as the second-to-last main tab and Customer Care as the last main tab. The current registered tab is named Guide, and Customer Care is presently accessed through a support/profile route rather than a dedicated registered main tab. The exact final ordering requires registering How To and Customer Care as navigation destinations and connecting their screens." },
+];
+
 export function GuideScreen() {
+  const [opened, setOpened] = useState<string | null>(null);
+  const me = useClinic((s) => s.me());
   const push = useClinic((s) => s.push);
   const setTab = useClinic((s) => s.setTab);
-  const steps = [
-    { title: "Register", body: "Portrait, phone, email, gender, age, and level. Your id is MCS, MCT, or MCP and it never changes.", action: "Record", run: () => push({ name: "profile" }) },
-    { title: "Drills", body: "Choose A to E. A correct letter sounds within half a second. The review holds a film for every question.", action: "Practice", run: () => push({ name: "practice" }) },
-    { title: "Competition", body: "Open Competition to take part in scheduled rounds and view standings.", action: "Competition", run: () => setTab("competitions") },
-    { title: "Chat", body: "Open Mathematics Group to join the association conversations available to your role. Send a text message or a voice note. File and photo attachments are currently unavailable.", action: "Mathematics Group", run: () => setTab("chat") },
-    { title: "Associations", body: "Students have Student Association and Student–Teacher Association. Teachers have Teacher Association, Student–Teacher Association and Parent–Teacher Association. Parents have Parent Association and Parent–Teacher Association. Voice notes cost 10 coins per minute, calculated by recording length. File and photo attachments are unavailable.", action: "Associations", run: () => push({ name: "associations" }) },
-    { title: "August", body: "From 1 to 31 August the clinic asks you to stay or advance a level.", action: "Notices", run: () => push({ name: "notifications" }) },
-  ];
+  const admin = me?.role === "lead" || Boolean(me?.subAdmin);
   return (
     <div className="space-y-3">
-      <h2 className="font-display text-3xl text-navy">How to use the clinic</h2>
-      {steps.map((step) => (
-        <Card key={step.title}>
-          <h3 className="font-semibold">{step.title}</h3>
-          <p className="mt-1 text-sm text-muted">{step.body}</p>
-          <Btn className="mt-3" tone="ghost" onClick={step.run}>
-            {step.action}
-          </Btn>
-        </Card>
-      ))}
+      <h2 className="font-display text-3xl text-navy">How To</h2>
+      <p className="text-sm text-muted">Choose a topic below. Tap it to read the full instructions.</p>
+      <div className="space-y-2">
+        {HOW_TO_ARTICLES.map((article, index) => (
+          <Card key={article.title}>
+            <button type="button" className="flex w-full items-center justify-between gap-3 text-left" aria-expanded={opened === article.title} onClick={() => setOpened(opened === article.title ? null : article.title)}>
+              <span className="flex min-w-0 items-center gap-3"><span className="grid size-8 shrink-0 place-items-center rounded-full bg-mist text-xs font-bold">{index + 1}</span><span className="text-sm font-bold">{article.title}</span></span>
+              <span className="text-xl text-clinic">{opened === article.title ? "−" : "+"}</span>
+            </button>
+            {opened === article.title ? <div className="mt-3 border-t border-line pt-3"><p className="whitespace-pre-line text-sm leading-6 text-ink">{article.body}</p>
+              {admin ? <p className="mt-3 text-xs text-muted">Administrator note: tutorial-link editing and Add to advert queue controls are not yet connected to the shared content service.</p> : null}
+            </div> : null}
+          </Card>
+        ))}
+      </div>
+      <Card>
+        <h3 className="font-semibold">Need personal help?</h3>
+        <p className="mt-1 text-sm text-muted">Customer Care is available from Profile and support options.</p>
+        <Btn className="mt-3" tone="ghost" onClick={() => push({ name: "profile" })}>Open Profile and Customer Care</Btn>
+      </Card>
+      <Card>
+        <h3 className="font-semibold">Go to a section</h3>
+        <div className="mt-2 grid grid-cols-2 gap-2">
+          <Btn tone="ghost" onClick={() => setTab("home")}>Home</Btn>
+          <Btn tone="ghost" onClick={() => setTab("lessons")}>Lessons</Btn>
+          <Btn tone="ghost" onClick={() => setTab("ttt")}>TTT</Btn>
+          <Btn tone="ghost" onClick={() => setTab("competitions")}>Competition</Btn>
+          <Btn tone="ghost" onClick={() => setTab("research")}>Research</Btn>
+          <Btn tone="ghost" onClick={() => setTab("formula")}>Formula</Btn>
+        </div>
+      </Card>
     </div>
   );
 }
