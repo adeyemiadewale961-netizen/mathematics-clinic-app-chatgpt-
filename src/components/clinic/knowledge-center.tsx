@@ -50,7 +50,7 @@ export function HomeKnowledgeTicker() {
   if(!items.length)return <div className="overflow-hidden rounded-xl border border-line bg-mist px-3 py-2 text-center text-sm font-semibold text-navy">Let inspiration find expression. Keep learning, keep growing.</div>;
   const item=items[index%items.length];
   return <><style>{`@keyframes mc-knowledge-marquee { 0% { transform: translateX(100%); } 100% { transform: translateX(-100%); } } .mc-knowledge-marquee { display:inline-block; min-width:max-content; animation:mc-knowledge-marquee 14s linear infinite; }`}</style><button type="button" className="w-full overflow-hidden rounded-xl border border-clinic/30 bg-mist px-3 py-2 text-left" onClick={()=>{
-    if(item.kind==="formula"){try{localStorage.setItem("mc-formula-target",item.id);}catch{}}
+    if(item.kind==="formula"){try{localStorage.setItem("mc-formula-target",item.id);}catch{/* Continue without a remembered formula target if storage is unavailable. */}}
     if(item.kind==="formula")setTab("formula");
   }} aria-label="Open this formula or message in Mathematics Clinic">
     <div className="flex items-center gap-2"><span className="shrink-0 rounded-full bg-clinic/10 px-2 py-1 text-[10px] font-extrabold uppercase text-clinic">{item.kind==="formula"?"Formula":"Clinic message"}</span><span className="min-w-0 flex-1 truncate text-xs font-bold text-navy">{item.sub}</span><span className="shrink-0 text-[10px] text-muted">Tap to open</span></div>
@@ -68,7 +68,7 @@ export function StudentDoYouKnowPopup() {
     let live=true;
     const key="mc-do-you-know:"+me.id+":"+dayKey();
     let count=0;
-    try{count=Number(localStorage.getItem(key)||0);}catch{}
+    try{count=Number(localStorage.getItem(key)||0);}catch{/* Continue with the daily limit held in memory if local storage is unavailable. */}
     if(count>=3)return;
     void supabase.from("mc_do_you_know_items").select("*").eq("active",true).order("priority",{ascending:false}).limit(100)
       .then(({data,error})=>{
