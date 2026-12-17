@@ -116,7 +116,7 @@ export function ResearchScreen() {
       const publishParentAges=edited?parentAges:(Array.isArray(saved.parent_age_bands)?saved.parent_age_bands as string[]:AGE_BANDS.map(x=>x.id));
       const publishTeacherScience=edited?teacherScience:((saved.teacher_science as typeof teacherScience)||"all");
       const publishMathOnly=edited?mathOnly:saved.mathematics_teachers_only===true;
-      const result=await call("admin_publish",{project_id:p.id,roles:publishRoles,levels:publishLevels,tracks:publishTracks,parent_age_bands:publishParentAges,teacher_science:publishTeacherScience,mathematics_teachers_only:publishMathOnly,max_recipients:Number(maxRecipients)||Number(saved.max_recipients)||100,duration_days:p.duration_days});
+      const result=await call("admin_publish",{project_id:p.id,roles:publishRoles,levels:publishLevels,tracks:publishTracks,parent_age_bands:publishParentAges,teacher_science:publishTeacherScience,mathematics_teachers_only:publishMathOnly,max_recipients:edited?(Number(maxRecipients)||Number(saved.max_recipients)||100):(Number(saved.max_recipients)||100),duration_days:p.duration_days});
       setMessage("Research published to "+result.recipients+" eligible respondents.");await refresh();
     }catch(e){setMessage(e instanceof Error?e.message:"Publishing failed.");}finally{setBusy(false);}
   };
