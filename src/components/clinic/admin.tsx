@@ -502,6 +502,107 @@ function ClaimSpacePanel() {
   </Card>;
 }
 
+function CounsellingLibraryManager() {
+  const [categories, setCategories] = useState<Array<{id:string;audience_role:string;category_key:string;label:string;sort_order:number;active:boolean}>>([]);
+  const [videos, setVideos] = useState<Array<{id:string;title:string;youtube_video_id:string}>>([]);
+  const [role, setRole] = useState<"student"|"parent"|"teacher">("student");
+  const [label, setLabel] = useState("");
+  const [videoId, setVideoId] = useState("");
+  const [categoryKey, setCategoryKey] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState("");
+
+  const refresh = useCallback(async () => {
+    if (!supabase) return;
+    const [categoryResult, videoResult] = await Promise.all([
+      supabase.from("mc_counseling_categories").select("id,audience_role,category_key,label,sort_order,active").order("audience_role").order("sort_order"),
+      supabase.from("mc_lesson_videos").select("id,title,youtube_video_id").eq("is_published", true).order("title"),
+    ]);
+    if (categoryResult.error) throw categoryResult.error;
+    if (videoResult.error) throw videoResult.error;
+    setCategories((categoryResult.data ?? []) as typeof categories);
+    setVideos((videoResult.data ?? []) as typeof videos);
+  }, []);
+
+  useEffect(() => { void refresh().catch((error) => setNote(error instanceof Error ? error.message : "Could not load Counselling library.")); }, [refresh]);
+
+  const addCategory = async () => {
+    const clean = label.trim();
+    if (!supabase || clean.length < 2 || busy) return;
+    setBusy(true); setNote("");
+    try {
+      const { data: auth } = await supabase.auth.getUser();
+      if (!auth.user) throw new Error("Please sign in again.");
+      const key = clean.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0,60);
+      if (!key) throw new Error("Enter a valid category name.");
+      const nextOrder = Math.max(0, ...categories.filter((item) => item.audience_role === role).map((item) => item.sort_order)) + 1;
+      const { error } = await supabase.from("mc_counseling_categories").insert({ audience_role: role, category_key: key, label: clean, sort_order: nextOrder, created_by: auth.user.id });
+      if (error) throw error;
+      setLabel(""); await refresh(); setNote("Counselling category added.");
+    } catch (error) { setNote(error instanceof Error ? error.message : "Could not add category."); }
+    finally { setBusy(false); }
+  };
+
+  const attachVideo = async () => {
+    if (!supabase || !videoId || !categoryKey || busy) return;
+    setBusy(true); setNote("");
+    try {
+      const { error } = await supabase.from("mc_counseling_video_topics").upsert(
+        { video_id: videoId, topic_key: categoryKey, audience_role: role },
+        { onConflict: "video_id,topic_key,audience_role" },
+      );
+      if (error) throw error;
+      setNote("Video attached to the selected audience and category.");
+    } catch (error) { setNote(error instanceof Error ? error.message : "Could not attach video."); }
+    finally { setBusy(false); }
+  };
+
+  const deactivate = async (id: string) => {
+    if (!supabase || busy) return;
+    setBusy(true); setNote("");
+    try {
+      const { error } = await supabase.from("mc_counseling_categories").update({ active: false, updated_at: new Date().toISOString() }).eq("id", id);
+      if (error) throw error;
+      await refresh(); setNote("Category hidden from the audience library.");
+    } catch (error) { setNote(error instanceof Error ? error.message : "Could not update category."); }
+    finally { setBusy(false); }
+  };
+
+  const roleCategories = categories.filter((item) => item.audience_role === role && item.active);
+  return <Card>
+    <h3 className="font-semibold">Counselling categories and video libraries</h3>
+    <p className="mt-1 text-sm text-muted">Create as many categories as needed for each audience. Attach already-published YouTube lesson videos to the matching role and category; each role sees only its own library.</p>
+    <label className="mt-3 block text-sm font-semibold">Audience
+      <select className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-3" value={role} onChange={(event) => { setRole(event.target.value as typeof role); setCategoryKey(""); }}>
+        <option value="student">Students</option><option value="parent">Parents</option><option value="teacher">Teachers</option>
+      </select>
+    </label>
+    <div className="mt-3 flex gap-2">
+      <Field className="min-w-0 flex-1" value={label} onChange={(event) => setLabel(event.target.value)} placeholder="New category name" aria-label="New category name" />
+      <Btn disabled={busy || label.trim().length < 2} onClick={() => void addCategory()}>Add</Btn>
+    </div>
+    <div className="mt-3 space-y-2">
+      {roleCategories.map((item) => <div key={item.id} className="flex items-center justify-between gap-2 rounded-lg border border-line p-2 text-sm"><span className="font-semibold">{item.label}</span><Btn tone="ghost" disabled={busy} onClick={() => void deactivate(item.id)}>Hide</Btn></div>)}
+      {!roleCategories.length ? <p className="text-xs text-muted">No active categories for this audience.</p> : null}
+    </div>
+    <div className="mt-4 border-t border-line pt-3">
+      <h4 className="font-semibold">Attach a video</h4>
+      <label className="mt-2 block text-sm font-semibold">Category
+        <select className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-3" value={categoryKey} onChange={(event) => setCategoryKey(event.target.value)}>
+          <option value="">Choose category</option>{roleCategories.map((item) => <option key={item.id} value={item.category_key}>{item.label}</option>)}
+        </select>
+      </label>
+      <label className="mt-2 block text-sm font-semibold">Published YouTube video
+        <select className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-3" value={videoId} onChange={(event) => setVideoId(event.target.value)}>
+          <option value="">Choose video</option>{videos.map((item) => <option key={item.id} value={item.id}>{item.title}</option>)}
+        </select>
+      </label>
+      <Btn className="mt-3 w-full" disabled={busy || !videoId || !categoryKey} onClick={() => void attachVideo()}>{busy ? "Saving…" : "Attach video to category"}</Btn>
+    </div>
+    {note ? <p role="status" className="mt-2 text-xs text-muted">{note}</p> : null}
+  </Card>;
+}
+
 function GoogleSignInControls() {
   const [enabled, setEnabled] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -645,6 +746,7 @@ export function AdminScreen() {
         <Btn className="mt-3 w-full" onClick={() => window.location.assign("https://mqykebttvxfwrtcyfpdf.supabase.co/functions/v1/google-drive-oauth")}>Connect Google Drive</Btn>
       </Card></div> : null}
       <div hidden={deskSection !== "media"}>{lead ? <DriveMediaReview /> : null}</div>
+      <div hidden={deskSection !== "media"}>{lead ? <CounsellingLibraryManager /> : null}</div>
       <div hidden={deskSection !== "media"}>{lead ? <AdvertAudioControls /> : null}</div>
       <div hidden={deskSection !== "finance"}><CoinGiftControls /></div>
       {directorAccess ? <div hidden={deskSection !== "multiplication"}><MultiplicationControls /><MultiplicationMusicControls /></div> : null}
