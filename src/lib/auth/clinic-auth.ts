@@ -488,30 +488,26 @@ export type ClinicPinRecoveryStart =
 
 export async function startClinicPinRecovery(identifier: string): Promise<ClinicPinRecoveryStart> {
   if (!supabase) return { ok: false, error: "Secure recovery is not configured." };
-  const { data, error } = await supabase.functions.invoke("clinic-pin-recovery", { body: { action: "start_recovery", identifier: identifier.trim() } });
-  if (error || data?.ok !== true) return { ok: false, error: typeof data?.error === "string" ? data.error : "PIN recovery could not be started. Please try again." };
+  const { data, error } = await supabase.functions.invoke("clinic-email-security", { body: { action: "recovery_start", identifier: identifier.trim() } });
+  if (error || data?.ok !== true) return { ok: false, error: typeof data?.error === "string" ? data.error : "Email PIN recovery could not be started." };
   if (data.status === "otp_sent" && typeof data.challenge_id === "string") return { ok: true, status: "otp_sent", challenge_id: data.challenge_id };
-  if (data.status === "administrator") return { ok: true, status: "administrator" };
   if (data.status === "not_found") return { ok: true, status: "not_found" };
-  return { ok: true, status: "submitted" };
+  return { ok: false, error: "No verified recovery email is available for this account." };
 }
 
 export async function verifyClinicPinRecoveryOtp(challengeId: string, otp: string): Promise<{ ok: true; recovery_request_id: string } | { ok: false; error: string; administrator?: boolean }> {
   if (!supabase) return { ok: false, error: "Secure recovery is not configured." };
-  const { data, error } = await supabase.functions.invoke("clinic-pin-recovery", { body: { action: "verify_otp", challenge_id: challengeId, otp } });
-  if (error || data?.ok !== true) return { ok: false, error: typeof data?.error === "string" ? data.error : "The WhatsApp code could not be verified." };
-  if (data.status === "administrator") return { ok: false, administrator: true, error: "WhatsApp could not deliver the code. Your recovery request has been sent to the administrator." };
-  if (data.status !== "verified" || typeof data.recovery_request_id !== "string") return { ok: false, error: "The recovery code is invalid or expired." };
-  return { ok: true, recovery_request_id: data.recovery_request_id };
+  const { data, error } = await supabase.functions.invoke("clinic-email-security", { body: { action: "recovery_verify", challenge_id: challengeId, otp } });
+  if (error || data?.ok !== true || typeof data?.challenge_id !== "string") return { ok: false, error: typeof data?.error === "string" ? data.error : "The email code could not be verified." };
+  return { ok: true, recovery_request_id: data.challenge_id };
 }
 
 export async function resetClinicPinAfterWhatsAppOtp(challengeId: string, recoveryRequestId: string, newPin: string): Promise<{ ok: true } | { ok: false; error: string }> {
   if (!supabase) return { ok: false, error: "Secure recovery is not configured." };
-  const { data, error } = await supabase.functions.invoke("clinic-pin-recovery", { body: { action: "reset_after_otp", challenge_id: challengeId, recovery_request_id: recoveryRequestId, new_pin: newPin } });
-  if (error || data?.ok !== true) return { ok: false, error: typeof data?.error === "string" ? data.error : "Your new PIN could not be saved." };
+  const { data, error } = await supabase.functions.invoke("clinic-email-security", { body: { action: "recovery_reset", challenge_id: recoveryRequestId || challengeId, new_pin: newPin } });
+  if (error || data?.ok !== true) return { ok: false, error: typeof data?.error === "string" ? data.error : "Your PIN could not be reset with this email code." };
   return { ok: true };
 }
-
 
 export async function requestClinicPinRecoveryAdminHelp(challengeId: string): Promise<{ ok: true } | { ok: false; error: string }> {
   if (!supabase) return { ok: false, error: "Secure recovery is not configured." };
