@@ -91,11 +91,7 @@ function readTTTCache(userId: string, childId: string) {
 }
 function writeTTTCache(userId: string, childId: string, value: { slots: Slot[]; children: Child[]; prefs: Prefs }) {
   try { localStorage.setItem(TTT_CACHE_PREFIX + userId + ":" + childId, JSON.stringify(value)); } catch { /* Keep current session usable if storage is full. */ }
-  if (!childId) syncNativeTTTAlarms(userId, value.slots);
-  else {
-    const child = value.children.find((item) => item.child_user_id === childId);
-    syncNativeTTTAlarms(childId, value.slots, child?.full_name);
-  }
+  // Remote student alarms are scheduled on the student's own phone, not on the guardian's device.
 }
 function queueTTT(userId: string, item: TTTOfflineQueueItem) {
   const key = TTT_QUEUE_PREFIX + userId;
@@ -188,7 +184,7 @@ export function TTTScreen() {
   const [alarmPermission, setAlarmPermission] = useState(typeof Notification !== "undefined" ? Notification.permission : "unsupported");
   const [saving, setSaving] = useState(false);
   const touchStartX = useRef<number | null>(null);
-  const isParent = me?.role === "parent";
+  const isParent = me?.role === "parent" || me?.role === "teacher";
   const selectedChild = children.find((child) => child.child_user_id === childId) ?? null;
   const ownerId = selectedChild?.child_user_id ?? null;
   const isChildView = Boolean(isParent && ownerId);
@@ -223,8 +219,8 @@ export function TTTScreen() {
         if (result.error) throw result.error;
         linked = (result.data ?? []) as Child[];
         setChildren(linked);
-        // A parent can jump directly from a child's dashboard into that child's TTT.
-        // Resolve the Clinic ID to the verified linked child user ID before loading slots.
+        // A parent or approved teacher can jump directly from a student's dashboard into that student's TTT.
+        // Resolve the Clinic ID to the verified linked student user ID before loading slots.
         const requestedClinicId = localStorage.getItem("mc-ttt-open-child-clinic");
         const requestedChild = requestedClinicId ? linked.find((child) => child.clinic_id === requestedClinicId) : undefined;
         if (requestedChild) {
@@ -437,7 +433,7 @@ export function TTTScreen() {
         <h1 className="mt-2 font-display text-3xl">Your week, organised.</h1>
         <p className="mt-1 text-sm text-white/80">Choose a day and time, set the task, and define the target to achieve. Your timetable is saved on this phone and syncs to your Clinic account when connected.</p>
         {isParent ? (
-          <label className="mt-4 block text-sm font-semibold">Viewing timetable
+          <label className="mt-4 block text-sm font-semibold">Student account to manage
             <select className="mt-1 min-h-11 w-full rounded-xl bg-white px-3 text-ink" value={childId} onChange={(event) => setChildId(event.target.value)}>
               <option value="">My personal timetable</option>
               {children.map((child) => <option key={child.child_user_id} value={child.child_user_id}>{child.full_name} · {child.clinic_id}</option>)}
@@ -462,7 +458,7 @@ export function TTTScreen() {
         </div>
       </section>
 
-      {isParent && !childId && children.length === 0 ? <section className="rounded-2xl border border-line bg-card p-4 text-sm text-muted">No linked children were found. Your own timetable is ready. A child must first link your registered parent account from their profile.</section> : null}
+      {isParent && !childId && children.length === 0 ? <section className="rounded-2xl border border-line bg-card p-4 text-sm text-muted">No linked students were found. Your own timetable is ready. A student must first confirm a parent or approved teacher connection request.</section> : null}
       {message && navigator.onLine ? <p role="status" className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">{message}</p> : null}
       {loading ? <p className="p-6 text-center text-sm text-muted">Loading your timetable…</p> : null}
       {!loading && missingHours.length > 0 ? <section className="rounded-2xl border border-amber-300 bg-amber-50 p-3 text-amber-950">
@@ -498,7 +494,7 @@ export function TTTScreen() {
 
       <section className="rounded-2xl border border-line bg-card p-4">
         <h2 className="font-semibold text-navy">Task reminders</h2>
-        <p className="mt-1 text-sm text-muted">Personal tasks use the phone's native alarm service. Once scheduled, they ring without internet and while Mathematics Clinic is closed. Parent-assigned tasks are scheduled on this phone after they synchronise.</p>
+        <p className="mt-1 text-sm text-muted">Your own tasks use this phone's native alarm service. A parent or approved teacher can edit your timetable remotely; your phone refreshes those alarms when your account next opens while connected.</p>
         <button onClick={() => void requestAlarmPermission()} className="mt-3 inline-flex min-h-11 items-center gap-2 rounded-xl bg-clinic px-4 text-sm font-semibold text-white"><Volume2 className="size-4" />{alarmPermission === "granted" ? "Native alarms enabled" : "Enable phone alarms"}</button>
         <p className="mt-2 text-xs text-muted">For a task that has passed, mark it complete from its timetable entry. The app will ask about completion in its spoken reminder.</p>
       </section>
@@ -545,12 +541,7 @@ export function TTTAlarmWatcher() {
         const value = JSON.parse(cached) as { slots: Slot[]; children?: Child[] };
         slots = value.slots ?? [];
         alarmOwners.set(me.id, { name: "", slots });
-        for (const child of value.children ?? []) {
-          const childCache = readTTTCache(me.id, child.child_user_id);
-          const childSlots = childCache?.slots ?? [];
-          alarmOwners.set(child.child_user_id, { name: child.full_name, slots: childSlots });
-          if (childSlots.length) syncNativeTTTAlarms(child.child_user_id, childSlots, child.full_name);
-        }
+        // Never schedule another account's remote alarms on this phone. Each student schedules their own local alarms.
       }
     } catch { /* No saved TTT yet. */ }
     alarmOwners.set(me.id, { name: "", slots });
@@ -606,19 +597,7 @@ export function TTTAlarmWatcher() {
       try {
         const prefResult = await client.from("mc_ttt_preferences").select("custom_activities,custom_subjects").eq("user_id", auth.data.user.id).maybeSingle();
         if (prefResult.data) prefs = { custom_activities: prefResult.data.custom_activities ?? [], custom_subjects: { ...EMPTY_PREFS.custom_subjects, ...(prefResult.data.custom_subjects ?? {}) } };
-        if (me.role === "parent") {
-          const childResult = await client.rpc("mc_ttt_list_children");
-          if (!childResult.error) children = (childResult.data ?? []) as Child[];
-          await Promise.all(children.map(async (child) => {
-            const childSlots = await client.rpc("mc_ttt_get_child_slots", { p_child_user_id: child.child_user_id });
-            if (!childSlots.error) {
-              const savedChildSlots = (childSlots.data ?? []) as Slot[];
-              alarmOwners.set(child.child_user_id, { name: child.full_name, slots: savedChildSlots });
-              syncNativeTTTAlarms(child.child_user_id, savedChildSlots, child.full_name);
-              localStorage.setItem(TTT_CACHE_PREFIX + me.id + ":" + child.child_user_id, JSON.stringify({ slots: savedChildSlots, children, prefs }));
-            }
-          }));
-        }
+        // Remote student schedules are managed in the TTT screen but never installed as alarms on the guardian's phone.
         localStorage.setItem(TTT_CACHE_PREFIX + me.id + ":", JSON.stringify({ slots, children, prefs }));
       } catch { /* Keep in-memory alarm schedule. */ }
       if (!channel && client) {
