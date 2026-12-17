@@ -132,7 +132,7 @@ Deno.serve(async(req:Request)=>{
   return reply({settings:data});
  }
  if(body.action==="teacher_applications_overview"){
-  const {data:profiles,error}=await admin.from("mc_teacher_profiles").select("user_id,display_name,highest_degree,teacher_type,course_of_study,teaches_mathematics,solve_difficult_questions_opt_in,lapel_microphone_owned,lapel_microphone_verified_at,status,created_at,application_submitted_at").order("created_at",{ascending:false}).limit(200);
+  const {data:profiles,error}=await admin.from("mc_teacher_profiles").select("user_id,display_name,highest_degree,teacher_type,course_of_study,teaches_mathematics,is_science_teacher,solve_difficult_questions_opt_in,lapel_microphone_owned,lapel_microphone_verified_at,status,created_at,application_submitted_at").order("created_at",{ascending:false}).limit(200);
   if(error)return reply({error:"Teacher applications could not be loaded."},503);
   const ids=(profiles??[]).map((row:Record<string,unknown>)=>String(row.user_id));
   const identities=ids.length?await admin.from("mc_clinic_auth_identities").select("user_id,clinic_id").in("user_id",ids).eq("identity_kind","phone_pin"):{data:[],error:null};
