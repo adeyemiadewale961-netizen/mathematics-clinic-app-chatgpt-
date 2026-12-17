@@ -22,6 +22,8 @@ import { startServerPractice, submitServerPracticeAnswer, type ServerPracticeSta
 import { purchaseCloudSolution, loadPurchasedWrittenSolution, loadPurchasedVideoSolution } from "@/lib/clinic/question-bank";
 import { supabase } from "@/lib/auth/supabase-client";
 import { FamilyHub } from "@/components/clinic/family-hub";
+import { FormulaPracticeScreen } from "@/components/clinic/formula-practice";
+import { LocalCompetitionDesk } from "@/components/clinic/compete";
 import { TeacherHub } from "@/components/clinic/teacher-hub";
 import { loadClinicLiveBroadcast, saveClinicLiveBroadcast, watchClinicLiveBroadcast, clinicYoutubeVideoId, type ClinicLiveAudience, type ClinicLiveBroadcast } from "@/lib/clinic/live-broadcast";
 
@@ -338,7 +340,7 @@ function safeYoutubeEmbed(value: string) {
   } catch { return ""; }
 }
 
-function CloudPractice({ level }: { level: Level }) {
+function CloudPractice({ level, topicMode = false }: { level: Level; topicMode?: boolean }) {
   const [paper, setPaper] = useState<ServerPracticeStart | null>(null);
   const [cursor, setCursor] = useState(0);
   const [picked, setPicked] = useState<"A"|"B"|"C"|"D"|"E"|null>(null);
@@ -363,7 +365,7 @@ function CloudPractice({ level }: { level: Level }) {
   }, [level]);
   const start = async () => {
     setBusy(true); setError("");
-    try { const selectedTitles = selectedTopicIds.map((value) => value.startsWith("topic:") ? value.slice(6) : value.startsWith("subtopic:") ? value.slice(9) : value); const next = await startServerPractice({level,count:10,topics:selectedTitles}); setPaper(next); setCursor(0); setPicked(null); setResult(null); setFinalScore(0); setWrittenSolution(""); setVideoSolution(null); setSolutionNote(""); }
+    try { if (topicMode && !selectedTopicIds.length) throw new Error("Choose at least one topic or subtopic before starting."); const selectedTitles = selectedTopicIds.map((value) => value.startsWith("topic:") ? value.slice(6) : value.startsWith("subtopic:") ? value.slice(9) : value); const next = await startServerPractice({level,count:topicMode?100:5,topics:selectedTitles}); setPaper(next); setCursor(0); setPicked(null); setResult(null); setFinalScore(0); setWrittenSolution(""); setVideoSolution(null); setSolutionNote(""); }
     catch (e) { setError(e instanceof Error ? e.message : "Secure practice could not start."); }
     finally { setBusy(false); }
   };
@@ -451,48 +453,42 @@ export function PracticeSetup() {
   const start = useClinic((s) => s.startSession);
   const push = useClinic((s) => s.push);
   const [level, setLevel] = useState<Level>(me?.level ?? 1);
+  const [activeTab, setActiveTab] = useState<"now"|"formulas"|"topic"|"local">("now");
   if (!me) return null;
+  const tabs = [
+    {id:"now" as const,label:"Practice Now"},
+    {id:"formulas" as const,label:"Formulas"},
+    {id:"topic" as const,label:"Choose a Topic"},
+    {id:"local" as const,label:"Local Competition"},
+  ];
   return (
     <Killed on={kill} label="Drills are paused">
       <div className="space-y-4">
-        {me.role === "student" ? <CloudPractice level={level} /> : null}
-        <Card>
-          <h2 className="font-display text-2xl text-navy">Offline practice preview</h2>
-          <p className="mt-1 text-sm text-muted">This uses the device local sample questions. For approved Question Bank papers with server-checked answers and coin-based solutions, use Secure cloud practice above.</p>
-          <div className="mt-3 flex gap-2">
-            {LEVELS.filter((item) => item.id <= me.level || me.role !== "student").map((item) => (
-              <button
-                key={item.id}
-                className={`min-h-11 flex-1 rounded-2xl text-sm font-semibold ${level === item.id ? "bg-navy text-paper" : "bg-mist text-navy"}`}
-                onClick={() => setLevel(item.id)}
-              >
-                {item.band.split(" ")[0]}
-              </button>
+        <div role="tablist" aria-label="Practice sections" className="grid grid-cols-4 gap-1 rounded-xl bg-mist p-1">
+          {tabs.map((tab) => <button key={tab.id} type="button" role="tab" aria-selected={activeTab===tab.id} onClick={() => setActiveTab(tab.id)} className={"min-h-11 rounded-lg px-1 py-2 text-[10px] font-extrabold leading-tight sm:text-xs "+(activeTab===tab.id?"bg-navy text-white":"text-ink")}>{tab.label}</button>)}
+        </div>
+        {activeTab==="now" ? <>
+          {me.role === "student" ? <CloudPractice level={level} /> : null}
+          <Card>
+            <h2 className="font-display text-2xl text-navy">Offline practice</h2>
+            <p className="mt-1 text-sm text-muted">A small set of questions saved on this device is available without an internet connection.</p>
+            <div className="mt-3 flex gap-2">
+              {LEVELS.filter((item) => item.id <= me.level || me.role !== "student").map((item) => (
+                <button key={item.id} className={`min-h-11 flex-1 rounded-2xl text-sm font-semibold ${level === item.id ? "bg-navy text-paper" : "bg-mist text-navy"}`} onClick={() => setLevel(item.id)}>{item.band.split(" ")[0]}</button>
+              ))}
+            </div>
+            <Btn className="mt-4 w-full" tone="clinic" onClick={() => start("drill", level, 2)}>Practise 2 offline questions</Btn>
+          </Card>
+          <h3 className="text-sm font-semibold">Recent practice</h3>
+          <ul className="space-y-2">
+            {sessions.filter((s) => s.userId === me.id).slice(0, 6).map((session) => (
+              <li key={session.id}><button className="w-full rounded-2xl border border-line bg-card px-3 py-3 text-left text-sm" onClick={() => push({ name: "review", sessionId: session.id })}>{session.mode} · Level {session.level} · {session.finished ? "closed" : "open"}</button></li>
             ))}
-          </div>
-          <Btn
-            className="mt-4 w-full"
-            tone="clinic"
-            onClick={() => {
-              start("drill", level, 10);
-            }}
-          >
-            Begin
-          </Btn>
-        </Card>
-        <h3 className="text-sm font-semibold">Archive</h3>
-        <ul className="space-y-2">
-          {sessions
-            .filter((s) => s.userId === me.id)
-            .slice(0, 6)
-            .map((session) => (
-              <li key={session.id}>
-                <button className="w-full rounded-2xl border border-line bg-card px-3 py-3 text-left text-sm" onClick={() => push({ name: "review", sessionId: session.id })}>
-                  {session.mode} · Level {session.level} · {session.finished ? "closed" : "open"}
-                </button>
-              </li>
-            ))}
-        </ul>
+          </ul>
+        </> : null}
+        {activeTab==="formulas" ? <FormulaPracticeScreen /> : null}
+        {activeTab==="topic" ? <CloudPractice level={level} topicMode /> : null}
+        {activeTab==="local" ? (me.role === "student" ? <LocalCompetitionDesk /> : <Card>Local Competition is available from a student account.</Card>) : null}
       </div>
     </Killed>
   );
