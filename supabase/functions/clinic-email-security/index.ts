@@ -50,6 +50,31 @@ Deno.serve(async (req: Request) => {
     }
     return { id: data.id };
   };
+  const createAdminRecoveryRequest = async (account: { clinic_id: string; full_name?: string | null; phone?: string | null }) => {
+    const { data: existing } = await admin.from("mc_clinic_pin_recovery_requests")
+      .select("id").eq("clinic_id", account.clinic_id).eq("recovery_method", "administrator")
+      .in("status", ["pending", "in_review"]).limit(1).maybeSingle();
+    if (existing?.id) return existing.id as string;
+    const { data: request, error } = await admin.from("mc_clinic_pin_recovery_requests").insert({
+      clinic_id: account.clinic_id, recovery_method: "administrator", status: "pending",
+      recovery_phone: account.phone ?? null, delivery_status: "unavailable"
+    }).select("id").single();
+    if (error || !request) throw new Error("The administrator recovery request could not be recorded.");
+    await admin.from("mc_clinic_pin_security_audit").insert({
+      clinic_id: account.clinic_id, action: "admin_recovery_requested", recovery_request_id: request.id
+    });
+    const { data: grants } = await admin.from("user_roles").select("user_id,role,branch_id")
+      .in("role", ["director", "lead", "admin"]);
+    const recipients = [...new Set((grants ?? []).filter((grant: any) => grant.branch_id === null)
+      .map((grant: any) => grant.user_id).filter(Boolean))];
+    if (recipients.length) await admin.from("mc_notifications").insert(recipients.map((userId: string) => ({
+      user_id: userId, category: "security", title: "PIN recovery needs administrator help",
+      body: `A member (${account.clinic_id} · ${account.full_name ?? "name unavailable"}) has no verified recovery email. Please call them, verify their identity and assist with a secure PIN reset.`,
+      payload: { type: "pin_recovery", recovery_request_id: request.id },
+      idempotency_key: `pin-recovery:${request.id}:${userId}`
+    })));
+    return request.id as string;
+  };
   const verifyCode = async (challengeId: string, code: string, purpose: string, userId?: string) => {
     if (!/^[0-9a-f-]{36}$/i.test(challengeId) || !/^\d{6}$/.test(code)) return null;
     let q = admin.from("mc_clinic_email_challenges").select("*").eq("id", challengeId).eq("purpose", purpose).is("consumed_at", null).is("verified_at", null).gt("expires_at", new Date().toISOString()).lt("attempts", 5);
@@ -106,21 +131,43 @@ Deno.serve(async (req: Request) => {
     const identifier = String(body.identifier ?? "").trim();
     if (!identifier || identifier.length > 64) return json({ error: "Enter your Clinic ID or registered phone number." }, 400);
     const normal = identifier.toUpperCase().replace(/\s+/g, "");
-    let q = admin.from("mc_clinic_accounts").select("clinic_id,email,email_verified_at,account_status").eq("account_status", "active");
+    let q = admin.from("mc_clinic_accounts").select("clinic_id,full_name,phone,email,email_verified_at,account_status").eq("account_status", "active");
     if (/^[A-Z]{2,5}\d{1,12}$/.test(normal)) q = q.eq("clinic_id", normal);
     else { const digits = identifier.replace(/\D/g, ""); const values = [identifier, digits, "+" + digits]; if (digits.length === 11 && digits.startsWith("0")) values.push("234" + digits.slice(1), "+234" + digits.slice(1)); if (digits.length === 13 && digits.startsWith("234")) values.push("0" + digits.slice(3)); q = q.in("phone", [...new Set(values.filter(Boolean))]); }
     const { data: accounts, error } = await q.limit(2);
     if (error) return json({ error: "PIN recovery is temporarily unavailable." }, 503);
-    // Keep account existence and recovery-email enrollment private. A missing
-    // account and an account without a verified recovery email get the same
-    // public response.
     if (!accounts?.length) return json({ ok: true, status: "not_found" });
     if (accounts.length !== 1) return json({ error: "Enter your Clinic ID because this phone number is shared." }, 409);
     const account = accounts[0];
-    if (!account.email || !account.email_verified_at) return json({ ok: true, status: "not_found" });
+    if (!account.email || !account.email_verified_at) {
+      try {
+        const requestId = await createAdminRecoveryRequest(account);
+        return json({ ok: true, status: "administrator", request_id: requestId });
+      } catch {
+        return json({ error: "Your administrator recovery request could not be recorded. Please contact the Clinic." }, 503);
+      }
+    }
     const result = await createChallenge(account.clinic_id, null, account.email, "pin_recovery");
     if (result.error) return json({ error: result.error }, 503);
     return json({ ok: true, status: "otp_sent", challenge_id: result.id, masked_email: mask(account.email) });
+  }
+
+  if (action === "recovery_admin_fallback") {
+    const challengeId = String(body.challenge_id ?? "");
+    if (!/^[0-9a-f-]{36}$/i.test(challengeId)) return json({ error: "This recovery attempt is invalid." }, 400);
+    const { data: challenge } = await admin.from("mc_clinic_email_challenges")
+      .select("id,clinic_id,purpose,consumed_at").eq("id", challengeId).eq("purpose", "pin_recovery")
+      .is("consumed_at", null).maybeSingle();
+    if (!challenge) return json({ error: "This email recovery attempt is no longer active." }, 409);
+    const { data: account } = await admin.from("mc_clinic_accounts")
+      .select("clinic_id,full_name,phone").eq("clinic_id", challenge.clinic_id).eq("account_status", "active").maybeSingle();
+    if (!account) return json({ error: "The account could not be verified." }, 404);
+    try {
+      await createAdminRecoveryRequest(account);
+      return json({ ok: true, status: "administrator" });
+    } catch {
+      return json({ error: "The administrator request could not be recorded." }, 503);
+    }
   }
 
   if (action === "recovery_verify") {
