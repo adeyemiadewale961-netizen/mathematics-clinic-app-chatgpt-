@@ -1,0 +1,203 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { BookOpen, Clock3, Lightbulb, Plus, Save, Trash2 } from "lucide-react";
+import { Btn, Card, Field, Area } from "@/components/clinic/chrome";
+import { useClinic } from "@/lib/clinic/store";
+import { supabase } from "@/lib/auth/supabase-client";
+
+type Formula = { id:string; section_number:number; section_title:string; topic:string; subtopic:string|null; title:string; expression:string; explanation:string|null; active:boolean; show_in_banner:boolean; sort_order:number };
+type BannerMessage = { id:string; message:string; message_type:"motivation"|"notification"; audience_roles:string[]; academic_levels:number[]; display_seconds:number; schedule_mode:"anytime"|"scheduled"; starts_at:string|null; ends_at:string|null; active:boolean; priority:number };
+type Fact = { id:string; title:string; body:string; explanation:string|null; audience_roles:string[]; academic_levels:number[]; active:boolean; starts_at:string|null; ends_at:string|null; priority:number };
+const SECTIONS = ["Introduction to Algebraic Expressions","Algebra","Trigonometry","Geometry and Mensuration","Statistics and Probability","Calculus — A-Level / Advanced Level","Additional Topics — WAEC Extension"];
+const ROLES = ["student","teacher","parent"];
+const dayKey = () => new Intl.DateTimeFormat("en-CA",{timeZone:"Africa/Lagos"}).format(new Date());
+
+export function HomeKnowledgeTicker() {
+  const me = useClinic(s=>s.me());
+  const setTab = useClinic(s=>s.setTab);
+  const [formulas,setFormulas] = useState<Formula[]>([]);
+  const [messages,setMessages] = useState<BannerMessage[]>([]);
+  const [index,setIndex] = useState(0);
+  useEffect(()=>{
+    if(!supabase || !me) return;
+    let live=true;
+    const load=async()=>{
+      const now=new Date().toISOString();
+      const [f,m]=await Promise.all([
+        supabase!.from("mc_clinic_formulas").select("*").eq("active",true).eq("show_in_banner",true).order("sort_order"),
+        supabase!.from("mc_motivational_messages").select("*").eq("active",true).order("priority",{ascending:false}).order("created_at",{ascending:false}).limit(100)
+      ]);
+      if(!live)return;
+      if(!f.error)setFormulas((f.data??[]) as Formula[]);
+      if(!m.error)setMessages(((m.data??[]) as BannerMessage[]).filter(x=>
+        (x.audience_roles??ROLES).includes(me.role) &&
+        (me.role!=="student" || (x.academic_levels??[1,2,3]).includes(Number(me.level))) &&
+        (x.schedule_mode!=="scheduled" || (!!x.starts_at && new Date(x.starts_at)<=new Date(now))) &&
+        (!x.ends_at || new Date(x.ends_at)>new Date(now))
+      ));
+    };
+    void load();
+    const channel=supabase.channel("mc-home-knowledge-"+me.role)
+      .on("postgres_changes",{event:"*",schema:"public",table:"mc_clinic_formulas"},()=>void load())
+      .on("postgres_changes",{event:"*",schema:"public",table:"mc_motivational_messages"},()=>void load())
+      .subscribe();
+    return()=>{live=false;void supabase?.removeChannel(channel);};
+  },[me?.id,me?.role,me?.level]);
+  const items=useMemo(()=>[
+    ...formulas.map(f=>({kind:"formula" as const,id:f.id,label:f.title,body:f.expression,sub:f.topic+" · "+(f.subtopic||f.section_title)})),
+    ...messages.map(m=>({kind:"message" as const,id:m.id,label:m.message_type==="notification"?"Clinic notice":"Motivation",body:m.message,sub:"Mathematics Clinic"}))
+  ],[formulas,messages]);
+  useEffect(()=>{if(items.length<2)return;const timer=window.setInterval(()=>setIndex(n=>(n+1)%items.length),8000);return()=>window.clearInterval(timer);},[items.length]);
+  if(!items.length)return <div className="overflow-hidden rounded-xl border border-line bg-mist px-3 py-2 text-center text-sm font-semibold text-navy">Let inspiration find expression. Keep learning, keep growing.</div>;
+  const item=items[index%items.length];
+  return <button type="button" className="w-full overflow-hidden rounded-xl border border-clinic/30 bg-mist px-3 py-2 text-left" onClick={()=>{
+    if(item.kind==="formula"){try{localStorage.setItem("mc-formula-target",item.id);}catch{}}
+    setTab("formula");
+  }} aria-label="Open this formula or message in Mathematics Clinic">
+    <div className="flex items-center gap-2"><span className="shrink-0 rounded-full bg-clinic/10 px-2 py-1 text-[10px] font-extrabold uppercase text-clinic">{item.kind==="formula"?"Formula":"Clinic message"}</span><span className="min-w-0 flex-1 truncate text-xs font-bold text-navy">{item.sub}</span><span className="shrink-0 text-[10px] text-muted">Tap to open</span></div>
+    <p className="mt-1 text-sm font-extrabold leading-snug text-navy">{item.body}</p>
+    <p className="mt-1 truncate text-[10px] font-semibold text-muted">{item.label}</p>
+  </button>;
+}
+
+export function StudentDoYouKnowPopup() {
+  const me=useClinic(s=>s.me());
+  const [fact,setFact]=useState<Fact|null>(null);
+  const [open,setOpen]=useState(false);
+  useEffect(()=>{
+    if(!me || me.role!=="student" || !supabase)return;
+    let live=true;
+    const key="mc-do-you-know:"+me.id+":"+dayKey();
+    let count=0;
+    try{count=Number(localStorage.getItem(key)||0);}catch{}
+    if(count>=3)return;
+    void supabase.from("mc_do_you_know_items").select("*").eq("active",true).order("priority",{ascending:false}).limit(100)
+      .then(({data,error})=>{
+        if(!live||error||!data?.length)return;
+        const now=Date.now();
+        const eligible=(data as Fact[]).filter(x=>(x.audience_roles??["student"]).includes("student")&&(x.academic_levels??[1,2,3]).includes(Number(me.level))&&(!x.starts_at||new Date(x.starts_at).getTime()<=now)&&(!x.ends_at||new Date(x.ends_at).getTime()>now));
+        if(!eligible.length)return;
+        setFact(eligible[count%eligible.length]);
+        try{localStorage.setItem(key,String(count+1));}catch{}
+        setOpen(true);
+      });
+    return()=>{live=false;};
+  },[me?.id,me?.role,me?.level]);
+  if(!open||!fact)return null;
+  return <div className="fixed inset-0 z-[95] flex items-center justify-center bg-black/60 p-4" role="dialog" aria-modal="true" aria-labelledby="mc-dyk-title">
+    <Card className="w-full max-w-sm space-y-3">
+      <div className="flex items-center gap-2 text-clinic"><Lightbulb className="size-5"/><span className="text-xs font-extrabold uppercase tracking-wide">A little knowledge for today</span></div>
+      <h2 id="mc-dyk-title" className="font-display text-2xl font-extrabold text-navy">{fact.title}</h2>
+      <p className="text-base font-semibold leading-relaxed text-ink">{fact.body}</p>
+      {fact.explanation?<p className="rounded-xl bg-mist p-3 text-sm font-bold text-navy">{fact.explanation}</p>:null}
+      <div className="flex justify-end"><Btn tone="clinic" onClick={()=>setOpen(false)}>Got it</Btn></div>
+      <p className="text-center text-[10px] text-muted">You can see up to three knowledge pop-ups each day.</p>
+    </Card>
+  </div>;
+}
+
+export function FormulaScreen() {
+  const setTab=useClinic(s=>s.setTab);
+  const [items,setItems]=useState<Formula[]>([]);
+  const [search,setSearch]=useState("");
+  const [selected,setSelected]=useState("");
+  const [loading,setLoading]=useState(true);
+  useEffect(()=>{
+    if(!supabase){setLoading(false);return;}
+    let live=true;
+    void supabase.from("mc_clinic_formulas").select("*").eq("active",true).order("section_number").order("sort_order").then(({data})=>{
+      if(!live)return;setItems((data??[]) as Formula[]);setLoading(false);
+      try{const target=localStorage.getItem("mc-formula-target")||"";if(target){setSelected(target);localStorage.removeItem("mc-formula-target");}}catch{}
+    });
+    return()=>{live=false;};
+  },[]);
+  const filtered=items.filter(x=>(x.id+" "+x.title+" "+x.topic+" "+(x.subtopic||"")+" "+x.expression).toLowerCase().includes(search.toLowerCase()));
+  const grouped=SECTIONS.map((section,i)=>({section,items:filtered.filter(x=>x.section_number===i+1)})).filter(x=>x.items.length);
+  const active=items.find(x=>x.id===selected);
+  return <div className="space-y-3">
+    <div className="flex items-center justify-between"><h2 className="font-display text-2xl font-extrabold text-navy">Formula Library</h2><Btn tone="ghost" onClick={()=>setTab("home")}>Home</Btn></div>
+    <p className="text-sm text-muted">Formulas are arranged by the seven Mathematics Clinic lesson sections and their topics.</p>
+    <Field value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search formula, topic or FM code…" aria-label="Search formulas"/>
+    {active?<Card className="border-clinic"><div className="flex items-center justify-between"><span className="text-xs font-extrabold text-clinic">{active.id}</span><button className="text-xs font-bold text-muted underline" onClick={()=>setSelected("")}>Close</button></div><h3 className="mt-2 text-lg font-extrabold text-navy">{active.title}</h3><p className="mt-1 text-xs text-muted">{active.section_title} · {active.topic}{active.subtopic?" · "+active.subtopic:""}</p><p className="my-4 text-center text-xl font-extrabold text-ink">{active.expression}</p>{active.explanation?<p className="text-sm text-muted">{active.explanation}</p>:null}</Card>:null}
+    {loading?<Card>Loading formulas…</Card>:null}
+    {grouped.map(group=><Card key={group.section}><h3 className="font-bold text-clinic">{group.section}</h3>{group.items.map(f=><button key={f.id} className="mt-2 w-full rounded-xl border border-line bg-mist p-3 text-left" onClick={()=>setSelected(f.id)}><div className="flex items-center justify-between gap-2"><span className="text-[10px] font-extrabold text-clinic">{f.id}</span><span className="text-[10px] text-muted">{f.subtopic||f.topic}</span></div><p className="mt-1 text-sm font-bold text-navy">{f.title}</p><p className="mt-1 text-sm font-semibold text-ink">{f.expression}</p></button>)}</Card>)}
+    {!loading&&!filtered.length?<Card>No formulas match your search.</Card>:null}
+  </div>;
+}
+
+export function KnowledgeAdminScreen() {
+  const me=useClinic(s=>s.me());
+  const [facts,setFacts]=useState<Fact[]>([]);
+  const [messages,setMessages]=useState<BannerMessage[]>([]);
+  const [formulas,setFormulas]=useState<Formula[]>([]);
+  const [kind,setKind]=useState<"fact"|"message"|"formula">("fact");
+  const [title,setTitle]=useState("");
+  const [body,setBody]=useState("");
+  const [explanation,setExplanation]=useState("");
+  const [section,setSection]=useState("5");
+  const [topic,setTopic]=useState("Measures of Central Tendency and Dispersion (Basic)");
+  const [subtopic,setSubtopic]=useState("Ungrouped data");
+  const [code,setCode]=useState("FM-017");
+  const [duration,setDuration]=useState("8");
+  const [schedule,setSchedule]=useState("anytime");
+  const [starts,setStarts]=useState("");
+  const [ends,setEnds]=useState("");
+  const [roles,setRoles]=useState("student,teacher,parent");
+  const [levels,setLevels]=useState("1,2,3");
+  const [busy,setBusy]=useState(false);
+  const [note,setNote]=useState("");
+  const refresh=useCallback(async()=>{
+    if(!supabase)return;
+    const [a,b,c]=await Promise.all([
+      supabase.from("mc_do_you_know_items").select("*").order("priority",{ascending:false}),
+      supabase.from("mc_motivational_messages").select("*").order("created_at",{ascending:false}).limit(100),
+      supabase.from("mc_clinic_formulas").select("*").order("section_number").order("sort_order")
+    ]);
+    setFacts((a.data??[]) as Fact[]);setMessages((b.data??[]) as BannerMessage[]);setFormulas((c.data??[]) as Formula[]);
+  },[]);
+  useEffect(()=>{void refresh();},[refresh]);
+  if(me?.role!=="lead")return <Card>Director access only.</Card>;
+  const publish=async()=>{
+    if(!supabase||!body.trim())return;
+    setBusy(true);setNote("");
+    try{
+      const {data:auth}=await supabase.auth.getUser();if(!auth.user)throw new Error("Sign in again.");
+      const audience_roles=roles.split(",").map(x=>x.trim()).filter(x=>ROLES.includes(x));
+      const academic_levels=levels.split(",").map(Number).filter(x=>[1,2,3].includes(x));
+      let error:any=null;
+      if(kind==="fact"){
+        const r=await supabase.from("mc_do_you_know_items").insert({title:title.trim()||"Do You Know?",body:body.trim(),explanation:explanation.trim()||null,audience_roles:audience_roles.length?audience_roles:["student"],academic_levels:academic_levels.length?academic_levels:[3],created_by:auth.user.id,active:true,priority:10,starts_at:schedule==="scheduled"&&starts?new Date(starts).toISOString():null,ends_at:schedule==="scheduled"&&ends?new Date(ends).toISOString():null});error=r.error;
+      }else if(kind==="message"){
+        const r=await supabase.from("mc_motivational_messages").insert({message:body.trim(),message_type:title==="Notification"?"notification":"motivation",audience_roles:audience_roles.length?audience_roles:ROLES,academic_levels:academic_levels.length?academic_levels:[1,2,3],display_seconds:Math.max(3,Math.min(300,Number(duration)||8)),schedule_mode:schedule,starts_at:schedule==="scheduled"&&starts?new Date(starts).toISOString():null,ends_at:schedule==="scheduled"&&ends?new Date(ends).toISOString():null,created_by:auth.user.id,active:true,priority:10});error=r.error;
+      }else{
+        const r=await supabase.from("mc_clinic_formulas").insert({id:code.trim(),section_number:Number(section),section_title:SECTIONS[Number(section)-1],topic:topic.trim(),subtopic:subtopic.trim()||null,title:title.trim()||"Formula",expression:body.trim(),explanation:explanation.trim()||null,created_by:auth.user.id,sort_order:formulas.length+1,active:true,show_in_banner:true});error=r.error;
+      }
+      if(error)throw error;
+      setTitle("");setBody("");setExplanation("");setNote("Published successfully.");await refresh();
+    }catch(e){setNote(e instanceof Error?e.message:"Could not publish this item.");}
+    finally{setBusy(false);}
+  };
+  const deactivate=async(table:string,id:string)=>{
+    if(!supabase)return;setBusy(true);
+    const {error}=await supabase.from(table).update({active:false,updated_at:new Date().toISOString()}).eq("id",id);
+    setBusy(false);setNote(error?error.message:"Item removed from publication.");await refresh();
+  };
+  return <div className="space-y-3">
+    <h2 className="font-display text-2xl font-extrabold text-navy">Knowledge & Notification Studio</h2>
+    <p className="text-sm text-muted">Manage student knowledge pop-ups, the scrolling home banner, scheduled messages and the formula library.</p>
+    <div className="grid grid-cols-3 gap-1">{(["fact","message","formula"] as const).map(x=><button key={x} onClick={()=>setKind(x)} className={"rounded-xl px-2 py-2 text-xs font-bold "+(kind===x?"bg-navy text-white":"bg-mist text-ink")}>{x==="fact"?"Do You Know":x==="message"?"Banner":"Formula"}</button>)}</div>
+    {kind==="formula"?<><Field value={code} onChange={e=>setCode(e.target.value)} placeholder="FM-017" aria-label="Permanent formula ID"/><select className="w-full rounded-xl border border-line bg-card p-3" value={section} onChange={e=>setSection(e.target.value)}>{SECTIONS.map((s,i)=><option key={s} value={i+1}>Section {i+1}: {s}</option>)}</select><Field value={topic} onChange={e=>setTopic(e.target.value)} placeholder="Lesson topic"/><Field value={subtopic} onChange={e=>setSubtopic(e.target.value)} placeholder="Subtopic (optional)"/></>:null}
+    {kind!=="message"?<Field value={title} onChange={e=>setTitle(e.target.value)} placeholder={kind==="fact"?"Do You Know? heading":"Formula name"} aria-label="Title"/>:<select className="w-full rounded-xl border border-line bg-card p-3" value={title} onChange={e=>setTitle(e.target.value)}><option value="">Motivation</option><option value="Notification">Notification</option></select>}
+    <Area rows={3} value={body} onChange={e=>setBody(e.target.value)} placeholder={kind==="fact"?"Write a short knowledge fact…":kind==="formula"?"Enter the formula expression…":"Write the scrolling banner message…"}/>
+    {kind!=="message"?<Area rows={2} value={explanation} onChange={e=>setExplanation(e.target.value)} placeholder="Explanation or worked note (optional)"/>:null}
+    {kind==="message"?<Field type="number" value={duration} onChange={e=>setDuration(e.target.value)} placeholder="Display seconds (default 8)" aria-label="Display duration in seconds"/>:null}
+    <Field value={roles} onChange={e=>setRoles(e.target.value)} placeholder="Audience roles: student,teacher,parent" aria-label="Audience roles"/>
+    <Field value={levels} onChange={e=>setLevels(e.target.value)} placeholder="Academic levels: 1,2,3" aria-label="Academic levels"/>
+    <select className="w-full rounded-xl border border-line bg-card p-3" value={schedule} onChange={e=>setSchedule(e.target.value)}><option value="anytime">Show anytime</option><option value="scheduled">Schedule for a date/time</option></select>
+    {schedule==="scheduled"?<><label className="block text-xs font-semibold">Start date and time (Nigeria time)<Field type="datetime-local" value={starts} onChange={e=>setStarts(e.target.value)}/></label><label className="block text-xs font-semibold">End date and time (optional)<Field type="datetime-local" value={ends} onChange={e=>setEnds(e.target.value)}/></label></>:null}
+    <Btn className="w-full" disabled={busy||!body.trim()} onClick={()=>void publish()}><Save className="size-4"/>{busy?"Publishing…":"Publish to Mathematics Clinic"}</Btn>
+    {note?<p role="status" className="text-sm text-muted">{note}</p>:null}
+    <Card><h3 className="font-bold">Published Do You Know items</h3>{facts.map(x=><div key={x.id} className="flex items-start gap-2 border-b border-line py-2"><p className="min-w-0 flex-1 text-sm">{x.body}</p><button disabled={busy} onClick={()=>void deactivate("mc_do_you_know_items",x.id)} aria-label="Remove knowledge item"><Trash2 className="size-4 text-muted"/></button></div>)}</Card>
+    <Card><h3 className="font-bold">Banner motivations and notifications</h3>{messages.map(x=><div key={x.id} className="flex items-start gap-2 border-b border-line py-2"><div className="min-w-0 flex-1"><p className="text-sm font-semibold">{x.message}</p><p className="text-[10px] text-muted">{x.message_type} · {x.schedule_mode} · {x.display_seconds}s</p></div><button disabled={busy} onClick={()=>void deactivate("mc_motivational_messages",x.id)} aria-label="Remove banner message"><Trash2 className="size-4 text-muted"/></button></div>)}</Card>
+    <Card><h3 className="font-bold">Formula library · {formulas.length} entries</h3>{formulas.map(x=><div key={x.id} className="flex items-start gap-2 border-b border-line py-2"><div className="min-w-0 flex-1"><p className="text-xs font-bold text-clinic">{x.id} · {x.topic}</p><p className="text-sm">{x.title}: {x.expression}</p></div><button disabled={busy} onClick={()=>void deactivate("mc_clinic_formulas",x.id)} aria-label="Remove formula"><Trash2 className="size-4 text-muted"/></button></div>)}</Card>
+  </div>;
+}
