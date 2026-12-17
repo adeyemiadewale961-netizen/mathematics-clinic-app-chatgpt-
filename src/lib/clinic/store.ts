@@ -1874,6 +1874,8 @@ export function screenTitle(screen: Screen) {
       return "Coin desk";
     case "notifications":
       return "Notices";
+    case "notification-detail":
+      return "Notification";
     case "directory":
       return "Directory";
     case "inspector":
