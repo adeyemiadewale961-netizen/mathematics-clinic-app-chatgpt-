@@ -599,15 +599,15 @@ export function Gate({ forcePasswordRecovery = false, onPasswordRecoveryComplete
       {mode === "reset" ? (
         <div className="mt-6 space-y-3 rounded-2xl border border-line bg-card p-4">
           <h2 className="font-semibold">Forgot your Clinic PIN?</h2>
-          <p className="text-sm text-muted">Recover access with a one-time WhatsApp code. If WhatsApp cannot receive the message, your request goes to the Clinic administrator. Your existing PIN is never sent to anyone.</p>
+          <p className="text-sm text-muted">Recover access with a one-time email code. If email cannot receive the message, your request goes to the Clinic administrator. Your existing PIN is never sent to anyone.</p>
           {recoveryStep === "identify" ? (
             <form className="space-y-3" onSubmit={async (event) => {
               event.preventDefault(); setBusy(true); setError("");
               const result = await startClinicPinRecovery(recoveryIdentifier);
               setBusy(false);
               if (!result.ok) { setError(result.error); return; }
-              if (result.status === "otp_sent") { setRecoveryChallengeId(result.challenge_id); setRecoveryStep("otp"); setError("A one-time code has been sent to your registered WhatsApp number. It expires in 5 minutes."); }
-              else if (result.status === "administrator") { setRecoveryStep("admin"); setError("WhatsApp recovery is unavailable for this number. Your request has been sent to the Clinic administrator, who will verify your identity and help you reset your PIN."); }
+              if (result.status === "otp_sent") { setRecoveryChallengeId(result.challenge_id); setRecoveryStep("otp"); setError("A one-time code has been sent to your registered verified profile email. It expires in 5 minutes."); }
+              else if (result.status === "administrator") { setRecoveryStep("admin"); setError("Email recovery is unavailable for this number. Your request has been sent to the Clinic administrator, who will verify your identity and help you reset your PIN."); }
               else { setError("We could not match those details to an active Clinic account. Check your phone number or Clinic ID."); }
             }}>
               <label className="block text-sm font-semibold">Registered phone number or Clinic ID
@@ -623,13 +623,13 @@ export function Gate({ forcePasswordRecovery = false, onPasswordRecoveryComplete
               const result = await verifyClinicPinRecoveryOtp(recoveryChallengeId, recoveryOtp);
               setBusy(false);
               if (!result.ok) { setError(result.error); if (result.administrator) setRecoveryStep("admin"); return; }
-              setRecoveryRequestId(result.recovery_request_id); setRecoveryStep("new-pin"); setError("Your WhatsApp code is verified. Choose a new four-digit PIN.");
+              setRecoveryRequestId(result.recovery_request_id); setRecoveryStep("new-pin"); setError("Your email code is verified. Choose a new four-digit PIN.");
             }}>
-              <label className="block text-sm font-semibold">Six-digit WhatsApp code
-                <Field className="mt-1" inputMode="numeric" maxLength={6} value={recoveryOtp} onChange={(event) => setRecoveryOtp(event.target.value.replace(/\D/g, "").slice(0, 6))} placeholder="Enter OTP" aria-label="Six-digit WhatsApp code" />
+              <label className="block text-sm font-semibold">Six-digit email code
+                <Field className="mt-1" inputMode="numeric" maxLength={6} value={recoveryOtp} onChange={(event) => setRecoveryOtp(event.target.value.replace(/\D/g, "").slice(0, 6))} placeholder="Enter OTP" aria-label="Six-digit email code" />
               </label>
               {error ? <p role="status" className="text-sm text-clinic">{error}</p> : null}
-              <Btn type="submit" className="w-full" disabled={busy || recoveryOtp.length !== 6}>{busy ? "Verifying…" : "Verify WhatsApp code"}</Btn>
+              <Btn type="submit" className="w-full" disabled={busy || recoveryOtp.length !== 6}>{busy ? "Verifying…" : "Verify email code"}</Btn>
               <Btn type="button" tone="ghost" className="w-full" disabled={busy} onClick={async () => {
                 setBusy(true); setError("");
                 const fallback = await requestClinicPinRecoveryAdminHelp(recoveryChallengeId);
