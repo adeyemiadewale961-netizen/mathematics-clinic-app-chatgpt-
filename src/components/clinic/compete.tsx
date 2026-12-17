@@ -290,7 +290,7 @@ function LocalCompetitionPaper({ competitionId, onClose }: { competitionId: stri
       if (now - lastEventAt < 1500) return;
       lastEventAt = now;
       void recordLocalCompetitionFocusEvent(paper.attempt.id, eventType).then((response) => {
-        if (eventType === "app_hidden" && response.disqualified) setError("You left or minimized the competition screen. This attempt has been disqualified. You may return to the competition later, but missed questions cannot be recovered.");
+        if (eventType === "app_hidden" && response.disqualified) { setError("You left or minimized the competition screen. This attempt has been disqualified. You may return to the competition later, but missed questions cannot be recovered."); setPaper(null); }
       }).catch(() => setError("The competition exit event could not be confirmed with the server. Keep this screen open and reconnect to the internet."));
     };
     const onVisibility = () => { if (document.visibilityState === "hidden") report("app_hidden"); else report("app_resumed"); };
