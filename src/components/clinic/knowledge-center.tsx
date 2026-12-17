@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { BookOpen, Clock3, Lightbulb, Plus, Save, Trash2 } from "lucide-react";
+import { Lightbulb, Save, Trash2 } from "lucide-react";
 import { Btn, Card, Field, Area } from "@/components/clinic/chrome";
 import { useClinic } from "@/lib/clinic/store";
 import { supabase } from "@/lib/auth/supabase-client";
@@ -56,7 +56,7 @@ export function HomeKnowledgeTicker() {
     <div className="flex items-center gap-2"><span className="shrink-0 rounded-full bg-clinic/10 px-2 py-1 text-[10px] font-extrabold uppercase text-clinic">{item.kind==="formula"?"Formula":"Clinic message"}</span><span className="min-w-0 flex-1 truncate text-xs font-bold text-navy">{item.sub}</span><span className="shrink-0 text-[10px] text-muted">Tap to open</span></div>
     <div className="mt-1 overflow-hidden whitespace-nowrap"><span className="mc-knowledge-marquee text-sm font-extrabold leading-snug text-navy">{item.body}</span></div>
     <p className="mt-1 truncate text-[10px] font-semibold text-muted">{item.label}</p>
-  </button>;
+  </button></>;
 }
 
 export function StudentDoYouKnowPopup() {
