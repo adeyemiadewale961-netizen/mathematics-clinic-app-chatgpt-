@@ -149,6 +149,11 @@ Deno.serve(async(req:Request)=>{
   const decision=String(body.decision??"");
   if(!uuid.test(userId)||!["approve","reject","suspend"].includes(decision))return reply({error:"Choose a teacher and a valid review decision."},400);
   const status=decision==="approve"?"approved":decision==="reject"?"rejected":"suspended";
+  if(decision==="approve"){
+   const {data:micProfile,error:micError}=await admin.from("mc_teacher_profiles").select("lapel_microphone_owned,lapel_microphone_verified_at").eq("user_id",userId).maybeSingle();
+   if(micError||!micProfile)return reply({error:"Teacher microphone status could not be checked."},503);
+   if(!micProfile.lapel_microphone_owned||!micProfile.lapel_microphone_verified_at)return reply({error:"Teacher approval requires a lapel microphone declaration and Director verification first."},409);
+  }
   const {data:profile,error}=await admin.from("mc_teacher_profiles").update({status,approved_by:decision==="approve"?actorId:null,approved_at:decision==="approve"?new Date().toISOString():null,updated_at:new Date().toISOString()}).eq("user_id",userId).select("user_id,status,display_name,solve_difficult_questions_opt_in,lapel_microphone_owned,lapel_microphone_verified_at").maybeSingle();
   if(error||!profile)return reply({error:"The teacher application could not be updated."},503);
   if(decision==="approve" && profile.solve_difficult_questions_opt_in && profile.lapel_microphone_owned && profile.lapel_microphone_verified_at){
