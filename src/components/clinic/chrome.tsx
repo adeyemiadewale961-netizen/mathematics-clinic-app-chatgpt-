@@ -197,6 +197,7 @@ const ICONS: Record<TabId, typeof Home> = {
   leaderboard: Trophy,
   ttt: CalendarDays,
   parents: Users,
+  mentees: Users,
 };
 
 export function Shell({ children }: { children: ReactNode }) {
