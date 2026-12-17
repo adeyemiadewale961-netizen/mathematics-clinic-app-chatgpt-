@@ -112,14 +112,14 @@ const families: FormulaFamily[] = [
   {topic:"Sequences and Series",name:"Sum to infinity of a GP",formula:"S∞ = a/(1 − r), |r| < 1",build:n=>{const a=n+2,r=0.5;return{prompt:`A convergent GP has first term ${a} and common ratio 0.5. Find its sum to infinity.`,answer:2*a,working:`S∞=a/(1−r)=${a}/(1−0.5)=${2*a}.`}}},
   {topic:"Trigonometry",name:"Complementary angles",formula:"sin(90° − θ) = cos θ",build:n=>{const a=n%8+10;return{prompt:`If cos ${a}° = 0.8, find sin(${90-a}°).`,answer:0.8,working:`sin(90°−θ)=cos θ, so sin(${90-a}°)=cos ${a}°=0.8.`}}},
 ];
-function numericOptions(answer:number, unit="") {
+function numericOptions(answer:number, unit="", seed=0) {
   const step = Math.max(0.1, Math.abs(answer) < 1 ? 0.1 : Math.abs(answer) < 10 ? 1 : Math.max(2, Math.round(Math.abs(answer)*0.12)));
   const candidates = [answer+step, answer-step, answer*1.5, answer/2, answer+2*step, answer-step*2, answer*2, answer+step*3];
   const values:number[]=[];
   for(const candidate of candidates){const v=round(candidate);if(Number.isFinite(v)&&!values.some(x=>Math.abs(x-v)<0.0001)&&Math.abs(v-answer)>0.0001)values.push(v);if(values.length===3)break;}
   while(values.length<3)values.push(round(answer+step*(values.length+1)));
   const all=[round(answer),...values].map(v=>fmt(v)+(unit?" "+unit:""));
-  const shift=(values.length+all.length)%4;
+  const shift=(seed*7+1)%4;
   const rotated=all.slice(shift).concat(all.slice(0,shift));
   return {options:rotated,correctIndex:rotated.indexOf(fmt(round(answer))+(unit?" "+unit:""))};
 }
@@ -127,7 +127,7 @@ const questions:FormulaPracticeQuestion[]=[];
 for(const family of families){
   for(let n=1;n<=20;n++){
     const built=family.build(n);
-    const {options,correctIndex}=numericOptions(built.answer,built.unit);
+    const {options,correctIndex}=numericOptions(built.answer,built.unit,questions.length+n);
     questions.push({
       id:"FMQ-"+String(questions.length+1).padStart(4,"0"),
       topic:family.topic,
@@ -140,6 +140,25 @@ for(const family of families){
     });
   }
 }
+const recallQuestions: FormulaPracticeQuestion[] = families.map((family,index) => {
+  const candidates = [...new Set(families.filter((item) => item !== family && item.formula !== family.formula).map((item) => item.formula))];
+  const distractors = candidates.slice((index * 3) % Math.max(1,candidates.length)).concat(candidates).filter((value,position,array) => array.indexOf(value) === position).slice(0,3);
+  const base = [family.formula,...distractors];
+  while(base.length<4) base.push("None of the above");
+  const shift = (index * 3 + 1) % 4;
+  const options = base.slice(shift).concat(base.slice(0,shift));
+  return {
+    id:"FMR-"+String(index+1).padStart(3,"0"),
+    topic:family.topic,
+    formulaName:family.name,
+    formula:family.formula,
+    prompt:`Which formula is used to calculate ${family.name.toLowerCase()}?`,
+    options,
+    correctIndex:options.indexOf(family.formula),
+    explanation:`The correct formula is ${family.formula}.`
+  };
+});
+questions.unshift(...recallQuestions);
 export const FORMULA_PRACTICE_QUESTIONS = questions;
 export const FORMULA_PRACTICE_TOPICS = [...new Set(questions.map(q=>q.topic))];
 export const FORMULA_PRACTICE_QUESTION_COUNT = questions.length;
