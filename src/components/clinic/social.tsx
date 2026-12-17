@@ -1354,7 +1354,6 @@ export function NoticeScreen() {
     const payload = notice.payload && typeof notice.payload === "object" ? notice.payload as Record<string, unknown> : {};
     const type = String(payload.type ?? payload.notification_type ?? payload.event_type ?? "").toLowerCase();
     const key = category + " " + type;
-    if (notice.is_important === true || payload.is_important === true || payload.important === true) return "important";
     if (/competition|qualif|tournament|leaderboard|invite/.test(key)) return "competition";
     if (/ttt|timetable|alarm|reminder|task_schedule/.test(key)) return "ttt";
     if (/assignment|submission|difficult_question|question_review/.test(key)) return "assignments";
@@ -1375,7 +1374,7 @@ export function NoticeScreen() {
       category: String(notice.category ?? "general"),
       created_at: String(notice.created_at ?? notice.sent_at ?? notice.scheduled_for ?? ""),
       read_at: notice.read_at ? String(notice.read_at) : null,
-      important: notice.is_important === true || classify(notice) === "important",
+      important: notice.is_important === true || (notice.payload && typeof notice.payload === "object" && ((notice.payload as Record<string, unknown>).is_important === true || (notice.payload as Record<string, unknown>).important === true)),
       group: classify(notice),
     })),
     ...securityNotices.map((notice) => ({
