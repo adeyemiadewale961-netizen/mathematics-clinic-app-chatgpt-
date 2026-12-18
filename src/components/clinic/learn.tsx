@@ -305,8 +305,7 @@ function HomeDashboard() {
               return {
                 id: tile.id,
                 label: tile.label,
-                visible: shown(tile.feature)
-                  && (tile.feature !== "nav.sponsor" || me.role !== "student")
+                visible: (tile.feature !== "nav.sponsor" || me.role !== "student")
                   && (tile.feature !== "nav.parents" || me.role === "parent" || me.role === "lead")
                   && (tile.feature !== "nav.mentees" || me.role === "teacher" || me.role === "lead"),
                 content: (
