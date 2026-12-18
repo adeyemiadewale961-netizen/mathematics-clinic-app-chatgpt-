@@ -19,7 +19,7 @@ async function readLayout(): Promise<Layout> {
   const main = mainRow ? uniqueTabs(mainRow.item_order ?? [], allowed) : DEFAULT_MAIN_TABS;
   const more = moreRow ? uniqueTabs(moreRow.item_order ?? [], allowed) : DEFAULT_MORE_TABS;
   const hidden = hiddenRow ? uniqueTabs(hiddenRow.item_order ?? [], allowed) : DEFAULT_HIDDEN_TABS;
-  const safeHidden = hidden.filter((id) => id !== "home");
+  const safeHidden: TabId[] = hidden.filter((id) => id !== "home");
   const safeMain = [...new Set([...(main.length ? main : DEFAULT_MAIN_TABS), ...more].filter((id) => !safeHidden.includes(id)))];
   if (!safeMain.includes("home")) safeMain.unshift("home");
   return { main: safeMain, more: [], hidden: safeHidden };
