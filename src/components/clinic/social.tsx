@@ -1437,7 +1437,7 @@ export function NoticeScreen() {
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between gap-2">
-        <div><h2 className="font-display text-3xl text-navy">Notifications</h2><p className="mt-1 text-xs text-muted">{unread ? `${unread} unread notification${unread === 1 ? "" : "s"}` : "You are all caught up."}</p></div>
+        <div><div className="flex items-center gap-2"><h2 className="font-display text-3xl text-navy">Notifications</h2>{unread > 0 ? <span className="inline-flex min-w-7 items-center justify-center rounded-full bg-red-600 px-2 py-1 text-xs font-extrabold text-white">{unread > 99 ? "99+" : unread}</span> : null}</div><p className="mt-1 text-xs text-muted">{unread ? `${unread} unread notification${unread === 1 ? "" : "s"}` : "You are all caught up."}</p></div>
         <div className="flex items-center gap-2">
           <Btn tone="clinic" onClick={() => void enablePush()}>Enable phone alerts</Btn>
           <Btn tone="ghost" onClick={() => { void loadAnnouncements(); void loadSecurityNotices(); }} disabled={announcementLoading || securityState === "loading"} aria-label="Refresh notifications"><RefreshCw size={16} className={announcementLoading || securityState === "loading" ? "animate-spin" : ""} /></Btn>
