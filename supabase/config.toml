@@ -101,3 +101,7 @@ verify_jwt = false
 # Authenticated global staff can inspect app-folder and account-level Drive storage usage.
 [functions.clinic-drive-usage]
 verify_jwt = true
+
+# One-time profile-photo migration requires the authenticated Global Director and a verified Director PIN.
+[functions.clinic-profile-photo-migrate]
+verify_jwt = true
