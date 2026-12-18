@@ -136,6 +136,42 @@ Deno.serve(async (request: Request) => {
     const quota = (about.storageQuota ?? {}) as {
       limit?: string; usage?: string; usageInDrive?: string; usageInDriveTrash?: string;
     };
+
+    // Queue one important in-app alert for every whole GB milestone. The unique
+    // key prevents duplicate alerts on the monitor's one-minute refresh cycle.
+    const threshold = 1024 * 1024 * 1024;
+    const milestone = Math.floor(appFolder.totalBytes / threshold);
+    if (milestone >= 1) {
+      const { data: directors } = await admin.from("user_roles")
+        .select("user_id")
+        .eq("role", "director")
+        .is("branch_id", null);
+      const rows = [...new Set((directors ?? []).map((row: { user_id: string }) => row.user_id))].map((userId) => ({
+        user_id: userId,
+        category: "storage",
+        title: "Mathematics Clinic Drive storage alert",
+        body: `Mathematics Clinic uploads have reached ${milestone} GB. Review Drive storage before adding more files.`,
+        payload: { type: "drive_storage_threshold", milestone, app_folder_bytes: appFolder.totalBytes },
+        scheduled_for: new Date().toISOString(),
+        idempotency_key: `drive-storage-${DRIVE_ROOT_FOLDER_ID}-gb-${milestone}-director-${userId}`,
+        is_important: true,
+      }));
+      if (rows.length) {
+        await admin.from("mc_notifications").upsert(rows, { onConflict: "idempotency_key", ignoreDuplicates: true });
+        // Push delivery is optional: the in-app notification remains queued if
+        // OneSignal credentials are not configured.
+        await fetch(`${url}/functions/v1/onesignal-dispatch`, {
+          method: "POST",
+          headers: {
+            apikey: anonKey,
+            Authorization: `Bearer ${serviceKey}`,
+            "Content-Type": "application/json",
+          },
+          body: "{}",
+        }).catch(() => {});
+      }
+    }
+
     return json({
       ok: true,
       measured_at: new Date().toISOString(),
@@ -146,7 +182,7 @@ Deno.serve(async (request: Request) => {
       account_storage_used_bytes: Number(quota.usage ?? 0),
       drive_storage_used_bytes: Number(quota.usageInDrive ?? 0),
       drive_trash_bytes: Number(quota.usageInDriveTrash ?? 0),
-      alert_threshold_bytes: 1024 * 1024 * 1024,
+      alert_threshold_bytes: threshold,
     });
   } catch (error) {
     return json({ error: error instanceof Error ? error.message : "Could not measure Google Drive usage." }, 503);
