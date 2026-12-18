@@ -155,15 +155,22 @@ export function Charge({
   return (
     <div
       className={`relative ${className}`}
-      onContextMenu={(event) => event.preventDefault()}
-      onPointerDown={() => {
+      onPointerDown={(event) => {
         long.current = false;
+        const target = event.target as HTMLElement;
+        const selectionTarget = target.closest("input, textarea, select, button, a, [contenteditable='true'], [contenteditable=''], .allow-text-selection");
+        if (selectionTarget) return;
         setHot(true);
         timer.current = window.setTimeout(() => {
+          const selection = window.getSelection();
+          if (selection && !selection.isCollapsed) {
+            setHot(false);
+            return;
+          }
           long.current = true;
           setHot(false);
           openMenu({ text, label, screen });
-        }, 460);
+        }, 900);
       }}
       onPointerUp={() => {
         clear();
@@ -751,7 +758,7 @@ export function Shell({ children }: { children: ReactNode }) {
                 <button
                   key={tab.id}
                   data-tab-id={tab.id}
-                  className={`mc-taskbar-item flex min-h-11 min-w-[72px] shrink-0 flex-col items-center justify-center rounded-2xl px-2 text-xs font-bold ${tab.id === "notifications" && unreadNotificationCount > 0 ? "mc-notification-blink" : tab.id === "progress" && progressReminder ? "mc-progress-blink" : on ? "bg-navy text-paper" : "text-ink"}`}
+                  className={`mc-taskbar-item flex min-h-11 min-w-[72px] shrink-0 flex-col items-center justify-center rounded-2xl px-2 text-xs font-bold ${tab.id === "notifications" && unreadNotificationCount > 0 ? "mc-notification-blink" : tab.id === "progress" && progressReminder ? "mc-progress-blink" : on ? (theme === "soft" ? "bg-clinic text-[#07111f] ring-2 ring-white/70 shadow-md" : "bg-navy text-paper shadow-md") : (theme === "soft" ? "bg-transparent text-ink/70" : "bg-transparent text-ink")}`}
                   onClick={() => { setTab(tab.id); setTabFocused(false); setTabsPickerOpen(false); }}
                   aria-label={tab.label}
                 >
