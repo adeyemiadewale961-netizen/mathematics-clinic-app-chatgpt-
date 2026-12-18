@@ -105,3 +105,4 @@ verify_jwt = true
 # One-time profile-photo migration requires the authenticated Global Director and a verified Director PIN.
 [functions.clinic-profile-photo-migrate]
 verify_jwt = true
+\n\n# Global admins can inspect actual database and Storage object usage.\n[functions.clinic-supabase-usage]\nverify_jwt = true\n
