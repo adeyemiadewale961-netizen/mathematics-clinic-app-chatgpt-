@@ -263,7 +263,7 @@ function HomeDashboard() {
         </Card>
       ) : null}
       <HomeKnowledgeTicker />
-      <p className="py-0.5 text-center text-[11px] font-semibold text-clinic">Please subscribe on our YouTube channel.</p>
+      <p className="py-0.5 text-center text-[11px] font-semibold text-clinic">Please kindly subscribe to our YouTube channel.</p>
       <Shown id="home.banner">
         {bannerYoutubeId ? (
           <button
