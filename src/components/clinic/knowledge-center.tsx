@@ -52,11 +52,19 @@ export function HomeKnowledgeTicker() {
       .subscribe();
     return()=>{live=false;void supabase?.removeChannel(channel);};
   },[me?.id,me?.role,me?.level]);
-  const items=useMemo(()=>[
-    ...formulas.map(f=>({kind:"formula" as const,id:f.id,label:f.title,body:f.expression,sub:f.topic+" · "+(f.subtopic||f.section_title),seconds:8})),
-    ...messages.map(m=>({kind:"message" as const,id:m.id,label:m.message_type==="notification"?"Clinic notice":"Motivation",body:m.message,sub:"Mathematics Clinic",seconds:6})),
-    ...BUILT_IN_MOTIVATION.map(m=>({kind:"message" as const,id:"built-in-"+m.id,label:"Motivation · "+m.label,body:m.body,sub:"Keep learning. Keep growing.",seconds:8}))
-  ].sort(() => Math.random() - 0.5),[formulas,messages]);
+  const items=useMemo(()=>{
+    const formulaItems=formulas.map(f=>({kind:"formula" as const,id:f.id,label:f.title,body:f.expression,sub:f.topic+" · "+(f.subtopic||f.section_title),seconds:8}));
+    const messageItems=[
+      ...messages.map(m=>({kind:"message" as const,id:m.id,label:m.message_type==="notification"?"Clinic notice":"Motivation",body:m.message,sub:"Mathematics Clinic",seconds:6})),
+      ...BUILT_IN_MOTIVATION.map(m=>({kind:"message" as const,id:"built-in-"+m.id,label:"Motivation · "+m.label,body:m.body,sub:"Keep learning. Keep growing.",seconds:8}))
+    ];
+    const mixed:Array<{kind:"formula"|"message";id:string;label:string;body:string;sub:string;seconds:number}>=[];
+    for(let i=0;i<Math.max(formulaItems.length,messageItems.length);i++){
+      if(i%2===0){if(messageItems[i])mixed.push(messageItems[i]);if(formulaItems[i])mixed.push(formulaItems[i]);}
+      else{if(formulaItems[i])mixed.push(formulaItems[i]);if(messageItems[i])mixed.push(messageItems[i]);}
+    }
+    return mixed;
+  },[formulas,messages]);
   useEffect(()=>{if(items.length<2)return;const timer=window.setTimeout(()=>{setDirection(1);setIndex(n=>(n+1)%items.length);},6000);return()=>window.clearTimeout(timer);},[items,index]);
   if(!items.length)return <div className="overflow-hidden rounded-xl border border-line bg-mist px-3 py-2 text-center text-sm font-semibold text-navy">Let inspiration find expression. Keep learning, keep growing.</div>;
   const item=items[index%items.length];
