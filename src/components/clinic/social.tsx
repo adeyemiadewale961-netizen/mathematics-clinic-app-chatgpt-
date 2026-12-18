@@ -109,6 +109,49 @@ export function NotificationSoundWatcher() {
   return null;
 }
 
+function SpeechToTextButton({ onTranscript }: { onTranscript: (value: string) => void }) {
+  const [listening, setListening] = useState(false);
+  const [error, setError] = useState("");
+  const recognition = useRef<any>(null);
+  const start = () => {
+    const browser = window as unknown as { SpeechRecognition?: new () => any; webkitSpeechRecognition?: new () => any };
+    const Constructor = browser.SpeechRecognition || browser.webkitSpeechRecognition;
+    if (!Constructor) { setError("Speech-to-text is not supported by this browser. Use the audio voice-note button instead."); return; }
+    try {
+      const instance = new Constructor();
+      instance.lang = "en-NG";
+      instance.continuous = true;
+      instance.interimResults = false;
+      instance.onresult = (event: any) => {
+        const words = Array.from(event.results as ArrayLike<{ isFinal: boolean; 0: { transcript: string } }>)
+          .filter((result) => result.isFinal)
+          .map((result) => result[0].transcript.trim())
+          .filter(Boolean).join(" ");
+        if (words) onTranscript(words);
+      };
+      instance.onerror = () => { setError("Speech recognition stopped. Check microphone permission and connection, then try again."); setListening(false); };
+      instance.onend = () => setListening(false);
+      recognition.current = instance;
+      setError("");
+      instance.start();
+      setListening(true);
+    } catch {
+      setError("Could not start speech recognition. Check microphone permission and try again.");
+      setListening(false);
+    }
+  };
+  const stop = () => { recognition.current?.stop?.(); setListening(false); };
+  useEffect(() => () => { recognition.current?.stop?.(); }, []);
+  return (
+    <div className="flex flex-col items-center">
+      <Btn type="button" className="size-11 shrink-0 px-0" tone={listening ? "miss" : "ghost"} aria-label={listening ? "Stop speech to text" : "Speak to type a message"} title="Speak; the app will turn your words into editable text." onClick={() => listening ? stop() : start()}>
+        {listening ? <MicOff className="size-4" /> : <Mic className="size-4" />}
+      </Btn>
+      {error ? <span role="status" className="max-w-36 text-[10px] text-miss">{error}</span> : null}
+    </div>
+  );
+}
+
 export function VoiceNote({ disabled, onSave, compact = false }: { disabled: boolean; onSave: (voice: string, durationSeconds?: number) => void; compact?: boolean }) {
   const [on, setOn] = useState(false);
   const rec = useRef<MediaRecorder | null>(null);
@@ -1845,7 +1888,7 @@ export function AssocScreen({ id }: { id: string }) {
       {voiceClip ? <div className="mb-2 flex items-center justify-between rounded-xl bg-mist px-3 py-2 text-xs"><span>Voice note ready · {voiceClip.seconds}s · {Math.max(1, Math.ceil(voiceClip.seconds * 10 / 60))} coins</span><button onClick={() => setVoiceClip(null)} className="font-bold text-miss">Remove</button></div> : null}
       <div className="sticky bottom-0 flex items-end gap-2 border-t border-line bg-paper pt-3">
         <Field value={text} onChange={(event) => setText(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void sendMessage(); } }} placeholder="Message" aria-label="Message" />
-        <VoiceNote compact disabled={false} onSave={(data, seconds) => setVoiceClip({ data, seconds: seconds ?? 1 })} />
+        <SpeechToTextButton onTranscript={(words) => setText((current) => current ? current + " " + words : words)} /><VoiceNote compact disabled={false} onSave={(data, seconds) => setVoiceClip({ data, seconds: seconds ?? 1 })} />
         <Btn className="size-11 shrink-0 px-0" tone="clinic" disabled={sending || (!text.trim() && !voiceClip)} onClick={() => void sendMessage()} aria-label="Send message"><Send className="size-4" /></Btn>
       </div>
       <p className="mt-1 text-[10px] text-muted">Voice notes cost 10 coins per minute, calculated by recording length. File and photo attachments are unavailable.</p>
