@@ -251,6 +251,20 @@ function ManagedLessonsScreen({ isDirector = false, canManage = false }: { isDir
   const [expandedDefinitions,setExpandedDefinitions]=useState<string[]>([]);
   const touchStartX = useRef<number | null>(null);
   useEffect(() => {
+    if (!topics.length || !topicLevels.length) return;
+    try {
+      const target=localStorage.getItem("mc-lesson-topic-target");
+      if(!target)return;
+      const item=topics.find((topic)=>topic.id===target);
+      if(item){
+        const levels=topicLevels.filter((row)=>row.topic_id===item.id).map((row)=>row.academic_level).sort((a,b)=>a-b);
+        if(levels.length)setSelectedLevel(Math.min(me?.level??3,Math.max(...levels)));
+        setSelectedTopic(item.id);
+      }
+      localStorage.removeItem("mc-lesson-topic-target");
+    } catch {/* The lesson catalogue remains navigable without local storage. */}
+  }, [topics, topicLevels, me?.level]);
+  useEffect(() => {
     const onLessonBack = (event: Event) => {
       if (!selectedTopic) return;
       event.preventDefault();
