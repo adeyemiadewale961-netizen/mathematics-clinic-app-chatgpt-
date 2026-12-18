@@ -578,6 +578,7 @@ export function SettingsScreen() {
   const textSize = useClinic((s) => s.textSize);
   const retention = useClinic((s) => s.retention);
   const setLook = useClinic((s) => s.setLook);
+  const setTab = useClinic((s) => s.setTab);
   const channel = useClinic((s) => s.channelUrl);
   const setChannelUrl = useClinic((s) => s.setChannelUrl);
   const me = useClinic((s) => s.me());
@@ -651,6 +652,11 @@ export function SettingsScreen() {
   return (
     <div className="space-y-3">
       <h2 className="font-display text-3xl text-navy">Settings</h2>
+      <Card>
+        <p className="font-semibold">Customer Care</p>
+        <p className="mt-1 text-sm text-muted">Open the Customer Care tab to send a support message or request help from the Clinic team.</p>
+        <Btn className="mt-3 w-full" tone="clinic" onClick={() => setTab("counselor")}>Open Customer Care</Btn>
+      </Card>
       <PolicyLibrary/>
       <Card>
         <p className="font-semibold">Change your Clinic PIN</p>
