@@ -471,10 +471,10 @@ export function TTTScreen() {
 
   return (
     <main className="space-y-4 pb-8" onTouchStart={(event) => { touchStartX.current = event.touches[0]?.clientX ?? null; }} onTouchEnd={(event) => { const end = event.changedTouches[0]?.clientX; if (touchStartX.current !== null && end !== undefined) { const delta = end - touchStartX.current; if (Math.abs(delta) > 60) setDay((current) => Math.min(6, Math.max(0, current + (delta < 0 ? 1 : -1)))); } touchStartX.current = null; }}>
-      <header className="rounded-3xl bg-navy p-4 text-white">
+      <header className="rounded-3xl bg-[#102b62] p-4 text-white shadow-lg">
         <div className="flex items-center gap-2"><CalendarDays className="size-5" /><span className="text-sm font-semibold">Time, Task and Target (TTT)</span></div>
-        <h1 className="mt-2 font-display text-3xl">Your week, organised.</h1>
-        <p className="mt-1 text-sm text-white/80">Choose a day and time, set the task, and define the target to achieve. Your timetable is saved on this phone and syncs to your Clinic account when connected.</p>
+        <h1 className="mt-2 font-display text-3xl font-extrabold text-white">Your week, organised.</h1>
+        <p className="mt-1 text-sm font-medium text-white/95">Choose a day and time, set the task, and define the target to achieve. Your timetable is saved on this phone and syncs to your Clinic account when connected.</p>
         {isParent ? (
           <label className="mt-4 block text-sm font-semibold">Student account to manage
             <select className="mt-1 min-h-11 w-full rounded-xl bg-card px-3 text-ink text-ink" value={childId} onChange={(event) => setChildId(event.target.value)}>
