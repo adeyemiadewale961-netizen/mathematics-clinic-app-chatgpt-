@@ -111,17 +111,11 @@ Deno.serve(async (req: Request) => {
       if (!upload.ok || !saved.id) { results.push({ clinic_id: clinicId, status: "drive_upload_failed_source_preserved" }); continue; }
       const { data: updated, error: updateError } = await admin.from("mc_clinic_accounts").update({ profile_photo_drive_id: saved.id, profile_photo_url: null, updated_at: new Date().toISOString() }).eq("clinic_id", clinicId).eq("profile_photo_drive_id", oldPath).select("clinic_id").maybeSingle();
       if (updateError || !updated) {
-        await fetch(`https://www.googleapis.com/drive/v3/files/${saved.id}`, { method: "DELETE", headers: { Authorization: `Bearer ${drive}` } }).catch(() => {});
         results.push({ clinic_id: clinicId, status: "database_update_failed_source_preserved" });
         continue;
       }
-      const { error: removeError } = await admin.storage.from("clinic-profile-photos").remove([oldPath]);
-      if (removeError) {
-        results.push({ clinic_id: clinicId, status: "moved_to_drive_old_supabase_copy_remains" });
-      } else {
-        moved += 1;
-        results.push({ clinic_id: clinicId, status: "moved_to_drive_supabase_copy_removed" });
-      }
+      moved += 1;
+      results.push({ clinic_id: clinicId, status: "active_photo_moved_to_drive_supabase_backup_retained_for_verification" });
     }
     return json({ ok: true, moved, results, director_picture_preserved: true });
   } catch (error) {
