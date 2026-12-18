@@ -131,7 +131,7 @@ export function PrayerTimeScreen() {
     {busy ? <p className="text-sm text-muted">Loading official channel videos…</p> : null}
     {!busy && !visibleVideos.length ? <Card><p className="text-sm text-muted">{error ? "The library could not be loaded." : "No videos are currently available in this category. Choose All prayers or ask the Director to assign videos to this category."}</p></Card> : null}
     <div className="grid grid-cols-2 gap-2">
-      {visibleVideos.map((video) => <Card key={video.id} padding={2}>
+      {visibleVideos.map((video) => <Card key={video.id} className="p-2">
         <button type="button" className="w-full text-left" onClick={() => chooseVideo(video.id)}>
           <div className="relative aspect-video overflow-hidden rounded-lg bg-black">
             {video.thumbnail ? <img src={video.thumbnail} alt="" className="h-full w-full object-cover"/> : <div className="grid h-full place-items-center"><Play className="size-8 text-white"/></div>}
