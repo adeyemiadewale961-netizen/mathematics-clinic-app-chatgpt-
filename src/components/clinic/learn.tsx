@@ -340,7 +340,7 @@ function safeYoutubeEmbed(value: string) {
   } catch { return ""; }
 }
 
-function CloudPractice({ level, topicMode = false }: { level: Level; topicMode?: boolean }) {
+function CloudPractice({ level, topicMode = false, watchedOnly = false }: { level: Level; topicMode?: boolean; watchedOnly?: boolean }) {
   const [paper, setPaper] = useState<ServerPracticeStart | null>(null);
   const [cursor, setCursor] = useState(0);
   const [picked, setPicked] = useState<"A"|"B"|"C"|"D"|"E"|null>(null);
@@ -355,17 +355,44 @@ function CloudPractice({ level, topicMode = false }: { level: Level; topicMode?:
   const [coinBalance, setCoinBalance] = useState<number|null>(null);
   const [topicOptions, setTopicOptions] = useState<Array<{value:string;label:string}>>([]);
   const [selectedTopicIds, setSelectedTopicIds] = useState<string[]>([]);
+  const [topicSearch, setTopicSearch] = useState("");
+  const watchedVideoIds = useClinic((s) => s.watched);
   const question = paper?.questions[cursor];
   useEffect(() => {
     let active = true;
     if (!supabase) return;
     void supabase.from("mc_question_bank").select("level,additional_levels,topic,subtopic,additional_topics").eq("status","approved").order("topic").limit(1000)
-      .then(({data,error}) => { if (!active) return; if (error) return; const rows = (data ?? []) as Array<{level:number;additional_levels:number[]|null;topic:string;subtopic:string|null;additional_topics:string[]|null}>; const options = new Map<string,string>(); for (const row of rows) { if (Number(row.level) !== level && !(row.additional_levels ?? []).map(Number).includes(level)) continue; if (row.topic) options.set("topic:"+row.topic,row.topic); if (row.subtopic) options.set("subtopic:"+row.subtopic,"↳ "+row.topic+" — "+row.subtopic); for (const extra of row.additional_topics ?? []) options.set("subtopic:"+extra,"↳ "+row.topic+" — "+extra); } setTopicOptions([...options].map(([value,label])=>({value,label}))); });
+      .then(({data,error}) => {
+        if (!active || error) return;
+        const rows = (data ?? []) as Array<{level:number;additional_levels:number[]|null;topic:string;subtopic:string|null;additional_topics:string[]|null}>;
+        const watchedTopics = new Set<string>();
+        if (watchedOnly) {
+          try {
+            const catalogue = JSON.parse(localStorage.getItem("mc-published-lesson-catalogue-v1") || "{}") as {topics?:Array<{id:string;title:string}>;videoTopics?:Array<{video_id:string;topic_id:string}>};
+            const titles = new Map((catalogue.topics ?? []).map((item) => [item.id, item.title.trim().toLowerCase()]));
+            for (const link of catalogue.videoTopics ?? []) if (watchedVideoIds.includes(link.video_id)) {
+              const title = titles.get(link.topic_id);
+              if (title) watchedTopics.add(title);
+            }
+          } catch { /* No cached lesson catalogue: show the empty watched-lessons state. */ }
+        }
+        const options = new Map<string,string>();
+        for (const row of rows) {
+          if (Number(row.level) !== level && !(row.additional_levels ?? []).map(Number).includes(level)) continue;
+          if (watchedOnly && !watchedTopics.has(String(row.topic || "").trim().toLowerCase())) continue;
+          if (row.topic) options.set("topic:"+row.topic,row.topic);
+          if (!watchedOnly && row.subtopic) options.set("subtopic:"+row.subtopic,"↳ "+row.topic+" — "+row.subtopic);
+          if (!watchedOnly) for (const extra of row.additional_topics ?? []) options.set("subtopic:"+extra,"↳ "+row.topic+" — "+extra);
+        }
+        const next = [...options].map(([value,label])=>({value,label}));
+        setTopicOptions(next);
+        if (watchedOnly) setSelectedTopicIds(next.map((item) => item.value));
+      });
     return () => { active = false; };
-  }, [level]);
+  }, [level, watchedOnly, watchedVideoIds]);
   const start = async () => {
     setBusy(true); setError("");
-    try { if (topicMode && !selectedTopicIds.length) throw new Error("Choose at least one topic or subtopic before starting."); const selectedTitles = selectedTopicIds.map((value) => value.startsWith("topic:") ? value.slice(6) : value.startsWith("subtopic:") ? value.slice(9) : value); const next = await startServerPractice({level,count:topicMode?100:5,topics:selectedTitles}); setPaper(next); setCursor(0); setPicked(null); setResult(null); setFinalScore(0); setWrittenSolution(""); setVideoSolution(null); setSolutionNote(""); }
+    try { if ((topicMode || watchedOnly) && !selectedTopicIds.length) throw new Error(watchedOnly ? "Watch a Mathematics Clinic lesson first. Practice Now will then use questions from its topic." : "Choose at least one topic or subtopic before starting."); const selectedTitles = selectedTopicIds.map((value) => value.startsWith("topic:") ? value.slice(6) : value.startsWith("subtopic:") ? value.slice(9) : value); const next = await startServerPractice({level,count:topicMode?100:5,topics:selectedTitles}); setPaper(next); setCursor(0); setPicked(null); setResult(null); setFinalScore(0); setWrittenSolution(""); setVideoSolution(null); setSolutionNote(""); }
     catch (e) { setError(e instanceof Error ? e.message : "Secure practice could not start."); }
     finally { setBusy(false); }
   };
@@ -406,17 +433,19 @@ function CloudPractice({ level, topicMode = false }: { level: Level; topicMode?:
   };
   return (
     <Card>
-      <h3 className="font-semibold">Secure cloud practice</h3>
-      <p className="mt-1 text-sm text-muted">Practise with approved questions for your level. Your answers are checked on the server; solutions are separately unlocked with coins. The current Question Bank contains Level 3 questions only. Level 1 and Level 2 papers will appear when those levels are added and approved.</p>
+      <h3 className="font-semibold">{watchedOnly ? "Practice from lessons you have watched" : topicMode ? "Select Topic Practice" : "Secure cloud practice"}</h3>
+      <p className="mt-1 text-sm text-muted">{watchedOnly ? "Get five questions from topics covered by lessons you have watched. Watch more lessons to expand this practice set." : "Practise with approved questions for your level. Your answers are checked securely. The current Question Bank contains Level 3 questions only; Level 1 and Level 2 papers will appear when those levels are added and approved."}</p>
       {!paper ? <>
-        <details className="mt-3 rounded-xl border border-line p-3">
-          <summary className="cursor-pointer text-sm font-semibold">Choose topics (optional)</summary>
-          <p className="mt-2 text-xs text-muted">Leave all unchecked to practise across every approved topic for your level.</p>
-          <div className="mt-2 max-h-52 space-y-2 overflow-y-auto">
-            {topicOptions.map((topic) => <label key={topic.value} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={selectedTopicIds.includes(topic.value)} onChange={(event) => setSelectedTopicIds((current) => event.target.checked ? [...current, topic.value] : current.filter((id) => id !== topic.value))}/><span>{topic.label}</span></label>)}
+        {!watchedOnly ? <>
+          <label className="mt-3 block text-sm font-semibold" htmlFor="mc-practice-topic-search">Search topics</label>
+          <input id="mc-practice-topic-search" value={topicSearch} onChange={(event)=>setTopicSearch(event.target.value)} placeholder="Search a topic or subtopic" className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-3 text-sm"/>
+          <p className="mt-2 text-xs text-muted">All available topics are listed below. Select one or more.</p>
+          <div className="max-h-64 space-y-1 overflow-y-auto">
+            {topicOptions.filter((topic)=>topic.label.toLowerCase().includes(topicSearch.trim().toLowerCase())).map((topic) => <label key={topic.value} className="flex min-h-11 items-center gap-2 border-b border-line py-2 text-sm"><input type="checkbox" checked={selectedTopicIds.includes(topic.value)} onChange={(event) => setSelectedTopicIds((current) => event.target.checked ? [...current, topic.value] : current.filter((id) => id !== topic.value))}/><span>{topic.label}</span></label>)}
+            {topicOptions.length===0 ? <p className="py-3 text-sm text-muted">No approved topics are available for this level yet.</p> : null}
           </div>
-        </details>
-        <Btn className="mt-2" disabled={busy} onClick={()=>void start()}>{busy?"Starting…":"Start secure practice"}</Btn>
+        </> : <div className="mt-3 rounded-xl bg-mist p-3"><p className="text-sm font-semibold">Your watched-lesson topics</p><p className="mt-1 text-xs text-muted">{topicOptions.length ? topicOptions.map((item)=>item.label).join(" · ") : "No matching watched lesson topics yet. Watch a lesson first."}</p></div>}
+        <Btn className="mt-3 w-full" disabled={busy || ((topicMode || watchedOnly) && !selectedTopicIds.length)} onClick={()=>void start()}>{busy?"Starting…":watchedOnly?"Start 5 questions from my lessons":topicMode?"Start topic practice":"Start secure practice"}</Btn>
       </> : question ? <>
         <p className="mt-3 text-xs font-semibold text-clinic">Question {cursor+1} of {paper.questions.length}</p>
         <p className="mt-1 text-xs font-semibold text-clinic">{[question.exam_type,question.exam_year,question.source_question_number ? "No. "+question.source_question_number : "",question.source_part].filter(Boolean).join(" · ") || question.topic}</p>
@@ -450,34 +479,34 @@ export function PracticeSetup() {
   const me = useClinic((s) => s.me());
   const kill = useClinic((s) => s.killDrills);
   const sessions = useClinic((s) => s.sessions);
-  const start = useClinic((s) => s.startSession);
   const push = useClinic((s) => s.push);
   const [level, setLevel] = useState<Level>(me?.level ?? 1);
-  const [activeTab, setActiveTab] = useState<"now"|"formulas"|"topic"|"local">("now");
+  const [activeTab, setActiveTab] = useState<"now"|"topic"|"formulas"|"local">("now");
   if (!me) return null;
   const tabs = [
     {id:"now" as const,label:"Practice Now"},
-    {id:"formulas" as const,label:"Formulas"},
-    {id:"topic" as const,label:"Choose a Topic"},
-    {id:"local" as const,label:"Local Competition"},
+    {id:"topic" as const,label:"Select Topic Practice"},
+    {id:"formulas" as const,label:"Formula Practice Questions"},
+    {id:"local" as const,label:"Practice with a Friend"},
   ];
   return (
-    <Killed on={kill} label="Drills are paused">
+    <Killed on={kill} label="Practice is paused">
       <div className="space-y-4">
-        <div role="tablist" aria-label="Practice sections" className="grid grid-cols-4 gap-1 rounded-xl bg-mist p-1">
-          {tabs.map((tab) => <button key={tab.id} type="button" role="tab" aria-selected={activeTab===tab.id} onClick={() => setActiveTab(tab.id)} className={"min-h-11 rounded-lg px-1 py-2 text-[10px] font-extrabold leading-tight sm:text-xs "+(activeTab===tab.id?"bg-navy text-white":"text-ink")}>{tab.label}</button>)}
+        <div role="tablist" aria-label="Practice sections" className="grid grid-cols-2 gap-2 rounded-xl bg-mist p-1 sm:grid-cols-4">
+          {tabs.map((tab) => <button key={tab.id} type="button" role="tab" aria-selected={activeTab===tab.id} onClick={() => setActiveTab(tab.id)} className={"min-h-12 rounded-lg px-2 py-2 text-xs font-extrabold leading-tight "+(activeTab===tab.id?"bg-navy text-white":"text-ink")}>{tab.label}</button>)}
         </div>
         {activeTab==="now" ? <>
-          {me.role === "student" ? <CloudPractice level={level} /> : null}
+          {me.role === "student" ? <CloudPractice level={level} watchedOnly /> : <Card>Practice Now is available from a student account.</Card>}
           <Card>
-            <h2 className="font-display text-2xl text-navy">Offline practice</h2>
+            <h2 className="font-display text-xl text-navy">Offline practice</h2>
             <p className="mt-1 text-sm text-muted">A small set of questions saved on this device is available without an internet connection.</p>
             <div className="mt-3 flex gap-2">
               {LEVELS.filter((item) => item.id <= me.level || me.role !== "student").map((item) => (
                 <button key={item.id} className={`min-h-11 flex-1 rounded-2xl text-sm font-semibold ${level === item.id ? "bg-navy text-paper" : "bg-mist text-navy"}`} onClick={() => setLevel(item.id)}>{item.band.split(" ")[0]}</button>
               ))}
             </div>
-            <Btn className="mt-4 w-full" tone="clinic" onClick={() => start("drill", level, 2)}>Practise 2 offline questions</Btn>
+            <p className="mt-2 text-xs text-muted">Offline practice remains separate from the watched-lesson Practice Now paper.</p>
+            <Btn className="mt-3 w-full" tone="clinic" onClick={() => useClinic.getState().startSession("drill", level, 2)}>Practise 2 offline questions</Btn>
           </Card>
           <h3 className="text-sm font-semibold">Recent practice</h3>
           <ul className="space-y-2">
@@ -486,9 +515,9 @@ export function PracticeSetup() {
             ))}
           </ul>
         </> : null}
-        {activeTab==="formulas" ? <FormulaPracticeScreen /> : null}
         {activeTab==="topic" ? <CloudPractice level={level} topicMode /> : null}
-        {activeTab==="local" ? (me.role === "student" ? <LocalCompetitionDesk /> : <Card>Local Competition is available from a student account.</Card>) : null}
+        {activeTab==="formulas" ? <FormulaPracticeScreen /> : null}
+        {activeTab==="local" ? (me.role === "student" ? <LocalCompetitionDesk /> : <Card>Practice with a Friend is available from a student account.</Card>) : null}
       </div>
     </Killed>
   );
