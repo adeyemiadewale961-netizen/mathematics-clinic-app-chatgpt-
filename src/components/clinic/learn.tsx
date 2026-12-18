@@ -191,7 +191,6 @@ function HomeDashboard() {
     { feature: "nav.difficult", label: "Submit Difficult Assignment", icon: BookOpen, screen: { name: "difficult-assignment" } },
     { feature: "nav.home", label: "Prayer Time", icon: HandHeart, screen: { name: "prayer-time" } },
     { feature: "nav.chat", label: "Chat", icon: MessagesSquare, tab: "chat" },
-    { feature: "nav.counselor", label: "Customer Care", icon: HeartHandshake, tab: "counselor" },
     { feature: "nav.home", label: "Share what you learned", icon: Video, screen: { name: "share-what-learned" } },
   ];
 
