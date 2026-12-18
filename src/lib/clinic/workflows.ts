@@ -142,6 +142,11 @@ export const listAssignmentSubmissions = (assignment_id: string) =>
 export const listClinicNotifications = () => invokeClinicWorkflow<{ notifications: Array<Record<string, unknown>> }>("notifications_list");
 export const markClinicNotificationRead = (notification_id: string) =>
   invokeClinicWorkflow<{ notification: Record<string, unknown> }>("notification_read", { notification_id });
+export const manageClinicNotifications = (action: "read" | "delete", notification_ids: string[]) =>
+  invokeClinicWorkflow<{ updated?: number; deleted?: number }>(
+    action === "read" ? "notifications_bulk_read" : "notifications_bulk_delete",
+    { notification_ids },
+  );
 export const listClinicConversations = () => invokeClinicWorkflow<{ conversations: Array<Record<string, unknown>> }>("conversations_list");
 export const listClinicMessages = (conversation_id: string) =>
   invokeClinicWorkflow<{ messages: Array<Record<string, unknown>> }>("messages_list", { conversation_id });
