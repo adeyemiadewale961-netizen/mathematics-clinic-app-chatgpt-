@@ -47,13 +47,19 @@ self.addEventListener("fetch", (event) => {
   if (request.mode === "navigate") {
     event.respondWith((async () => {
       const cache = await caches.open(SHELL_CACHE);
-      try {
-        const response = await fetch(request);
-        if (response.ok) await cache.put(new URL("./", APP_BASE).href, response.clone());
+      const shellUrl = new URL("./", APP_BASE).href;
+      const cached = await cache.match(request) || await cache.match(shellUrl);
+      const refresh = fetch(request).then(async (response) => {
+        if (response.ok && response.type === "basic") await cache.put(shellUrl, response.clone());
         return response;
-      } catch {
-        return (await cache.match(request)) || (await cache.match(new URL("./", APP_BASE).href)) || Response.error();
+      }).catch(() => null);
+      // Open the previously saved app shell immediately when available (WhatsApp-like
+      // offline launch); refresh it quietly so the next launch receives the latest build.
+      if (cached) {
+        event.waitUntil(refresh.then(() => undefined));
+        return cached;
       }
+      return (await refresh) || Response.error();
     })());
     return;
   }
