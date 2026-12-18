@@ -17,59 +17,12 @@ import { useClinic } from "@/lib/clinic/store";
 export function ChatHome() {
   const me = useClinic((state) => state.me());
   const push = useClinic((state) => state.push);
-  const primaryAssociation = me?.role === "student" ? "student" : me?.role === "teacher" ? "teacher" : me?.role === "parent" ? "parent" : null;
-  const associations = ASSOCS.filter((item) => me && (primaryAssociation ? item.id === primaryAssociation : true) && canAccessAssociation(me.role, item.id, Boolean(me.subAdmin)));
-  const [broadcasts, setBroadcasts] = useState<ClinicLiveBroadcast[]>([]);
   useEffect(() => {
-    let active = true;
-    void loadClinicLiveBroadcasts().then((values) => { if (active) setBroadcasts(values); }).catch(() => undefined);
-    const stop = watchClinicLiveBroadcast((value) => {
-      setBroadcasts((current) => [...current.filter((item) => item.audience !== value.audience), value]);
-    });
-    return () => { active = false; stop(); };
-  }, []);
-  if (!me) return null;
-  const director = String(me.role) === "director";
-  const getBroadcast = (id: string) => broadcasts.find((item) => item.audience === id);
-  return (
-    <div className="flex min-h-[65vh] flex-col">
-      <div className="flex items-center justify-between">
-        <h2 className="font-display text-3xl text-navy">Maths Room</h2>
-        <MessageCircle className="size-6 text-clinic" />
-      </div>
-      {director ? <Btn tone="paper" className="mt-3 w-full" onClick={() => push({ name: "live" })}>Manage audience live meetings</Btn> : null}
-      <div className="mt-3 space-y-2">
-        {associations.map((item) => {
-          const broadcast = getBroadcast(item.id);
-          const live = Boolean(broadcast?.is_live && broadcast.youtube_video_id);
-          const upcoming = Boolean(broadcast?.scheduled_at && new Date(broadcast.scheduled_at).getTime() > Date.now());
-          return (
-            <div key={item.id} className="rounded-2xl border border-line bg-card p-3">
-              {live ? (
-                <button type="button" onClick={() => push({ name: "assoc", id: item.id })} className="flex w-full items-center gap-3 text-left">
-                  <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-red-600 text-white"><Radio className="size-5" /></span>
-                  <span className="min-w-0 flex-1"><span className="block text-sm font-bold text-red-600">LIVE NOW · {broadcast?.title}</span><span className="mt-1 block text-xs text-muted">Join the {item.title.toLowerCase()} live room.</span></span>
-                </button>
-              ) : (
-                <div><p className="text-sm font-semibold">{upcoming ? "Upcoming live meeting" : "No live meeting now."}</p>{upcoming ? <p className="mt-1 text-xs text-muted">{new Date(broadcast!.scheduled_at!).toLocaleString([], { weekday: "long", hour: "numeric", minute: "2-digit" })}</p> : null}</div>
-              )}
-            </div>
-          );
-        })}
-      </div>
-      <div className="mt-3 flex-1 divide-y divide-line rounded-2xl border border-line bg-card">
-        {associations.map((item) => (
-          <button key={item.id} className="flex w-full items-center gap-3 p-4 text-left" onClick={() => push({ name: "assoc", id: item.id })}>
-            <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-clinic/10 text-clinic"><MessageCircle className="size-5" /></span>
-            <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold">{item.title}</span><span className="mt-1 block text-xs text-muted">{item.line}</span></span>
-          </button>
-        ))}
-      </div>
-      <div className="sticky bottom-0 mt-3 flex justify-end bg-paper py-2">
-        <Btn tone="clinic" onClick={() => push({ name: "associations" })}><MessageCircle className="size-4" />Explore groups</Btn>
-      </div>
-    </div>
-  );
+    if (!me) return;
+    if (me.role === "student" || me.role === "teacher" || me.role === "parent") push({ name: "assoc", id: me.role });
+    else push({ name: "associations" });
+  }, [me?.id, me?.role, push]);
+  return <div className="rounded-2xl border border-line bg-card p-5 text-center text-sm text-muted">Opening your Maths Room…</div>;
 }
 
 export function RoomScreen({ id }: { id: string }) {
@@ -1512,13 +1465,13 @@ export function NoticeScreen() {
       {announcementLoading && !inbox.length ? <p className="rounded-xl border border-dashed border-line p-4 text-sm text-muted">Loading notifications…</p> : null}
       {filtered.map((item) => {
         const key = keyOf(item); const isSelected = selected.includes(key);
-        return <Card key={key} className={isSelected ? "border-2 border-clinic bg-clinic/5" : ""}>
+        return <Card key={key} className={!item.read_at ? "border-2 border-clinic bg-clinic/10 shadow-md" : isSelected ? "border-2 border-clinic bg-clinic/5" : "border border-line"}>
           <div className="flex items-start gap-2" onPointerDown={() => beginHold(key)} onPointerUp={cancelHold} onPointerLeave={cancelHold} onContextMenu={(event) => event.preventDefault()}>
             {selected.length ? <button type="button" aria-label={isSelected ? "Unselect notification" : "Select notification"} aria-pressed={isSelected} className={`mt-1 grid size-7 shrink-0 place-items-center rounded-full border ${isSelected ? "border-clinic bg-clinic text-white" : "border-line bg-paper"}`} onClick={() => toggleSelected(key)}>{isSelected ? <Check size={16}/> : null}</button> : null}
             <button type="button" className="min-w-0 flex-1 text-left" onClick={() => { if (held.current) { held.current = false; return; } if (selected.length) toggleSelected(key); else push({ name: "notification-detail", id: item.id, source: item.source }); }}>
               <div className="flex items-start justify-between gap-2"><span className="font-semibold">{item.title}</span><span className="flex shrink-0 items-center gap-1">
                 {item.important ? <span className="rounded-full bg-miss/10 px-2 py-1 text-[10px] font-bold text-miss">IMPORTANT</span> : null}
-                {!item.read_at ? <span className="rounded-full bg-clinic/10 px-2 py-1 text-[10px] font-bold text-clinic">NEW</span> : <span className="text-xs text-muted">Read</span>}
+                {!item.read_at ? <span className="inline-flex items-center gap-1 rounded-full bg-clinic px-2 py-1 text-[10px] font-extrabold text-white"><span className="size-1.5 rounded-full bg-white"/>UNREAD</span> : <span className="rounded-full bg-paper px-2 py-1 text-[10px] font-semibold text-muted">READ</span>}
               </span></div>
               <p className="mt-1 text-xs text-muted">{item.category} · {item.created_at ? new Date(item.created_at).toLocaleString() : ""}</p>
               <p className="mt-2 text-xs font-semibold text-clinic">{selected.length ? (isSelected ? "Selected" : "Tap to select") : "Open full notification"} <span aria-hidden="true">→</span></p>
