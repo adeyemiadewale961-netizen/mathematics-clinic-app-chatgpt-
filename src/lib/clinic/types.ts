@@ -42,7 +42,7 @@ export const FEATURES = [
   { id: "nav.chat", label: "Maths Room", group: "Navigation" },
   { id: "nav.counselor", label: "Counselor wing", group: "Navigation" },
   { id: "nav.sponsor", label: "Advert wing", group: "Navigation" },
-  { id: "nav.guide", label: "How to use", group: "Navigation" },
+  { id: "nav.guide", label: "App Guide", group: "Navigation" },
   { id: "nav.notifications", label: "Notifications", group: "Navigation" },
   { id: "nav.leaderboard", label: "Leaderboard", group: "Navigation" },
   { id: "nav.ttt", label: "Time / Task Timetable", group: "Navigation" },
