@@ -94,9 +94,29 @@ function ClinicApp({ passwordRecovery, onPasswordRecoveryComplete }: { passwordR
   const hub = useClinic((s) => s.hubOpen);
   const locked = useClinic((s) => s.locked);
   const push = useClinic((s) => s.push);
+  const recallTarget = useClinic((s) => s.recallTarget);
+  const resumeRecall = useClinic((s) => s.resumeRecall);
+  const setRecallTarget = useClinic((s) => s.setRecallTarget);
+  const [recallSeconds, setRecallSeconds] = useState(15);
   const [showRecoveryEmailReminder, setShowRecoveryEmailReminder] = useState(false);
   const [researchVideoLock, setResearchVideoLock] = useState<ResearchVideoLock | null>(null);
   const checkAssignedResearchRef = useRef<() => void>(() => {});
+
+  useEffect(() => {
+    if (!userId || !recallTarget) return;
+    setRecallSeconds(15);
+    const timer = window.setInterval(() => {
+      setRecallSeconds((seconds) => {
+        if (seconds <= 1) {
+          window.clearInterval(timer);
+          setRecallTarget(null);
+          return 0;
+        }
+        return seconds - 1;
+      });
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [userId, Boolean(recallTarget), setRecallTarget]);
 
   useEffect(() => {
     if (!userId || !supabase) return;
@@ -217,6 +237,17 @@ function ClinicApp({ passwordRecovery, onPasswordRecoveryComplete }: { passwordR
   return (
     <Shell>
       <Screens />
+      {recallTarget && recallSeconds > 0 ? <div className="fixed inset-x-0 top-3 z-[90] flex justify-center px-3 pointer-events-none">
+        <section className="pointer-events-auto w-full max-w-sm rounded-2xl border border-clinic bg-card p-4 text-center shadow-2xl" role="dialog" aria-modal="false" aria-label="Continue previous activity">
+          <p className="text-xs font-bold uppercase tracking-wide text-clinic">Previous activity</p>
+          <h2 className="mt-1 text-base font-bold text-navy">Continue from where you stopped?</h2>
+          <p className="mt-1 text-xs text-muted">This reminder closes in {recallSeconds} seconds.</p>
+          <div className="mt-3 grid grid-cols-2 gap-2">
+            <button type="button" className="min-h-11 rounded-xl bg-clinic px-3 text-sm font-bold text-white" onClick={() => { resumeRecall(); setRecallTarget(null); }}>Continue</button>
+            <button type="button" className="min-h-11 rounded-xl border border-line bg-mist px-3 text-sm font-bold text-ink" onClick={() => setRecallTarget(null)}>Cancel</button>
+          </div>
+        </section>
+      </div> : null}
       {researchVideoLock ? <ResearchVideoLockOverlay lock={researchVideoLock} onEnded={() => {
         localStorage.setItem(researchVideoLock.key, "1");
         setResearchVideoLock(null);
