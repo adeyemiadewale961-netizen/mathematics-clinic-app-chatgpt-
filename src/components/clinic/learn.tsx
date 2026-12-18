@@ -390,6 +390,18 @@ function CloudPractice({ level, topicMode = false, watchedOnly = false }: { leve
       });
     return () => { active = false; };
   }, [level, watchedOnly, watchedVideoIds]);
+  useEffect(() => {
+    if (topicMode && topicOptions.length) {
+      try {
+        const target=localStorage.getItem("mc-practice-search-topic");
+        if(target){
+          const match=topicOptions.find((item)=>item.label.toLowerCase()===target.toLowerCase() || item.value==="topic:"+target);
+          if(match)setSelectedTopicIds((current)=>current.includes(match.value)?current:[...current,match.value]);
+          localStorage.removeItem("mc-practice-search-topic");
+        }
+      } catch {/* Keep the topic picker usable without local storage. */}
+    }
+  }, [topicMode, topicOptions]);
   const start = async () => {
     setBusy(true); setError("");
     try { if ((topicMode || watchedOnly) && !selectedTopicIds.length) throw new Error(watchedOnly ? "Watch a Mathematics Clinic lesson first. Practice Now will then use questions from its topic." : "Choose at least one topic or subtopic before starting."); const selectedTitles = selectedTopicIds.map((value) => value.startsWith("topic:") ? value.slice(6) : value.startsWith("subtopic:") ? value.slice(9) : value); const next = await startServerPractice({level,count:topicMode?100:5,topics:selectedTitles}); setPaper(next); setCursor(0); setPicked(null); setResult(null); setFinalScore(0); setWrittenSolution(""); setVideoSolution(null); setSolutionNote(""); }
@@ -481,7 +493,7 @@ export function PracticeSetup() {
   const sessions = useClinic((s) => s.sessions);
   const push = useClinic((s) => s.push);
   const [level, setLevel] = useState<Level>(me?.level ?? 1);
-  const [activeTab, setActiveTab] = useState<"now"|"topic"|"formulas"|"local">("now");
+  const [activeTab, setActiveTab] = useState<"now"|"topic"|"formulas"|"local">(() => { try { const target=localStorage.getItem("mc-practice-open-tab"); if(target==="topic"){localStorage.removeItem("mc-practice-open-tab");return "topic";} } catch {/* Use the default tab. */} return "now"; });
   if (!me) return null;
   const tabs = [
     {id:"now" as const,label:"Practice Now"},
