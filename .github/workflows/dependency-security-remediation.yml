@@ -1,3 +1,4 @@
+# Re-verify production deployments against the audited dependency lockfile.
 name: Dependency security remediation
 on:
   push:
