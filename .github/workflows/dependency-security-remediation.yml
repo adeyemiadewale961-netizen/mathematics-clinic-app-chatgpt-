@@ -1,0 +1,50 @@
+name: Dependency security remediation
+on:
+  push:
+    branches:
+      - supabase-only-no-grok-no-vercel
+    paths-ignore:
+      - package-lock.json
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: dependency-remediation
+  cancel-in-progress: false
+jobs:
+  audit-fix-verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+        with:
+          ref: supabase-only-no-grok-no-vercel
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Apply non-breaking security updates
+        run: npm audit fix
+      - name: Run application checks
+        run: |
+          npm run typecheck
+          npm run check:auth
+          npm test
+          npm run lint
+          npm run build:web
+      - name: Verify no production or development audit findings remain
+        run: npm audit --audit-level=low
+      - name: Commit verified lockfile updates
+        run: |
+          if git diff --quiet -- package.json package-lock.json; then
+            echo "No dependency changes were needed."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package.json package-lock.json
+          git commit -m "chore: apply verified dependency security updates"
+          git push origin HEAD:supabase-only-no-grok-no-vercel
