@@ -477,7 +477,7 @@ export function TTTScreen() {
         <p className="mt-1 text-sm text-white/80">Choose a day and time, set the task, and define the target to achieve. Your timetable is saved on this phone and syncs to your Clinic account when connected.</p>
         {isParent ? (
           <label className="mt-4 block text-sm font-semibold">Student account to manage
-            <select className="mt-1 min-h-11 w-full rounded-xl bg-white px-3 text-ink" value={childId} onChange={(event) => setChildId(event.target.value)}>
+            <select className="mt-1 min-h-11 w-full rounded-xl bg-card px-3 text-ink text-ink" value={childId} onChange={(event) => setChildId(event.target.value)}>
               <option value="">My personal timetable</option>
               {children.map((child) => <option key={child.child_user_id} value={child.child_user_id}>{child.full_name} · {child.clinic_id}</option>)}
             </select>
@@ -510,7 +510,7 @@ export function TTTScreen() {
         <button onClick={() => openEditor(day, missingHours[0])} className="mt-2 min-h-10 rounded-xl bg-amber-900 px-3 text-sm font-semibold text-white">Add task for {hourLabel(missingHours[0])}</button>
       </section> : null}
       <section className="rounded-2xl border border-line bg-card p-3">
-        <h2 className="font-semibold text-navy">Rest-time summary · {todayLabel}</h2>
+        <h2 className="font-semibold text-ink">Rest-time summary · {todayLabel}</h2>
         <div className="mt-2 grid grid-cols-2 gap-2">
           <div className="rounded-xl bg-paper p-3"><p className="text-xs text-muted">Day rest (6 a.m.–6 p.m.)</p><p className="text-2xl font-bold tabular-nums">{dayRestHours} {dayRestHours === 1 ? "hour" : "hours"}</p></div>
           <div className="rounded-xl bg-paper p-3"><p className="text-xs text-muted">Night rest (6 p.m.–6 a.m.)</p><p className="text-2xl font-bold tabular-nums">{nightRestHours} {nightRestHours === 1 ? "hour" : "hours"}</p></div>
@@ -519,24 +519,24 @@ export function TTTScreen() {
       </section>
 
       <section className="space-y-2">
-        <div className="flex items-center justify-between"><h2 className="font-semibold text-navy">{todayLabel} schedule</h2><span className="text-xs text-muted">{currentSlots.length} saved tasks</span></div>
+        <div className="flex items-center justify-between"><h2 className="font-semibold text-ink">{todayLabel} schedule</h2><span className="text-xs text-muted">{currentSlots.length} saved tasks</span></div>
         {Array.from({ length: 24 }, (_, hour) => {
           const slot = currentSlots.find((item) => item.hour_of_day === hour);
           const fallback = !slot ? defaultActivity(isChildView ? "student" : (me?.role ?? "student"), day, hour) : "";
           const title = slot ? slot.activity + (slot.subject ? " · " + slot.subject : "") : fallback;
           return <div key={hour} className="flex min-h-[68px] items-center gap-2 rounded-2xl border border-line bg-card p-2" style={{ borderLeft: `6px solid ${slot?.color ?? (fallback ? "#64748b" : "#e2e8f0")}` }}>
             <button onClick={() => openEditor(day, hour)} className="flex min-w-0 flex-1 items-center gap-3 p-1 text-left">
-              <span className="w-16 shrink-0 text-sm font-bold tabular-nums text-navy">{hourLabel(hour)}</span>
+              <span className="w-16 shrink-0 text-sm font-bold tabular-nums text-ink">{hourLabel(hour)}</span>
               <span className="min-w-0 flex-1"><span className="block font-semibold">{title || "＋ Add an activity"}</span><span className="text-xs text-muted">{slot?.notes ? "Target: " + slot.notes : (fallback ? "Default schedule · tap to edit" : "Tap to choose a task")}</span></span>
               <ChevronDown className="size-4 shrink-0 text-muted" />
             </button>
-            {slot ? <button onClick={() => void markDone(slot)} className={`min-h-10 shrink-0 rounded-xl px-3 text-xs font-semibold ${slotDone(slot) ? "bg-green-100 text-green-800" : "bg-paper text-navy"}`} aria-label={slotDone(slot) ? "Mark task incomplete" : "Mark task complete"}>{slotDone(slot) ? <Check className="size-4" /> : "Done"}</button> : null}
+            {slot ? <button onClick={() => void markDone(slot)} className={`min-h-10 shrink-0 rounded-xl px-3 text-xs font-semibold ${slotDone(slot) ? "bg-green-100 text-green-800" : "bg-paper text-ink"}`} aria-label={slotDone(slot) ? "Mark task incomplete" : "Mark task complete"}>{slotDone(slot) ? <Check className="size-4" /> : "Done"}</button> : null}
           </div>;
         })}
       </section>
 
       <section className="rounded-2xl border border-line bg-card p-4">
-        <h2 className="font-semibold text-navy">Task reminders</h2>
+        <h2 className="font-semibold text-ink">Task reminders</h2>
         <p className="mt-1 text-sm text-muted">Your own tasks use this phone's native alarm service. A parent or approved teacher can edit your timetable remotely; your phone refreshes those alarms when your account next opens while connected.</p>
         <button disabled={isChildView} onClick={() => void requestAlarmPermission()} className="mt-3 inline-flex min-h-11 items-center gap-2 rounded-xl bg-clinic px-4 text-sm font-semibold text-white disabled:opacity-50"><Volume2 className="size-4" />{isChildView ? "Student phone schedules alarms" : alarmPermission === "granted" ? "Native alarms enabled" : "Enable phone alarms"}</button>
         <p className="mt-2 text-xs text-muted">For a task that has passed, mark it complete from its timetable entry. The app will ask about completion in its spoken reminder.</p>
@@ -545,17 +545,17 @@ export function TTTScreen() {
       {editing ? (
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-3 sm:items-center">
           <section className="max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-3xl bg-card p-4">
-            <div className="mb-3 flex items-center justify-between"><h2 className="font-display text-2xl text-navy">Edit {DAYS[editing.day]} · {hourLabel(editing.hour)}</h2><button onClick={() => setEditing(null)} className="rounded-xl border border-line px-3 py-2">Close</button></div>
+            <div className="mb-3 flex items-center justify-between"><h2 className="font-display text-2xl text-ink">Edit {DAYS[editing.day]} · {hourLabel(editing.hour)}</h2><button onClick={() => setEditing(null)} className="rounded-xl border border-line px-3 py-2">Close</button></div>
             <label className="block text-sm font-semibold">Activity
-              <select className="mt-1 min-h-11 w-full rounded-xl border border-line bg-white px-3" value={activity} onChange={(event) => { setActivity(event.target.value); if (!isStudyLike(event.target.value)) setSubject(""); }}>
+              <select className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-3 text-ink" value={activity} onChange={(event) => { setActivity(event.target.value); if (!isStudyLike(event.target.value)) setSubject(""); }}>
                 <option value="">Choose an activity</option>{activityOptions.map((item) => <option key={item}>{item}</option>)}
               </select>
             </label>
             <div className="mt-3 flex gap-2"><input className="min-h-11 min-w-0 flex-1 rounded-xl border border-line px-3" value={customActivity} onChange={(event) => setCustomActivity(event.target.value)} placeholder="Add your own activity" /><button onClick={() => void addCustomActivity()} className="rounded-xl bg-navy px-3 text-white"><Plus className="size-5" /></button></div>
             {activity === "Read" ? <label className="mt-3 block text-sm font-semibold">What exactly do you want to read?<input required className="mt-1 min-h-11 w-full rounded-xl border border-line px-3" value={subject} onChange={(event) => setSubject(event.target.value)} placeholder="Enter the book, chapter or topic" /></label> : null}
             {isStudyLike(activity) ? <div className="mt-3 space-y-2">
-              {!isBasicStudent && !selectedAcademicTrack ? <label className="block text-sm font-semibold">Subject group<select className="mt-1 min-h-11 w-full rounded-xl border border-line bg-white px-3" value={subjectGroup} onChange={(event) => { setSubjectGroup(event.target.value); setSubject(""); }}><option>Science</option><option>Commercial</option><option>Arts</option></select></label> : <p className="text-sm font-semibold">Subject list: {activeSubjectGroup === "Basic" ? (selectedAcademicLevel === 2 ? "Junior Secondary" : "Primary") : activeSubjectGroup}</p>}
-              <label className="block text-sm font-semibold">Subject<select required={activity === "Study"} className="mt-1 min-h-11 w-full rounded-xl border border-line bg-white px-3" value={subject} onChange={(event) => setSubject(event.target.value)}><option value="">Choose subject</option>{subjectOptions.map((item) => <option key={item}>{item}</option>)}</select></label>
+              {!isBasicStudent && !selectedAcademicTrack ? <label className="block text-sm font-semibold">Subject group<select className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-3 text-ink" value={subjectGroup} onChange={(event) => { setSubjectGroup(event.target.value); setSubject(""); }}><option>Science</option><option>Commercial</option><option>Arts</option></select></label> : <p className="text-sm font-semibold">Subject list: {activeSubjectGroup === "Basic" ? (selectedAcademicLevel === 2 ? "Junior Secondary" : "Primary") : activeSubjectGroup}</p>}
+              <label className="block text-sm font-semibold">Subject<select required={activity === "Study"} className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-3 text-ink" value={subject} onChange={(event) => setSubject(event.target.value)}><option value="">Choose subject</option>{subjectOptions.map((item) => <option key={item}>{item}</option>)}</select></label>
               <div className="flex gap-2"><input className="min-h-11 min-w-0 flex-1 rounded-xl border border-line px-3" value={customSubject} onChange={(event) => setCustomSubject(event.target.value)} placeholder="Add a subject to this group" /><button onClick={() => void addCustomSubject()} className="rounded-xl bg-navy px-3 text-white"><Plus className="size-5" /></button></div>
             </div> : null}
             <label className="mt-3 block text-sm font-semibold">Task colour<div className="mt-2 flex flex-wrap gap-3">{COLORS.map((swatch) => <button key={swatch} onClick={() => setColor(swatch)} aria-label={`Choose ${swatch}`} className={`size-9 rounded-full border-4 ${color === swatch ? "border-navy" : "border-transparent"}`} style={{ backgroundColor: swatch }} />)}</div></label>
