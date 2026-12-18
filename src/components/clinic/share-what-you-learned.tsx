@@ -9,11 +9,13 @@ type VideoFormat = "portrait" | "landscape";
 export function ShareWhatYouLearned() {
   const pop = useClinic((s) => s.pop);
   const videoRef = useRef<HTMLVideoElement>(null);
+  const previewRef = useRef<HTMLVideoElement>(null);
   const sourceStreamRef = useRef<MediaStream | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
   const animationRef = useRef<number>(0);
   const chunksRef = useRef<Blob[]>([]);
   const [recording, setRecording] = useState(false);
+  const [cameraReady, setCameraReady] = useState(false);
   const [recordSeconds, setRecordSeconds] = useState(0);
   const [videoUrl, setVideoUrl] = useState("");
   const [error, setError] = useState("");
@@ -22,6 +24,35 @@ export function ShareWhatYouLearned() {
   const [busy, setBusy] = useState(false);
   const [media, setMedia] = useState<MyStudentAdvertMedia | null>(null);
   const [statusText, setStatusText] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    let stream: MediaStream | null = null;
+    const openCamera = async () => {
+      try {
+        if (!navigator.mediaDevices?.getUserMedia) throw new Error("Camera access is not supported in this app.");
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: "user", width: { ideal: format === "portrait" ? 1080 : 1920 }, height: { ideal: format === "portrait" ? 1920 : 1080 } },
+          audio: true
+        });
+        if (!active) { stream.getTracks().forEach((track) => track.stop()); return; }
+        sourceStreamRef.current = stream;
+        if (previewRef.current) {
+          previewRef.current.srcObject = stream;
+          await previewRef.current.play();
+        }
+        setCameraReady(true);
+      } catch (cause) {
+        if (active) setError(cause instanceof Error ? cause.message : "Allow camera and microphone access to show the live preview.");
+      }
+    };
+    void openCamera();
+    return () => {
+      active = false;
+      stream?.getTracks().forEach((track) => track.stop());
+      if (sourceStreamRef.current === stream) sourceStreamRef.current = null;
+    };
+  }, [format]);
 
   useEffect(() => {
     if (!media?.id || media.review_status !== "pending") return;
@@ -58,7 +89,7 @@ export function ShareWhatYouLearned() {
       if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
         throw new Error("Video recording is not supported here. Please use the Mathematics Clinic Android app.");
       }
-      const source = await navigator.mediaDevices.getUserMedia({
+      const source = sourceStreamRef.current ?? await navigator.mediaDevices.getUserMedia({
         video: { facingMode: "user", width: { ideal: format === "portrait" ? 1080 : 1920 }, height: { ideal: format === "portrait" ? 1920 : 1080 } },
         audio: true
       });
@@ -247,9 +278,9 @@ export function ShareWhatYouLearned() {
         <button type="button" disabled={recording || Boolean(videoUrl)} onClick={() => setFormat("landscape")} className={"rounded-lg border px-3 py-1.5 text-xs font-bold " + (format === "landscape" ? "border-white bg-white text-black" : "border-white/30 text-white")}>16:9 YouTube</button>
       </div>
       <div className="relative flex min-h-0 w-full flex-1 items-center justify-center">
-        <video ref={videoRef} className={"max-h-full max-w-full rounded-xl bg-slate-950 object-contain " + (format === "portrait" ? "h-full aspect-[9/16]" : "w-full aspect-video")} playsInline controls={Boolean(videoUrl)} src={videoUrl || undefined} />
+        {videoUrl ? <video ref={videoRef} className={"max-h-full max-w-full rounded-xl bg-slate-950 object-contain " + (format === "portrait" ? "h-full aspect-[9/16]" : "w-full aspect-video")} playsInline controls src={videoUrl} /> : <video ref={previewRef} className={"max-h-full max-w-full rounded-xl bg-slate-950 object-contain " + (format === "portrait" ? "h-full aspect-[9/16]" : "w-full aspect-video")} playsInline muted autoPlay /> }
         {recording ? <div className="pointer-events-none absolute left-4 top-4 flex items-center gap-2 rounded-full bg-red-600 px-3 py-1.5 text-xs font-bold shadow-lg"><Circle className="size-3 fill-white"/> RECORDING · {recordSeconds}s</div> : null}
-        {!recording && !videoUrl ? <div className="pointer-events-none absolute text-center text-sm text-white/75"><Camera className="mx-auto mb-2 size-10"/><p>Your camera preview will appear here.</p></div> : null}
+        {!recording && !videoUrl && !cameraReady ? <div className="pointer-events-none absolute text-center text-sm text-white/75"><Camera className="mx-auto mb-2 size-10"/><p>Opening camera preview…</p></div> : null}
       </div>
       <div className="flex w-full max-w-3xl shrink-0 flex-wrap items-center justify-center gap-2 pb-1">
         {!recording && !videoUrl && !media ? <Btn onClick={() => void startRecording()}><Camera className="size-4"/> Record video</Btn> : null}
@@ -262,7 +293,7 @@ export function ShareWhatYouLearned() {
         <p className="mt-1 text-xs text-white/80">{statusText}</p>
         {media.review_note ? <p className="mt-1 text-xs">Admin note: {media.review_note}</p> : null}
       </div> : null}
-      <p className="shrink-0 text-center text-[11px] text-white/75">+10 coins for an approved video share, currently limited to once per day. The Director can change the reward and frequency.</p>
+      <p className="shrink-0 text-center text-[11px] text-white/75">Videos are reviewed by an administrator before sharing is unlocked.</p>
       {error ? <p role="alert" className="w-full max-w-3xl rounded-lg bg-red-950 p-2 text-center text-xs text-red-100">{error}</p> : null}
     </div>
     {showInstructions ? <div className="absolute inset-0 z-10 flex items-center justify-center bg-black/80 p-5">
