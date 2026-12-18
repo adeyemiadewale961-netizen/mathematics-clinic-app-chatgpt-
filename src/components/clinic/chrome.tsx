@@ -35,6 +35,7 @@ import {
   Pin,
   Users,
   Share2,
+  Search,
   Smile,
   Trophy,
   VolumeX,
@@ -48,6 +49,7 @@ import { TABS } from "@/lib/clinic/types";
 import { supabase } from "@/lib/auth/supabase-client";
 import { listClinicNotifications } from "@/lib/clinic/workflows";
 import { AnimatedClinicLogo } from "@/components/clinic/splash";
+import { ClinicGlobalSearch } from "@/components/clinic/global-search";
 import { DEFAULT_HIDDEN_TABS, DEFAULT_MAIN_TABS, DEFAULT_MORE_TABS } from "@/lib/clinic/types";
 
 export function ThemeSwitch() {
@@ -223,6 +225,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const [online, setOnline] = useState(() => typeof navigator === "undefined" ? true : navigator.onLine);
   const [unreadNotificationCount, setUnreadNotificationCount] = useState(0);
   const [switcher, setSwitcher] = useState(false);
+  const [globalSearchOpen, setGlobalSearchOpen] = useState(false);
   const [confirmSignOut, setConfirmSignOut] = useState(false);
   const [tabFocused, setTabFocused] = useState(false);
   const [tabsPickerOpen, setTabsPickerOpen] = useState(false);
@@ -550,6 +553,7 @@ export function Shell({ children }: { children: ReactNode }) {
                 <span className="truncate text-sm font-bold">Mathematics Clinic</span>
               </div>
               <div className="flex items-center gap-2">
+                <button type="button" className="inline-flex size-9 items-center justify-center rounded-full border border-white/30 bg-white/10 text-white" aria-label="Search Mathematics Clinic" title="Search" onClick={() => setGlobalSearchOpen(true)}><Search className="size-5" /></button>
                 <button type="button" className={`relative inline-flex size-9 items-center justify-center rounded-full border border-white/30 text-white ${unreadNotificationCount > 0 ? "mc-notification-blink" : "bg-white/10"}`} aria-label={unreadNotificationCount > 0 ? `Notifications, ${unreadNotificationCount} unread` : "Notifications"} title="Notifications" onClick={() => push({ name: "notifications" })}>
                   <Bell className="size-5" />
                   {unreadNotificationCount > 0 ? <span className="absolute -right-1 -top-1 min-w-4 rounded-full bg-white px-1 text-center text-[9px] font-black leading-4 text-red-700">{unreadNotificationCount > 99 ? "99+" : unreadNotificationCount}</span> : null}
@@ -654,6 +658,7 @@ export function Shell({ children }: { children: ReactNode }) {
               </div>
             ) : null}
           </header> : <div className="sticky top-0 z-30 border-b border-clinic bg-bar px-4 py-3 text-center text-sm font-bold text-white">Competition in progress — do not minimize or switch apps. Leaving this screen is recorded.</div>}
+          {globalSearchOpen ? <ClinicGlobalSearch onClose={() => setGlobalSearchOpen(false)} /> : null}
 
           <main
             key={`${activeTab}-${stack.length}-${screen.name}`}
