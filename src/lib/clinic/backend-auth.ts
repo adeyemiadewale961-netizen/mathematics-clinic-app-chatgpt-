@@ -611,6 +611,42 @@ export async function getMyClinicStaffAccess(): Promise<ClinicStaffAccess> {
   };
 }
 
+
+export type MyStudentAdvertMedia = {
+  id: string;
+  file_name: string;
+  mime_type: string;
+  size_bytes: number;
+  review_status: "pending" | "approved" | "rejected";
+  review_note?: string | null;
+  created_at: string;
+};
+export async function listMyStudentAdvertMedia(): Promise<MyStudentAdvertMedia[]> {
+  const result = await clinicDriveMediaAction({ action: "my_advert_videos" });
+  return Array.isArray(result.media) ? result.media as MyStudentAdvertMedia[] : [];
+}
+export async function downloadApprovedStudentAdvertMedia(mediaId: string): Promise<Blob> {
+  const response = await clinicDriveMediaBlobAction({ action: "download_my_approved_advert", media_id: mediaId });
+  return response;
+}
+async function clinicDriveMediaBlobAction(fields: Record<string, string>): Promise<Blob> {
+  if (!supabase) throw new Error("Drive media service is not configured.");
+  const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+  if (errorSession(sessionError)) throw sessionError;
+  const token = sessionData.session?.access_token;
+  if (!token) throw new Error("Sign in before accessing your approved video.");
+  const form = new FormData();
+  Object.entries(fields).forEach(([key, value]) => form.set(key, value));
+  const response = await fetch(`${import.meta.env.VITE_SUPABASE_URL?.trim() || "https://mqykebttvxfwrtcyfpdf.supabase.co"}/functions/v1/clinic-drive-media`, {
+    method: "POST", headers: { Authorization: `Bearer ${token}` }, body: form,
+  });
+  if (!response.ok) {
+    const result = await response.json().catch(() => ({}));
+    throw new Error(result.error ?? "The approved video could not be loaded.");
+  }
+  return response.blob();
+}
+
 export async function uploadClinicProfilePhoto(file: File): Promise<{ profile_photo_url: string }> {
   if (!["image/jpeg", "image/png", "image/webp"].includes(file.type) || file.size < 1 || file.size > 8 * 1024 * 1024) {
     throw new Error("Choose a JPEG, PNG, or WebP image up to 8 MB.");
