@@ -293,7 +293,7 @@ function HomeDashboard() {
               return {
                 id: tile.feature,
                 label: tile.label,
-                visible: shown(tile.feature) && (tile.feature !== "nav.sponsor" || me.role !== "student") && (tile.feature !== "role.teacher" || me.role === "teacher" || me.role === "lead") && (tile.feature !== "role.parent" || me.role === "parent" || me.role === "lead"),
+                visible: shown(tile.feature) && (tile.feature !== "nav.assignments" || me.role === "lead") && (tile.feature !== "nav.sponsor" || me.role !== "student") && (tile.feature !== "role.teacher" || me.role === "teacher" || me.role === "lead") && (tile.feature !== "role.parent" || me.role === "parent" || me.role === "lead"),
                 content: (
                   <Charge text={tile.label} label={tile.label} screen={tile.screen ?? { name: "home" }}>
                     <button
