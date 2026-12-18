@@ -43,7 +43,7 @@ export function ClinicGlobalSearch({ onClose }: { onClose:()=>void }) {
       try{localStorage.setItem("mc-lesson-topic-target",item.id);}catch{/* Navigation still opens the lesson catalogue. */}
       setTab("lessons");
     }else{
-      try{localStorage.setItem("mc-practice-search-topic",item.title);}catch{/* Navigation still opens topic practice. */}
+      try{localStorage.setItem("mc-practice-search-topic",item.title);localStorage.setItem("mc-practice-open-tab","topic");}catch{/* Navigation still opens topic practice. */}
       setTab("home");
       push({name:"practice"});
     }
