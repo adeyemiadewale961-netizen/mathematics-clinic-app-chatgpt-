@@ -20,13 +20,19 @@ Deno.serve(async (request: Request) => {
   const appId = Deno.env.get("ONESIGNAL_APP_ID");
   const apiKey = (Deno.env.get("ONESIGNAL_REST_API_KEY") ?? "").trim();
   if (!request.headers.get("apikey")) return json({ error: "A project API key is required." }, 401);
-  if (!url || !service) return json({ error: "Notification dispatcher is not configured." }, 503);
-  if (!appId || !apiKey) return json({ ok: true, status: "skipped", reason: "OneSignal secrets are not configured." });
-  // Fail before claiming queue rows if a PEM or multiline credential was
-  // mistakenly saved as the OneSignal REST API key. This preserves retries.
-  if (/[\r\n\t ]/.test(apiKey.trim()) || /-----BEGIN .*PRIVATE KEY-----/i.test(apiKey)) {
-    return json({ ok: false, status: "misconfigured", reason: "ONESIGNAL_REST_API_KEY must be a single-line OneSignal REST API key, not a PEM private key." }, 503);
+
+  // Push delivery is deliberately dormant until the real OneSignal credentials
+  // are configured. Never claim queue rows or return 5xx for this expected state.
+  if (!url || !service || !appId || !apiKey) {
+    return json({ ok: true, status: "skipped", reason: "Push delivery is not configured; the notification queue was left untouched." });
   }
+
+  // A PEM/private key or multiline value is not a OneSignal REST API key.
+  // Skip without claiming queue rows and never echo the credential in logs.
+  if (/[\r\n\t ]/.test(apiKey) || /-----BEGIN .*PRIVATE KEY-----/i.test(apiKey)) {
+    return json({ ok: true, status: "skipped", reason: "OneSignal REST API key format is invalid; the notification queue was left untouched." });
+  }
+
   const db = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } });
   const { data, error } = await db.rpc("mc_claim_pending_push_notifications", { p_limit: 250 });
   if (error) return json({ error: "Notification queue could not be claimed." }, 503);
@@ -51,17 +57,17 @@ Deno.serve(async (request: Request) => {
           app_id: appId,
           target_channel: "push",
           include_aliases: { external_id: recipients },
-          headings: { en: /^Mathematics Clinic\\b/i.test(group[0].title) ? group[0].title : `Mathematics Clinic · ${group[0].title || "Notification"}` },
+          headings: { en: /^Mathematics Clinic\b/i.test(group[0].title) ? group[0].title : `Mathematics Clinic · ${group[0].title || "Notification"}` },
           contents: { en: group[0].body || group[0].title },
           data: group[0].payload ?? {},
         }),
       });
-      if (!response.ok) throw new Error((await response.text()).slice(0, 500));
+      if (!response.ok) throw new Error(`OneSignal returned HTTP ${response.status}.`);
       const { error: finishError } = await db.rpc("mc_finish_push_notifications", { p_ids: ids, p_error: null });
-      if (finishError) throw finishError;
+      if (finishError) throw new Error("Notification delivery status could not be saved.");
       sent += ids.length;
     } catch (cause) {
-      const reason = cause instanceof Error ? cause.message : "OneSignal delivery failed.";
+      const reason = cause instanceof Error ? cause.message.slice(0, 180) : "OneSignal delivery failed.";
       await db.rpc("mc_finish_push_notifications", { p_ids: ids, p_error: reason });
       failed += ids.length;
     }
