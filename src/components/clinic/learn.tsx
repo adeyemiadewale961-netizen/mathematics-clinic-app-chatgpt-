@@ -368,9 +368,10 @@ function CloudPractice({ level, topicMode = false, watchedOnly = false }: { leve
         const watchedTopics = new Set<string>();
         if (watchedOnly) {
           try {
-            const catalogue = JSON.parse(localStorage.getItem("mc-published-lesson-catalogue-v1") || "{}") as {topics?:Array<{id:string;title:string}>;videoTopics?:Array<{video_id:string;topic_id:string}>};
+            const catalogue = JSON.parse(localStorage.getItem("mc-published-lesson-catalogue-v1") || "{}") as {topics?:Array<{id:string;title:string}>;videos?:Array<{id:string;youtube_video_id:string}>;videoTopics?:Array<{video_id:string;topic_id:string}>};
             const titles = new Map((catalogue.topics ?? []).map((item) => [item.id, item.title.trim().toLowerCase()]));
-            for (const link of catalogue.videoTopics ?? []) if (watchedVideoIds.includes(link.video_id)) {
+            const watchedRows = new Set((catalogue.videos ?? []).filter((video)=>watchedVideoIds.includes(video.youtube_video_id)).map((video)=>video.id));
+            for (const link of catalogue.videoTopics ?? []) if (watchedRows.has(link.video_id)) {
               const title = titles.get(link.topic_id);
               if (title) watchedTopics.add(title);
             }
