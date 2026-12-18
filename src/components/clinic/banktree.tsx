@@ -131,9 +131,7 @@ export function LessonsScreen() {
   return (
     <div className="space-y-3">
       <h2 className="font-display text-3xl text-navy">Lessons</h2>
-      <p className="text-sm text-muted">
-        Level 3 can open Level 2 and Level 1. Level 2 can open Level 1. Level 1 stays on Level 1. Your own level is marked. Green means watched. Red means not yet. Introduction has no bank question. The films under it are solutions from the question bank.
-      </p>
+    
       {!level ? (
         <div className="space-y-2">
           {allowed.map((item) => (
@@ -156,7 +154,7 @@ export function LessonsScreen() {
               <span className="mt-1 block text-sm text-muted">{item.subs.length} subtopics</span>
             </button>
           ))}
-          {!topics.some((item) => item.level === level) ? <p className="text-sm text-muted">No topics yet. Staff add them on the Question Bank desk.</p> : null}
+          {!topics.some((item) => item.level === level) ? <p className="text-sm text-muted">No topics have been added yet.</p> : null}
         </div>
       ) : null}
       {topic && !sub ? (
@@ -186,7 +184,7 @@ export function LessonsScreen() {
           {staff ? (
             <IntroLink topicId={topic.id} subId={sub.id} onSave={setIntro} />
           ) : null}
-          <p className="text-sm text-muted">Introduction has no question. Each film below is a solution to a bank question.</p>
+          <p className="text-sm text-muted">Watch the introduction and the lesson videos for this topic.</p>
           {films.map((q) => (
             <Card key={q.id}>
               <p className={`text-sm font-semibold ${watched.includes(q.id) ? "text-clinic" : "text-miss"}`}>{watched.includes(q.id) ? "Watched" : "Not watched"}</p>
@@ -249,7 +247,6 @@ function ManagedLessonsScreen({ isDirector = false, canManage = false }: { isDir
   const [directorToolsOpen,setDirectorToolsOpen]=useState(false);
   const [savingTopic,setSavingTopic]=useState<string | null>(null);
   const [expandedDefinitions,setExpandedDefinitions]=useState<string[]>([]);
-  const touchStartX = useRef<number | null>(null);
   useEffect(() => {
     if (!topics.length || !topicLevels.length) return;
     try {
@@ -330,18 +327,6 @@ function ManagedLessonsScreen({ isDirector = false, canManage = false }: { isDir
   const visibleIds=new Set(topicLevels.filter(x=>x.academic_level<=selectedLevel).map(x=>x.topic_id));
   const visible=topics.filter(x=>visibleIds.has(x.id) && (isDirector || x.is_published !== false));
   const chosen=visible.find(x=>x.id===selectedTopic);
-  const handleLevelSwipeEnd = (endX: number) => {
-    if (chosen) return;
-    const startX = touchStartX.current;
-    touchStartX.current = null;
-    if (startX === null || Math.abs(endX - startX) < 55) return;
-    const currentIndex = allowedLevels.indexOf(selectedLevel);
-    const nextLevel = allowedLevels[currentIndex + (endX < startX ? 1 : -1)];
-    if (nextLevel !== undefined) {
-      setSelectedLevel(nextLevel);
-      setSelectedTopic("");
-    }
-  };
   const curriculumNumber=(item:ManagedTopic):string=>{
     const parts:number[]=[];
     let current:ManagedTopic|undefined=item;
@@ -381,30 +366,19 @@ function ManagedLessonsScreen({ isDirector = false, canManage = false }: { isDir
     <button type="button" className="text-xs font-semibold underline" onClick={()=>setExpandedDefinitions(old=>old.includes(item.id)?old.filter(id=>id!==item.id):[...old,item.id])}>{expandedDefinitions.includes(item.id)?"Hide definition of terminologies":"Show definition of terminologies"}</button>
     {expandedDefinitions.includes(item.id)?<p className="mt-2 rounded-lg bg-mist p-3 text-sm">{item.description}</p>:null}
   </div>:null;
-  return <div
-    className="space-y-3 touch-pan-y"
-    onTouchStart={(event) => {
-      if (!chosen) touchStartX.current = event.changedTouches[0]?.clientX ?? null;
-    }}
-    onTouchEnd={(event) => {
-      const endX = event.changedTouches[0]?.clientX;
-      if (endX !== undefined) handleLevelSwipeEnd(endX);
-    }}
-    aria-label="Swipe left to advance academic level or right to go back"
-  >
+  return <div className="space-y-3 touch-pan-y">
     <div className="flex items-center justify-between gap-2"><h2 className="font-display text-3xl text-navy">{me.role==="student"?"Lessons":"Academic Lessons"}</h2>{canManage ? <Btn onClick={()=>setDirectorToolsOpen(v=>!v)}>{directorToolsOpen ? "Close lesson tools" : isDirector ? "+ Director tools" : "+ Lesson manager tools"}</Btn> : null}</div>
     {isDirector && directorToolsOpen ? <div className="space-y-2 rounded-xl border border-clinic p-3"><p className="text-sm font-semibold">Director controls</p><p className="text-xs text-muted">Manage the curriculum here, without leaving the Lessons tab.</p><DirectorLessonAdmin /></div> : null}
-    <p className="text-sm text-muted">Your access is cumulative. Select a curriculum section, topic, then subtopic. Definitions open independently.</p>
+
     {!chosen?<>
       <div>
         <div className="flex flex-nowrap gap-2 overflow-x-auto pb-1">{allowedLevels.map(n=><Btn key={n} tone={selectedLevel===n?"clinic":"ghost"} onClick={()=>{setSelectedLevel(n);setSelectedTopic("");}}>Level {n}</Btn>)}</div>
-        {allowedLevels.length > 1 ? <p className="mt-1 text-xs text-muted">Swipe left for the next level, or right to return. You can also tap a level above.</p> : null}
       </div>
-      <div className="flex flex-wrap gap-2">
-        <Btn tone={showAllTopics?"clinic":"ghost"} onClick={()=>{setShowAllTopics(value=>!value);setSelectedTopic("");}}>{showAllTopics?"Show curriculum sections":"All Topics"}</Btn>
+      <div className="grid grid-cols-2 gap-2 rounded-xl bg-mist p-1" role="tablist" aria-label="Lesson view">
+        <button type="button" role="tab" aria-selected={!showAllTopics} onClick={()=>{setShowAllTopics(false);setSelectedTopic("");}} className={`min-h-11 rounded-lg px-3 text-sm font-bold ${!showAllTopics?"bg-clinic text-white shadow-sm":"text-ink"}`}>Sections</button>
+        <button type="button" role="tab" aria-selected={showAllTopics} onClick={()=>{setShowAllTopics(true);setSelectedTopic("");}} className={`min-h-11 rounded-lg px-3 text-sm font-bold ${showAllTopics?"bg-clinic text-white shadow-sm":"text-ink"}`}>All Topics</button>
       </div>
       {showAllTopics ? <div className="space-y-2">
-        <p className="text-xs text-muted">All published topics in one continuous list, drawn from the same curriculum sections below.</p>
         {allCurriculumTopics.map((item,index)=><button key={item.id} type="button" className="w-full rounded-xl border border-line bg-card px-4 py-3 text-left" onClick={()=>{setSelectedTopic(item.id);setShowAllTopics(false);}}>
           <span className="font-bold">{index+1}. {item.title}</span>
           <span className="mt-1 block text-xs text-muted">{curriculumSections.find(section=>section.id===item.parent_topic_id)?.title}</span>
@@ -730,8 +704,8 @@ export function BankDesk() {
   }, [me?.id]);
   const levelTopics = curriculumTopics.filter((item) => item.level === level);
   const selectedTopic = levelTopics.find((item) => item.name === topic);
-  if (!me) return null;
-  if (checkingStaff) return <Card><p className="text-sm">Verifying your Question Bank permissions…</p></Card>;
+  if (!me || me.role === "student") return null;
+  if (checkingStaff) return <Card><p className="text-sm">Verifying staff permissions…</p></Card>;
   if (!staff) return <Card><p className="text-sm">The Question Bank is a staff desk. Your signed-in account has no authorised staff grant.</p></Card>;
   return (
     <div className="space-y-3">
