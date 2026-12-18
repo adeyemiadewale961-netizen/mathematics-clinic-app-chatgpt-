@@ -1398,7 +1398,7 @@ export function NoticeScreen() {
     ...announcements.map((notice) => ({
       id: String(notice.id),
       source: "announcement" as const,
-      title: /ttt|timetable|alarm|reminder/i.test(String(notice.category ?? "") + " " + String((notice.payload as Record<string, unknown> | null)?.type ?? "")) ? "TTT" : String(notice.title ?? "Notification").replace(/^Mathematics Clinic\\s*(?:[·:—-]\\s*)?/i, "").trim() || "Notification",
+      title: /ttt|timetable|alarm|reminder/i.test(String(notice.category ?? "") + " " + String((notice.payload as Record<string, unknown> | null)?.type ?? "")) ? "TTT" : String(notice.title ?? "Notification").replace(/^Mathematics Clinic\s*(?:[·:—-]\s*)?/i, "").trim() || "Notification",
       category: String(notice.category ?? "general"),
       created_at: String(notice.created_at ?? notice.sent_at ?? notice.scheduled_for ?? ""),
       read_at: notice.read_at ? String(notice.read_at) : null,
@@ -1576,7 +1576,7 @@ export function NotificationDetailScreen({ id, source = "announcement" }: { id: 
   if (!notice) return null;
   const payload = notice.payload && typeof notice.payload === "object" ? notice.payload as Record<string, unknown> : {};
   const payloadType = String(payload.type ?? "");
-  const detailTitle = /ttt|timetable|alarm|reminder/i.test(String(notice.category ?? "") + " " + payloadType) ? "TTT" : String(notice.title ?? "Announcement").replace(/^Mathematics Clinic\\s*(?:[·:—-]\\s*)?/i, "").trim() || "Notification";
+  const detailTitle = /ttt|timetable|alarm|reminder/i.test(String(notice.category ?? "") + " " + payloadType) ? "TTT" : String(notice.title ?? "Announcement").replace(/^Mathematics Clinic\s*(?:[·:—-]\s*)?/i, "").trim() || "Notification";
   return (
     <div className="space-y-3">
       <Card>
