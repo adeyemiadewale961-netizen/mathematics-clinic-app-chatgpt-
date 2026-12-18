@@ -445,10 +445,9 @@ export const TABS: { id: TabId; label: string; feature: FeatureId; root: Screen 
   { id: "parents", label: "Parents", feature: "nav.parents", root: { name: "parents" } },
   { id: "mentees", label: "Teachers / Mentees", feature: "nav.mentees", root: { name: "mentees" } },
   { id: "research", label: "Research", feature: "nav.research", root: { name: "research" } },
-  { id: "formula", label: "Formula", feature: "nav.formula", root: { name: "formula" } },
 ];
 
-export const DEFAULT_MAIN_TABS: TabId[] = ["home", "lessons", "competitions", "difficult", "progress", "leaderboard", "research", "formula", "counselor", "assignments", "chat", "sponsor", "guide", "notifications", "ttt", "parents"];
+export const DEFAULT_MAIN_TABS: TabId[] = ["home", "lessons", "competitions", "difficult", "progress", "leaderboard", "research", "counselor", "chat", "sponsor", "guide", "notifications", "ttt", "parents"];
 export const DEFAULT_MORE_TABS: TabId[] = [];
 
 export const DEFAULT_HIDDEN_TABS: TabId[] = [];
