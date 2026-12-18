@@ -160,6 +160,37 @@ function DriveUsageMonitor() {
   );
 }
 
+
+function DirectorProfilePhotoMigration() {
+  const [pin, setPin] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+  const finalize = async () => {
+    if (!/^\\d{4}$/.test(pin)) { setError("Enter the Director's four-digit PIN."); return; }
+    if (!supabase) { setError("Secure Supabase connection is unavailable."); return; }
+    setBusy(true); setError(""); setMessage("");
+    try {
+      const { data, error: invokeError } = await supabase.functions.invoke("clinic-profile-photo-migrate", {
+        body: { action: "migrate_non_director_photos", director_pin: pin },
+      });
+      if (invokeError || data?.ok !== true) throw new Error(data?.error || invokeError?.message || "The picture move could not be finalized.");
+      setMessage(`Moved ${data.moved} non-Director profile picture(s) to Google Drive. The Director's picture remains in Supabase.`);
+      setPin("");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "The picture move failed.");
+    } finally { setBusy(false); }
+  };
+  return <Card>
+    <h3 className="font-semibold">Move existing profile pictures to Google Drive</h3>
+    <p className="mt-1 text-xs text-muted">This one-time action moves non-Director profile pictures into the private Mathematics Clinic Drive folder. The Director's picture is excluded and stays in Supabase. The old Supabase copy is removed only after Drive upload and the account record are confirmed.</p>
+    <Field type="password" inputMode="numeric" maxLength={4} value={pin} onChange={event => setPin(event.target.value.replace(/\\D/g, "").slice(0,4))} placeholder="Director's 4-digit PIN" aria-label="Director's four-digit PIN" />
+    {error ? <p role="alert" className="mt-2 text-sm text-miss">{error}</p> : null}
+    {message ? <p role="status" className="mt-2 text-sm font-semibold text-clinic">{message}</p> : null}
+    <Btn className="mt-3 w-full" disabled={busy || pin.length !== 4} onClick={() => void finalize()}>{busy ? "Moving pictures…" : "Use Director PIN to finalize move"}</Btn>
+  </Card>;
+}
+
 function AdvertAudioControls() {
   const [items, setItems] = useState<ClinicAdminAdvert[]>([]);
   const [loading, setLoading] = useState(true);
@@ -1018,6 +1049,7 @@ export function AdminScreen() {
           <h3 className="font-semibold">Google Drive vaults</h3>
           <p className="mt-1 text-sm text-muted">Additional vault settings are planning configuration. The live monitor above measures files actually stored in the connected Mathematics Clinic Drive folder.</p>
           <div className="mb-4"><DriveUsageMonitor /></div>
+          <div className="mb-4"><DirectorProfilePhotoMigration /></div>
           <div className="mt-3 space-y-3">
             {[...vaults].sort((a,b) => a.label.localeCompare(b.label)).map((vault) => (
               <VaultForm key={vault.id} vault={vault} onSave={saveVault} onRemove={() => removeVault(vault.id)} />
