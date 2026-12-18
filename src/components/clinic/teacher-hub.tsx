@@ -33,7 +33,7 @@ export function TeacherHub() {
   const invoke = useCallback(async (action: string, extra: Record<string, unknown> = {}) => {
     if (!supabase) throw new Error("Secure connection unavailable.");
     const { data, error } = await supabase.functions.invoke("clinic-mentor-links", { body: { action, ...extra } });
-    if (error || !data?.ok) { let detail=data?.error; try { if(!detail && error && "context" in error){const response=(error as {context?:Response}).context;if(response){const body=await response.clone().json().catch(()=>null);detail=body?.error||body?.message;}} } catch {} throw new Error(detail || "We could not reach the teacher-link service. Check your connection and try Refresh again."); }
+    if (error || !data?.ok) { let detail=data?.error; try { if(!detail && error && "context" in error){const response=(error as {context?:Response}).context;if(response){const body=await response.clone().json().catch(()=>null);detail=body?.error||body?.message;}} } catch { /* The response body may not be JSON; use the safe fallback message. */ } throw new Error(detail || "We could not reach the teacher-link service. Check your connection and try Refresh again."); }
     return data;
   }, []);
 
