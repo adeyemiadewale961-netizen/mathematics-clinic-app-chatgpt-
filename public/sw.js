@@ -1,4 +1,4 @@
-const CACHE_PREFIX = "mathematics-clinic-shell-v1";
+const CACHE_PREFIX = "mathematics-clinic-shell-v2";
 const APP_BASE = new URL("./", self.registration.scope);
 const SHELL_CACHE = CACHE_PREFIX + ":" + APP_BASE.pathname;
 
