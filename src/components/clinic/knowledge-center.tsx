@@ -11,10 +11,16 @@ type Fact = { id:string; title:string; body:string; explanation:string|null; aud
 const SECTIONS = ["Introduction to Algebraic Expressions","Algebra","Trigonometry","Geometry and Mensuration","Statistics and Probability","Calculus — A-Level / Advanced Level","Additional Topics — WAEC Extension"];
 const ROLES = ["student","teacher","parent"];
 const dayKey = () => new Intl.DateTimeFormat("en-CA",{timeZone:"Africa/Lagos"}).format(new Date());
+const BUILT_IN_MOTIVATION = [
+  { id: "time", label: "Time", body: "Time is one of your greatest resources. Use each study session wisely, begin now, and let today's effort make tomorrow easier." },
+  { id: "endurance", label: "Endurance", body: "Great progress takes patience. When a topic feels difficult, slow down, practise again, and keep moving forward one step at a time." },
+  { id: "perseverance", label: "Never give up", body: "A wrong answer is not the end of your story; it is a clue showing you what to learn next. Do not give up—try another method and keep going." },
+  { id: "study", label: "Study", body: "Study with purpose: understand the idea, work through examples, ask questions, and practise without rushing. Small lessons learned well become strong knowledge." },
+  { id: "consistency", label: "Consistency", body: "You do not have to do everything in one day. A little focused study every day builds confidence, skill, and lasting success." },
+];
 
 export function HomeKnowledgeTicker() {
   const me = useClinic(s=>s.me());
-  const setTab = useClinic(s=>s.setTab);
   const [formulas,setFormulas] = useState<Formula[]>([]);
   const [messages,setMessages] = useState<BannerMessage[]>([]);
   const [index,setIndex] = useState(0);
@@ -48,17 +54,14 @@ export function HomeKnowledgeTicker() {
   },[me?.id,me?.role,me?.level]);
   const items=useMemo(()=>[
     ...formulas.map(f=>({kind:"formula" as const,id:f.id,label:f.title,body:f.expression,sub:f.topic+" · "+(f.subtopic||f.section_title),seconds:8})),
-    ...messages.map(m=>({kind:"message" as const,id:m.id,label:m.message_type==="notification"?"Clinic notice":"Motivation",body:m.message,sub:"Mathematics Clinic",seconds:6}))
+    ...messages.map(m=>({kind:"message" as const,id:m.id,label:m.message_type==="notification"?"Clinic notice":"Motivation",body:m.message,sub:"Mathematics Clinic",seconds:6})),
+    ...BUILT_IN_MOTIVATION.map(m=>({kind:"message" as const,id:"built-in-"+m.id,label:"Motivation · "+m.label,body:m.body,sub:"Keep learning. Keep growing.",seconds:8}))
   ],[formulas,messages]);
   useEffect(()=>{if(items.length<2)return;const timer=window.setTimeout(()=>{setDirection(1);setIndex(n=>(n+1)%items.length);},6000);return()=>window.clearTimeout(timer);},[items,index]);
   if(!items.length)return <div className="overflow-hidden rounded-xl border border-line bg-mist px-3 py-2 text-center text-sm font-semibold text-navy">Let inspiration find expression. Keep learning, keep growing.</div>;
   const item=items[index%items.length];
   const move=(step:number)=>{setDirection(step);setIndex(n=>(n+step+items.length)%items.length);};
-  return <><style>{`@keyframes mc-banner-enter-next{from{opacity:0;transform:translateX(28px)}to{opacity:1;transform:translateX(0)}}@keyframes mc-banner-enter-prev{from{opacity:0;transform:translateX(-28px)}to{opacity:1;transform:translateX(0)}}.mc-banner-next{animation:mc-banner-enter-next .28s ease-out}.mc-banner-prev{animation:mc-banner-enter-prev .28s ease-out}`}</style><button type="button" className="w-full rounded-xl border border-clinic/30 bg-mist px-3 py-3 text-left touch-pan-y select-none" onPointerDown={e=>{swipeStart.current=e.clientX;suppressClick.current=false;}} onPointerUp={e=>{if(swipeStart.current===null)return;const delta=e.clientX-swipeStart.current;swipeStart.current=null;if(Math.abs(delta)>40){suppressClick.current=true;move(delta<0?1:-1);}}} onPointerCancel={()=>{swipeStart.current=null;}} onClick={()=>{
-    if(suppressClick.current){suppressClick.current=false;return;}
-    if(item.kind==="formula"){try{localStorage.setItem("mc-formula-target",item.id);}catch{/* Continue without a remembered formula target if storage is unavailable. */}}
-    if(item.kind==="formula")setTab("formula");
-  }} aria-label="Swipe left for the next message or right for the previous message">
+  return <><style>{`@keyframes mc-banner-enter-next{from{opacity:0;transform:translateX(28px)}to{opacity:1;transform:translateX(0)}}@keyframes mc-banner-enter-prev{from{opacity:0;transform:translateX(-28px)}to{opacity:1;transform:translateX(0)}}.mc-banner-next{animation:mc-banner-enter-next .28s ease-out}.mc-banner-prev{animation:mc-banner-enter-prev .28s ease-out}`}</style><button type="button" className="w-full rounded-xl border border-clinic/30 bg-mist px-3 py-3 text-left touch-pan-y select-none" onPointerDown={e=>{swipeStart.current=e.clientX;suppressClick.current=false;}} onPointerUp={e=>{if(swipeStart.current===null)return;const delta=e.clientX-swipeStart.current;swipeStart.current=null;if(Math.abs(delta)>40){suppressClick.current=true;move(delta<0?1:-1);}}} onPointerCancel={()=>{swipeStart.current=null;}} aria-label="Swipe left for the next message or right for the previous message">
     <div key={item.kind+item.id} className={direction>0?"mc-banner-next":"mc-banner-prev"}>
       <div className="flex items-center gap-2"><span className="shrink-0 rounded-full bg-clinic/10 px-2 py-1 text-[10px] font-extrabold uppercase text-clinic">{item.kind==="formula"?"Formula":"Clinic message"}</span><span className="min-w-0 flex-1 truncate text-xs font-bold text-navy">{item.sub}</span><span className="shrink-0 text-[10px] text-muted">{items.length>1?"Swipe to browse":"Mathematics Clinic"}</span></div>
       <p className="mt-2 whitespace-normal break-words text-sm font-extrabold leading-relaxed text-navy">{item.body}</p>
