@@ -62,10 +62,12 @@ export function PrayerTimeScreen() {
   }, []);
 
   const categoryOf = (videoId: string) => categories.find((item) => item.video_id === videoId)?.category || "General";
-  const visibleVideos = useMemo(() => {
-    const list = preferred === "All prayers" ? videos : videos.filter((video) => categoryOf(video.id) === preferred);
-    return list;
-  }, [videos, categories, preferred]);
+  // Only videos explicitly assigned by the Global Director appear in members' prayer library.
+  const prayerVideos = useMemo(() => videos.filter((video) => categories.some((item) => item.video_id === video.id)), [videos, categories]);
+  const visibleVideos = useMemo(() => preferred === "All prayers"
+    ? prayerVideos
+    : prayerVideos.filter((video) => categoryOf(video.id) === preferred), [prayerVideos, categories, preferred]);
+  const unassignedVideos = useMemo(() => videos.filter((video) => !categories.some((item) => item.video_id === video.id)), [videos, categories]);
 
   useEffect(() => {
     if (!visibleVideos.length) { setSelected(""); return; }
@@ -153,6 +155,22 @@ export function PrayerTimeScreen() {
         </div> : null}
       </Card>)}
     </div>
+    {isDirector && unassignedVideos.length ? <div className="space-y-2">
+      <h3 className="font-semibold">Add official channel videos to the prayer library</h3>
+      <p className="text-xs text-muted">Only videos you add here will be shown to students, parents and teachers as prayers.</p>
+      <div className="grid grid-cols-2 gap-2">
+        {unassignedVideos.map((video) => <Card key={video.id} className="p-2">
+          <div className="aspect-video overflow-hidden rounded-lg bg-black">
+            {video.thumbnail ? <img src={video.thumbnail} alt="" className="h-full w-full object-cover"/> : null}
+          </div>
+          <p className="mt-2 line-clamp-2 text-xs font-bold">{video.title}</p>
+          <select className="mt-2 min-h-9 w-full rounded-lg border border-line bg-card px-2 text-xs" value={categoryDraft} onChange={(event) => setCategoryDraft(event.target.value)}>
+            {CATEGORIES.map((category) => <option key={category}>{category}</option>)}
+          </select>
+          <Btn className="mt-1 w-full" tone="paper" disabled={savingId === video.id} onClick={() => void saveCategory(video.id)}>{savingId === video.id ? "Saving…" : "Add to prayer library"}</Btn>
+        </Card>)}
+      </div>
+    </div> : null}
     {error ? <p role="alert" className="text-sm text-miss">{error}</p> : null}
     {isDirector ? <Card><p className="flex items-center gap-2 text-sm font-semibold"><Settings2 className="size-4"/> Director controls</p><p className="mt-1 text-xs text-muted">Assign official channel videos to prayer categories. Only the Global Director can save category assignments.</p></Card> : null}
   </div>;
