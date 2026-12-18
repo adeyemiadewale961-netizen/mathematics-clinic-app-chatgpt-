@@ -96,3 +96,8 @@ verify_jwt = true
 # Meta webhook requests are authenticated by the X-Hub-Signature-256 HMAC in the handler.
 [functions.clinic-pin-recovery]
 verify_jwt = false
+
+
+# Authenticated global staff can inspect app-folder and account-level Drive storage usage.
+[functions.clinic-drive-usage]
+verify_jwt = true
