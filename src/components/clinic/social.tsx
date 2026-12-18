@@ -1398,7 +1398,7 @@ export function NoticeScreen() {
     ...announcements.map((notice) => ({
       id: String(notice.id),
       source: "announcement" as const,
-      title: String(notice.title ?? "Notification"),
+      title: String(notice.title ?? "Notification").replace(/^Mathematics Clinic\\s*(?:[·:—-]\\s*)?/i, "").trim() || (String(notice.category ?? "").toLowerCase().includes("ttt") ? "TTT" : "Notification"),
       category: String(notice.category ?? "general"),
       created_at: String(notice.created_at ?? notice.sent_at ?? notice.scheduled_for ?? ""),
       read_at: notice.read_at ? String(notice.read_at) : null,
