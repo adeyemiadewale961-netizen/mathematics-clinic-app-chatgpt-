@@ -123,7 +123,7 @@ export function HomeScreen() {
         : [];
   return <div className="space-y-3">
     {sections.length ? <div className="grid grid-cols-3 gap-1 rounded-xl bg-mist p-1" aria-label="Home sections">
-      {sections.map(item=><button key={item.id} type="button" onClick={()=>setSection(item.id)} className={"min-h-11 rounded-lg border-2 px-2 text-xs font-extrabold "+(section===item.id?"border-[#0c2461] bg-[#0c2461] text-white shadow-sm":"border-[#0c2461] bg-white text-[#0c2461]")}>{item.label}</button>)}
+      {sections.map(item=><button key={item.id} type="button" aria-pressed={section===item.id} onClick={()=>setSection(item.id)} className={"min-h-11 rounded-lg border-2 px-2 text-xs font-extrabold transition-colors "+(section===item.id?"border-clinic bg-clinic text-white shadow-md":"border-line bg-card text-ink")}>{item.label}</button>)}
     </div> : null}
     {section==="parent" ? <FamilyHub/> : section==="teacher" ? <TeacherHub/> : <HomeDashboard/>}
   </div>;
@@ -284,7 +284,7 @@ function HomeDashboard() {
           </button>
         ) : null}
       </Shown>
-      <HomeKnowledgeTicker />\n      <StudentDoYouKnowPopup />\n      <div className="grid grid-cols-2 gap-2">\n        <button type="button" className="rounded-xl border border-line bg-card px-3 py-3 text-sm font-bold text-navy" onClick={() => setTab("formula")}>Formula Menu · Browse by topic</button>\n        {me.role === "lead" ? <button type="button" className="rounded-xl border border-line bg-card px-3 py-3 text-sm font-bold text-clinic" onClick={() => push({ name: "knowledge-admin" })}>Knowledge & Notification Studio</button> : null}\n      </div>
+      <HomeKnowledgeTicker />\n      <StudentDoYouKnowPopup />\n      {me.role === "lead" ? <button type="button" className="w-full rounded-xl border border-line bg-card px-3 py-3 text-sm font-bold text-clinic" onClick={() => push({ name: "knowledge-admin" })}>Knowledge & Notification Studio</button> : null}
       <Shown id="home.grid">
         <p className="mb-2 text-sm font-semibold">Services</p>
         <CustomerMenuGrid
