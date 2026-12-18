@@ -347,10 +347,10 @@ export function Shell({ children }: { children: ReactNode }) {
     return () => { live = false; window.removeEventListener("mc-menu-layout-updated", update); };
   }, []);
   const forcedRelationshipTabs: TabId[] = [];
-  const tabs = [...menuMain, ...menuMore.filter((id) => !menuMain.includes(id)), ...forcedRelationshipTabs, ...(!menuMain.includes("formula") && !menuMore.includes("formula") && !menuHidden.includes("formula") ? ["formula" as TabId] : [])]
+  const tabs = [...menuMain, ...menuMore.filter((id) => !menuMain.includes(id)), ...forcedRelationshipTabs]
     .filter((id, index, all) => all.indexOf(id) === index)
     .map((id) => TABS.find((tab) => tab.id === id))
-    .filter((tab): tab is (typeof TABS)[number] => Boolean(tab && tab.id !== "more" && tab.id !== "parents" && tab.id !== "mentees" && (!menuHidden.includes(tab.id) || forcedRelationshipTabs.includes(tab.id)) && shown(tab.feature) && (tab.id !== "sponsor" || me?.role !== "student")))
+    .filter((tab): tab is (typeof TABS)[number] => Boolean(tab && tab.id !== "more" && tab.id !== "parents" && tab.id !== "mentees" && tab.id !== "formula" && (tab.id !== "assignments" || me?.role === "lead") && (!menuHidden.includes(tab.id) || forcedRelationshipTabs.includes(tab.id)) && shown(tab.feature) && (tab.id !== "sponsor" || me?.role !== "student")))
     .map((tab) => tab.id === "parents" ? { ...tab, label: me?.role === "parent" ? "Children" : "Parents" } : tab.id === "mentees" ? { ...tab, label: me?.role === "teacher" ? "Mentees" : "Teachers" } : tab.id === "lessons" ? { ...tab, label: me?.role === "student" ? "Lessons" : "Academic" } : tab.id === "difficult" ? { ...tab, label: "Submit" } : tab);
   const [progressReminderDay, setProgressReminderDay] = useState(() => new Intl.DateTimeFormat("en-NG", { timeZone: "Africa/Lagos", weekday: "short" }).format(new Date()));
   useEffect(() => {
