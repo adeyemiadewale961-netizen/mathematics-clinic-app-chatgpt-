@@ -120,6 +120,59 @@ Deno.serve(async (request: Request) => {
     const requestedTopics = Array.isArray(body.topics)
       ? [...new Set(body.topics.filter((value: unknown) => typeof value === "string").map((value: string) => value.trim().toLocaleUpperCase()).filter(Boolean))].slice(0, 20)
       : [];
+    // For watched-lesson Practice Now, use previous answer history to put the
+    // learner's weakest watched topics first. If history is unavailable, keep
+    // the normal random selection rather than blocking practice.
+    const weakTopicRanks = new Map<string, number>();
+    if (body.prioritize_weak_topics === true && requestedTopics.length) {
+      const { data: pastAttempts, error: historyError } = await db.from("mc_practice_attempts")
+        .select("responses").eq("user_id", userId).order("started_at", { ascending: false }).limit(50);
+      if (!historyError && pastAttempts?.length) {
+        const historyRows: Array<{ questionId: string; correct: boolean }> = [];
+        for (const attempt of pastAttempts) {
+          const responses = attempt.responses && typeof attempt.responses === "object" && !Array.isArray(attempt.responses)
+            ? attempt.responses as Record<string, { is_correct?: unknown }>
+            : {};
+          for (const [questionId, response] of Object.entries(responses)) {
+            if (typeof response?.is_correct === "boolean") historyRows.push({ questionId, correct: response.is_correct });
+          }
+        }
+        const historyIds = [...new Set(historyRows.map((row) => row.questionId))].slice(0, 1000);
+        if (historyIds.length) {
+          const { data: historyQuestions, error: historyQuestionsError } = await db.from("mc_question_bank")
+            .select("id,topic,subtopic,additional_topics").in("id", historyIds);
+          if (!historyQuestionsError) {
+            const historyById = new Map<string, Array<{ correct: boolean }>>();
+            for (const row of historyRows) {
+              const list = historyById.get(row.questionId) ?? [];
+              list.push({ correct: row.correct });
+              historyById.set(row.questionId, list);
+            }
+            const metrics = new Map<string, { correct: number; total: number }>();
+            for (const question of historyQuestions ?? []) {
+              const responses = historyById.get(String(question.id)) ?? [];
+              const topicKeys = [...new Set([question.topic, question.subtopic, ...(Array.isArray(question.additional_topics) ? question.additional_topics : [])]
+                .map((value) => String(value ?? "").trim().toLocaleUpperCase()).filter(Boolean))];
+              for (const key of topicKeys) {
+                if (!requestedTopics.includes(key)) continue;
+                const current = metrics.get(key) ?? { correct: 0, total: 0 };
+                for (const response of responses) {
+                  current.total += 1;
+                  if (response.correct) current.correct += 1;
+                }
+                metrics.set(key, current);
+              }
+            }
+            const weakestFirst = [...metrics.entries()].sort((a, b) => {
+              const accuracyA = a[1].total ? a[1].correct / a[1].total : 1;
+              const accuracyB = b[1].total ? b[1].correct / b[1].total : 1;
+              return accuracyA - accuracyB || b[1].total - a[1].total;
+            });
+            weakestFirst.forEach(([topic], index) => weakTopicRanks.set(topic, index));
+          }
+        }
+      }
+    }
     const { data: questions, error } = await db.from("mc_question_bank")
       .select("id,level,topic,subtopic,additional_topics,prompt,options,exam_type,exam_year,source_question_number,source_part,difficulty,tags")
       .eq("status", "approved").or(`level.eq.${level},additional_levels.cs.{${level}}`).limit(1000);
@@ -135,6 +188,14 @@ Deno.serve(async (request: Request) => {
     for (let i = safe.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
       [safe[i], safe[j]] = [safe[j], safe[i]];
+    }
+    if (weakTopicRanks.size) {
+      const topicRank = (question: { topic: string; subtopic?: string | null; additional_topics?: string[] | null }) => {
+        const keys = [question.topic, question.subtopic, ...(question.additional_topics ?? [])]
+          .map((value) => String(value ?? "").trim().toLocaleUpperCase());
+        return Math.min(...keys.map((key) => weakTopicRanks.get(key) ?? Number.MAX_SAFE_INTEGER));
+      };
+      safe.sort((a, b) => topicRank(a) - topicRank(b));
     }
     const selected = safe.slice(0, count);
     if (!selected.length) return json({ error: requestedTopics.length ? "There are no approved questions for the selected topics at this level." : "There are no approved questions available at this level." }, 404);

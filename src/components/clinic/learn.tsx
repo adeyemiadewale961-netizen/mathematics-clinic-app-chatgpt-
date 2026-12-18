@@ -405,7 +405,7 @@ function CloudPractice({ level, topicMode = false, watchedOnly = false }: { leve
   }, [topicMode, topicOptions]);
   const start = async () => {
     setBusy(true); setError("");
-    try { if ((topicMode || watchedOnly) && !selectedTopicIds.length) throw new Error(watchedOnly ? "Watch a Mathematics Clinic lesson first. Practice Now will then use questions from its topic." : "Choose at least one topic or subtopic before starting."); const selectedTitles = selectedTopicIds.map((value) => value.startsWith("topic:") ? value.slice(6) : value.startsWith("subtopic:") ? value.slice(9) : value); const next = await startServerPractice({level,count:topicMode?100:5,topics:selectedTitles}); setPaper(next); setCursor(0); setPicked(null); setResult(null); setFinalScore(0); setWrittenSolution(""); setVideoSolution(null); setSolutionNote(""); }
+    try { if ((topicMode || watchedOnly) && !selectedTopicIds.length) throw new Error(watchedOnly ? "Watch a Mathematics Clinic lesson first. Practice Now will then use questions from its topic." : "Choose at least one topic or subtopic before starting."); const selectedTitles = selectedTopicIds.map((value) => value.startsWith("topic:") ? value.slice(6) : value.startsWith("subtopic:") ? value.slice(9) : value); const next = await startServerPractice({level,count:topicMode?100:5,topics:selectedTitles,prioritizeWeakTopics:watchedOnly}); setPaper(next); setCursor(0); setPicked(null); setResult(null); setFinalScore(0); setWrittenSolution(""); setVideoSolution(null); setSolutionNote(""); }
     catch (e) { setError(e instanceof Error ? e.message : "Secure practice could not start."); }
     finally { setBusy(false); }
   };

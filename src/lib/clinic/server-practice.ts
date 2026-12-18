@@ -48,6 +48,7 @@ export async function startServerPractice(input: {
   level: 1 | 2 | 3;
   count?: number;
   topics?: string[];
+  prioritizeWeakTopics?: boolean;
 }): Promise<ServerPracticeStart> {
   if (!supabase) throw new Error(unavailableMessage());
   const count = input.count ?? 10;
@@ -56,7 +57,7 @@ export async function startServerPractice(input: {
   }
 
   const { data, error } = await supabase.functions.invoke("practice-session", {
-    body: { action: "start", level: input.level, count, topics: (input.topics ?? []).slice(0, 20) },
+    body: { action: "start", level: input.level, count, topics: (input.topics ?? []).slice(0, 20), prioritize_weak_topics: input.prioritizeWeakTopics === true },
   });
   if (error) throw new Error(error.message || "Practice could not be started.");
   if (
