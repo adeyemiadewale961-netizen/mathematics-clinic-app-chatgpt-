@@ -28,13 +28,28 @@ jobs:
         run: npm ci
       - name: Apply non-breaking security updates
         run: npm audit fix
-      - name: Run application checks
+      - name: TypeScript validation
+        run: npm run typecheck
+      - name: Authentication invariants
         run: |
-          npm run typecheck
+          npm run dev -- --host 127.0.0.1 --port 8080 > /tmp/clinic-vite.log 2>&1 &
+          echo $! > /tmp/clinic-vite.pid
+          for i in $(seq 1 30); do
+            if curl --silent --fail http://127.0.0.1:8080/__app-env > /dev/null; then break; fi
+            sleep 2
+          done
+          curl --fail http://127.0.0.1:8080/__app-env
           npm run check:auth
-          npm test
-          npm run lint
-          npm run build:web
+          kill "$(cat /tmp/clinic-vite.pid)" || true
+      - name: Automated tests
+        run: npm test
+      - name: Lint
+        run: npm run lint
+      - name: Production web build
+        run: npm run build:web
+        env:
+          VITE_SUPABASE_URL: https://mqykebttvxfwrtcyfpdf.supabase.co
+          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.VITE_SUPABASE_PUBLISHABLE_KEY }}
       - name: Verify no audit findings remain
         run: npm audit --audit-level=low
       - name: Commit verified dependency updates
