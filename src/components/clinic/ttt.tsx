@@ -56,7 +56,7 @@ function syncNativeTTTAlarms(userId: string, slots: Slot[], learnerName?: string
   const prefix = "mc-ttt-" + userId + "-";
   const now = new Date();
   // Install an hourly TTT check-in from 6 a.m. through 10 p.m.
-  // Weekday school hours (7 a.m.–2:59 p.m.) are deliberately excluded.
+  // Mon–Wed school hours (8 a.m.–1:59 p.m.) and Friday school hours (8 a.m.–12:59 p.m.) are excluded. Thursday alarms continue through school hours.
   const activeSlots: Slot[] = Array.from({ length: 7 }, (_, day) =>
     Array.from({ length: 17 }, (_, index) => {
       const hour = index + 6;
@@ -76,7 +76,7 @@ function syncNativeTTTAlarms(userId: string, slots: Slot[], learnerName?: string
             enabled: true,
             timezone: "Africa/Lagos",
           } as Slot;
-    }).filter((slot) => !(day >= 1 && day <= 5 && slot.hour_of_day >= 7 && slot.hour_of_day < 15))
+    }).filter((slot) => !((day >= 1 && day <= 3 && slot.hour_of_day >= 8 && slot.hour_of_day < 14) || (day === 5 && slot.hour_of_day >= 8 && slot.hour_of_day < 13)))
   ).flat().sort((a, b) => a.day_of_week - b.day_of_week || a.hour_of_day - b.hour_of_day);
   const validIds = new Set(activeSlots.map((slot) => prefix + slot.day_of_week + "-" + slot.hour_of_day));
   try {
