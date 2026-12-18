@@ -523,9 +523,21 @@ export async function uploadClinicDriveMedia(file: File, kind: "advert_video" | 
   form.set("kind", kind);
   form.set("file", file);
   if (advertId) form.set("advert_id", advertId);
-  const response = await fetch(`${import.meta.env.VITE_SUPABASE_URL?.trim() || "https://mqykebttvxfwrtcyfpdf.supabase.co"}/functions/v1/clinic-drive-media`, {
-    method: "POST", headers: { Authorization: `Bearer ${token}` }, body: form,
-  });
+  const endpoint = `${import.meta.env.VITE_SUPABASE_URL?.trim() || "https://mqykebttvxfwrtcyfpdf.supabase.co"}/functions/v1/clinic-drive-media`;
+  let response: Response;
+  try {
+    response = await fetch(endpoint, {
+      method: "POST", headers: { Authorization: `Bearer ${token}` }, body: form,
+    });
+  } catch (cause) {
+    if (kind === "advert_video") {
+      const report = new FormData();
+      report.set("action", "report_upload_failure");
+      report.set("failure_message", cause instanceof Error ? cause.message : "Network interruption during upload.");
+      try { await fetch(endpoint, { method: "POST", headers: { Authorization: `Bearer ${token}` }, body: report }); } catch { /* No connection is available to send the failure report yet. */ }
+    }
+    throw new Error("The upload connection was interrupted. The app attempted to alert the administrator; please reconnect and try again.");
+  }
   const result = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(result.error ?? "Drive upload failed.");
   return result.media as { id: string; file_name: string; mime_type: string; size_bytes: number; review_status: string; created_at: string };
