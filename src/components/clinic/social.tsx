@@ -1401,7 +1401,7 @@ export function NoticeScreen() {
     ...securityNotices.map((notice) => ({
       id: notice.id, source: "security" as const,
       title: notice.event_type === "pin_login_locked" ? "Account temporarily locked" : "Unsuccessful sign-in attempt",
-      category: "security", created_at: notice.created_at, read_at: notice.read_at, important: true, group: "security",
+      category: "security", created_at: notice.created_at, read_at: notice.read_at, important: true, severity: "", group: "security",
     })),
   ].sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
 
