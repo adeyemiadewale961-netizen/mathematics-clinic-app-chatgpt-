@@ -122,7 +122,7 @@ export function HomeScreen() {
         : [];
   return <div className="space-y-3">
     {sections.length ? <div className="grid grid-cols-3 gap-1 rounded-xl bg-mist p-1" aria-label="Home sections">
-      {sections.map(item=><button key={item.id} type="button" onClick={()=>setSection(item.id)} className={"min-h-10 rounded-lg px-2 text-xs font-bold "+(section===item.id?"bg-navy text-white":"text-ink")}>{item.label}</button>)}
+      {sections.map(item=><button key={item.id} type="button" onClick={()=>setSection(item.id)} className={"min-h-11 rounded-lg border-2 px-2 text-xs font-extrabold "+(section===item.id?"border-[#0c2461] bg-[#0c2461] text-white shadow-sm":"border-[#0c2461] bg-white text-[#0c2461]")}>{item.label}</button>)}
     </div> : null}
     {section==="parent" ? <FamilyHub/> : section==="teacher" ? <TeacherHub/> : <HomeDashboard/>}
   </div>;
@@ -197,7 +197,7 @@ function HomeDashboard() {
     <div className="space-y-2.5">
       <div className="flex items-center justify-between px-1" aria-label={roleLabel}>
         <p className="text-xs font-extrabold uppercase tracking-wide text-clinic">{roleLabel}</p>
-        <p className="text-[10px] font-semibold text-muted">Mathematics Clinic</p>
+        
       </div>
       {recallTarget ? (
         <div className="rounded-2xl border border-clinic/40 bg-card px-4 py-3" onTouchStart={(event) => { recallTouchStart.current = event.touches[0]?.clientX ?? null; }} onTouchEnd={(event) => { const start = recallTouchStart.current; const end = event.changedTouches[0]?.clientX; if (start !== null && end !== undefined && Math.abs(end - start) > 65) dismissRecall(); recallTouchStart.current = null; }}>
