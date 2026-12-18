@@ -133,6 +133,7 @@ export function Charge({
   screen,
   className = "",
   onOpen,
+  adminOnly = true,
   children,
 }: {
   text: string;
@@ -140,9 +141,12 @@ export function Charge({
   screen?: Screen;
   className?: string;
   onOpen?: () => void;
+  adminOnly?: boolean;
   children: ReactNode;
 }) {
   const openMenu = useChargeMenu();
+  const me = useClinic((s) => s.me());
+  const isGlobalAdmin = Boolean(me && ["director", "admin", "lead", "lead_admin", "manager"].includes(me.role));
   const timer = useRef<number>(0);
   const long = useRef(false);
   const [hot, setHot] = useState(false);
@@ -157,6 +161,7 @@ export function Charge({
       className={`relative ${className}`}
       onPointerDown={(event) => {
         long.current = false;
+        if (adminOnly && !isGlobalAdmin) return;
         const target = event.target as HTMLElement;
         const selectionTarget = target.closest("input, textarea, select, button, a, [contenteditable='true'], [contenteditable=''], .allow-text-selection");
         if (selectionTarget) return;
