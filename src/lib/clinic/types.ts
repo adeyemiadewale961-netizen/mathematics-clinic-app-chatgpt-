@@ -437,7 +437,7 @@ export const TABS: { id: TabId; label: string; feature: FeatureId; root: Screen 
   { id: "chat", label: "Maths Room", feature: "nav.chat", root: { name: "chat" } },
   { id: "counselor", label: "Counselling", feature: "nav.counselor", root: { name: "counselor" } },
   { id: "sponsor", label: "Ads", feature: "nav.sponsor", root: { name: "sponsor" } },
-  { id: "guide", label: "How To", feature: "nav.guide", root: { name: "guide" } },
+  { id: "guide", label: "App Guide", feature: "nav.guide", root: { name: "guide" } },
   { id: "notifications", label: "Notifications", feature: "nav.notifications", root: { name: "notifications" } },
   { id: "progress", label: "Progress Report", feature: "nav.progress", root: { name: "progress" } },
   { id: "leaderboard", label: "Leaderboard", feature: "nav.leaderboard", root: { name: "leaderboard" } },
