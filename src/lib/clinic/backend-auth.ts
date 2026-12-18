@@ -632,7 +632,7 @@ export async function downloadApprovedStudentAdvertMedia(mediaId: string): Promi
 async function clinicDriveMediaBlobAction(fields: Record<string, string>): Promise<Blob> {
   if (!supabase) throw new Error("Drive media service is not configured.");
   const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
-  if (errorSession(sessionError)) throw sessionError;
+  if (sessionError) throw sessionError;
   const token = sessionData.session?.access_token;
   if (!token) throw new Error("Sign in before accessing your approved video.");
   const form = new FormData();
