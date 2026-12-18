@@ -261,7 +261,7 @@ export function Shell({ children }: { children: ReactNode }) {
     if (!taskbar || !activeItem) return;
     const left = activeItem.offsetLeft - (taskbar.clientWidth - activeItem.clientWidth) / 2;
     taskbar.scrollTo({ left: Math.max(0, left), behavior: "smooth" });
-  }, [activeTab, tabs.length]);
+  }, [activeTab]);
   const staffTriggered = useRef(false);
 
   useEffect(() => {
