@@ -10,6 +10,7 @@ import {
   Trophy,
   Users,
   Video,
+  HandHeart,
 } from "lucide-react";
 import { Area, Btn, Card, Charge, Killed, Shown, SmilePop } from "@/components/clinic/chrome";
 import { playCorrect, playWrong } from "@/lib/clinic/audio";
@@ -188,6 +189,7 @@ function HomeDashboard() {
 
   const tiles: { feature: typeof import("@/lib/clinic/types").FEATURES[number]["id"]; label: string; icon: typeof Trophy; screen?: Screen; tab?: typeof import("@/lib/clinic/types").TABS[number]["id"] }[] = [
     { feature: "nav.difficult", label: "Submit Difficult Assignment", icon: BookOpen, screen: { name: "difficult-assignment" } },
+    { feature: "nav.home", label: "Prayer Time", icon: HandHeart, screen: { name: "prayer-time" } },
     { feature: "nav.chat", label: "Chat", icon: MessagesSquare, tab: "chat" },
     { feature: "nav.counselor", label: "Customer Care", icon: HeartHandshake, tab: "counselor" },
     { feature: "nav.home", label: "Share what you learned", icon: Video, screen: { name: "share-what-learned" } },
