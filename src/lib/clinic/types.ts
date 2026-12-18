@@ -88,6 +88,7 @@ export type FeatureId = (typeof FEATURES)[number]["id"];
 
 export type Screen =
   | { name: "home" }
+  | { name: "prayer-time" }
   | { name: "more" }
   | { name: "formula" }
   | { name: "knowledge-admin" }
