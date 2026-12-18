@@ -25,16 +25,14 @@ Deno.serve(async (req: Request) => {
   if (!jwt) return reply({ error: "Please sign in to browse the official Clinic video library." }, 401);
   const url = Deno.env.get("SUPABASE_URL");
   const anon = Deno.env.get("SUPABASE_ANON_KEY");
-  const service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
   const apiKey = Deno.env.get("YOUTUBE_API_KEY");
-  if (!url || !anon || !service || !apiKey) return reply({ error: "YouTube video library is not configured on the secure backend." }, 503);
+  if (!url || !anon || !apiKey) return reply({ error: "YouTube video library is not configured on the secure backend." }, 503);
 
   const authClient = createClient(url, anon, { auth: { persistSession: false, autoRefreshToken: false } });
   const { data: auth, error: authError } = await authClient.auth.getUser(jwt);
   if (authError || !auth.user) return reply({ error: "Your sign-in session has expired." }, 401);
   // This endpoint exposes only public uploads from the official channel.
   // Any authenticated Clinic member may browse; no channel-management action is performed here.
-  const db = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } });
 
 
   let body: { page_token?: unknown };
