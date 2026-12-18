@@ -282,7 +282,7 @@ function Screens() {
     case "home":
       return <HomeScreen />;
     case "more":
-      return <MoreScreen />;
+      return <HomeScreen />;
     case "difficult-assignment":
       return <DifficultAssignmentScreen />;
     case "practice":
