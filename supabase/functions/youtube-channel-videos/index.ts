@@ -32,7 +32,6 @@ Deno.serve(async (req: Request) => {
   const authClient = createClient(url, anon, { auth: { persistSession: false, autoRefreshToken: false } });
   const { data: auth, error: authError } = await authClient.auth.getUser(jwt);
   if (authError || !auth.user) return reply({ error: "Your sign-in session has expired." }, 401);
-  const db = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } });
   // This endpoint exposes only public uploads from the official channel.
   // Any authenticated Clinic member may browse; no channel-management action is performed here.
   const db = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } });
