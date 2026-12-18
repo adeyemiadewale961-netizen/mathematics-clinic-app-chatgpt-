@@ -1398,7 +1398,7 @@ export function NoticeScreen() {
     ...announcements.map((notice) => ({
       id: String(notice.id),
       source: "announcement" as const,
-      title: String(notice.title ?? "Notification").replace(/^Mathematics Clinic\\s*(?:[·:—-]\\s*)?/i, "").trim() || (String(notice.category ?? "").toLowerCase().includes("ttt") ? "TTT" : "Notification"),
+      title: /ttt|timetable|alarm|reminder/i.test(String(notice.category ?? "") + " " + String((notice.payload as Record<string, unknown> | null)?.type ?? "")) ? "TTT" : String(notice.title ?? "Notification").replace(/^Mathematics Clinic\\s*(?:[·:—-]\\s*)?/i, "").trim() || "Notification",
       category: String(notice.category ?? "general"),
       created_at: String(notice.created_at ?? notice.sent_at ?? notice.scheduled_for ?? ""),
       read_at: notice.read_at ? String(notice.read_at) : null,
@@ -1576,11 +1576,12 @@ export function NotificationDetailScreen({ id, source = "announcement" }: { id: 
   if (!notice) return null;
   const payload = notice.payload && typeof notice.payload === "object" ? notice.payload as Record<string, unknown> : {};
   const payloadType = String(payload.type ?? "");
+  const detailTitle = /ttt|timetable|alarm|reminder/i.test(String(notice.category ?? "") + " " + payloadType) ? "TTT" : String(notice.title ?? "Announcement").replace(/^Mathematics Clinic\\s*(?:[·:—-]\\s*)?/i, "").trim() || "Notification";
   return (
     <div className="space-y-3">
       <Card>
         <div className="flex items-center justify-between gap-2"><p className="text-xs font-bold uppercase tracking-wide text-clinic">{String(notice.category ?? "General")}</p>{notice.is_important === true || payload.is_important === true ? <span className="rounded-full bg-miss/10 px-2 py-1 text-[10px] font-bold text-miss">IMPORTANT</span> : null}</div>
-        <h2 className="mt-2 font-display text-2xl text-navy">{String(notice.title ?? "Announcement").replace(/^Mathematics Clinic\\s*(?:[·:—-]\\s*)?/i, "").trim() || "Notification"}</h2>
+        <h2 className="mt-2 font-display text-2xl text-navy">{detailTitle}</h2>
         <p className="mt-2 text-xs text-muted">{notice.created_at ? new Date(String(notice.created_at)).toLocaleString() : ""}</p>
         <div className="mt-4 whitespace-pre-wrap break-words text-sm leading-relaxed text-ink">{String(notice.body ?? "")}</div>
         <p className="mt-4 text-[11px] font-semibold text-muted">{notice.read_at ? "Read" : "Unread"}</p>
