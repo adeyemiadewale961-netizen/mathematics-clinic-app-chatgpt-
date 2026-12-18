@@ -442,6 +442,9 @@ export function Shell({ children }: { children: ReactNode }) {
 
   const leaveOrBack = () => {
     if (charge) { setCharge(null); return; }
+    const notificationBack = new Event("mc-notifications-back-request", { cancelable: true });
+    window.dispatchEvent(notificationBack);
+    if (notificationBack.defaultPrevented) return;
     const lessonBack = new Event("mc-lessons-back-request", { cancelable: true });
     window.dispatchEvent(lessonBack);
     if (lessonBack.defaultPrevented) return;
@@ -554,7 +557,7 @@ export function Shell({ children }: { children: ReactNode }) {
               </div>
               <div className="flex items-center gap-2">
                 <button type="button" className="inline-flex size-9 items-center justify-center rounded-full border border-white/30 bg-white/10 text-white" aria-label="Search Mathematics Clinic" title="Search" onClick={() => setGlobalSearchOpen(true)}><Search className="size-5" /></button>
-                <button type="button" className={`relative inline-flex size-9 items-center justify-center rounded-full border border-white/30 text-white ${unreadNotificationCount > 0 ? "mc-notification-blink" : "bg-white/10"}`} aria-label={unreadNotificationCount > 0 ? `Notifications, ${unreadNotificationCount} unread` : "Notifications"} title="Notifications" onClick={() => push({ name: "notifications" })}>
+                <button type="button" className={`relative inline-flex size-9 items-center justify-center rounded-full border ${activeTab === "notifications" ? "border-white bg-white text-red-700 shadow-sm" : unreadNotificationCount > 0 ? "border-white/30 text-white mc-notification-blink" : "border-white/30 bg-white/10 text-white"}`} aria-label={unreadNotificationCount > 0 ? `Notifications, ${unreadNotificationCount} unread` : "Notifications"} title="Notifications" onClick={() => push({ name: "notifications" })}>
                   <Bell className="size-5" />
                   {unreadNotificationCount > 0 ? <span className="absolute -right-1 -top-1 min-w-4 rounded-full bg-white px-1 text-center text-[9px] font-black leading-4 text-red-700">{unreadNotificationCount > 99 ? "99+" : unreadNotificationCount}</span> : null}
                 </button>
