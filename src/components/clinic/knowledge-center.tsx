@@ -53,12 +53,12 @@ export function HomeKnowledgeTicker() {
     return()=>{live=false;void supabase?.removeChannel(channel);};
   },[me?.id,me?.role,me?.level]);
   const items=useMemo(()=>{
-    const formulaItems=formulas.map(f=>({kind:"formula" as const,id:f.id,label:f.title,body:f.expression,sub:f.topic+" · "+(f.subtopic||f.section_title),seconds:8}));
+    const formulaItems=formulas.map(f=>({kind:"formula" as const,id:f.id,label:f.title,body:f.expression,detail:f.explanation||"",sub:f.topic+" · "+(f.subtopic||f.section_title),seconds:8}));
     const messageItems=[
-      ...messages.map(m=>({kind:"message" as const,id:m.id,label:m.message_type==="notification"?"Clinic notice":"Motivation",body:m.message,sub:"Mathematics Clinic",seconds:6})),
-      ...BUILT_IN_MOTIVATION.map(m=>({kind:"message" as const,id:"built-in-"+m.id,label:"Motivation · "+m.label,body:m.body,sub:"Keep learning. Keep growing.",seconds:8}))
+      ...messages.map(m=>({kind:"message" as const,id:m.id,label:m.message_type==="notification"?"Clinic notice":"Motivation",body:m.message,detail:"",sub:"Mathematics Clinic",seconds:6})),
+      ...BUILT_IN_MOTIVATION.map(m=>({kind:"message" as const,id:"built-in-"+m.id,label:"Motivation · "+m.label,body:m.body,detail:"",sub:"Keep learning. Keep growing.",seconds:8}))
     ];
-    const mixed:Array<{kind:"formula"|"message";id:string;label:string;body:string;sub:string;seconds:number}>=[];
+    const mixed:Array<{kind:"formula"|"message";id:string;label:string;body:string;detail:string;sub:string;seconds:number}>=[];
     for(let i=0;i<Math.max(formulaItems.length,messageItems.length);i++){
       if(i%2===0){if(messageItems[i])mixed.push(messageItems[i]);if(formulaItems[i])mixed.push(formulaItems[i]);}
       else{if(formulaItems[i])mixed.push(formulaItems[i]);if(messageItems[i])mixed.push(messageItems[i]);}
@@ -72,7 +72,7 @@ export function HomeKnowledgeTicker() {
   return <><style>{`@keyframes mc-banner-enter-next{from{opacity:0;transform:translateX(28px)}to{opacity:1;transform:translateX(0)}}@keyframes mc-banner-enter-prev{from{opacity:0;transform:translateX(-28px)}to{opacity:1;transform:translateX(0)}}.mc-banner-next{animation:mc-banner-enter-next .28s ease-out}.mc-banner-prev{animation:mc-banner-enter-prev .28s ease-out}`}</style><button type="button" className="w-full rounded-xl border border-clinic/30 bg-mist px-3 py-3 text-left touch-pan-y select-none" onPointerDown={e=>{swipeStart.current=e.clientX;suppressClick.current=false;}} onPointerUp={e=>{if(swipeStart.current===null)return;const delta=e.clientX-swipeStart.current;swipeStart.current=null;if(Math.abs(delta)>40){suppressClick.current=true;move(delta<0?1:-1);}}} onPointerCancel={()=>{swipeStart.current=null;}} aria-label="Swipe left for the next message or right for the previous message">
     <div key={item.kind+item.id} className={direction>0?"mc-banner-next":"mc-banner-prev"}>
       <div className="flex items-center gap-2"><span className="shrink-0 rounded-full bg-clinic/10 px-2 py-1 text-[10px] font-extrabold uppercase text-clinic">{item.kind==="formula"?"Formula":"Clinic message"}</span><span className="min-w-0 flex-1 truncate text-xs font-bold text-navy">{item.sub}</span><span className="shrink-0 text-[10px] text-muted">{items.length>1?"Swipe to browse":"Mathematics Clinic"}</span></div>
-      <p className="mt-2 whitespace-normal break-words text-sm font-extrabold leading-relaxed text-navy">{item.body}</p>
+      <p className="mt-2 text-sm font-extrabold leading-snug text-navy">{item.label}</p><p className="mt-1 whitespace-normal break-words text-sm font-extrabold leading-relaxed text-ink">{item.body}</p>{item.kind==="formula"&&item.detail?<p className="mt-2 whitespace-pre-wrap text-xs leading-relaxed text-muted">{item.detail}</p>:null}
       <div className="mt-2 flex items-center justify-between gap-2"><p className="min-w-0 truncate text-[10px] font-semibold text-muted">{item.label}</p><div className="flex shrink-0 items-center gap-1" aria-label={`Message ${index+1} of ${items.length}`}>{items.map((entry,i)=><span key={entry.kind+entry.id} className={`h-1.5 rounded-full ${i===index?"w-4 bg-clinic":"w-1.5 bg-clinic/30"}`}/>)}</div></div>
     </div>
   </button></>;
