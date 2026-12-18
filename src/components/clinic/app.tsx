@@ -40,6 +40,7 @@ import { DifficultAssignmentScreen } from "@/components/clinic/difficult-assignm
 import { FamilyHub } from "@/components/clinic/family-hub";
 import { FormulaScreen, KnowledgeAdminScreen } from "@/components/clinic/knowledge-center";
 import { TeacherHub } from "@/components/clinic/teacher-hub";
+import { PrayerTimeScreen } from "@/components/clinic/prayer-time";
 
 type ResearchVideoLock = { key: string; videoId: string; topic: string; question: string };
 
@@ -376,6 +377,8 @@ function Screens() {
       return <VideoVoteScreen />;
     case "ttt":
       return <TTTScreen />;
+    case "prayer-time":
+      return <PrayerTimeScreen />;
     default:
       return <HomeScreen />;
   }
