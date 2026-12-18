@@ -491,6 +491,7 @@ export function PracticeSetup() {
   const me = useClinic((s) => s.me());
   const kill = useClinic((s) => s.killDrills);
   const sessions = useClinic((s) => s.sessions);
+  const start = useClinic((s) => s.startSession);
   const push = useClinic((s) => s.push);
   const [level, setLevel] = useState<Level>(me?.level ?? 1);
   const [activeTab, setActiveTab] = useState<"now"|"topic"|"formulas"|"local">(() => { try { const target=localStorage.getItem("mc-practice-open-tab"); if(target==="topic"){localStorage.removeItem("mc-practice-open-tab");return "topic";} } catch {/* Use the default tab. */} return "now"; });
@@ -518,7 +519,7 @@ export function PracticeSetup() {
               ))}
             </div>
             <p className="mt-2 text-xs text-muted">Offline practice remains separate from the watched-lesson Practice Now paper.</p>
-            <Btn className="mt-3 w-full" tone="clinic" onClick={() => useClinic.getState().startSession("drill", level, 2)}>Practise 2 offline questions</Btn>
+            <Btn className="mt-3 w-full" tone="clinic" onClick={() => start("drill", level, 2)}>Practise 2 offline questions</Btn>
           </Card>
           <h3 className="text-sm font-semibold">Recent practice</h3>
           <ul className="space-y-2">
