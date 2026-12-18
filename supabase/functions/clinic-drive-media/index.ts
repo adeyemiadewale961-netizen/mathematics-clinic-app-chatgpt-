@@ -277,6 +277,15 @@ Deno.serve(async (req: Request) => {
       return json({error:error instanceof Error ? error.message : "Google Drive upload failed."},503);
     }
   }
+  if (action === "report_upload_failure") {
+    const reason = String(form.get("failure_message") ?? "").trim().slice(0, 500);
+    await notifyMediaAdmins(
+      "Learning Video upload failed",
+      "A student's Learning Video upload did not return a confirmed result to the app. " + (reason || "The connection was interrupted before completion was confirmed.") + " Please review the upload queue and check whether the video arrived.",
+      "critical",
+    );
+    return json({ ok: true, reported: true });
+  }
   if (action === "my_advert_videos") {
     const { data: items, error } = await admin.from("mc_drive_media")
       .select("id,file_name,mime_type,size_bytes,review_status,review_note,created_at")
