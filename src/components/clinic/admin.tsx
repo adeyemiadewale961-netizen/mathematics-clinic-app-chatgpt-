@@ -183,7 +183,7 @@ function DirectorProfilePhotoMigration() {
   };
   return <Card>
     <h3 className="font-semibold">Move existing profile pictures to Google Drive</h3>
-    <p className="mt-1 text-xs text-muted">This one-time action moves non-Director profile pictures into the private Mathematics Clinic Drive folder. The Director's picture is excluded and stays in Supabase. The old Supabase copy is removed only after Drive upload and the account record are confirmed.</p>
+    <p className="mt-1 text-xs text-muted">This one-time action moves non-Director profile pictures into the private Mathematics Clinic Drive folder. The Director's picture is excluded and stays in Supabase. A temporary Supabase backup is retained until the Drive copy is verified; it will not be deleted before that check.</p>
     <Field type="password" inputMode="numeric" maxLength={4} value={pin} onChange={event => setPin(event.target.value.replace(/\\D/g, "").slice(0,4))} placeholder="Director's 4-digit PIN" aria-label="Director's four-digit PIN" />
     {error ? <p role="alert" className="mt-2 text-sm text-miss">{error}</p> : null}
     {message ? <p role="status" className="mt-2 text-sm font-semibold text-clinic">{message}</p> : null}
