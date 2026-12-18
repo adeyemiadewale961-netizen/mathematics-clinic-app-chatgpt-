@@ -59,7 +59,7 @@ self.addEventListener("fetch", (event) => {
   }
 
   // Cache only versioned app assets. Never cache API responses, auth, or user records.
-  if (!/\.(?:js|css|mjs|svg|png|jpe?g|webp|avif|woff2?|ttf|ico)$/i.test(url.pathname)) return;
+  if (!/\.(?:js|css|mjs|svg|png|jpe?g|webp|avif|woff2?|ttf|ico|mp3|m4a|ogg|wav)$/i.test(url.pathname)) return;
   event.respondWith((async () => {
     const cache = await caches.open(SHELL_CACHE);
     const cached = await cache.match(request);
