@@ -3,7 +3,7 @@ import { HandHeart, Play, RefreshCw, Settings2 } from "lucide-react";
 import { Btn, Card } from "@/components/clinic/chrome";
 import { supabase } from "@/lib/auth/supabase-client";
 import { useClinic } from "@/lib/clinic/store";
-import { loadDirectorYoutubeVideos, type DirectorYoutubeVideo } from "@/lib/clinic/youtube";
+import type { DirectorYoutubeVideo } from "@/lib/clinic/youtube";
 
 const CATEGORIES = ["General", "Morning Prayer", "Evening Prayer", "Thanksgiving", "Guidance", "Protection", "Prayer for Studies"];
 
@@ -30,12 +30,16 @@ export function PrayerTimeScreen() {
     if (!supabase) { setError("Prayer videos need a secure sign-in connection."); return; }
     setBusy(true); setError("");
     try {
-      const [library, categoryResult] = await Promise.all([
-        loadDirectorYoutubeVideos(),
+      const [libraryResult, categoryResult] = await Promise.all([
+        supabase.functions.invoke("prayer-channel-videos", { body: {} }),
         supabase.from("mc_prayer_videos").select("video_id,category"),
       ]);
+      if (libraryResult.error) throw libraryResult.error;
+      if (libraryResult.data?.ok !== true || !Array.isArray(libraryResult.data.videos)) {
+        throw new Error(libraryResult.data?.error || "Prayer videos could not be loaded.");
+      }
       if (categoryResult.error) throw categoryResult.error;
-      setVideos(library.videos);
+      setVideos(libraryResult.data.videos as DirectorYoutubeVideo[]);
       setCategories((categoryResult.data ?? []) as CategoryRow[]);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Prayer videos could not be loaded.");
