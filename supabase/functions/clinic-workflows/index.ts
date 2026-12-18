@@ -934,7 +934,7 @@ Deno.serve(async (req: Request) => {
   if (action === "notifications_bulk_read" || action === "notifications_bulk_delete") {
     const ids = Array.isArray(body.notification_ids) ? [...new Set(body.notification_ids.filter((id: unknown) => isUuid(id)))] : [];
     if (!ids.length || ids.length > 500 || ids.length !== body.notification_ids.length) return fail("Select between 1 and 500 valid notifications.");
-    let query = db.from("mc_notifications").update({ read_at: new Date().toISOString() }).eq("user_id", userId).in("id", ids);
+    const query = db.from("mc_notifications").update({ read_at: new Date().toISOString() }).eq("user_id", userId).in("id", ids);
     if (action === "notifications_bulk_delete") {
       const { error } = await db.from("mc_notifications").delete().eq("user_id", userId).in("id", ids);
       return error ? fail("Selected notifications could not be deleted.", 503) : reply({ ok: true, deleted: ids.length });
