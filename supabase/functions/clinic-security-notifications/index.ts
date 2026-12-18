@@ -105,11 +105,14 @@ Deno.serve(async (request: Request) => {
     const ids = Array.isArray(body.notification_ids) ? [...new Set(body.notification_ids.filter((id: unknown) => typeof id === "string" && uuid.test(id)))] : [];
     if (!ids.length || ids.length > 30 || ids.length !== body.notification_ids.length) return json({ error: "Select between 1 and 30 valid security notifications." }, 400);
     if (action === "bulk_delete") {
-      const { error } = await db.from("mc_clinic_security_notifications").delete().eq("clinic_id", identity.clinic_id).in("id", ids);
+      // Keep the underlying security audit record when an inbox alert is dismissed.
+      const { error } = await db.from("mc_clinic_security_notifications")
+        .update({ deleted_at: new Date().toISOString() })
+        .eq("clinic_id", identity.clinic_id).in("id", ids).is("deleted_at", null);
       if (error) return json({ error: "Selected security notifications could not be deleted." }, 503);
       return json({ ok: true, deleted: ids.length });
     }
-    const { error } = await db.from("mc_clinic_security_notifications").update({ read_at: new Date().toISOString() }).eq("clinic_id", identity.clinic_id).in("id", ids).is("read_at", null);
+    const { error } = await db.from("mc_clinic_security_notifications").update({ read_at: new Date().toISOString() }).eq("clinic_id", identity.clinic_id).in("id", ids).is("deleted_at", null).is("read_at", null);
     if (error) return json({ error: "Selected security notifications could not be marked as read." }, 503);
     return json({ ok: true, updated: ids.length });
   }
@@ -119,6 +122,7 @@ Deno.serve(async (request: Request) => {
   const { data, error } = await db.from("mc_clinic_security_notifications")
     .select("id, event_type, failed_attempt_count, locked_until, created_at, read_at")
     .eq("clinic_id", identity.clinic_id)
+    .is("deleted_at", null)
     .order("created_at", { ascending: false })
     .limit(30);
   if (error) return json({ error: "Security notifications are temporarily unavailable." }, 503);
