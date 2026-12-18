@@ -101,6 +101,19 @@ Deno.serve(async (request: Request) => {
     return json({ ok: true });
   }
 
+  if (action === "bulk_mark_read" || action === "bulk_delete") {
+    const ids = Array.isArray(body.notification_ids) ? [...new Set(body.notification_ids.filter((id: unknown) => typeof id === "string" && uuid.test(id)))] : [];
+    if (!ids.length || ids.length > 30 || ids.length !== body.notification_ids.length) return json({ error: "Select between 1 and 30 valid security notifications." }, 400);
+    if (action === "bulk_delete") {
+      const { error } = await db.from("mc_clinic_security_notifications").delete().eq("clinic_id", identity.clinic_id).in("id", ids);
+      if (error) return json({ error: "Selected security notifications could not be deleted." }, 503);
+      return json({ ok: true, deleted: ids.length });
+    }
+    const { error } = await db.from("mc_clinic_security_notifications").update({ read_at: new Date().toISOString() }).eq("clinic_id", identity.clinic_id).in("id", ids).is("read_at", null);
+    if (error) return json({ error: "Selected security notifications could not be marked as read." }, 503);
+    return json({ ok: true, updated: ids.length });
+  }
+
   if (action !== "list") return json({ error: "Unsupported action." }, 400);
   // Contact details are deliberately excluded. The owner sees only the count and time.
   const { data, error } = await db.from("mc_clinic_security_notifications")
