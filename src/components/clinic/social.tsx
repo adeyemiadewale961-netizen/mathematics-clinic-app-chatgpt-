@@ -1314,7 +1314,7 @@ export function NoticeScreen() {
   const [securityNotices, setSecurityNotices] = useState<ClinicSecurityNotice[]>([]);
   const [securityState, setSecurityState] = useState<"loading" | "ready" | "signed_out" | "error">("loading");
   const [securityError, setSecurityError] = useState("");
-  const [activeTab, setActiveTab] = useState<"all" | "competition" | "ttt" | "assignments" | "family" | "teacher" | "multiplication" | "learning" | "research" | "security" | "registration" | "important" | "other">("all");
+  const [activeTab, setActiveTab] = useState<"all" | "competition" | "ttt" | "assignments" | "family" | "teacher" | "multiplication" | "learning" | "research" | "security" | "registration" | "student_advert_publishing" | "important" | "other">("all");
   const [selected, setSelected] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const holdTimer = useRef<number | null>(null);
@@ -1374,6 +1374,7 @@ export function NoticeScreen() {
     const payload = notice.payload && typeof notice.payload === "object" ? notice.payload as Record<string, unknown> : {};
     const type = String(payload.type ?? payload.notification_type ?? payload.event_type ?? "").toLowerCase();
     const key = category + " " + type;
+    if (/student_advert_publishing|learning_video|video_upload|video_publish/.test(key)) return "student_advert_publishing";
     if (/competition|qualif|tournament|leaderboard|invite/.test(key)) return "competition";
     if (/ttt|timetable|alarm|reminder|task_schedule/.test(key)) return "ttt";
     if (/assignment|submission|difficult_question|question_review/.test(key)) return "assignments";
@@ -1394,6 +1395,7 @@ export function NoticeScreen() {
       category: String(notice.category ?? "general"), created_at: String(notice.created_at ?? notice.sent_at ?? notice.scheduled_for ?? ""),
       read_at: notice.read_at ? String(notice.read_at) : null,
       important: notice.is_important === true || (notice.payload && typeof notice.payload === "object" && ((notice.payload as Record<string, unknown>).is_important === true || (notice.payload as Record<string, unknown>).important === true)),
+      severity: notice.payload && typeof notice.payload === "object" ? String((notice.payload as Record<string, unknown>).severity ?? "") : "",
       group: classify(notice),
     })),
     ...securityNotices.map((notice) => ({
@@ -1407,7 +1409,7 @@ export function NoticeScreen() {
     { id: "all", label: "All" }, { id: "competition", label: "Competition" }, { id: "ttt", label: "TTT / Timetable" },
     { id: "assignments", label: "Assignments" }, { id: "family", label: "Parent & Family" }, { id: "teacher", label: "Teacher / Mentee" },
     { id: "multiplication", label: "Multiplication" }, { id: "learning", label: "Learning" }, { id: "research", label: "Research" },
-    { id: "security", label: "Security" }, { id: "registration", label: "Registration" }, { id: "important", label: "Important" }, { id: "other", label: "Other" },
+    { id: "security", label: "Security" }, { id: "registration", label: "Registration" }, { id: "student_advert_publishing", label: "Student Advert Publishing" }, { id: "important", label: "Important" }, { id: "other", label: "Other" },
   ] as const;
   const filtered = activeTab === "all" ? inbox : activeTab === "important" ? inbox.filter((item) => item.important) : inbox.filter((item) => item.group === activeTab);
   const unread = inbox.filter((item) => !item.read_at).length;
@@ -1476,12 +1478,13 @@ export function NoticeScreen() {
       {announcementLoading && !inbox.length ? <p className="rounded-xl border border-dashed border-line p-4 text-sm text-muted">Loading notifications…</p> : null}
       {filtered.map((item) => {
         const key = keyOf(item); const isSelected = selected.includes(key);
-        return <Card key={key} className={!item.read_at ? "border-2 border-clinic bg-clinic/10 shadow-md" : isSelected ? "border-2 border-clinic bg-clinic/5" : "border border-line"}>
+        const critical = item.severity === "critical";
+        return <Card key={key} className={critical ? "border-2 border-red-600 bg-red-950/15 shadow-lg shadow-red-900/20" : !item.read_at ? "border-2 border-clinic bg-clinic/10 shadow-md" : isSelected ? "border-2 border-clinic bg-clinic/5" : "border border-line"}>
           <div className="flex items-start gap-2" onPointerDown={() => beginHold(key)} onPointerUp={cancelHold} onPointerLeave={cancelHold} onContextMenu={(event) => event.preventDefault()}>
             {selected.length ? <button type="button" aria-label={isSelected ? "Unselect notification" : "Select notification"} aria-pressed={isSelected} className={`mt-1 grid size-7 shrink-0 place-items-center rounded-full border ${isSelected ? "border-clinic bg-clinic text-white" : "border-line bg-paper"}`} onClick={() => toggleSelected(key)}>{isSelected ? <Check size={16}/> : null}</button> : null}
             <button type="button" className="min-w-0 flex-1 text-left" onClick={() => { if (held.current) { held.current = false; return; } if (selected.length) toggleSelected(key); else push({ name: "notification-detail", id: item.id, source: item.source }); }}>
               <div className="flex items-start justify-between gap-2"><span className="font-semibold">{item.title}</span><span className="flex shrink-0 items-center gap-1">
-                {item.important ? <span className="rounded-full bg-miss/10 px-2 py-1 text-[10px] font-bold text-miss">IMPORTANT</span> : null}
+                {critical ? <span className="rounded-full bg-red-600 px-2 py-1 text-[10px] font-black text-white">UPLOAD FAILED</span> : item.important ? <span className="rounded-full bg-miss/10 px-2 py-1 text-[10px] font-bold text-miss">IMPORTANT</span> : null}
                 {!item.read_at ? <span className="inline-flex items-center gap-1 rounded-full bg-clinic px-2 py-1 text-[10px] font-extrabold text-white"><span className="size-1.5 rounded-full bg-white"/>UNREAD</span> : <span className="rounded-full bg-paper px-2 py-1 text-[10px] font-semibold text-muted">READ</span>}
               </span></div>
               <p className="mt-1 text-xs text-muted">{item.category} · {item.created_at ? new Date(item.created_at).toLocaleString() : ""}</p>
