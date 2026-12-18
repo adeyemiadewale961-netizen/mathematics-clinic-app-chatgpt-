@@ -1320,6 +1320,16 @@ export function NoticeScreen() {
   const holdTimer = useRef<number | null>(null);
   const held = useRef(false);
 
+  useEffect(() => {
+    const onBack = (event: Event) => {
+      if (!selected.length) return;
+      event.preventDefault();
+      setSelected([]);
+    };
+    window.addEventListener("mc-notifications-back-request", onBack);
+    return () => window.removeEventListener("mc-notifications-back-request", onBack);
+  }, [selected.length]);
+
   const loadAnnouncements = useCallback(async () => {
     setAnnouncementLoading(true);
     try {
@@ -1428,6 +1438,7 @@ export function NoticeScreen() {
       }
       setSelected([]);
       await Promise.all([loadAnnouncements(), loadSecurityNotices()]);
+      window.dispatchEvent(new Event("mc-notifications-updated"));
     } catch (error) {
       setAnnouncementError(error instanceof Error ? error.message : "The selected notifications could not be updated.");
       await Promise.all([loadAnnouncements(), loadSecurityNotices()]);
