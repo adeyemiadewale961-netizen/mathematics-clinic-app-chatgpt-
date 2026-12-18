@@ -220,7 +220,10 @@ Deno.serve(async (req: Request) => {
     const token = await driveToken(admin);
     const name = file.name.replace(/[\\/\0]/g,"_").slice(0,180);
     const multipart = new FormData();
-    multipart.append("metadata", new Blob([JSON.stringify({name,mimeType:file.type})],{type:"application/json"}));
+    const parents = kind === "advert_video"
+      ? [await ensureDriveFolder(token, "Student Advert", await ensureDriveFolder(token, "Mathematics Clinic"))]
+      : undefined;
+    multipart.append("metadata", new Blob([JSON.stringify({name,mimeType:file.type,...(parents ? {parents} : {})})],{type:"application/json"}));
     multipart.append("file",file,name);
     const upload = await fetch("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,mimeType,size",{method:"POST",headers:{Authorization:`Bearer ${token}`},body:multipart});
     const savedDrive = await upload.json().catch(()=>({})) as {id?:string;name?:string;mimeType?:string;size?:string};
@@ -228,6 +231,28 @@ Deno.serve(async (req: Request) => {
     const {data:media,error} = await admin.from("mc_drive_media").insert({owner_user_id:user.id,media_kind:kind,drive_file_id:savedDrive.id,file_name:savedDrive.name??name,mime_type:savedDrive.mimeType??file.type,size_bytes:Number(savedDrive.size??file.size),related_advert_id:advertId}).select("id,file_name,mime_type,size_bytes,review_status,created_at").single();
     if (error) { await fetch(`https://www.googleapis.com/drive/v3/files/${savedDrive.id}`,{method:"DELETE",headers:{Authorization:`Bearer ${token}`}}).catch(()=>{}); return json({error:"File uploaded but its review record could not be saved."},500); }
     return json({media},201);
+  }
+  if (action === "my_advert_videos") {
+    const { data: items, error } = await admin.from("mc_drive_media")
+      .select("id,file_name,mime_type,size_bytes,review_status,review_note,created_at")
+      .eq("owner_user_id", user.id).eq("media_kind", "advert_video")
+      .order("created_at", { ascending: false }).limit(30);
+    if (error) return json({ error: "Could not load your submitted videos." }, 500);
+    return json({ media: items ?? [] });
+  }
+  if (action === "download_my_approved_advert") {
+    const mediaId = String(form.get("media_id") ?? "").trim();
+    if (!mediaId) return json({ error: "Video reference is required." }, 400);
+    const { data: media } = await admin.from("mc_drive_media")
+      .select("drive_file_id,mime_type,file_name,review_status,owner_user_id,media_kind")
+      .eq("id", mediaId).maybeSingle();
+    if (!media || media.owner_user_id !== user.id || media.media_kind !== "advert_video" || media.review_status !== "approved") {
+      return json({ error: "Only your own approved video can be shared." }, 403);
+    }
+    const token = await driveToken(admin);
+    const response = await fetch("https://www.googleapis.com/drive/v3/files/" + media.drive_file_id + "?alt=media", { headers: { Authorization: "Bearer " + token } });
+    if (!response.ok || !response.body) return json({ error: "Could not retrieve your approved video." }, 502);
+    return new Response(response.body, { headers: { ...corsHeaders, "Content-Type": media.mime_type, "Content-Disposition": "inline; filename*=UTF-8''" + encodeURIComponent(media.file_name), "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" } });
   }
   if (action === "list") {
     if (!staff) return json({error:"Administrator access required."},403);
