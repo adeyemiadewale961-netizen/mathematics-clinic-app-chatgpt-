@@ -22,6 +22,144 @@ function DriveMediaReview() {
   return <Card><div className="flex items-center justify-between gap-2"><h3 className="font-semibold">Drive media review</h3><Btn tone="ghost" onClick={()=>void refresh()} disabled={loading}>Refresh</Btn></div><p className="mt-1 text-xs text-muted">Uploaded advert videos and profile photos. Preview and approve or reject each item.</p>{error?<p role="alert" className="mt-2 text-sm text-miss">{error}</p>:null}{loading?<p className="mt-2 text-sm text-muted">Loading…</p>:null}{!loading&&items.length===0?<p className="mt-2 text-sm text-muted">No uploaded media records.</p>:null}{items.map(item=><div key={item.id} className="mt-3 rounded-xl border border-line p-3"><p className="text-sm font-semibold">{item.file_name}</p><p className="text-xs text-muted">{item.media_kind} · {(item.size_bytes/1048576).toFixed(1)} MB · {item.review_status}</p><div className="mt-2 flex flex-wrap gap-2"><Btn tone="ghost" onClick={()=>void preview(item.id)}>Preview</Btn>{item.review_status==="pending"?<><Btn onClick={()=>void review(item,"approved")}>Approve</Btn><Btn tone="miss" onClick={()=>void review(item,"rejected")}>Reject</Btn></>:null}</div>{item.review_status==="pending"?<Field value={notes[item.id]??""} onChange={e=>setNotes(prev=>({...prev,[item.id]:e.target.value}))} placeholder="Review note (optional)" aria-label="Review note"/>:item.review_note?<p className="mt-1 text-xs text-muted">{item.review_note}</p>:null}</div>)}{previewUrl?<div className="mt-3"><video controls playsInline className="max-h-80 w-full rounded-xl" src={previewUrl}/><Btn tone="ghost" className="mt-2" onClick={()=>{if(previewUrlRef.current)URL.revokeObjectURL(previewUrlRef.current);previewUrlRef.current="";setPreviewUrl("");}}>Close preview</Btn></div>:null}</Card>;
 }
 
+
+function DriveUsageMonitor() {
+  type Usage = {
+    measured_at: string;
+    app_file_count: number;
+    app_folder_bytes: number;
+    account_storage_limit_bytes: number;
+    account_storage_used_bytes: number;
+    drive_storage_used_bytes: number;
+    drive_trash_bytes: number;
+    alert_threshold_bytes: number;
+  };
+  const [usage, setUsage] = useState<Usage | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const notified = useRef(false);
+
+  const refresh = useCallback(async () => {
+    if (!supabase) {
+      setError("Secure Supabase connection is unavailable.");
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    const { data, error: invokeError } = await supabase.functions.invoke("clinic-drive-usage", {
+      body: { action: "summary" },
+    });
+    if (invokeError || data?.ok !== true) {
+      setError(typeof data?.error === "string" ? data.error : "Google Drive usage could not be measured.");
+      setLoading(false);
+      return;
+    }
+    setUsage(data as Usage);
+    setError("");
+    setLoading(false);
+  }, []);
+
+  useEffect(() => {
+    void refresh();
+    const timer = window.setInterval(() => void refresh(), 60_000);
+    return () => window.clearInterval(timer);
+  }, [refresh]);
+
+  const appThresholdReached = Boolean(usage && usage.app_folder_bytes >= usage.alert_threshold_bytes);
+  useEffect(() => {
+    if (!appThresholdReached || notified.current) return;
+    notified.current = true;
+    setNotice("Storage alert: Mathematics Clinic uploads have reached 1 GB. Review the Drive vault before adding more files.");
+    if ("Notification" in window && Notification.permission === "granted") {
+      new Notification("Mathematics Clinic Drive storage alert", {
+        body: "App-managed uploads have reached 1 GB. Please review storage before adding more files.",
+      });
+    }
+  }, [appThresholdReached]);
+
+  const enableAlerts = async () => {
+    if (!("Notification" in window)) {
+      setNotice("This device does not support browser notifications. The warning will remain visible in Admin.");
+      return;
+    }
+    const permission = await Notification.requestPermission();
+    setNotice(permission === "granted"
+      ? "Storage notifications enabled on this device."
+      : "Notifications were not enabled. The 1 GB warning will still appear in Admin.");
+    if (permission === "granted" && appThresholdReached && !notified.current) {
+      notified.current = true;
+      new Notification("Mathematics Clinic Drive storage alert", {
+        body: "App-managed uploads have reached 1 GB. Please review storage before adding more files.",
+      });
+    }
+  };
+
+  const formatBytes = (bytes: number) => {
+    if (!Number.isFinite(bytes) || bytes <= 0) return "0 MB";
+    const units = ["B", "KB", "MB", "GB", "TB"];
+    let value = bytes;
+    let unit = 0;
+    while (value >= 1024 && unit < units.length - 1) { value /= 1024; unit += 1; }
+    return `${value.toFixed(unit >= 3 ? 2 : 1)} ${units[unit]}`;
+  };
+  const appPercent = usage ? Math.min(100, usage.app_folder_bytes / usage.alert_threshold_bytes * 100) : 0;
+  const quotaPercent = usage?.account_storage_limit_bytes
+    ? Math.min(100, usage.account_storage_used_bytes / usage.account_storage_limit_bytes * 100)
+    : 0;
+
+  return (
+    <Card>
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="font-semibold">Live Google Drive storage monitor</h3>
+        <Btn tone="ghost" onClick={() => void refresh()} disabled={loading}>Refresh</Btn>
+      </div>
+      <p className="mt-1 text-xs text-muted">Measures actual files inside the Mathematics Clinic Drive folder, including its subfolders. The separate Google account figures come directly from Google's storage quota.</p>
+      {loading && !usage ? <p className="mt-3 text-sm text-muted">Measuring Drive storage…</p> : null}
+      {error ? <p role="alert" className="mt-3 text-sm text-miss">{error}</p> : null}
+      {usage ? <>
+        <div className="mt-3 grid grid-cols-2 gap-2">
+          <div className="rounded-xl bg-mist p-3">
+            <p className="text-xs text-muted">Mathematics Clinic files</p>
+            <p className="text-2xl font-bold tabular-nums">{formatBytes(usage.app_folder_bytes)}</p>
+            <p className="text-xs text-muted">{usage.app_file_count} file(s)</p>
+          </div>
+          <div className="rounded-xl bg-mist p-3">
+            <p className="text-xs text-muted">Google Drive used</p>
+            <p className="text-2xl font-bold tabular-nums">{formatBytes(usage.drive_storage_used_bytes)}</p>
+            <p className="text-xs text-muted">Account quota: {usage.account_storage_limit_bytes ? formatBytes(usage.account_storage_limit_bytes) : "Not reported"}</p>
+          </div>
+        </div>
+        <div className="mt-3">
+          <div className="flex justify-between gap-2 text-xs">
+            <span className="font-semibold">Clinic upload alert threshold</span>
+            <span className="tabular-nums">{appPercent.toFixed(1)}% of 1 GB</span>
+          </div>
+          <div className="mt-1 h-3 overflow-hidden rounded-full bg-line">
+            <div className={appThresholdReached ? "h-full bg-miss" : "h-full bg-clinic"} style={{ width: `${appPercent}%` }} />
+          </div>
+          <p className="mt-1 text-xs text-muted">{formatBytes(usage.app_folder_bytes)} of 1 GB. An alert appears when the Clinic folder reaches 1 GB.</p>
+        </div>
+        {usage.account_storage_limit_bytes ? <div className="mt-3">
+          <div className="flex justify-between gap-2 text-xs">
+            <span className="font-semibold">Entire Google account quota</span>
+            <span className="tabular-nums">{quotaPercent.toFixed(1)}%</span>
+          </div>
+          <div className="mt-1 h-2 overflow-hidden rounded-full bg-line">
+            <div className="h-full bg-clinic" style={{ width: `${quotaPercent}%` }} />
+          </div>
+          <p className="mt-1 text-xs text-muted">{formatBytes(usage.account_storage_used_bytes)} used across Google storage, including services outside Mathematics Clinic.</p>
+        </div> : null}
+        {appThresholdReached ? <p role="alert" className="mt-3 rounded-xl border border-miss p-3 text-sm font-semibold text-miss">1 GB alert: Mathematics Clinic has reached the planned upload threshold. Review storage before uploading more files.</p> : null}
+        <p className="mt-3 text-[11px] text-muted">Last checked: {new Date(usage.measured_at).toLocaleString()}. Automatically refreshes every minute while this Admin screen is open.</p>
+      </> : null}
+      <Btn className="mt-3 w-full" tone="ghost" onClick={() => void enableAlerts()}>Enable 1 GB device notification</Btn>
+      {notice ? <p role="status" className="mt-2 text-xs text-muted">{notice}</p> : null}
+    </Card>
+  );
+}
+
 function AdvertAudioControls() {
   const [items, setItems] = useState<ClinicAdminAdvert[]>([]);
   const [loading, setLoading] = useState(true);
@@ -619,7 +757,6 @@ export function AdminScreen() {
   const vaults = useClinic((s) => s.vaults);
   const saveVault = useClinic((s) => s.saveVault);
   const removeVault = useClinic((s) => s.removeVault);
-  const simulateUpload = useClinic((s) => s.simulateUpload);
   const people = useClinic((s) => s.people);
   const setSubAdmin = useClinic((s) => s.setSubAdmin);
   const messages = useClinic((s) => s.messages);
@@ -663,8 +800,6 @@ export function AdminScreen() {
   const [body, setBody] = useState("Read this before you continue.");
   const [source, setSource] = useState(channel);
   const [pullNote, setPullNote] = useState("");
-  const [size, setSize] = useState(50);
-  const [sim, setSim] = useState("");
   const [prompt, setPrompt] = useState("");
   const [options, setOptions] = useState("10,20,30,40,50");
   const [correct, setCorrect] = useState<Choice>("C");
@@ -881,10 +1016,8 @@ export function AdminScreen() {
       {lead ? (
         <div hidden={deskSection !== "media"}><Card>
           <h3 className="font-semibold">Google Drive vaults</h3>
-          <p className="mt-1 text-sm text-muted">
-            Choose the available storage locations for uploaded clinic files.
-          </p>
-          <p className="mt-1 text-xs text-muted"></p>
+          <p className="mt-1 text-sm text-muted">Additional vault settings are planning configuration. The live monitor above measures files actually stored in the connected Mathematics Clinic Drive folder.</p>
+          <div className="mb-4"><DriveUsageMonitor /></div>
           <div className="mt-3 space-y-3">
             {[...vaults].sort((a,b) => a.label.localeCompare(b.label)).map((vault) => (
               <VaultForm key={vault.id} vault={vault} onSave={saveVault} onRemove={() => removeVault(vault.id)} />
@@ -904,15 +1037,6 @@ export function AdminScreen() {
             >
               Add another Drive
             </Btn>
-            <div className="flex gap-2">
-              <Field type="number" value={size} onChange={(event) => setSize(Number(event.target.value))} aria-label="Megabytes" />
-              <Btn
-                onClick={() => setSim(simulateUpload(size))}
-              >
-                Send a file
-              </Btn>
-            </div>
-            {sim ? <p className="text-sm">{sim}</p> : null}
           </div>
         </Card></div>
       ) : null}
