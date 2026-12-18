@@ -1467,8 +1467,7 @@ export function NoticeScreen() {
       const announcementIds = selectedItems.filter((item) => item.source === "announcement").map((item) => item.id);
       const securityIds = selectedItems.filter((item) => item.source === "security").map((item) => item.id);
       if (announcementIds.length) {
-        const result = await (await import("@/lib/clinic/workflows")).manageClinicNotifications(action, announcementIds);
-        if (!result.ok) throw new Error(result.error || "Notifications could not be updated.");
+        await (await import("@/lib/clinic/workflows")).manageClinicNotifications(action, announcementIds);
       }
       if (securityIds.length && supabase) {
         const { data, error } = await supabase.functions.invoke("clinic-security-notifications", { body: { action: action === "read" ? "bulk_mark_read" : "bulk_delete", notification_ids: securityIds } });
