@@ -925,7 +925,7 @@ export function GuideScreen() {
   return (
     <div className="space-y-3">
       <h2 className="font-display text-3xl text-navy">App Guide</h2>
-      <p className="text-sm text-muted">Learn how to use the main features of Mathematics Clinic. Open a topic for clear, step-by-step instructions.</p>
+      <p className="text-sm text-muted">How to use the Mathematics Clinic app: open a topic below for clear, step-by-step instructions.</p>
       <div className="space-y-2">
         {HOW_TO_ARTICLES.map((article, index) => (
           <Card key={article.title}>
