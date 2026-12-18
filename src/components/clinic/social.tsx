@@ -829,14 +829,16 @@ export function SponsorScreen() {
           </form>
         </Card>
       </Shown>
-      <Shown id="ads.sponsor">
-        <Card>
-          <h3 className="font-semibold">Sponsor us</h3>
-          <p className="mt-1 text-sm text-muted">
-            {me?.fullName}, a gift keeps the national stage free of outside noise. Use the coin desk, then book a placement above.
-          </p>
-        </Card>
-      </Shown>
+      <Card>
+        <h3 className="font-semibold">Support Mathematics Clinic</h3>
+        <p className="mt-2 text-sm text-muted">
+          Mathematics Clinic is a selfless dedication by the organization of Mathematics Clinic. We hope that you make the best out of it. Keep improving. Keep developing. And let's make our nation a better place to be as we make God proud. Now we would love that you support Mathematics Clinic in any way you can. The vision is bigger than this. But we are limited. Any contribution keeps us going and moving.
+        </p>
+        <div className="mt-4 rounded-2xl border border-line bg-mist p-3">
+          <p className="text-sm font-semibold">For contact or more information</p>
+          <a className="mt-1 inline-block break-all text-sm font-semibold text-clinic underline" href="mailto:tasmatmathematicsclinic88@gmail.com">tasmatmathematicsclinic88@gmail.com</a>
+        </div>
+      </Card>
     </div>
   );
 }
