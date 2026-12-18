@@ -22,7 +22,7 @@ Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return reply({ error: "Method not allowed." }, 405);
   const jwt = req.headers.get("Authorization")?.match(/^Bearer\s+(.+)$/i)?.[1];
-  if (!jwt) return reply({ error: "Please sign in to manage lesson videos." }, 401);
+  if (!jwt) return reply({ error: "Please sign in to view prayer videos." }, 401);
   const url = Deno.env.get("SUPABASE_URL");
   const anon = Deno.env.get("SUPABASE_ANON_KEY");
   const apiKey = Deno.env.get("YOUTUBE_API_KEY");
@@ -31,7 +31,6 @@ Deno.serve(async (req: Request) => {
   const authClient = createClient(url, anon, { auth: { persistSession: false, autoRefreshToken: false } });
   const { data: auth, error: authError } = await authClient.auth.getUser(jwt);
   if (authError || !auth.user) return reply({ error: "Your sign-in session has expired." }, 401);
-  const db = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } });
   // This endpoint exposes only public channel uploads to signed-in Clinic members.
   // Lesson management remains protected by the original youtube-channel-videos endpoint.
 
