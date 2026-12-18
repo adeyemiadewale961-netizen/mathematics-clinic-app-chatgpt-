@@ -11,6 +11,13 @@ import {
   Users,
   Video,
   HandHeart,
+  Bell,
+  ClipboardList,
+  GraduationCap,
+  Medal,
+  Timer,
+  BookMarked,
+  BarChart3,
 } from "lucide-react";
 import { Area, Btn, Card, Charge, Killed, Shown, SmilePop } from "@/components/clinic/chrome";
 import { playCorrect, playWrong } from "@/lib/clinic/audio";
@@ -187,11 +194,24 @@ function HomeDashboard() {
   const bannerSubtitle = currentAdvert?.message || current?.subtitle || "";
   const bannerAudio = Boolean(currentAdvert?.audio_override_enabled);
 
-  const tiles: { feature: typeof import("@/lib/clinic/types").FEATURES[number]["id"]; label: string; icon: typeof Trophy; screen?: Screen; tab?: typeof import("@/lib/clinic/types").TABS[number]["id"] }[] = [
-    { feature: "nav.difficult", label: "Submit Difficult Assignment", icon: BookOpen, screen: { name: "difficult-assignment" } },
-    { feature: "nav.home", label: "Prayer Time", icon: HandHeart, screen: { name: "prayer-time" } },
-    { feature: "nav.chat", label: "Chat", icon: MessagesSquare, tab: "chat" },
-    { feature: "nav.home", label: "Share what you learned", icon: Video, screen: { name: "share-what-learned" } },
+  const tiles: { id: string; feature: typeof import("@/lib/clinic/types").FEATURES[number]["id"]; label: string; icon: typeof Trophy; screen?: Screen; tab?: typeof import("@/lib/clinic/types").TABS[number]["id"] }[] = [
+    { id: "nav.lessons", feature: "nav.lessons", label: "Lessons", icon: BookOpen, tab: "lessons" },
+    { id: "nav.competitions", feature: "nav.competitions", label: "Competition", icon: Trophy, tab: "competitions" },
+    { id: "nav.difficult", feature: "nav.difficult", label: "Submit Difficult Assignment", icon: ClipboardList, screen: { name: "difficult-assignment" } },
+    { id: "nav.assignments", feature: "nav.assignments", label: "Tasks", icon: ClipboardList, tab: "assignments" },
+    { id: "nav.progress", feature: "nav.progress", label: "Progress Report", icon: BarChart3, tab: "progress" },
+    { id: "nav.leaderboard", feature: "nav.leaderboard", label: "Leaderboard", icon: Medal, tab: "leaderboard" },
+    { id: "nav.research", feature: "nav.research", label: "Research", icon: BookMarked, tab: "research" },
+    { id: "nav.chat", feature: "nav.chat", label: "Chat", icon: MessagesSquare, tab: "chat" },
+    { id: "nav.counselor", feature: "nav.counselor", label: "Customer Care", icon: HeartHandshake, tab: "counselor" },
+    { id: "nav.sponsor", feature: "nav.sponsor", label: "Sponsor", icon: HandHeart, tab: "sponsor" },
+    { id: "nav.guide", feature: "nav.guide", label: "App Guide", icon: GraduationCap, tab: "guide" },
+    { id: "nav.notifications", feature: "nav.notifications", label: "Notifications", icon: Bell, tab: "notifications" },
+    { id: "nav.ttt", feature: "nav.ttt", label: "TTT", icon: Timer, tab: "ttt" },
+    { id: "nav.parents", feature: "nav.parents", label: "Parents / Children", icon: Users, tab: "parents" },
+    { id: "nav.mentees", feature: "nav.mentees", label: "Teachers / Mentees", icon: GraduationCap, tab: "mentees" },
+    { id: "home.prayer-time", feature: "nav.home", label: "Prayer Time", icon: HandHeart, screen: { name: "prayer-time" } },
+    { id: "home.share-learned", feature: "nav.home", label: "Share what you learned", icon: Video, screen: { name: "share-what-learned" } },
   ];
 
   return (
@@ -252,6 +272,8 @@ function HomeDashboard() {
 
 
 
+      <HomeKnowledgeTicker />
+      <p className="py-0.5 text-center text-[11px] font-semibold text-clinic">Please subscribe on our YouTube channel.</p>
       <Shown id="home.banner">
         {bannerYoutubeId ? (
           <button
@@ -283,16 +305,20 @@ function HomeDashboard() {
           </button>
         ) : null}
       </Shown>
-      <HomeKnowledgeTicker />\n      <StudentDoYouKnowPopup />\n      {me.role === "lead" ? <button type="button" className="w-full rounded-xl border border-line bg-card px-3 py-3 text-sm font-bold text-clinic" onClick={() => push({ name: "knowledge-admin" })}>Knowledge & Notification Studio</button> : null}
+      <StudentDoYouKnowPopup />
+      {me.role === "lead" ? <button type="button" className="w-full rounded-xl border border-line bg-card px-3 py-3 text-sm font-bold text-clinic" onClick={() => push({ name: "knowledge-admin" })}>Knowledge & Notification Studio</button> : null}
       <Shown id="home.grid">
         <p className="mb-2 text-sm font-semibold">Services</p>
         <CustomerMenuGrid
           items={tiles.map((tile) => {
               const Icon = tile.icon;
               return {
-                id: tile.feature,
+                id: tile.id,
                 label: tile.label,
-                visible: shown(tile.feature) && (tile.feature !== "nav.assignments" || me.role === "lead") && (tile.feature !== "nav.sponsor" || me.role !== "student") && (tile.feature !== "role.teacher" || me.role === "teacher" || me.role === "lead") && (tile.feature !== "role.parent" || me.role === "parent" || me.role === "lead"),
+                visible: shown(tile.feature)
+                  && (tile.feature !== "nav.sponsor" || me.role !== "student")
+                  && (tile.feature !== "nav.parents" || me.role === "parent" || me.role === "lead")
+                  && (tile.feature !== "nav.mentees" || me.role === "teacher" || me.role === "lead"),
                 content: (
                   <Charge text={tile.label} label={tile.label} screen={tile.screen ?? { name: "home" }}>
                     <button
@@ -761,9 +787,9 @@ export function VideoScreen({ youtubeId, title, audioOverrideEnabled = false }: 
   }, [consent, online]);
   if (!consent) return (
     <Card><h2 className="font-display text-2xl text-navy">Before the video</h2>
-      <p className="mt-2 text-sm text-muted">Lessons stream from YouTube. Nothing is bundled in the app. Agree once, or subscribe on the linked channel, and the player opens.</p>
+      <p className="mt-2 text-sm text-muted">Lessons stream from YouTube and play here inside Mathematics Clinic. You can watch without subscribing. If you enjoy the lessons, please subscribe to our YouTube channel.</p>
       <div className="mt-4 flex flex-col gap-2"><Btn onClick={() => setFlag("youtubeConsent", true)}>I agree</Btn>
-        <a className="inline-flex min-h-11 items-center justify-center rounded-2xl bg-clinic px-4 text-sm font-semibold text-paper" href={"https://www.youtube.com/" + (channel.startsWith("UC") ? "channel/" + channel : "@" + channel.replace(/^@/, ""))} target="_blank" rel="noreferrer" onClick={() => setFlag("youtubeConsent", true)}>Subscribe</a>
+        <a className="inline-flex min-h-11 items-center justify-center rounded-2xl bg-clinic px-4 text-sm font-semibold text-paper" href={"https://www.youtube.com/" + (channel.startsWith("UC") ? "channel/" + channel : "@" + channel.replace(/^@/, ""))} target="_blank" rel="noreferrer" onClick={() => setFlag("youtubeConsent", true)}>Please subscribe on our YouTube channel</a>
       </div></Card>
   );
   return (
