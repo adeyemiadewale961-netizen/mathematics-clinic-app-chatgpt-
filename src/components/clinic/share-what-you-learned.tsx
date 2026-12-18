@@ -20,7 +20,7 @@ export function ShareWhatYouLearned() {
   const [videoUrl, setVideoUrl] = useState("");
   const [error, setError] = useState("");
   const [format, setFormat] = useState<VideoFormat>("portrait");
-  const [showInstructions, setShowInstructions] = useState(true);
+  const [showInstructions, setShowInstructions] = useState(false);
   const [busy, setBusy] = useState(false);
   const [media, setMedia] = useState<MyStudentAdvertMedia | null>(null);
   const [statusText, setStatusText] = useState("");
