@@ -105,7 +105,7 @@ export function NavigationLayoutControls() {
     if (!next.main.includes("home")) next.main.unshift("home");
     void save(next);
   };
-  const shift = (list: "main" | "more", index: number, direction: -1 | 1) => {
+  const shift = (list: "main", index: number, direction: -1 | 1) => {
     const next = { ...layout, main: [...layout.main], more: [...layout.more], hidden: [...layout.hidden] };
     const target = index + direction;
     if (target < 0 || target >= next[list].length || (list === "main" && (index === 0 || target === 0))) return;
@@ -122,7 +122,7 @@ export function NavigationLayoutControls() {
             <div className="min-w-0 flex-1"><p className="text-sm font-semibold">{tab.label}</p><p className="text-[11px] text-muted">{list === "main" ? "Main navigation" : "Hidden from users"}</p></div>
             {list !== "hidden" ? <><button aria-label="Move up" disabled={busy || index === 0 || (list === "main" && index === 1 && layout.main[0] === "home")} onClick={() => shift(list,index,-1)} className="rounded-lg p-2 disabled:opacity-30"><ArrowUp className="size-4"/></button><button aria-label="Move down" disabled={busy || index === layout[list].length-1} onClick={() => shift(list,index,1)} className="rounded-lg p-2 disabled:opacity-30"><ArrowDown className="size-4"/></button></> : null}
             {id !== "home" ? <Btn tone="ghost" className="min-h-9 px-2 text-xs" disabled={busy} onClick={() => move(id, list === "hidden" ? "main" : "hidden")}>{list === "hidden" ? "Show in main menu" : "Hide"}</Btn> : null}
-            {list !== "hidden" && id !== "home" ? <Btn tone="ghost" className="min-h-9 px-2 text-xs" disabled={busy} onClick={() => move(id,"hidden")}>{"Hide"}</Btn> : null}
+            
           </div>
         );
       })}
