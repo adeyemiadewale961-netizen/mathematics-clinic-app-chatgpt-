@@ -69,6 +69,32 @@ Deno.serve(async (req: Request) => {
   const staff = (roles ?? []).some((r: {role:string;branch_id?:string|null}) =>
     ["director","admin","lead","lead_admin","manager"].includes(r.role) && r.branch_id == null);
 
+  // Keep global administrators informed about every Learning Video upload result.
+  // Notification failures are logged but never conceal the original upload result.
+  async function notifyMediaAdmins(title: string, message: string, severity: "success" | "critical", mediaId?: string) {
+    try {
+      const { data: adminRows, error: adminLookupError } = await admin.from("user_roles")
+        .select("user_id,role,branch_id")
+        .in("role", ["director", "admin", "lead", "lead_admin", "manager"])
+        .is("branch_id", null);
+      if (adminLookupError) throw adminLookupError;
+      const recipients = [...new Set((adminRows ?? []).map((row: {user_id:string}) => row.user_id).filter(Boolean))];
+      if (!recipients.length) return;
+      const { error: noticeError } = await admin.from("mc_notifications").insert(recipients.map((userId) => ({
+        user_id: userId,
+        category: "student_advert_publishing",
+        is_important: true,
+        title,
+        body: message,
+        payload: { media_kind: "advert_video", severity, color: severity === "critical" ? "red" : "green", ...(mediaId ? { media_id: mediaId } : {}) },
+        scheduled_for: new Date().toISOString(),
+      })));
+      if (noticeError) throw noticeError;
+    } catch (error) {
+      console.error("Learning Video admin notification failed:", error);
+    }
+  }
+
   if (action === "upload_profile_photo") {
     const file = form.get("file");
     if (!(file instanceof File)) return json({ error: "Choose a profile picture to upload." }, 400);
@@ -207,30 +233,49 @@ Deno.serve(async (req: Request) => {
 
   if (action === "upload") {
     const file = form.get("file"), kind = String(form.get("kind") ?? "advert_video");
-    if (!(file instanceof File)) return json({ error: "A file is required." }, 400);
+    if (!(file instanceof File)) {
+      if (kind === "advert_video") await notifyMediaAdmins("Learning Video upload failed", "A video submission reached the upload service without a valid file. Please check the Learning Videos queue and service logs.", "critical");
+      return json({ error: "A file is required." }, 400);
+    }
     if (!["advert_video","profile_photo"].includes(kind)) return json({ error: "Unsupported media type." }, 400);
     const allowed = kind === "profile_photo" ? ["image/jpeg","image/png","image/webp"] : ["video/mp4","video/webm","video/quicktime"];
     const max = kind === "profile_photo" ? 8*1024*1024 : 100*1024*1024;
-    if (!allowed.includes(file.type) || file.size < 1 || file.size > max) return json({ error: "File type or size is not allowed." }, 413);
+    if (!allowed.includes(file.type) || file.size < 1 || file.size > max) {
+      if (kind === "advert_video") await notifyMediaAdmins("Learning Video upload failed", "A Learning Video was rejected by file validation (unsupported format or file size). The student was not given an approval link.", "critical");
+      return json({ error: "File type or size is not allowed." }, 413);
+    }
     const advertId = String(form.get("advert_id") ?? "").trim() || null;
     if (advertId) {
       const { data: advert } = await admin.from("mc_adverts").select("id,owner_user_id").eq("id",advertId).maybeSingle();
       if (!advert || (advert.owner_user_id !== user.id && !staff)) return json({ error: "Advert not found or access denied." }, 403);
     }
-    const token = await driveToken(admin);
-    const name = file.name.replace(/[\\/\0]/g,"_").slice(0,180);
-    const multipart = new FormData();
-    const parents = kind === "advert_video"
-      ? [await ensureDriveFolder(token, "Student Advert", await ensureDriveFolder(token, "Mathematics Clinic"))]
-      : undefined;
-    multipart.append("metadata", new Blob([JSON.stringify({name,mimeType:file.type,...(parents ? {parents} : {})})],{type:"application/json"}));
-    multipart.append("file",file,name);
-    const upload = await fetch("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,mimeType,size",{method:"POST",headers:{Authorization:`Bearer ${token}`},body:multipart});
-    const savedDrive = await upload.json().catch(()=>({})) as {id?:string;name?:string;mimeType?:string;size?:string};
-    if (!upload.ok || !savedDrive.id) return json({error:"Google Drive upload failed."},502);
-    const {data:media,error} = await admin.from("mc_drive_media").insert({owner_user_id:user.id,media_kind:kind,drive_file_id:savedDrive.id,file_name:savedDrive.name??name,mime_type:savedDrive.mimeType??file.type,size_bytes:Number(savedDrive.size??file.size),related_advert_id:advertId}).select("id,file_name,mime_type,size_bytes,review_status,created_at").single();
-    if (error) { await fetch(`https://www.googleapis.com/drive/v3/files/${savedDrive.id}`,{method:"DELETE",headers:{Authorization:`Bearer ${token}`}}).catch(()=>{}); return json({error:"File uploaded but its review record could not be saved."},500); }
-    return json({media},201);
+    try {
+      const token = await driveToken(admin);
+      const name = file.name.replace(/[\\/\0]/g,"_").slice(0,180);
+      const multipart = new FormData();
+      const parents = kind === "advert_video"
+        ? [await ensureDriveFolder(token, "Student Advert", await ensureDriveFolder(token, "Mathematics Clinic"))]
+        : undefined;
+      multipart.append("metadata", new Blob([JSON.stringify({name,mimeType:file.type,...(parents ? {parents} : {})})],{type:"application/json"}));
+      multipart.append("file",file,name);
+      const upload = await fetch("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,mimeType,size",{method:"POST",headers:{Authorization:`Bearer ${token}`},body:multipart});
+      const savedDrive = await upload.json().catch(()=>({})) as {id?:string;name?:string;mimeType?:string;size?:string};
+      if (!upload.ok || !savedDrive.id) {
+        if (kind === "advert_video") await notifyMediaAdmins("Learning Video upload failed", `Google Drive did not confirm the video upload (HTTP ${upload.status}). The student was not given an approval link.`, "critical");
+        return json({error:"Google Drive upload failed."},502);
+      }
+      const {data:media,error} = await admin.from("mc_drive_media").insert({owner_user_id:user.id,media_kind:kind,drive_file_id:savedDrive.id,file_name:savedDrive.name??name,mime_type:savedDrive.mimeType??file.type,size_bytes:Number(savedDrive.size??file.size),related_advert_id:advertId}).select("id,file_name,mime_type,size_bytes,review_status,created_at").single();
+      if (error) {
+        await fetch(`https://www.googleapis.com/drive/v3/files/${savedDrive.id}`,{method:"DELETE",headers:{Authorization:`Bearer ${token}`}}).catch(()=>{});
+        if (kind === "advert_video") await notifyMediaAdmins("Learning Video upload needs attention", "The video reached Google Drive, but Mathematics Clinic could not save its review record. The file was removed from Drive where possible; please investigate.", "critical");
+        return json({error:"File uploaded but its review record could not be saved."},500);
+      }
+      if (kind === "advert_video") await notifyMediaAdmins("Learning Video received", "A new Learning Video has finished uploading to Google Drive and is awaiting administrator review.", "success", media.id);
+      return json({media},201);
+    } catch (error) {
+      if (kind === "advert_video") await notifyMediaAdmins("Learning Video upload failed", "The upload stopped before Mathematics Clinic could confirm a saved video. Please check the Drive connection and upload logs.", "critical");
+      return json({error:error instanceof Error ? error.message : "Google Drive upload failed."},503);
+    }
   }
   if (action === "my_advert_videos") {
     const { data: items, error } = await admin.from("mc_drive_media")
