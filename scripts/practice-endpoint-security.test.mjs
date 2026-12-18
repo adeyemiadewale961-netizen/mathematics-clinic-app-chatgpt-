@@ -22,8 +22,11 @@ test("practice endpoint authenticates and verifies an active linked student befo
 });
 
 test("practice start returns question content without exposing the private answer key", () => {
-  const questionQuery = source.match(/\.from\("mc_question_bank"\)[\s\S]*?\.select\("([^"]+)"\)/);
-  assert.ok(questionQuery, "question selection must declare its returned columns");
+  const selectionStart = source.indexOf('const { data: questions, error } = await db.from("mc_question_bank")');
+  const questionQuery = selectionStart >= 0
+    ? source.slice(selectionStart).match(/\.select\("([^"]+)"\)/)
+    : null;
+  assert.ok(questionQuery, "approved question selection must declare its returned columns");
   assert.ok(questionQuery[1].includes("prompt"));
   assert.ok(questionQuery[1].includes("options"));
   assert.ok(!questionQuery[1].includes("correct_answer"));
@@ -39,4 +42,12 @@ test("answer submission sends the verified user ID to the server-side grading RP
   assert.doesNotMatch(source, /p_is_correct/);
   assert.doesNotMatch(source, /body\.user_id/);
   assert.doesNotMatch(source, /body\.is_correct/);
+});
+
+
+test("watched-lesson Practice Now prioritizes topics where the learner previously scored lower", () => {
+  assert.match(source, /body\.prioritize_weak_topics === true/);
+  assert.match(source, /\.from\("mc_practice_attempts"\)/);
+  assert.match(source, /weakestFirst/);
+  assert.match(source, /safe\.sort\(\(a, b\) => topicRank\(a\) - topicRank\(b\)\)/);
 });
