@@ -17,7 +17,6 @@ import {
   Medal,
   Timer,
   BookMarked,
-  BarChart3,
 } from "lucide-react";
 import { Area, Btn, Card, Charge, Killed, Shown, SmilePop } from "@/components/clinic/chrome";
 import { playCorrect, playWrong } from "@/lib/clinic/audio";
@@ -263,15 +262,6 @@ function HomeDashboard() {
           </Btn>
         </Card>
       ) : null}
-
-
-
-
-
-
-
-
-
       <HomeKnowledgeTicker />
       <p className="py-0.5 text-center text-[11px] font-semibold text-clinic">Please subscribe on our YouTube channel.</p>
       <Shown id="home.banner">
