@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { HandHeart, Play, RefreshCw, Settings2 } from "lucide-react";
-import { Btn, Card, Field } from "@/components/clinic/chrome";
+import { Btn, Card } from "@/components/clinic/chrome";
 import { supabase } from "@/lib/auth/supabase-client";
 import { useClinic } from "@/lib/clinic/store";
 import { loadDirectorYoutubeVideos, type DirectorYoutubeVideo } from "@/lib/clinic/youtube";
