@@ -161,6 +161,79 @@ function DriveUsageMonitor() {
 }
 
 
+function SupabaseUsageMonitor() {
+  type Usage = {
+    measured_at: string;
+    database_bytes: number;
+    database_limit_bytes: number;
+    file_storage_bytes: number;
+    file_storage_limit_bytes: number;
+    file_count: number;
+    bucket_count: number;
+  };
+  const [usage, setUsage] = useState<Usage | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const refresh = useCallback(async () => {
+    if (!supabase) { setError("Secure Supabase connection is unavailable."); setLoading(false); return; }
+    setLoading(true);
+    const { data, error: invokeError } = await supabase.functions.invoke("clinic-supabase-usage", { body: { action: "summary" } });
+    if (invokeError || data?.ok !== true) {
+      setError(typeof data?.error === "string" ? data.error : "Supabase usage could not be measured.");
+      setLoading(false); return;
+    }
+    setUsage(data as Usage); setError(""); setLoading(false);
+  }, []);
+  useEffect(() => {
+    void refresh();
+    const timer = window.setInterval(() => void refresh(), 60_000);
+    return () => window.clearInterval(timer);
+  }, [refresh]);
+  const fmt = (bytes: number) => {
+    if (!Number.isFinite(bytes) || bytes <= 0) return "0 MB";
+    const units = ["B", "KB", "MB", "GB", "TB"];
+    let value = bytes, unit = 0;
+    while (value >= 1024 && unit < units.length - 1) { value /= 1024; unit += 1; }
+    return `${value.toFixed(unit >= 3 ? 2 : 1)} ${units[unit]}`;
+  };
+  const meter = (used: number, limit: number) => limit > 0 ? Math.min(100, used / limit * 100) : 0;
+  const remaining = (used: number, limit: number) => Math.max(0, limit - used);
+  return <Card>
+    <div className="flex items-center justify-between gap-2">
+      <h3 className="font-semibold">Live Supabase storage monitor</h3>
+      <Btn tone="ghost" onClick={() => void refresh()} disabled={loading}>Refresh</Btn>
+    </div>
+    <p className="mt-1 text-xs text-muted">Actual database size and stored-file usage for this Supabase project. Automatically refreshes every minute while this Admin screen is open.</p>
+    {loading && !usage ? <p className="mt-3 text-sm text-muted">Measuring Supabase usage…</p> : null}
+    {error ? <p role="alert" className="mt-3 text-sm text-miss">{error}</p> : null}
+    {usage ? <>
+      <div className="mt-3 rounded-xl bg-mist p-3">
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-sm font-semibold">Database</p>
+          <p className="text-xs tabular-nums">{meter(usage.database_bytes, usage.database_limit_bytes).toFixed(1)}%</p>
+        </div>
+        <p className="mt-1 text-2xl font-bold tabular-nums">{fmt(usage.database_bytes)} <span className="text-sm font-medium text-muted">of {fmt(usage.database_limit_bytes)}</span></p>
+        <div className="mt-2 h-3 overflow-hidden rounded-full bg-line"><div className={meter(usage.database_bytes, usage.database_limit_bytes) >= 80 ? "h-full bg-miss" : "h-full bg-clinic"} style={{width:`${meter(usage.database_bytes, usage.database_limit_bytes)}%`}} /></div>
+        <p className="mt-1 text-xs text-muted">{fmt(remaining(usage.database_bytes, usage.database_limit_bytes))} remaining in the 500 MB Free-plan database allowance.</p>
+      </div>
+      <div className="mt-3 rounded-xl bg-mist p-3">
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-sm font-semibold">Supabase file storage</p>
+          <p className="text-xs tabular-nums">{meter(usage.file_storage_bytes, usage.file_storage_limit_bytes).toFixed(1)}%</p>
+        </div>
+        <p className="mt-1 text-2xl font-bold tabular-nums">{fmt(usage.file_storage_bytes)} <span className="text-sm font-medium text-muted">of {fmt(usage.file_storage_limit_bytes)}</span></p>
+        <div className="mt-2 h-3 overflow-hidden rounded-full bg-line"><div className={meter(usage.file_storage_bytes, usage.file_storage_limit_bytes) >= 80 ? "h-full bg-miss" : "h-full bg-clinic"} style={{width:`${meter(usage.file_storage_bytes, usage.file_storage_limit_bytes)}%`}} /></div>
+        <p className="mt-1 text-xs text-muted">{fmt(remaining(usage.file_storage_bytes, usage.file_storage_limit_bytes))} remaining in the 1 GB Free-plan file-storage allowance.</p>
+        <p className="mt-1 text-xs text-muted">{usage.file_count} stored file(s) across {usage.bucket_count} bucket(s).</p>
+      </div>
+      {(meter(usage.database_bytes, usage.database_limit_bytes) >= 80 || meter(usage.file_storage_bytes, usage.file_storage_limit_bytes) >= 80) ?
+        <p role="alert" className="mt-3 rounded-xl border border-miss p-3 text-sm font-semibold text-miss">Storage is at least 80% used. Review files and database records before adding more.</p> : null}
+      <p className="mt-3 text-[11px] text-muted">Last checked: {new Date(usage.measured_at).toLocaleString()}. These figures are live project measurements; the database quota and file-storage quota are separate.</p>
+    </> : null}
+  </Card>;
+}
+
+
 function DirectorProfilePhotoMigration() {
   const [pin, setPin] = useState("");
   const [busy, setBusy] = useState(false);
@@ -1048,7 +1121,7 @@ export function AdminScreen() {
         <div hidden={deskSection !== "media"}><Card>
           <h3 className="font-semibold">Google Drive vaults</h3>
           <p className="mt-1 text-sm text-muted">Additional vault settings are planning configuration. The live monitor above measures files actually stored in the connected Mathematics Clinic Drive folder.</p>
-          <div className="mb-4"><DriveUsageMonitor /></div>
+          <div className="mb-4"><DriveUsageMonitor /></div>\n          <div className="mb-4"><SupabaseUsageMonitor /></div>
           <div className="mb-4"><DirectorProfilePhotoMigration /></div>
           <div className="mt-3 space-y-3">
             {[...vaults].sort((a,b) => a.label.localeCompare(b.label)).map((vault) => (
