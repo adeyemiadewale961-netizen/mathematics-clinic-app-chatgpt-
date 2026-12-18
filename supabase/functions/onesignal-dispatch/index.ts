@@ -51,7 +51,7 @@ Deno.serve(async (request: Request) => {
           app_id: appId,
           target_channel: "push",
           include_aliases: { external_id: recipients },
-          headings: { en: group[0].title },
+          headings: { en: /^Mathematics Clinic\\b/i.test(group[0].title) ? group[0].title : `Mathematics Clinic · ${group[0].title || "Notification"}` },
           contents: { en: group[0].body || group[0].title },
           data: group[0].payload ?? {},
         }),
