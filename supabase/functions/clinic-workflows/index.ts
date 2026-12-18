@@ -931,6 +931,18 @@ Deno.serve(async (req: Request) => {
     return error ? fail("Notification could not be marked as read.", 500) : reply({ ok: true, notification: data });
   }
 
+  if (action === "notifications_bulk_read" || action === "notifications_bulk_delete") {
+    const ids = Array.isArray(body.notification_ids) ? [...new Set(body.notification_ids.filter((id: unknown) => isUuid(id)))] : [];
+    if (!ids.length || ids.length > 500 || ids.length !== body.notification_ids.length) return fail("Select between 1 and 500 valid notifications.");
+    let query = db.from("mc_notifications").update({ read_at: new Date().toISOString() }).eq("user_id", userId).in("id", ids);
+    if (action === "notifications_bulk_delete") {
+      const { error } = await db.from("mc_notifications").delete().eq("user_id", userId).in("id", ids);
+      return error ? fail("Selected notifications could not be deleted.", 503) : reply({ ok: true, deleted: ids.length });
+    }
+    const { error } = await query;
+    return error ? fail("Selected notifications could not be marked as read.", 503) : reply({ ok: true, updated: ids.length });
+  }
+
   if (action === "conversations_list") {
     const { data: memberships, error: membershipError } = await db.from("mc_conversation_members").select("conversation_id,member_role,joined_at").eq("user_id", userId);
     if (membershipError) return fail("Conversation memberships could not be loaded.", 503);
