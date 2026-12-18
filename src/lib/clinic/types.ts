@@ -447,7 +447,7 @@ export const TABS: { id: TabId; label: string; feature: FeatureId; root: Screen 
   { id: "formula", label: "Formula", feature: "nav.formula", root: { name: "formula" } },
 ];
 
-export const DEFAULT_MAIN_TABS: TabId[] = ["home", "lessons", "competitions", "difficult", "progress", "leaderboard", "research", "formula", "counselor"];
-export const DEFAULT_MORE_TABS: TabId[] = ["assignments", "chat", "sponsor", "guide", "notifications", "ttt", "parents"];
+export const DEFAULT_MAIN_TABS: TabId[] = ["home", "lessons", "competitions", "difficult", "progress", "leaderboard", "research", "formula", "counselor", "assignments", "chat", "sponsor", "guide", "notifications", "ttt", "parents"];
+export const DEFAULT_MORE_TABS: TabId[] = [];
 
 export const DEFAULT_HIDDEN_TABS: TabId[] = [];
