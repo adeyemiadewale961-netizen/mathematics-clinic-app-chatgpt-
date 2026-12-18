@@ -37,7 +37,7 @@ jobs:
           npm run build:web
       - name: Verify no production or development audit findings remain
         run: npm audit --audit-level=low
-      - name: Commit verified lockfile updates
+      - name: Commit verified dependency updates
         run: |
           if git diff --quiet -- package.json package-lock.json; then
             echo "No dependency changes were needed."
