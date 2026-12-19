@@ -593,26 +593,29 @@ export function CounselorScreen() {
     const { data, error } = await query;
     if (error) throw error;
     const rows = (data ?? []) as typeof requests;
-    const withAudio = await Promise.all(rows.map(async (item) => {
-      const getVoiceUrl = async (path: string | null | undefined) => {
-        if (!path) return undefined;
-        if (path.includes("/drive:")) {
-          const cached = careVoiceUrls.current.get(path);
-          if (cached) return cached;
-          try { const url = await loadClinicChatVoice(item.id, path); careVoiceUrls.current.set(path, url); return url; }
-          catch { return undefined; }
-        }
-        const signed = await client.storage.from("mc-chat-voice").createSignedUrl(path, 3600);
-        return signed.data?.signedUrl;
-      };
-      const [voiceUrl, staffVoiceUrl] = await Promise.all([getVoiceUrl(item.voice_path), getVoiceUrl(item.staff_voice_path)]);
-      return {...item, voice_url:voiceUrl, staff_voice_url:staffVoiceUrl};
-    }));
-    setRequests(withAudio);
+    // Do not fetch received voice notes automatically. Users choose when to load or back them up.
+    setRequests(rows);
     await client.rpc("mc_mark_care_messages_read");
     window.dispatchEvent(new Event("mc-care-unread-updated"));
   }, [careStaff]);
 
+  const loadCounselingVoice = async (requestId: string, path: string, field: "voice_url" | "staff_voice_url") => {
+    try {
+      let url = careVoiceUrls.current.get(path);
+      if (!url) {
+        if (path.includes("/drive:")) url = await loadClinicChatVoice(requestId, path);
+        else {
+          const signed = await supabase?.storage.from("mc-chat-voice").createSignedUrl(path, 3600);
+          if (!signed?.data?.signedUrl) throw new Error("The voice note could not be loaded.");
+          url = signed.data.signedUrl;
+        }
+        careVoiceUrls.current.set(path, url);
+      }
+      setRequests((current) => current.map((item) => item.id === requestId ? { ...item, [field]: url } : item));
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "The voice note could not be loaded.");
+    }
+  };
   useEffect(() => {
     void refreshCounselingRequests().catch((e) => setError(e.message || "Counseling messages could not be loaded."));
   }, [refreshCounselingRequests]);
@@ -785,9 +788,9 @@ export function CounselorScreen() {
             <div key={item.id} className="mt-3 rounded-xl border border-line p-3">
               <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-xs text-muted">{item.user_id} · {new Date(item.created_at).toLocaleString()}</p><button type="button" onClick={() => void deleteClinicCareRequest(item.id).then(refreshCounselingRequests).catch((e) => setError(e.message || "Customer Care message could not be deleted."))} className="text-xs font-semibold text-miss">Delete message</button></div>
               <p className="mt-1 text-sm whitespace-pre-wrap">{item.message || item.topic}</p>
-              {item.voice_url ? <div className="mt-2"><audio controls preload="none" src={item.voice_url} className="max-w-full"/><VoiceDownloadLink url={item.voice_url}/><VoiceBackupControls voicePath={item.voice_path}/></div> : null}
+              {item.voice_path ? <div className="mt-2">{item.voice_url ? <><audio controls preload="none" src={item.voice_url} className="max-w-full"/><VoiceDownloadLink url={item.voice_url}/></> : <Btn tone="ghost" onClick={() => void loadCounselingVoice(item.id,item.voice_path!,"voice_url")}>Load voice note</Btn>}<VoiceBackupControls voicePath={item.voice_path}/></div> : null}
               {item.staff_response ? <p className="mt-2 rounded-lg bg-mist p-2 text-sm">Previous response: {item.staff_response}</p> : null}
-              {item.staff_voice_url ? <div className="mt-2"><audio controls preload="none" src={item.staff_voice_url} className="max-w-full"/><VoiceDownloadLink url={item.staff_voice_url}/><VoiceBackupControls voicePath={item.staff_voice_path}/></div> : null}
+              {item.staff_voice_path ? <div className="mt-2">{item.staff_voice_url ? <><audio controls preload="none" src={item.staff_voice_url} className="max-w-full"/><VoiceDownloadLink url={item.staff_voice_url}/></> : <Btn tone="ghost" onClick={() => void loadCounselingVoice(item.id,item.staff_voice_path!,"staff_voice_url")}>Load voice reply</Btn>}<VoiceBackupControls voicePath={item.staff_voice_path}/></div> : null}
               <textarea className="mt-2 w-full rounded-xl border border-line bg-card p-3 text-sm" rows={2} maxLength={2000} value={replyDrafts[item.id] ?? ""} onChange={(e) => setReplyDrafts((current) => ({ ...current, [item.id]: e.target.value }))} placeholder="Write a response to the student" />
               <div className="mt-2 flex items-center gap-2"><VoiceNote compact disabled={false} voiceChanger={careStaff} onSave={(data,seconds) => setReplyVoiceDrafts((current)=>({...current,[item.id]:{data,seconds:seconds ?? 1}}))}/><span className="text-xs text-muted">{replyVoiceDrafts[item.id] ? "Voice note ready" : "Or record a voice reply"}</span></div>
               <Btn className="mt-2" disabled={requestBusy || (!(replyDrafts[item.id] ?? "").trim() && !replyVoiceDrafts[item.id])} onClick={() => void replyToCounselingRequest(item.id)}>Send response</Btn>
@@ -2218,21 +2221,8 @@ export function AssocScreen({ id }: { id: string }) {
     const messagesError = listed.error;
     if (messagesError) throw messagesError;
     const rows = (Array.isArray(data) ? data : []) as AssociationMessage[];
-    const withAudio = await Promise.all(rows.map(async (message) => {
-      if (!message.voice_path) return message;
-      if (message.voice_path.includes("/drive:")) {
-        const cached = voiceUrls.current.get(message.voice_path);
-        if (cached) return { ...message, voice_url: cached };
-        try {
-          const url = await loadClinicChatVoice(roomId, message.voice_path);
-          voiceUrls.current.set(message.voice_path, url);
-          return { ...message, voice_url: url };
-        } catch { return message; }
-      }
-      const signed = await client.storage.from("mc-chat-voice").createSignedUrl(message.voice_path, 3600);
-      return { ...message, voice_url: signed.data?.signedUrl };
-    }));
-    setMessages(withAudio);
+    // Voice notes remain unloaded until a member chooses to listen or download them.
+    setMessages(rows);
     await client.rpc("mc_mark_chat_room_read", { p_room_id: roomId });
     const meetingResult=await client.rpc("mc_list_chat_room_meetings",{p_room_id:roomId});
     if(!meetingResult.error)setMeetings(Array.isArray(meetingResult.data)?meetingResult.data as ChatRoomMeeting[]:[]);
@@ -2350,6 +2340,25 @@ export function AssocScreen({ id }: { id: string }) {
     const result = await supabase.rpc("mc_set_chat_message_pin", { p_message_id: selectedMessageId, p_scope: scope, p_enabled: enabled });
     if (result.error) { setError(result.error.message); return; }
     setSelectedMessageId(null); await refresh();
+  };
+
+  const loadChatVoice = async (message: AssociationMessage) => {
+    if (!message.voice_path || !roomId) return;
+    try {
+      let url = voiceUrls.current.get(message.voice_path);
+      if (!url) {
+        if (message.voice_path.includes("/drive:")) url = await loadClinicChatVoice(roomId, message.voice_path);
+        else {
+          const signed = await supabase?.storage.from("mc-chat-voice").createSignedUrl(message.voice_path, 3600);
+          if (!signed?.data?.signedUrl) throw new Error("The voice note could not be loaded.");
+          url = signed.data.signedUrl;
+        }
+        voiceUrls.current.set(message.voice_path, url);
+      }
+      setMessages((current) => current.map((item) => item.id === message.id ? { ...item, voice_url: url } : item));
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "The voice note could not be loaded.");
+    }
   };
 
   const deleteSelectedMessage = async () => {
@@ -2530,7 +2539,7 @@ export function AssocScreen({ id }: { id: string }) {
                 {message.pinned_for_me ? <p className="mb-1 text-[10px] font-bold">PINNED FOR YOU</p> : null}
                 {message.tag ? <p className="mb-1 inline-flex rounded bg-black/10 px-2 py-0.5 text-[10px] font-bold">{message.tag}</p> : null}
                 {message.body ? <p className="whitespace-pre-wrap break-words text-sm">{message.body}</p> : null}
-                {message.voice_url ? <div className="mt-2"><audio controls preload="none" src={message.voice_url} className="min-h-12 w-full min-w-[230px] max-w-full rounded-lg" /><VoiceDownloadLink url={message.voice_url}/><VoiceBackupControls voicePath={message.voice_path}/></div> : null}
+                {message.voice_path ? <div className="mt-2">{message.voice_url ? <><audio controls preload="none" src={message.voice_url} className="min-h-12 w-full min-w-[230px] max-w-full rounded-lg" /><VoiceDownloadLink url={message.voice_url}/></> : <Btn tone="ghost" onClick={() => void loadChatVoice(message)}>Load voice note</Btn>}<VoiceBackupControls voicePath={message.voice_path}/></div> : null}
                 <p className={`mt-1 text-right text-[10px] ${anonymous ? "opacity-70" : mine ? "text-white/70" : "text-muted"}`}>{new Date(message.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}{message.starred ? " · ★" : ""}</p>
               </div>
             </div>
