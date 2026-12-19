@@ -131,12 +131,12 @@ body {
 }
 
 
-/* High-contrast home service tiles: deep surfaces in the light theme, white surfaces in the dark theme. */
+/* Home service tiles match the app's selected blue navigation tab. */
 .mc-home-service-tile {
-  color: #ffffff;
-  background: #174b36;
-  border: 3px solid #0d3827;
-  box-shadow: 0 2px 0 rgb(13 56 39 / 22%);
+  color: #071827;
+  background: #60a5fa;
+  border: 3px solid #2563eb;
+  box-shadow: 0 2px 0 rgb(37 99 235 / 22%);
 }
 html[data-theme="soft"] .mc-home-service-tile {
   color: #111827;
