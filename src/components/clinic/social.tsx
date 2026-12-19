@@ -1940,7 +1940,7 @@ export function AssociationsScreen() {
 
 type ChatRoomMeeting={id:string;purpose:string;starts_at:string;leader_label:string;status:string};
 type ChatRoomSettings = {
-  anonymous_mode:boolean; pinning_enabled:boolean; can_manage:boolean;
+  anonymous_mode:boolean; pinning_enabled:boolean; can_manage:boolean; admin_label_enabled:boolean;
   chat_enabled:boolean; voice_enabled:boolean; speech_to_text_enabled:boolean;
   student_chat_mode:"scheduled"|"always"|"off"; student_chat_start:string; student_chat_end:string;
 };
@@ -1948,6 +1948,7 @@ type AssociationMessage = {
   id: string;
   sender_user_id: string | null;
   sender_name: string;
+  sender_is_admin?: boolean;
   body: string;
   voice_path: string | null;
   voice_seconds: number | null;
@@ -2112,6 +2113,7 @@ export function AssocScreen({ id }: { id: string }) {
       p_student_chat_mode:id==="student"?next.student_chat_mode:null,
       p_student_chat_start:id==="student"?next.student_chat_start:null,
       p_student_chat_end:id==="student"?next.student_chat_end:null,
+      p_admin_label_enabled:next.admin_label_enabled,
     });
     if(result.error){setError(result.error.message);return;}
     setRoomSettings(result.data as ChatRoomSettings);
@@ -2237,6 +2239,7 @@ export function AssocScreen({ id }: { id: string }) {
           <button onClick={()=>void setChatControls({chat_enabled:!roomSettings.chat_enabled})} className="rounded-full border border-line bg-card px-2 py-1 font-bold">{roomSettings.chat_enabled?"Chat: ON":"Chat: OFF"}</button>
           <button onClick={()=>void setChatControls({voice_enabled:!roomSettings.voice_enabled})} className="rounded-full border border-line bg-card px-2 py-1 font-bold">{roomSettings.voice_enabled?"Voice notes: ON":"Voice notes: OFF"}</button>
           <button onClick={()=>void setChatControls({speech_to_text_enabled:!roomSettings.speech_to_text_enabled})} className="rounded-full border border-line bg-card px-2 py-1 font-bold">{roomSettings.speech_to_text_enabled?"Speak-to-type: ON":"Speak-to-type: OFF"}</button>
+          <button onClick={()=>void setChatControls({admin_label_enabled:!roomSettings.admin_label_enabled})} className="rounded-full border border-line bg-card px-2 py-1 font-bold">{roomSettings.admin_label_enabled?"Admin label: ON":"Admin label: OFF"}</button>
           {id==="student" ? <>
             <label className="flex items-center gap-1">Student hours
               <select value={roomSettings.student_chat_mode} onChange={(event)=>void setChatControls({student_chat_mode:event.target.value as ChatRoomSettings["student_chat_mode"]})} className="rounded-lg border border-line bg-card px-2 py-1">
@@ -2289,6 +2292,10 @@ export function AssocScreen({ id }: { id: string }) {
           {tagEditing ? <div className="flex w-full gap-2 pt-1"><input value={tagDraft} onChange={(event) => setTagDraft(event.target.value)} maxLength={40} placeholder="Message tag" className="min-w-0 flex-1 rounded-lg border border-line bg-card px-2 py-1 text-xs"/><button onClick={() => void applyMessageAction("tag", tagDraft, true)} className="rounded-lg bg-clinic px-3 py-1 text-xs font-bold text-white">Save tag</button><button onClick={() => void applyMessageAction("tag", null, false)} className="rounded-lg border border-line px-2 py-1 text-xs">Clear</button></div> : null}
         </div>;
       })() : null}
+      {me.role==="student" && (id==="student"||id==="student-teacher") ? <div className="shrink-0 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs leading-relaxed text-amber-950">
+        <p className="font-extrabold">Room rules</p>
+        This room is for mathematics and other academic discussions, research questions, and respectful learning. Students may also receive moral guidance and teaching from authorised teachers, parents, administrators and invited elders. Abuse, insults, harassment, vulgar language and unrelated advertising are not allowed. Serious or repeated violations may lead to suspension, blocking or account removal, and a parent or guardian may be contacted.
+      </div> : null}
       {!broadcast?.youtube_video_id ? (
         <p className="shrink-0 text-xs text-muted">{broadcast?.scheduled_at && new Date(broadcast.scheduled_at).getTime() > Date.now() ? `Next live meeting: ${new Date(broadcast.scheduled_at).toLocaleString([], { weekday: "long", hour: "numeric", minute: "2-digit" })}` : "No live video or session now."}</p>
       ) : null}
@@ -2314,7 +2321,7 @@ export function AssocScreen({ id }: { id: string }) {
                 className={`max-w-[85%] rounded-2xl px-3 py-2 shadow-sm ${anonymous ? "border-2 border-amber-600 bg-amber-100 text-amber-950 dark:border-amber-300 dark:bg-amber-950 dark:text-amber-50" : mine ? "rounded-br-sm bg-clinic text-white" : "rounded-bl-sm border border-line bg-card text-ink"} ${selectedMessageId === message.id ? "ring-2 ring-clinic ring-offset-2" : ""}`}
               >
                 {anonymous ? <p className="mb-1 text-[10px] font-extrabold tracking-widest">{message.identity_revealed ? "ANONYMOUS TIME · IDENTITY REVEALED BY ADMIN" : "ANONYMOUS MESSAGE"}</p> : null}
-                {!anonymous && !mine ? <p className="mb-1 text-[11px] font-bold text-clinic">{message.sender_name}</p> : anonymous && message.identity_revealed ? <p className="mb-1 text-[11px] font-bold">{message.sender_name}</p> : null}
+                {!anonymous && !mine ? <p className="mb-1 text-[11px] font-bold text-clinic">{message.sender_is_admin ? "ADMIN · " : ""}{message.sender_name}</p> : anonymous && message.identity_revealed ? <p className="mb-1 text-[11px] font-bold">{message.sender_name}</p> : anonymous && message.sender_is_admin ? <p className="mb-1 text-[10px] font-extrabold tracking-wide">ADMIN · ANONYMOUS MESSAGE</p> : null}
                 {message.pinned_for_everyone ? <p className="mb-1 text-[10px] font-bold">PINNED FOR EVERYONE</p> : null}
                 {message.pinned_for_me ? <p className="mb-1 text-[10px] font-bold">PINNED FOR YOU</p> : null}
                 {message.tag ? <p className="mb-1 inline-flex rounded bg-black/10 px-2 py-0.5 text-[10px] font-bold">{message.tag}</p> : null}
