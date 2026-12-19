@@ -74,7 +74,7 @@ function VoiceBackupControls({ voicePath }: { voicePath: string | null | undefin
     finally { setBusy(false); }
   };
   return <div className="mt-2 rounded-lg border border-line bg-card/70 p-2">
-    <p className="text-[11px] text-muted">A local copy is cached on this phone when recorded or played. Keep your personal Drive backup as the durable copy.</p>
+    <p className="text-[11px] text-muted">{owner ? "Your recording is cached in this app on this phone. Keep your personal Drive backup as the durable copy." : "Received voice notes are not downloaded automatically. Use Download to this phone to keep a separate phone copy."}</p>
     {verified ? <p className="mt-1 text-xs font-semibold text-green-700">Google Drive backup verified{email ? " · " + email : ""}</p> : connected ? <p className="mt-1 text-xs text-muted">Personal Google Drive connected{email ? " · " + email : ""}. This file is not backed up yet.</p> : <p className="mt-1 text-xs text-muted">Connect your own Google Drive to protect this file before removing our copy.</p>}
     <div className="mt-2 flex flex-wrap gap-2">
       {!connected ? <Btn tone="ghost" disabled={busy} onClick={() => void connect()}>{busy ? "Opening…" : "Connect my Google Drive"}</Btn> : null}
