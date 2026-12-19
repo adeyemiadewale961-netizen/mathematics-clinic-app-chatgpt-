@@ -2204,8 +2204,6 @@ export function AssocScreen({ id }: { id: string }) {
   const [meetingBusy,setMeetingBusy]=useState(false);
   const [selectedMessageId, setSelectedMessageId] = useState<string | null>(null);
   const [messageInfo, setMessageInfo] = useState<AssociationMessage | null>(null);
-  const [selectionMode,setSelectionMode]=useState(false);
-  const [selectedMessageIds,setSelectedMessageIds]=useState<string[]>([]);
   const [receiptRows, setReceiptRows] = useState<Array<{message_id:string;recipient_count:number;readers:Array<{user_id:string;name:string;read_at:string}>}>>([]);
   const [tagDraft, setTagDraft] = useState("");
   const [tagEditing, setTagEditing] = useState(false);
@@ -2576,7 +2574,6 @@ export function AssocScreen({ id }: { id: string }) {
           {roomSettings?.pinning_enabled !== false ? <button onClick={() => void setMessagePin("me", !selected.pinned_for_me)} className="rounded-lg border border-line px-2 py-1 text-xs">{selected.pinned_for_me ? "Unpin for me" : "Pin for me"}</button> : null}
           {roomSettings?.pinning_enabled && roomSettings?.can_manage ? <button onClick={() => void setMessagePin("everyone", !selected.pinned_for_everyone)} className="rounded-lg border border-line px-2 py-1 text-xs">{selected.pinned_for_everyone ? "Unpin for everyone" : "Pin for everyone"}</button> : null}
           {roomSettings?.can_manage && selected.anonymous_at_send ? <button onClick={() => void revealSelectedIdentity(!selected.identity_revealed)} className="rounded-lg border border-line px-2 py-1 text-xs">{selected.identity_revealed ? "Hide identity" : "Reveal identity"}</button> : null}
-          <button onClick={() => {setSelectedMessageIds([selected.id]);setSelectionMode(true);setSelectedMessageId(null);}} className="rounded-lg border border-line px-2 py-1 text-xs">Select</button>
           <button onClick={() => setSelectedMessageId(null)} className="ml-auto rounded-lg px-2 py-1 text-xs font-bold">Close</button>
           {messageInfo?.id === selected.id ? <div className="w-full rounded-lg border border-line bg-card p-3 text-xs"><p className="font-bold">Message information</p>{(() => { const receipt=receiptRows.find(r=>r.message_id===selected.id); const readers=receipt?.readers??[]; return <><p className="mt-1">Seen by {readers.length} of {receipt?.recipient_count??0} recipients</p>{readers.length ? <ul className="mt-2 space-y-1">{readers.map(r=><li key={r.user_id}>{r.name} · {new Date(r.read_at).toLocaleString()}</li>)}</ul> : <p className="mt-1 text-muted">No recipient has opened this message yet.</p>}</>; })()}</div> : null}
           {tagEditing ? <div className="flex w-full gap-2 pt-1"><input value={tagDraft} onChange={(event) => setTagDraft(event.target.value)} maxLength={40} placeholder="Message tag" className="min-w-0 flex-1 rounded-lg border border-line bg-card px-2 py-1 text-xs"/><button onClick={() => void applyMessageAction("tag", tagDraft, true)} className="rounded-lg bg-clinic px-3 py-1 text-xs font-bold text-white">Save tag</button><button onClick={() => void applyMessageAction("tag", null, false)} className="rounded-lg border border-line px-2 py-1 text-xs">Clear</button></div> : null}
@@ -2596,7 +2593,6 @@ export function AssocScreen({ id }: { id: string }) {
         </section>
       ) : null}
       <div className="min-h-0 flex-1 space-y-1.5 overflow-y-auto py-2">
-        {selectionMode ? <div className="sticky top-0 z-10 flex items-center gap-2 border-b border-line bg-paper py-2 text-xs"><strong>{selectedMessageIds.length} selected</strong><button className="rounded-lg border border-line px-2 py-1" onClick={()=>{const copy=messages.filter(m=>selectedMessageIds.includes(m.id)).map(m=>m.body).filter(Boolean).join("\n");if(copy)void navigator.clipboard.writeText(copy);}}>Copy selected</button><button className="ml-auto rounded-lg border border-line px-2 py-1" onClick={()=>{setSelectionMode(false);setSelectedMessageIds([]);}}>Cancel selection</button></div> : null}
         {loading ? <p className="text-center text-sm text-muted">Loading messages…</p> : null}
         {!loading && messages.length === 0 ? <p className="pt-10 text-center text-sm text-muted">No messages yet. Start the conversation.</p> : null}
         {messages.map((message) => {
@@ -2605,7 +2601,7 @@ export function AssocScreen({ id }: { id: string }) {
           return (
             <div key={message.id} id={"mc-message-"+message.id} className={mine ? "flex justify-end" : "flex justify-start"}>
               <div
-                onPointerDown={() => { if (pressTimer.current !== null) window.clearTimeout(pressTimer.current); pressTimer.current = window.setTimeout(() => { if(selectionMode)setSelectedMessageIds(current=>current.includes(message.id)?current.filter(id=>id!==message.id):[...current,message.id]); else setSelectedMessageId(message.id); }, 500); }}
+                onPointerDown={() => { if (pressTimer.current !== null) window.clearTimeout(pressTimer.current); pressTimer.current = window.setTimeout(() => setSelectedMessageId(message.id), 500); }}
                 onPointerUp={() => { if (pressTimer.current !== null) window.clearTimeout(pressTimer.current); pressTimer.current = null; }}
                 onPointerLeave={() => { if (pressTimer.current !== null) window.clearTimeout(pressTimer.current); pressTimer.current = null; }}
                 onContextMenu={(event) => { event.preventDefault(); setSelectedMessageId(message.id); }}
