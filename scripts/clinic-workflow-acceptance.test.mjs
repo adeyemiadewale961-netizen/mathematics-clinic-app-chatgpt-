@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 
 const read = (path) => readFile(new URL(path, import.meta.url), "utf8");
-const [automation, taxonomy, workflows, bank, workflowClient, bankClient, desk, competitionScreens, memberScreens, socialScreens, oneSignalClient, appShell, pushDispatcher, pushMigration] = await Promise.all([
+const [automation, taxonomy, workflows, bank, workflowClient, bankClient, desk, competitionScreens, memberScreens, socialScreens, oneSignalClient, appShell, pushDispatcher, pushMigration, tttScreens, tttNotifications, tttResponses] = await Promise.all([
   read("../supabase/migrations/20261205180000_automatic_competition_and_finance_reconciliation.sql"),
   read("../supabase/migrations/20261205180100_question_bank_taxonomy_and_revisions.sql"),
   read("../supabase/functions/clinic-workflows/index.ts"),
@@ -18,6 +18,9 @@ const [automation, taxonomy, workflows, bank, workflowClient, bankClient, desk, 
   read("../src/components/clinic/app.tsx"),
   read("../supabase/functions/onesignal-dispatch/index.ts"),
   read("../supabase/migrations/20261205190000_onesignal_notification_dispatch.sql"),
+  read("../src/components/clinic/ttt.tsx"),
+  read("../supabase/migrations/20261219162100_deliver_school_hour_ttt_notifications_silently.sql"),
+  read("../supabase/migrations/20261219162000_persist_ttt_answer_and_snooze_state_in_original_notification.sql"),
 ]);
 
 test("scheduled stages advance automatically and enqueue idempotent in-app notifications", () => {
@@ -100,6 +103,23 @@ test("OneSignal push is optional, authenticated identities register, and generic
   assert.match(socialScreens, /listClinicNotifications/);
   assert.doesNotMatch(socialScreens, /Enable phone notifications/);
   assert.doesNotMatch(socialScreens, /SpeechSynthesisUtterance|speechSynthesis\.speak/);
+});
+
+test("TTT reminders are task-specific, silent during school hours and use two-minute local alarms", () => {
+  assert.match(tttScreens, /scheduleNotificationEx/);
+  assert.match(tttScreens, /ringSeconds:120/);
+  assert.match(tttScreens, /isTTTQuietSchoolHour/);
+  assert.match(tttScreens, /quietSchoolHours/);
+  assert.match(tttScreens, /speechSynthesis\\.cancel/);
+  assert.match(tttScreens, /Choose Yes, No or Snooze/);
+  assert.match(tttNotifications, /quiet_school_hours/);
+  assert.match(tttNotifications, /interval '4 minutes'/);
+  assert.match(tttNotifications, /interval '7 minutes'/);
+  assert.doesNotMatch(tttNotifications, /Hourly TTT check-in/);
+  assert.match(tttResponses, /responded',true/);
+  assert.match(tttResponses, /0 points earned/);
+  assert.match(tttResponses, /snooze_count<3/);
+  assert.match(pushDispatcher, /localTtt/);
 });
 
 test("remaining competition and member entry screens use server-owned records", () => {
