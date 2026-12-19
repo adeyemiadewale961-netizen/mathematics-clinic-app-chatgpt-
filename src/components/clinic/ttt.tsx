@@ -65,13 +65,6 @@ function syncNativeTTTAlarms(userId: string, slots: Slot[], learnerName?: string
   const dateKey=(date:Date)=>new Intl.DateTimeFormat("en-CA",{timeZone:"Africa/Lagos",year:"numeric",month:"2-digit",day:"2-digit"}).format(date);
   const validIds=new Set<string>();
   const actions=[{id:"yes",label:"Yes"},{id:"no",label:"No"},{id:"snooze",label:"Snooze"}];
-  try {
-    const scheduled=JSON.parse(bridge.getScheduledNotifications?.()||"[]") as {id?:string}[];
-    scheduled.map((item)=>item.id??"").filter((id)=>id.startsWith(prefix)).forEach((id)=>{
-      const base=id.replace(/#(?:ring|snooze)$/,"");
-      if(!validIds.has(base))bridge.cancelNotification?.(id);
-    });
-  } catch { /* Scheduled alarm cleanup retries on the next app launch. */ }
   for(const slot of activeSlots){
     const first=new Date(now);
     const daysUntil=(slot.day_of_week-now.getDay()+7)%7;
