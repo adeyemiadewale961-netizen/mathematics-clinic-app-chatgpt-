@@ -31,6 +31,10 @@ export function RoomScreen({ id }: { id: string }) {
 }
 
 // Backup controls are shown to every authorised chat participant; only the original uploader may delete the Clinic copy.
+function VoiceDownloadLink({ url }: { url: string }) {
+  return <a href={url} download="mathematics-clinic-voice-note" className="mt-1 inline-flex items-center gap-1 text-[11px] font-semibold text-clinic underline"><Download className="size-3"/>Download to this phone</a>;
+}
+
 function VoiceBackupControls({ voicePath }: { voicePath: string | null | undefined }) {
   const [owner, setOwner] = useState(false);
   const [connected, setConnected] = useState(false);
@@ -781,9 +785,9 @@ export function CounselorScreen() {
             <div key={item.id} className="mt-3 rounded-xl border border-line p-3">
               <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-xs text-muted">{item.user_id} · {new Date(item.created_at).toLocaleString()}</p><button type="button" onClick={() => void deleteClinicCareRequest(item.id).then(refreshCounselingRequests).catch((e) => setError(e.message || "Customer Care message could not be deleted."))} className="text-xs font-semibold text-miss">Delete message</button></div>
               <p className="mt-1 text-sm whitespace-pre-wrap">{item.message || item.topic}</p>
-              {item.voice_url ? <div className="mt-2"><audio controls preload="none" src={item.voice_url} className="max-w-full"/><VoiceBackupControls voicePath={item.voice_path}/></div> : null}
+              {item.voice_url ? <div className="mt-2"><audio controls preload="none" src={item.voice_url} className="max-w-full"/><VoiceDownloadLink url={item.voice_url}/><VoiceBackupControls voicePath={item.voice_path}/></div> : null}
               {item.staff_response ? <p className="mt-2 rounded-lg bg-mist p-2 text-sm">Previous response: {item.staff_response}</p> : null}
-              {item.staff_voice_url ? <div className="mt-2"><audio controls preload="none" src={item.staff_voice_url} className="max-w-full"/><VoiceBackupControls voicePath={item.staff_voice_path}/></div> : null}
+              {item.staff_voice_url ? <div className="mt-2"><audio controls preload="none" src={item.staff_voice_url} className="max-w-full"/><VoiceDownloadLink url={item.staff_voice_url}/><VoiceBackupControls voicePath={item.staff_voice_path}/></div> : null}
               <textarea className="mt-2 w-full rounded-xl border border-line bg-card p-3 text-sm" rows={2} maxLength={2000} value={replyDrafts[item.id] ?? ""} onChange={(e) => setReplyDrafts((current) => ({ ...current, [item.id]: e.target.value }))} placeholder="Write a response to the student" />
               <div className="mt-2 flex items-center gap-2"><VoiceNote compact disabled={false} voiceChanger={careStaff} onSave={(data,seconds) => setReplyVoiceDrafts((current)=>({...current,[item.id]:{data,seconds:seconds ?? 1}}))}/><span className="text-xs text-muted">{replyVoiceDrafts[item.id] ? "Voice note ready" : "Or record a voice reply"}</span></div>
               <Btn className="mt-2" disabled={requestBusy || (!(replyDrafts[item.id] ?? "").trim() && !replyVoiceDrafts[item.id])} onClick={() => void replyToCounselingRequest(item.id)}>Send response</Btn>
@@ -2526,7 +2530,7 @@ export function AssocScreen({ id }: { id: string }) {
                 {message.pinned_for_me ? <p className="mb-1 text-[10px] font-bold">PINNED FOR YOU</p> : null}
                 {message.tag ? <p className="mb-1 inline-flex rounded bg-black/10 px-2 py-0.5 text-[10px] font-bold">{message.tag}</p> : null}
                 {message.body ? <p className="whitespace-pre-wrap break-words text-sm">{message.body}</p> : null}
-                {message.voice_url ? <div className="mt-2"><audio controls preload="none" src={message.voice_url} className="min-h-12 w-full min-w-[230px] max-w-full rounded-lg" /><VoiceBackupControls voicePath={message.voice_path}/></div> : null}
+                {message.voice_url ? <div className="mt-2"><audio controls preload="none" src={message.voice_url} className="min-h-12 w-full min-w-[230px] max-w-full rounded-lg" /><VoiceDownloadLink url={message.voice_url}/><VoiceBackupControls voicePath={message.voice_path}/></div> : null}
                 <p className={`mt-1 text-right text-[10px] ${anonymous ? "opacity-70" : mine ? "text-white/70" : "text-muted"}`}>{new Date(message.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}{message.starred ? " · ★" : ""}</p>
               </div>
             </div>
