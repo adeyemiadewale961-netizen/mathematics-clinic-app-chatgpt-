@@ -1077,7 +1077,7 @@ export function SponsorScreen() {
         <div className="mt-4 rounded-2xl border border-line bg-mist p-3">
           <p className="text-sm font-semibold">General support and enquiries</p>
           <p className="mt-1 text-sm text-muted">You may also support the wider Mathematics Clinic vision. To discuss sponsorship, prize support or other ways to help, contact:</p>
-          <a className="mt-2 inline-block break-all text-sm font-semibold text-clinic underline" href="mailto:tasmatmathematicsclinic88@gmail.com">tasmatmathematicsclinic88@gmail.com</a>
+          <a className="mt-2 inline-block break-all text-sm font-semibold text-clinic underline" href="mailto:mathematicsclinic88@gmail.com">mathematicsclinic88@gmail.com</a>
         </div>
       </Card>
     </div>
