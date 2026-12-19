@@ -51,7 +51,11 @@ Deno.serve(async (request: Request) => {
   const providerError = url.searchParams.get("error");
   const service = url.searchParams.get("service");
 
-  if (service === "youtube") {
+  const youtubeState = state
+    ? await admin.from("mc_youtube_oauth_states").select("requested_by").eq("state_hash", await sha256(state))
+      .is("consumed_at", null).gt("expires_at", new Date().toISOString()).maybeSingle()
+    : { data: null };
+  if (service === "youtube" || youtubeState.data?.requested_by) {
     if (providerError) return page("YouTube account connection was cancelled. You can close this page.", 400);
     if (!code || !state || state.length > 256) return page("The YouTube sign-in response was incomplete. Start again from the Director Lead Desk.", 400);
     const stateHash = await sha256(state);
