@@ -539,6 +539,8 @@ export function CounselorScreen() {
       return {...item, voice_url:voiceUrl, staff_voice_url:staffVoiceUrl};
     }));
     setRequests(withAudio);
+    await client.rpc("mc_mark_care_messages_read");
+    window.dispatchEvent(new Event("mc-care-unread-updated"));
   }, [careStaff]);
 
   useEffect(() => {
