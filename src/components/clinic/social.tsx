@@ -8,7 +8,7 @@ import { compactId, digestPin } from "@/lib/clinic/cloud";
 import { supabase } from "@/lib/auth/supabase-client";
 import { loadClinicLiveBroadcast, loadClinicLiveBroadcasts, watchClinicLiveBroadcast, type ClinicLiveAudience, type ClinicLiveBroadcast } from "@/lib/clinic/live-broadcast";
 import { getParentLinkedChildren, getClinicDirectory, type ClinicDirectoryContact, listParentCoinRequests, respondToParentCoinRequest, postponeParentCoinRequest, type ParentLinkedChild, type ParentCoinRequest, changeMyClinicPin, updateMyClinicProfile, updateMyClinicPhone } from "@/lib/auth/clinic-auth";
-import { loadPublishedClinicAdverts, playClinicAdvertVideo, uploadClinicDriveMedia, uploadClinicProfilePhoto, type ClinicPublishedAdvert } from "@/lib/clinic/backend-auth";
+import { loadPublishedClinicAdverts, playClinicAdvertVideo, uploadClinicDriveMedia, uploadClinicProfilePhoto, uploadClinicChatVoice, loadClinicChatVoice, deleteClinicChatVoice, type ClinicPublishedAdvert } from "@/lib/clinic/backend-auth";
 import { createClinicInvite, listClinicInvites, listClinicNotifications, markClinicNotificationRead } from "@/lib/clinic/workflows";
 import { promptOneSignalPermission } from "@/lib/clinic/onesignal";
 import { ASSOCS, canAccessAssociation } from "@/lib/clinic/seed";
@@ -112,6 +112,7 @@ export function VoiceNote({ disabled, onSave, compact = false }: { disabled: boo
   const rec = useRef<MediaRecorder | null>(null);
   const chunks = useRef<Blob[]>([]);
   const pressTimer = useRef<number | null>(null);
+  const voiceUrls = useRef<Map<string, string>>(new Map());
   const holdStarted = useRef(false);
   const holdReleased = useRef(false);
   const recordingStartedAt = useRef(0);
@@ -1860,6 +1861,15 @@ export function AssocScreen({ id }: { id: string }) {
     const rows = (Array.isArray(data) ? data : []) as AssociationMessage[];
     const withAudio = await Promise.all(rows.map(async (message) => {
       if (!message.voice_path) return message;
+      if (message.voice_path.includes("/drive:")) {
+        const cached = voiceUrls.current.get(message.voice_path);
+        if (cached) return { ...message, voice_url: cached };
+        try {
+          const url = await loadClinicChatVoice(roomId, message.voice_path);
+          voiceUrls.current.set(message.voice_path, url);
+          return { ...message, voice_url: url };
+        } catch { return message; }
+      }
       const signed = await client.storage.from("mc-chat-voice").createSignedUrl(message.voice_path, 3600);
       return { ...message, voice_url: signed.data?.signedUrl };
     }));
@@ -1934,7 +1944,10 @@ export function AssocScreen({ id }: { id: string }) {
     const forEveryone = message.sender_user_id === userId || Boolean(roomSettings?.can_manage);
     const result = await supabase.rpc("mc_delete_chat_message", { p_message_id: selectedMessageId, p_for_everyone: forEveryone });
     if (result.error) { setError(result.error.message); return; }
-    if (forEveryone && message.voice_path) await supabase.storage.from("mc-chat-voice").remove([message.voice_path]);
+    if (forEveryone && message.voice_path) {
+      if (message.voice_path.includes("/drive:")) await deleteClinicChatVoice(message.voice_path);
+      else await supabase.storage.from("mc-chat-voice").remove([message.voice_path]);
+    }
     setSelectedMessageId(null); await refresh();
   };
 
@@ -1960,9 +1973,8 @@ export function AssocScreen({ id }: { id: string }) {
     try {
       if (voiceClip) {
         const blob = await (await fetch(voiceClip.data)).blob();
-        uploadedPath = conversationId + "/" + userId + "/" + crypto.randomUUID() + ".webm";
-        const uploaded = await supabase.storage.from("mc-chat-voice").upload(uploadedPath, blob, { contentType: blob.type || "audio/webm", upsert: false });
-        if (uploaded.error) throw uploaded.error;
+        const saved = await uploadClinicChatVoice(blob);
+        uploadedPath = conversationId + "/" + userId + "/drive:" + saved.drive_file_id;
       }
       const { error: sendError } = (isStaffDirect || isManagersRoom)
         ? await supabase.rpc("mc_send_staff_chat_message", {
@@ -1979,7 +1991,10 @@ export function AssocScreen({ id }: { id: string }) {
       setVoiceClip(null);
       await refresh();
     } catch (cause) {
-      if (uploadedPath && supabase) await supabase.storage.from("mc-chat-voice").remove([uploadedPath]);
+      if (uploadedPath) {
+        if (uploadedPath.includes("/drive:")) await deleteClinicChatVoice(uploadedPath).catch(() => undefined);
+        else if (supabase) await supabase.storage.from("mc-chat-voice").remove([uploadedPath]);
+      }
       setError(cause instanceof Error ? cause.message : "Your message could not be sent.");
     } finally { setSending(false); }
   };
