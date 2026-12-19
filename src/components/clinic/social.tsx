@@ -1959,6 +1959,10 @@ export function AssocScreen({ id }: { id: string }) {
     if (!me || ((id.startsWith("staff:") || id === "managers" || id.startsWith("managers:")) ? !isManagement : !canAccessAssociation(me.role, id, Boolean(me.subAdmin)))) return;
     let active = true;
     setLoading(true);
+    setConversationId("");
+    setRoomSettings(null);
+    setSelectedMessageId(null);
+    setMessages([]);
     void refresh().then(() => { if (active) setError(""); })
       .catch((cause) => { if (active) setError(cause instanceof Error ? cause.message : "Mathematics Group could not be opened."); })
       .finally(() => { if (active) setLoading(false); });
