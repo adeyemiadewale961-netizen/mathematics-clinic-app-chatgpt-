@@ -57,3 +57,21 @@ test("Drive upload helper enforces media MIME and size limits client-side", () =
   assert.match(backend, /allowed\.includes\(file\.type\)/);
   assert.match(backend, /file\.size>maxBytes/);
 });
+
+test("personal Google Drive backup is verified before backend voice-note deletion", () => {
+  const personalDrive = readFileSync("supabase/functions/clinic-user-drive/index.ts", "utf8");
+  const oauth = readFileSync("supabase/functions/google-drive-oauth/index.ts", "utf8");
+  const migration = readFileSync("supabase/migrations/20261219090000_user_owned_drive_backup_and_verified_retention.sql", "utf8");
+  assert.match(personalDrive, /backup_chat_voice/);
+  assert.match(personalDrive, /backup_verified/);
+  assert.match(personalDrive, /delete_backend_voice/);
+  assert.match(personalDrive, /verifyBackup\(admin,user\.id,sourceId\)/);
+  assert.match(oauth, /mc_user_drive_connections/);
+  assert.match(migration, /mc_user_file_backups/);
+  assert.match(migration, /enable row level security/);
+  assert.match(driveFunction, /verifyPersonalDriveBackup/);
+  assert.match(driveFunction, /Deletion blocked: the file owner must first verify a backup/);
+  assert.match(backend, /saveLocalClinicVoice/);
+  assert.match(backend, /backupMyClinicVoiceToPersonalDrive/);
+  assert.match(social, /VoiceBackupControls/);
+});
