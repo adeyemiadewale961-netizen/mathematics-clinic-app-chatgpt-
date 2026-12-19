@@ -610,7 +610,7 @@ export function TTTAlarmWatcher() {
     };
     window.addEventListener("mc-ttt-open-prompt", onOpenPrompt);
     const onNativeReminder = (event: Event) => {
-      const detail=(event as CustomEvent<{id?:string;action?:string;alarm?:boolean;ringing?:boolean;overLockScreen?:boolean}>).detail;
+      const detail=(event as CustomEvent<{id?:string;action?:string;alarm?:boolean;ringing?:boolean;overLockScreen?:boolean;task?:string;target?:string;dueDate?:string}>).detail;
       if(!detail?.id?.startsWith("mc-ttt-"))return;
       const baseId=detail.id.replace(/#(?:ring|snooze)$/,"");
       const owner=[...alarmOwners.entries()].find(([userId])=>baseId.startsWith("mc-ttt-"+userId+"-"));
@@ -618,13 +618,21 @@ export function TTTAlarmWatcher() {
       const [ownerId,schedule]=owner;
       const suffix=baseId.slice(("mc-ttt-"+ownerId+"-").length).split("-");
       const day=Number(suffix[0]),hour=Number(suffix[1]);
+      if(!Number.isInteger(day)||day<0||day>6||!Number.isInteger(hour)||hour<0||hour>23)return;
       const taskSlot=schedule.slots.find((slot)=>slot.day_of_week===day&&slot.hour_of_day===hour);
-      const task=taskSlot?taskSlot.activity+(taskSlot.subject?" · "+taskSlot.subject:""):"your scheduled task";
+      const task=taskSlot?taskSlot.activity+(taskSlot.subject?" · "+taskSlot.subject:""):(detail.task||"your scheduled task");
       const todayKey=new Intl.DateTimeFormat("en-CA",{timeZone:"Africa/Lagos",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
-      const dueDate=/^\\d{4}-\\d{2}-\\d{2}$/.test(suffix.slice(2).join("-"))?suffix.slice(2).join("-"):todayKey;
+      const idDate=suffix.slice(2).join("-");
+      const dueDate=detail.dueDate&&/^\\d{4}-\\d{2}-\\d{2}$/.test(detail.dueDate)
+        ? detail.dueDate
+        : /^\\d{4}-\\d{2}-\\d{2}$/.test(idDate) ? idDate : todayKey;
       const quietSchoolHours=isTTTQuietSchoolHour(day,hour);
-      if(detail.action==="open"||detail.action==="alarm"||detail.action==="triggered"||detail.alarm===true){
-        if(taskSlot)setAlarmPrompt({id:baseId,day,hour,dueDate,task,target:taskSlot.notes||"",quietSchoolHours,busy:false,message:""});
+      const isAlarmTrigger=detail.alarm===true||detail.ringing===true||detail.overLockScreen===true||
+        ["open","alarm","triggered","ring","ringing"].includes(detail.action??"");
+      if(isAlarmTrigger){
+        // Native alarm callbacks can arrive as "ringing" rather than "open".
+        // Always show the answer prompt, even if the timetable cache is temporarily unavailable.
+        setAlarmPrompt({id:baseId,day,hour,dueDate,task,target:taskSlot?.notes||detail.target||"",quietSchoolHours,busy:false,message:""});
         if(detail.action==="open"&&!detail.ringing&&!quietSchoolHours&&taskSlot&&"speechSynthesis" in window){
           window.speechSynthesis.cancel();
           const utterance=new SpeechSynthesisUtterance("It is time for "+taskSlot.activity+(taskSlot.subject?" "+taskSlot.subject:"")+". "+(taskSlot.notes?"Your target is "+taskSlot.notes+". ":"")+"Were you able to complete this task? Choose Yes, No or Snooze.");
