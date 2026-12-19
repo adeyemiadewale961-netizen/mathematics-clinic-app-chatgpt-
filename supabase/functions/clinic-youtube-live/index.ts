@@ -1,0 +1,168 @@
+import { createClient } from "npm:@supabase/supabase-js@2";
+
+const corsHeaders={
+  "Access-Control-Allow-Origin":"*",
+  "Access-Control-Allow-Headers":"authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods":"POST, OPTIONS",
+};
+const json=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status,headers:{...corsHeaders,"Content-Type":"application/json; charset=utf-8","Cache-Control":"no-store"}});
+const hex=(bytes:Uint8Array)=>[...bytes].map((b)=>b.toString(16).padStart(2,"0")).join("");
+const base64=(bytes:Uint8Array)=>btoa(String.fromCharCode(...bytes));
+const fromBase64=(value:string)=>Uint8Array.from(atob(value),(c)=>c.charCodeAt(0));
+const sha256=async(value:string)=>hex(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(value))));
+async function encrypt(value:string,keyText:string){
+  const raw=fromBase64(keyText);if(raw.length!==32)throw new Error("GOOGLE_TOKEN_ENCRYPTION_KEY must be a base64-encoded 32-byte key.");
+  const key=await crypto.subtle.importKey("raw",raw,"AES-GCM",false,["encrypt"]);
+  const iv=crypto.getRandomValues(new Uint8Array(12));
+  const cipher=await crypto.subtle.encrypt({name:"AES-GCM",iv},key,new TextEncoder().encode(value));
+  return {ciphertext:base64(new Uint8Array(cipher)),iv:base64(iv)};
+}
+async function decrypt(ciphertext:string,ivText:string,keyText:string){
+  const raw=fromBase64(keyText);if(raw.length!==32)throw new Error("GOOGLE_TOKEN_ENCRYPTION_KEY must be a base64-encoded 32-byte key.");
+  const key=await crypto.subtle.importKey("raw",raw,"AES-GCM",false,["decrypt"]);
+  const plain=await crypto.subtle.decrypt({name:"AES-GCM",iv:fromBase64(ivText)},key,fromBase64(ciphertext));
+  return new TextDecoder().decode(plain);
+}
+
+Deno.serve(async(req:Request)=>{
+  if(req.method==="OPTIONS")return new Response("ok",{headers:corsHeaders});
+  if(req.method!=="POST")return json({error:"POST required"},405);
+  const supabaseUrl=Deno.env.get("SUPABASE_URL")||"";
+  const serviceKey=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")||"";
+  const anonKey=Deno.env.get("SUPABASE_ANON_KEY")||"";
+  const clientId=Deno.env.get("GOOGLE_DRIVE_CLIENT_ID")||"";
+  const clientSecret=Deno.env.get("GOOGLE_DRIVE_CLIENT_SECRET")||"";
+  const encryptionKey=Deno.env.get("GOOGLE_TOKEN_ENCRYPTION_KEY")||"";
+  if(!supabaseUrl||!serviceKey||!anonKey||!clientId||!clientSecret||!encryptionKey)return json({error:"YouTube Live is not configured. Required server secrets are missing."},503);
+  const authHeader=req.headers.get("Authorization")||"";
+  const token=authHeader.replace(/^Bearer\s+/i,"");
+  if(!token)return json({error:"Sign in required"},401);
+  const userClient=createClient(supabaseUrl,anonKey,{global:{headers:{Authorization:"Bearer "+token}},auth:{persistSession:false,autoRefreshToken:false}});
+  const {data:{user},error:userError}=await userClient.auth.getUser(token);
+  if(userError||!user)return json({error:"Your session could not be verified"},401);
+  const admin=createClient(supabaseUrl,serviceKey,{auth:{persistSession:false,autoRefreshToken:false}});
+  const {data:roleRows}=await admin.from("user_roles").select("role").eq("user_id",user.id);
+  const {data:identityRows}=await admin.from("mc_clinic_auth_identities").select("clinic_id").eq("user_id",user.id);
+  const clinicIds=(identityRows??[]).map((row:{clinic_id:string})=>row.clinic_id);
+  const {data:accounts}=clinicIds.length?await admin.from("mc_clinic_accounts").select("account_role").in("clinic_id",clinicIds):{data:[]};
+  const allowed=(roleRows??[]).some((row:{role:string})=>["director","admin","lead_admin","lead","manager"].includes(String(row.role).toLowerCase()))
+    ||(accounts??[]).some((row:{account_role:string})=>["director","admin","lead_admin","lead","manager"].includes(String(row.account_role).toLowerCase()));
+  if(!allowed)return json({error:"Only an authorised Mathematics Clinic administrator can manage YouTube Live"},403);
+  const redirectUri=supabaseUrl.replace(/\/$/,"")+"/functions/v1/google-drive-oauth";
+  const youtubeFetch=async(path:string,method="GET",body?:unknown,accessToken?:string)=>{
+    const response=await fetch("https://www.googleapis.com/youtube/v3/"+path,{
+      method,headers:{Authorization:"Bearer "+accessToken,"Content-Type":"application/json"},
+      ...(body===undefined?{}:{body:JSON.stringify(body)}),
+    });
+    const data=await response.json().catch(()=>({}));
+    if(!response.ok)throw new Error(data?.error?.message||"YouTube API request failed ("+response.status+")");
+    return data;
+  };
+  const getAccessToken=async()=>{
+    const {data:connection,error}=await admin.from("mc_youtube_live_connection").select("*").eq("singleton",true).maybeSingle();
+    if(error||!connection)return null;
+    const refreshToken=await decrypt(connection.refresh_token_ciphertext,connection.encryption_iv,encryptionKey);
+    const response=await fetch("https://oauth2.googleapis.com/token",{
+      method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},
+      body:new URLSearchParams({client_id:clientId,client_secret:clientSecret,refresh_token:refreshToken,grant_type:"refresh_token"}),
+    });
+    const data=await response.json().catch(()=>({}));
+    if(!response.ok||!data.access_token)throw new Error(data.error_description||data.error||"Could not refresh YouTube access. Reconnect the channel.");
+    return {accessToken:String(data.access_token),connection};
+  };
+  try{
+    const body=await req.json().catch(()=>({})) as Record<string,unknown>;
+    const action=String(body.action||"");
+    if(action==="start_oauth"){
+      const state=base64(crypto.getRandomValues(new Uint8Array(32))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/g,"");
+      const {error}=await admin.from("mc_youtube_oauth_states").insert({state_hash:await sha256(state),requested_by:user.id,expires_at:new Date(Date.now()+10*60*1000).toISOString()});
+      if(error)return json({error:"Could not start secure YouTube sign-in"},503);
+      const authUrl=new URL("https://accounts.google.com/o/oauth2/v2/auth");
+      authUrl.search=new URLSearchParams({
+        client_id:clientId,redirect_uri:redirectUri,response_type:"code",
+        scope:"openid email https://www.googleapis.com/auth/youtube.force-ssl",
+        access_type:"offline",prompt:"consent",include_granted_scopes:"true",state,
+      }).toString();
+      return json({auth_url:authUrl.toString()});
+    }
+    if(action==="connection"){
+      const {data:connection}=await admin.from("mc_youtube_live_connection").select("google_email,channel_id,channel_title,updated_at").eq("singleton",true).maybeSingle();
+      return json({connected:!!connection,connection:connection??null});
+    }
+    if(action==="create_broadcast"){
+      const title=String(body.title||"").trim().slice(0,100);
+      const scheduledAt=String(body.scheduled_at||"");
+      const audience=String(body.audience||"all");
+      const scheduledDate=new Date(scheduledAt);
+      if(title.length<3)return json({error:"Enter a livestream title of at least three characters"},400);
+      if(!scheduledAt||!Number.isFinite(scheduledDate.getTime())||scheduledDate.getTime()<=Date.now())return json({error:"Choose a future start time"},400);
+      if(!["all","student","parent","teacher"].includes(audience))return json({error:"Invalid audience"},400);
+      const access=await getAccessToken();
+      if(!access)return json({error:"Connect the official YouTube channel first"},409);
+      const description="Mathematics Clinic live session.";
+      const broadcast=await youtubeFetch("liveBroadcasts?part=snippet,status,contentDetails","POST",{
+        snippet:{title,description,scheduledStartTime:scheduledDate.toISOString()},
+        status:{privacyStatus:"unlisted",selfDeclaredMadeForKids:false},
+        contentDetails:{enableAutoStart:false,enableAutoStop:false,enableDvr:true},
+      },access.accessToken);
+      const stream=await youtubeFetch("liveStreams?part=snippet,cdn,status","POST",{
+        snippet:{title:title+" · Encoder"},
+        cdn:{ingestionType:"rtmp",resolution:"variable",frameRate:"variable"},
+      },access.accessToken);
+      const broadcastId=String(broadcast.id||"");
+      const streamId=String(stream.id||"");
+      const ingestion=stream.cdn?.ingestionInfo||{};
+      if(!broadcastId||!streamId||!ingestion.streamName||!ingestion.ingestionAddress)throw new Error("YouTube did not return a complete broadcast and encoder key.");
+      await youtubeFetch("liveBroadcasts/bind?id="+encodeURIComponent(broadcastId)+"&streamId="+encodeURIComponent(streamId)+"&part=id,snippet,contentDetails,status","POST",{},access.accessToken);
+      const encrypted=await encrypt(String(ingestion.streamName),encryptionKey);
+      const {data:session,error:saveError}=await admin.from("mc_youtube_live_sessions").insert({
+        broadcast_id:broadcastId,stream_id:streamId,audience,title,scheduled_at:scheduledDate.toISOString(),
+        ingestion_address:String(ingestion.ingestionAddress),encrypted_stream_key:encrypted.ciphertext,encryption_iv:encrypted.iv,
+        status:"ready",created_by:user.id,
+      }).select("id,broadcast_id,stream_id,audience,title,scheduled_at,ingestion_address,status").single();
+      if(saveError||!session)throw new Error("The YouTube broadcast was created but its encrypted stream details could not be saved.");
+      const {error:shareError}=await admin.from("mc_chat_live_broadcast").upsert({
+        singleton:true,audience,youtube_video_id:broadcastId,title,scheduled_at:scheduledDate.toISOString(),is_live:false,updated_by:user.id,updated_at:new Date().toISOString(),
+      },{onConflict:"audience"});
+      if(shareError)throw new Error("The YouTube broadcast was created, but the app player could not be updated.");
+      return json({session,stream_key:String(ingestion.streamName),ingestion_address:String(ingestion.ingestionAddress),backup_ingestion_address:String(ingestion.backupIngestionAddress||"")});
+    }
+    if(action==="get_stream_key"){
+      const sessionId=String(body.session_id||"");
+      const {data:session,error}=await admin.from("mc_youtube_live_sessions").select("id,broadcast_id,ingestion_address,encrypted_stream_key,encryption_iv").eq("id",sessionId).maybeSingle();
+      if(error||!session)return json({error:"Live session not found"},404);
+      const streamKey=await decrypt(session.encrypted_stream_key,session.encryption_iv,encryptionKey);
+      return json({broadcast_id:session.broadcast_id,ingestion_address:session.ingestion_address,stream_key:streamKey});
+    }
+    if(action==="list_sessions"){
+      const {data,error}=await admin.from("mc_youtube_live_sessions").select("id,broadcast_id,audience,title,scheduled_at,ingestion_address,status,created_at").order("created_at",{ascending:false}).limit(10);
+      if(error)return json({error:"Could not load YouTube live sessions"},503);
+      return json({sessions:data??[]});
+    }
+    if(action==="transition"){
+      const broadcastId=String(body.broadcast_id||"");
+      const target=String(body.target||"");
+      if(!broadcastId||!["live","complete"].includes(target))return json({error:"Invalid broadcast transition"},400);
+      const access=await getAccessToken();if(!access)return json({error:"Connect the official YouTube channel first"},409);
+      const result=await youtubeFetch("liveBroadcasts/transition?broadcastStatus="+target+"&id="+encodeURIComponent(broadcastId)+"&part=id,status","POST",{},access.accessToken);
+      const status=target==="live"?"live":"complete";
+      const {data:session}=await admin.from("mc_youtube_live_sessions").update({status,updated_at:new Date().toISOString()}).eq("broadcast_id",broadcastId).select("audience,title").maybeSingle();
+      if(session)await admin.from("mc_chat_live_broadcast").update({is_live:target==="live",updated_at:new Date().toISOString(),updated_by:user.id}).eq("audience",session.audience);
+      return json({ok:true,broadcast_id:broadcastId,status:result.status?.lifeCycleStatus||status});
+    }
+    if(action==="refresh_status"){
+      const broadcastId=String(body.broadcast_id||"");
+      const access=await getAccessToken();if(!access)return json({error:"Connect the official YouTube channel first"},409);
+      const result=await youtubeFetch("liveBroadcasts?part=id,status&id="+encodeURIComponent(broadcastId),"GET",undefined,access.accessToken);
+      const lifeCycle=String(result.items?.[0]?.status?.lifeCycleStatus||"");
+      const isLive=lifeCycle==="live";
+      await admin.from("mc_youtube_live_sessions").update({status:isLive?"live":lifeCycle==="complete"?"complete":"ready",updated_at:new Date().toISOString()}).eq("broadcast_id",broadcastId);
+      const {data:session}=await admin.from("mc_youtube_live_sessions").select("audience").eq("broadcast_id",broadcastId).maybeSingle();
+      if(session)await admin.from("mc_chat_live_broadcast").update({is_live:isLive,updated_at:new Date().toISOString(),updated_by:user.id}).eq("audience",session.audience);
+      return json({broadcast_id:broadcastId,life_cycle_status:lifeCycle,is_live:isLive});
+    }
+    return json({error:"Unknown YouTube Live action"},400);
+  }catch(error){
+    return json({error:error instanceof Error?error.message:"YouTube Live request failed"},502);
+  }
+});
