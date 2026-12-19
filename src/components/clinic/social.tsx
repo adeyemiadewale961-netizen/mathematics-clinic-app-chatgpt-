@@ -2040,6 +2040,8 @@ export function AssocScreen({ id }: { id: string }) {
       return { ...message, voice_url: signed.data?.signedUrl };
     }));
     setMessages(withAudio);
+    await client.rpc("mc_mark_chat_room_read", { p_room_id: roomId });
+    window.dispatchEvent(new Event("mc-chat-unread-updated"));
   }, [id]);
 
   useEffect(() => {
