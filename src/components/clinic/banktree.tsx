@@ -396,11 +396,14 @@ function ManagedLessonsScreen({ isDirector = false, canManage = false }: { isDir
       </div>}
     </>:<>
       <Btn tone="ghost" onClick={()=>{const parent=visible.find(x=>x.id===chosen.parent_topic_id);setSelectedTopic(parent?.id??"");}}>Back</Btn>
-      <h3 className="font-bold">{displayTopicTitle(chosen)}</h3>{definition(chosen)}
+      <div className="rounded-2xl border-[4px] border-amber-500 bg-amber-50 p-3 shadow-lg">
+        <p className="text-[10px] font-extrabold uppercase tracking-[0.16em] text-amber-900">Topic heading · open subtopics below</p>
+        <h3 className="mt-1 flex items-center gap-2 text-lg font-extrabold text-slate-950"><span className="rounded-lg bg-amber-600 px-2 py-1 text-sm text-white">{curriculumNumber(chosen)}</span><span>{chosen.title}</span></h3>
+      </div>{definition(chosen)}
       {children.map(item=>{
         const grandchildren=visible.filter(child=>child.parent_topic_id===item.id);
-        return <div key={item.id} className="rounded-xl border border-line border-b-4 border-b-black bg-card p-3">
-          <button type="button" className="w-full text-left" onClick={()=>setSelectedTopic(item.id)}><b>{curriculumNumber(item)}. {item.title}</b><span className="mt-1 block text-xs text-muted">{grandchildren.length?"Open topic / subtopics":"Open lesson"}</span></button>
+        return <div key={item.id} className="rounded-xl border-2 border-sky-600 border-b-4 border-b-sky-800 bg-sky-50 p-3 shadow-sm">
+          <button type="button" className="w-full text-left" onClick={()=>setSelectedTopic(item.id)}><span className="flex items-center gap-2"><b className="rounded-lg bg-sky-700 px-2 py-1 text-xs font-extrabold text-white">{curriculumNumber(item)}</b><span className="font-extrabold text-slate-950">{item.title}</span></span><span className="mt-2 block text-xs font-semibold text-sky-900">{grandchildren.length?"Open subtopics":"Open lesson"}</span></button>
           {definition(item)}
           {isDirector ? <div className="mt-2 flex flex-wrap items-center gap-2 text-xs"><Btn tone="ghost" disabled={savingTopic===item.id} onClick={()=>void toggleTopicPublished(item)}>{item.is_published ? "Hide topic" : "Show topic"}</Btn>{[1,2,3].map(n=><label key={n} className="flex items-center gap-1"><input type="checkbox" checked={topicLevels.some(x=>x.topic_id===item.id && x.academic_level===n)} onChange={e=>void toggleTopicLevel(item.id,n,e.target.checked)}/>L{n}</label>)}</div> : null}
         </div>;
@@ -734,8 +737,10 @@ type LessonUnit = {
   classwork_title: string; classwork_content: string; sort_order: number; is_published: boolean;
 };
 function LessonUnitsPanel({topicId,topicTitle,canEdit,canUnlockSolutions}:{topicId:string;topicTitle:string;canEdit:boolean;canUnlockSolutions:boolean}) {
+  const push=useClinic(s=>s.push);
   const [units,setUnits]=useState<LessonUnit[]>([]);
   const [selected,setSelected]=useState<LessonUnit|null>(null);
+  const [watchCounts,setWatchCounts]=useState<Record<string,number>>({});
   const swipeStart=useRef<{x:number;y:number}|null>(null);
   const [kind,setKind]=useState<"introduction"|"lesson">("introduction");
   const [number,setNumber]=useState("1");
@@ -758,6 +763,22 @@ function LessonUnitsPanel({topicId,topicTitle,canEdit,canUnlockSolutions}:{topic
     setSelected(current=>current?rows.find(x=>x.id===current.id)||null:rows.find(x=>x.unit_type==="introduction"&&x.is_published)||rows.find(x=>x.is_published)||null);
   },[topicId]);
   useEffect(()=>{void load().catch(e=>setError(e.message||"Lessons could not be loaded."));},[load]);
+  useEffect(()=>{
+    let active=true;
+    const refreshCounts=async()=>{
+      if(!supabase)return;
+      const ids=[...new Set(units.map(unit=>unit.youtube_video_id).filter((id):id is string=>Boolean(id)))];
+      const values=await Promise.all(ids.map(async id=>{
+        const {data,error}=await supabase!.rpc("mc_get_my_lesson_watch_count",{p_youtube_video_id:id});
+        return error?null:[id,Number(data)||0] as const;
+      }));
+      if(active)setWatchCounts(Object.fromEntries(values.filter((item):item is readonly [string,number]=>Boolean(item))));
+    };
+    void refreshCounts();
+    window.addEventListener("mc-lesson-watch-updated",refreshCounts);
+    window.addEventListener("focus",refreshCounts);
+    return()=>{active=false;window.removeEventListener("mc-lesson-watch-updated",refreshCounts);window.removeEventListener("focus",refreshCounts);};
+  },[units]);
   useEffect(()=>{
     let active=true;
     if(!selected?.audio_path||!supabase){setAudioUrl("");return;}
@@ -842,12 +863,12 @@ function LessonUnitsPanel({topicId,topicTitle,canEdit,canUnlockSolutions}:{topic
     <div><h4 className="font-bold">Lessons · {topicTitle}</h4><p className="text-xs text-muted">Each Introduction and numbered lesson has its own video, audio attachment and Try This classwork.</p></div>
     {error?<p role="alert" className="text-sm text-miss">{error}</p>:null}{message?<p role="status" className="text-sm text-clinic">{message}</p>:null}
     <div className="flex flex-col gap-0 rounded-lg border-y-4 border-black">
-      {units.filter(x=>canEdit||x.is_published).map(unit=><button key={unit.id} onClick={()=>edit(unit)} className={"w-full border-b-4 border-black px-3 py-3 text-left text-sm "+(selected?.id===unit.id?"bg-black text-white":"bg-card text-ink")}>{unit.unit_type==="introduction"?"Introduction":"Lesson "+unit.lesson_number}</button>)}
+      {units.filter(x=>canEdit||x.is_published).map(unit=><button key={unit.id} onClick={()=>edit(unit)} className={"w-full border-b-2 border-slate-300 px-3 py-3 text-left text-sm "+(selected?.id===unit.id?"bg-black text-white":"bg-card text-ink")}><span className="block font-bold">{unit.unit_type==="introduction"?"Introduction":"Lesson "+unit.lesson_number}</span>{unit.youtube_video_id?<span className={"mt-1 block text-xs "+(selected?.id===unit.id?"text-slate-200":"text-muted")}>{(watchCounts[unit.youtube_video_id]||0)>0?"Watched "+watchCounts[unit.youtube_video_id]+" "+(watchCounts[unit.youtube_video_id]===1?"time":"times"):"Not fully watched yet"}</span>:null}</button>)}
       {canEdit?<button onClick={reset} className="w-full border-b-2 border-black border-dashed px-3 py-3 text-left text-sm font-semibold">+ Add lesson</button>:null}
     </div>
     {selected&&!canEdit&&!selected.is_published?null:selected?<div className="grid gap-3 lg:grid-cols-[minmax(0,1.6fr)_minmax(260px,1fr)]">
       <div className="space-y-3">
-        {selectedId?<div className="aspect-video overflow-hidden rounded-xl bg-black"><iframe className="h-full w-full" src={"https://www.youtube-nocookie.com/embed/"+selectedId} title={selected.title} allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowFullScreen /></div>:selected.video_url?<video className="w-full rounded-xl bg-black" controls playsInline src={selected.video_url}/>:<div className="flex aspect-video items-center justify-center rounded-xl bg-mist text-sm text-muted">No video has been attached yet.</div>}
+        {selectedId?<div className="rounded-xl border-2 border-clinic bg-mist p-3"><p className="text-sm font-bold">{(watchCounts[selectedId]||0)>0?"Watched "+watchCounts[selectedId]+" "+(watchCounts[selectedId]===1?"time":"times"):"Not fully watched yet"}</p><p className="mt-1 text-xs text-muted">The lesson player records the 80% coin milestone and full-completion points.</p><Btn className="mt-3 w-full" onClick={()=>push({name:"video",youtubeId:selectedId,title:selected.title})}>Play lesson video</Btn></div>:selected.video_url?<video className="w-full rounded-xl bg-black" controls playsInline src={selected.video_url}/>:<div className="flex aspect-video items-center justify-center rounded-xl bg-mist text-sm text-muted">No video has been attached yet.</div>}
         {selected.audio_path&&audioUrl?<div className="rounded-xl border border-line p-3"><p className="mb-2 text-sm font-semibold">Audio attachment</p><audio controls preload="metadata" className="w-full" src={audioUrl}/></div>:null}
       </div>
       <div className="rounded-xl border border-line p-3">
