@@ -2367,7 +2367,8 @@ export function AssocScreen({ id }: { id: string }) {
     if (!message) return;
     const forEveryone = message.sender_user_id === userId || Boolean(roomSettings?.can_manage);
     if (forEveryone && message.voice_path?.includes("/drive:")) {
-      if (message.sender_user_id !== userId) {
+      const voiceOwnerId = message.voice_path.split("/")[1];
+      if (voiceOwnerId !== userId) {
         setError("The sender must verify their own Google Drive backup before this voice message can be deleted for everyone.");
         return;
       }
