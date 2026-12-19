@@ -17,7 +17,7 @@ Deno.serve(async(req:Request)=>{
  const url=Deno.env.get("SUPABASE_URL"),service=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY"),anon=Deno.env.get("SUPABASE_ANON_KEY"),enc=Deno.env.get("GOOGLE_TOKEN_ENCRYPTION_KEY"),clientId=Deno.env.get("GOOGLE_DRIVE_CLIENT_ID"),clientSecret=Deno.env.get("GOOGLE_DRIVE_CLIENT_SECRET");
  if(!url||!service||!anon||!enc||!clientId||!clientSecret)return json({error:"Personal Google Drive backup is not configured."},503);
  const admin=createClient(url,service,{auth:{persistSession:false,autoRefreshToken:false}});
- const redirectUri=url.replace(/\/$/,"")+"/functions/v1/clinic-user-drive";
+ const redirectUri=url.replace(/\/$/,"")+"/functions/v1/google-drive-oauth";
  if(req.method==="GET"){
   const u=new URL(req.url),code=u.searchParams.get("code"),state=u.searchParams.get("state");
   if(u.searchParams.has("error"))return new Response("<h2>Google Drive connection cancelled. Return to Mathematics Clinic.</h2>",{headers:{"Content-Type":"text/html; charset=utf-8"}});
