@@ -1992,17 +1992,22 @@ export function AssocScreen({ id }: { id: string }) {
   }, [me?.id, id, refresh]);
 
   useEffect(() => {
-    if (!supabase || !conversationId) return;
+    const client = supabase;
+    if (!client || !conversationId) return;
     let active = true;
-    const poll = () => {
+    const refreshRoom = () => {
       if (active && document.visibilityState === "visible") void refresh().catch(() => undefined);
     };
-    const timer = window.setInterval(poll, 5000);
-    window.addEventListener("focus", poll);
+    const channel = client.channel("chat:" + conversationId, { config: { private: true } })
+      .on("broadcast", { event: "message_changed" }, refreshRoom)
+      .subscribe();
+    const fallback = window.setInterval(refreshRoom, 30000);
+    window.addEventListener("focus", refreshRoom);
     return () => {
       active = false;
-      window.clearInterval(timer);
-      window.removeEventListener("focus", poll);
+      window.clearInterval(fallback);
+      window.removeEventListener("focus", refreshRoom);
+      void client.removeChannel(channel);
     };
   }, [conversationId, refresh]);
 
