@@ -203,7 +203,7 @@ export function LessonsScreen() {
                 </Btn>
                 <Btn tone="ghost" onClick={() => share(q.prompt, q.youtubeId)}>Share</Btn>
               </div>
-              {q.youtubeId ? <iframe loading="lazy" className="mt-3 aspect-video w-full rounded-xl" title="Solution" src={ytOf(q.youtubeId)} /> : <p className="mt-2 text-sm text-muted">No solution film linked yet.</p>}
+              {q.youtubeId ? <p className="mt-2 text-xs text-muted">Video link is ready. It loads only when you choose Watch solution.</p> : <p className="mt-2 text-sm text-muted">No solution film linked yet.</p>}
             </Card>
           ))}
           <Field value={note} onChange={(e) => setNote(e.target.value)} aria-label="Share comment" />
@@ -461,7 +461,7 @@ function FilmRow({ title, youtubeId, seen, onWatch, onShare }: { title: string; 
         <Btn onClick={onWatch} disabled={!youtubeId}>Play introduction</Btn>
         <Btn tone="ghost" onClick={onShare}>Share</Btn>
       </div>
-      {youtubeId ? <iframe className="mt-3 aspect-video w-full rounded-xl" title={title} src={ytOf(youtubeId)} /> : <p className="mt-2 text-sm text-muted">Staff have not linked the introduction yet.</p>}
+      {youtubeId ? <p className="mt-2 text-xs text-muted">Introduction video loads only when you choose Play introduction.</p> : <p className="mt-2 text-sm text-muted">Staff have not linked the introduction yet.</p>}
     </Card>
   );
 }
