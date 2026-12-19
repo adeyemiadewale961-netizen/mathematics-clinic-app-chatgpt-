@@ -28,6 +28,31 @@ async function driveToken(admin: ReturnType<typeof createClient>) {
   return getAccessToken(await decryptToken(data.refresh_token_ciphertext, data.encryption_iv, Deno.env.get("GOOGLE_TOKEN_ENCRYPTION_KEY")!));
 }
 
+async function userDriveToken(admin: ReturnType<typeof createClient>, userId: string) {
+  const { data, error } = await admin.from("mc_user_drive_connections")
+    .select("refresh_token_ciphertext,encryption_iv").eq("user_id", userId).maybeSingle();
+  if (error || !data) throw new Error("The file owner must connect their own Google Drive first.");
+  return getAccessToken(await decryptToken(data.refresh_token_ciphertext, data.encryption_iv, Deno.env.get("GOOGLE_TOKEN_ENCRYPTION_KEY")!));
+}
+
+async function verifyPersonalDriveBackup(admin: ReturnType<typeof createClient>, ownerUserId: string, sourceDriveFileId: string) {
+  const { data: backup, error } = await admin.from("mc_user_file_backups")
+    .select("backup_drive_file_id,size_bytes,verified_at")
+    .eq("owner_user_id", ownerUserId).eq("source_drive_file_id", sourceDriveFileId).maybeSingle();
+  if (error || !backup?.verified_at) return false;
+  try {
+    const token = await userDriveToken(admin, ownerUserId);
+    const response = await fetch("https://www.googleapis.com/drive/v3/files/" + encodeURIComponent(backup.backup_drive_file_id) + "?fields=id,size,trashed", {
+      headers: { Authorization: "Bearer " + token },
+    });
+    if (!response.ok) return false;
+    const file = await response.json().catch(() => ({})) as { id?: string; size?: string; trashed?: boolean };
+    return file.id === backup.backup_drive_file_id && file.trashed !== true && Number(file.size) === Number(backup.size_bytes);
+  } catch {
+    return false;
+  }
+}
+
 async function ensureDriveFolder(token: string, name: string, parentId?: string) {
   const escaped = name.replace(/\\\\/g, "\\\\\\\\").replace(/'/g, "\\\\'");
   const clauses = ["mimeType='application/vnd.google-apps.folder'", "trashed=false", `name='${escaped}'`];
@@ -340,6 +365,16 @@ Deno.serve(async (req: Request) => {
     if (!request) return json({ error: "Customer Care message not found." }, 404);
     if (request.user_id !== user.id && !staff) return json({ error: "Only the sender or authorised staff can delete this message." }, 403);
     const paths = [request.voice_path, request.staff_voice_path].filter((path): path is string => Boolean(path));
+    // Preflight every user-owned Drive voice note before deleting any part of the request.
+    for (const path of paths) {
+      const driveFileId = path.split("/").at(-1)?.replace(/^drive:/, "") ?? "";
+      if (!path.includes("/drive:") || !driveFileId) continue;
+      const { data: asset } = await admin.from("mc_chat_voice_drive_assets")
+        .select("drive_file_id,owner_user_id,deleted_at").eq("drive_file_id", driveFileId).maybeSingle();
+      if (asset && !asset.deleted_at && !await verifyPersonalDriveBackup(admin, asset.owner_user_id, driveFileId)) {
+        return json({ error: "Deletion blocked: the owner must first verify a backup in their own Google Drive. No file or message was deleted." }, 409);
+      }
+    }
     let token: string | null = null;
     for (const path of paths) {
       const driveFileId = path.split("/").at(-1)?.replace(/^drive:/, "") ?? "";
@@ -384,6 +419,9 @@ Deno.serve(async (req: Request) => {
     const ownerAllowed = asset.owner_user_id === user.id;
     const staffAllowed = staff && (Boolean(message) || Boolean(careRequest));
     if (!ownerAllowed && !staffAllowed) return json({ error: "Only the sender or authorised staff can delete this voice note." }, 403);
+    if (!await verifyPersonalDriveBackup(admin, asset.owner_user_id, driveFileId)) {
+      return json({ error: "Deletion blocked: the file owner must first verify a backup in their own Google Drive. The Mathematics Clinic copy has been kept." }, 409);
+    }
     const token = await driveToken(admin);
     const deleted = await fetch("https://www.googleapis.com/drive/v3/files/" + asset.drive_file_id, {
       method: "DELETE", headers: { Authorization: "Bearer " + token },
