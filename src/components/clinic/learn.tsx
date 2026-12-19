@@ -226,7 +226,7 @@ function HomeDashboard() {
   const bannerCount = publishedAdverts.length || banners.length;
   useEffect(() => {
     if (!bannerCount || !shown("home.banner")) return;
-    const timer = window.setTimeout(() => setSlide((n) => (n + 1) % bannerCount), 6000);
+    const timer = window.setTimeout(() => setSlide((n) => (n + 1) % bannerCount), 12000);
     return () => window.clearTimeout(timer);
   }, [bannerCount, slide, shown]);
 
