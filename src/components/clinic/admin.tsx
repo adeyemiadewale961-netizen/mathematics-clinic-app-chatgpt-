@@ -27,14 +27,14 @@ function LiveBroadcastControl() {
   const [loading,setLoading]=useState(true);
   const [saving,setSaving]=useState(false);
   const [notice,setNotice]=useState("");
-  const call=async(action:string,extra:Record<string,unknown>={})=>{
+  const call=useCallback(async(action:string,extra:Record<string,unknown>={})=>{
     if(!supabase)throw new Error("Supabase is not connected.");
     const {data,error}=await supabase.functions.invoke("clinic-youtube-live",{body:{action,...extra}});
     if(error)throw new Error(error.message||"YouTube Live request failed.");
     if(data?.error)throw new Error(String(data.error));
     return data as Record<string,any>;
-  };
-  const refresh=async()=>{
+  },[]);
+  const refresh=useCallback(async()=>{
     setLoading(true);
     try{
       const [connectionData,sessionData,shared]=await Promise.all([
@@ -46,8 +46,8 @@ function LiveBroadcastControl() {
       setNotice("");
     }catch(error){setNotice(error instanceof Error?error.message:"YouTube Live settings could not be loaded.");}
     finally{setLoading(false);}
-  };
-  useEffect(()=>{void refresh();},[audience]);
+  },[audience,call]);
+  useEffect(()=>{void refresh();},[refresh]);
   const connect=async()=>{
     setSaving(true);setNotice("");
     try{const result=await call("start_oauth");if(!result.auth_url)throw new Error("Google did not return a sign-in link.");window.location.assign(String(result.auth_url));}
