@@ -807,7 +807,10 @@ export function VideoScreen({ youtubeId, title, audioOverrideEnabled = false }: 
     return () => { window.removeEventListener("online", update); window.removeEventListener("offline", update); };
   }, []);
   useEffect(() => {
-    if (!supabase || !me || !youtubeId) { setWatchCount(0); return; }
+    setWatchCount(0);
+    setTrackingAvailable(false);
+    setWatchStatus("");
+    if (!supabase || !me || !youtubeId) return;
     let active = true;
     void supabase.rpc("mc_get_my_lesson_watch_count", { p_youtube_video_id: youtubeId }).then(({ data, error }) => {
       if (active && !error) { const count=Number(data)||0; setWatchCount(count); if(count>0)setTrackingAvailable(true); }
