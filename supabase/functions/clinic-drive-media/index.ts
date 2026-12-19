@@ -1,5 +1,6 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 
+const DRIVE_ROOT_FOLDER_ID = "1qCU_WnVR1rwoZ5kbgLqGH8fjcSZuo79G";
 const corsHeaders = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type", "Access-Control-Allow-Methods": "POST, OPTIONS" };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
   status, headers: { ...corsHeaders, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" },
@@ -262,7 +263,7 @@ Deno.serve(async (req: Request) => {
       const now = new Date();
       const year = String(now.getUTCFullYear());
       const month = String(now.getUTCMonth() + 1).padStart(2, "0");
-      let folder = await ensureDriveFolder(token, "Mathematics Clinic");
+      let folder = DRIVE_ROOT_FOLDER_ID;
       folder = await ensureDriveFolder(token, folderName, folder);
       folder = await ensureDriveFolder(token, year, folder);
       folder = await ensureDriveFolder(token, month, folder);
