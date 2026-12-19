@@ -1783,7 +1783,7 @@ type AssociationMessage = {
 export function AssocScreen({ id }: { id: string }) {
   const me = useClinic((s) => s.me());
   const isStaffDirect = id.startsWith("staff:");
-  const isManagersRoom = id === "managers";
+  const isManagersRoom = id === "managers" || id.startsWith("managers:");
   const assoc = ASSOCS.find((item) => item.id === id);
   const [messages, setMessages] = useState<AssociationMessage[]>([]);
   const [conversationId, setConversationId] = useState("");
@@ -1813,7 +1813,7 @@ export function AssocScreen({ id }: { id: string }) {
     const opened = isStaffDirect
       ? await client.rpc("mc_start_staff_direct_conversation", { p_other_user_id: id.slice(6) })
       : isManagersRoom
-        ? await client.rpc("mc_open_managers_association", { p_department_key: null })
+        ? await client.rpc("mc_open_managers_association", { p_department_key: id.startsWith("managers:") ? id.slice(9) : null })
         : await client.rpc("mc_open_association_conversation", { p_association_id: id });
     if (opened.error) throw opened.error;
     const roomId = String(opened.data);
@@ -1834,7 +1834,7 @@ export function AssocScreen({ id }: { id: string }) {
   }, [id]);
 
   useEffect(() => {
-    if (!me || !canAccessAssociation(me.role, id, Boolean(me.subAdmin))) return;
+    if (!me || ((id.startsWith("staff:") || id === "managers" || id.startsWith("managers:")) ? me.role !== "lead" : !canAccessAssociation(me.role, id, Boolean(me.subAdmin)))) return;
     let active = true;
     setLoading(true);
     void refresh().then(() => { if (active) setError(""); })
@@ -1888,10 +1888,10 @@ export function AssocScreen({ id }: { id: string }) {
   };
 
   if (!me || ((isStaffDirect || isManagersRoom) ? me.role !== "lead" : !canAccessAssociation(me.role, id, Boolean(me.subAdmin)))) return <Card>This association is not available to your account.</Card>;
-  if (!assoc && !isStaffDirect) return <Card>Association not found.</Card>;
+  if (!assoc && !isStaffDirect && !isManagersRoom) return <Card>Association not found.</Card>;
   return (
     <div className="flex h-[calc(100dvh-190px)] min-h-[420px] flex-col">
-      <div className="border-b border-line pb-3"><h2 className="font-display text-2xl text-navy">{isStaffDirect ? "Private management chat" : assoc?.title}</h2></div>
+      <div className="border-b border-line pb-3"><h2 className="font-display text-2xl text-navy">{isStaffDirect ? "Private management chat" : id.startsWith("managers:") ? "Managers Association — Department Room" : assoc?.title}</h2></div>
       {!broadcast?.is_live || !broadcast.youtube_video_id ? (
         <p className="shrink-0 text-xs text-muted">{broadcast?.scheduled_at && new Date(broadcast.scheduled_at).getTime() > Date.now() ? `Next live meeting: ${new Date(broadcast.scheduled_at).toLocaleString([], { weekday: "long", hour: "numeric", minute: "2-digit" })}` : "No live meeting now."}</p>
       ) : null}
