@@ -236,6 +236,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const graduate = useClinic((s) => s.graduate);
   const [online, setOnline] = useState(() => typeof navigator === "undefined" ? true : navigator.onLine);
   const [unreadNotificationCount, setUnreadNotificationCount] = useState(0);
+  const [unreadChatCount, setUnreadChatCount] = useState(0);
   const [switcher, setSwitcher] = useState(false);
   const [globalSearchOpen, setGlobalSearchOpen] = useState(false);
   const [confirmSignOut, setConfirmSignOut] = useState(false);
@@ -317,6 +318,20 @@ export function Shell({ children }: { children: ReactNode }) {
       window.removeEventListener("mc-notifications-updated", onUpdated);
     };
   }, [me?.id]);
+
+  useEffect(() => {
+    if (!me?.id || !supabase) { setUnreadChatCount(0); return; }
+    let active=true;
+    const refreshChatUnread=async()=>{
+      const {data,error}=await supabase.rpc("mc_list_unread_chat_rooms");
+      if(active&&!error)setUnreadChatCount(Array.isArray(data)?data.reduce((sum,row)=>sum+Math.max(0,Number(row.unread_count)||0),0):0);
+    };
+    const onUpdated=()=>void refreshChatUnread();
+    void refreshChatUnread();
+    const timer=window.setInterval(refreshChatUnread,15000);
+    window.addEventListener("mc-chat-unread-updated",onUpdated);
+    return ()=>{active=false;window.clearInterval(timer);window.removeEventListener("mc-chat-unread-updated",onUpdated);};
+  },[me?.id]);
 
   useEffect(() => {
     const openSwitcher = () => setSwitcher(true);
@@ -774,11 +789,11 @@ export function Shell({ children }: { children: ReactNode }) {
                 <button
                   key={tab.id}
                   data-tab-id={tab.id}
-                  className={`mc-taskbar-item flex min-h-11 min-w-[72px] shrink-0 flex-col items-center justify-center rounded-2xl px-2 text-xs font-bold ${tab.id === "notifications" && unreadNotificationCount > 0 ? "mc-notification-blink" : tab.id === "progress" && progressReminder ? "mc-progress-blink" : on ? (theme === "soft" ? "bg-clinic text-[#07111f] ring-2 ring-white/70 shadow-md" : "bg-navy text-paper shadow-md") : (theme === "soft" ? "bg-transparent text-ink/70" : "bg-transparent text-ink")}`}
+                  className={`mc-taskbar-item flex min-h-11 min-w-[72px] shrink-0 flex-col items-center justify-center rounded-2xl px-2 text-xs font-bold ${tab.id === "notifications" && unreadNotificationCount > 0 ? "mc-notification-blink" : tab.id === "chat" && unreadChatCount > 0 ? "mc-notification-blink" : tab.id === "progress" && progressReminder ? "mc-progress-blink" : on ? (theme === "soft" ? "bg-clinic text-[#07111f] ring-2 ring-white/70 shadow-md" : "bg-navy text-paper shadow-md") : (theme === "soft" ? "bg-transparent text-ink/70" : "bg-transparent text-ink")}`}
                   onClick={() => { setTab(tab.id); setTabFocused(false); setTabsPickerOpen(false); }}
                   aria-label={tab.label}
                 >
-                  <span className="relative inline-flex"><Icon className="mc-taskbar-icon size-6" strokeWidth={2.4} />{tab.id === "notifications" && unreadNotificationCount > 0 ? <span className="absolute -right-2 -top-1 min-w-4 rounded-full bg-red-600 px-1 text-center text-[9px] font-black leading-4 text-white">{unreadNotificationCount > 99 ? "99+" : unreadNotificationCount}</span> : null}</span>
+                  <span className="relative inline-flex"><Icon className="mc-taskbar-icon size-6" strokeWidth={2.4} />{tab.id === "notifications" && unreadNotificationCount > 0 ? <span className="absolute -right-2 -top-1 min-w-4 rounded-full bg-red-600 px-1 text-center text-[9px] font-black leading-4 text-white">{unreadNotificationCount > 99 ? "99+" : unreadNotificationCount}</span> : tab.id === "chat" && unreadChatCount > 0 ? <span className="absolute -right-2 -top-1 min-w-3 rounded-full bg-red-600 px-1 text-center text-[9px] font-black leading-4 text-white">{unreadChatCount > 99 ? "99+" : unreadChatCount}</span> : null}</span>
                   <span className="max-w-full whitespace-normal break-words text-center leading-tight">{tab.label}</span>{tab.id === "lessons" && me?.role !== "student" ? <span className="text-[10px] font-semibold leading-none">Lesson</span> : null}{tab.id === "difficult" ? <><span className="text-[10px] font-semibold leading-none">Difficult</span><span className="text-[10px] font-semibold leading-none">Question</span></> : null}
                 </button>
               );
