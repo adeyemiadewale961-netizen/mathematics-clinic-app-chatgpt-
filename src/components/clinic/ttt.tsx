@@ -737,6 +737,7 @@ export function TTTAlarmWatcher() {
   }, [me?.id]);
   const answerAlarm = async (response: "yes" | "no") => {
     if (!me || !alarmPrompt || alarmPrompt.busy) return;
+    window.speechSynthesis?.cancel();
     setAlarmPrompt((current) => current ? { ...current, busy:true, message:"Saving your answer…" } : current);
     const values = { day_of_week:alarmPrompt.day, hour_of_day:alarmPrompt.hour, due_date:alarmPrompt.dueDate, response };
     if (!navigator.onLine || !supabase) {
@@ -772,6 +773,7 @@ export function TTTAlarmWatcher() {
   };
   const snoozeAlarm = () => {
     if (!alarmPrompt || !me) return;
+    window.speechSynthesis?.cancel();
     const key="mc-ttt-snoozes:"+alarmPrompt.id+":"+alarmPrompt.dueDate;
     let count=0;
     try { count=Number(localStorage.getItem(key)||"0"); } catch {}
