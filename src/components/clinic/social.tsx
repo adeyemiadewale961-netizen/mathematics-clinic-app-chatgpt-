@@ -195,7 +195,7 @@ export function VoiceNote({ disabled, onSave, compact = false }: { disabled: boo
       }}
     >
       {on ? <MicOff className="size-4" /> : <Mic className="size-4" />}
-      {compact ? null : on ? "Stop note" : "Voice note · 10 coins / min"}
+      {compact ? null : on ? "Stop note" : "Voice note"}
     </Btn>
   );
 }
@@ -419,9 +419,11 @@ export function CounselorScreen() {
   const ringAudio = useRef<AudioContext | null>(null);
   const [error, setError] = useState("");
   const [requestMessage, setRequestMessage] = useState("");
-  const [requests, setRequests] = useState<Array<{id:string;topic:string;message:string;staff_response:string;status:string;created_at:string;user_id?:string}>>([]);
+  const [requestVoiceClip, setRequestVoiceClip] = useState<{data:string;seconds:number}|null>(null);
+  const [requests, setRequests] = useState<Array<{id:string;topic:string;message:string;staff_response:string;status:string;created_at:string;user_id?:string;voice_path?:string|null;voice_seconds?:number|null;staff_voice_path?:string|null;staff_voice_seconds?:number|null;voice_url?:string;staff_voice_url?:string}>>([]);
   const [requestBusy, setRequestBusy] = useState(false);
   const [replyDrafts, setReplyDrafts] = useState<Record<string,string>>({});
+  const [replyVoiceDrafts, setReplyVoiceDrafts] = useState<Record<string,{data:string;seconds:number}>>({});
   const [counselingVideos, setCounselingVideos] = useState<Array<{id:string;topic_key:string;title:string;youtube_video_id:string;thumbnail_url:string|null}>>([]);
   const [counselingCategories, setCounselingCategories] = useState<Array<{category_key:string;label:string;sort_order:number}>>([]);
   const [selectedCounselingTopic, setSelectedCounselingTopic] = useState("");
@@ -432,12 +434,20 @@ export function CounselorScreen() {
     const { data: auth } = await supabase.auth.getUser();
     if (!auth.user) return;
     let query = supabase.from("mc_counseling_requests")
-      .select("id,user_id,topic,message,staff_response,status,created_at")
+      .select("id,user_id,topic,message,staff_response,status,created_at,voice_path,voice_seconds,staff_voice_path,staff_voice_seconds")
       .order("created_at", { ascending: false }).limit(50);
     if (!careStaff) query = query.eq("user_id", auth.user.id);
     const { data, error } = await query;
     if (error) throw error;
-    setRequests((data ?? []) as typeof requests);
+    const rows = (data ?? []) as typeof requests;
+    const withAudio = await Promise.all(rows.map(async (item) => {
+      const [voice, staffVoice] = await Promise.all([
+        item.voice_path ? supabase.storage.from("mc-chat-voice").createSignedUrl(item.voice_path, 3600) : Promise.resolve({data:null}),
+        item.staff_voice_path ? supabase.storage.from("mc-chat-voice").createSignedUrl(item.staff_voice_path, 3600) : Promise.resolve({data:null}),
+      ]);
+      return {...item, voice_url:voice.data?.signedUrl, staff_voice_url:staffVoice.data?.signedUrl};
+    }));
+    setRequests(withAudio);
   }, [careStaff]);
 
   useEffect(() => {
@@ -477,17 +487,27 @@ export function CounselorScreen() {
 
   const sendCounselingMessage = async () => {
     const message = requestMessage.trim();
-    if (message.length < 5) { setError("Please enter a message of at least five characters."); return; }
+    if (message.length < 5 && !requestVoiceClip) { setError("Write a message or record a voice note."); return; }
     if (!supabase) { setError("Secure database connection unavailable."); return; }
     setRequestBusy(true); setError("");
     try {
       const { data: auth } = await supabase.auth.getUser();
       if (!auth.user) throw new Error("Please sign in again.");
+      const requestId = crypto.randomUUID();
       const { error } = await supabase.from("mc_counseling_requests").insert({
-        user_id: auth.user.id, topic: "Student support", message, preferred_time: "",
+        id: requestId, user_id: auth.user.id, topic: "Student support", message, preferred_time: "",
       });
       if (error) throw error;
+      if (requestVoiceClip) {
+        const blob = await (await fetch(requestVoiceClip.data)).blob();
+        const path = requestId + "/" + auth.user.id + "/" + crypto.randomUUID() + ".webm";
+        const upload = await supabase.storage.from("mc-chat-voice").upload(path, blob, {contentType:blob.type || "audio/webm",upsert:false});
+        if (upload.error) throw upload.error;
+        const update = await supabase.from("mc_counseling_requests").update({voice_path:path,voice_seconds:requestVoiceClip.seconds,updated_at:new Date().toISOString()}).eq("id",requestId);
+        if (update.error) throw update.error;
+      }
       setRequestMessage("");
+      setRequestVoiceClip(null);
       await refreshCounselingRequests();
     } catch (e) { setError(e instanceof Error ? e.message : "Your message could not be sent."); }
     finally { setRequestBusy(false); }
@@ -495,17 +515,27 @@ export function CounselorScreen() {
 
   const replyToCounselingRequest = async (id: string) => {
     const staff_response = (replyDrafts[id] ?? "").trim();
-    if (!staff_response) return;
+    const voiceDraft = replyVoiceDrafts[id];
+    if (!staff_response && !voiceDraft) return;
     if (!supabase) return;
     setRequestBusy(true); setError("");
     try {
       const { data: auth } = await supabase.auth.getUser();
       if (!auth.user) throw new Error("Please sign in again.");
+      let staff_voice_path: string | null = null;
+      if (voiceDraft) {
+        const blob = await (await fetch(voiceDraft.data)).blob();
+        staff_voice_path = id + "/" + auth.user.id + "/" + crypto.randomUUID() + ".webm";
+        const upload = await supabase.storage.from("mc-chat-voice").upload(staff_voice_path, blob, {contentType:blob.type || "audio/webm",upsert:false});
+        if (upload.error) throw upload.error;
+      }
       const { error } = await supabase.from("mc_counseling_requests").update({
-        staff_response, responded_by: auth.user.id, updated_at: new Date().toISOString(), status: "scheduled",
+        staff_response, ...(staff_voice_path ? {staff_voice_path,staff_voice_seconds:voiceDraft?.seconds} : {}),
+        responded_by: auth.user.id, updated_at: new Date().toISOString(), status: "scheduled",
       }).eq("id", id);
       if (error) throw error;
       setReplyDrafts((current) => ({ ...current, [id]: "" }));
+      setReplyVoiceDrafts((current) => { const next={...current}; delete next[id]; return next; });
       await refreshCounselingRequests();
     } catch (e) { setError(e instanceof Error ? e.message : "The response could not be saved."); }
     finally { setRequestBusy(false); }
@@ -589,9 +619,12 @@ export function CounselorScreen() {
             <div key={item.id} className="mt-3 rounded-xl border border-line p-3">
               <p className="text-xs text-muted">{item.user_id} · {new Date(item.created_at).toLocaleString()}</p>
               <p className="mt-1 text-sm whitespace-pre-wrap">{item.message || item.topic}</p>
+              {item.voice_url ? <audio controls preload="none" src={item.voice_url} className="mt-2 max-w-full"/> : null}
               {item.staff_response ? <p className="mt-2 rounded-lg bg-mist p-2 text-sm">Previous response: {item.staff_response}</p> : null}
+              {item.staff_voice_url ? <audio controls preload="none" src={item.staff_voice_url} className="mt-2 max-w-full"/> : null}
               <textarea className="mt-2 w-full rounded-xl border border-line bg-card p-3 text-sm" rows={2} maxLength={2000} value={replyDrafts[item.id] ?? ""} onChange={(e) => setReplyDrafts((current) => ({ ...current, [item.id]: e.target.value }))} placeholder="Write a response to the student" />
-              <Btn className="mt-2" disabled={requestBusy || !(replyDrafts[item.id] ?? "").trim()} onClick={() => void replyToCounselingRequest(item.id)}>Send response</Btn>
+              <div className="mt-2 flex items-center gap-2"><VoiceNote compact disabled={false} onSave={(data,seconds) => setReplyVoiceDrafts((current)=>({...current,[item.id]:{data,seconds:seconds ?? 1}}))}/><span className="text-xs text-muted">{replyVoiceDrafts[item.id] ? "Voice note ready" : "Or record a voice reply"}</span></div>
+              <Btn className="mt-2" disabled={requestBusy || (!(replyDrafts[item.id] ?? "").trim() && !replyVoiceDrafts[item.id])} onClick={() => void replyToCounselingRequest(item.id)}>Send response</Btn>
             </div>
           ))}
         </Card>
@@ -632,9 +665,10 @@ export function CounselorScreen() {
           <h3 className="font-semibold">Speak with a counselor</h3>
           <p className="mt-1 text-sm text-muted">Send a written message to Customer Care. A staff member can reply here and decide whether to arrange a call.</p>
           <textarea className="mt-3 w-full rounded-xl border border-line bg-card p-3 text-sm" rows={4} maxLength={2000} value={requestMessage} onChange={(e) => setRequestMessage(e.target.value)} placeholder="Write your message…" />
-          <Btn className="mt-2 w-full" tone="clinic" disabled={requestBusy || requestMessage.trim().length < 5} onClick={() => void sendCounselingMessage()}>{requestBusy ? "Sending…" : "Send message"}</Btn>
+          <div className="mt-2 flex items-center gap-2"><VoiceNote compact disabled={false} onSave={(data,seconds) => setRequestVoiceClip({data,seconds:seconds ?? 1})}/><span className="text-xs text-muted">{requestVoiceClip ? "Voice note ready" : "Or record a voice note"}</span></div>
+          <Btn className="mt-2 w-full" tone="clinic" disabled={requestBusy || (requestMessage.trim().length < 5 && !requestVoiceClip)} onClick={() => void sendCounselingMessage()}>{requestBusy ? "Sending…" : "Send message"}</Btn>
           <div className="mt-4"><div className="flex items-center justify-between gap-2"><h4 className="font-semibold">Your messages</h4><Btn tone="ghost" onClick={() => void refreshCounselingRequests()}>Refresh</Btn></div>
-            {requests.length === 0 ? <p className="mt-2 text-sm text-muted">Your sent messages and counselor replies will appear here.</p> : requests.map((item) => <div key={item.id} className="mt-2 rounded-xl border border-line p-3"><p className="text-xs text-muted">{new Date(item.created_at).toLocaleString()} · {item.status}</p><p className="mt-1 whitespace-pre-wrap text-sm">{item.message || item.topic}</p>{item.staff_response ? <div className="mt-2 rounded-lg bg-mist p-2"><p className="text-xs font-semibold">Customer Care response</p><p className="mt-1 whitespace-pre-wrap text-sm">{item.staff_response}</p></div> : <p className="mt-2 text-xs text-muted">Awaiting a response</p>}</div>)}
+            {requests.length === 0 ? <p className="mt-2 text-sm text-muted">Your sent messages and counselor replies will appear here.</p> : requests.map((item) => <div key={item.id} className="mt-2 rounded-xl border border-line p-3"><p className="text-xs text-muted">{new Date(item.created_at).toLocaleString()} · {item.status}</p><p className="mt-1 whitespace-pre-wrap text-sm">{item.message || item.topic}</p>{item.voice_url ? <audio controls preload="none" src={item.voice_url} className="mt-2 max-w-full"/> : null}{item.staff_response || item.staff_voice_url ? <div className="mt-2 rounded-lg bg-mist p-2"><p className="text-xs font-semibold">Customer Care response</p>{item.staff_response ? <p className="mt-1 whitespace-pre-wrap text-sm">{item.staff_response}</p> : null}{item.staff_voice_url ? <audio controls preload="none" src={item.staff_voice_url} className="mt-2 max-w-full"/> : null}</div> : <p className="mt-2 text-xs text-muted">Awaiting a response</p>}</div>)}
           </div>
           <div className="mt-4 border-t border-line pt-3">
             <h4 className="font-semibold">Call a counselor</h4>
