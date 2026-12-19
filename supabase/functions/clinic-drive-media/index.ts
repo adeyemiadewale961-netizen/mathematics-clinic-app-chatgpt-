@@ -300,13 +300,21 @@ Deno.serve(async (req: Request) => {
     if (!roomId || !voicePath.startsWith(roomId + "/") || !driveFileId) return json({ error: "Invalid voice-note reference." }, 400);
     const { data: member } = await admin.from("mc_conversation_members")
       .select("conversation_id").eq("conversation_id", roomId).eq("user_id", user.id).maybeSingle();
-    if (!member) return json({ error: "You are not a member of this chat." }, 403);
-    const { data: message } = await admin.from("mc_messages")
-      .select("id,voice_path,archived_at").eq("room_id", roomId).eq("voice_path", voicePath).maybeSingle();
-    if (!message || message.archived_at) return json({ error: "This voice note is no longer available." }, 404);
+    const { data: message } = member ? await admin.from("mc_messages")
+      .select("id,voice_path,archived_at,sender_user_id").eq("room_id", roomId).eq("voice_path", voicePath).maybeSingle() : { data: null };
+    if (member && (!message || message.archived_at)) return json({ error: "This voice note is no longer available." }, 404);
+    let careAllowed = false;
+    if (!member) {
+      const { data: care } = await admin.from("mc_counseling_requests")
+        .select("id,user_id,voice_path,staff_voice_path").eq("id", roomId).maybeSingle();
+      careAllowed = Boolean(care && (care.voice_path === voicePath || care.staff_voice_path === voicePath)
+        && (care.user_id === user.id || staff));
+      if (!careAllowed) return json({ error: "You are not allowed to listen to this Customer Care voice note." }, 403);
+    }
     const { data: asset } = await admin.from("mc_chat_voice_drive_assets")
       .select("drive_file_id,file_name,mime_type,owner_user_id").eq("drive_file_id", driveFileId).is("deleted_at", null).maybeSingle();
-    if (!asset) return json({ error: "Voice note not found in Drive." }, 404);
+    if (!asset || asset.owner_user_id !== voicePath.split("/")[1]
+      || (message && message.sender_user_id !== asset.owner_user_id)) return json({ error: "Voice note not found in Drive." }, 404);
     const token = await driveToken(admin);
     const response = await fetch("https://www.googleapis.com/drive/v3/files/" + asset.drive_file_id + "?alt=media", {
       headers: { Authorization: "Bearer " + token },
@@ -327,12 +335,28 @@ Deno.serve(async (req: Request) => {
     const { data: message } = await admin.from("mc_messages")
       .select("sender_user_id,archived_at,voice_path").eq("voice_path", voicePath).maybeSingle();
     if (message && (!message.archived_at || message.voice_path !== voicePath)) return json({ error: "Delete the chat message before removing its stored voice note." }, 409);
-    if (asset.owner_user_id !== user.id && message?.sender_user_id !== user.id && !staff) return json({ error: "Only the sender or authorised staff can delete this voice note." }, 403);
+    let careRequest: { id: string; user_id: string; voice_path: string | null; staff_voice_path: string | null } | null = null;
+    if (!message) {
+      const requestId = voicePath.split("/")[0];
+      const { data } = await admin.from("mc_counseling_requests")
+        .select("id,user_id,voice_path,staff_voice_path").eq("id", requestId).maybeSingle();
+      careRequest = data;
+      if (!careRequest || (careRequest.voice_path !== voicePath && careRequest.staff_voice_path !== voicePath)) return json({ error: "Voice note is not attached to an active message." }, 404);
+    }
+    const ownerAllowed = asset.owner_user_id === user.id;
+    const staffAllowed = staff && (Boolean(message) || Boolean(careRequest));
+    if (!ownerAllowed && !staffAllowed) return json({ error: "Only the sender or authorised staff can delete this voice note." }, 403);
     const token = await driveToken(admin);
     const deleted = await fetch("https://www.googleapis.com/drive/v3/files/" + asset.drive_file_id, {
       method: "DELETE", headers: { Authorization: "Bearer " + token },
     });
     if (!deleted.ok && deleted.status !== 404) return json({ error: "Google Drive could not delete the voice note." }, 502);
+    if (careRequest) {
+      const patch = careRequest.voice_path === voicePath
+        ? { voice_path: null, voice_seconds: null, updated_at: new Date().toISOString() }
+        : { staff_voice_path: null, staff_voice_seconds: null, updated_at: new Date().toISOString() };
+      await admin.from("mc_counseling_requests").update(patch).eq("id", careRequest.id);
+    }
     await admin.from("mc_chat_voice_drive_assets").update({ deleted_at: new Date().toISOString() }).eq("drive_file_id", driveFileId);
     return json({ ok: true });
   }
