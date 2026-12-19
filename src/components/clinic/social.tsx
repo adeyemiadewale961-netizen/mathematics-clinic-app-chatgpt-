@@ -8,7 +8,7 @@ import { compactId, digestPin } from "@/lib/clinic/cloud";
 import { supabase } from "@/lib/auth/supabase-client";
 import { loadClinicLiveBroadcast, watchClinicLiveBroadcast, type ClinicLiveAudience, type ClinicLiveBroadcast } from "@/lib/clinic/live-broadcast";
 import { getParentLinkedChildren, getClinicDirectory, type ClinicDirectoryContact, listParentCoinRequests, respondToParentCoinRequest, postponeParentCoinRequest, type ParentLinkedChild, type ParentCoinRequest, changeMyClinicPin, updateMyClinicProfile, updateMyClinicPhone } from "@/lib/auth/clinic-auth";
-import { loadPublishedClinicAdverts, playClinicAdvertVideo, uploadClinicDriveMedia, uploadClinicProfilePhoto, uploadClinicChatVoice, loadClinicChatVoice, deleteClinicChatVoice, type ClinicPublishedAdvert } from "@/lib/clinic/backend-auth";
+import { loadPublishedClinicAdverts, playClinicAdvertVideo, uploadClinicDriveMedia, uploadClinicProfilePhoto, uploadClinicChatVoice, loadClinicChatVoice, deleteClinicChatVoice, deleteClinicCareRequest, type ClinicPublishedAdvert } from "@/lib/clinic/backend-auth";
 import { createClinicInvite, listClinicInvites, listClinicNotifications, markClinicNotificationRead } from "@/lib/clinic/workflows";
 import { promptOneSignalPermission } from "@/lib/clinic/onesignal";
 import { ASSOCS, canAccessAssociation } from "@/lib/clinic/seed";
@@ -712,7 +712,7 @@ export function CounselorScreen() {
           <div className="flex items-center justify-between gap-2"><h3 className="font-semibold">Student counselling messages</h3><Btn tone="ghost" onClick={() => void refreshCounselingRequests()}>Refresh</Btn></div>
           {requests.length === 0 ? <p className="mt-3 text-sm text-muted">No student messages yet.</p> : requests.map((item) => (
             <div key={item.id} className="mt-3 rounded-xl border border-line p-3">
-              <p className="text-xs text-muted">{item.user_id} · {new Date(item.created_at).toLocaleString()}</p>
+              <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-xs text-muted">{item.user_id} · {new Date(item.created_at).toLocaleString()}</p><button type="button" onClick={() => void deleteClinicCareRequest(item.id).then(refreshCounselingRequests).catch((e) => setError(e.message || "Customer Care message could not be deleted."))} className="text-xs font-semibold text-miss">Delete message</button></div>
               <p className="mt-1 text-sm whitespace-pre-wrap">{item.message || item.topic}</p>
               {item.voice_url ? <div className="mt-2 flex flex-wrap items-center gap-2"><audio controls preload="none" src={item.voice_url} className="max-w-full"/>{item.voice_path ? <button type="button" onClick={() => void deleteClinicChatVoice(item.voice_path!).then(refreshCounselingRequests).catch((e) => setError(e.message || "Voice note could not be deleted."))} className="text-xs font-semibold text-miss">Delete voice note</button> : null}</div> : null}
               {item.staff_response ? <p className="mt-2 rounded-lg bg-mist p-2 text-sm">Previous response: {item.staff_response}</p> : null}
