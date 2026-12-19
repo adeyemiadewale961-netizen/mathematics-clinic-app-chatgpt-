@@ -2366,7 +2366,11 @@ export function AssocScreen({ id }: { id: string }) {
     const message = messages.find((item) => item.id === selectedMessageId);
     if (!message) return;
     const forEveryone = message.sender_user_id === userId || Boolean(roomSettings?.can_manage);
-    if (forEveryone && message.voice_path?.includes("/drive:")) {
+    if (forEveryone && message.voice_path) {
+      if (!message.voice_path.includes("/drive:")) {
+        setError("This older voice note does not yet support verified personal-Drive backup. It has been kept, and the message was not deleted.");
+        return;
+      }
       const voiceOwnerId = message.voice_path.split("/")[1];
       if (voiceOwnerId !== userId) {
         setError("The sender must verify their own Google Drive backup before this voice message can be deleted for everyone.");
