@@ -260,8 +260,8 @@ Deno.serve(async (req: Request) => {
     if (!(file instanceof File)) return json({ error: "A voice-note file is required." }, 400);
     const audioMime = file.type.toLowerCase().split(";")[0] ?? "";
     const allowed = ["audio/webm", "audio/mp4", "audio/ogg", "audio/mpeg", "audio/wav", "audio/x-wav"];
-    if (!allowed.includes(audioMime) || file.size < 1 || file.size > 5 * 1024 * 1024) {
-      return json({ error: "Voice notes must be a supported audio file up to 5 MB." }, 413);
+    if (!allowed.includes(audioMime) || file.size < 1) {
+      return json({ error: "Voice notes must be a supported, non-empty audio file." }, 400);
     }
     const { data: identity } = await admin.from("mc_clinic_auth_identities")
       .select("clinic_id").eq("user_id", user.id).maybeSingle();
@@ -282,6 +282,7 @@ Deno.serve(async (req: Request) => {
       const year = String(now.getUTCFullYear());
       const month = String(now.getUTCMonth() + 1).padStart(2, "0");
       let folder = DRIVE_ROOT_FOLDER_ID;
+      folder = await ensureDriveFolder(token, "Mathematics Clinic Voice Notes", folder);
       folder = await ensureDriveFolder(token, folderName, folder);
       folder = await ensureDriveFolder(token, year, folder);
       folder = await ensureDriveFolder(token, month, folder);
@@ -290,17 +291,47 @@ Deno.serve(async (req: Request) => {
       const stamp = now.toISOString().replace(/[:.]/g, "-");
       const safeName = String(account.full_name ?? "Member").replace(/[^A-Za-z0-9_-]+/g, "_").slice(0, 48);
       const fileName = "MC-VOICE-" + safeName + "-" + identity.clinic_id + "-" + stamp + "." + extension;
-      const multipart = new FormData();
-      multipart.append("metadata", new Blob([JSON.stringify({
+      const metadata = {
         name: fileName, mimeType: file.type, parents: [folder],
         description: "Private Mathematics Clinic chat voice note. Access is mediated by the app.",
-      })], { type: "application/json" }));
-      multipart.append("file", file, fileName);
-      const uploaded = await fetch("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,mimeType,size", {
-        method: "POST", headers: { Authorization: "Bearer " + token }, body: multipart,
+      };
+      const session = await fetch("https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id,name,mimeType,size", {
+        method: "POST",
+        headers: {
+          Authorization: "Bearer " + token,
+          "Content-Type": "application/json; charset=UTF-8",
+          "X-Upload-Content-Type": file.type,
+          "X-Upload-Content-Length": String(file.size),
+        },
+        body: JSON.stringify(metadata),
       });
-      const saved = await uploaded.json().catch(() => ({})) as { id?: string; name?: string; mimeType?: string; size?: string };
-      if (!uploaded.ok || !saved.id) return json({ error: "Google Drive could not save this voice note." }, 502);
+      const sessionUrl = session.headers.get("Location");
+      if (!session.ok || !sessionUrl) return json({ error: "Google Drive could not start a resumable voice-note upload." }, 502);
+      const chunkSize = 8 * 1024 * 1024;
+      let offset = 0;
+      let saved: { id?: string; name?: string; mimeType?: string; size?: string } | null = null;
+      while (offset < file.size) {
+        const end = Math.min(offset + chunkSize, file.size);
+        const chunk = file.slice(offset, end);
+        const uploaded = await fetch(sessionUrl, {
+          method: "PUT",
+          headers: {
+            "Content-Type": file.type,
+            "Content-Length": String(chunk.size),
+            "Content-Range": "bytes " + offset + "-" + (end - 1) + "/" + file.size,
+          },
+          body: chunk,
+        });
+        if (uploaded.status === 308) {
+          offset = end;
+          continue;
+        }
+        if (!uploaded.ok) return json({ error: "Google Drive interrupted the resumable voice-note upload at byte " + offset + ". Retry the upload; the unfinished recording remains on this phone." }, 502);
+        saved = await uploaded.json().catch(() => null) as { id?: string; name?: string; mimeType?: string; size?: string } | null;
+        if (!saved?.id) return json({ error: "Google Drive did not confirm the completed voice-note upload." }, 502);
+        offset = end;
+      }
+      if (!saved?.id) return json({ error: "Google Drive did not complete the resumable voice-note upload." }, 502);
       const { data: asset, error: saveError } = await admin.from("mc_chat_voice_drive_assets").insert({
         owner_user_id: user.id, clinic_id: identity.clinic_id, account_role: accountRole,
         drive_file_id: saved.id, file_name: saved.name ?? fileName,
