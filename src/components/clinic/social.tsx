@@ -2267,7 +2267,7 @@ export function AssocScreen({ id }: { id: string }) {
     setConversationId("");
     setRoomSettings(null);
     setSelectedMessageId(null);
-    setMessageInfo(null);setSelectionMode(false);setSelectedMessageIds([]);
+    setMessageInfo(null);
     setMessages([]);
     void refresh().then(() => { if (active) setError(""); })
       .catch((cause) => { if (active) setError(cause instanceof Error ? cause.message : "Mathematics Group could not be opened."); })
@@ -2605,7 +2605,7 @@ export function AssocScreen({ id }: { id: string }) {
                 onPointerUp={() => { if (pressTimer.current !== null) window.clearTimeout(pressTimer.current); pressTimer.current = null; }}
                 onPointerLeave={() => { if (pressTimer.current !== null) window.clearTimeout(pressTimer.current); pressTimer.current = null; }}
                 onContextMenu={(event) => { event.preventDefault(); setSelectedMessageId(message.id); }}
-                className={`max-w-[85%] rounded-2xl px-3 py-1.5 shadow-sm ${message.highlighted ? "ring-2 ring-yellow-400 bg-yellow-50 dark:bg-yellow-950/40" : ""} ${anonymous ? "border-2 border-amber-600 bg-amber-100 text-amber-950 dark:border-amber-300 dark:bg-amber-950 dark:text-amber-50" : mine ? "rounded-br-sm border border-blue-950 bg-blue-900 text-white dark:border-blue-950 dark:bg-blue-800" : "rounded-bl-sm border border-line bg-card text-ink"} ${selectedMessageId === message.id || selectedMessageIds.includes(message.id) ? "ring-2 ring-clinic ring-offset-2" : ""}`}
+                className={`max-w-[85%] rounded-2xl px-3 py-1.5 shadow-sm ${message.highlighted ? "ring-2 ring-yellow-400 bg-yellow-50 dark:bg-yellow-950/40" : ""} ${anonymous ? "border-2 border-amber-600 bg-amber-100 text-amber-950 dark:border-amber-300 dark:bg-amber-950 dark:text-amber-50" : mine ? "rounded-br-sm border border-blue-950 bg-blue-900 text-white dark:border-blue-950 dark:bg-blue-800" : "rounded-bl-sm border border-line bg-card text-ink"} ${selectedMessageId === message.id ? "ring-2 ring-clinic ring-offset-2" : ""}`}
               >
                 {anonymous ? <p className="mb-1 text-[10px] font-extrabold tracking-widest">{message.identity_revealed ? "ANONYMOUS TIME · IDENTITY REVEALED BY ADMIN" : "ANONYMOUS MESSAGE"}</p> : null}
                 {!anonymous && !mine ? <p className="mb-1 text-[11px] font-bold text-clinic">{message.sender_is_admin ? "ADMIN · " : ""}{message.sender_name}</p> : anonymous && message.identity_revealed ? <p className="mb-1 text-[11px] font-bold">{message.sender_name}</p> : anonymous && message.sender_is_admin ? <p className="mb-1 text-[10px] font-extrabold tracking-wide">ADMIN · ANONYMOUS MESSAGE</p> : null}
