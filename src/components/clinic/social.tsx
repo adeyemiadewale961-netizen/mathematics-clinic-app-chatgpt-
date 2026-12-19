@@ -1938,6 +1938,11 @@ export function AssociationsScreen() {
   );
 }
 
+type ChatRoomSettings = {
+  anonymous_mode:boolean; pinning_enabled:boolean; can_manage:boolean;
+  chat_enabled:boolean; voice_enabled:boolean; speech_to_text_enabled:boolean;
+  student_chat_mode:"scheduled"|"always"|"off"; student_chat_start:string; student_chat_end:string;
+};
 type AssociationMessage = {
   id: string;
   sender_user_id: string | null;
@@ -1973,7 +1978,7 @@ export function AssocScreen({ id }: { id: string }) {
   const [error, setError] = useState("");
   const listEnd = useRef<HTMLDivElement | null>(null);
   const [broadcast, setBroadcast] = useState<ClinicLiveBroadcast | null>(null);
-  const [roomSettings, setRoomSettings] = useState<{ anonymous_mode: boolean; pinning_enabled: boolean; can_manage: boolean } | null>(null);
+  const [roomSettings, setRoomSettings] = useState<ChatRoomSettings | null>(null);
   const [selectedMessageId, setSelectedMessageId] = useState<string | null>(null);
   const [tagDraft, setTagDraft] = useState("");
   const [tagEditing, setTagEditing] = useState(false);
@@ -2012,7 +2017,7 @@ export function AssocScreen({ id }: { id: string }) {
     const roomId = String(opened.data);
     setConversationId(roomId);
     const settings = await client.rpc("mc_get_chat_room_settings", { p_room_id: roomId });
-    if (!settings.error && settings.data) setRoomSettings(settings.data as { anonymous_mode: boolean; pinning_enabled: boolean; can_manage: boolean });
+    if (!settings.error && settings.data) setRoomSettings(settings.data as ChatRoomSettings);
     const listed = (isStaffDirect || isManagersRoom)
       ? await client.rpc("mc_list_staff_chat_messages", { p_conversation_id: roomId })
       : await client.rpc("mc_list_association_messages", { p_association_id: id });
@@ -2077,7 +2082,7 @@ export function AssocScreen({ id }: { id: string }) {
     if (!supabase || !conversationId || !roomSettings?.can_manage) return;
     const result = await supabase.rpc("mc_set_chat_room_anonymity", { p_room_id: conversationId, p_enabled: !roomSettings.anonymous_mode });
     if (result.error) { setError(result.error.message); return; }
-    setRoomSettings(result.data as { anonymous_mode: boolean; pinning_enabled: boolean; can_manage: boolean });
+    setRoomSettings(result.data as ChatRoomSettings);
   };
 
   const setPinning = async () => {
@@ -2086,6 +2091,25 @@ export function AssocScreen({ id }: { id: string }) {
     if (result.error) { setError(result.error.message); return; }
     setRoomSettings(result.data as { anonymous_mode: boolean; pinning_enabled: boolean; can_manage: boolean });
   };
+
+  const setChatControls = async (patch: Partial<ChatRoomSettings>) => {
+    if (!supabase || !conversationId || !roomSettings?.can_manage) return;
+    const next={...roomSettings,...patch};
+    const result=await supabase.rpc("mc_set_chat_room_controls",{
+      p_room_id:conversationId,p_chat_enabled:next.chat_enabled,p_voice_enabled:next.voice_enabled,
+      p_speech_to_text_enabled:next.speech_to_text_enabled,
+      p_student_chat_mode:id==="student"?next.student_chat_mode:null,
+      p_student_chat_start:id==="student"?next.student_chat_start:null,
+      p_student_chat_end:id==="student"?next.student_chat_end:null,
+    });
+    if(result.error){setError(result.error.message);return;}
+    setRoomSettings(result.data as ChatRoomSettings);
+  };
+  const studentTimeParts=new Intl.DateTimeFormat("en-GB",{timeZone:"Africa/Lagos",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).formatToParts(new Date());
+  const studentNow=(studentTimeParts.find((part)=>part.type==="hour")?.value??"00")+":"+(studentTimeParts.find((part)=>part.type==="minute")?.value??"00");
+  const studentChatOpen=id!=="student" || !roomSettings || roomSettings.student_chat_mode==="always"
+    || (roomSettings.student_chat_mode==="scheduled" && studentNow>=String(roomSettings.student_chat_start).slice(0,5) && studentNow<String(roomSettings.student_chat_end).slice(0,5));
+  const canCompose=(roomSettings?.chat_enabled!==false || Boolean(roomSettings?.can_manage)) && studentChatOpen;
 
   const applyMessageAction = async (action: string, value: string | null = null, enabled = true) => {
     if (!supabase || !selectedMessageId) return;
@@ -2179,6 +2203,22 @@ export function AssocScreen({ id }: { id: string }) {
           </div>
         </div>
         {roomSettings?.anonymous_mode ? <div className="mt-2 rounded-lg border-2 border-amber-600 bg-amber-100 px-3 py-2 text-xs font-bold tracking-wide text-amber-950 dark:border-amber-300 dark:bg-amber-950 dark:text-amber-50">ANONYMOUS MODE IS ON · New messages stay anonymous even after this mode is turned off.</div> : null}
+        {roomSettings?.can_manage ? <div className="mt-2 flex flex-wrap items-center gap-2 border-t border-line pt-2 text-[11px]">
+          <button onClick={()=>void setChatControls({chat_enabled:!roomSettings.chat_enabled})} className="rounded-full border border-line bg-card px-2 py-1 font-bold">{roomSettings.chat_enabled?"Chat: ON":"Chat: OFF"}</button>
+          <button onClick={()=>void setChatControls({voice_enabled:!roomSettings.voice_enabled})} className="rounded-full border border-line bg-card px-2 py-1 font-bold">{roomSettings.voice_enabled?"Voice notes: ON":"Voice notes: OFF"}</button>
+          <button onClick={()=>void setChatControls({speech_to_text_enabled:!roomSettings.speech_to_text_enabled})} className="rounded-full border border-line bg-card px-2 py-1 font-bold">{roomSettings.speech_to_text_enabled?"Speak-to-type: ON":"Speak-to-type: OFF"}</button>
+          {id==="student" ? <>
+            <label className="flex items-center gap-1">Student hours
+              <select value={roomSettings.student_chat_mode} onChange={(event)=>void setChatControls({student_chat_mode:event.target.value as ChatRoomSettings["student_chat_mode"]})} className="rounded-lg border border-line bg-card px-2 py-1">
+                <option value="scheduled">Scheduled</option><option value="always">Always open</option><option value="off">Closed</option>
+              </select>
+            </label>
+            {roomSettings.student_chat_mode==="scheduled" ? <>
+              <label className="flex items-center gap-1">From <input aria-label="Student chat opens at" type="time" value={String(roomSettings.student_chat_start).slice(0,5)} onChange={(event)=>void setChatControls({student_chat_start:event.target.value})} className="rounded-lg border border-line bg-card px-1 py-1"/></label>
+              <label className="flex items-center gap-1">Until <input aria-label="Student chat closes at" type="time" value={String(roomSettings.student_chat_end).slice(0,5)} onChange={(event)=>void setChatControls({student_chat_end:event.target.value})} className="rounded-lg border border-line bg-card px-1 py-1"/></label>
+            </> : null}
+          </> : null}
+        </div> : null}
       </div>
       {selectedMessageId ? (() => {
         const selected = messages.find((item) => item.id === selectedMessageId);
@@ -2236,10 +2276,12 @@ export function AssocScreen({ id }: { id: string }) {
       </div>
       {error ? <p role="alert" className="mb-2 text-xs text-miss">{error}</p> : null}
       {voiceClip ? <div className="mb-2 flex items-center justify-between rounded-xl bg-mist px-3 py-2 text-xs"><span>Voice note ready · {voiceClip.seconds}s · Free</span><button onClick={() => setVoiceClip(null)} className="font-bold text-miss">Remove</button></div> : null}
+      {!canCompose ? <p className="shrink-0 rounded-xl border border-amber-300 bg-amber-50 p-2 text-xs font-semibold text-amber-950">{!studentChatOpen ? "Math Room messaging is open daily from "+String(roomSettings?.student_chat_start??"17:00").slice(0,5)+" to "+String(roomSettings?.student_chat_end??"18:00").slice(0,5)+" Nigeria time." : "Messaging has been paused by the administrator."}</p> : null}
       <div className="sticky bottom-0 flex items-end gap-2 border-t border-line bg-paper pt-3">
-        <Field value={text} onChange={(event) => setText(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void sendMessage(); } }} placeholder="Message" aria-label="Message" />
-        <SpeechToTextButton onTranscript={(words) => setText((current) => current ? current + " " + words : words)} /><VoiceNote compact disabled={false} voiceChanger={isManagement && !isStaffDirect && !isManagersRoom} onSave={(data, seconds) => setVoiceClip({ data, seconds: seconds ?? 1 })} />
-        <Btn className="size-11 shrink-0 px-0" tone="clinic" disabled={sending || (!text.trim() && !voiceClip)} onClick={() => void sendMessage()} aria-label="Send message"><Send className="size-4" /></Btn>
+        <Field disabled={!canCompose} value={text} onChange={(event) => setText(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void sendMessage(); } }} placeholder="Message" aria-label="Message" />
+        {roomSettings?.speech_to_text_enabled!==false ? <SpeechToTextButton onTranscript={(words) => setText((current) => current ? current + " " + words : words)} /> : null}
+        <VoiceNote compact disabled={!canCompose || roomSettings?.voice_enabled===false} voiceChanger={isManagement && !isStaffDirect && !isManagersRoom} onSave={(data, seconds) => setVoiceClip({ data, seconds: seconds ?? 1 })} />
+        <Btn className="size-11 shrink-0 px-0" tone="clinic" disabled={!canCompose || sending || (!text.trim() && !voiceClip)} onClick={() => void sendMessage()} aria-label="Send message"><Send className="size-4" /></Btn>
       </div>
       <p className="mt-1 text-[10px] text-muted">Voice notes are free. File and photo attachments are unavailable.</p>
     </div>
