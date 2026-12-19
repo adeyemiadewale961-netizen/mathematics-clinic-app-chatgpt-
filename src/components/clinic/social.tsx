@@ -24,7 +24,7 @@ export function ChatHome() {
     else if (me.role === "student" || me.role === "teacher" || me.role === "parent") push({ name: "assoc", id: me.role });
     else push({ name: "associations" });
   }, [me?.id, me?.role, push]);
-  return <div className="rounded-2xl border border-line bg-card p-5 text-center text-sm text-muted">Opening your Maths Room…</div>;
+  return <div className="rounded-2xl border border-line bg-card p-5 text-center text-sm text-muted">Opening your Math Room…</div>;
 }
 
 export function RoomScreen({ id }: { id: string }) {
@@ -962,7 +962,7 @@ const HOW_TO_ARTICLES = [
   { title:"Progress Report and Leaderboard", body:"Progress Report helps you review recorded learning activity and identify topics that need more practice. Some records appear only after offline activity synchronises. Leaderboard displays rankings available to your account; positions may change as new valid results arrive. Use both tools to guide learning, not merely to chase a position." },
   { title:"Formula Library", body:"Open Formula and search by formula name, topic or related words. Browse General, Most important and Pinned sections where available. Tap a formula name to open its expression and explanation. Pin a formula to keep it in your quick-reference list, or unpin it when you no longer need it. Important formulas are selected by authorised administrators." },
   { title:"Research — What's your opinion?", body:"Research collects opinions using a title, a question and short answer options. The question creator can edit the question and add, remove or change options. Options are not permanently limited to Yes and No; True/False and other short choices can be used. When a question appears, the app is designed to read its title, question and options aloud. Mute this question stops speech for the current question only. Select the option that best represents your opinion. The app is designed to speak your selected option back. Speech depends on device text-to-speech support and voice settings. Answer respectfully and do not submit unnecessary private information." },
-  { title:"Maths Room and Associations", body:"Use Maths Room for role-appropriate mathematics conversations. Associations provide community spaces depending on whether you are a student, teacher or parent. Communicate respectfully. Never post passwords, PINs, verification codes or another person's private information. Check displayed terms before using any feature that may charge coins." },
+  { title:"Math Room and Associations", body:"Use Math Room for role-appropriate mathematics conversations. Associations provide community spaces depending on whether you are a student, teacher or parent. Communicate respectfully. Never post passwords, PINs, verification codes or another person's private information. Check displayed terms before using any feature that may charge coins." },
   { title:"Counselling", body:"Open Counselling when you need guidance in an area supported by the Clinic. Choose the closest category and explain the issue clearly and respectfully. Counselling is not an emergency service. If someone is in immediate danger, contact a trusted adult or local emergency service." },
   { title:"Notifications", body:"Open Notifications to read alerts and messages sent to your account. If a notification is missing, check Android notification permission, confirm you are signed into the right account and reconnect to the internet so pending records can synchronise." },
   { title:"Advertisements", body:"Advertisements are controlled by administrator approval and audience settings. Students should see adverts only when student visibility is enabled by the Director. Parents and teachers may have advert-related options according to their permissions. Only approved adverts should be shown. Do not submit misleading or unsafe material." },
@@ -2172,7 +2172,7 @@ export function TeacherScreen() {
         <h3 className="font-semibold">Public discussion</h3>
         <p className="text-sm text-muted">Use the shared Math Room for role-based group discussion.</p>
         <Btn className="mt-2" tone="ghost" onClick={() => push({ name: "assoc", id: "student" })}>
-          Student Association
+          Math Room
         </Btn>
       </Card>
       <Card>
