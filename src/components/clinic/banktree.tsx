@@ -203,7 +203,7 @@ export function LessonsScreen() {
                 </Btn>
                 <Btn tone="ghost" onClick={() => share(q.prompt, q.youtubeId)}>Share</Btn>
               </div>
-              {q.youtubeId ? <iframe className="mt-3 aspect-video w-full rounded-xl" title="Solution" src={ytOf(q.youtubeId)} /> : <p className="mt-2 text-sm text-muted">No solution film linked yet.</p>}
+              {q.youtubeId ? <iframe loading="lazy" className="mt-3 aspect-video w-full rounded-xl" title="Solution" src={ytOf(q.youtubeId)} /> : <p className="mt-2 text-sm text-muted">No solution film linked yet.</p>}
             </Card>
           ))}
           <Field value={note} onChange={(e) => setNote(e.target.value)} aria-label="Share comment" />
@@ -252,10 +252,17 @@ function ManagedLessonsScreen({ isDirector = false, canManage = false }: { isDir
       if(!supabase)return;
       const selectedIds=new Set(videoTopics.filter(link=>link.topic_id===selectedTopic).map(link=>link.video_id));
       const ids=[...new Set(videos.filter(video=>selectedIds.has(video.id)).map(video=>video.youtube_video_id))];
-      const values=await Promise.all(ids.map(async id=>{
-        const {data,error}=await supabase!.rpc("mc_get_my_lesson_watch_count",{p_youtube_video_id:id});
-        return error?null:[id,Number(data)||0] as const;
-      }));
+      const values: Array<readonly [string,number] | null> = [];
+      // Limit concurrent count requests so opening a topic with many videos
+      // does not flood the mobile WebView/network with simultaneous RPC calls.
+      for (let start = 0; start < ids.length; start += 4) {
+        if (!active) return;
+        const batch = await Promise.all(ids.slice(start, start + 4).map(async id => {
+          const {data,error}=await supabase!.rpc("mc_get_my_lesson_watch_count",{p_youtube_video_id:id});
+          return error ? null : [id,Number(data)||0] as const;
+        }));
+        values.push(...batch);
+      }
       if(active)setWatchCounts(Object.fromEntries(values.filter((item):item is readonly [string,number]=>Boolean(item))));
     };
     void refresh();
