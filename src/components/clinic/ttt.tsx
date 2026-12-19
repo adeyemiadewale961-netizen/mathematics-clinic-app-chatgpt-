@@ -33,7 +33,7 @@ const COLORS = ["#2563eb", "#16a34a", "#9333ea", "#ea580c", "#db2777", "#0891b2"
 const EMPTY_PREFS: Prefs = { custom_activities: [], custom_subjects: { Basic: [], Science: [], Commercial: [], Arts: [] } };
 const TTT_CACHE_PREFIX = "mc-ttt-cache:";
 const TTT_QUEUE_PREFIX = "mc-ttt-pending:";
-type TTTOfflineQueueItem = { kind: "slot"; action: "upsert" | "delete" | "done"; ownerId: string | null; values: { day_of_week: number; hour_of_day: number; activity?: string; subject?: string | null; color?: string; notes?: string; enabled?: boolean; timezone?: string; completed_at?: string | null } } | { kind: "prefs"; values: Prefs };
+type TTTOfflineQueueItem = { kind: "slot"; action: "upsert" | "delete" | "done"; ownerId: string | null; values: { day_of_week: number; hour_of_day: number; activity?: string; subject?: string | null; color?: string; notes?: string; enabled?: boolean; timezone?: string; completed_at?: string | null } } | { kind: "prefs"; values: Prefs } | { kind: "response"; values: { day_of_week:number; hour_of_day:number; due_date:string; response:"yes"|"no" } };
 type NativeAlarmBridge = {
   getAlarmSupport?: () => "ready" | "not_enabled" | "needs_exact_alarm" | "needs_notification_permission";
   requestExactAlarms?: () => unknown;
@@ -110,6 +110,14 @@ async function syncTTTQueue(userId: string) {
   const remaining: TTTOfflineQueueItem[] = [];
   for (const item of queue) {
     try {
+      if (item.kind === "response") {
+        const { error } = await supabase.rpc("mc_ttt_respond_to_alarm", {
+          p_day: item.values.day_of_week, p_hour: item.values.hour_of_day,
+          p_due_date: item.values.due_date, p_response: item.values.response,
+        });
+        if (error && !/already submitted your answer/i.test(error.message)) throw error;
+        continue;
+      }
       if (item.kind === "prefs") {
         const auth = await supabase.auth.getUser(); if (!auth.data.user) throw new Error("Sign-in required");
         const { error } = await supabase.from("mc_ttt_preferences").upsert({ user_id: auth.data.user.id, custom_activities: item.values.custom_activities, custom_subjects: item.values.custom_subjects, updated_at: new Date().toISOString() });
@@ -556,6 +564,7 @@ export function TTTScreen() {
 /** Keeps reminders active while the user is on any Clinic screen. */
 export function TTTAlarmWatcher() {
   const me = useClinic((state) => state.me());
+  const [alarmPrompt, setAlarmPrompt] = useState<{id:string;day:number;hour:number;dueDate:string;task:string;target:string;busy:boolean;message:string}|null>(null);
   useEffect(() => {
     const client = supabase;
     if (!me) return;
@@ -573,9 +582,24 @@ export function TTTAlarmWatcher() {
     } catch { /* No saved TTT yet. */ }
     alarmOwners.set(me.id, { name: "", slots });
     syncNativeTTTAlarms(me.id, slots);
+    const onOpenPrompt = (event: Event) => {
+      const detail = (event as CustomEvent<{id?:string;day?:number;hour?:number;dueDate?:string;task?:string;target?:string}>).detail;
+      if (!detail || !detail.id || !Number.isInteger(detail.day) || !Number.isInteger(detail.hour)) return;
+      setAlarmPrompt({ id:detail.id, day:Number(detail.day), hour:Number(detail.hour), dueDate:detail.dueDate || new Date().toLocaleDateString("en-CA",{timeZone:"Africa/Lagos"}), task:detail.task || "your scheduled task", target:detail.target || "", busy:false, message:"" });
+    };
+    window.addEventListener("mc-ttt-open-prompt", onOpenPrompt);
     const onNativeReminder = (event: Event) => {
       const detail = (event as CustomEvent<{ id?: string; action?: string; alarm?: boolean }>).detail;
       if (!detail || !detail.id?.startsWith("mc-ttt-")) return;
+      if (detail.action === "alarm" || detail.action === "triggered" || detail.alarm === true) {
+        const ownerPrefix = [...alarmOwners.keys()].find((userId) => detail.id!.startsWith("mc-ttt-" + userId + "-"));
+        if (ownerPrefix) {
+          const suffix = detail.id.slice(("mc-ttt-" + ownerPrefix + "-").length).split("-");
+          const day = Number(suffix[0]), hour = Number(suffix[1]);
+          const taskSlot = alarmOwners.get(ownerPrefix)?.slots.find((slot) => slot.day_of_week === day && slot.hour_of_day === hour);
+          if (taskSlot) setAlarmPrompt({id:detail.id,day,hour,dueDate:new Date().toLocaleDateString("en-CA",{timeZone:"Africa/Lagos"}),task:taskSlot.activity+(taskSlot.subject?" · "+taskSlot.subject:""),target:taskSlot.notes||"",busy:false,message:""});
+        }
+      }
       const owner = [...alarmOwners.entries()].find(([userId]) => detail.id!.startsWith("mc-ttt-" + userId + "-"));
       if (!owner) return;
       const [ownerId, schedule] = owner;
@@ -638,21 +662,15 @@ export function TTTAlarmWatcher() {
       if (now.getMinutes() !== 0) return;
       const today = now.getDay();
       const hour = now.getHours();
-      if (today >= 1 && today <= 5 && hour >= 7 && hour < 15) return;
-      const due = slots.find((slot) => slot.day_of_week === today && slot.hour_of_day === hour && slot.enabled && slot.activity.toLowerCase() !== "free time")
-        ?? ({
-          id: "hourly-" + today + "-" + hour, user_id: me.id, day_of_week: today, hour_of_day: hour,
-          activity: "Hourly TTT check-in", subject: null, color: "#64748b", notes: "",
-          completed_at: null, enabled: true, timezone: "Africa/Lagos",
-        } as Slot);
-      if (slotDone(due)) return;
+      if (((today >= 1 && today <= 3) && hour >= 8 && hour < 14) || (today === 5 && hour >= 8 && hour < 13)) return;
+      const due = slots.find((slot) => slot.day_of_week === today && slot.hour_of_day === hour && slot.enabled && slot.activity.toLowerCase() !== "free time");
+      if (!due || slotDone(due)) return;
       const key = `mc-ttt-alarm:${due.user_id}:${today}:${hour}:${now.toISOString().slice(0, 10)}`;
       try { if (localStorage.getItem(key)) return; localStorage.setItem(key, "1"); } catch { /* Continue with this reminder. */ }
       const nextTask = slots.filter((item) => item.day_of_week === today && item.hour_of_day > hour && item.enabled).sort((a, b) => a.hour_of_day - b.hour_of_day)[0];
       const nextText = nextTask ? ` Next, ${nextTask.activity}${nextTask.subject ? " " + nextTask.subject : ""} is scheduled for ${hourLabel(nextTask.hour_of_day)}.` : "";
-      const spoken = due.activity === "Hourly TTT check-in"
-        ? "It is time for your hourly Time, Task and Target check-in. Were you able to complete your task? Please open Mathematics Clinic and choose Done or Not done."
-        : `It is time to ${due.activity}${due.subject ? " " + due.subject : ""}.${due.notes ? " Your target is " + due.notes + "." : ""} Were you able to complete this task? Please open Mathematics Clinic and choose Done or Not done.${nextText}`;
+      const spoken = `It is time for ${due.activity}${due.subject ? " " + due.subject : ""}.${due.notes ? " Your target is " + due.notes + "." : ""} Were you able to complete this task? Choose Yes, No or Snooze.${nextText}`;
+      window.dispatchEvent(new CustomEvent("mc-ttt-open-prompt", { detail: { id: prefix + today + "-" + hour, day: today, hour, dueDate: now.toLocaleDateString("en-CA", { timeZone: "Africa/Lagos" }), task: due.activity + (due.subject ? " · " + due.subject : ""), target: due.notes || "" } }));
       if ("speechSynthesis" in window) {
         window.speechSynthesis.cancel();
         const utterance = new SpeechSynthesisUtterance(spoken);
@@ -677,8 +695,70 @@ export function TTTAlarmWatcher() {
       document.removeEventListener("visibilitychange", resume);
       window.removeEventListener("focus", resume);
       window.removeEventListener("appmint:reminder", onNativeReminder);
+      window.removeEventListener("mc-ttt-open-prompt", onOpenPrompt);
       if (channel && client) void client.removeChannel(channel);
     };
   }, [me?.id]);
-  return null;
+  const answerAlarm = async (response: "yes" | "no") => {
+    if (!me || !alarmPrompt || alarmPrompt.busy) return;
+    setAlarmPrompt((current) => current ? { ...current, busy:true, message:"Saving your answer…" } : current);
+    const values = { day_of_week:alarmPrompt.day, hour_of_day:alarmPrompt.hour, due_date:alarmPrompt.dueDate, response };
+    if (!navigator.onLine || !supabase) {
+      queueTTT(me.id,{kind:"response",values});
+      try { localStorage.setItem("mc-ttt-response:"+alarmPrompt.id+":"+alarmPrompt.dueDate,response); } catch {}
+      if (response==="yes") {
+        try {
+          const key=TTT_CACHE_PREFIX+me.id+":";
+          const cached=JSON.parse(localStorage.getItem(key)||"{}") as {slots?:Slot[]};
+          const slots=(cached.slots??[]).map((slot)=>slot.day_of_week===alarmPrompt.day&&slot.hour_of_day===alarmPrompt.hour?{...slot,completed_at:new Date().toISOString()}:slot);
+          localStorage.setItem(key,JSON.stringify({...cached,slots}));
+        } catch {}
+      }
+      nativeAlarmBridge()?.cancelNotification?.(alarmPrompt.id);
+      setAlarmPrompt(null);
+      return;
+    }
+    const { data,error } = await supabase.rpc("mc_ttt_respond_to_alarm",{p_day:values.day_of_week,p_hour:values.hour_of_day,p_due_date:values.due_date,p_response:values.response});
+    if (error) {
+      setAlarmPrompt((current)=>current?{...current,busy:false,message:/already submitted your answer/i.test(error.message)?"You have already answered this task.":error.message}:current);
+      return;
+    }
+    nativeAlarmBridge()?.cancelNotification?.(alarmPrompt.id);
+    setAlarmPrompt(null);
+    window.dispatchEvent(new Event("mc-notifications-updated"));
+    void data;
+  };
+  const snoozeAlarm = () => {
+    if (!alarmPrompt || !me) return;
+    const key="mc-ttt-snoozes:"+alarmPrompt.id+":"+alarmPrompt.dueDate;
+    let count=0;
+    try { count=Number(localStorage.getItem(key)||"0"); } catch {}
+    if(count>=3){setAlarmPrompt((current)=>current?{...current,message:"You have used all three snoozes for this task."}:current);return;}
+    try { localStorage.setItem(key,String(count+1)); } catch {}
+    const bridge=nativeAlarmBridge();
+    const sound=(alarmPrompt.day+alarmPrompt.hour)%2===0?"/audio/ttt/multiplication-a.mp3":"/audio/ttt/multiplication-b.mp3";
+    bridge?.scheduleNotificationEx?.(alarmPrompt.id+"#snooze",JSON.stringify({
+      at:Date.now()+5*60*1000,repeat:"none",alarm:true,title:"TTT alarm snoozed",
+      body:"Your task is still due: "+alarmPrompt.task+". Choose Yes or No when you are ready.",
+      sound,vibrate:false,ringSeconds:120,openApp:true
+    }));
+    try { localStorage.setItem("mc-ttt-snoozed-label:"+alarmPrompt.id+":"+alarmPrompt.dueDate,"Alarm snoozed"); } catch {}
+    setAlarmPrompt(null);
+  };
+  return <>
+    {alarmPrompt ? <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/75 p-4" role="dialog" aria-modal="true" aria-labelledby="ttt-alarm-title">
+      <section className="w-full max-w-md rounded-3xl border-2 border-amber-400 bg-[#fff8e7] p-5 text-[#241b0b] shadow-2xl">
+        <p className="text-xs font-black uppercase tracking-widest text-amber-900">Time, Task and Target</p>
+        <h2 id="ttt-alarm-title" className="mt-2 text-2xl font-extrabold">It is time for {alarmPrompt.task}.</h2>
+        {alarmPrompt.target ? <p className="mt-2 text-sm font-semibold">Target: {alarmPrompt.target}</p> : null}
+        <p className="mt-3 text-base font-semibold">Were you able to complete this task?</p>
+        <div className="mt-4 grid grid-cols-3 gap-2">
+          <button disabled={alarmPrompt.busy} onClick={()=>void answerAlarm("yes")} className="min-h-14 rounded-xl bg-green-700 px-2 font-extrabold text-white">Yes</button>
+          <button disabled={alarmPrompt.busy} onClick={()=>void answerAlarm("no")} className="min-h-14 rounded-xl bg-red-700 px-2 font-extrabold text-white">No</button>
+          <button disabled={alarmPrompt.busy} onClick={snoozeAlarm} className="min-h-14 rounded-xl border-2 border-amber-800 bg-amber-100 px-2 font-extrabold text-amber-950">Snooze</button>
+        </div>
+        {alarmPrompt.message ? <p role="status" className="mt-3 text-xs font-semibold">{alarmPrompt.message}</p> : null}
+      </section>
+    </div> : null}
+  </>;
 }
