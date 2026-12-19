@@ -1630,6 +1630,8 @@ export function NotificationDetailScreen({ id, source = "announcement" }: { id: 
   const [reporting, setReporting] = useState(false);
   const [tttResponseState, setTttResponseState] = useState("");
   const [tttResponseBusy, setTttResponseBusy] = useState(false);
+  const [competitionResponseState, setCompetitionResponseState] = useState("");
+  const [competitionResponseBusy, setCompetitionResponseBusy] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -1673,6 +1675,23 @@ export function NotificationDetailScreen({ id, source = "announcement" }: { id: 
     void load();
     return () => { active = false; if ("speechSynthesis" in window) window.speechSynthesis.cancel(); };
   }, [id, source]);
+
+  const respondToCompetitionPreparation = async (response:"yes"|"no") => {
+    if (!supabase || competitionResponseBusy || !notice) return;
+    const payload = notice.payload && typeof notice.payload === "object" ? notice.payload as Record<string,unknown> : {};
+    const competitionId = String(payload.competition_id ?? "");
+    if (!competitionId) return;
+    const date = new Date(String(notice.created_at ?? ""));
+    const parts = new Intl.DateTimeFormat("en-CA",{timeZone:"Africa/Lagos",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(date);
+    const reminderDate = parts.find((part)=>part.type==="year")!.value+"-"+parts.find((part)=>part.type==="month")!.value+"-"+parts.find((part)=>part.type==="day")!.value;
+    setCompetitionResponseBusy(true); setCompetitionResponseState("");
+    const {error:responseError}=await supabase.rpc("mc_competition_respond_preparation",{
+      p_competition_id:competitionId,p_stage_id:payload.stage_id?String(payload.stage_id):null,
+      p_reminder_date:reminderDate,p_response:response,
+    });
+    setCompetitionResponseBusy(false);
+    setCompetitionResponseState(responseError?responseError.message:(response==="yes"?"Yes — preparation confirmed.":"No — preparation not yet started."));
+  };
 
   const reportSecurityNotice = async () => {
     if (!supabase || reported || reporting) return;
@@ -1736,6 +1755,16 @@ export function NotificationDetailScreen({ id, source = "announcement" }: { id: 
         <h2 className="mt-2 font-display text-2xl text-navy">{detailTitle}</h2>
         <p className="mt-2 text-xs text-muted">{notice.created_at ? new Date(String(notice.created_at)).toLocaleString() : ""}</p>
         <div className="mt-4 whitespace-pre-wrap break-words text-sm leading-relaxed text-ink">{String(notice.body ?? "")}</div>
+        {payloadType === "competition_preparation" ? <section className="mt-4 rounded-2xl border-2 border-clinic bg-clinic/5 p-3">
+          <p className="text-sm font-extrabold">Have you started preparing for this competition?</p>
+          <p className="mt-1 text-xs text-muted">Your answer is saved once for this reminder.</p>
+          <div className="mt-3 grid grid-cols-2 gap-2">
+            <button disabled={competitionResponseBusy} onClick={()=>void respondToCompetitionPreparation("yes")} className="min-h-12 rounded-xl bg-green-700 px-3 text-sm font-extrabold text-white">Yes</button>
+            <button disabled={competitionResponseBusy} onClick={()=>void respondToCompetitionPreparation("no")} className="min-h-12 rounded-xl bg-red-700 px-3 text-sm font-extrabold text-white">No</button>
+          </div>
+          {competitionResponseState ? <p role="status" className="mt-3 text-xs font-bold">{competitionResponseState}</p> : null}
+          <button className="mt-3 min-h-10 w-full rounded-xl border border-line bg-card px-3 text-sm font-semibold" onClick={()=>push({name:"comp",kind:"general"})}>Open competition</button>
+        </section> : null}
         {tttAlarm ? <section className="mt-4 rounded-2xl border-2 border-amber-400 bg-amber-50 p-3 text-amber-950">
           <p className="text-sm font-extrabold">Were you able to complete this task?</p>
           <div className="mt-3 grid grid-cols-3 gap-2">
