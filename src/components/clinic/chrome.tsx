@@ -246,7 +246,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const [competitionFocusLock, setCompetitionFocusLock] = useState(() => sessionStorage.getItem("mc-local-competition-active") === "1");
   const [knownAccounts, setKnownAccounts] = useState<Array<{ id: string; fullName: string; photo: string; role?: string }>>([]);
   const [charge, setCharge] = useState<ChargeRequest | null>(null);
-  const [drag, setDrag] = useState(0);
+  const mainRef = useRef<HTMLElement | null>(null);
   const [sensitive, setSensitive] = useState<{ reason: string; resolve: (ok: boolean) => void } | null>(null);
   const [noticesOpen, setNoticesOpen] = useState(false);
   const [noticeOff, setNoticeOff] = useState<Record<string, boolean>>({});
@@ -595,7 +595,7 @@ export function Shell({ children }: { children: ReactNode }) {
               <div className="flex min-w-0 items-center gap-2">
                 <button aria-label="Mathematics Clinic settings" className="size-9 shrink-0 overflow-hidden rounded-xl bg-card"
                   onPointerDown={() => { staffTriggered.current = false; hold.current = window.setTimeout(() => { staffTriggered.current = true; setStaffHint(true); }, 2000); }}
-                  onPointerUp={() => { if (hold.current) window.clearTimeout(hold.current); }}
+                  onPointerUp={(event) => { if (hold.current) window.clearTimeout(hold.current); }}
                   onPointerLeave={() => { if (hold.current) window.clearTimeout(hold.current); }}
                   onClick={() => { if (!staffTriggered.current) push({ name: "settings" }); }}>
                   {screen.name === "home" ? (
@@ -716,8 +716,9 @@ export function Shell({ children }: { children: ReactNode }) {
 
           <main
             key={`${activeTab}-${stack.length}-${screen.name}`}
+            ref={mainRef}
             className="screen-zoom flex-1 px-3 py-4"
-            style={{ transform: `translateX(${drag}px)`, touchAction: "pan-y" }}
+            style={{ touchAction: "pan-y" }}
             onPointerDown={(event) => {
               start.current = { x: event.clientX, y: event.clientY, lock: null };
             }}
@@ -729,19 +730,20 @@ export function Shell({ children }: { children: ReactNode }) {
                 if (Math.abs(dx) < 12 && Math.abs(dy) < 12) return;
                 start.current.lock = Math.abs(dx) > Math.abs(dy) ? "x" : "y";
               }
-              if (start.current.lock === "x") setDrag(Math.max(-80, Math.min(80, dx)));
+              if (start.current.lock === "x" && mainRef.current) mainRef.current.style.transform = `translate3d(${Math.max(-80, Math.min(80, dx))}px, 0, 0)`;
             }}
             onPointerUp={() => {
               if (start.current?.lock === "x") {
-                if (drag > 56) goTab(-1);
-                else if (drag < -56) goTab(1);
+                const dx = event.clientX - start.current.x;
+                if (dx > 56) goTab(-1);
+                else if (dx < -56) goTab(1);
               }
               start.current = null;
-              setDrag(0);
+              if (mainRef.current) mainRef.current.style.transform = "";
             }}
             onPointerCancel={() => {
               start.current = null;
-              setDrag(0);
+              if (mainRef.current) mainRef.current.style.transform = "";
             }}
           >
             {paperLive && !onPaper ? (
