@@ -133,7 +133,7 @@ export function StudentAdviceAdmin() {
       <div className="mt-3 flex flex-wrap gap-2">
         <Btn tone="paper" disabled={busy||request.payment_status==="verified"} onClick={()=>void update(request,{p_payment_status:"verified"},"₦4,000 marked as verified.")}>Mark ₦4,000 received</Btn>
         <Btn tone="paper" disabled={busy||request.payment_status==="rejected"} onClick={()=>void update(request,{p_payment_status:"rejected"},"Payment marked as not verified.")}>Reject payment</Btn>
-        <Btn tone="danger" disabled={busy||request.status==="rejected"} onClick={()=>void update(request,{p_status:"rejected"},"Advice request rejected.")}>Reject request</Btn>
+        <Btn tone="miss" disabled={busy||request.status==="rejected"} onClick={()=>void update(request,{p_status:"rejected"},"Advice request rejected.")}>Reject request</Btn>
       </div>
       <div className="mt-3 space-y-2 border-t border-line pt-3">
         <label className="block text-xs font-semibold">Who will receive the advice?</label>
