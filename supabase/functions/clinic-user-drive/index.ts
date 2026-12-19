@@ -53,7 +53,13 @@ Deno.serve(async(req:Request)=>{
  }
  if(action==="status"){
   const {data}=await admin.from("mc_user_drive_connections").select("google_email,connected_at").eq("user_id",user.id).maybeSingle();
-  return json({connected:Boolean(data),google_email:data?.google_email??null,connected_at:data?.connected_at??null});
+  const path=String(form.get("voice_path")??"").trim();
+  let backupVerified=false;
+  if(path && path.split("/")[1]===user.id){
+    const sourceId=path.split("/").at(-1)?.replace(/^drive:/,"")??"";
+    if(sourceId) backupVerified=await verifyBackup(admin,user.id,sourceId);
+  }
+  return json({connected:Boolean(data),google_email:data?.google_email??null,connected_at:data?.connected_at??null,backup_verified:backupVerified});
  }
  if(action==="backup_chat_voice"){
   const path=String(form.get("voice_path")??"").trim(),sourceId=path.split("/").at(-1)?.replace(/^drive:/,"")??"";
