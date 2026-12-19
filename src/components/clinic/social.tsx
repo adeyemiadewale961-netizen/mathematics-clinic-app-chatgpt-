@@ -30,6 +30,7 @@ export function RoomScreen({ id }: { id: string }) {
   return <AssocScreen id={id} />;
 }
 
+// Backup controls are shown to every authorised chat participant; only the original uploader may delete the Clinic copy.
 function VoiceBackupControls({ voicePath }: { voicePath: string | null | undefined }) {
   const [owner, setOwner] = useState(false);
   const [connected, setConnected] = useState(false);
