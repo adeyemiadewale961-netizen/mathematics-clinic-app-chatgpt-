@@ -147,6 +147,8 @@ function HomeDashboard() {
   const resumeRecall = useClinic((s) => s.resumeRecall);
   const setRecallTarget = useClinic((s) => s.setRecallTarget);
   const recallTouchStart = useRef<number | null>(null);
+  const advertSwipeStart = useRef<number | null>(null);
+  const suppressAdvertClick = useRef(false);
   const [showResumePrompt, setShowResumePrompt] = useState(() => {
     if (!recallTarget) return false;
     try {
@@ -224,7 +226,7 @@ function HomeDashboard() {
   const bannerCount = publishedAdverts.length || banners.length;
   useEffect(() => {
     if (!bannerCount || !shown("home.banner")) return;
-    const timer = window.setTimeout(() => setSlide((n) => (n + 1) % bannerCount), 5000);
+    const timer = window.setTimeout(() => setSlide((n) => (n + 1) % bannerCount), 6000);
     return () => window.clearTimeout(timer);
   }, [bannerCount, slide, shown]);
 
@@ -314,13 +316,34 @@ function HomeDashboard() {
           <button
             type="button"
             className="flex w-full items-center gap-3 overflow-hidden rounded-2xl border border-line bg-card p-2 text-left"
-            aria-label={`Play full advert: ${bannerTitle}`}
-            onClick={() => push({
-              name: "video",
-              youtubeId: bannerYoutubeId,
-              title: bannerTitle,
-              audioOverrideEnabled: bannerAudio,
-            })}
+            aria-label={`Play full advert: ${bannerTitle}. Swipe left for the next item or right for the previous item.`}
+            onPointerDown={(event) => {
+              advertSwipeStart.current = event.clientX;
+              suppressAdvertClick.current = false;
+            }}
+            onPointerUp={(event) => {
+              const start = advertSwipeStart.current;
+              advertSwipeStart.current = null;
+              if (start === null) return;
+              const delta = event.clientX - start;
+              if (Math.abs(delta) > 40 && bannerCount > 1) {
+                suppressAdvertClick.current = true;
+                setSlide((currentSlide) => (currentSlide + (delta < 0 ? 1 : -1) + bannerCount) % bannerCount);
+              }
+            }}
+            onPointerCancel={() => { advertSwipeStart.current = null; }}
+            onClick={() => {
+              if (suppressAdvertClick.current) {
+                suppressAdvertClick.current = false;
+                return;
+              }
+              push({
+                name: "video",
+                youtubeId: bannerYoutubeId,
+                title: bannerTitle,
+                audioOverrideEnabled: bannerAudio,
+              });
+            }}
           >
             <div className="relative h-[72px] w-32 shrink-0 overflow-hidden rounded-xl bg-black">
               <iframe
