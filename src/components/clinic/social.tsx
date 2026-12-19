@@ -463,7 +463,8 @@ export function CounselorScreen() {
   useEffect(() => {
     let active = true;
     void (async () => {
-      if (!supabase || !me || !["student","parent","teacher"].includes(me.role)) return;
+      const client = supabase;
+      if (!client || !me || !["student","parent","teacher"].includes(me.role)) return;
       const { data: categoryRows, error: categoryError } = await client.from("mc_counseling_categories")
         .select("category_key,label,sort_order").eq("audience_role", me.role).eq("active", true).order("sort_order");
       if (categoryError) throw categoryError;
