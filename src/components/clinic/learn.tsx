@@ -33,6 +33,7 @@ import { FormulaPracticeScreen } from "@/components/clinic/formula-practice";
 import { LocalCompetitionDesk } from "@/components/clinic/compete";
 import { TeacherHub } from "@/components/clinic/teacher-hub";
 import { loadClinicLiveBroadcast, saveClinicLiveBroadcast, watchClinicLiveBroadcast, clinicYoutubeVideoId, type ClinicLiveAudience, type ClinicLiveBroadcast } from "@/lib/clinic/live-broadcast";
+import { listClinicNotifications } from "@/lib/clinic/workflows";
 
 
 export function LiveScreen() {
@@ -159,6 +160,8 @@ function HomeDashboard() {
   const dismissRecall = useCallback(() => { setShowResumePrompt(false); setRecallTarget(null); }, [setRecallTarget]);
   const [slide, setSlide] = useState(0);
   const [publishedAdverts, setPublishedAdverts] = useState<ClinicPublishedAdvert[]>([]);
+  const [pendingParentTask, setPendingParentTask] = useState(false);
+  const [pendingTeacherTask, setPendingTeacherTask] = useState(false);
 
   useEffect(() => {
     if (!recallTarget) return;
@@ -175,6 +178,28 @@ function HomeDashboard() {
     });
     return () => { active = false; };
   }, [me?.role]);
+
+  useEffect(() => {
+    if (!me) return;
+    let active=true;
+    const refreshTaskAlerts=async()=>{
+      try {
+        const result=await listClinicNotifications();
+        if(!active)return;
+        const unread=result.notifications.filter((item)=>!item.read_at);
+        const types=unread.map((item)=>{
+          const payload=item.payload&&typeof item.payload==="object"?item.payload as Record<string,unknown>:{};
+          return String(payload.type??"");
+        });
+        setPendingParentTask(types.some((type)=>["parent_task","parent_task_due","parent_task_completed","ttt_alarm_response"].includes(type)));
+        setPendingTeacherTask(types.some((type)=>["mentor_task","mentor_task_completed","mentor_task_due"].includes(type)));
+      } catch {/* Keep the previous home alert state until the next refresh. */}
+    };
+    void refreshTaskAlerts();
+    const timer=window.setInterval(()=>void refreshTaskAlerts(),15000);
+    window.addEventListener("mc-notifications-updated",refreshTaskAlerts);
+    return ()=>{active=false;window.clearInterval(timer);window.removeEventListener("mc-notifications-updated",refreshTaskAlerts);};
+  },[me?.id]);
 
   const bannerCount = publishedAdverts.length || banners.length;
   useEffect(() => {
@@ -306,19 +331,19 @@ function HomeDashboard() {
                 id: tile.id,
                 label: tile.label,
                 visible: (tile.feature !== "nav.sponsor" || me.role !== "student")
-                  && (tile.feature !== "nav.parents" || me.role === "parent" || me.role === "lead")
+                  && (tile.feature !== "nav.parents" || me.role === "parent" || me.role === "student" || me.role === "lead")
                   && (tile.feature !== "nav.mentees" || me.role === "teacher" || me.role === "lead"),
                 content: (
                   <Charge text={tile.label} label={tile.label} screen={tile.screen ?? { name: "home" }}>
                     <button
-                      className="flex min-h-14 min-w-0 w-full flex-col items-center justify-center gap-0.5 rounded-xl border border-line bg-card px-1.5 py-1.5 text-center text-ink"
+                      className={`flex min-h-14 min-w-0 w-full flex-col items-center justify-center gap-0.5 rounded-xl border border-line bg-card px-1.5 py-1.5 text-center text-ink ${tile.tab==="parents"&&pendingParentTask?"mc-notification-blink":tile.tab==="mentees"&&pendingTeacherTask?"mc-notification-blink":""}`}
                       onClick={() => {
                         if (tile.tab) setTab(tile.tab);
                         else if (tile.screen) push(tile.screen);
                       }}
                     >
                       <Icon className="size-4 text-clinic" strokeWidth={2} />
-                      <span className="line-clamp-2 max-w-full break-words text-center text-[11px] leading-tight font-bold">{tile.label}</span>
+                      <span className="line-clamp-2 max-w-full break-words text-center text-[11px] leading-tight font-bold">{tile.tab==="parents"&&me.role==="student"?"Parents & Tasks":tile.tab==="mentees"&&me.role==="teacher"?"Teachers & Tasks":tile.label}</span>
                     </button>
                   </Charge>
                 ),
