@@ -325,7 +325,7 @@ export const ROOMS = [
 ];
 
 export function canAccessAssociation(role: Role, assocId: string, _isSubAdmin = false) {
-  if (role === "lead") return true;
+  if (["lead", "director", "lead_admin", "admin", "manager"].includes(role)) return true;
   if (role === "student") return assocId === "student" || assocId === "student-teacher";
   if (role === "teacher") return assocId === "teacher" || assocId === "student-teacher" || assocId === "pta";
   if (role === "parent") return assocId === "parent" || assocId === "pta";
@@ -333,10 +333,10 @@ export function canAccessAssociation(role: Role, assocId: string, _isSubAdmin = 
 }
 
 export const ASSOCS = [
-  { id: "student", title: "Student Association", line: "For students." },
-  { id: "student-teacher", title: "Student–Teacher Association", line: "For students and teachers." },
-  { id: "teacher", title: "Teacher Association", line: "For teachers." },
+  { id: "student", title: "Math Room", line: "Students only · mathematics discussion · daily messaging 5:00–6:00 p.m." },
+  { id: "student-teacher", title: "Teachers' Guidance Room", line: "A place for students to ask teachers for academic guidance and support." },
+  { id: "teacher", title: "Teachers' Room", line: "A private professional room for teachers." },
   { id: "pta", title: "Parent–Teacher Association", line: "For parents and teachers." },
-  { id: "parent", title: "Parent Association", line: "For parents." },
+  { id: "parent", title: "Parents' Room", line: "A private room for parents and guardians." },
   { id: "managers", title: "Managers Association", line: "Private management room for authorised management accounts." },
 ];
