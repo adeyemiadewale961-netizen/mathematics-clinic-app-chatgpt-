@@ -41,7 +41,7 @@ import {
   VolumeX,
   X,
 } from "lucide-react";
-import { audioContext, playLock } from "@/lib/clinic/audio";
+import { audioContext, playLock, playNotification } from "@/lib/clinic/audio";
 import { compactId } from "@/lib/clinic/cloud";
 import { screenBrief, screenTitle, useClinic } from "@/lib/clinic/store";
 import type { FeatureId, Screen, TabId } from "@/lib/clinic/types";
@@ -247,6 +247,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const [knownAccounts, setKnownAccounts] = useState<Array<{ id: string; fullName: string; photo: string; role?: string }>>([]);
   const [charge, setCharge] = useState<ChargeRequest | null>(null);
   const mainRef = useRef<HTMLElement | null>(null);
+  const lastNotificationId = useRef<string | null>(null);
   const [sensitive, setSensitive] = useState<{ reason: string; resolve: (ok: boolean) => void } | null>(null);
   const [noticesOpen, setNoticesOpen] = useState(false);
   const [noticeOff, setNoticeOff] = useState<Record<string, boolean>>({});
@@ -295,8 +296,12 @@ export function Shell({ children }: { children: ReactNode }) {
     }
     let active = true;
     const refreshUnread = async () => {
+      if (document.visibilityState !== "visible") return;
       try {
         const result = await listClinicNotifications();
+        const latestId = result.notifications[0]?.id ? String(result.notifications[0].id) : null;
+        if (lastNotificationId.current && latestId && latestId !== lastNotificationId.current) playNotification();
+        lastNotificationId.current = latestId;
         let count = result.notifications.filter((notice) => !notice.read_at).length;
         if (supabase) {
           const { data, error } = await supabase.functions.invoke("clinic-security-notifications", { body: { action: "list" } });
@@ -310,13 +315,18 @@ export function Shell({ children }: { children: ReactNode }) {
       }
     };
     const onUpdated = () => { void refreshUnread(); };
+    const onResume = () => { if (document.visibilityState === "visible") void refreshUnread(); };
     void refreshUnread();
-    const timer = window.setInterval(() => void refreshUnread(), 20000);
+    const timer = window.setInterval(() => void refreshUnread(), 60000);
     window.addEventListener("mc-notifications-updated", onUpdated);
+    window.addEventListener("focus", onResume);
+    document.addEventListener("visibilitychange", onResume);
     return () => {
       active = false;
       window.clearInterval(timer);
       window.removeEventListener("mc-notifications-updated", onUpdated);
+      window.removeEventListener("focus", onResume);
+      document.removeEventListener("visibilitychange", onResume);
     };
   }, [me?.id]);
 
@@ -325,14 +335,18 @@ export function Shell({ children }: { children: ReactNode }) {
     if (!me?.id || !client) { setUnreadChatCount(0); return; }
     let active=true;
     const refreshChatUnread=async()=>{
+      if (document.visibilityState !== "visible") return;
       const {data,error}=await client.rpc("mc_list_unread_chat_rooms");
       if(active&&!error)setUnreadChatCount(Array.isArray(data)?data.reduce((sum,row)=>sum+Math.max(0,Number(row.unread_count)||0),0):0);
     };
     const onUpdated=()=>void refreshChatUnread();
+    const onResume=()=>{if(document.visibilityState==="visible")void refreshChatUnread();};
     void refreshChatUnread();
-    const timer=window.setInterval(refreshChatUnread,15000);
+    const timer=window.setInterval(refreshChatUnread,60000);
     window.addEventListener("mc-chat-unread-updated",onUpdated);
-    return ()=>{active=false;window.clearInterval(timer);window.removeEventListener("mc-chat-unread-updated",onUpdated);};
+    window.addEventListener("focus",onResume);
+    document.addEventListener("visibilitychange",onResume);
+    return ()=>{active=false;window.clearInterval(timer);window.removeEventListener("mc-chat-unread-updated",onUpdated);window.removeEventListener("focus",onResume);document.removeEventListener("visibilitychange",onResume);};
   },[me?.id]);
 
   useEffect(() => {
