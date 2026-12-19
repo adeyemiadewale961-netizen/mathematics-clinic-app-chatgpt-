@@ -33,7 +33,7 @@ const COLORS = ["#2563eb", "#16a34a", "#9333ea", "#ea580c", "#db2777", "#0891b2"
 const EMPTY_PREFS: Prefs = { custom_activities: [], custom_subjects: { Basic: [], Science: [], Commercial: [], Arts: [] } };
 const TTT_CACHE_PREFIX = "mc-ttt-cache:";
 const TTT_QUEUE_PREFIX = "mc-ttt-pending:";
-type TTTOfflineQueueItem = { kind: "slot"; action: "upsert" | "delete" | "done"; ownerId: string | null; values: { day_of_week: number; hour_of_day: number; activity?: string; subject?: string | null; color?: string; notes?: string; enabled?: boolean; timezone?: string; completed_at?: string | null } } | { kind: "prefs"; values: Prefs } | { kind: "response"; values: { day_of_week:number; hour_of_day:number; due_date:string; response:"yes"|"no" } };
+type TTTOfflineQueueItem = { kind: "slot"; action: "upsert" | "delete" | "done"; ownerId: string | null; values: { day_of_week: number; hour_of_day: number; activity?: string; subject?: string | null; color?: string; notes?: string; enabled?: boolean; timezone?: string; completed_at?: string | null } } | { kind: "prefs"; values: Prefs } | { kind: "response"; values: { day_of_week:number; hour_of_day:number; due_date:string; response:"yes"|"no"|"snooze" } };
 type NativeAlarmBridge = {
   getAlarmSupport?: () => "ready" | "not_enabled" | "needs_exact_alarm" | "needs_notification_permission";
   requestExactAlarms?: () => unknown;
@@ -111,11 +111,10 @@ async function syncTTTQueue(userId: string) {
   for (const item of queue) {
     try {
       if (item.kind === "response") {
-        const { error } = await supabase.rpc("mc_ttt_respond_to_alarm", {
-          p_day: item.values.day_of_week, p_hour: item.values.hour_of_day,
-          p_due_date: item.values.due_date, p_response: item.values.response,
-        });
-        if (error && !/already submitted your answer/i.test(error.message)) throw error;
+        const { error } = item.values.response === "snooze"
+          ? await supabase.rpc("mc_ttt_snooze_alarm", { p_day:item.values.day_of_week, p_hour:item.values.hour_of_day, p_due_date:item.values.due_date })
+          : await supabase.rpc("mc_ttt_respond_to_alarm", { p_day:item.values.day_of_week, p_hour:item.values.hour_of_day, p_due_date:item.values.due_date, p_response:item.values.response });
+        if (error && !/already submitted your answer/i.test(error.message) && !/all three snoozes/i.test(error.message)) throw error;
         continue;
       }
       if (item.kind === "prefs") {
@@ -735,6 +734,11 @@ export function TTTAlarmWatcher() {
     try { count=Number(localStorage.getItem(key)||"0"); } catch {}
     if(count>=3){setAlarmPrompt((current)=>current?{...current,message:"You have used all three snoozes for this task."}:current);return;}
     try { localStorage.setItem(key,String(count+1)); } catch {}
+    const values={day_of_week:alarmPrompt.day,hour_of_day:alarmPrompt.hour,due_date:alarmPrompt.dueDate,response:"snooze" as const};
+    if(!navigator.onLine || !supabase) queueTTT(me.id,{kind:"response",values});
+    else void supabase.rpc("mc_ttt_snooze_alarm",{p_day:values.day_of_week,p_hour:values.hour_of_day,p_due_date:values.due_date}).then(({error})=>{
+      if(error) setAlarmPrompt((current)=>current?{...current,message:error.message}:null);
+    });
     const bridge=nativeAlarmBridge();
     const sound=(alarmPrompt.day+alarmPrompt.hour)%2===0?"/audio/ttt/multiplication-a.mp3":"/audio/ttt/multiplication-b.mp3";
     bridge?.scheduleNotificationEx?.(alarmPrompt.id+"#snooze",JSON.stringify({
