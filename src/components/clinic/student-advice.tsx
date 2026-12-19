@@ -69,8 +69,8 @@ export function AdviceRequestMenu() {
     </button>
     {expanded ? <div className="mt-3 space-y-3 border-t border-line pt-3">
       <div className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs leading-relaxed text-amber-950">
-        **Session fee: ₦4,000.** Your request is reviewed by the administrator. The session will be scheduled after payment is verified. This request form does not collect card details or make an in-app payment.
-        <p className="mt-2">You must not advertise products or services, use vulgar language, speak against any religion, or speak against parents. Respect students and their families at all times. Please attend your appointment; a missed session may be cancelled or reassigned.</p>
+        <strong>Session fee: ₦4,000.</strong> Your request is reviewed by the administrator. The session will be scheduled after payment is verified. This request form does not collect card details or make an in-app payment.
+        <p className="mt-2">You must not advertise products or services, use vulgar language, speak against any religion, or speak against parents. Respect students and their families at all times. Please attend your appointment. There is no acceptable excuse for missing a confirmed appointment; a missed session may be cancelled or reassigned.</p>
         <p className="mt-2">For video calls, dress appropriately and professionally. An unsuitable appearance may result in the session being cancelled or reassigned.</p>
       </div>
       <label className="block text-sm font-semibold">Academic level</label>
