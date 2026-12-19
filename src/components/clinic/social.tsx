@@ -1906,7 +1906,7 @@ export function AssocScreen({ id }: { id: string }) {
         loadClinicLiveBroadcast("all"),
         specificAudience ? loadClinicLiveBroadcast(specificAudience) : Promise.resolve(null),
       ]);
-      if (active) setBroadcast(specific ?? all);
+      if (active) setBroadcast(specific && (specific.youtube_video_id || specific.scheduled_at || specific.is_live) ? specific : all ?? specific);
     };
     void refreshBroadcast().catch(() => undefined);
     const stop = watchClinicLiveBroadcast((value) => {
