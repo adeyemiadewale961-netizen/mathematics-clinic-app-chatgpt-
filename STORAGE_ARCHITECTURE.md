@@ -45,7 +45,7 @@ This document describes the approved target architecture, not a claim that the m
 
 ## User-owned backup and retention protection
 
-Chat voice notes are cached in the user's device IndexedDB when recorded or first played. This local cache is best-effort and may be cleared by the operating system or browser; it is not a substitute for a durable backup.
+A user's own chat voice recordings are cached in the device's IndexedDB when recorded. Received voice notes are not fetched automatically and are not persisted merely by previewing them; users choose Load and may then choose Download to this phone. The IndexedDB cache is best-effort and may be cleared by the operating system or browser; it is not a substitute for a durable personal Google Drive backup.
 
 Each user can connect their own Google Drive. Mathematics Clinic copies that user's voice note into their personal Drive, then checks the resulting Drive file ID, size, and non-trashed state before recording a verified backup. Only the file owner can request removal of the Mathematics Clinic backend copy. The deletion endpoint re-checks the personal Drive backup immediately before deleting the app-owned copy. The user's personal Drive backup and local device cache are not deleted.
 
