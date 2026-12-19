@@ -2115,7 +2115,7 @@ export function AssocScreen({ id }: { id: string }) {
         {!loading && messages.length === 0 ? <p className="pt-10 text-center text-sm text-muted">No messages yet. Start the conversation.</p> : null}
         {messages.map((message) => {
           const mine = message.sender_user_id === userId;
-          const anonymous = Boolean(message.anonymous_at_send && !message.identity_revealed);
+          const anonymous = Boolean(message.anonymous_at_send);
           return (
             <div key={message.id} className={mine ? "flex justify-end" : "flex justify-start"}>
               <div
@@ -2125,7 +2125,8 @@ export function AssocScreen({ id }: { id: string }) {
                 onContextMenu={(event) => { event.preventDefault(); setSelectedMessageId(message.id); }}
                 className={`max-w-[85%] rounded-2xl px-3 py-2 shadow-sm ${anonymous ? "border-2 border-amber-600 bg-amber-100 text-amber-950 dark:border-amber-300 dark:bg-amber-950 dark:text-amber-50" : mine ? "rounded-br-sm bg-clinic text-white" : "rounded-bl-sm border border-line bg-card text-ink"} ${selectedMessageId === message.id ? "ring-2 ring-clinic ring-offset-2" : ""}`}
               >
-                {anonymous ? <p className="mb-1 text-[10px] font-extrabold tracking-widest">ANONYMOUS MESSAGE</p> : !mine ? <p className="mb-1 text-[11px] font-bold text-clinic">{message.sender_name}</p> : null}
+                {anonymous ? <p className="mb-1 text-[10px] font-extrabold tracking-widest">{message.identity_revealed ? "ANONYMOUS TIME · IDENTITY REVEALED BY ADMIN" : "ANONYMOUS MESSAGE"}</p> : null}
+                {!anonymous && !mine ? <p className="mb-1 text-[11px] font-bold text-clinic">{message.sender_name}</p> : anonymous && message.identity_revealed ? <p className="mb-1 text-[11px] font-bold">{message.sender_name}</p> : null}
                 {message.pinned_for_everyone ? <p className="mb-1 text-[10px] font-bold">PINNED FOR EVERYONE</p> : null}
                 {message.pinned_for_me ? <p className="mb-1 text-[10px] font-bold">PINNED FOR YOU</p> : null}
                 {message.tag ? <p className="mb-1 inline-flex rounded bg-black/10 px-2 py-0.5 text-[10px] font-bold">{message.tag}</p> : null}
