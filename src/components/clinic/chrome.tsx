@@ -395,15 +395,6 @@ export function Shell({ children }: { children: ReactNode }) {
     .map((id) => TABS.find((tab) => tab.id === id))
     .filter((tab): tab is (typeof TABS)[number] => Boolean(tab && tab.id !== "more" && tab.id !== "parents" && tab.id !== "mentees" && tab.id !== "formula" && (tab.id !== "assignments" || me?.role === "lead") && (!menuHidden.includes(tab.id) || forcedRelationshipTabs.includes(tab.id)) && shown(tab.feature) && (tab.id !== "sponsor" || me?.role !== "student")))
     .map((tab) => tab.id === "parents" ? { ...tab, label: me?.role === "parent" ? "Children" : "Parents" } : tab.id === "mentees" ? { ...tab, label: me?.role === "teacher" ? "Mentees" : "Teachers" } : tab.id === "lessons" ? { ...tab, label: me?.role === "student" ? "Lessons" : "Academic" } : tab.id === "difficult" ? { ...tab, label: "Submit" } : tab);
-  const [progressReminderDay, setProgressReminderDay] = useState(() => new Intl.DateTimeFormat("en-NG", { timeZone: "Africa/Lagos", weekday: "short" }).format(new Date()));
-  useEffect(() => {
-    const refreshDay = () => setProgressReminderDay(new Intl.DateTimeFormat("en-NG", { timeZone: "Africa/Lagos", weekday: "short" }).format(new Date()));
-    const timer = window.setInterval(refreshDay, 60_000);
-    refreshDay();
-    return () => window.clearInterval(timer);
-  }, []);
-  const progressReminder = (me?.role === "teacher" && progressReminderDay === "Mon")
-    || ((me?.role === "student" || me?.role === "parent") && progressReminderDay === "Sun");
   const stack = stacks[activeTab];
   const screen = stack[stack.length - 1] ?? { name: "home" as const };
   const atRoot = stack.length < 2;
@@ -603,7 +594,7 @@ export function Shell({ children }: { children: ReactNode }) {
         }
       >
         <div className="mx-auto flex min-h-dvh max-w-3xl flex-col bg-paper">
-          <style>{`@keyframes mc-progress-blink { 0%, 49% { background-color: #2563eb; color: #ffffff; } 50%, 100% { background-color: transparent; color: inherit; } } .mc-progress-blink { animation: mc-progress-blink 1s steps(1,end) infinite; } @keyframes mc-notification-blink { 0%, 49% { color: #ffffff; background-color: #c62828; box-shadow: 0 0 0 3px rgba(255,255,255,.22); } 50%, 100% { color: #ffffff; background-color: rgba(255,255,255,.12); box-shadow: none; } } .mc-notification-blink { animation: mc-notification-blink .9s steps(1,end) infinite; }`}</style>
+          <style>{`@keyframes mc-notification-blink { 0%, 49% { color: #ffffff; background-color: #c62828; box-shadow: 0 0 0 3px rgba(255,255,255,.22); } 50%, 100% { color: #ffffff; background-color: rgba(255,255,255,.12); box-shadow: none; } } .mc-notification-blink { animation: mc-notification-blink .9s steps(1,end) infinite; }`}</style>
           {!competitionFocusLock ? <header className="sticky top-0 z-20 border-b border-line bg-bar px-3 pt-2 pb-2 text-white">
             <div className="flex items-center justify-between gap-2">
               <div className="flex min-w-0 items-center gap-2">
@@ -818,7 +809,7 @@ export function Shell({ children }: { children: ReactNode }) {
                 <button
                   key={tab.id}
                   data-tab-id={tab.id}
-                  className={`mc-taskbar-item flex min-h-11 min-w-[72px] shrink-0 flex-col items-center justify-center rounded-2xl px-2 text-xs font-bold ${tab.id === "notifications" && unreadNotificationCount > 0 ? "mc-notification-blink" : tab.id === "chat" && unreadChatCount > 0 ? "mc-notification-blink" : tab.id === "progress" && progressReminder ? "mc-progress-blink" : on ? (theme === "soft" ? "bg-clinic text-[#07111f] ring-2 ring-white/70 shadow-md" : "bg-navy text-paper shadow-md") : (theme === "soft" ? "bg-transparent text-ink/70" : "bg-transparent text-ink")}`}
+                  className={`mc-taskbar-item flex min-h-11 min-w-[72px] shrink-0 flex-col items-center justify-center rounded-2xl px-2 text-xs font-bold ${tab.id === "notifications" && unreadNotificationCount > 0 ? "mc-notification-blink" : tab.id === "chat" && unreadChatCount > 0 ? "mc-notification-blink" : on ? (theme === "soft" ? "bg-clinic text-[#07111f] ring-2 ring-white/70 shadow-md" : "bg-navy text-paper shadow-md") : (theme === "soft" ? "bg-transparent text-ink/70" : "bg-transparent text-ink")}`}
                   onClick={() => { setTab(tab.id); setTabFocused(false); setTabsPickerOpen(false); }}
                   aria-label={tab.label}
                 >
