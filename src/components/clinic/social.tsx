@@ -117,7 +117,7 @@ function ChatVoiceRecorder({disabled,onReady}:{disabled:boolean;onReady:(data:st
  const updateElapsed=()=>setSeconds(currentElapsed());
  const pause=(automatic=false)=>{const r=rec.current;if(!r||r.state!=="recording")return;elapsed.current=currentElapsed();setSeconds(elapsed.current);r.pause();if(timer.current!==null)window.clearInterval(timer.current);timer.current=null;if(silenceTimer.current!==null)window.clearInterval(silenceTimer.current);silenceTimer.current=null;silenceSince.current=null;setPaused(true);if(automatic)setError("Paused automatically after 10 seconds without microphone input. Press Continue when you are ready.");};
  const monitorSilence=()=>{if(silenceTimer.current!==null)window.clearInterval(silenceTimer.current);silenceSince.current=null;silenceTimer.current=window.setInterval(()=>{const node=analyser.current;if(!node||rec.current?.state!=="recording")return;const samples=new Uint8Array(node.fftSize);node.getByteTimeDomainData(samples);let sum=0;for(const sample of samples){const normalized=(sample-128)/128;sum+=normalized*normalized;}const rms=Math.sqrt(sum/samples.length);if(rms<0.012){if(silenceSince.current===null)silenceSince.current=Date.now();if(Date.now()-silenceSince.current>=10000)pause(true);}else silenceSince.current=null;},250);};
- const start=async()=>{setError("");try{if(!navigator.mediaDevices?.getUserMedia||typeof MediaRecorder==="undefined")throw new Error("Voice recording is not supported on this device.");const media=await navigator.mediaDevices.getUserMedia({audio:true});stream.current=media;const mime=["audio/webm;codecs=opus","audio/webm","audio/mp4"].find(t=>MediaRecorder.isTypeSupported(t));const r=new MediaRecorder(media,mime?{mimeType:mime}:undefined);const ctx=new AudioContext();const source=ctx.createMediaStreamSource(media);const meter=ctx.createAnalyser();meter.fftSize=512;source.connect(meter);audioCtx.current=ctx;analyser.current=meter;chunks.current=[];r.ondataavailable=e=>{if(e.data.size)chunks.current.push(e.data);};rec.current=r;started.current=Date.now();elapsed.current=0;setSeconds(0);r.start(250);setRecording(true);setPaused(false);timer.current=window.setInterval(updateElapsed,250);monitorSilence();}catch(e){setError(e instanceof Error?e.message:"Microphone permission is unavailable.");}};
+ const start=async()=>{setError("");try{if(!navigator.mediaDevices?.getUserMedia||typeof MediaRecorder==="undefined")throw new Error("Voice recording is not supported on this device.");const media=await navigator.mediaDevices.getUserMedia({audio:true});stream.current=media;const mime=["audio/webm;codecs=opus","audio/webm","audio/mp4"].find(t=>MediaRecorder.isTypeSupported(t));const r=new MediaRecorder(media,{...(mime?{mimeType:mime}:{}),audioBitsPerSecond:24000});const ctx=new AudioContext();const source=ctx.createMediaStreamSource(media);const meter=ctx.createAnalyser();meter.fftSize=512;source.connect(meter);audioCtx.current=ctx;analyser.current=meter;chunks.current=[];r.ondataavailable=e=>{if(e.data.size)chunks.current.push(e.data);};rec.current=r;started.current=Date.now();elapsed.current=0;setSeconds(0);r.start(250);setRecording(true);setPaused(false);timer.current=window.setInterval(updateElapsed,250);monitorSilence();}catch(e){setError(e instanceof Error?e.message:"Microphone permission is unavailable.");}};
  const resume=()=>{const r=rec.current;if(!r||r.state!=="paused")return;started.current=Date.now();r.resume();setPaused(false);setError("");timer.current=window.setInterval(updateElapsed,250);monitorSilence();};
  useEffect(()=>()=>{clearTimers();if(rec.current&&rec.current.state!=="inactive")rec.current.stop();stream.current?.getTracks().forEach(t=>t.stop());void audioCtx.current?.close();},[]);
  return <div className="min-w-0 flex-1">{recording?<div className="flex min-h-14 items-center gap-2 rounded-xl border-2 border-emerald-500 bg-card p-2"><button type="button" onClick={()=>paused?resume():pause(false)} aria-label={paused?"Continue recording":"Pause recording"} className="size-10 rounded-full bg-amber-100 font-bold">{paused?"▶":"Ⅱ"}</button><div className="min-w-0 flex-1"><div className="flex h-7 items-center gap-[3px] overflow-hidden">{Array.from({length:24},(_,i)=><span key={i} className="w-1 shrink-0 rounded-full bg-emerald-600" style={{height:paused?"4px":(7+((i*17+seconds*7)%19))+"px",opacity:paused?.45:1}}/>)}</div><p className="text-[11px] font-semibold tabular-nums">{paused?"Paused · ":"Recording · "}{Math.floor(seconds/60)}:{String(seconds%60).padStart(2,"0")}</p></div><button type="button" onClick={()=>stop(true)} aria-label="Stop and review" className="size-10 rounded-full bg-red-600 text-white">■</button><button type="button" onClick={()=>stop(false)} aria-label="Cancel recording" className="size-9 text-xl text-miss">×</button></div>:<button type="button" disabled={disabled} onClick={()=>void start()} aria-label="Record voice note" className="grid size-12 shrink-0 place-items-center rounded-full bg-amber-400 text-slate-950 shadow-md disabled:opacity-50"><Mic className="size-5"/></button>}{error?<p role="status" className="mt-1 text-[11px] text-miss">{error}</p>:null}</div>;
@@ -198,7 +198,7 @@ export function VoiceNote({ disabled, onSave, compact = false, voiceChanger = fa
       stream.getTracks().forEach((track) => track.stop());
       return;
     }
-    const recorder = new MediaRecorder(stream);
+    const recorder = new MediaRecorder(stream, { audioBitsPerSecond: 24000 });
     chunks.current = [];
     recorder.ondataavailable = (event) => {
       if (event.data.size) chunks.current.push(event.data);
@@ -207,8 +207,8 @@ export function VoiceNote({ disabled, onSave, compact = false, voiceChanger = fa
       stream.getTracks().forEach((track) => track.stop());
       setOn(false);
       const blob = new Blob(chunks.current, { type: recorder.mimeType || "audio/webm" });
-      if (blob.size > 1_400_000 || blob.size === 0) return;
-      const durationSeconds = Math.max(1, Math.min(60, Math.ceil((Date.now() - recordingStartedAt.current) / 1000)));
+      if (blob.size === 0) return;
+      const durationSeconds = Math.max(1, Math.ceil((Date.now() - recordingStartedAt.current) / 1000));
       let output = blob;
       if (voiceChanger && voiceEffect !== "normal") {
         try { output = await applyLocalVoiceEffect(blob, voiceEffect); } catch { output = blob; }
@@ -221,9 +221,6 @@ export function VoiceNote({ disabled, onSave, compact = false, voiceChanger = fa
     recordingStartedAt.current = Date.now();
     rec.current = recorder;
     setOn(true);
-    window.setTimeout(() => {
-      if (recorder.state === "recording") recorder.stop();
-    }, 60000);
   };
 
   useEffect(() => () => {
