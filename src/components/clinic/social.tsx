@@ -2353,6 +2353,22 @@ export function AssocScreen({ id }: { id: string }) {
     const message = messages.find((item) => item.id === selectedMessageId);
     if (!message) return;
     const forEveryone = message.sender_user_id === userId || Boolean(roomSettings?.can_manage);
+    if (forEveryone && message.voice_path?.includes("/drive:")) {
+      if (message.sender_user_id !== userId) {
+        setError("The sender must verify their own Google Drive backup before this voice message can be deleted for everyone.");
+        return;
+      }
+      try {
+        const backup = await getMyPersonalDriveStatus(message.voice_path);
+        if (!backup.backup_verified) {
+          setError("Back up this voice note to your own Google Drive and verify it before deleting the message for everyone.");
+          return;
+        }
+      } catch (cause) {
+        setError(cause instanceof Error ? cause.message : "The voice-note backup could not be verified. Nothing was deleted.");
+        return;
+      }
+    }
     const result = await supabase.rpc("mc_delete_chat_message", { p_message_id: selectedMessageId, p_for_everyone: forEveryone });
     if (result.error) { setError(result.error.message); return; }
     if (forEveryone && message.voice_path) {
