@@ -8,7 +8,7 @@ import { compactId, digestPin } from "@/lib/clinic/cloud";
 import { supabase } from "@/lib/auth/supabase-client";
 import { loadClinicLiveBroadcast, watchClinicLiveBroadcast, type ClinicLiveAudience, type ClinicLiveBroadcast } from "@/lib/clinic/live-broadcast";
 import { getParentLinkedChildren, getClinicDirectory, type ClinicDirectoryContact, listParentCoinRequests, respondToParentCoinRequest, postponeParentCoinRequest, type ParentLinkedChild, type ParentCoinRequest, changeMyClinicPin, updateMyClinicProfile, updateMyClinicPhone } from "@/lib/auth/clinic-auth";
-import { loadPublishedClinicAdverts, playClinicAdvertVideo, uploadClinicDriveMedia, uploadClinicProfilePhoto, uploadClinicChatVoice, loadClinicChatVoice, deleteClinicChatVoice, deleteClinicCareRequest, type ClinicPublishedAdvert } from "@/lib/clinic/backend-auth";
+import { loadPublishedClinicAdverts, playClinicAdvertVideo, uploadClinicDriveMedia, uploadClinicProfilePhoto, uploadClinicChatVoice, loadClinicChatVoice, deleteClinicChatVoice, deleteClinicCareRequest, connectMyPersonalGoogleDrive, getMyPersonalDriveStatus, backupMyClinicVoiceToPersonalDrive, deleteMyClinicBackendVoiceCopy, type ClinicPublishedAdvert } from "@/lib/clinic/backend-auth";
 import { createClinicInvite, listClinicInvites, listClinicNotifications, markClinicNotificationRead } from "@/lib/clinic/workflows";
 import { ASSOCS, canAccessAssociation } from "@/lib/clinic/seed";
 import { useClinic } from "@/lib/clinic/store";
@@ -28,6 +28,58 @@ export function ChatHome() {
 
 export function RoomScreen({ id }: { id: string }) {
   return <AssocScreen id={id} />;
+}
+
+function VoiceBackupControls({ voicePath }: { voicePath: string | null | undefined }) {
+  const [owner, setOwner] = useState(false);
+  const [connected, setConnected] = useState(false);
+  const [email, setEmail] = useState("");
+  const [verified, setVerified] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  const refresh = useCallback(async () => {
+    if (!voicePath || !supabase) return;
+    const { data } = await supabase.auth.getUser();
+    const isOwner = Boolean(data.user && voicePath.split("/")[1] === data.user.id);
+    setOwner(isOwner);
+    if (!isOwner) return;
+    const status = await getMyPersonalDriveStatus(voicePath);
+    setConnected(status.connected);
+    setEmail(status.google_email ?? "");
+    setVerified(status.backup_verified);
+  }, [voicePath]);
+  useEffect(() => { void refresh().catch((error) => setMessage(error instanceof Error ? error.message : "Backup status could not be checked.")); }, [refresh]);
+  if (!voicePath?.includes("/drive:")) return null;
+  if (!owner) return <p className="mt-1 text-[11px] text-muted">The person who sent this voice note can back it up to their own Google Drive.</p>;
+  const connect = async () => {
+    setBusy(true); setMessage("");
+    try { await connectMyPersonalGoogleDrive(); }
+    catch (error) { setMessage(error instanceof Error ? error.message : "Google Drive connection could not start."); setBusy(false); }
+  };
+  const backup = async () => {
+    setBusy(true); setMessage("");
+    try { await backupMyClinicVoiceToPersonalDrive(voicePath); await refresh(); setMessage("Backup verified in your Google Drive. Your phone copy is not affected."); }
+    catch (error) { setMessage(error instanceof Error ? error.message : "Backup could not be verified."); }
+    finally { setBusy(false); }
+  };
+  const removeAppCopy = async () => {
+    if (!window.confirm("Remove only the Mathematics Clinic backend copy? Your verified Google Drive backup will remain. The copy saved on this phone will not be deleted.")) return;
+    setBusy(true); setMessage("");
+    try { await deleteMyClinicBackendVoiceCopy(voicePath); setMessage("Mathematics Clinic copy removed. Your Google Drive backup and this phone's local copy were left untouched."); }
+    catch (error) { setMessage(error instanceof Error ? error.message : "The backend copy was not deleted."); }
+    finally { setBusy(false); }
+  };
+  return <div className="mt-2 rounded-lg border border-line bg-card/70 p-2">
+    <p className="text-[11px] text-muted">A local copy is cached on this phone when recorded or played. Keep your personal Drive backup as the durable copy.</p>
+    {verified ? <p className="mt-1 text-xs font-semibold text-green-700">Google Drive backup verified{email ? " · " + email : ""}</p> : connected ? <p className="mt-1 text-xs text-muted">Personal Google Drive connected{email ? " · " + email : ""}. This file is not backed up yet.</p> : <p className="mt-1 text-xs text-muted">Connect your own Google Drive to protect this file before removing our copy.</p>}
+    <div className="mt-2 flex flex-wrap gap-2">
+      {!connected ? <Btn tone="ghost" disabled={busy} onClick={() => void connect()}>{busy ? "Opening…" : "Connect my Google Drive"}</Btn> : null}
+      {connected && !verified ? <Btn tone="ghost" disabled={busy} onClick={() => void backup()}>{busy ? "Backing up…" : "Back up to my Google Drive"}</Btn> : null}
+      {verified ? <Btn tone="miss" disabled={busy} onClick={() => void removeAppCopy()}>{busy ? "Removing…" : "Delete Clinic backend copy"}</Btn> : null}
+      <Btn tone="ghost" disabled={busy} onClick={() => void refresh().catch((error) => setMessage(error instanceof Error ? error.message : "Status refresh failed."))}>Check backup</Btn>
+    </div>
+    {message ? <p role="status" className="mt-2 text-[11px] text-muted">{message}</p> : null}
+  </div>;
 }
 
 export function NotificationSoundWatcher() {
@@ -729,9 +781,9 @@ export function CounselorScreen() {
             <div key={item.id} className="mt-3 rounded-xl border border-line p-3">
               <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-xs text-muted">{item.user_id} · {new Date(item.created_at).toLocaleString()}</p><button type="button" onClick={() => void deleteClinicCareRequest(item.id).then(refreshCounselingRequests).catch((e) => setError(e.message || "Customer Care message could not be deleted."))} className="text-xs font-semibold text-miss">Delete message</button></div>
               <p className="mt-1 text-sm whitespace-pre-wrap">{item.message || item.topic}</p>
-              {item.voice_url ? <div className="mt-2 flex flex-wrap items-center gap-2"><audio controls preload="none" src={item.voice_url} className="max-w-full"/>{item.voice_path ? <button type="button" onClick={() => void deleteClinicChatVoice(item.voice_path!).then(refreshCounselingRequests).catch((e) => setError(e.message || "Voice note could not be deleted."))} className="text-xs font-semibold text-miss">Delete voice note</button> : null}</div> : null}
+              {item.voice_url ? <div className="mt-2"><audio controls preload="none" src={item.voice_url} className="max-w-full"/><VoiceBackupControls voicePath={item.voice_path}/></div> : null}
               {item.staff_response ? <p className="mt-2 rounded-lg bg-mist p-2 text-sm">Previous response: {item.staff_response}</p> : null}
-              {item.staff_voice_url ? <div className="mt-2 flex flex-wrap items-center gap-2"><audio controls preload="none" src={item.staff_voice_url} className="max-w-full"/>{careStaff && item.staff_voice_path ? <button type="button" onClick={() => void deleteClinicChatVoice(item.staff_voice_path!).then(refreshCounselingRequests).catch((e) => setError(e.message || "Voice note could not be deleted."))} className="text-xs font-semibold text-miss">Delete voice note</button> : null}</div> : null}
+              {item.staff_voice_url ? <div className="mt-2"><audio controls preload="none" src={item.staff_voice_url} className="max-w-full"/><VoiceBackupControls voicePath={item.staff_voice_path}/></div> : null}
               <textarea className="mt-2 w-full rounded-xl border border-line bg-card p-3 text-sm" rows={2} maxLength={2000} value={replyDrafts[item.id] ?? ""} onChange={(e) => setReplyDrafts((current) => ({ ...current, [item.id]: e.target.value }))} placeholder="Write a response to the student" />
               <div className="mt-2 flex items-center gap-2"><VoiceNote compact disabled={false} voiceChanger={careStaff} onSave={(data,seconds) => setReplyVoiceDrafts((current)=>({...current,[item.id]:{data,seconds:seconds ?? 1}}))}/><span className="text-xs text-muted">{replyVoiceDrafts[item.id] ? "Voice note ready" : "Or record a voice reply"}</span></div>
               <Btn className="mt-2" disabled={requestBusy || (!(replyDrafts[item.id] ?? "").trim() && !replyVoiceDrafts[item.id])} onClick={() => void replyToCounselingRequest(item.id)}>Send response</Btn>
@@ -2457,7 +2509,7 @@ export function AssocScreen({ id }: { id: string }) {
                 {message.pinned_for_me ? <p className="mb-1 text-[10px] font-bold">PINNED FOR YOU</p> : null}
                 {message.tag ? <p className="mb-1 inline-flex rounded bg-black/10 px-2 py-0.5 text-[10px] font-bold">{message.tag}</p> : null}
                 {message.body ? <p className="whitespace-pre-wrap break-words text-sm">{message.body}</p> : null}
-                {message.voice_url ? <audio controls preload="none" src={message.voice_url} className="mt-2 min-h-12 w-full min-w-[230px] max-w-full rounded-lg" /> : null}
+                {message.voice_url ? <div className="mt-2"><audio controls preload="none" src={message.voice_url} className="min-h-12 w-full min-w-[230px] max-w-full rounded-lg" /><VoiceBackupControls voicePath={message.voice_path}/></div> : null}
                 <p className={`mt-1 text-right text-[10px] ${anonymous ? "opacity-70" : mine ? "text-white/70" : "text-muted"}`}>{new Date(message.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}{message.starred ? " · ★" : ""}</p>
               </div>
             </div>
