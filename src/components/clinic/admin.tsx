@@ -47,7 +47,7 @@ function LiveBroadcastControl() {
   return <Card>
     <div className="flex flex-wrap items-center justify-between gap-2">
       <h3 className="font-semibold">Maths Room live session</h3>
-      <span className={\`rounded-full px-2 py-1 text-[10px] font-bold \${isLive ? "bg-red-100 text-red-700 dark:bg-red-950 dark:text-red-200" : "bg-mist text-muted"}\`}>{isLive ? "LIVE" : "NOT LIVE"}</span>
+      <span className={`rounded-full px-2 py-1 text-[10px] font-bold \${isLive ? "bg-red-100 text-red-700 dark:bg-red-950 dark:text-red-200" : "bg-mist text-muted"}`}>{isLive ? "LIVE" : "NOT LIVE"}</span>
     </div>
     <p className="mt-1 text-xs text-muted">Paste a YouTube video or active livestream URL. It appears at the top of Maths Room, Managers Association and other chat rooms for every account.</p>
     <Field value={title} onChange={(event) => setTitle(event.target.value)} placeholder="Session title" aria-label="Live session title" />
