@@ -39,8 +39,20 @@ Deno.serve(async (request: Request) => {
   const pending = (data ?? []) as PendingNotification[];
   if (!pending.length) return json({ ok: true, status: "idle", sent: 0 });
 
+  // TTT alarms are scheduled locally on the device with their own spoken prompt,
+  // silent-school handling, Yes/No/Snooze actions and two-minute alarm sound.
+  // Sending a second OneSignal copy would duplicate the notification and lose
+  // those actions, so complete these queue rows without a remote push.
+  const localTtt = pending.filter((item) => ["ttt_alarm","ttt_missed"].includes(String(item.payload?.kind ?? "")));
+  if (localTtt.length) {
+    const { error: localFinishError } = await db.rpc("mc_finish_push_notifications", { p_ids: localTtt.map((item) => item.id), p_error: null });
+    if (localFinishError) return json({ error: "Local TTT notification status could not be saved." }, 503);
+  }
+  const pushable = pending.filter((item) => !["ttt_alarm","ttt_missed"].includes(String(item.payload?.kind ?? "")));
+  if (!pushable.length) return json({ ok: true, status: "local_ttt", sent: 0, local: localTtt.length });
+
   const groups = new Map<string, PendingNotification[]>();
-  for (const item of pending) {
+  for (const item of pushable) {
     const key = JSON.stringify([item.title, item.body]);
     groups.set(key, [...(groups.get(key) ?? []), item]);
   }
