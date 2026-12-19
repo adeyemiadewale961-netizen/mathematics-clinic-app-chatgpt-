@@ -1744,6 +1744,8 @@ export function NotificationDetailScreen({ id, source = "announcement" }: { id: 
   const payloadType = String(payload.type ?? "");
   const tttAlarm = payload.kind === "ttt_alarm" && Number.isInteger(Number(payload.day)) && Number.isInteger(Number(payload.hour));
   const tttDueDate = (() => {
+    const stored=String(payload.due_date??"");
+    if(/^\\d{4}-\\d{2}-\\d{2}$/.test(stored))return stored;
     const date = new Date(String(notice.created_at ?? ""));
     if (Number.isNaN(date.getTime())) return new Date().toLocaleDateString("en-CA", { timeZone:"Africa/Lagos" });
     const parts = new Intl.DateTimeFormat("en-CA", { timeZone:"Africa/Lagos", year:"numeric", month:"2-digit", day:"2-digit" }).formatToParts(date);
@@ -1784,12 +1786,15 @@ export function NotificationDetailScreen({ id, source = "announcement" }: { id: 
           <button className="mt-3 min-h-10 w-full rounded-xl border border-line bg-card px-3 text-sm font-semibold" onClick={()=>push({name:"comp",kind:"general"})}>Open competition</button>
         </section> : null}
         {tttAlarm ? <section className="mt-4 rounded-2xl border-2 border-amber-400 bg-amber-50 p-3 text-amber-950">
-          <p className="text-sm font-extrabold">Were you able to complete this task?</p>
-          <div className="mt-3 grid grid-cols-3 gap-2">
-            <button disabled={tttResponseBusy} onClick={()=>void respondToTttAlarm("yes")} className="min-h-12 rounded-xl bg-green-700 px-2 text-sm font-extrabold text-white">Yes</button>
-            <button disabled={tttResponseBusy} onClick={()=>void respondToTttAlarm("no")} className="min-h-12 rounded-xl bg-red-700 px-2 text-sm font-extrabold text-white">No</button>
-            <button disabled={tttResponseBusy} onClick={()=>void respondToTttAlarm("snooze")} className="min-h-12 rounded-xl border border-amber-800 bg-amber-100 px-2 text-sm font-extrabold text-amber-950">Snooze</button>
-          </div>
+          {payload.responded===true ? <p className="text-sm font-extrabold">Response recorded: {payload.response==="yes"?"Yes — task completed.":"No — task not completed."} {Number(payload.points??0)} point(s) awarded.</p> : <>
+            <p className="text-sm font-extrabold">Were you able to complete this task?</p>
+            <div className="mt-3 grid grid-cols-3 gap-2">
+              <button disabled={tttResponseBusy||tttResponseState.startsWith("Completed")||tttResponseState.startsWith("Not completed")} onClick={()=>void respondToTttAlarm("yes")} className="min-h-12 rounded-xl bg-green-700 px-2 text-sm font-extrabold text-white">Yes</button>
+              <button disabled={tttResponseBusy||tttResponseState.startsWith("Completed")||tttResponseState.startsWith("Not completed")} onClick={()=>void respondToTttAlarm("no")} className="min-h-12 rounded-xl bg-red-700 px-2 text-sm font-extrabold text-white">No</button>
+              <button disabled={tttResponseBusy} onClick={()=>void respondToTttAlarm("snooze")} className="min-h-12 rounded-xl border border-amber-800 bg-amber-100 px-2 text-sm font-extrabold text-amber-950">Snooze</button>
+            </div>
+          </>}
+          {payload.snoozed===true&&!payload.responded ? <p className="mt-2 text-xs font-bold">Alarm snoozed · 0 points earned.</p> : null}
           {tttResponseState ? <p role="status" className="mt-3 text-xs font-bold">{tttResponseState}</p> : null}
         </section> : null}
         <p className="mt-4 text-[11px] font-semibold text-muted">{notice.read_at ? "Read" : "Unread"}</p>
