@@ -19,10 +19,10 @@ async function readLayout(): Promise<Layout> {
   const main = mainRow ? uniqueTabs(mainRow.item_order ?? [], allowed) : DEFAULT_MAIN_TABS;
   const more = moreRow ? uniqueTabs(moreRow.item_order ?? [], allowed) : DEFAULT_MORE_TABS;
   const hidden = hiddenRow ? uniqueTabs(hiddenRow.item_order ?? [], allowed) : DEFAULT_HIDDEN_TABS;
-  const safeHidden: TabId[] = hidden.filter((id) => id !== "home");
+  const safeHidden: TabId[] = hidden.filter((id) => id !== "home" && id !== "lessons");
   const safeMain = [...new Set([...(main.length ? main : DEFAULT_MAIN_TABS), ...more].filter((id) => !safeHidden.includes(id)))];
-  if (!safeMain.includes("home")) safeMain.unshift("home");
-  return { main: safeMain, more: [], hidden: safeHidden };
+  const orderedMain: TabId[] = ["home", "lessons", ...safeMain.filter((id) => id !== "home" && id !== "lessons")];
+  return { main: orderedMain, more: [], hidden: safeHidden };
 }
 export function MoreScreen() {
   const me = useClinic((state) => state.me());
@@ -81,6 +81,7 @@ export function NavigationLayoutControls() {
   }, []);
   useEffect(() => { void refresh(); }, [refresh]);
   const save = async (next: Layout) => {
+    next = { ...next, main: ["home", "lessons", ...next.main.filter((id) => id !== "home" && id !== "lessons")], hidden: next.hidden.filter((id) => id !== "home" && id !== "lessons") };
     if (!supabase) { setMessage("The secure menu service is unavailable."); return; }
     setBusy(true); setMessage("");
     try {
@@ -100,7 +101,7 @@ export function NavigationLayoutControls() {
     } finally { setBusy(false); }
   };
   const move = (id: TabId, destination: "main" | "hidden") => {
-    if (id === "home" && destination !== "main") return;
+    if ((id === "home" || id === "lessons") && destination !== "main") return;
     const next: Layout = { main: layout.main.filter((item) => item !== id), more: layout.more.filter((item) => item !== id), hidden: layout.hidden.filter((item) => item !== id) };
     if (destination === "main") next.main = [...next.main, id]; else next.hidden = [...next.hidden, id];
     if (!next.main.includes("home")) next.main.unshift("home");
@@ -109,7 +110,7 @@ export function NavigationLayoutControls() {
   const shift = (list: "main", index: number, direction: -1 | 1) => {
     const next = { ...layout, main: [...layout.main], more: [...layout.more], hidden: [...layout.hidden] };
     const target = index + direction;
-    if (target < 0 || target >= next[list].length || (list === "main" && (index === 0 || target === 0))) return;
+    if (target < 0 || target >= next[list].length || (list === "main" && (index <= 1 || target <= 1))) return;
     [next[list][index], next[list][target]] = [next[list][target]!, next[list][index]!];
     void save(next);
   };
@@ -121,8 +122,8 @@ export function NavigationLayoutControls() {
         return (
           <div key={id} className="flex items-center gap-2 rounded-xl border border-line bg-card p-2">
             <div className="min-w-0 flex-1"><p className="text-sm font-semibold">{tab.label}</p><p className="text-[11px] text-muted">{list === "main" ? "Main navigation" : "Hidden from users"}</p></div>
-            {list !== "hidden" ? <><button aria-label="Move up" disabled={busy || index === 0 || (list === "main" && index === 1 && layout.main[0] === "home")} onClick={() => shift("main",index,-1)} className="rounded-lg p-2 disabled:opacity-30"><ArrowUp className="size-4"/></button><button aria-label="Move down" disabled={busy || index === layout[list].length-1} onClick={() => shift("main",index,1)} className="rounded-lg p-2 disabled:opacity-30"><ArrowDown className="size-4"/></button></> : null}
-            {id !== "home" ? <Btn tone="ghost" className="min-h-9 px-2 text-xs" disabled={busy} onClick={() => move(id, list === "hidden" ? "main" : "hidden")}>{list === "hidden" ? "Show in main menu" : "Hide"}</Btn> : null}
+            {list !== "hidden" ? <><button aria-label="Move up" disabled={busy || index === 0 || (list === "main" && index <= 1)} onClick={() => shift("main",index,-1)} className="rounded-lg p-2 disabled:opacity-30"><ArrowUp className="size-4"/></button><button aria-label="Move down" disabled={busy || index === layout[list].length-1} onClick={() => shift("main",index,1)} className="rounded-lg p-2 disabled:opacity-30"><ArrowDown className="size-4"/></button></> : null}
+            {id !== "home" && id !== "lessons" ? <Btn tone="ghost" className="min-h-9 px-2 text-xs" disabled={busy} onClick={() => move(id, list === "hidden" ? "main" : "hidden")}>{list === "hidden" ? "Show in main menu" : "Hide"}</Btn> : null}
             
           </div>
         );
