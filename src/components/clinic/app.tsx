@@ -1,45 +1,60 @@
-import { useEffect, useRef, useState } from "react";
-import { AdminScreen } from "@/components/clinic/admin";
-import { DirectorAccessGate } from "@/components/clinic/director-access-gate";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { Shell } from "@/components/clinic/chrome";
-import { AssignmentScreens, CompDetail, CompeteHome, VideoVoteScreen } from "@/components/clinic/compete";
 import { Away, Gate, LockGate, restoreVerifiedClinicSession } from "@/components/clinic/gate";
-import { CoinDesk, HomeScreen, LiveScreen, PracticeSetup, ReviewScreen, SessionScreen, VideoScreen } from "@/components/clinic/learn";
 import { MultiplicationChallenge } from "@/components/clinic/multiplication";
-import { WorkflowDesk } from "@/components/clinic/workflow-desk";
-import {
-  AssocScreen,
-  AssociationsScreen,
-  CallScreen,
-  ChatHome,
-  CounselorScreen,
-  DirectoryScreen,
-  GuideScreen,
-  InspectorScreen,
-  NoticeScreen,
-  NotificationDetailScreen,
-  ParentScreen,
-  ProfileScreen,
-  RoomScreen,
-  SponsorScreen,
-  TeacherScreen,
-} from "@/components/clinic/social";
-import { BankDesk, DirectorControlPanel, LeaderboardScreen, LessonsScreen, ProgressScreen, SettingsScreen, StaffScreen } from "@/components/clinic/more";
-import { ResearchScreen } from "@/components/clinic/research-screen";
 import { useClinic } from "@/lib/clinic/store";
 import { supabase } from "@/lib/auth/supabase-client";
 import { registerOneSignalIdentity } from "@/lib/clinic/onesignal";
+import { TTTAlarmWatcher } from "@/components/clinic/ttt";
 import { YoutubeSubscriptionInvite } from "@/components/clinic/youtube-subscription-invite";
-import { DirectorAiAssistant } from "@/components/clinic/director-ai";
-import { StoryStudio } from "@/components/clinic/story-studio";
-import { ShareWhatYouLearned } from "@/components/clinic/share-what-you-learned";
-import { StaffTasksScreen } from "@/components/clinic/staff-tasks";
-import { TTTAlarmWatcher, TTTScreen } from "@/components/clinic/ttt";
-import { DifficultAssignmentScreen } from "@/components/clinic/difficult-assignment";
-import { FamilyHub } from "@/components/clinic/family-hub";
-import { FormulaScreen, KnowledgeAdminScreen } from "@/components/clinic/knowledge-center";
-import { TeacherHub } from "@/components/clinic/teacher-hub";
-import { PrayerTimeScreen } from "@/components/clinic/prayer-time";
+
+const AdminScreen = lazy(() => import("@/components/clinic/admin").then(m => ({ default: m.AdminScreen })));
+const DirectorAccessGate = lazy(() => import("@/components/clinic/director-access-gate").then(m => ({ default: m.DirectorAccessGate })));
+const DirectorControlPanel = lazy(() => import("@/components/clinic/more").then(m => ({ default: m.DirectorControlPanel })));
+const LeaderboardScreen = lazy(() => import("@/components/clinic/more").then(m => ({ default: m.LeaderboardScreen })));
+const LessonsScreen = lazy(() => import("@/components/clinic/more").then(m => ({ default: m.LessonsScreen })));
+const ProgressScreen = lazy(() => import("@/components/clinic/more").then(m => ({ default: m.ProgressScreen })));
+const SettingsScreen = lazy(() => import("@/components/clinic/more").then(m => ({ default: m.SettingsScreen })));
+const StaffScreen = lazy(() => import("@/components/clinic/more").then(m => ({ default: m.StaffScreen })));
+const BankDesk = lazy(() => import("@/components/clinic/more").then(m => ({ default: m.BankDesk })));
+const CompDetail = lazy(() => import("@/components/clinic/compete").then(m => ({ default: m.CompDetail })));
+const CompeteHome = lazy(() => import("@/components/clinic/compete").then(m => ({ default: m.CompeteHome })));
+const AssignmentScreens = lazy(() => import("@/components/clinic/compete").then(m => ({ default: m.AssignmentScreens })));
+const VideoVoteScreen = lazy(() => import("@/components/clinic/compete").then(m => ({ default: m.VideoVoteScreen })));
+const DifficultAssignmentScreen = lazy(() => import("@/components/clinic/difficult-assignment").then(m => ({ default: m.DifficultAssignmentScreen })));
+const PracticeSetup = lazy(() => import("@/components/clinic/learn").then(m => ({ default: m.PracticeSetup })));
+const SessionScreen = lazy(() => import("@/components/clinic/learn").then(m => ({ default: m.SessionScreen })));
+const ReviewScreen = lazy(() => import("@/components/clinic/learn").then(m => ({ default: m.ReviewScreen })));
+const VideoScreen = lazy(() => import("@/components/clinic/learn").then(m => ({ default: m.VideoScreen })));
+const HomeScreen = lazy(() => import("@/components/clinic/learn").then(m => ({ default: m.HomeScreen })));
+const LiveScreen = lazy(() => import("@/components/clinic/learn").then(m => ({ default: m.LiveScreen })));
+const CoinDesk = lazy(() => import("@/components/clinic/learn").then(m => ({ default: m.CoinDesk })));
+const WorkflowDesk = lazy(() => import("@/components/clinic/workflow-desk").then(m => ({ default: m.WorkflowDesk })));
+const AssocScreen = lazy(() => import("@/components/clinic/social").then(m => ({ default: m.AssocScreen })));
+const AssociationsScreen = lazy(() => import("@/components/clinic/social").then(m => ({ default: m.AssociationsScreen })));
+const CallScreen = lazy(() => import("@/components/clinic/social").then(m => ({ default: m.CallScreen })));
+const ChatHome = lazy(() => import("@/components/clinic/social").then(m => ({ default: m.ChatHome })));
+const CounselorScreen = lazy(() => import("@/components/clinic/social").then(m => ({ default: m.CounselorScreen })));
+const DirectoryScreen = lazy(() => import("@/components/clinic/social").then(m => ({ default: m.DirectoryScreen })));
+const GuideScreen = lazy(() => import("@/components/clinic/social").then(m => ({ default: m.GuideScreen })));
+const InspectorScreen = lazy(() => import("@/components/clinic/social").then(m => ({ default: m.InspectorScreen })));
+const NoticeScreen = lazy(() => import("@/components/clinic/social").then(m => ({ default: m.NoticeScreen })));
+const NotificationDetailScreen = lazy(() => import("@/components/clinic/social").then(m => ({ default: m.NotificationDetailScreen })));
+const ParentScreen = lazy(() => import("@/components/clinic/social").then(m => ({ default: m.ParentScreen })));
+const ProfileScreen = lazy(() => import("@/components/clinic/social").then(m => ({ default: m.ProfileScreen })));
+const RoomScreen = lazy(() => import("@/components/clinic/social").then(m => ({ default: m.RoomScreen })));
+const SponsorScreen = lazy(() => import("@/components/clinic/social").then(m => ({ default: m.SponsorScreen })));
+const TeacherScreen = lazy(() => import("@/components/clinic/social").then(m => ({ default: m.TeacherScreen })));
+const DirectorAiAssistant = lazy(() => import("@/components/clinic/director-ai").then(m => ({ default: m.DirectorAiAssistant })));
+const StoryStudio = lazy(() => import("@/components/clinic/story-studio").then(m => ({ default: m.StoryStudio })));
+const ShareWhatYouLearned = lazy(() => import("@/components/clinic/share-what-you-learned").then(m => ({ default: m.ShareWhatYouLearned })));
+const StaffTasksScreen = lazy(() => import("@/components/clinic/staff-tasks").then(m => ({ default: m.StaffTasksScreen })));
+const ResearchScreen = lazy(() => import("@/components/clinic/research-screen").then(m => ({ default: m.ResearchScreen })));
+const FamilyHub = lazy(() => import("@/components/clinic/family-hub").then(m => ({ default: m.FamilyHub })));
+const FormulaScreen = lazy(() => import("@/components/clinic/knowledge-center").then(m => ({ default: m.FormulaScreen })));
+const KnowledgeAdminScreen = lazy(() => import("@/components/clinic/knowledge-center").then(m => ({ default: m.KnowledgeAdminScreen })));
+const TeacherHub = lazy(() => import("@/components/clinic/teacher-hub").then(m => ({ default: m.TeacherHub })));
+const PrayerTimeScreen = lazy(() => import("@/components/clinic/prayer-time").then(m => ({ default: m.PrayerTimeScreen })));
 
 type ResearchVideoLock = { key: string; videoId: string; topic: string; question: string };
 
@@ -235,7 +250,7 @@ function ClinicApp({ passwordRecovery, onPasswordRecoveryComplete }: { passwordR
   if (!hub) return <Away />;
   return (
     <Shell>
-      <Screens />
+      <Suspense fallback={<div className="min-h-40 rounded-xl border border-line bg-card p-4 text-sm text-muted" role="status">Opening Mathematics Clinic…</div>}><Screens /></Suspense>
       {recallTarget && recallSeconds > 0 ? <div className="fixed inset-x-0 top-3 z-[90] flex justify-center px-3 pointer-events-none">
         <section className="pointer-events-auto w-full max-w-sm rounded-2xl border border-clinic bg-card p-4 text-center shadow-2xl" role="dialog" aria-modal="false" aria-label="Continue previous activity">
           <p className="text-xs font-bold uppercase tracking-wide text-clinic">Previous activity</p>
