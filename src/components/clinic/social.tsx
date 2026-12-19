@@ -1898,10 +1898,19 @@ export function AssocScreen({ id }: { id: string }) {
   const voiceUrls = useRef<Map<string, string>>(new Map());
 
   useEffect(() => {
-    if (id !== "student" && id !== "parent" && id !== "teacher") return;
     let active = true;
-    void loadClinicLiveBroadcast(id as ClinicLiveAudience).then((value) => { if (active) setBroadcast(value); }).catch(() => undefined);
-    const stop = watchClinicLiveBroadcast((value) => { if (value.audience === id && active) setBroadcast(value); });
+    const specificAudience = id === "student" || id === "parent" || id === "teacher" ? id as ClinicLiveAudience : null;
+    const refreshBroadcast = async () => {
+      const [all, specific] = await Promise.all([
+        loadClinicLiveBroadcast("all"),
+        specificAudience ? loadClinicLiveBroadcast(specificAudience) : Promise.resolve(null),
+      ]);
+      if (active) setBroadcast(specific ?? all);
+    };
+    void refreshBroadcast().catch(() => undefined);
+    const stop = watchClinicLiveBroadcast((value) => {
+      if (active && (value.audience === "all" || value.audience === specificAudience)) void refreshBroadcast().catch(() => undefined);
+    });
     return () => { active = false; stop(); };
   }, [id]);
 
@@ -2098,13 +2107,13 @@ export function AssocScreen({ id }: { id: string }) {
           {tagEditing ? <div className="flex w-full gap-2 pt-1"><input value={tagDraft} onChange={(event) => setTagDraft(event.target.value)} maxLength={40} placeholder="Message tag" className="min-w-0 flex-1 rounded-lg border border-line bg-card px-2 py-1 text-xs"/><button onClick={() => void applyMessageAction("tag", tagDraft, true)} className="rounded-lg bg-clinic px-3 py-1 text-xs font-bold text-white">Save tag</button><button onClick={() => void applyMessageAction("tag", null, false)} className="rounded-lg border border-line px-2 py-1 text-xs">Clear</button></div> : null}
         </div>;
       })() : null}
-      {!broadcast?.is_live || !broadcast.youtube_video_id ? (
-        <p className="shrink-0 text-xs text-muted">{broadcast?.scheduled_at && new Date(broadcast.scheduled_at).getTime() > Date.now() ? `Next live meeting: ${new Date(broadcast.scheduled_at).toLocaleString([], { weekday: "long", hour: "numeric", minute: "2-digit" })}` : "No live meeting now."}</p>
+      {!broadcast?.youtube_video_id ? (
+        <p className="shrink-0 text-xs text-muted">{broadcast?.scheduled_at && new Date(broadcast.scheduled_at).getTime() > Date.now() ? `Next live meeting: ${new Date(broadcast.scheduled_at).toLocaleString([], { weekday: "long", hour: "numeric", minute: "2-digit" })}` : "No live video or session now."}</p>
       ) : null}
-      {broadcast?.is_live && broadcast.youtube_video_id ? (
+      {broadcast?.youtube_video_id ? (
         <section className="shrink-0 border-b border-line pb-2">
-          <div className="mb-1 flex items-center gap-2 text-xs font-bold text-red-600"><span className="size-2 animate-pulse rounded-full bg-red-600" /> LIVE NOW · {broadcast.title}</div>
-          <iframe className="aspect-video max-h-[38dvh] w-full rounded-xl bg-black" title={broadcast.title} src={`https://www.youtube-nocookie.com/embed/${broadcast.youtube_video_id}?autoplay=1&mute=1&playsinline=1`} allow="autoplay; encrypted-media; picture-in-picture" allowFullScreen />
+          <div className={`mb-1 flex items-center gap-2 text-xs font-bold ${broadcast.is_live ? "text-red-600" : "text-clinic"}`}>{broadcast.is_live ? <><span className="size-2 animate-pulse rounded-full bg-red-600" /> LIVE NOW</> : "FEATURED VIDEO"} · {broadcast.title}</div>
+          <iframe className="aspect-video max-h-[38dvh] w-full rounded-xl bg-black" title={broadcast.title} src={`https://www.youtube-nocookie.com/embed/${broadcast.youtube_video_id}${broadcast.is_live ? "?autoplay=1&mute=1&playsinline=1" : "?playsinline=1"}`} allow="autoplay; encrypted-media; picture-in-picture" allowFullScreen />
         </section>
       ) : null}
       <div className="min-h-0 flex-1 space-y-2 overflow-y-auto py-3">
