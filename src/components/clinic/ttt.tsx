@@ -53,8 +53,7 @@ function syncNativeTTTAlarms(userId: string, slots: Slot[], learnerName?: string
   const bridge = nativeAlarmBridge();
   if (!bridge?.getAlarmSupport || !bridge.scheduleNotificationEx) return;
   const support = bridge.getAlarmSupport();
-  if (support === "needs_exact_alarm") { bridge.requestExactAlarms?.(); return; }
-  if (support === "needs_notification_permission") { bridge.requestNotificationPermission?.(); return; }
+  // Permission prompts are requested only from the TTT screen's explicit setup button.
   if (support !== "ready") return;
   const prefix = "mc-ttt-" + userId + "-";
   const now = new Date();
@@ -616,9 +615,20 @@ export function TTTAlarmWatcher() {
           utterance.rate=0.9;window.speechSynthesis.speak(utterance);
         }
       }
+      const announcementKey="mc-ttt-alarm:"+ownerId+":"+day+":"+hour+":"+dueDate;
+      if(detail.action==="open"&&!detail.ringing){
+        try{localStorage.setItem(announcementKey,"1");}catch{}
+      }
       const snoozeKey="mc-ttt-snoozes:"+baseId+":"+dueDate;
       if(detail.action==="snooze"){
-        let count=0;try{count=Number(localStorage.getItem(snoozeKey)||"0");if(count<3)localStorage.setItem(snoozeKey,String(count+1));}catch{}
+        let count=0;try{count=Number(localStorage.getItem(snoozeKey)||"0");}catch{}
+        if(count>=3){
+          nativeAlarmBridge()?.stopAlarm?.(baseId+"#snooze");
+          nativeAlarmBridge()?.cancelNotification?.(baseId+"#snooze");
+          setAlarmPrompt({id:baseId,day,hour,dueDate,task,target:taskSlot?.notes||"",busy:false,message:"You have used all three snoozes for this task."});
+          return;
+        }
+        try{localStorage.setItem(snoozeKey,String(count+1));}catch{}
         if(client&&navigator.onLine)void client.rpc("mc_ttt_snooze_alarm",{p_day:day,p_hour:hour,p_due_date:dueDate});
         return;
       }
@@ -681,7 +691,8 @@ export function TTTAlarmWatcher() {
       if (((today >= 1 && today <= 3) && hour >= 8 && hour < 14) || (today === 5 && hour >= 8 && hour < 13)) return;
       const due = slots.find((slot) => slot.day_of_week === today && slot.hour_of_day === hour && slot.enabled && slot.activity.toLowerCase() !== "free time");
       if (!due || slotDone(due)) return;
-      const key = `mc-ttt-alarm:${due.user_id}:${today}:${hour}:${now.toISOString().slice(0, 10)}`;
+      const localDate = new Intl.DateTimeFormat("en-CA",{timeZone:"Africa/Lagos",year:"numeric",month:"2-digit",day:"2-digit"}).format(now);
+      const key = `mc-ttt-alarm:${due.user_id}:${today}:${hour}:${localDate}`;
       try { if (localStorage.getItem(key)) return; localStorage.setItem(key, "1"); } catch { /* Continue with this reminder. */ }
       const nextTask = slots.filter((item) => item.day_of_week === today && item.hour_of_day > hour && item.enabled).sort((a, b) => a.hour_of_day - b.hour_of_day)[0];
       const nextText = nextTask ? ` Next, ${nextTask.activity}${nextTask.subject ? " " + nextTask.subject : ""} is scheduled for ${hourLabel(nextTask.hour_of_day)}.` : "";
@@ -693,9 +704,7 @@ export function TTTAlarmWatcher() {
         utterance.rate = 0.9;
         window.speechSynthesis.speak(utterance);
       }
-      if (typeof Notification !== "undefined" && Notification.permission === "granted") {
-        try { new Notification("Mathematics Clinic TTT", { body: spoken, tag: key }); } catch { /* Scheduled push remains available. */ }
-      }
+      // The native scheduled notification already appears in the Android notification shade.
     };
     void load();
     const online = () => { syncNativeTTTAlarms(me.id, slots); void load(); };
