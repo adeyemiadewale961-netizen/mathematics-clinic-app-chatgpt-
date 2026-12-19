@@ -12,58 +12,143 @@ import { StudentAdviceAdmin } from "@/components/clinic/student-advice";
 
 
 function LiveBroadcastControl() {
-  const [videoUrl, setVideoUrl] = useState("");
-  const [title, setTitle] = useState("Mathematics Clinic Live");
-  const [isLive, setIsLive] = useState(false);
-  const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
-  const [notice, setNotice] = useState("");
-  useEffect(() => {
-    let active = true;
-    void loadClinicLiveBroadcast("all").then((value) => {
-      if (!active || !value) return;
-      setVideoUrl(value.youtube_video_id ?? "");
-      setTitle(value.title || "Mathematics Clinic Live");
-      setIsLive(value.is_live);
-    }).catch((error) => { if (active) setNotice(error instanceof Error ? error.message : "Live settings could not be loaded."); })
-      .finally(() => { if (active) setLoading(false); });
-    return () => { active = false; };
-  }, []);
-  const save = async (live: boolean, clearVideo = false) => {
-    const videoId = clearVideo ? null : clinicYoutubeVideoId(videoUrl);
-    if (!clearVideo && !videoId) { setNotice("Paste a valid YouTube video or live URL first."); return; }
-    setSaving(true); setNotice("");
-    try {
-      const saved = await saveClinicLiveBroadcast({
-        audience: "all", youtubeVideoId: videoId, title: title.trim() || "Mathematics Clinic Live",
-        scheduledAt: null, isLive: live && Boolean(videoId),
-      });
-      setIsLive(Boolean(saved?.is_live));
-      setVideoUrl(saved?.youtube_video_id ?? "");
-      setNotice(live ? "Live video is now shown at the top of every chat." : clearVideo ? "The shared video has been removed from chat headers." : "The YouTube video is now shown as a featured video in every chat.");
-    } catch (error) {
-      setNotice(error instanceof Error ? error.message : "The live video setting could not be saved.");
-    } finally { setSaving(false); }
+  type Connection={google_email:string;channel_id:string;channel_title:string;updated_at:string};
+  type Session={id:string;broadcast_id:string;audience:string;title:string;scheduled_at:string;ingestion_address:string;status:string};
+  const [videoUrl,setVideoUrl]=useState("");
+  const [title,setTitle]=useState("Mathematics Clinic Live");
+  const [audience,setAudience]=useState<"all"|"student"|"parent"|"teacher">("all");
+  const [scheduledAt,setScheduledAt]=useState(()=>{const d=new Date(Date.now()+60*60*1000);return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,16);});
+  const [connection,setConnection]=useState<Connection|null>(null);
+  const [sessions,setSessions]=useState<Session[]>([]);
+  const [selectedSession,setSelectedSession]=useState<Session|null>(null);
+  const [ingestionAddress,setIngestionAddress]=useState("");
+  const [streamKey,setStreamKey]=useState("");
+  const [isLive,setIsLive]=useState(false);
+  const [loading,setLoading]=useState(true);
+  const [saving,setSaving]=useState(false);
+  const [notice,setNotice]=useState("");
+  const call=async(action:string,extra:Record<string,unknown>={})=>{
+    if(!supabase)throw new Error("Supabase is not connected.");
+    const {data,error}=await supabase.functions.invoke("clinic-youtube-live",{body:{action,...extra}});
+    if(error)throw new Error(error.message||"YouTube Live request failed.");
+    if(data?.error)throw new Error(String(data.error));
+    return data as Record<string,any>;
+  };
+  const refresh=async()=>{
+    setLoading(true);
+    try{
+      const [connectionData,sessionData,shared]=await Promise.all([
+        call("connection"),call("list_sessions"),loadClinicLiveBroadcast(audience),
+      ]);
+      setConnection(connectionData.connected?connectionData.connection:null);
+      setSessions(Array.isArray(sessionData.sessions)?sessionData.sessions:[]);
+      if(shared){setVideoUrl(shared.youtube_video_id??"");setTitle(shared.title||"Mathematics Clinic Live");setIsLive(shared.is_live);}
+      setNotice("");
+    }catch(error){setNotice(error instanceof Error?error.message:"YouTube Live settings could not be loaded.");}
+    finally{setLoading(false);}
+  };
+  useEffect(()=>{void refresh();},[audience]);
+  const connect=async()=>{
+    setSaving(true);setNotice("");
+    try{const result=await call("start_oauth");if(!result.auth_url)throw new Error("Google did not return a sign-in link.");window.location.assign(String(result.auth_url));}
+    catch(error){setNotice(error instanceof Error?error.message:"Could not start YouTube sign-in.");setSaving(false);}
+  };
+  const createStream=async()=>{
+    setSaving(true);setNotice("");setStreamKey("");setIngestionAddress("");
+    try{
+      const result=await call("create_broadcast",{title,audience,scheduled_at:new Date(scheduledAt).toISOString()});
+      const session=result.session as Session;
+      setSelectedSession(session);setSessions((current)=>[session,...current.filter((item)=>item.id!==session.id)]);
+      setStreamKey(String(result.stream_key||""));setIngestionAddress(String(result.ingestion_address||""));
+      setVideoUrl(session.broadcast_id);setIsLive(false);
+      setNotice("YouTube broadcast and private stream key created. Paste the RTMP address and key into your streaming encoder, then start the broadcast.");
+    }catch(error){setNotice(error instanceof Error?error.message:"Could not create the YouTube stream.");}
+    finally{setSaving(false);}
+  };
+  const revealKey=async(session:Session)=>{
+    setSaving(true);setNotice("");
+    try{const result=await call("get_stream_key",{session_id:session.id});setSelectedSession(session);setStreamKey(String(result.stream_key||""));setIngestionAddress(String(result.ingestion_address||""));setNotice("Stream key retrieved securely for the Director.");}
+    catch(error){setNotice(error instanceof Error?error.message:"Could not retrieve the stream key.");}
+    finally{setSaving(false);}
+  };
+  const transition=async(target:"live"|"complete")=>{
+    if(!selectedSession)return;
+    setSaving(true);setNotice("");
+    try{
+      const result=await call("transition",{broadcast_id:selectedSession.broadcast_id,target});
+      setIsLive(target==="live");
+      setSelectedSession({...selectedSession,status:target});
+      setSessions((current)=>current.map((item)=>item.id===selectedSession.id?{...item,status:target}:item));
+      setNotice(target==="live"?"YouTube reports the broadcast is live. It is now marked LIVE in the selected chat audience.":"The YouTube broadcast has been ended.");
+      void result;
+    }catch(error){setNotice(error instanceof Error?error.message:"Could not change the YouTube broadcast state.");}
+    finally{setSaving(false);}
+  };
+  const refreshStatus=async(session:Session)=>{
+    setSaving(true);
+    try{const result=await call("refresh_status",{broadcast_id:session.broadcast_id});setIsLive(Boolean(result.is_live));setSelectedSession({...session,status:result.is_live?"live":String(result.life_cycle_status||"ready")});setNotice("YouTube status refreshed: "+String(result.life_cycle_status||"unknown")+".");}
+    catch(error){setNotice(error instanceof Error?error.message:"Could not refresh YouTube status.");}
+    finally{setSaving(false);}
+  };
+  const saveManualVideo=async(clearVideo=false)=>{
+    const videoId=clearVideo?null:clinicYoutubeVideoId(videoUrl);
+    if(!clearVideo&&!videoId){setNotice("Paste a valid YouTube video or livestream URL first.");return;}
+    setSaving(true);setNotice("");
+    try{
+      const saved=await saveClinicLiveBroadcast({audience,youtubeVideoId:videoId,title:title.trim()||"Mathematics Clinic Live",scheduledAt:null,isLive:false});
+      setVideoUrl(saved?.youtube_video_id??"");setIsLive(false);
+      setNotice(clearVideo?"The featured video has been removed from this audience.":"The YouTube video is now shown at the top of the selected room.");
+    }catch(error){setNotice(error instanceof Error?error.message:"The featured video could not be saved.");}
+    finally{setSaving(false);}
+  };
+  const copy=async(value:string,label:string)=>{
+    try{await navigator.clipboard.writeText(value);setNotice(label+" copied.");}
+    catch{setNotice("Copy is unavailable on this device. Select and copy the value manually.");}
   };
   return <Card>
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <h3 className="font-semibold">Math Room live session</h3>
-      <span className={`rounded-full px-2 py-1 text-[10px] font-bold \${isLive ? "bg-red-100 text-red-700 dark:bg-red-950 dark:text-red-200" : "bg-mist text-muted"}`}>{isLive ? "LIVE" : "NOT LIVE"}</span>
+      <h3 className="font-semibold">YouTube Live · stream-key connection</h3>
+      <span className={`rounded-full px-2 py-1 text-[10px] font-bold ${isLive?"bg-red-100 text-red-700 dark:bg-red-950 dark:text-red-200":"bg-mist text-muted"}`}>{isLive?"LIVE":"NOT LIVE"}</span>
     </div>
-    <p className="mt-1 text-xs text-muted">Paste a YouTube video or active livestream URL. It appears at the top of Math Room, Managers Association and other chat rooms for every account.</p>
-    <Field value={title} onChange={(event) => setTitle(event.target.value)} placeholder="Session title" aria-label="Live session title" />
-    <Field value={videoUrl} onChange={(event) => setVideoUrl(event.target.value)} placeholder="YouTube video or live URL" aria-label="YouTube video or live URL" />
-    <div className="mt-2 flex flex-wrap gap-2">
-      <Btn disabled={loading || saving} onClick={() => void save(true)}>{saving ? "Saving…" : "Go live"}</Btn>
-      <Btn tone="ghost" disabled={loading || saving} onClick={() => void save(false)}>{saving ? "Saving…" : "Show as video"}</Btn>
-      <Btn tone="miss" disabled={loading || saving || !videoUrl} onClick={() => void save(false, true)}>Remove video</Btn>
-      {isLive ? <Btn tone="ghost" disabled={loading || saving} onClick={() => void save(false)}>Stop live</Btn> : null}
+    <p className="mt-1 text-xs text-muted">Connect the official YouTube channel. Stream keys are encrypted in the backend and shown only to authorised administrators.</p>
+    {connection?<div className="mt-3 rounded-xl border border-line p-3 text-sm">
+      <p className="font-bold">{connection.channel_title}</p><p className="text-xs text-muted">{connection.google_email}</p>
+      <p className="mt-1 text-[10px] text-muted">Connected {new Date(connection.updated_at).toLocaleString()}</p>
+      <Btn tone="ghost" className="mt-2" disabled={saving} onClick={()=>void connect()}>Reconnect YouTube account</Btn>
+    </div>:<Btn className="mt-3 w-full" disabled={saving||loading} onClick={()=>void connect()}>{saving?"Opening Google…":"Connect official YouTube account"}</Btn>}
+    <div className="mt-3 space-y-2 border-t border-line pt-3">
+      <h4 className="font-semibold">Create a new livestream</h4>
+      <Field value={title} onChange={(event)=>setTitle(event.target.value)} placeholder="Livestream title" aria-label="Livestream title"/>
+      <label className="block text-xs font-semibold">Who should see this live session?</label>
+      <select value={audience} onChange={(event)=>setAudience(event.target.value as typeof audience)} className="min-h-11 w-full rounded-xl border border-line bg-card px-3 text-sm">
+        <option value="all">All accounts</option><option value="student">Students</option><option value="teacher">Teachers</option><option value="parent">Parents</option>
+      </select>
+      <label className="block text-xs font-semibold">Scheduled start (Nigeria local time)</label>
+      <input type="datetime-local" value={scheduledAt} min={new Date().toISOString().slice(0,16)} onChange={(event)=>setScheduledAt(event.target.value)} className="min-h-11 w-full rounded-xl border border-line bg-card px-3 text-sm"/>
+      <Btn className="w-full" disabled={!connection||saving||loading||!title.trim()||!scheduledAt} onClick={()=>void createStream()}>{saving?"Creating…":"Create broadcast and stream key"}</Btn>
     </div>
-    <p className="mt-2 text-[11px] text-muted">The stream-key/YouTube Live account connection is a separate integration and is not active yet. Do not paste a private stream key into the video URL field.</p>
-    {notice ? <p role="status" className="mt-2 text-xs text-muted">{notice}</p> : null}
+    {selectedSession?<div className="mt-3 space-y-2 rounded-xl border border-clinic p-3">
+      <p className="font-bold">{selectedSession.title}</p><p className="text-xs text-muted">{selectedSession.status.toUpperCase()} · {new Date(selectedSession.scheduled_at).toLocaleString("en-NG",{timeZone:"Africa/Lagos"})}</p>
+      {ingestionAddress?<div><label className="text-xs font-semibold">RTMP server address</label><div className="flex gap-2"><Field value={ingestionAddress} readOnly aria-label="RTMP server address"/><Btn tone="ghost" onClick={()=>void copy(ingestionAddress,"RTMP address")}>Copy</Btn></div></div>:null}
+      {streamKey?<div><label className="text-xs font-semibold">Private stream key · Director only</label><div className="flex gap-2"><Field value={streamKey} readOnly aria-label="Private YouTube stream key"/><Btn tone="ghost" onClick={()=>void copy(streamKey,"Stream key")}>Copy</Btn></div></div>:<Btn tone="ghost" disabled={saving} onClick={()=>void revealKey(selectedSession)}>Reveal stream key</Btn>}
+      <p className="text-[11px] text-muted">Paste these details into OBS or another RTMP encoder. Connect the encoder before pressing Start broadcast.</p>
+      <div className="flex flex-wrap gap-2">
+        <Btn disabled={saving||selectedSession.status==="live"} onClick={()=>void transition("live")}>Start broadcast</Btn>
+        <Btn tone="miss" disabled={saving||selectedSession.status!=="live"} onClick={()=>void transition("complete")}>End broadcast</Btn>
+        <Btn tone="ghost" disabled={saving} onClick={()=>void refreshStatus(selectedSession)}>Refresh status</Btn>
+      </div>
+    </div>:null}
+    {sessions.length?<div className="mt-3 border-t border-line pt-3"><h4 className="font-semibold">Recent broadcasts</h4>{sessions.map((session)=><div key={session.id} className="mt-2 flex flex-wrap items-center justify-between gap-2 border-b border-line py-2 text-xs"><span><strong>{session.title}</strong><br/><span className="text-muted">{session.audience} · {session.status}</span></span><Btn tone="ghost" onClick={()=>void revealKey(session)}>Load key</Btn></div>)}</div>:null}
+    <div className="mt-3 border-t border-line pt-3">
+      <h4 className="font-semibold">Show an existing YouTube video</h4>
+      <p className="mt-1 text-xs text-muted">This does not start a livestream; it simply displays the selected video at the top of the room.</p>
+      <Field value={videoUrl} onChange={(event)=>setVideoUrl(event.target.value)} placeholder="YouTube video or live URL" aria-label="Existing YouTube video or live URL"/>
+      <div className="mt-2 flex flex-wrap gap-2"><Btn tone="ghost" disabled={saving||loading} onClick={()=>void saveManualVideo(false)}>Show as video</Btn><Btn tone="miss" disabled={saving||loading||!videoUrl} onClick={()=>void saveManualVideo(true)}>Remove video</Btn></div>
+    </div>
+    {notice?<p role="status" className="mt-3 rounded-xl bg-mist p-3 text-xs">{notice}</p>:null}
+    <p className="mt-2 text-[10px] text-muted">The official YouTube account must authorise YouTube Live access. YouTube Data API v3 must be enabled in the Google Cloud project. Stream keys are never written to the public chat database.</p>
   </Card>;
 }
-
 function DriveMediaReview() {
   const [items,setItems]=useState<ClinicDriveMedia[]>([]);
   const [loading,setLoading]=useState(false);
