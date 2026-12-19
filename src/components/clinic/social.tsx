@@ -2312,6 +2312,13 @@ export function AssocScreen({ id }: { id: string }) {
     setRoomSettings(result.data as ChatRoomSettings);
   };
 
+  const clearRoomPins = async () => {
+    if (!supabase || !conversationId || !roomSettings?.can_manage) return;
+    const result=await supabase.rpc("mc_clear_chat_room_pins",{p_room_id:conversationId});
+    if(result.error){setError(result.error.message);return;}
+    setError("");await refresh();
+  };
+
   const setPinning = async () => {
     if (!supabase || !conversationId || !roomSettings?.can_manage) return;
     const result = await supabase.rpc("mc_set_chat_room_pinning", { p_room_id: conversationId, p_enabled: !roomSettings.pinning_enabled });
@@ -2399,6 +2406,20 @@ export function AssocScreen({ id }: { id: string }) {
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "The voice note could not be loaded.");
     }
+  };
+
+  const shareSelectedVoice = async (message: AssociationMessage) => {
+    if(!message.voice_path)return;
+    try {
+      let url=message.voice_url||voiceUrls.current.get(message.voice_path);
+      if(!url){await loadChatVoice(message);url=voiceUrls.current.get(message.voice_path);}
+      if(!url)throw new Error("The voice note could not be loaded for sharing.");
+      const response=await fetch(url);if(!response.ok)throw new Error("The voice note could not be downloaded for sharing.");
+      const blob=await response.blob();const file=new File([blob],"Mathematics-Clinic-voice-note."+((blob.type.split("/")[1]||"webm").split(";")[0]),{type:blob.type||"audio/webm"});
+      if(navigator.share&&navigator.canShare?.({files:[file]}))await navigator.share({title:"Mathematics Clinic voice note",files:[file]});
+      else if(navigator.share)await navigator.share({title:"Mathematics Clinic voice note",url});
+      else await navigator.clipboard.writeText(url);
+    } catch(cause) { if(cause instanceof Error&&cause.name!=="AbortError")setError(cause.message||"Voice note could not be shared."); }
   };
 
   const deleteSelectedMessage = async () => {
@@ -2491,6 +2512,7 @@ export function AssocScreen({ id }: { id: string }) {
           <button onClick={()=>void setChatControls({file_upload_enabled:!roomSettings.file_upload_enabled})} className={`rounded-full border px-2 py-1 font-bold ${roomSettings.file_upload_enabled?"border-emerald-500 bg-emerald-50 text-emerald-800":"border-amber-500 bg-amber-50 text-amber-900"}`}>{roomSettings.file_upload_enabled?"File uploads: ON":"File uploads: LOCKED"}</button>
           <button onClick={()=>void setChatControls({speech_to_text_enabled:!roomSettings.speech_to_text_enabled})} className="rounded-full border border-line bg-card px-2 py-1 font-bold">{roomSettings.speech_to_text_enabled?"Speak-to-type: ON":"Speak-to-type: OFF"}</button>
           <button onClick={()=>void setChatControls({admin_label_enabled:!roomSettings.admin_label_enabled})} className="rounded-full border border-line bg-card px-2 py-1 font-bold">{roomSettings.admin_label_enabled?"Admin label: ON":"Admin label: OFF"}</button>
+          <button onClick={()=>void clearRoomPins()} className="rounded-full border border-line bg-card px-2 py-1 font-bold">Clear room pins</button>
           {id==="student" ? <>
             <label className="flex items-center gap-1">Student hours
               <select value={roomSettings.student_chat_mode} onChange={(event)=>void setChatControls({student_chat_mode:event.target.value as ChatRoomSettings["student_chat_mode"]})} className="rounded-lg border border-line bg-card px-2 py-1">
@@ -2546,7 +2568,7 @@ export function AssocScreen({ id }: { id: string }) {
           <button onClick={() => void applyMessageAction("highlight", null, !selected.highlighted)} className="rounded-lg border border-line px-2 py-1 text-xs">{selected.highlighted ? "Remove highlight" : "Highlight"}</button>
           {selected.sender_user_id === userId ? <button onClick={() => setMessageInfo(selected)} className="rounded-lg border border-line px-2 py-1 text-xs">Message Info</button> : null}
           <button onClick={() => { const q=window.prompt("Search messages in this chat"); if(q?.trim()){const found=messages.find(m=>(m.body||"").toLowerCase().includes(q.trim().toLowerCase())); if(found){setSelectedMessageId(found.id); document.getElementById("mc-message-"+found.id)?.scrollIntoView({behavior:"smooth",block:"center"});} else setError("No matching message was found in this chat.");} }} className="rounded-lg border border-line px-2 py-1 text-xs">Search</button>
-          {(selected.voice_path || !selected.body) ? <button onClick={() => { const url=selected.voice_url; if(url && navigator.share) void navigator.share({title:"Mathematics Clinic voice note",url}).catch(()=>undefined); else if(url) void navigator.clipboard.writeText(url); else void loadChatVoice(selected); }} className="rounded-lg border border-line px-2 py-1 text-xs">Share</button> : null}
+          {selected.voice_path ? <button onClick={() => void shareSelectedVoice(selected)} className="rounded-lg border border-line px-2 py-1 text-xs">Share voice note</button> : null}
           {roomSettings?.pinning_enabled !== false ? <button onClick={() => void setMessagePin("me", !selected.pinned_for_me)} className="rounded-lg border border-line px-2 py-1 text-xs">{selected.pinned_for_me ? "Unpin for me" : "Pin for me"}</button> : null}
           {roomSettings?.pinning_enabled && roomSettings?.can_manage ? <button onClick={() => void setMessagePin("everyone", !selected.pinned_for_everyone)} className="rounded-lg border border-line px-2 py-1 text-xs">{selected.pinned_for_everyone ? "Unpin for everyone" : "Pin for everyone"}</button> : null}
           {roomSettings?.can_manage && selected.anonymous_at_send ? <button onClick={() => void revealSelectedIdentity(!selected.identity_revealed)} className="rounded-lg border border-line px-2 py-1 text-xs">{selected.identity_revealed ? "Hide identity" : "Reveal identity"}</button> : null}
