@@ -673,7 +673,7 @@ export function TTTAlarmWatcher() {
       const nextTask = slots.filter((item) => item.day_of_week === today && item.hour_of_day > hour && item.enabled).sort((a, b) => a.hour_of_day - b.hour_of_day)[0];
       const nextText = nextTask ? ` Next, ${nextTask.activity}${nextTask.subject ? " " + nextTask.subject : ""} is scheduled for ${hourLabel(nextTask.hour_of_day)}.` : "";
       const spoken = `It is time for ${due.activity}${due.subject ? " " + due.subject : ""}.${due.notes ? " Your target is " + due.notes + "." : ""} Were you able to complete this task? Choose Yes, No or Snooze.${nextText}`;
-      window.dispatchEvent(new CustomEvent("mc-ttt-open-prompt", { detail: { id: prefix + today + "-" + hour, day: today, hour, dueDate: now.toLocaleDateString("en-CA", { timeZone: "Africa/Lagos" }), task: due.activity + (due.subject ? " · " + due.subject : ""), target: due.notes || "" } }));
+      window.dispatchEvent(new CustomEvent("mc-ttt-open-prompt", { detail: { id: "mc-ttt-" + me.id + "-" + today + "-" + hour, day: today, hour, dueDate: now.toLocaleDateString("en-CA", { timeZone: "Africa/Lagos" }), task: due.activity + (due.subject ? " · " + due.subject : ""), target: due.notes || "" } }));
       if ("speechSynthesis" in window) {
         window.speechSynthesis.cancel();
         const utterance = new SpeechSynthesisUtterance(spoken);
