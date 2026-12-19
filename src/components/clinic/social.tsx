@@ -1811,7 +1811,7 @@ export function InspectorScreen({ userId }: { userId: string }) {
 export function AssociationsScreen() {
   const push = useClinic((s) => s.push);
   const me = useClinic((s) => s.me());
-  const visibleAssociations = ASSOCS.filter((assoc) => assoc.id !== "managers" && me && canAccessAssociation(me.role, assoc.id, Boolean(me.subAdmin)));
+  const visibleAssociations = ASSOCS.filter((assoc) => assoc.id !== "managers" && assoc.id !== "student" && me && canAccessAssociation(me.role, assoc.id, Boolean(me.subAdmin)));
   const [staffContacts, setStaffContacts] = useState<Array<{user_id:string;full_name:string;role:string}>>([]);
   const [staffRooms, setStaffRooms] = useState<Array<{room_id:string;room_title:string}>>([]);
   useEffect(() => {
@@ -2078,7 +2078,7 @@ export function AssocScreen({ id }: { id: string }) {
   };
 
   if (!me || ((isStaffDirect || isManagersRoom) ? !isManagement : !canAccessAssociation(me.role, id, Boolean(me.subAdmin)))) return <Card>This chat is not available to your account.</Card>;
-  if (!assoc && !isStaffDirect && !isManagersRoom) return <Card>Chat room not found.</Card>;
+  if (!assoc && !isStaffDirect && !isManagersRoom && !isMathRoom) return <Card>Chat room not found.</Card>;
   return (
     <div className="flex h-[calc(100dvh-190px)] min-h-[420px] flex-col">
       <div className="border-b border-line pb-2">
@@ -2171,7 +2171,7 @@ export function TeacherScreen() {
       </Card>
       <Card>
         <h3 className="font-semibold">Public discussion</h3>
-        <p className="text-sm text-muted">Use the shared Student Association board. Private role-based group messaging is not available.</p>
+        <p className="text-sm text-muted">Use the shared Math Room for role-based group discussion.</p>
         <Btn className="mt-2" tone="ghost" onClick={() => push({ name: "assoc", id: "student" })}>
           Student Association
         </Btn>
