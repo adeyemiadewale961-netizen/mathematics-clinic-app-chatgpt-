@@ -633,18 +633,18 @@ export function TTTAlarmWatcher() {
       }
       const announcementKey="mc-ttt-alarm:"+ownerId+":"+day+":"+hour+":"+dueDate;
       if(detail.action==="open"&&!detail.ringing){
-        try{localStorage.setItem(announcementKey,"1");}catch{}
+        try{localStorage.setItem(announcementKey,"1");}catch { /* local storage may be unavailable in restricted webviews */ }
       }
       const snoozeKey="mc-ttt-snoozes:"+baseId+":"+dueDate;
       if(detail.action==="snooze"){
-        let count=0;try{count=Number(localStorage.getItem(snoozeKey)||"0");}catch{}
+        let count=0;try{count=Number(localStorage.getItem(snoozeKey)||"0");}catch { /* local storage may be unavailable in restricted webviews */ }
         if(count>=3){
           nativeAlarmBridge()?.stopAlarm?.(baseId+"#snooze");
           nativeAlarmBridge()?.cancelNotification?.(baseId+"#snooze");
           setAlarmPrompt({id:baseId,day,hour,dueDate,task,target:taskSlot?.notes||"",quietSchoolHours,busy:false,message:"You have used all three snoozes for this task."});
           return;
         }
-        try{localStorage.setItem(snoozeKey,String(count+1));}catch{}
+        try{localStorage.setItem(snoozeKey,String(count+1));}catch { /* local storage may be unavailable in restricted webviews */ }
         if(client&&navigator.onLine)void client.rpc("mc_ttt_snooze_alarm",{p_day:day,p_hour:hour,p_due_date:dueDate});
         else queueTTT(ownerId,{kind:"response",values:{day_of_week:day,hour_of_day:hour,due_date:dueDate,response:"snooze"}});
         return;
@@ -656,7 +656,7 @@ export function TTTAlarmWatcher() {
         if(localStorage.getItem(key))return;
         localStorage.setItem(key,"1");
         if(typeof Notification!=="undefined"&&Notification.permission==="granted")new Notification(schedule.name?"Missed Mathematics Clinic alarm · "+schedule.name:"Missed Mathematics Clinic alarm",{body:"Missed TTT reminder: "+task+".",tag:key});
-      }catch{}
+      }catch { /* local storage may be unavailable in restricted webviews */ }
     };
     const onNativeNotificationAction=(event:Event)=>{
       const detail=(event as CustomEvent<{actionId?:string;tag?:string}>).detail;
@@ -747,14 +747,14 @@ export function TTTAlarmWatcher() {
     const values = { day_of_week:alarmPrompt.day, hour_of_day:alarmPrompt.hour, due_date:alarmPrompt.dueDate, response };
     if (!navigator.onLine || !supabase) {
       queueTTT(me.id,{kind:"response",values});
-      try { localStorage.setItem("mc-ttt-response:"+alarmPrompt.id+":"+alarmPrompt.dueDate,response); } catch {}
+      try { localStorage.setItem("mc-ttt-response:"+alarmPrompt.id+":"+alarmPrompt.dueDate,response); } catch { /* local storage may be unavailable in restricted webviews */ }
       if (response==="yes") {
         try {
           const key=TTT_CACHE_PREFIX+me.id+":";
           const cached=JSON.parse(localStorage.getItem(key)||"{}") as {slots?:Slot[]};
           const slots=(cached.slots??[]).map((slot)=>slot.day_of_week===alarmPrompt.day&&slot.hour_of_day===alarmPrompt.hour?{...slot,completed_at:new Date().toISOString()}:slot);
           localStorage.setItem(key,JSON.stringify({...cached,slots}));
-        } catch {}
+        } catch { /* local storage may be unavailable in restricted webviews */ }
       }
       nativeAlarmBridge()?.stopAlarm?.(alarmPrompt.id+"#ring");
       nativeAlarmBridge()?.stopAlarm?.(alarmPrompt.id+"#snooze");
@@ -793,9 +793,9 @@ export function TTTAlarmWatcher() {
     window.speechSynthesis?.cancel();
     const key="mc-ttt-snoozes:"+alarmPrompt.id+":"+alarmPrompt.dueDate;
     let count=0;
-    try { count=Number(localStorage.getItem(key)||"0"); } catch {}
+    try { count=Number(localStorage.getItem(key)||"0"); } catch { /* local storage may be unavailable in restricted webviews */ }
     if(count>=3){setAlarmPrompt((current)=>current?{...current,message:"You have used all three snoozes for this task."}:current);return;}
-    try { localStorage.setItem(key,String(count+1)); } catch {}
+    try { localStorage.setItem(key,String(count+1)); } catch { /* local storage may be unavailable in restricted webviews */ }
     const values={day_of_week:alarmPrompt.day,hour_of_day:alarmPrompt.hour,due_date:alarmPrompt.dueDate,response:"snooze" as const};
     if(!navigator.onLine || !supabase) queueTTT(me.id,{kind:"response",values});
     else void supabase.rpc("mc_ttt_snooze_alarm",{p_day:values.day_of_week,p_hour:values.hour_of_day,p_due_date:values.due_date}).then(({error})=>{
@@ -811,7 +811,7 @@ export function TTTAlarmWatcher() {
       sound:alarmPrompt.quietSchoolHours?"silent":sound,vibrate:false,ringSeconds:alarmPrompt.quietSchoolHours?0:120,openApp:!alarmPrompt.quietSchoolHours,
       actions:[{id:"yes",label:"Yes"},{id:"no",label:"No"},{id:"snooze",label:"Snooze"}]
     }));
-    try { localStorage.setItem("mc-ttt-snoozed-label:"+alarmPrompt.id+":"+alarmPrompt.dueDate,"Alarm snoozed"); } catch {}
+    try { localStorage.setItem("mc-ttt-snoozed-label:"+alarmPrompt.id+":"+alarmPrompt.dueDate,"Alarm snoozed"); } catch { /* local storage may be unavailable in restricted webviews */ }
     setAlarmPrompt(null);
   };
   useEffect(()=>{
