@@ -116,7 +116,7 @@ Deno.serve(async (req: Request) => {
       const fileName = `MC-PROFILE-${identity.clinic_id}-${Date.now()}.${extension}`;
       const multipart = new FormData();
       multipart.append("metadata", new Blob([JSON.stringify({
-        name: fileName, mimeType: file.type, parents: [folder],
+        name: fileName, mimeType: audioMime, parents: [folder],
         description: "Mathematics Clinic user profile picture. Private account media.",
       })], { type: "application/json" }));
       multipart.append("file", file, fileName);
@@ -234,8 +234,9 @@ Deno.serve(async (req: Request) => {
   if (action === "upload_chat_voice") {
     const file = form.get("file");
     if (!(file instanceof File)) return json({ error: "A voice-note file is required." }, 400);
+    const audioMime = file.type.toLowerCase().split(";")[0] ?? "";
     const allowed = ["audio/webm", "audio/mp4", "audio/ogg", "audio/mpeg", "audio/wav", "audio/x-wav"];
-    if (!allowed.includes(file.type) || file.size < 1 || file.size > 5 * 1024 * 1024) {
+    if (!allowed.includes(audioMime) || file.size < 1 || file.size > 5 * 1024 * 1024) {
       return json({ error: "Voice notes must be a supported audio file up to 5 MB." }, 413);
     }
     const { data: identity } = await admin.from("mc_clinic_auth_identities")
@@ -260,8 +261,8 @@ Deno.serve(async (req: Request) => {
       folder = await ensureDriveFolder(token, folderName, folder);
       folder = await ensureDriveFolder(token, year, folder);
       folder = await ensureDriveFolder(token, month, folder);
-      const extension = file.type === "audio/mp4" ? "m4a" : file.type === "audio/ogg" ? "ogg"
-        : file.type === "audio/mpeg" ? "mp3" : file.type.includes("wav") ? "wav" : "webm";
+      const extension = audioMime === "audio/mp4" ? "m4a" : audioMime === "audio/ogg" ? "ogg"
+        : audioMime === "audio/mpeg" ? "mp3" : audioMime.includes("wav") ? "wav" : "webm";
       const stamp = now.toISOString().replace(/[:.]/g, "-");
       const safeName = String(account.full_name ?? "Member").replace(/[^A-Za-z0-9_-]+/g, "_").slice(0, 48);
       const fileName = "MC-VOICE-" + safeName + "-" + identity.clinic_id + "-" + stamp + "." + extension;
@@ -279,7 +280,7 @@ Deno.serve(async (req: Request) => {
       const { data: asset, error: saveError } = await admin.from("mc_chat_voice_drive_assets").insert({
         owner_user_id: user.id, clinic_id: identity.clinic_id, account_role: accountRole,
         drive_file_id: saved.id, file_name: saved.name ?? fileName,
-        mime_type: saved.mimeType ?? file.type, size_bytes: Number(saved.size ?? file.size),
+        mime_type: saved.mimeType ?? audioMime, size_bytes: Number(saved.size ?? file.size),
       }).select("drive_file_id,file_name,mime_type,size_bytes").single();
       if (saveError) {
         await fetch("https://www.googleapis.com/drive/v3/files/" + saved.id, {
