@@ -44,6 +44,8 @@ type NativeAlarmBridge = {
   cancelNotification?: (id: string) => boolean;
   stopAlarm?: (id: string) => boolean;
   snoozeAlarm?: (id: string, minutes: number) => boolean;
+  canOpenAppAtTime?: () => "allowed" | "denied" | "unknown";
+  requestOpenAppPermission?: () => unknown;
 };
 function nativeAlarmBridge() {
   return (window as Window & { WebToApk?: NativeAlarmBridge }).WebToApk;
@@ -426,6 +428,11 @@ export function TTTScreen() {
       if (support === "needs_exact_alarm") { bridge.requestExactAlarms?.(); setMessage("Allow Mathematics Clinic to use Alarms & reminders, then return here."); return; }
       if (support === "needs_notification_permission") { bridge.requestNotificationPermission?.(); setMessage("Allow notifications for Mathematics Clinic, then return here."); return; }
       if (support === "ready") {
+        if (bridge.canOpenAppAtTime?.() === "denied") {
+          bridge.requestOpenAppPermission?.();
+          setMessage("Allow Mathematics Clinic to show the TTT task over your lock screen, then return here. The alarm sound can still ring without this permission.");
+          return;
+        }
         if (me) syncNativeTTTAlarms(ownerId ?? me.id, slots, selectedChild?.full_name);
         setAlarmPermission("granted");
         setMessage("Your personal TTT alarms are scheduled on this phone. They do not need internet or the app to be open.");
