@@ -507,8 +507,19 @@ export function Shell({ children }: { children: ReactNode }) {
       leaveOrBack();
       pushState();
     };
+    const onNativeBack = (event: Event) => {
+      event.preventDefault();
+      if (sessionStorage.getItem("mc-local-competition-active") === "1") return;
+      leaveOrBack();
+      pushState();
+    };
     window.addEventListener("popstate", onPop);
-    return () => window.removeEventListener("popstate", onPop);
+    // AppMint / Android WebViews dispatch this event for the physical Back button.
+    window.addEventListener("backbutton", onNativeBack);
+    return () => {
+      window.removeEventListener("popstate", onPop);
+      window.removeEventListener("backbutton", onNativeBack);
+    };
     // The listener should stay with the latest stack.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [atRoot, activeTab, stack.length, focusNavigation, tabFocused]);
