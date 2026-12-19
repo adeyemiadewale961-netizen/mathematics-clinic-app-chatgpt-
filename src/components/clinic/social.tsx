@@ -2217,6 +2217,8 @@ export function AssocScreen({ id }: { id: string }) {
   const [speakerClinicId,setSpeakerClinicId]=useState("");
   const [meetingBusy,setMeetingBusy]=useState(false);
   const [selectedMessageId, setSelectedMessageId] = useState<string | null>(null);
+  const [multiSelectMode, setMultiSelectMode] = useState(false);
+  const [selectedMessageIds, setSelectedMessageIds] = useState<string[]>([]);
   const [messageInfo, setMessageInfo] = useState<AssociationMessage | null>(null);
   const [receiptRows, setReceiptRows] = useState<Array<{message_id:string;recipient_count:number;readers:Array<{user_id:string;name:string;read_at:string}>}>>([]);
   const [tagDraft, setTagDraft] = useState("");
@@ -2506,6 +2508,46 @@ export function AssocScreen({ id }: { id: string }) {
     } finally {setSending(false);}
   };
 
+  const toggleMultiSelect = (messageId: string) => {
+    setSelectedMessageIds((current) => current.includes(messageId) ? current.filter((id) => id !== messageId) : [...current, messageId]);
+  };
+  const leaveMultiSelect = () => { setMultiSelectMode(false); setSelectedMessageIds([]); };
+  const starSelectedMessages = async () => {
+    if (!supabase || !selectedMessageIds.length) return;
+    for (const messageId of selectedMessageIds) {
+      const message = messages.find((item) => item.id === messageId);
+      if (!message) continue;
+      const result = await supabase.rpc("mc_set_chat_message_action", { p_message_id: messageId, p_action: "star", p_value: null, p_enabled: !message.starred });
+      if (result.error) { setError(result.error.message); return; }
+    }
+    leaveMultiSelect(); await refresh();
+  };
+  const deleteSelectedMessages = async () => {
+    if (!supabase || !selectedMessageIds.length) return;
+    const selected = messages.filter((item) => selectedMessageIds.includes(item.id));
+    const textOnly = selected.filter((item) => !item.voice_path);
+    if (!textOnly.length) { setError("Multi-select deletion is currently limited to text-only messages. Use the individual message menu for voice notes."); return; }
+    for (const message of textOnly) {
+      const forEveryone = message.sender_user_id === userId || Boolean(roomSettings?.can_manage);
+      const result = await supabase.rpc("mc_delete_chat_message", { p_message_id: message.id, p_for_everyone: forEveryone });
+      if (result.error) { setError(result.error.message); return; }
+    }
+    const skipped = selected.length - textOnly.length;
+    leaveMultiSelect(); await refresh();
+    if (skipped) setError(skipped + " voice note(s) were kept; use their individual menu to delete safely.");
+  };
+  const shareSelectedMessages = async () => {
+    const selected = messages.filter((item) => selectedMessageIds.includes(item.id));
+    const body = selected.map((item) => item.body?.trim()).filter(Boolean).join("\\n\\n");
+    if (!body) { setError("The selected messages do not contain shareable text."); return; }
+    const shareText = body + "\\n\\nMathematics Clinic: https://mathematicsclinic.app";
+    try {
+      if (navigator.share) await navigator.share({ title: "Mathematics Clinic messages", text: shareText });
+      else { await navigator.clipboard.writeText(shareText); setError("Share options are unavailable on this device; the selected text and app link were copied."); }
+      leaveMultiSelect();
+    } catch (cause) { if (cause instanceof Error && cause.name !== "AbortError") setError(cause.message); }
+  };
+
   if (!me || ((isStaffDirect || isManagersRoom) ? !isManagement : (isMathRoom && isManagement) ? false : !canAccessAssociation(me.role, id, Boolean(me.subAdmin)))) return <Card>This chat is not available to your account.</Card>;
   if (!assoc && !isStaffDirect && !isManagersRoom && !isMathRoom) return <Card>Chat room not found.</Card>;
   return (
@@ -2572,11 +2614,19 @@ export function AssocScreen({ id }: { id: string }) {
           <button disabled={meetingBusy||meetingPurpose.trim().length<3||!meetingAt||meetingLeader.trim().length<2} onClick={()=>void scheduleRoomMeeting()} className="mt-3 min-h-11 w-full rounded-xl bg-clinic px-3 text-sm font-bold text-white">{meetingBusy?"Scheduling…":"Schedule meeting and notify the room"}</button>
         </div>:null}
       </section> : <>
-      {selectedMessageId ? (() => {
+      {multiSelectMode ? <div className="sticky top-0 z-30 flex flex-wrap items-center gap-2 border-b border-clinic bg-paper py-2">
+        <strong className="mr-auto text-xs">{selectedMessageIds.length} message{selectedMessageIds.length===1?"":"s"} selected</strong>
+        <button disabled={!selectedMessageIds.length} onClick={() => void deleteSelectedMessages()} className="rounded-lg border border-red-300 px-3 py-2 text-xs font-bold text-red-700 disabled:opacity-40">Delete</button>
+        <button disabled={!selectedMessageIds.length} onClick={() => void starSelectedMessages()} className="rounded-lg border border-line px-3 py-2 text-xs font-bold disabled:opacity-40">Star</button>
+        <button disabled={!selectedMessageIds.length} onClick={() => void shareSelectedMessages()} className="rounded-lg border border-line px-3 py-2 text-xs font-bold disabled:opacity-40">Share</button>
+        <button onClick={leaveMultiSelect} className="rounded-lg bg-navy px-3 py-2 text-xs font-bold text-white">Done</button>
+      </div> : null}
+      {!multiSelectMode && selectedMessageId ? (() => {
         const selected = messages.find((item) => item.id === selectedMessageId);
         if (!selected) return null;
         return <div className="sticky top-0 z-20 flex flex-wrap items-center gap-1 border-b border-line bg-paper py-2">
           <span className="mr-1 text-[11px] font-bold text-muted">MESSAGE</span>
+          <button onClick={() => { setSelectedMessageId(null); setMultiSelectMode(true); setSelectedMessageIds([selected.id]); }} className="rounded-lg border border-clinic px-2 py-1 text-xs font-bold text-clinic">Select messages</button>
           {selected.body ? <button onClick={() => void copySelectedMessage()} className="rounded-lg border border-line px-2 py-1 text-xs">Copy</button> : null}
           <button onClick={() => void deleteSelectedMessage()} className="rounded-lg border border-line px-2 py-1 text-xs text-miss">Delete</button>
           <button onClick={() => setTagEditing((value) => !value)} className="rounded-lg border border-line px-2 py-1 text-xs">Tag</button>
@@ -2615,11 +2665,13 @@ export function AssocScreen({ id }: { id: string }) {
           return (
             <div key={message.id} id={"mc-message-"+message.id} className={mine ? "flex justify-end" : "flex justify-start"}>
               <div
-                onPointerDown={() => { if (pressTimer.current !== null) window.clearTimeout(pressTimer.current); pressTimer.current = window.setTimeout(() => setSelectedMessageId(message.id), 500); }}
+                onPointerDown={() => { if (multiSelectMode) return; if (pressTimer.current !== null) window.clearTimeout(pressTimer.current); pressTimer.current = window.setTimeout(() => setSelectedMessageId(message.id), 500); }}
+                onClick={() => { if (multiSelectMode) toggleMultiSelect(message.id); }}
+
                 onPointerUp={() => { if (pressTimer.current !== null) window.clearTimeout(pressTimer.current); pressTimer.current = null; }}
                 onPointerLeave={() => { if (pressTimer.current !== null) window.clearTimeout(pressTimer.current); pressTimer.current = null; }}
                 onContextMenu={(event) => { event.preventDefault(); setSelectedMessageId(message.id); }}
-                className={`max-w-[85%] rounded-2xl px-3 py-1.5 shadow-sm ${message.highlighted ? "ring-2 ring-yellow-400 bg-yellow-50 dark:bg-yellow-950/40" : ""} ${anonymous ? "border-2 border-amber-600 bg-amber-100 text-amber-950 dark:border-amber-300 dark:bg-amber-950 dark:text-amber-50" : mine ? "rounded-br-sm border border-blue-950 bg-blue-900 text-white dark:border-blue-950 dark:bg-blue-800" : "rounded-bl-sm border border-line bg-card text-ink"} ${selectedMessageId === message.id ? "ring-2 ring-clinic ring-offset-2" : ""}`}
+                className={`max-w-[85%] rounded-2xl px-3 py-1.5 shadow-sm ${message.highlighted ? "ring-2 ring-yellow-400 bg-yellow-50 dark:bg-yellow-950/40" : ""} ${anonymous ? "border-2 border-amber-600 bg-amber-100 text-amber-950 dark:border-amber-300 dark:bg-amber-950 dark:text-amber-50" : mine ? "rounded-br-sm border border-blue-950 bg-blue-900 text-white dark:border-blue-950 dark:bg-blue-800" : "rounded-bl-sm border border-line bg-card text-ink"} ${(multiSelectMode ? selectedMessageIds.includes(message.id) : selectedMessageId === message.id) ? "ring-2 ring-clinic ring-offset-2" : ""}`}
               >
                 {anonymous ? <p className="mb-1 text-[10px] font-extrabold tracking-widest">{message.identity_revealed ? "ANONYMOUS TIME · IDENTITY REVEALED BY ADMIN" : "ANONYMOUS MESSAGE"}</p> : null}
                 {!anonymous && !mine ? <p className="mb-1 text-[11px] font-bold text-clinic">{message.sender_is_admin ? "ADMIN · " : ""}{message.sender_name}</p> : anonymous && message.identity_revealed ? <p className="mb-1 text-[11px] font-bold">{message.sender_name}</p> : anonymous && message.sender_is_admin ? <p className="mb-1 text-[10px] font-extrabold tracking-wide">ADMIN · ANONYMOUS MESSAGE</p> : null}
