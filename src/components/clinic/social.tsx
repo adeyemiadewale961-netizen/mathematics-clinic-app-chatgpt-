@@ -20,7 +20,7 @@ export function ChatHome() {
   useEffect(() => {
     if (!me) return;
     const managementRoles = ["director", "lead", "lead_admin", "admin", "manager"];
-    if (managementRoles.includes(me.role)) push({ name: "assoc", id: "managers" });
+    if (managementRoles.includes(me.role)) push({ name: "assoc", id: "student" });
     else if (me.role === "student" || me.role === "teacher" || me.role === "parent") push({ name: "assoc", id: me.role });
     else push({ name: "associations" });
   }, [me?.id, me?.role, push]);
@@ -2071,7 +2071,7 @@ export function AssocScreen({ id }: { id: string }) {
     } finally { setSending(false); }
   };
 
-  if (!me || ((isStaffDirect || isManagersRoom) ? !isManagement : !canAccessAssociation(me.role, id, Boolean(me.subAdmin)))) return <Card>This chat is not available to your account.</Card>;
+  if (!me || ((isStaffDirect || isManagersRoom) ? !isManagement : (isMathRoom && isManagement) ? false : !canAccessAssociation(me.role, id, Boolean(me.subAdmin)))) return <Card>This chat is not available to your account.</Card>;
   if (!assoc && !isStaffDirect && !isManagersRoom && !isMathRoom) return <Card>Chat room not found.</Card>;
   return (
     <div className="flex h-[calc(100dvh-190px)] min-h-[420px] flex-col">
