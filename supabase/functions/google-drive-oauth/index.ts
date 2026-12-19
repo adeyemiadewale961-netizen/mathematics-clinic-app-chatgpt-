@@ -51,6 +51,43 @@ Deno.serve(async (request: Request) => {
   const providerError = url.searchParams.get("error");
   const service = url.searchParams.get("service");
 
+  // Per-user Drive backup OAuth uses the already registered callback URI.
+  const personalDriveState = state
+    ? await admin.from("mc_user_drive_oauth_states").select("user_id")
+      .eq("state_hash", await sha256(state)).is("consumed_at", null)
+      .gt("expires_at", new Date().toISOString()).maybeSingle()
+    : { data: null };
+  if (personalDriveState.data?.user_id) {
+    if (providerError) return page("Personal Google Drive connection was cancelled. Return to Mathematics Clinic.", 400);
+    if (!code || !state) return page("The personal Google Drive sign-in response was incomplete.", 400);
+    const stateHash = await sha256(state);
+    const { data: consumedPersonal } = await admin.from("mc_user_drive_oauth_states")
+      .update({ consumed_at: new Date().toISOString() }).eq("state_hash", stateHash)
+      .is("consumed_at", null).select("user_id").maybeSingle();
+    if (!consumedPersonal?.user_id) return page("This personal Drive sign-in link expired or was already used.", 400);
+    const personalTokenResponse = await fetch("https://oauth2.googleapis.com/token", {
+      method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ code, client_id: clientId, client_secret: clientSecret, redirect_uri: redirectUri, grant_type: "authorization_code" }),
+    });
+    const personalTokenData = await personalTokenResponse.json().catch(() => ({})) as { access_token?: string; refresh_token?: string };
+    if (!personalTokenResponse.ok || !personalTokenData.access_token || !personalTokenData.refresh_token) {
+      return page("Google did not grant offline Drive access. Reconnect and approve the requested access.", 502);
+    }
+    const personalProfileResponse = await fetch("https://www.googleapis.com/oauth2/v2/userinfo", {
+      headers: { Authorization: `Bearer ${personalTokenData.access_token}` },
+    });
+    const personalProfile = await personalProfileResponse.json().catch(() => ({})) as { email?: string };
+    if (!personalProfileResponse.ok || !personalProfile.email) return page("Google account email could not be verified.", 502);
+    const personalEncrypted = await encryptToken(personalTokenData.refresh_token, encryptionKey);
+    const { error: personalSaveError } = await admin.from("mc_user_drive_connections").upsert({
+      user_id: consumedPersonal.user_id, google_email: personalProfile.email,
+      refresh_token_ciphertext: personalEncrypted.ciphertext, encryption_iv: personalEncrypted.iv,
+      updated_at: new Date().toISOString(),
+    }, { onConflict: "user_id" });
+    if (personalSaveError) return page("Google Drive was authorised, but the encrypted personal connection could not be saved.", 503);
+    return page(`Your personal Google Drive (${personalProfile.email}) is connected. Return to Mathematics Clinic and select Back up again.`);
+  }
+
   const youtubeState = state
     ? await admin.from("mc_youtube_oauth_states").select("requested_by").eq("state_hash", await sha256(state))
       .is("consumed_at", null).gt("expires_at", new Date().toISOString()).maybeSingle()
