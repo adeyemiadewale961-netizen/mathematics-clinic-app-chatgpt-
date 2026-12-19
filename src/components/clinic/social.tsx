@@ -493,6 +493,24 @@ export function CounselorScreen() {
   const [selectedCounselingTopic, setSelectedCounselingTopic] = useState("");
   const lastRing = useRef("");
   const careVoiceUrls = useRef<Map<string, string>>(new Map());
+  const [careBroadcast, setCareBroadcast] = useState<ClinicLiveBroadcast | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    const specificAudience = me && ["student", "parent", "teacher"].includes(me.role) ? me.role as ClinicLiveAudience : null;
+    const refresh = async () => {
+      const [all, specific] = await Promise.all([
+        loadClinicLiveBroadcast("all"),
+        specificAudience ? loadClinicLiveBroadcast(specificAudience) : Promise.resolve(null),
+      ]);
+      if (active) setCareBroadcast(specific && (specific.youtube_video_id || specific.scheduled_at || specific.is_live) ? specific : all ?? specific);
+    };
+    void refresh().catch(() => undefined);
+    const stop = watchClinicLiveBroadcast((value) => {
+      if (active && (value.audience === "all" || value.audience === specificAudience)) void refresh().catch(() => undefined);
+    });
+    return () => { active = false; stop(); };
+  }, [me?.role]);
 
   const refreshCounselingRequests = useCallback(async () => {
     const client = supabase;
@@ -684,6 +702,10 @@ export function CounselorScreen() {
   return (
     <div className="space-y-4">
       <h2 className="font-display text-3xl text-navy">Customer Care</h2>
+      {careBroadcast?.youtube_video_id ? <section className="border-b border-line pb-3">
+        <div className={`mb-1 flex items-center gap-2 text-xs font-bold ${careBroadcast.is_live ? "text-red-600" : "text-clinic"}`}>{careBroadcast.is_live ? "LIVE NOW" : "FEATURED VIDEO"} · {careBroadcast.title}</div>
+        <iframe className="aspect-video max-h-[38dvh] w-full rounded-xl bg-black" title={careBroadcast.title} src={`https://www.youtube-nocookie.com/embed/${careBroadcast.youtube_video_id}${careBroadcast.is_live ? "?autoplay=1&mute=1&playsinline=1" : "?playsinline=1"}`} allow="autoplay; encrypted-media; picture-in-picture" allowFullScreen />
+      </section> : null}
       {careStaff ? (
         <>
         <Card>
