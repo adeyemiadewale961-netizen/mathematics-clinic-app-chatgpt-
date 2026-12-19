@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Mic, MicOff, Phone, PhoneOff, Circle, Download, ShieldAlert, RefreshCw, Send, MessageCircle, Radio, CalendarDays, Trash2, Check, CheckCheck, ArrowLeft } from "lucide-react";
+import { Mic, MicOff, Phone, PhoneOff, Circle, Download, ShieldAlert, RefreshCw, Send, MessageCircle, Radio, CalendarDays, Trash2, Check, CheckCheck, ArrowLeft, XCircle } from "lucide-react";
 import { Area, Btn, Card, Field, Shown, useSensitive } from "@/components/clinic/chrome";
 import { audioContext, playNotification } from "@/lib/clinic/audio";
 import { P2PRoom, type PeerInfo } from "@/lib/multiplayer/p2p";
@@ -2190,6 +2190,7 @@ export function AssocScreen({ id }: { id: string }) {
   const [voiceClip, setVoiceClip] = useState<{ data: string; seconds: number } | null>(null);
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
+  const [sendFailed, setSendFailed] = useState(false);
   const [error, setError] = useState("");
   const listEnd = useRef<HTMLDivElement | null>(null);
   const [broadcast, setBroadcast] = useState<ClinicLiveBroadcast | null>(null);
@@ -2442,7 +2443,7 @@ export function AssocScreen({ id }: { id: string }) {
 
   const sendMessage = async () => {
     if (!supabase || sending || (!text.trim() && !voiceClip) || !conversationId) return;
-    setSending(true); setError("");
+    setSending(true); setError(""); setSendFailed(false);
     let uploadedPath: string | null = null;
     try {
       if (voiceClip) { const blob=await (await fetch(voiceClip.data)).blob(); const saved=await uploadClinicChatVoice(blob); uploadedPath=conversationId+"/"+userId+"/drive:"+saved.drive_file_id; }
@@ -2455,7 +2456,7 @@ export function AssocScreen({ id }: { id: string }) {
     } catch(cause) {
       if(uploadedPath){if(uploadedPath.includes("/drive:"))await deleteClinicChatVoice(uploadedPath).catch(()=>undefined);else await supabase.storage.from("mc-chat-voice").remove([uploadedPath]);}
       const e=cause as {message?:string;code?:string;details?:string};
-      setError([e?.message,e?.code?"Code "+e.code:"",e?.details].filter(Boolean).join(" · ")||"Your message could not be sent. Check your connection and try again.");
+      setSendFailed(true); setError([e?.message,e?.code?"Code "+e.code:"",e?.details].filter(Boolean).join(" · ")||"Your message could not be sent. Check your connection and try again.");
     } finally {setSending(false);}
   };
 
@@ -2587,13 +2588,13 @@ export function AssocScreen({ id }: { id: string }) {
         })}
         <div ref={listEnd} />
       </div>
-      {error ? <p role="alert" className="mb-2 text-xs text-miss">{error}</p> : null}
+      {error ? <p role="alert" className="mb-2 flex items-center gap-1 text-xs text-miss">{sendFailed ? <XCircle className="size-4 shrink-0"/> : null}{error}{sendFailed ? " · Tap Send to retry." : ""}</p> : null}
       {voiceClip ? <div className="mb-2 flex items-center gap-2 rounded-xl bg-mist px-3 py-2 text-xs"><audio controls preload="metadata" src={voiceClip.data} className="min-w-0 flex-1"/><span>{voiceClip.seconds}s</span><button type="button" onClick={() => setVoiceClip(null)} aria-label="Cancel voice note" className="text-xl font-bold text-miss">×</button></div> : null}
       {!canCompose ? <p className="shrink-0 rounded-xl border border-amber-300 bg-amber-50 p-2 text-xs font-semibold text-amber-950">{!studentChatOpen ? "Math Room messaging is open daily from "+String(roomSettings?.student_chat_start??"17:00").slice(0,5)+" to "+String(roomSettings?.student_chat_end??"18:00").slice(0,5)+" Nigeria time." : "Messaging has been paused by the administrator."}</p> : null}
       <div className="sticky bottom-0 flex items-end gap-2 border-t border-line bg-paper pt-3">
         {voiceClip ? <div className="min-w-0 flex-1 rounded-xl border border-line bg-card p-2 text-xs font-semibold"><p>Voice note ready · {voiceClip.seconds}s</p><audio controls preload="metadata" src={voiceClip.data} className="mt-2 w-full"/></div> : <textarea disabled={!canCompose} value={text} onChange={(event) => setText(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void sendMessage(); } }} placeholder="Write your message…" aria-label="Message" rows={2} className="min-h-14 max-h-36 min-w-0 flex-1 resize-y rounded-xl border-2 border-line bg-card px-3 py-3 text-base text-ink outline-none focus:border-clinic focus:ring-2 focus:ring-clinic/20" />}
         {roomSettings?.speech_to_text_enabled!==false ? <div className="flex flex-col items-center border-b-2 border-clinic pb-1"><SpeechToTextButton onTranscript={(words) => setText((current) => current ? current + " " + words : words)} /></div> : null}
-        {!text.trim()&&!voiceClip ? <ChatVoiceRecorder disabled={!canCompose||roomSettings?.voice_enabled===false} draftKey={conversationId+":"+userId} onReady={(data,seconds)=>setVoiceClip({data,seconds})}/> : <Btn className="size-12 shrink-0 px-0 !bg-amber-400 !text-slate-950 shadow-md ring-2 ring-amber-200 hover:!bg-amber-300" disabled={!canCompose||sending||(!text.trim()&&!voiceClip)} onClick={()=>void sendMessage()} aria-label="Send message">{sending?<RefreshCw className="size-5 animate-spin"/>:<Send className="size-5"/>}</Btn>}
+        {!text.trim()&&!voiceClip ? <ChatVoiceRecorder disabled={!canCompose||roomSettings?.voice_enabled===false} draftKey={conversationId+":"+userId} onReady={(data,seconds)=>setVoiceClip({data,seconds})}/> : <Btn className="size-12 shrink-0 px-0 !bg-amber-400 !text-slate-950 shadow-md ring-2 ring-amber-200 hover:!bg-amber-300" disabled={!canCompose||sending||(!text.trim()&&!voiceClip)} onClick={()=>void sendMessage()} aria-label={sendFailed?"Retry sending message":"Send message"}>{sending?<RefreshCw className="size-5 animate-spin"/>:<Send className="size-5"/>}</Btn>}
       </div>
       {roomSettings?.file_upload_enabled ? <p className="mt-1 rounded-lg border border-emerald-400 bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-900">File uploads are enabled by the admin.</p> : <p className="mt-1 rounded-lg border border-amber-400 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-950">File upload is locked by the admin.</p>}
       </>}
