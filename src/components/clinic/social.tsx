@@ -1059,11 +1059,25 @@ export function SponsorScreen() {
       <Card>
         <h3 className="font-semibold">Support Mathematics Clinic</h3>
         <p className="mt-2 text-sm text-muted">
-          Mathematics Clinic is a selfless dedication by the organization of Mathematics Clinic. We hope that you make the best out of it. Keep improving. Keep developing. And let's make our nation a better place to be as we make God proud. Now we would love that you support Mathematics Clinic in any way you can. The vision is bigger than this. But we are limited. Any contribution keeps us going and moving.
+          Mathematics Clinic is committed to making quality mathematics learning, practice and competition accessible to everyone. We believe that every learner deserves the opportunity to improve, participate and excel. Your voluntary support can help us sustain this vision and create more opportunities for young people.
         </p>
+        <div className="mt-4 rounded-2xl border-2 border-clinic/30 bg-mist p-4">
+          <p className="text-sm font-extrabold text-navy">Sponsor academic competition prizes</p>
+          <p className="mt-2 text-sm text-muted">
+            Our competitions are intentionally free to enter so that no learner is excluded because of money. However, we have identified a gap: academic competition winners often receive little or no prize support, while winners in music, dance and other creative or physical arts are more commonly celebrated with prizes and sponsorship. Academic excellence deserves that same encouragement.
+          </p>
+          <p className="mt-2 text-sm text-muted">
+            We kindly invite individuals, organisations and businesses to sponsor prizes for Mathematics Clinic competition winners. Your contribution can recognise hard work, motivate learners and help make academic achievement visible and valued.
+          </p>
+          <p className="mt-3 rounded-xl bg-card p-3 text-sm font-bold text-ink">
+            Important: If your support is intended for competition prizes, please clearly state <span className="text-clinic">“FOR COMPETITION PRIZES”</span> when contacting us or making your contribution. This helps us identify and reserve your support for that purpose.
+          </p>
+          <p className="mt-2 text-xs text-muted">Competition participation will remain free. Sponsorship is voluntary and is intended to support prizes for winners, not to create an entry fee for learners.</p>
+        </div>
         <div className="mt-4 rounded-2xl border border-line bg-mist p-3">
-          <p className="text-sm font-semibold">For contact or more information</p>
-          <a className="mt-1 inline-block break-all text-sm font-semibold text-clinic underline" href="mailto:tasmatmathematicsclinic88@gmail.com">tasmatmathematicsclinic88@gmail.com</a>
+          <p className="text-sm font-semibold">General support and enquiries</p>
+          <p className="mt-1 text-sm text-muted">You may also support the wider Mathematics Clinic vision. To discuss sponsorship, prize support or other ways to help, contact:</p>
+          <a className="mt-2 inline-block break-all text-sm font-semibold text-clinic underline" href="mailto:tasmatmathematicsclinic88@gmail.com">tasmatmathematicsclinic88@gmail.com</a>
         </div>
       </Card>
     </div>
