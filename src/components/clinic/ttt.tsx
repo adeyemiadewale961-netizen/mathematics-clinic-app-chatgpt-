@@ -623,9 +623,9 @@ export function TTTAlarmWatcher() {
       const task=taskSlot?taskSlot.activity+(taskSlot.subject?" · "+taskSlot.subject:""):(detail.task||"your scheduled task");
       const todayKey=new Intl.DateTimeFormat("en-CA",{timeZone:"Africa/Lagos",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
       const idDate=suffix.slice(2).join("-");
-      const dueDate=detail.dueDate&&/^\\d{4}-\\d{2}-\\d{2}$/.test(detail.dueDate)
+      const dueDate=detail.dueDate&&/^\d{4}-\d{2}-\d{2}$/.test(detail.dueDate)
         ? detail.dueDate
-        : /^\\d{4}-\\d{2}-\\d{2}$/.test(idDate) ? idDate : todayKey;
+        : /^\d{4}-\d{2}-\d{2}$/.test(idDate) ? idDate : todayKey;
       const quietSchoolHours=isTTTQuietSchoolHour(day,hour);
       const isAlarmTrigger=detail.alarm===true||detail.ringing===true||detail.overLockScreen===true||
         ["open","alarm","triggered","ring","ringing"].includes(detail.action??"");
@@ -678,7 +678,7 @@ export function TTTAlarmWatcher() {
       const slot=schedule.slots.find((item)=>item.day_of_week===day&&item.hour_of_day===hour);
       if(!slot)return;
       const todayKey=new Intl.DateTimeFormat("en-CA",{timeZone:"Africa/Lagos",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
-      const dueDate=/^\\d{4}-\\d{2}-\\d{2}$/.test(suffix.slice(2).join("-"))?suffix.slice(2).join("-"):todayKey;
+      const dueDate=/^\d{4}-\d{2}-\d{2}$/.test(suffix.slice(2).join("-"))?suffix.slice(2).join("-"):todayKey;
       setAlarmPrompt({id:baseId,day,hour,dueDate,task:slot.activity+(slot.subject?" · "+slot.subject:""),target:slot.notes||"",quietSchoolHours:isTTTQuietSchoolHour(day,hour),busy:false,message:""});
       setNativeAction({id:baseId,action:detail.actionId});
     };
