@@ -2269,6 +2269,7 @@ export function AssocScreen({ id }: { id: string }) {
     setConversationId("");
     setRoomSettings(null);
     setSelectedMessageId(null);
+    setMessageInfo(null);setSelectionMode(false);setSelectedMessageIds([]);
     setMessages([]);
     void refresh().then(() => { if (active) setError(""); })
       .catch((cause) => { if (active) setError(cause instanceof Error ? cause.message : "Mathematics Group could not be opened."); })
