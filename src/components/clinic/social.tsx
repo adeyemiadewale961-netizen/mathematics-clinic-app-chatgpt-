@@ -696,7 +696,7 @@ export function CounselorScreen() {
               {item.staff_response ? <p className="mt-2 rounded-lg bg-mist p-2 text-sm">Previous response: {item.staff_response}</p> : null}
               {item.staff_voice_url ? <div className="mt-2 flex flex-wrap items-center gap-2"><audio controls preload="none" src={item.staff_voice_url} className="max-w-full"/>{careStaff && item.staff_voice_path ? <button type="button" onClick={() => void deleteClinicChatVoice(item.staff_voice_path!).then(refreshCounselingRequests).catch((e) => setError(e.message || "Voice note could not be deleted."))} className="text-xs font-semibold text-miss">Delete voice note</button> : null}</div> : null}
               <textarea className="mt-2 w-full rounded-xl border border-line bg-card p-3 text-sm" rows={2} maxLength={2000} value={replyDrafts[item.id] ?? ""} onChange={(e) => setReplyDrafts((current) => ({ ...current, [item.id]: e.target.value }))} placeholder="Write a response to the student" />
-              <div className="mt-2 flex items-center gap-2"><VoiceNote compact disabled={false} onSave={(data,seconds) => setReplyVoiceDrafts((current)=>({...current,[item.id]:{data,seconds:seconds ?? 1}}))}/><span className="text-xs text-muted">{replyVoiceDrafts[item.id] ? "Voice note ready" : "Or record a voice reply"}</span></div>
+              <div className="mt-2 flex items-center gap-2"><VoiceNote compact disabled={false} voiceChanger={careStaff} onSave={(data,seconds) => setReplyVoiceDrafts((current)=>({...current,[item.id]:{data,seconds:seconds ?? 1}}))}/><span className="text-xs text-muted">{replyVoiceDrafts[item.id] ? "Voice note ready" : "Or record a voice reply"}</span></div>
               <Btn className="mt-2" disabled={requestBusy || (!(replyDrafts[item.id] ?? "").trim() && !replyVoiceDrafts[item.id])} onClick={() => void replyToCounselingRequest(item.id)}>Send response</Btn>
             </div>
           ))}
@@ -2139,7 +2139,7 @@ export function AssocScreen({ id }: { id: string }) {
       {voiceClip ? <div className="mb-2 flex items-center justify-between rounded-xl bg-mist px-3 py-2 text-xs"><span>Voice note ready · {voiceClip.seconds}s · Free</span><button onClick={() => setVoiceClip(null)} className="font-bold text-miss">Remove</button></div> : null}
       <div className="sticky bottom-0 flex items-end gap-2 border-t border-line bg-paper pt-3">
         <Field value={text} onChange={(event) => setText(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void sendMessage(); } }} placeholder="Message" aria-label="Message" />
-        <SpeechToTextButton onTranscript={(words) => setText((current) => current ? current + " " + words : words)} /><VoiceNote compact disabled={false} onSave={(data, seconds) => setVoiceClip({ data, seconds: seconds ?? 1 })} />
+        <SpeechToTextButton onTranscript={(words) => setText((current) => current ? current + " " + words : words)} /><VoiceNote compact disabled={false} voiceChanger={isManagement && !isStaffDirect && !isManagersRoom} onSave={(data, seconds) => setVoiceClip({ data, seconds: seconds ?? 1 })} />
         <Btn className="size-11 shrink-0 px-0" tone="clinic" disabled={sending || (!text.trim() && !voiceClip)} onClick={() => void sendMessage()} aria-label="Send message"><Send className="size-4" /></Btn>
       </div>
       <p className="mt-1 text-[10px] text-muted">Voice notes are free. File and photo attachments are unavailable.</p>
