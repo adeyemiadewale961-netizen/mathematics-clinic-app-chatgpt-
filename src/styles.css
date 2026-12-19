@@ -129,3 +129,18 @@ body {
   user-select: text;
   touch-action: manipulation;
 }
+
+
+/* High-contrast home service tiles: deep surfaces in the light theme, white surfaces in the dark theme. */
+.mc-home-service-tile {
+  color: #ffffff;
+  background: #174b36;
+  border: 3px solid #0d3827;
+  box-shadow: 0 2px 0 rgb(13 56 39 / 22%);
+}
+html[data-theme="soft"] .mc-home-service-tile {
+  color: #111827;
+  background: #ffffff;
+  border: 1px solid #ffffff;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 22%);
+}
