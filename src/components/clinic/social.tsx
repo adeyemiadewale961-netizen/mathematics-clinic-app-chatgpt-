@@ -1066,6 +1066,35 @@ function profileGender(value: string | undefined) {
   return "Prefer not to say";
 }
 
+
+async function makeCroppedProfilePhoto(file: File, zoom: number, offset: { x: number; y: number }): Promise<File> {
+  const url = URL.createObjectURL(file);
+  try {
+    const image = new Image();
+    image.src = url;
+    await new Promise<void>((resolve, reject) => {
+      image.onload = () => resolve();
+      image.onerror = () => reject(new Error("The selected picture could not be opened."));
+    });
+    const size = 512;
+    const baseScale = Math.max(size / image.naturalWidth, size / image.naturalHeight);
+    const scale = baseScale * zoom;
+    const cropSize = size / scale;
+    const centerX = Math.max(cropSize / 2, Math.min(image.naturalWidth - cropSize / 2, image.naturalWidth / 2 - offset.x / scale));
+    const centerY = Math.max(cropSize / 2, Math.min(image.naturalHeight - cropSize / 2, image.naturalHeight / 2 - offset.y / scale));
+    const canvas = document.createElement("canvas");
+    canvas.width = size;
+    canvas.height = size;
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("Picture cropping is not available on this device.");
+    context.drawImage(image, centerX - cropSize / 2, centerY - cropSize / 2, cropSize, cropSize, 0, 0, size, size);
+    const blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob(value => value ? resolve(value) : reject(new Error("The cropped picture could not be prepared.")), "image/jpeg", 0.86));
+    return new File([blob], "mathematics-clinic-profile.jpg", { type: "image/jpeg", lastModified: Date.now() });
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
 export function ProfileScreen() {
   const me = useClinic((state) => state.me());
   const logout = useClinic((state) => state.logout);
@@ -1087,6 +1116,14 @@ export function ProfileScreen() {
   const [detailsMessage, setDetailsMessage] = useState("");
   const [detailsError, setDetailsError] = useState("");
   const [profileImageFile, setProfileImageFile] = useState<File | null>(null);
+  const [profileImageUrl, setProfileImageUrl] = useState("");
+  const [profileCropZoom, setProfileCropZoom] = useState(1);
+  const [profileCropOffset, setProfileCropOffset] = useState({ x: 0, y: 0 });
+  const cropDrag = useRef<{ x: number; y: number; offsetX: number; offsetY: number } | null>(null);
+  const profileFileInput = useRef<HTMLInputElement | null>(null);
+  const [photoPin, setPhotoPin] = useState("");
+  const [photoPinVerified, setPhotoPinVerified] = useState(false);
+  const [photoPinBusy, setPhotoPinBusy] = useState(false);
   const [profileImageBusy, setProfileImageBusy] = useState(false);
   const [profileImageMessage, setProfileImageMessage] = useState("");
   const [phoneNew, setPhoneNew] = useState(me?.phone ?? "");
@@ -1206,7 +1243,7 @@ export function ProfileScreen() {
     if (!profileImageFile) return;
     setProfileImageBusy(true); setProfileImageMessage("");
     try {
-      const result = await uploadClinicProfilePhoto(profileImageFile);
+      const croppedFile = await makeCroppedProfilePhoto(profileImageFile, profileCropZoom, profileCropOffset);\n      const result = await uploadClinicProfilePhoto(croppedFile);
       useClinic.setState((state) => ({
         people: state.people.map((person) => person.id === me.id
           ? { ...person, photo: result.profile_photo_url, photoStage: "drive", photoNote: "Stored securely in your connected Google Drive." }
@@ -1399,12 +1436,66 @@ export function ProfileScreen() {
 
       {view === "photo" ? (
         <Card>
-          <div className="flex items-center gap-3"><img src={me.photo} alt="" className="size-20 rounded-full border border-line object-cover" /><div><p className="font-semibold">Current picture</p><p className="text-xs text-muted">Your picture is stored in private account storage. Only signed-in app sessions receive a temporary display link.</p></div></div>
-          <label className="mt-4 block text-sm font-semibold">Choose a new picture
-            <input className="mt-2 block w-full text-sm" type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => setProfileImageFile(event.target.files?.[0] ?? null)} />
-          </label>
+          <div className="flex items-center gap-3"><img src={me.photo} alt="" className="size-20 rounded-full border border-line object-cover" /><div><p className="font-semibold">Current picture</p><p className="text-xs text-muted">Your picture is stored privately. You can crop and position the replacement before saving it.</p></div></div>
+          {!photoPinVerified ? (
+            <div className="mt-4 rounded-2xl border border-line p-4">
+              <p className="font-bold">Verify your Clinic PIN first</p>
+              <p className="mt-1 text-sm text-muted">Your PIN is required before the phone's photo picker can open.</p>
+              <Field className="mt-3" type="password" inputMode="numeric" maxLength={4} value={photoPin} onChange={event => setPhotoPin(event.target.value.replace(/\D/g, "").slice(0, 4))} placeholder="Four-digit Clinic PIN" />
+              <Btn className="mt-3 w-full" disabled={photoPinBusy || photoPin.length !== 4} onClick={() => void (async () => {
+                setPhotoPinBusy(true);
+                const valid = await useClinic.getState().verifyPin(me.id, photoPin);
+                setPhotoPinBusy(false);
+                if (valid) { setPhotoPin(""); setPhotoPinVerified(true); }
+                else setProfileImageMessage("The PIN could not be verified. Please try again.");
+              })()}>{photoPinBusy ? "Verifying…" : "Verify PIN"}</Btn>
+            </div>
+          ) : (
+            <>
+              <input ref={profileFileInput} className="hidden" type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => {
+                const file = event.target.files?.[0] ?? null;
+                setProfileImageFile(file);
+                setProfileImageUrl(file ? URL.createObjectURL(file) : "");
+                setProfileCropZoom(1);
+                setProfileCropOffset({ x: 0, y: 0 });
+                setProfileImageMessage("");
+                event.target.value = "";
+              }} />
+              <Btn className="mt-4 w-full" tone="ghost" onClick={() => profileFileInput.current?.click()}>{profileImageFile ? "Choose a different picture" : "Open photo gallery"}</Btn>
+              {profileImageUrl ? (
+                <div className="mt-4">
+                  <p className="mb-2 text-sm font-bold">Crop and position your picture</p>
+                  <div
+                    className="relative mx-auto size-64 touch-none overflow-hidden rounded-full border-4 border-clinic bg-black"
+                    onPointerDown={event => { event.currentTarget.setPointerCapture(event.pointerId); cropDrag.current = { x: event.clientX, y: event.clientY, offsetX: profileCropOffset.x, offsetY: profileCropOffset.y }; }}
+                    onPointerMove={event => {
+                      if (!cropDrag.current) return;
+                      const limit = 128 * (profileCropZoom - 1);
+                      setProfileCropOffset({
+                        x: Math.max(-limit, Math.min(limit, cropDrag.current.offsetX + event.clientX - cropDrag.current.x)),
+                        y: Math.max(-limit, Math.min(limit, cropDrag.current.offsetY + event.clientY - cropDrag.current.y)),
+                      });
+                    }}
+                    onPointerUp={() => { cropDrag.current = null; }}
+                    onPointerCancel={() => { cropDrag.current = null; }}
+                    aria-label="Drag to reposition your profile picture"
+                  >
+                    <img src={profileImageUrl} alt="Crop preview" draggable={false} className="pointer-events-none absolute inset-0 h-full w-full select-none object-cover"
+                      style={{ transform: `translate(${profileCropOffset.x}px, ${profileCropOffset.y}px) scale(${profileCropZoom})` }} />
+                    <span className="pointer-events-none absolute inset-0 rounded-full ring-2 ring-white/70" />
+                  </div>
+                  <p className="mt-2 text-center text-xs text-muted">Drag the picture to reposition it. The circular frame shows exactly what will be saved.</p>
+                  <label className="mt-4 block text-sm font-semibold">Zoom
+                    <input className="mt-2 w-full accent-clinic" type="range" min="1" max="3" step="0.05" value={profileCropZoom} onChange={event => setProfileCropZoom(Number(event.target.value))} />
+                    <span className="text-xs text-muted">{profileCropZoom.toFixed(2)}×</span>
+                  </label>
+                  <Btn className="mt-3 w-full" tone="ghost" onClick={() => { setProfileCropZoom(1); setProfileCropOffset({ x: 0, y: 0 }); }}>Reset crop</Btn>
+                </div>
+              ) : null}
+            </>
+          )}
           {profileImageMessage ? <p role="status" className="mt-3 text-sm text-muted">{profileImageMessage}</p> : null}
-          <Btn className="mt-3 w-full" disabled={!profileImageFile || profileImageBusy} onClick={() => void savePhoto()}>{profileImageBusy ? "Submitting…" : "Save new picture"}</Btn>
+          <Btn className="mt-3 w-full" disabled={!photoPinVerified || !profileImageFile || profileImageBusy} onClick={() => void savePhoto()}>{profileImageBusy ? "Saving picture…" : "Confirm crop and save picture"}</Btn>
         </Card>
       ) : null}
 
