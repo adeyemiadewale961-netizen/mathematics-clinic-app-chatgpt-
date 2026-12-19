@@ -19,7 +19,9 @@ export function ChatHome() {
   const push = useClinic((state) => state.push);
   useEffect(() => {
     if (!me) return;
-    if (me.role === "student" || me.role === "teacher" || me.role === "parent") push({ name: "assoc", id: me.role });
+    const managementRoles = ["director", "lead", "lead_admin", "admin", "manager"];
+    if (managementRoles.includes(me.role)) push({ name: "assoc", id: "managers" });
+    else if (me.role === "student" || me.role === "teacher" || me.role === "parent") push({ name: "assoc", id: me.role });
     else push({ name: "associations" });
   }, [me?.id, me?.role, push]);
   return <div className="rounded-2xl border border-line bg-card p-5 text-center text-sm text-muted">Opening your Maths Room…</div>;
@@ -1800,6 +1802,8 @@ export function AssocScreen({ id }: { id: string }) {
   const me = useClinic((s) => s.me());
   const isStaffDirect = id.startsWith("staff:");
   const isManagersRoom = id === "managers" || id.startsWith("managers:");
+  const isMathRoom = id === "student" || id === "teacher" || id === "parent";
+  const isManagement = ["director", "lead", "lead_admin", "admin", "manager"].includes(me?.role ?? "");
   const assoc = ASSOCS.find((item) => item.id === id);
   const [messages, setMessages] = useState<AssociationMessage[]>([]);
   const [conversationId, setConversationId] = useState("");
@@ -1903,11 +1907,11 @@ export function AssocScreen({ id }: { id: string }) {
     } finally { setSending(false); }
   };
 
-  if (!me || ((isStaffDirect || isManagersRoom) ? me.role !== "lead" : !canAccessAssociation(me.role, id, Boolean(me.subAdmin)))) return <Card>This association is not available to your account.</Card>;
-  if (!assoc && !isStaffDirect && !isManagersRoom) return <Card>Association not found.</Card>;
+  if (!me || ((isStaffDirect || isManagersRoom) ? !isManagement : !canAccessAssociation(me.role, id, Boolean(me.subAdmin)))) return <Card>This chat is not available to your account.</Card>;
+  if (!assoc && !isStaffDirect && !isManagersRoom) return <Card>Chat room not found.</Card>;
   return (
     <div className="flex h-[calc(100dvh-190px)] min-h-[420px] flex-col">
-      <div className="border-b border-line pb-3"><h2 className="font-display text-2xl text-navy">{isStaffDirect ? "Private management chat" : id.startsWith("managers:") ? "Managers Association — Department Room" : assoc?.title}</h2></div>
+      <div className="border-b border-line pb-3"><h2 className="font-display text-2xl text-navy">{isStaffDirect ? "Private management chat" : isManagersRoom ? (id.startsWith("managers:") ? "Managers Association — Department Room" : "Managers Association · General Room") : isMathRoom ? "Math Room" : assoc?.title}</h2></div>
       {!broadcast?.is_live || !broadcast.youtube_video_id ? (
         <p className="shrink-0 text-xs text-muted">{broadcast?.scheduled_at && new Date(broadcast.scheduled_at).getTime() > Date.now() ? `Next live meeting: ${new Date(broadcast.scheduled_at).toLocaleString([], { weekday: "long", hour: "numeric", minute: "2-digit" })}` : "No live meeting now."}</p>
       ) : null}
