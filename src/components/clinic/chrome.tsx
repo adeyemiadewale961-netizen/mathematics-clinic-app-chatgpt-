@@ -595,7 +595,7 @@ export function Shell({ children }: { children: ReactNode }) {
               <div className="flex min-w-0 items-center gap-2">
                 <button aria-label="Mathematics Clinic settings" className="size-9 shrink-0 overflow-hidden rounded-xl bg-card"
                   onPointerDown={() => { staffTriggered.current = false; hold.current = window.setTimeout(() => { staffTriggered.current = true; setStaffHint(true); }, 2000); }}
-                  onPointerUp={(event) => { if (hold.current) window.clearTimeout(hold.current); }}
+                  onPointerUp={() => { if (hold.current) window.clearTimeout(hold.current); }}
                   onPointerLeave={() => { if (hold.current) window.clearTimeout(hold.current); }}
                   onClick={() => { if (!staffTriggered.current) push({ name: "settings" }); }}>
                   {screen.name === "home" ? (
@@ -732,7 +732,7 @@ export function Shell({ children }: { children: ReactNode }) {
               }
               if (start.current.lock === "x" && mainRef.current) mainRef.current.style.transform = `translate3d(${Math.max(-80, Math.min(80, dx))}px, 0, 0)`;
             }}
-            onPointerUp={() => {
+            onPointerUp={(event) => {
               if (start.current?.lock === "x") {
                 const dx = event.clientX - start.current.x;
                 if (dx > 56) goTab(-1);
