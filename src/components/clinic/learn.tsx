@@ -203,10 +203,11 @@ function HomeDashboard() {
   },[me?.id]);
 
   useEffect(() => {
-    if (!me || !supabase) return;
+    const client=supabase;
+    if (!me || !client) return;
     let active=true;
     const refreshUnreadChats=async()=>{
-      const {data,error}=await supabase.rpc("mc_list_unread_chat_rooms");
+      const {data,error}=await client.rpc("mc_list_unread_chat_rooms");
       if(active&&!error)setPendingChatMessages(Array.isArray(data)&&data.some((row:Record<string,unknown>)=>Number(row.unread_count)>0));
     };
     void refreshUnreadChats();
