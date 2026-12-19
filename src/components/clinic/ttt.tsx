@@ -584,7 +584,7 @@ export function TTTScreen() {
 /** Keeps reminders active while the user is on any Clinic screen. */
 export function TTTAlarmWatcher() {
   const me = useClinic((state) => state.me());
-  const [alarmPrompt, setAlarmPrompt] = useState<{id:string;day:number;hour:number;dueDate:string;task:string;target:string;busy:boolean;message:string}|null>(null);
+  const [alarmPrompt, setAlarmPrompt] = useState<{id:string;day:number;hour:number;dueDate:string;task:string;target:string;quietSchoolHours:boolean;busy:boolean;message:string}|null>(null);
   const [nativeAction,setNativeAction]=useState<{id:string;action:string}|null>(null);
   useEffect(() => {
     const client = supabase;
@@ -604,9 +604,9 @@ export function TTTAlarmWatcher() {
     alarmOwners.set(me.id, { name: "", slots });
     syncNativeTTTAlarms(me.id, slots);
     const onOpenPrompt = (event: Event) => {
-      const detail = (event as CustomEvent<{id?:string;day?:number;hour?:number;dueDate?:string;task?:string;target?:string}>).detail;
+      const detail = (event as CustomEvent<{id?:string;day?:number;hour?:number;dueDate?:string;task?:string;target?:string;quietSchoolHours?:boolean}>).detail;
       if (!detail || !detail.id || !Number.isInteger(detail.day) || !Number.isInteger(detail.hour)) return;
-      setAlarmPrompt({ id:detail.id, day:Number(detail.day), hour:Number(detail.hour), dueDate:detail.dueDate || new Date().toLocaleDateString("en-CA",{timeZone:"Africa/Lagos"}), task:detail.task || "your scheduled task", target:detail.target || "", busy:false, message:"" });
+      setAlarmPrompt({ id:detail.id, day:Number(detail.day), hour:Number(detail.hour), dueDate:detail.dueDate || new Date().toLocaleDateString("en-CA",{timeZone:"Africa/Lagos"}), task:detail.task || "your scheduled task", target:detail.target || "", quietSchoolHours:Boolean(detail.quietSchoolHours), busy:false, message:"" });
     };
     window.addEventListener("mc-ttt-open-prompt", onOpenPrompt);
     const onNativeReminder = (event: Event) => {
@@ -622,9 +622,10 @@ export function TTTAlarmWatcher() {
       const task=taskSlot?taskSlot.activity+(taskSlot.subject?" · "+taskSlot.subject:""):"your scheduled task";
       const todayKey=new Intl.DateTimeFormat("en-CA",{timeZone:"Africa/Lagos",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
       const dueDate=/^\\d{4}-\\d{2}-\\d{2}$/.test(suffix.slice(2).join("-"))?suffix.slice(2).join("-"):todayKey;
+      const quietSchoolHours=isTTTQuietSchoolHour(day,hour);
       if(detail.action==="open"||detail.action==="alarm"||detail.action==="triggered"||detail.alarm===true){
-        if(taskSlot)setAlarmPrompt({id:baseId,day,hour,dueDate,task,target:taskSlot.notes||"",busy:false,message:""});
-        if(detail.action==="open"&&!detail.ringing&&taskSlot&&"speechSynthesis" in window){
+        if(taskSlot)setAlarmPrompt({id:baseId,day,hour,dueDate,task,target:taskSlot.notes||"",quietSchoolHours,busy:false,message:""});
+        if(detail.action==="open"&&!detail.ringing&&!quietSchoolHours&&taskSlot&&"speechSynthesis" in window){
           window.speechSynthesis.cancel();
           const utterance=new SpeechSynthesisUtterance("It is time for "+taskSlot.activity+(taskSlot.subject?" "+taskSlot.subject:"")+". "+(taskSlot.notes?"Your target is "+taskSlot.notes+". ":"")+"Were you able to complete this task? Choose Yes, No or Snooze.");
           utterance.rate=0.9;window.speechSynthesis.speak(utterance);
@@ -640,17 +641,15 @@ export function TTTAlarmWatcher() {
         if(count>=3){
           nativeAlarmBridge()?.stopAlarm?.(baseId+"#snooze");
           nativeAlarmBridge()?.cancelNotification?.(baseId+"#snooze");
-          setAlarmPrompt({id:baseId,day,hour,dueDate,task,target:taskSlot?.notes||"",busy:false,message:"You have used all three snoozes for this task."});
+          setAlarmPrompt({id:baseId,day,hour,dueDate,task,target:taskSlot?.notes||"",quietSchoolHours,busy:false,message:"You have used all three snoozes for this task."});
           return;
         }
         try{localStorage.setItem(snoozeKey,String(count+1));}catch{}
         if(client&&navigator.onLine)void client.rpc("mc_ttt_snooze_alarm",{p_day:day,p_hour:hour,p_due_date:dueDate});
+        else queueTTT(ownerId,{kind:"response",values:{day_of_week:day,hour_of_day:hour,due_date:dueDate,response:"snooze"}});
         return;
       }
-      if(detail.action==="dismiss"){
-        setAlarmPrompt({id:baseId,day,hour,dueDate,task,target:taskSlot?.notes||"",busy:false,message:""});
-        setNativeAction({id:baseId,action:"no"});return;
-      }
+      if(detail.action==="dismiss")return;
       if(detail.action!=="missed")return;
       const key="mc-ttt-missed:"+baseId+":"+dueDate;
       try{
@@ -672,7 +671,7 @@ export function TTTAlarmWatcher() {
       if(!slot)return;
       const todayKey=new Intl.DateTimeFormat("en-CA",{timeZone:"Africa/Lagos",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
       const dueDate=/^\\d{4}-\\d{2}-\\d{2}$/.test(suffix.slice(2).join("-"))?suffix.slice(2).join("-"):todayKey;
-      setAlarmPrompt({id:baseId,day,hour,dueDate,task:slot.activity+(slot.subject?" · "+slot.subject:""),target:slot.notes||"",busy:false,message:""});
+      setAlarmPrompt({id:baseId,day,hour,dueDate,task:slot.activity+(slot.subject?" · "+slot.subject:""),target:slot.notes||"",quietSchoolHours:isTTTQuietSchoolHour(day,hour),busy:false,message:""});
       setNativeAction({id:baseId,action:detail.actionId});
     };
     let channel: ReturnType<NonNullable<typeof client>["channel"]> | null = null;
@@ -704,7 +703,7 @@ export function TTTAlarmWatcher() {
       if (now.getMinutes() !== 0) return;
       const today = now.getDay();
       const hour = now.getHours();
-      if (((today >= 1 && today <= 3) && hour >= 8 && hour < 14) || (today === 5 && hour >= 8 && hour < 13)) return;
+      if (isTTTQuietSchoolHour(today,hour)) return;
       const due = slots.find((slot) => slot.day_of_week === today && slot.hour_of_day === hour && slot.enabled && slot.activity.toLowerCase() !== "free time");
       if (!due || slotDone(due)) return;
       const localDate = new Intl.DateTimeFormat("en-CA",{timeZone:"Africa/Lagos",year:"numeric",month:"2-digit",day:"2-digit"}).format(now);
@@ -713,7 +712,7 @@ export function TTTAlarmWatcher() {
       const nextTask = slots.filter((item) => item.day_of_week === today && item.hour_of_day > hour && item.enabled).sort((a, b) => a.hour_of_day - b.hour_of_day)[0];
       const nextText = nextTask ? ` Next, ${nextTask.activity}${nextTask.subject ? " " + nextTask.subject : ""} is scheduled for ${hourLabel(nextTask.hour_of_day)}.` : "";
       const spoken = `It is time for ${due.activity}${due.subject ? " " + due.subject : ""}.${due.notes ? " Your target is " + due.notes + "." : ""} Were you able to complete this task? Choose Yes, No or Snooze.${nextText}`;
-      window.dispatchEvent(new CustomEvent("mc-ttt-open-prompt", { detail: { id: "mc-ttt-" + me.id + "-" + today + "-" + hour, day: today, hour, dueDate: now.toLocaleDateString("en-CA", { timeZone: "Africa/Lagos" }), task: due.activity + (due.subject ? " · " + due.subject : ""), target: due.notes || "" } }));
+      window.dispatchEvent(new CustomEvent("mc-ttt-open-prompt", { detail: { id: "mc-ttt-" + me.id + "-" + today + "-" + hour + "-" + localDate, day: today, hour, dueDate: localDate, task: due.activity + (due.subject ? " · " + due.subject : ""), target: due.notes || "", quietSchoolHours:false } }));
       if ("speechSynthesis" in window) {
         window.speechSynthesis.cancel();
         const utterance = new SpeechSynthesisUtterance(spoken);
@@ -795,9 +794,9 @@ export function TTTAlarmWatcher() {
     bridge?.cancelNotification?.(alarmPrompt.id+"#ring");
     const sound=(alarmPrompt.day+alarmPrompt.hour)%2===0?"/audio/ttt/multiplication-a.mp3":"/audio/ttt/multiplication-b.mp3";
     bridge?.scheduleNotificationEx?.(alarmPrompt.id+"#snooze",JSON.stringify({
-      at:Date.now()+5*60*1000,repeat:"none",alarm:true,title:"TTT alarm snoozed",
+      at:Date.now()+5*60*1000,repeat:"none",alarm:!alarmPrompt.quietSchoolHours,title:"TTT alarm snoozed",
       body:"Your task is still due: "+alarmPrompt.task+". Choose Yes or No when you are ready.",
-      sound,vibrate:false,ringSeconds:120,snoozeMinutes:5,snoozeLabel:"Snooze",dismissLabel:"No",openApp:true,
+      sound:alarmPrompt.quietSchoolHours?"silent":sound,vibrate:false,ringSeconds:alarmPrompt.quietSchoolHours?0:120,openApp:!alarmPrompt.quietSchoolHours,
       actions:[{id:"yes",label:"Yes"},{id:"no",label:"No"},{id:"snooze",label:"Snooze"}]
     }));
     try { localStorage.setItem("mc-ttt-snoozed-label:"+alarmPrompt.id+":"+alarmPrompt.dueDate,"Alarm snoozed"); } catch {}
