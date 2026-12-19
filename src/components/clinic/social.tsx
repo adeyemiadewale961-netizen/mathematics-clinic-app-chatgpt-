@@ -224,7 +224,7 @@ export function VoiceNote({ disabled, onSave, compact = false, voiceChanger = fa
         type="button"
         aria-label={on ? "Stop voice recording" : "Record voice note"}
         title="Tap to start or stop. Hold to record until you release."
-        className={compact ? "size-11 shrink-0 px-0" : ""}
+        className={compact ? "size-14 shrink-0 px-0 text-lg" : "min-h-14 min-w-14"}
         tone={on ? "miss" : "ghost"}
         onPointerDown={() => {
           holdStarted.current = false;
@@ -1954,7 +1954,7 @@ export function AssociationsScreen() {
 type ChatRoomMeeting={id:string;purpose:string;starts_at:string;leader_label:string;status:string};
 type ChatRoomSettings = {
   anonymous_mode:boolean; pinning_enabled:boolean; can_manage:boolean; admin_label_enabled:boolean;
-  chat_enabled:boolean; voice_enabled:boolean; speech_to_text_enabled:boolean;
+  chat_enabled:boolean; voice_enabled:boolean; speech_to_text_enabled:boolean; file_upload_enabled:boolean;
   student_chat_mode:"scheduled"|"always"|"off"; student_chat_start:string; student_chat_end:string;
 };
 type AssociationMessage = {
@@ -2127,7 +2127,7 @@ export function AssocScreen({ id }: { id: string }) {
       p_student_chat_mode:id==="student"?next.student_chat_mode:null,
       p_student_chat_start:id==="student"?next.student_chat_start:null,
       p_student_chat_end:id==="student"?next.student_chat_end:null,
-      p_admin_label_enabled:next.admin_label_enabled,
+      p_admin_label_enabled:next.admin_label_enabled,p_file_upload_enabled:next.file_upload_enabled,
     });
     if(result.error){setError(result.error.message);return;}
     setRoomSettings(result.data as ChatRoomSettings);
@@ -2262,6 +2262,7 @@ export function AssocScreen({ id }: { id: string }) {
         {roomSettings?.can_manage ? <div className="mt-2 flex flex-wrap items-center gap-2 border-t border-line pt-2 text-[11px]">
           <button onClick={()=>void setChatControls({chat_enabled:!roomSettings.chat_enabled})} className="rounded-full border border-line bg-card px-2 py-1 font-bold">{roomSettings.chat_enabled?"Chat: ON":"Chat: OFF"}</button>
           <button onClick={()=>void setChatControls({voice_enabled:!roomSettings.voice_enabled})} className="rounded-full border border-line bg-card px-2 py-1 font-bold">{roomSettings.voice_enabled?"Voice notes: ON":"Voice notes: OFF"}</button>
+          <button onClick={()=>void setChatControls({file_upload_enabled:!roomSettings.file_upload_enabled})} className={`rounded-full border px-2 py-1 font-bold ${roomSettings.file_upload_enabled?"border-emerald-500 bg-emerald-50 text-emerald-800":"border-amber-500 bg-amber-50 text-amber-900"}`}>{roomSettings.file_upload_enabled?"File uploads: ON":"File uploads: LOCKED"}</button>
           <button onClick={()=>void setChatControls({speech_to_text_enabled:!roomSettings.speech_to_text_enabled})} className="rounded-full border border-line bg-card px-2 py-1 font-bold">{roomSettings.speech_to_text_enabled?"Speak-to-type: ON":"Speak-to-type: OFF"}</button>
           <button onClick={()=>void setChatControls({admin_label_enabled:!roomSettings.admin_label_enabled})} className="rounded-full border border-line bg-card px-2 py-1 font-bold">{roomSettings.admin_label_enabled?"Admin label: ON":"Admin label: OFF"}</button>
           {id==="student" ? <>
@@ -2357,7 +2358,7 @@ export function AssocScreen({ id }: { id: string }) {
                 {message.pinned_for_me ? <p className="mb-1 text-[10px] font-bold">PINNED FOR YOU</p> : null}
                 {message.tag ? <p className="mb-1 inline-flex rounded bg-black/10 px-2 py-0.5 text-[10px] font-bold">{message.tag}</p> : null}
                 {message.body ? <p className="whitespace-pre-wrap break-words text-sm">{message.body}</p> : null}
-                {message.voice_url ? <audio controls preload="none" src={message.voice_url} className="mt-1 max-w-full" /> : null}
+                {message.voice_url ? <audio controls preload="none" src={message.voice_url} className="mt-2 min-h-12 w-full min-w-[230px] max-w-full rounded-lg" /> : null}
                 <p className={`mt-1 text-right text-[10px] ${anonymous ? "opacity-70" : mine ? "text-white/70" : "text-muted"}`}>{new Date(message.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}{message.starred ? " · ★" : ""}</p>
               </div>
             </div>
@@ -2366,15 +2367,15 @@ export function AssocScreen({ id }: { id: string }) {
         <div ref={listEnd} />
       </div>
       {error ? <p role="alert" className="mb-2 text-xs text-miss">{error}</p> : null}
-      {voiceClip ? <div className="mb-2 flex items-center justify-between rounded-xl bg-mist px-3 py-2 text-xs"><span>Voice note ready · {voiceClip.seconds}s · Free</span><button onClick={() => setVoiceClip(null)} className="font-bold text-miss">Remove</button></div> : null}
+      {voiceClip ? <div className="mb-2 flex items-center justify-between rounded-xl bg-mist px-3 py-2 text-xs"><span>Voice note ready · {voiceClip.seconds}s</span><button onClick={() => setVoiceClip(null)} className="font-bold text-miss">Remove</button></div> : null}
       {!canCompose ? <p className="shrink-0 rounded-xl border border-amber-300 bg-amber-50 p-2 text-xs font-semibold text-amber-950">{!studentChatOpen ? "Math Room messaging is open daily from "+String(roomSettings?.student_chat_start??"17:00").slice(0,5)+" to "+String(roomSettings?.student_chat_end??"18:00").slice(0,5)+" Nigeria time." : "Messaging has been paused by the administrator."}</p> : null}
       <div className="sticky bottom-0 flex items-end gap-2 border-t border-line bg-paper pt-3">
-        <Field disabled={!canCompose} value={text} onChange={(event) => setText(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void sendMessage(); } }} placeholder="Message" aria-label="Message" />
+        <textarea disabled={!canCompose} value={text} onChange={(event) => setText(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void sendMessage(); } }} placeholder="Write your message…" aria-label="Message" rows={2} className="min-h-14 max-h-36 min-w-0 flex-1 resize-y rounded-xl border-2 border-line bg-card px-3 py-3 text-base text-ink outline-none focus:border-clinic focus:ring-2 focus:ring-clinic/20" />
         {roomSettings?.speech_to_text_enabled!==false ? <SpeechToTextButton onTranscript={(words) => setText((current) => current ? current + " " + words : words)} /> : null}
         <VoiceNote compact disabled={!canCompose || roomSettings?.voice_enabled===false} voiceChanger={isManagement && !isStaffDirect && !isManagersRoom} onSave={(data, seconds) => setVoiceClip({ data, seconds: seconds ?? 1 })} />
-        <Btn className="size-11 shrink-0 px-0" tone="clinic" disabled={!canCompose || sending || (!text.trim() && !voiceClip)} onClick={() => void sendMessage()} aria-label="Send message"><Send className="size-4" /></Btn>
+        <Btn className="size-12 shrink-0 px-0 !bg-amber-400 !text-slate-950 shadow-md ring-2 ring-amber-200 hover:!bg-amber-300" disabled={!canCompose || sending || (!text.trim() && !voiceClip)} onClick={() => void sendMessage()} aria-label="Send message"><Send className="size-5" /></Btn>
       </div>
-      <p className="mt-1 text-[10px] text-muted">Voice notes are free. File and photo attachments are unavailable.</p>
+      <p className="mt-1 rounded-lg border border-amber-400 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-950">File upload is locked by the admin.</p>
       </>}
     </div>
   );
