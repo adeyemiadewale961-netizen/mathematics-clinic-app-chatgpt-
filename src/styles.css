@@ -109,3 +109,23 @@ html, body, #root, #app, .clinic-app, body * {
   user-select: text;
   -webkit-touch-callout: default;
 }
+
+
+/* Keep focused typing controls visible above the Android/iOS soft keyboard. */
+html, body, #root, #app {
+  min-height: 100%;
+  scroll-padding-block-end: 45vh;
+}
+body {
+  min-height: 100dvh;
+  overscroll-behavior-y: contain;
+}
+:where(input, textarea, select, [contenteditable="true"], [contenteditable=""]) {
+  scroll-margin-block: 1rem 45vh;
+  scroll-padding-block-end: 45vh;
+}
+:where(textarea, input, [contenteditable="true"], [contenteditable=""]) {
+  -webkit-user-select: text;
+  user-select: text;
+  touch-action: manipulation;
+}
