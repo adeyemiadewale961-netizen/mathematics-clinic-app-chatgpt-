@@ -2540,7 +2540,7 @@ export function AssocScreen({ id }: { id: string }) {
     const selected = messages.filter((item) => selectedMessageIds.includes(item.id));
     const body = selected.map((item) => item.body?.trim()).filter(Boolean).join("\\n\\n");
     if (!body) { setError("The selected messages do not contain shareable text."); return; }
-    const shareText = body + "\\n\\nMathematics Clinic: https://mathematicsclinic.app";
+    const shareText = body + "\\n\\nMathematics Clinic: https://adeyemiadewale961-netizen.github.io/mathematics-clinic-app-chatgpt-/";
     try {
       if (navigator.share) await navigator.share({ title: "Mathematics Clinic messages", text: shareText });
       else { await navigator.clipboard.writeText(shareText); setError("Share options are unavailable on this device; the selected text and app link were copied."); }
@@ -2666,7 +2666,7 @@ export function AssocScreen({ id }: { id: string }) {
             <div key={message.id} id={"mc-message-"+message.id} className={mine ? "flex justify-end" : "flex justify-start"}>
               <div
                 onPointerDown={() => { if (multiSelectMode) return; if (pressTimer.current !== null) window.clearTimeout(pressTimer.current); pressTimer.current = window.setTimeout(() => setSelectedMessageId(message.id), 500); }}
-                onClick={() => { if (multiSelectMode) toggleMultiSelect(message.id); }}
+                onClick={(event) => { if (multiSelectMode) { const target = event.target as HTMLElement; if (target.closest("button, a, audio, input, textarea, select")) return; toggleMultiSelect(message.id); } }}
 
                 onPointerUp={() => { if (pressTimer.current !== null) window.clearTimeout(pressTimer.current); pressTimer.current = null; }}
                 onPointerLeave={() => { if (pressTimer.current !== null) window.clearTimeout(pressTimer.current); pressTimer.current = null; }}
