@@ -151,19 +151,23 @@ Deno.serve(async (request: Request) => {
     if(!ownAccount||ownAccount.account_role!=="parent"||ownAccount.account_status!=="active")return reply({error:"Only an active parent account can assign a child task."},403);
     const childId=asText(body.child_clinic_id,32).toUpperCase();
     const title=asText(body.title,120),instructions=asText(body.instructions,2000);
+    const dueAtText=asText(body.due_at,64);
+    const dueAt=dueAtText?new Date(dueAtText):null;
     if(title.length<2)return reply({error:"Enter a task title."},400);
+    if(!dueAt||Number.isNaN(dueAt.getTime()))return reply({error:"Choose when this task is due."},400);
+    if(dueAt.getTime()<Date.now()-60_000)return reply({error:"Choose a future task time."},400);
     const {data:link}=await admin.from("mc_parent_child_links").select("child_clinic_id").eq("parent_clinic_id",ownAccount.clinic_id).eq("child_clinic_id",childId).maybeSingle();
     if(!link)return reply({error:"You can only assign tasks to a child linked to your account."},403);
-    const {data:task,error}=await admin.from("mc_parent_tasks").insert({parent_clinic_id:ownAccount.clinic_id,child_clinic_id:childId,title,instructions}).select("id,title,instructions,created_at,completed_at").single();
+    const {data:task,error}=await admin.from("mc_parent_tasks").insert({parent_clinic_id:ownAccount.clinic_id,child_clinic_id:childId,title,instructions,due_at:dueAt.toISOString()}).select("id,title,instructions,created_at,due_at,completed_at").single();
     if(error||!task)return reply({error:"The task could not be assigned."},503);
     const {data:identity}=await admin.from("mc_clinic_auth_identities").select("user_id").eq("clinic_id",childId).limit(1).maybeSingle();
-    if(identity?.user_id)await notifyUser(identity.user_id,"New task from your parent",title+(instructions?" — "+instructions:""),{type:"parent_task",task_id:task.id},"parent-task:"+task.id);
+    if(identity?.user_id)await notifyUser(identity.user_id,"New task from your parent",title+(instructions?" — "+instructions:"")+" · Due "+dueAt.toLocaleString("en-NG",{timeZone:"Africa/Lagos"}),{type:"parent_task",task_id:task.id,due_at:dueAt.toISOString()},"parent-task:"+task.id);
     return reply({ok:true,task,message:"Task added to the child's Parents area."});
   }
 
   if (body.action === "list_parent_tasks") {
     if(!ownAccount||!["parent","student"].includes(ownAccount.account_role))return reply({error:"Only parents and students can view family tasks."},403);
-    let query=admin.from("mc_parent_tasks").select("id,parent_clinic_id,child_clinic_id,title,instructions,created_at,completed_at");
+    let query=admin.from("mc_parent_tasks").select("id,parent_clinic_id,child_clinic_id,title,instructions,created_at,due_at,completed_at");
     query=ownAccount.account_role==="student"?query.eq("child_clinic_id",ownAccount.clinic_id):query.eq("parent_clinic_id",ownAccount.clinic_id);
     const {data,error}=await query.order("created_at",{ascending:false}).limit(100);
     if(error)return reply({error:"Parent tasks could not be loaded."},503);
