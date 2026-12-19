@@ -2295,7 +2295,7 @@ export function AssocScreen({ id }: { id: string }) {
           <label className="mt-2 block text-xs font-semibold">Purpose of the meeting</label>
           <textarea value={meetingPurpose} onChange={(event)=>setMeetingPurpose(event.target.value)} maxLength={500} rows={3} className="mt-1 w-full rounded-xl border border-line bg-paper p-2 text-sm" placeholder="What will this meeting discuss?"/>
           <label className="mt-2 block text-xs font-semibold">Meeting date and time</label>
-          <input type="datetime-local" value={meetingAt} min={new Date().toISOString().slice(0,16)} onChange={(event)=>setMeetingAt(event.target.value)} className="mt-1 min-h-11 w-full rounded-xl border border-line bg-paper px-3 text-sm"/>
+          <input type="datetime-local" value={meetingAt} min={new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,16)} onChange={(event)=>setMeetingAt(event.target.value)} className="mt-1 min-h-11 w-full rounded-xl border border-line bg-paper px-3 text-sm"/>
           <label className="mt-2 block text-xs font-semibold">Person leading the meeting</label>
           <input value={meetingLeader} onChange={(event)=>setMeetingLeader(event.target.value)} maxLength={120} className="mt-1 min-h-11 w-full rounded-xl border border-line bg-paper px-3 text-sm" placeholder="Name or title, e.g. MC-T"/>
           <button disabled={meetingBusy||meetingPurpose.trim().length<3||!meetingAt||meetingLeader.trim().length<2} onClick={()=>void scheduleRoomMeeting()} className="mt-3 min-h-11 w-full rounded-xl bg-clinic px-3 text-sm font-bold text-white">{meetingBusy?"Scheduling…":"Schedule meeting and notify the room"}</button>
