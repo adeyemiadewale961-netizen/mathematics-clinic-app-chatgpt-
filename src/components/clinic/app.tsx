@@ -5,7 +5,7 @@ import { MultiplicationChallenge } from "@/components/clinic/multiplication";
 import { useClinic } from "@/lib/clinic/store";
 import { supabase } from "@/lib/auth/supabase-client";
 import { registerOneSignalIdentity } from "@/lib/clinic/onesignal";
-import { TTTAlarmWatcher } from "@/components/clinic/ttt";
+import { TTTAlarmWatcher, TTTScreen } from "@/components/clinic/ttt";
 import { YoutubeSubscriptionInvite } from "@/components/clinic/youtube-subscription-invite";
 
 const AdminScreen = lazy(() => import("@/components/clinic/admin").then(m => ({ default: m.AdminScreen })));
