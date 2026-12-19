@@ -49,6 +49,51 @@ Deno.serve(async (request: Request) => {
   const code = url.searchParams.get("code");
   const state = url.searchParams.get("state");
   const providerError = url.searchParams.get("error");
+  const service = url.searchParams.get("service");
+
+  if (service === "youtube") {
+    if (providerError) return page("YouTube account connection was cancelled. You can close this page.", 400);
+    if (!code || !state || state.length > 256) return page("The YouTube sign-in response was incomplete. Start again from the Director Lead Desk.", 400);
+    const stateHash = await sha256(state);
+    const { data: stateRow } = await admin.from("mc_youtube_oauth_states")
+      .select("requested_by").eq("state_hash", stateHash).is("consumed_at", null)
+      .gt("expires_at", new Date().toISOString()).maybeSingle();
+    if (!stateRow?.requested_by) return page("This YouTube sign-in link has expired or was already used. Start again.", 400);
+    const { data: consumed } = await admin.from("mc_youtube_oauth_states").update({ consumed_at: new Date().toISOString() })
+      .eq("state_hash", stateHash).is("consumed_at", null).select("requested_by").maybeSingle();
+    if (!consumed) return page("This YouTube sign-in link has expired or was already used. Start again.", 400);
+    const { data: roleRows } = await admin.from("user_roles").select("role").eq("user_id", consumed.requested_by);
+    const { data: identityRows } = await admin.from("mc_clinic_auth_identities").select("clinic_id").eq("user_id", consumed.requested_by);
+    const clinicIds = (identityRows ?? []).map((row: {clinic_id:string}) => row.clinic_id);
+    const { data: accounts } = clinicIds.length
+      ? await admin.from("mc_clinic_accounts").select("account_role").in("clinic_id", clinicIds)
+      : { data: [] };
+    const allowed = (roleRows ?? []).some((row: {role:string}) => ["director","admin","lead_admin","lead","manager"].includes(String(row.role).toLowerCase()))
+      || (accounts ?? []).some((row: {account_role:string}) => ["director","admin","lead_admin","lead","manager"].includes(String(row.account_role).toLowerCase()));
+    if (!allowed) return page("Only an authorised Mathematics Clinic administrator can connect the YouTube account.", 403);
+    const tokenResponse = await fetch("https://oauth2.googleapis.com/token", {
+      method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ code, client_id: clientId, client_secret: clientSecret, redirect_uri: redirectUri, grant_type: "authorization_code" }),
+    });
+    const tokenData = await tokenResponse.json().catch(() => ({})) as {access_token?:string;refresh_token?:string;error?:string};
+    if (!tokenResponse.ok || !tokenData.access_token || !tokenData.refresh_token) return page("Google did not return a usable offline YouTube permission. Revoke the previous Mathematics Clinic Google permission and reconnect, choosing the correct channel account.", 502);
+    const profileResponse = await fetch("https://www.googleapis.com/oauth2/v2/userinfo", { headers: { Authorization: `Bearer ${tokenData.access_token}` } });
+    const profile = await profileResponse.json().catch(() => ({})) as {email?:string};
+    if (!profileResponse.ok || !profile.email) return page("The Google account email could not be confirmed.", 502);
+    const channelResponse = await fetch("https://www.googleapis.com/youtube/v3/channels?part=id,snippet&mine=true", { headers: { Authorization: `Bearer ${tokenData.access_token}` } });
+    const channelData = await channelResponse.json().catch(() => ({})) as {items?:Array<{id?:string;snippet?:{title?:string}}>;error?:{message?:string}};
+    if (!channelResponse.ok || !channelData.items?.[0]?.id) return page(channelData.error?.message || "This Google account does not have an accessible YouTube channel, or YouTube Data API v3 is not enabled in the Google Cloud project.", 502);
+    const channel = channelData.items[0];
+    const encrypted = await encryptToken(tokenData.refresh_token, encryptionKey);
+    const { error: saveYoutubeError } = await admin.from("mc_youtube_live_connection").upsert({
+      singleton: true, google_email: profile.email, channel_id: channel.id,
+      channel_title: channel.snippet?.title || "YouTube channel",
+      refresh_token_ciphertext: encrypted.ciphertext, encryption_iv: encrypted.iv,
+      connected_by: consumed.requested_by, updated_at: new Date().toISOString(),
+    }, { onConflict: "singleton" });
+    if (saveYoutubeError) return page("YouTube permission was granted, but the encrypted connection could not be saved.", 503);
+    return page(`YouTube Live is connected to ${channel.snippet?.title || profile.email}. Return to Mathematics Clinic and create your stream from the Director Lead Desk.`);
+  }
 
   if (providerError) return page("Google sign-in was cancelled. You can close this page.", 400);
 
