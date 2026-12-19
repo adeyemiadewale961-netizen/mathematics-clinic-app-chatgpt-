@@ -332,6 +332,37 @@ Deno.serve(async (req: Request) => {
     });
   }
 
+  if (action === "delete_care_request") {
+    const requestId = String(form.get("request_id") ?? "").trim();
+    if (!requestId) return json({ error: "A Customer Care message ID is required." }, 400);
+    const { data: request } = await admin.from("mc_counseling_requests")
+      .select("id,user_id,voice_path,staff_voice_path").eq("id", requestId).maybeSingle();
+    if (!request) return json({ error: "Customer Care message not found." }, 404);
+    if (request.user_id !== user.id && !staff) return json({ error: "Only the sender or authorised staff can delete this message." }, 403);
+    const paths = [request.voice_path, request.staff_voice_path].filter((path): path is string => Boolean(path));
+    let token: string | null = null;
+    for (const path of paths) {
+      const driveFileId = path.split("/").at(-1)?.replace(/^drive:/, "") ?? "";
+      if (path.includes("/drive:") && driveFileId) {
+        const { data: asset } = await admin.from("mc_chat_voice_drive_assets")
+          .select("drive_file_id").eq("drive_file_id", driveFileId).is("deleted_at", null).maybeSingle();
+        if (asset) {
+          token ??= await driveToken(admin);
+          const deleted = await fetch("https://www.googleapis.com/drive/v3/files/" + asset.drive_file_id, {
+            method: "DELETE", headers: { Authorization: "Bearer " + token },
+          });
+          if (!deleted.ok && deleted.status !== 404) return json({ error: "A voice note could not be deleted from Google Drive." }, 502);
+          await admin.from("mc_chat_voice_drive_assets").update({ deleted_at: new Date().toISOString() }).eq("drive_file_id", driveFileId);
+        }
+      } else if (path) {
+        await admin.storage.from("mc-chat-voice").remove([path]);
+      }
+    }
+    const { error: deleteError } = await admin.from("mc_counseling_requests").delete().eq("id", requestId);
+    if (deleteError) return json({ error: "The Customer Care message could not be deleted." }, 500);
+    return json({ ok: true });
+  }
+
   if (action === "delete_chat_voice") {
     const voicePath = String(form.get("voice_path") ?? "").trim();
     const driveFileId = voicePath.split("/").at(-1)?.replace(/^drive:/, "") ?? "";
