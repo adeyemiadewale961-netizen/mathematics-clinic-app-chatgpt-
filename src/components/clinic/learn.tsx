@@ -841,7 +841,7 @@ export function VideoScreen({ youtubeId, title, audioOverrideEnabled = false }: 
         if ((result.coins_awarded ?? 0) > 0) setWatchStatus("80% reached — lesson coin reward earned.");
         if (result.completed) {
           markWatched(youtubeId);
-          setWatchStatus("Lesson fully completed — +"+String(result.points_awarded ?? 0)+" points.");
+          setWatchStatus("Completed watch #"+String(result.watch_count ?? watchCount+1)+" — +"+String(result.points_awarded ?? 0)+" points.");
           window.dispatchEvent(new Event("mc-lesson-watch-updated"));
         }
       });
