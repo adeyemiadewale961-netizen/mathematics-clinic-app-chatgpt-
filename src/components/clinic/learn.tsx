@@ -315,7 +315,7 @@ function HomeDashboard() {
         {bannerYoutubeId ? (
           <button
             type="button"
-            className="flex w-full items-center gap-3 overflow-hidden rounded-2xl border border-line bg-card p-2 text-left"
+            className="flex w-full items-center gap-3 overflow-hidden rounded-2xl border-[5px] border-clinic ring-4 ring-amber-400 bg-card p-2 text-left shadow-xl"
             aria-label={`Play full advert: ${bannerTitle}. Swipe left for the next item or right for the previous item.`}
             onPointerDown={(event) => {
               advertSwipeStart.current = event.clientX;
