@@ -703,7 +703,7 @@ export async function loadClinicDriveProfilePhoto(): Promise<string> {
   return URL.createObjectURL(blob);
 }
 
-async function clinicDriveChatVoiceRequest(action: "upload_chat_voice" | "get_chat_voice" | "delete_chat_voice", fields: Record<string, string>, file?: Blob) {
+async function clinicDriveChatVoiceRequest(action: "upload_chat_voice" | "get_chat_voice" | "delete_chat_voice" | "delete_care_request", fields: Record<string, string>, file?: Blob) {
   if (!supabase) throw new Error("Google Drive voice-note service is not configured.");
   const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
   if (sessionError) throw sessionError;
@@ -740,5 +740,10 @@ export async function loadClinicChatVoice(roomId: string, voicePath: string): Pr
 
 export async function deleteClinicChatVoice(voicePath: string): Promise<void> {
   const response = await clinicDriveChatVoiceRequest("delete_chat_voice", { voice_path: voicePath });
+  await response.json().catch(() => ({}));
+}
+
+export async function deleteClinicCareRequest(requestId: string): Promise<void> {
+  const response = await clinicDriveChatVoiceRequest("delete_care_request", { request_id: requestId });
   await response.json().catch(() => ({}));
 }
