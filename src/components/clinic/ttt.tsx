@@ -51,12 +51,16 @@ function syncNativeTTTAlarms(userId: string, slots: Slot[], learnerName?: string
   const bridge = nativeAlarmBridge();
   if (!bridge?.getAlarmSupport || !bridge.scheduleNotificationEx) return;
   const support = bridge.getAlarmSupport();
+  if (support === "needs_exact_alarm") { bridge.requestExactAlarms?.(); return; }
+  if (support === "needs_notification_permission") { bridge.requestNotificationPermission?.(); return; }
   if (support !== "ready") return;
   const prefix = "mc-ttt-" + userId + "-";
   const now = new Date();
   // Only schedule tasks the learner or guardian actually saved. Never invent hourly check-ins.
   const activeSlots = slots.filter((slot) =>
     slot.enabled && slot.activity.trim() && slot.activity.toLowerCase() !== "free time"
+    && !((slot.day_of_week >= 1 && slot.day_of_week <= 3 && slot.hour_of_day >= 8 && slot.hour_of_day < 14)
+      || (slot.day_of_week === 5 && slot.hour_of_day >= 8 && slot.hour_of_day < 13))
   ).sort((a, b) => a.day_of_week - b.day_of_week || a.hour_of_day - b.hour_of_day);
   const validIds = new Set(activeSlots.map((slot) => prefix + slot.day_of_week + "-" + slot.hour_of_day));
   try {
