@@ -776,6 +776,18 @@ export function TTTAlarmWatcher() {
     window.dispatchEvent(new Event("mc-notifications-updated"));
     void data;
   };
+  useEffect(()=>{
+    const onSnoozeFromNotification=(event:Event)=>{
+      const detail=(event as CustomEvent<{day?:number;hour?:number;dueDate?:string;task?:string;target?:string}>).detail;
+      if(!me||!Number.isInteger(detail?.day)||!Number.isInteger(detail?.hour)||!detail?.dueDate)return;
+      const day=Number(detail.day),hour=Number(detail.hour);
+      const id="mc-ttt-"+me.id+"-"+day+"-"+hour+"-"+detail.dueDate;
+      setAlarmPrompt({id,day,hour,dueDate:detail.dueDate,task:detail.task||"your scheduled task",target:detail.target||"",quietSchoolHours:isTTTQuietSchoolHour(day,hour),busy:false,message:""});
+      setNativeAction({id,action:"snooze"});
+    };
+    window.addEventListener("mc-ttt-snooze-from-notification",onSnoozeFromNotification);
+    return ()=>window.removeEventListener("mc-ttt-snooze-from-notification",onSnoozeFromNotification);
+  },[me?.id]);
   const snoozeAlarm = () => {
     if (!alarmPrompt || !me) return;
     window.speechSynthesis?.cancel();
