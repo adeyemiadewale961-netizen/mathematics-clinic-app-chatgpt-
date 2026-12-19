@@ -358,7 +358,9 @@ Deno.serve(async (req: Request) => {
     // Preflight every user-owned Drive voice note before deleting any part of the request.
     for (const path of paths) {
       const driveFileId = path.split("/").at(-1)?.replace(/^drive:/, "") ?? "";
-      if (!path.includes("/drive:") || !driveFileId) continue;
+      if (!path.includes("/drive:") || !driveFileId) {
+        return json({ error: "Deletion blocked: this older voice note has no verified personal Google Drive backup record. It has been kept." }, 409);
+      }
       const { data: asset } = await admin.from("mc_chat_voice_drive_assets")
         .select("drive_file_id,owner_user_id,deleted_at").eq("drive_file_id", driveFileId).maybeSingle();
       if (asset && !asset.deleted_at && !await verifyPersonalDriveBackup(admin, asset.owner_user_id, driveFileId)) {
