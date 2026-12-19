@@ -110,7 +110,7 @@ test("TTT reminders are task-specific, silent during school hours and use two-mi
   assert.match(tttScreens, /ringSeconds:120/);
   assert.match(tttScreens, /isTTTQuietSchoolHour/);
   assert.match(tttScreens, /quietSchoolHours/);
-  assert.match(tttScreens, /speechSynthesis\\.cancel/);
+  assert.match(tttScreens, /speechSynthesis\.cancel/);
   assert.match(tttScreens, /Choose Yes, No or Snooze/);
   assert.match(tttNotifications, /quiet_school_hours/);
   assert.match(tttNotifications, /interval '4 minutes'/);
