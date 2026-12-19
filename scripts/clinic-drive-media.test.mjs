@@ -32,7 +32,7 @@ test("admin review desk lists, previews, and records decisions", () => {
 test("advert media and profile pictures are stored in Google Drive only", () => {
   assert.match(social, /uploadClinicDriveMedia\(mediaFile,\s*"advert_video",\s*advertId\)/);
   assert.match(social, /makeCroppedProfilePhoto\(profileImageFile/);
-  assert.match(social, /uploadClinicProfilePhoto(croppedFile)/);
+  assert.match(social, /uploadClinicProfilePhoto\(croppedFile\)/);
   assert.match(backend, /uploadClinicProfilePhoto/);
   assert.match(backend, /loadClinicDriveProfilePhoto/);
   assert.match(backend, /functions\/v1\/clinic-drive-media/);
