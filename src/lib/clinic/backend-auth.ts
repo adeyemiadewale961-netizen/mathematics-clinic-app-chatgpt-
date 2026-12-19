@@ -728,13 +728,18 @@ export async function uploadClinicChatVoice(blob: Blob): Promise<{ drive_file_id
   const response = await clinicDriveChatVoiceRequest("upload_chat_voice", {}, blob);
   const result = await response.json();
   if (!result.voice?.drive_file_id) throw new Error("Google Drive did not return a saved voice-note reference.");
+  await saveLocalClinicVoice(String(result.voice.drive_file_id), blob);
   return result.voice as { drive_file_id: string; file_name: string; size_bytes: number };
 }
 
 export async function loadClinicChatVoice(roomId: string, voicePath: string): Promise<string> {
+  const driveFileId = voicePath.split("/").at(-1)?.replace(/^drive:/, "") ?? "";
+  const local = await loadLocalClinicVoice(driveFileId);
+  if (local?.size) return URL.createObjectURL(local);
   const response = await clinicDriveChatVoiceRequest("get_chat_voice", { room_id: roomId, voice_path: voicePath });
   const blob = await response.blob();
   if (!blob.size || !blob.type.startsWith("audio/")) throw new Error("Google Drive returned an invalid voice note.");
+  await saveLocalClinicVoice(driveFileId, blob);
   return URL.createObjectURL(blob);
 }
 
@@ -746,4 +751,72 @@ export async function deleteClinicChatVoice(voicePath: string): Promise<void> {
 export async function deleteClinicCareRequest(requestId: string): Promise<void> {
   const response = await clinicDriveChatVoiceRequest("delete_care_request", { request_id: requestId });
   await response.json().catch(() => ({}));
+}
+
+
+// Keep an offline copy of each voice note in this device's IndexedDB. The app's
+// backend copy may only be removed after a separate personal-Drive backup check.
+const LOCAL_FILE_DB = "mathematics-clinic-local-files";
+function openLocalFileDb(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open(LOCAL_FILE_DB, 1);
+    request.onupgradeneeded = () => { if (!request.result.objectStoreNames.contains("files")) request.result.createObjectStore("files", { keyPath: "id" }); };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error ?? new Error("Local file storage is unavailable."));
+  });
+}
+async function saveLocalClinicVoice(id: string, blob: Blob): Promise<void> {
+  if (typeof indexedDB === "undefined" || !id || !blob.size) return;
+  try {
+    const db = await openLocalFileDb();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction("files", "readwrite");
+      tx.objectStore("files").put({ id: "voice:" + id, blob, size_bytes: blob.size, saved_at: new Date().toISOString() });
+      tx.oncomplete = () => resolve(); tx.onerror = () => reject(tx.error); tx.onabort = () => reject(tx.error);
+    });
+    db.close();
+    if (navigator.storage?.persist) await navigator.storage.persist().catch(() => false);
+  } catch { /* Local storage is best-effort; personal Drive backup remains the durable copy. */ }
+}
+async function loadLocalClinicVoice(id: string): Promise<Blob | null> {
+  if (typeof indexedDB === "undefined" || !id) return null;
+  try {
+    const db = await openLocalFileDb();
+    const value = await new Promise<{ blob?: Blob } | undefined>((resolve, reject) => {
+      const request = db.transaction("files", "readonly").objectStore("files").get("voice:" + id);
+      request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error);
+    });
+    db.close(); return value?.blob ?? null;
+  } catch { return null; }
+}
+
+async function clinicUserDriveAction(fields: Record<string, string>) {
+  if (!supabase) throw new Error("Personal Google Drive backup is not configured.");
+  const { data, error } = await supabase.auth.getSession();
+  if (error) throw error;
+  const token = data.session?.access_token;
+  if (!token) throw new Error("Sign in before managing your personal Google Drive backup.");
+  const form = new FormData(); Object.entries(fields).forEach(([key, value]) => form.set(key, value));
+  const response = await fetch((import.meta.env.VITE_SUPABASE_URL?.trim() || "https://mqykebttvxfwrtcyfpdf.supabase.co") + "/functions/v1/clinic-user-drive", { method: "POST", headers: { Authorization: "Bearer " + token }, body: form });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(result.error ?? "Personal Google Drive request failed.");
+  return result;
+}
+export async function connectMyPersonalGoogleDrive(): Promise<void> {
+  const result = await clinicUserDriveAction({ action: "connect" });
+  if (typeof result.url !== "string") throw new Error("Google Drive sign-in link was not returned.");
+  window.location.assign(result.url);
+}
+export async function getMyPersonalDriveStatus(): Promise<{ connected: boolean; google_email: string | null }> {
+  const result = await clinicUserDriveAction({ action: "status" });
+  return { connected: result.connected === true, google_email: typeof result.google_email === "string" ? result.google_email : null };
+}
+export async function backupMyClinicVoiceToPersonalDrive(voicePath: string): Promise<{ verified: boolean; already_backed_up?: boolean }> {
+  const result = await clinicUserDriveAction({ action: "backup_chat_voice", voice_path: voicePath });
+  return { verified: result.verified === true || result.already_backed_up === true, already_backed_up: result.already_backed_up === true };
+}
+export async function deleteMyClinicBackendVoiceCopy(voicePath: string): Promise<void> {
+  const driveFileId = voicePath.split("/").at(-1)?.replace(/^drive:/, "") ?? "";
+  if (!driveFileId) throw new Error("Invalid voice-note reference.");
+  await clinicUserDriveAction({ action: "delete_backend_voice", drive_file_id: driveFileId, confirmed: "true" });
 }
