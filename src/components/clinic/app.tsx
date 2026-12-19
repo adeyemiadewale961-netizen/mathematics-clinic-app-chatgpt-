@@ -18,7 +18,6 @@ import {
   InspectorScreen,
   NoticeScreen,
   NotificationDetailScreen,
-  NotificationSoundWatcher,
   ParentScreen,
   ProfileScreen,
   RoomScreen,
@@ -195,7 +194,7 @@ function ClinicApp({ passwordRecovery, onPasswordRecoveryComplete }: { passwordR
     };
     checkAssignedResearchRef.current = () => { void checkAssignedResearch(); };
     void checkAssignedResearch();
-    const timer = window.setInterval(() => void checkAssignedResearch(), 30000);
+    const timer = window.setInterval(() => void checkAssignedResearch(), 60000);
     const onResume = () => void checkAssignedResearch();
     document.addEventListener("visibilitychange", onResume);
     window.addEventListener("focus", onResume);
@@ -254,7 +253,6 @@ function ClinicApp({ passwordRecovery, onPasswordRecoveryComplete }: { passwordR
         window.setTimeout(() => checkAssignedResearchRef.current(), 500);
       }} /> : null}
       <MultiplicationChallenge />
-      <NotificationSoundWatcher />
       <TTTAlarmWatcher />
       <YoutubeSubscriptionInvite clinicUserId={userId} />
       {showRecoveryEmailReminder ? <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 p-4" role="dialog" aria-modal="true" aria-labelledby="clinic-recovery-email-title">
