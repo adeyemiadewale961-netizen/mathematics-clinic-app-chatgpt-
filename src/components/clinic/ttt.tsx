@@ -54,9 +54,7 @@ function syncNativeTTTAlarms(userId: string, slots: Slot[], learnerName?: string
   if (typeof window === "undefined") return;
   const bridge = nativeAlarmBridge();
   if (!bridge?.getAlarmSupport || !bridge.scheduleNotificationEx) return;
-  const support = bridge.getAlarmSupport();
-  // Permission prompts are requested only from the TTT screen's explicit setup button.
-  if (support !== "ready") return;
+  if (bridge.getAlarmSupport() !== "ready") return;
   const prefix = "mc-ttt-" + userId + "-";
   const now = new Date();
   const activeSlots = slots.filter((slot) =>
@@ -64,41 +62,51 @@ function syncNativeTTTAlarms(userId: string, slots: Slot[], learnerName?: string
     && !((slot.day_of_week >= 1 && slot.day_of_week <= 3 && slot.hour_of_day >= 8 && slot.hour_of_day < 14)
       || (slot.day_of_week === 5 && slot.hour_of_day >= 8 && slot.hour_of_day < 13))
   ).sort((a, b) => a.day_of_week - b.day_of_week || a.hour_of_day - b.hour_of_day);
-  const validIds = new Set(activeSlots.map((slot) => prefix + slot.day_of_week + "-" + slot.hour_of_day));
+  const dateKey=(date:Date)=>new Intl.DateTimeFormat("en-CA",{timeZone:"Africa/Lagos",year:"numeric",month:"2-digit",day:"2-digit"}).format(date);
+  const validIds=new Set<string>();
+  const actions=[{id:"yes",label:"Yes"},{id:"no",label:"No"},{id:"snooze",label:"Snooze"}];
   try {
-    const scheduled = JSON.parse(bridge.getScheduledNotifications?.() || "[]") as { id?: string }[];
-    scheduled.map((item) => item.id ?? "").filter((id) => id.startsWith(prefix)).forEach((id) => {
-      const base = id.replace(/#(?:ring|snooze)$/, "");
-      if (!validIds.has(base)) bridge.cancelNotification?.(id);
+    const scheduled=JSON.parse(bridge.getScheduledNotifications?.()||"[]") as {id?:string}[];
+    scheduled.map((item)=>item.id??"").filter((id)=>id.startsWith(prefix)).forEach((id)=>{
+      const base=id.replace(/#(?:ring|snooze)$/,"");
+      if(!validIds.has(base))bridge.cancelNotification?.(id);
     });
-  } catch { /* Retry stale-alarm cleanup on the next app launch. */ }
-  const actions = [{id:"yes",label:"Yes"},{id:"no",label:"No"},{id:"snooze",label:"Snooze"}];
-  for (const slot of activeSlots) {
-    const next = new Date(now);
-    const daysUntil = (slot.day_of_week - now.getDay() + 7) % 7;
-    next.setDate(now.getDate() + daysUntil);
-    next.setHours(slot.hour_of_day, 0, 0, 0);
-    if (next.getTime() <= now.getTime()) next.setDate(next.getDate() + 7);
-    if (slot.completed_at && new Date(slot.completed_at).toDateString() === next.toDateString()) next.setDate(next.getDate() + 7);
-    const task = slot.activity + (slot.subject ? " · " + slot.subject : "");
-    const sound = (slot.day_of_week + slot.hour_of_day) % 2 === 0
-      ? "/audio/ttt/multiplication-a.mp3"
-      : "/audio/ttt/multiplication-b.mp3";
-    const id = prefix + slot.day_of_week + "-" + slot.hour_of_day;
-    const title = learnerName ? "Mathematics Clinic · " + learnerName + " TTT" : "Mathematics Clinic · TTT";
-    const body = (learnerName ? learnerName + ", " : "") + "It is time for " + task + "."
-      + (slot.notes ? " Target: " + slot.notes + "." : "")
-      + " Were you able to complete this task? Choose Yes, No or Snooze.";
-    // First announce the actual task and show Yes / No / Snooze. The separate alarm starts two minutes later.
-    bridge.scheduleNotificationEx(id, JSON.stringify({
-      at:next.getTime(),repeat:"weekly",title,body,sound:"silent",openApp:true,actions
-    }));
-    bridge.scheduleNotificationEx(id+"#ring", JSON.stringify({
-      at:next.getTime()+2*60*1000,repeat:"weekly",title:"TTT reminder · "+task,
-      body:"Two minutes have passed. It is still time for "+task+". Choose Yes, No or Snooze.",
-      alarm:true,sound,vibrate:false,ringSeconds:120,snoozeMinutes:5,snoozeLabel:"Snooze",dismissLabel:"No",openApp:true,actions
-    }));
+  } catch { /* Scheduled alarm cleanup retries on the next app launch. */ }
+  for(const slot of activeSlots){
+    const first=new Date(now);
+    const daysUntil=(slot.day_of_week-now.getDay()+7)%7;
+    first.setDate(now.getDate()+daysUntil);
+    first.setHours(slot.hour_of_day,0,0,0);
+    if(first.getTime()<=now.getTime())first.setDate(first.getDate()+7);
+    const task=slot.activity+(slot.subject?" · "+slot.subject:"");
+    const sound=(slot.day_of_week+slot.hour_of_day)%2===0?"/audio/ttt/multiplication-a.mp3":"/audio/ttt/multiplication-b.mp3";
+    for(let week=0;week<4;week++){
+      const dueAt=new Date(first.getTime()+week*7*24*60*60*1000);
+      const dueDate=dateKey(dueAt);
+      if(slot.completed_at&&dateKey(new Date(slot.completed_at))===dueDate)continue;
+      const id=prefix+slot.day_of_week+"-"+slot.hour_of_day+"-"+dueDate;
+      validIds.add(id);
+      const title=learnerName?"Mathematics Clinic · "+learnerName+" TTT":"Mathematics Clinic · TTT";
+      const body=(learnerName?learnerName+", ":"")+"It is time for "+task+"."
+        +(slot.notes?" Target: "+slot.notes+".":"")
+        +" Were you able to complete this task? Choose Yes, No or Snooze.";
+      bridge.scheduleNotificationEx(id,JSON.stringify({
+        at:dueAt.getTime(),title,body,sound:"silent",openApp:true,actions
+      }));
+      bridge.scheduleNotificationEx(id+"#ring",JSON.stringify({
+        at:dueAt.getTime()+2*60*1000,title:"TTT reminder · "+task,
+        body:"Two minutes have passed. It is still time for "+task+". Choose Yes, No or Snooze.",
+        alarm:true,sound,vibrate:false,ringSeconds:120,snoozeMinutes:5,snoozeLabel:"Snooze",dismissLabel:"No",openApp:true,actions
+      }));
+    }
   }
+  try {
+    const scheduled=JSON.parse(bridge.getScheduledNotifications?.()||"[]") as {id?:string}[];
+    scheduled.map((item)=>item.id??"").filter((id)=>id.startsWith(prefix)).forEach((id)=>{
+      const base=id.replace(/#(?:ring|snooze)$/,"");
+      if(!validIds.has(base))bridge.cancelNotification?.(id);
+    });
+  } catch { /* The next sync will retry cleanup. */ }
 }
 function readTTTCache(userId: string, childId: string) {
   try { const raw = localStorage.getItem(TTT_CACHE_PREFIX + userId + ":" + childId); return raw ? JSON.parse(raw) as { slots: Slot[]; children: Child[]; prefs: Prefs } : null; } catch { return null; }
