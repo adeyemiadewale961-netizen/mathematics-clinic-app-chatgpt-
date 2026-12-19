@@ -1877,13 +1877,18 @@ export function AssocScreen({ id }: { id: string }) {
   }, [me?.id, id, refresh]);
 
   useEffect(() => {
-    const client = supabase;
-    if (!client || !conversationId) return;
-    const channel = client.channel("association-chat-" + conversationId)
-      .on("postgres_changes", { event: "*", schema: "public", table: "mc_messages", filter: "room_id=eq." + conversationId }, () => {
-        void refresh().catch(() => undefined);
-      }).subscribe();
-    return () => { void client.removeChannel(channel); };
+    if (!supabase || !conversationId) return;
+    let active = true;
+    const poll = () => {
+      if (active && document.visibilityState === "visible") void refresh().catch(() => undefined);
+    };
+    const timer = window.setInterval(poll, 5000);
+    window.addEventListener("focus", poll);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      window.removeEventListener("focus", poll);
+    };
   }, [conversationId, refresh]);
 
   useEffect(() => { listEnd.current?.scrollIntoView({ behavior: "smooth" }); }, [messages.length]);
@@ -1929,6 +1934,7 @@ export function AssocScreen({ id }: { id: string }) {
     const forEveryone = message.sender_user_id === userId || Boolean(roomSettings?.can_manage);
     const result = await supabase.rpc("mc_delete_chat_message", { p_message_id: selectedMessageId, p_for_everyone: forEveryone });
     if (result.error) { setError(result.error.message); return; }
+    if (forEveryone && message.voice_path) await supabase.storage.from("mc-chat-voice").remove([message.voice_path]);
     setSelectedMessageId(null); await refresh();
   };
 
