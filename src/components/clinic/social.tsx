@@ -1740,7 +1740,7 @@ export function InspectorScreen({ userId }: { userId: string }) {
 export function AssociationsScreen() {
   const push = useClinic((s) => s.push);
   const me = useClinic((s) => s.me());
-  const visibleAssociations = ASSOCS.filter((assoc) => me && canAccessAssociation(me.role, assoc.id, Boolean(me.subAdmin)));
+  const visibleAssociations = ASSOCS.filter((assoc) => assoc.id !== "managers" && me && canAccessAssociation(me.role, assoc.id, Boolean(me.subAdmin)));
   const [staffContacts, setStaffContacts] = useState<Array<{user_id:string;full_name:string;role:string}>>([]);
   const [staffRooms, setStaffRooms] = useState<Array<{room_id:string;room_title:string}>>([]);
   useEffect(() => {
