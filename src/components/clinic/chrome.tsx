@@ -814,7 +814,7 @@ export function Shell({ children }: { children: ReactNode }) {
                   aria-label={tab.label}
                 >
                   <span className="relative inline-flex"><Icon className="mc-taskbar-icon size-6" strokeWidth={2.4} />{tab.id === "notifications" && unreadNotificationCount > 0 ? <span className="absolute -right-2 -top-1 min-w-4 rounded-full bg-red-600 px-1 text-center text-[9px] font-black leading-4 text-white">{unreadNotificationCount > 99 ? "99+" : unreadNotificationCount}</span> : tab.id === "chat" && unreadChatCount > 0 ? <span className="absolute -right-2 -top-1 min-w-3 rounded-full bg-red-600 px-1 text-center text-[9px] font-black leading-4 text-white">{unreadChatCount > 99 ? "99+" : unreadChatCount}</span> : null}</span>
-                  <span className="max-w-full whitespace-normal break-words text-center leading-tight">{tab.label}</span>{tab.id === "lessons" && me?.role !== "student" ? <span className="text-[10px] font-semibold leading-none">Lesson</span> : null}{tab.id === "difficult" ? <><span className="text-[10px] font-semibold leading-none">Difficult</span><span className="text-[10px] font-semibold leading-none">Question</span></> : null}
+                  <span className="max-w-full whitespace-normal break-words text-center leading-tight">{tab.id === "progress" ? <>Progress<br />Report</> : tab.label}</span>{tab.id === "lessons" && me?.role !== "student" ? <span className="text-[10px] font-semibold leading-none">Lesson</span> : null}{tab.id === "difficult" ? <><span className="text-[10px] font-semibold leading-none">Difficult</span><span className="text-[10px] font-semibold leading-none">Question</span></> : null}
                 </button>
               );
             })}
