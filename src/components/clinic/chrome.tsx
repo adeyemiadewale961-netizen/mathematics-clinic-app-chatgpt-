@@ -320,10 +320,11 @@ export function Shell({ children }: { children: ReactNode }) {
   }, [me?.id]);
 
   useEffect(() => {
-    if (!me?.id || !supabase) { setUnreadChatCount(0); return; }
+    const client=supabase;
+    if (!me?.id || !client) { setUnreadChatCount(0); return; }
     let active=true;
     const refreshChatUnread=async()=>{
-      const {data,error}=await supabase.rpc("mc_list_unread_chat_rooms");
+      const {data,error}=await client.rpc("mc_list_unread_chat_rooms");
       if(active&&!error)setUnreadChatCount(Array.isArray(data)?data.reduce((sum,row)=>sum+Math.max(0,Number(row.unread_count)||0),0):0);
     };
     const onUpdated=()=>void refreshChatUnread();
