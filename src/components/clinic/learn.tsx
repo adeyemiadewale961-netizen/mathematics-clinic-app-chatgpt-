@@ -356,7 +356,7 @@ function HomeDashboard() {
                 content: (
                   <Charge text={tile.label} label={tile.label} screen={tile.screen ?? { name: "home" }}>
                     <button
-                      className={`flex min-h-14 min-w-0 w-full flex-col items-center justify-center gap-0.5 rounded-xl border border-line bg-card px-1.5 py-1.5 text-center text-ink ${tile.tab==="parents"&&pendingParentTask?"mc-notification-blink":tile.tab==="mentees"&&pendingTeacherTask?"mc-notification-blink":tile.tab==="chat"&&pendingChatMessages?"mc-notification-blink":tile.tab==="care"&&pendingCareMessages?"mc-notification-blink":""}`}
+                      className={`flex min-h-14 min-w-0 w-full flex-col items-center justify-center gap-0.5 rounded-xl border border-line bg-card px-1.5 py-1.5 text-center text-ink ${tile.tab==="parents"&&pendingParentTask?"mc-notification-blink":tile.tab==="mentees"&&pendingTeacherTask?"mc-notification-blink":tile.tab==="chat"&&pendingChatMessages?"mc-notification-blink":tile.tab==="counselor"&&pendingCareMessages?"mc-notification-blink":""}`}
                       onClick={() => {
                         if (tile.tab) setTab(tile.tab);
                         else if (tile.screen) push(tile.screen);
