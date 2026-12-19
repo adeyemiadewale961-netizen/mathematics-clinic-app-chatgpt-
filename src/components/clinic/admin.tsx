@@ -1050,7 +1050,7 @@ export function AdminScreen() {
   const [correct, setCorrect] = useState<Choice>("C");
   const [level, setLevel] = useState<Level>(2);
   const [deskSection, setDeskSection] = useState<"controls"|"questionBank"|"finance"|"media"|"people"|"multiplication"|"security"|"claimSpace"|"live"|"advice">("controls");
-  const deskSections = [["controls","App controls"], ...(directorAccess ? [["live","Live session"] as const] : []), ...(["lead","admin","lead_admin"].includes(me?.role??"") ? [["advice","Advice requests"] as const] : []),["people","People & safety"],["security","PIN recovery"],["questionBank","Question Bank"],["media","Media & adverts"], ...(directorAccess ? [["multiplication","Multiplication"] as const] : []),["finance","Finance"], ...(directorAccess ? [["claimSpace","Claim Space"] as const] : [])] as const;
+  const deskSections = [["controls","App controls"], ...(directorAccess ? [["live","Live session"] as const] : []), ...((directorAccess || ["lead","admin","lead_admin"].includes(me?.role??"")) ? [["advice","Advice requests"] as const] : []),["people","People & safety"],["security","PIN recovery"],["questionBank","Question Bank"],["media","Media & adverts"], ...(directorAccess ? [["multiplication","Multiplication"] as const] : []),["finance","Finance"], ...(directorAccess ? [["claimSpace","Claim Space"] as const] : [])] as const;
   const alphabeticFeatures = [...FEATURES].sort((a,b) => a.label.localeCompare(b.label));
 
   if (!me) return <Card>Sign in to access the Lead Desk.</Card>;
