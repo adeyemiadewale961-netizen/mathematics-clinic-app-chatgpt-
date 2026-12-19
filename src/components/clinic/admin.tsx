@@ -964,7 +964,7 @@ export function AdminScreen() {
   const [correct, setCorrect] = useState<Choice>("C");
   const [level, setLevel] = useState<Level>(2);
   const [deskSection, setDeskSection] = useState<"controls"|"questionBank"|"finance"|"media"|"people"|"multiplication"|"security"|"claimSpace">("controls");
-  const deskSections = [["controls","App controls"],["questionBank","Question Bank"],["finance","Finance"],["media","Media & adverts"],["people","People & safety"], ["security","PIN recovery"], ...(directorAccess ? [["multiplication","Multiplication"] as const, ["claimSpace","Claim Space"] as const] : [])] as const;
+  const deskSections = [["controls","App controls"],["people","People & safety"],["security","PIN recovery"],["questionBank","Question Bank"],["media","Media & adverts"], ...(directorAccess ? [["multiplication","Multiplication"] as const] : []),["finance","Finance"], ...(directorAccess ? [["claimSpace","Claim Space"] as const] : [])] as const;
   const alphabeticFeatures = [...FEATURES].sort((a,b) => a.label.localeCompare(b.label));
 
   if (!me) return <Card>Sign in to access the Lead Desk.</Card>;
@@ -980,7 +980,7 @@ export function AdminScreen() {
         Manage which features are available and review clinic content.
       </p>
       <div className="grid grid-cols-2 gap-2" role="tablist" aria-label="Lead desk departments">
-        {[...deskSections].sort((a,b) => a[1].localeCompare(b[1])).map(([id,label]) => <button key={id} type="button" role="tab" aria-selected={deskSection===id} onClick={() => setDeskSection(id)} className={`min-h-11 rounded-xl border p-3 text-left text-sm font-semibold ${deskSection===id ? "border-clinic bg-clinic/10 text-clinic" : "border-line bg-card"}`}>{label}</button>)}
+        {deskSections.map(([id,label]) => <button key={id} type="button" role="tab" aria-selected={deskSection===id} onClick={() => setDeskSection(id)} className={`min-h-11 rounded-xl border p-3 text-left text-sm font-semibold ${deskSection===id ? "border-clinic bg-clinic/10 text-clinic" : "border-line bg-card"}`}>{label}</button>)}
       </div>
       <DeskRules lead={lead} />
 
