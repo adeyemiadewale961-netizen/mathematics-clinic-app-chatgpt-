@@ -503,7 +503,7 @@ export function CounselorScreen() {
         const path = requestId + "/" + auth.user.id + "/" + crypto.randomUUID() + ".webm";
         const upload = await supabase.storage.from("mc-chat-voice").upload(path, blob, {contentType:blob.type || "audio/webm",upsert:false});
         if (upload.error) throw upload.error;
-        const update = await supabase.from("mc_counseling_requests").update({voice_path:path,voice_seconds:requestVoiceClip.seconds,updated_at:new Date().toISOString()}).eq("id",requestId);
+        const update = await supabase.rpc("mc_set_care_request_voice", {p_request_id:requestId,p_voice_path:path,p_voice_seconds:requestVoiceClip.seconds});
         if (update.error) throw update.error;
       }
       setRequestMessage("");
