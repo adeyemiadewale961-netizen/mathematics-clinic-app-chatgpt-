@@ -729,11 +729,23 @@ export function TTTAlarmWatcher() {
       }
       // The native scheduled notification already appears in the Android notification shade.
     };
+    let lastResumeAt = Date.now();
     void load();
     const online = () => { syncNativeTTTAlarms(me.id, slots); void load(); };
     window.addEventListener("online", online);
     const timer = window.setInterval(announce, 15000);
-    const resume = () => { syncNativeTTTAlarms(me.id, slots); void load(); announce(); };
+    const resume = () => {
+      // Android commonly fires both visibilitychange and focus when returning
+      // from the background. Ignore hidden transitions and coalesce the pair
+      // so the same timetable is not fetched twice on every app resume.
+      if (document.visibilityState !== "visible") return;
+      const now = Date.now();
+      if (now - lastResumeAt < 5000) return;
+      lastResumeAt = now;
+      syncNativeTTTAlarms(me.id, slots);
+      void load();
+      announce();
+    };
     document.addEventListener("visibilitychange", resume);
     window.addEventListener("focus", resume);
     return () => {
