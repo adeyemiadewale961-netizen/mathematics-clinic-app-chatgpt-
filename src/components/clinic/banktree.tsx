@@ -419,9 +419,9 @@ function ManagedLessonsScreen({ isDirector = false, canManage = false }: { isDir
       </div>}
     </>:<>
       <Btn tone="ghost" onClick={()=>{const parent=visible.find(x=>x.id===chosen.parent_topic_id);setSelectedTopic(parent?.id??"");}}>Back</Btn>
-      <div className="rounded-2xl border-[4px] border-amber-500 bg-amber-50 p-3 shadow-lg">
-        <p className="text-[10px] font-extrabold uppercase tracking-[0.16em] text-amber-900">Topic heading · open subtopics below</p>
-        <h3 className="mt-1 flex items-center gap-2 text-lg font-extrabold text-slate-950"><span className="rounded-lg bg-amber-600 px-2 py-1 text-sm text-white">{curriculumNumber(chosen)}</span><span>{chosen.title}</span></h3>
+      <div className="rounded-2xl border-[4px] border-white bg-white p-3 shadow-lg">
+        <p className="text-[10px] font-extrabold uppercase tracking-[0.16em] text-slate-600">Topic heading</p>
+        <h3 className="mt-1 flex items-center gap-2 text-lg font-extrabold text-slate-950"><span className="rounded-lg bg-slate-900 px-2 py-1 text-sm text-white">{curriculumNumber(chosen)}</span><span>{chosen.title}</span></h3>
       </div>{definition(chosen)}
       {children.map(item=>{
         const grandchildren=visible.filter(child=>child.parent_topic_id===item.id);
@@ -432,21 +432,7 @@ function ManagedLessonsScreen({ isDirector = false, canManage = false }: { isDir
         </div>;
       })}
       {children.length===0 && chosen.parent_topic_id ? <LessonUnitsPanel topicId={chosen.id} topicTitle={chosen.title} canEdit={canManage} canUnlockSolutions={me?.role === "student"} /> : null}
-      {linked.map(video=><Card key={video.id}><p className="text-sm font-semibold text-clinic">{(watchCounts[video.youtube_video_id]||0)>0?"Watched "+watchCounts[video.youtube_video_id]+" "+(watchCounts[video.youtube_video_id]===1?"time":"times"):"Not fully watched yet"}</p><p className="mt-1 font-semibold">{video.title}</p><Btn className="mt-3 w-full" onClick={()=>push({name:"video",youtubeId:video.youtube_video_id,title:video.title})}>Watch lesson</Btn></Card>)}
-      {linkedQuestions.map(question=><Card key={question.id}>
-        <p className="text-xs font-semibold text-muted">PRACTICE / QUESTION BANK</p>
-        <p className="mt-1 font-semibold">{question.prompt}</p>
-        <ul className="mt-2 space-y-1 text-sm">{question.options.map((option,index)=><li key={index}>{CHOICES[index]}. {option}</li>)}</ul>
-        {question.notes?<details className="mt-3 rounded-lg bg-mist p-3"><summary className="cursor-pointer text-sm font-semibold">Written notes</summary><p className="mt-2 whitespace-pre-wrap text-sm">{question.notes}</p></details>:null}
-        {question.youtubeId?<Btn className="mt-3 w-full" onClick={()=>{markWatched(question.id);push({name:"video",youtubeId:question.youtubeId,title:question.prompt});}}>Watch solution</Btn>:null}
-      </Card>)}
-      <div className="grid grid-cols-2 gap-2 border-t border-line pt-3">
-        <Btn tone="ghost" onClick={()=>push({name:"practice"})}>Practice</Btn>
-        <Btn tone="ghost" onClick={()=>push({name:"bank"})}>Question Bank</Btn>
-        <Btn tone="ghost" onClick={()=>push({name:"competitions"})}>Competitions</Btn>
-        <Btn tone="ghost" onClick={()=>push({name:"progress"})}>My progress</Btn>
-      </div>
-      {!children.length&&!linked.length&&!linkedQuestions.length?<p className="text-sm text-muted">No published subtopics, videos or practice questions are linked here yet.</p>:null}
+
     </>}
     {error?<p role="alert" className="text-sm text-miss">{error}</p>:null}
   </div>;
