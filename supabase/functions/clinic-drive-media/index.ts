@@ -231,6 +231,112 @@ Deno.serve(async (req: Request) => {
     return json({ asset, already_archived: false }, 201);
   }
 
+  if (action === "upload_chat_voice") {
+    const file = form.get("file");
+    if (!(file instanceof File)) return json({ error: "A voice-note file is required." }, 400);
+    const allowed = ["audio/webm", "audio/mp4", "audio/ogg", "audio/mpeg", "audio/wav", "audio/x-wav"];
+    if (!allowed.includes(file.type) || file.size < 1 || file.size > 5 * 1024 * 1024) {
+      return json({ error: "Voice notes must be a supported audio file up to 5 MB." }, 413);
+    }
+    const { data: identity } = await admin.from("mc_clinic_auth_identities")
+      .select("clinic_id").eq("user_id", user.id).maybeSingle();
+    if (!identity?.clinic_id) return json({ error: "Your verified Clinic account could not be found." }, 403);
+    const { data: account } = await admin.from("mc_clinic_accounts")
+      .select("full_name,account_role,account_status").eq("clinic_id", identity.clinic_id).maybeSingle();
+    if (!account || account.account_status !== "active") return json({ error: "Your active Clinic account could not be verified." }, 403);
+    const accountRole = String(account.account_role ?? "").toLowerCase();
+    const folderName = ["director", "admin", "lead", "lead_admin", "manager"].includes(accountRole)
+      ? "Admin Voice Notes"
+      : accountRole === "teacher" ? "Teacher Voice Notes"
+      : accountRole === "parent" ? "Parent Voice Notes"
+      : accountRole === "student" ? "Student Voice Notes" : "";
+    if (!folderName) return json({ error: "This account role is not enabled for chat voice notes." }, 403);
+    try {
+      const token = await driveToken(admin);
+      const now = new Date();
+      const year = String(now.getUTCFullYear());
+      const month = String(now.getUTCMonth() + 1).padStart(2, "0");
+      let folder = await ensureDriveFolder(token, "Mathematics Clinic");
+      folder = await ensureDriveFolder(token, folderName, folder);
+      folder = await ensureDriveFolder(token, year, folder);
+      folder = await ensureDriveFolder(token, month, folder);
+      const extension = file.type === "audio/mp4" ? "m4a" : file.type === "audio/ogg" ? "ogg"
+        : file.type === "audio/mpeg" ? "mp3" : file.type.includes("wav") ? "wav" : "webm";
+      const stamp = now.toISOString().replace(/[:.]/g, "-");
+      const safeName = String(account.full_name ?? "Member").replace(/[^A-Za-z0-9_-]+/g, "_").slice(0, 48);
+      const fileName = "MC-VOICE-" + safeName + "-" + identity.clinic_id + "-" + stamp + "." + extension;
+      const multipart = new FormData();
+      multipart.append("metadata", new Blob([JSON.stringify({
+        name: fileName, mimeType: file.type, parents: [folder],
+        description: "Private Mathematics Clinic chat voice note. Access is mediated by the app.",
+      })], { type: "application/json" }));
+      multipart.append("file", file, fileName);
+      const uploaded = await fetch("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,mimeType,size", {
+        method: "POST", headers: { Authorization: "Bearer " + token }, body: multipart,
+      });
+      const saved = await uploaded.json().catch(() => ({})) as { id?: string; name?: string; mimeType?: string; size?: string };
+      if (!uploaded.ok || !saved.id) return json({ error: "Google Drive could not save this voice note." }, 502);
+      const { data: asset, error: saveError } = await admin.from("mc_chat_voice_drive_assets").insert({
+        owner_user_id: user.id, clinic_id: identity.clinic_id, account_role: accountRole,
+        drive_file_id: saved.id, file_name: saved.name ?? fileName,
+        mime_type: saved.mimeType ?? file.type, size_bytes: Number(saved.size ?? file.size),
+      }).select("drive_file_id,file_name,mime_type,size_bytes").single();
+      if (saveError) {
+        await fetch("https://www.googleapis.com/drive/v3/files/" + saved.id, {
+          method: "DELETE", headers: { Authorization: "Bearer " + token },
+        }).catch(() => {});
+        return json({ error: "The voice note reached Drive but its secure app record could not be saved." }, 500);
+      }
+      return json({ voice: asset }, 201);
+    } catch (error) {
+      return json({ error: error instanceof Error ? error.message : "Google Drive voice-note upload failed." }, 503);
+    }
+  }
+
+  if (action === "get_chat_voice") {
+    const roomId = String(form.get("room_id") ?? "").trim();
+    const voicePath = String(form.get("voice_path") ?? "").trim();
+    const driveFileId = voicePath.split("/").at(-1)?.replace(/^drive:/, "") ?? "";
+    if (!roomId || !voicePath.startsWith(roomId + "/") || !driveFileId) return json({ error: "Invalid voice-note reference." }, 400);
+    const { data: member } = await admin.from("mc_conversation_members")
+      .select("conversation_id").eq("conversation_id", roomId).eq("user_id", user.id).maybeSingle();
+    if (!member) return json({ error: "You are not a member of this chat." }, 403);
+    const { data: message } = await admin.from("mc_messages")
+      .select("id,voice_path,archived_at").eq("room_id", roomId).eq("voice_path", voicePath).maybeSingle();
+    if (!message || message.archived_at) return json({ error: "This voice note is no longer available." }, 404);
+    const { data: asset } = await admin.from("mc_chat_voice_drive_assets")
+      .select("drive_file_id,file_name,mime_type,owner_user_id").eq("drive_file_id", driveFileId).is("deleted_at", null).maybeSingle();
+    if (!asset) return json({ error: "Voice note not found in Drive." }, 404);
+    const token = await driveToken(admin);
+    const response = await fetch("https://www.googleapis.com/drive/v3/files/" + asset.drive_file_id + "?alt=media", {
+      headers: { Authorization: "Bearer " + token },
+    });
+    if (!response.ok || !response.body) return json({ error: "Could not retrieve the voice note from Google Drive." }, 502);
+    return new Response(response.body, {
+      headers: { ...corsHeaders, "Content-Type": asset.mime_type, "Content-Disposition": "inline; filename*=UTF-8''" + encodeURIComponent(asset.file_name), "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff" },
+    });
+  }
+
+  if (action === "delete_chat_voice") {
+    const voicePath = String(form.get("voice_path") ?? "").trim();
+    const driveFileId = voicePath.split("/").at(-1)?.replace(/^drive:/, "") ?? "";
+    if (!driveFileId) return json({ error: "Invalid voice-note reference." }, 400);
+    const { data: asset } = await admin.from("mc_chat_voice_drive_assets")
+      .select("drive_file_id,owner_user_id").eq("drive_file_id", driveFileId).is("deleted_at", null).maybeSingle();
+    if (!asset) return json({ ok: true, already_deleted: true });
+    const { data: message } = await admin.from("mc_messages")
+      .select("sender_user_id,archived_at,voice_path").eq("voice_path", voicePath).maybeSingle();
+    if (!message || !message.archived_at || message.voice_path !== voicePath) return json({ error: "Delete the chat message before removing its stored voice note." }, 409);
+    if (message.sender_user_id !== user.id && !staff) return json({ error: "Only the sender or authorised staff can delete this voice note." }, 403);
+    const token = await driveToken(admin);
+    const deleted = await fetch("https://www.googleapis.com/drive/v3/files/" + asset.drive_file_id, {
+      method: "DELETE", headers: { Authorization: "Bearer " + token },
+    });
+    if (!deleted.ok && deleted.status !== 404) return json({ error: "Google Drive could not delete the voice note." }, 502);
+    await admin.from("mc_chat_voice_drive_assets").update({ deleted_at: new Date().toISOString() }).eq("drive_file_id", driveFileId);
+    return json({ ok: true });
+  }
+
   if (action === "upload") {
     const file = form.get("file"), kind = String(form.get("kind") ?? "advert_video");
     if (!(file instanceof File)) {
