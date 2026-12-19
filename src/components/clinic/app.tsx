@@ -105,6 +105,7 @@ export function ClinicRoot() {
 
 function ClinicApp({ passwordRecovery, onPasswordRecoveryComplete }: { passwordRecovery: boolean; onPasswordRecoveryComplete: () => void }) {
   const userId = useClinic((s) => s.sessionUserId);
+  const currentRole = useClinic((s) => s.me()?.role);
   const hub = useClinic((s) => s.hubOpen);
   const locked = useClinic((s) => s.locked);
   const push = useClinic((s) => s.push);
@@ -224,7 +225,9 @@ function ClinicApp({ passwordRecovery, onPasswordRecoveryComplete }: { passwordR
 
   useEffect(() => {
     const client = supabase;
-    if (!userId || !client) return;
+    // Only student accounts need to notify a linked parent when leaving the app.
+    // Avoid sending requests that the backend correctly rejects for other roles.
+    if (!userId || !client || currentRole !== "student") return;
     let lastSent = 0;
     let pending = false;
     const notifyParent = () => {
@@ -243,7 +246,7 @@ function ClinicApp({ passwordRecovery, onPasswordRecoveryComplete }: { passwordR
       document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("pagehide", onPageHide);
     };
-  }, [userId]);
+  }, [userId, currentRole]);
 
   if (passwordRecovery || !userId) return <Gate forcePasswordRecovery={passwordRecovery} onPasswordRecoveryComplete={onPasswordRecoveryComplete} />;
   if (locked) return <LockGate />;
