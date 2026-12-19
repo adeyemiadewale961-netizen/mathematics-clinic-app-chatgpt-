@@ -176,7 +176,6 @@ export function LessonsScreen() {
             youtubeId={sub.introYoutube}
             seen={watched.includes(`intro:${sub.id}`)}
             onWatch={() => {
-              markWatched(`intro:${sub.id}`);
               if (sub.introYoutube) push({ name: "video", youtubeId: sub.introYoutube, title: `${topic.name} introduction` });
             }}
             onShare={() => share(`${topic.name} introduction`, sub.introYoutube)}
@@ -197,7 +196,6 @@ export function LessonsScreen() {
               <div className="mt-3 flex flex-wrap gap-2">
                 <Btn
                   onClick={() => {
-                    markWatched(q.id);
                     if (q.youtubeId) push({ name: "video", youtubeId: q.youtubeId, title: q.prompt });
                   }}
                 >
@@ -247,6 +245,24 @@ function ManagedLessonsScreen({ isDirector = false, canManage = false }: { isDir
   const [directorToolsOpen,setDirectorToolsOpen]=useState(false);
   const [savingTopic,setSavingTopic]=useState<string | null>(null);
   const [expandedDefinitions,setExpandedDefinitions]=useState<string[]>([]);
+  const [watchCounts,setWatchCounts]=useState<Record<string,number>>({});
+  useEffect(()=>{
+    let active=true;
+    const refresh=async()=>{
+      if(!supabase)return;
+      const selectedIds=new Set(videoTopics.filter(link=>link.topic_id===selectedTopic).map(link=>link.video_id));
+      const ids=[...new Set(videos.filter(video=>selectedIds.has(video.id)).map(video=>video.youtube_video_id))];
+      const values=await Promise.all(ids.map(async id=>{
+        const {data,error}=await supabase!.rpc("mc_get_my_lesson_watch_count",{p_youtube_video_id:id});
+        return error?null:[id,Number(data)||0] as const;
+      }));
+      if(active)setWatchCounts(Object.fromEntries(values.filter((item):item is readonly [string,number]=>Boolean(item))));
+    };
+    void refresh();
+    window.addEventListener("mc-lesson-watch-updated",refresh);
+    window.addEventListener("focus",refresh);
+    return()=>{active=false;window.removeEventListener("mc-lesson-watch-updated",refresh);window.removeEventListener("focus",refresh);};
+  },[videos,videoTopics,selectedTopic,me?.id]);
   useEffect(() => {
     if (!topics.length || !topicLevels.length) return;
     try {
@@ -409,7 +425,7 @@ function ManagedLessonsScreen({ isDirector = false, canManage = false }: { isDir
         </div>;
       })}
       {children.length===0 && chosen.parent_topic_id ? <LessonUnitsPanel topicId={chosen.id} topicTitle={chosen.title} canEdit={canManage} canUnlockSolutions={me?.role === "student"} /> : null}
-      {linked.map(video=><Card key={video.id}><p className="text-sm font-semibold">{watched.includes(video.youtube_video_id)?"Watched":"Not watched"}</p><p className="mt-1 font-semibold">{video.title}</p><Btn className="mt-3 w-full" onClick={()=>{markWatched(video.youtube_video_id);push({name:"video",youtubeId:video.youtube_video_id,title:video.title});}}>Watch lesson</Btn></Card>)}
+      {linked.map(video=><Card key={video.id}><p className="text-sm font-semibold text-clinic">{(watchCounts[video.youtube_video_id]||0)>0?"Watched "+watchCounts[video.youtube_video_id]+" "+(watchCounts[video.youtube_video_id]===1?"time":"times"):"Not fully watched yet"}</p><p className="mt-1 font-semibold">{video.title}</p><Btn className="mt-3 w-full" onClick={()=>push({name:"video",youtubeId:video.youtube_video_id,title:video.title})}>Watch lesson</Btn></Card>)}
       {linkedQuestions.map(question=><Card key={question.id}>
         <p className="text-xs font-semibold text-muted">PRACTICE / QUESTION BANK</p>
         <p className="mt-1 font-semibold">{question.prompt}</p>
