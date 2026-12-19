@@ -1,6 +1,6 @@
 import { supabase } from "@/lib/auth/supabase-client";
 
-export type ClinicLiveAudience = "student" | "parent" | "teacher";
+export type ClinicLiveAudience = "student" | "parent" | "teacher" | "all";
 export type ClinicLiveBroadcast = {
   audience: ClinicLiveAudience;
   singleton: boolean;
