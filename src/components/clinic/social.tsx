@@ -6,7 +6,7 @@ import { P2PRoom, type PeerInfo } from "@/lib/multiplayer/p2p";
 import { careRoomId } from "@/lib/multiplayer/care-room";
 import { compactId, digestPin } from "@/lib/clinic/cloud";
 import { supabase } from "@/lib/auth/supabase-client";
-import { loadClinicLiveBroadcast, loadClinicLiveBroadcasts, watchClinicLiveBroadcast, type ClinicLiveAudience, type ClinicLiveBroadcast } from "@/lib/clinic/live-broadcast";
+import { loadClinicLiveBroadcast, watchClinicLiveBroadcast, type ClinicLiveAudience, type ClinicLiveBroadcast } from "@/lib/clinic/live-broadcast";
 import { getParentLinkedChildren, getClinicDirectory, type ClinicDirectoryContact, listParentCoinRequests, respondToParentCoinRequest, postponeParentCoinRequest, type ParentLinkedChild, type ParentCoinRequest, changeMyClinicPin, updateMyClinicProfile, updateMyClinicPhone } from "@/lib/auth/clinic-auth";
 import { loadPublishedClinicAdverts, playClinicAdvertVideo, uploadClinicDriveMedia, uploadClinicProfilePhoto, uploadClinicChatVoice, loadClinicChatVoice, deleteClinicChatVoice, type ClinicPublishedAdvert } from "@/lib/clinic/backend-auth";
 import { createClinicInvite, listClinicInvites, listClinicNotifications, markClinicNotificationRead } from "@/lib/clinic/workflows";
@@ -1980,12 +1980,6 @@ export function AssocScreen({ id }: { id: string }) {
   }, [conversationId, refresh]);
 
   useEffect(() => { listEnd.current?.scrollIntoView({ behavior: "smooth" }); }, [messages.length]);
-
-  const refreshRoomSettings = async () => {
-    if (!supabase || !conversationId) return;
-    const result = await supabase.rpc("mc_get_chat_room_settings", { p_room_id: conversationId });
-    if (!result.error && result.data) setRoomSettings(result.data as { anonymous_mode: boolean; pinning_enabled: boolean; can_manage: boolean });
-  };
 
   const setAnonymity = async () => {
     if (!supabase || !conversationId || !roomSettings?.can_manage) return;
