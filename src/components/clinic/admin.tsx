@@ -124,7 +124,7 @@ function LiveBroadcastControl() {
         <option value="all">All accounts</option><option value="student">Students</option><option value="teacher">Teachers</option><option value="parent">Parents</option>
       </select>
       <label className="block text-xs font-semibold">Scheduled start (Nigeria local time)</label>
-      <input type="datetime-local" value={scheduledAt} min={new Date().toISOString().slice(0,16)} onChange={(event)=>setScheduledAt(event.target.value)} className="min-h-11 w-full rounded-xl border border-line bg-card px-3 text-sm"/>
+      <input type="datetime-local" value={scheduledAt} min={new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,16)} onChange={(event)=>setScheduledAt(event.target.value)} className="min-h-11 w-full rounded-xl border border-line bg-card px-3 text-sm"/>
       <Btn className="w-full" disabled={!connection||saving||loading||!title.trim()||!scheduledAt} onClick={()=>void createStream()}>{saving?"Creating…":"Create broadcast and stream key"}</Btn>
     </div>
     {selectedSession?<div className="mt-3 space-y-2 rounded-xl border border-clinic p-3">
