@@ -1740,11 +1740,17 @@ export function AssociationsScreen() {
   const me = useClinic((s) => s.me());
   const visibleAssociations = ASSOCS.filter((assoc) => me && canAccessAssociation(me.role, assoc.id, Boolean(me.subAdmin)));
   const [staffContacts, setStaffContacts] = useState<Array<{user_id:string;full_name:string;role:string}>>([]);
+  const [staffRooms, setStaffRooms] = useState<Array<{room_id:string;room_title:string}>>([]);
   useEffect(() => {
     if (me?.role !== "lead" || !supabase) return;
     let active = true;
-    void supabase.rpc("mc_staff_chat_contacts").then(({data,error}) => {
-      if (active && !error) setStaffContacts(Array.isArray(data) ? data as typeof staffContacts : []);
+    void Promise.all([
+      supabase.rpc("mc_staff_chat_contacts"),
+      supabase.rpc("mc_list_managers_association_rooms"),
+    ]).then(([contacts, rooms]) => {
+      if (!active) return;
+      if (!contacts.error) setStaffContacts(Array.isArray(contacts.data) ? contacts.data as typeof staffContacts : []);
+      if (!rooms.error) setStaffRooms(Array.isArray(rooms.data) ? rooms.data as typeof staffRooms : []);
     });
     return () => { active = false; };
   }, [me?.id, me?.role]);
@@ -1757,6 +1763,14 @@ export function AssociationsScreen() {
           <span className="mt-1 block text-sm text-muted">{assoc.line}</span>
         </button>
       ))}
+      {me?.role === "lead" ? <Card>
+        <h3 className="font-semibold">Managers Association rooms</h3>
+        <p className="mt-1 text-xs text-muted">Only rooms authorised for your management account are shown.</p>
+        {staffRooms.map((room) => <button key={room.room_id} className="mt-2 flex w-full items-center justify-between rounded-xl border border-line p-3 text-left" onClick={() => push({name:"assoc",id:room.room_id})}>
+          <span className="text-sm font-semibold">{room.room_title}</span><span className="text-xs text-muted">Open room</span>
+        </button>)}
+        {staffRooms.length===0 ? <p className="mt-2 text-xs text-muted">No management rooms are assigned to this account.</p> : null}
+      </Card> : null}
       {me?.role === "lead" ? <Card>
         <h3 className="font-semibold">Direct management messages</h3>
         <p className="mt-1 text-xs text-muted">Private messages with authorised Director, Lead Admin, Admin and Manager accounts.</p>
