@@ -797,6 +797,7 @@ export function VideoScreen({ youtubeId, title, audioOverrideEnabled = false }: 
   const [subscriptionError, setSubscriptionError] = useState("");
   const [checkingSubscription, setCheckingSubscription] = useState(false);
   const [watchCount, setWatchCount] = useState(0);
+  const [trackingAvailable, setTrackingAvailable] = useState(false);
   const [watchStatus, setWatchStatus] = useState("");
   const playerMount = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
@@ -809,7 +810,7 @@ export function VideoScreen({ youtubeId, title, audioOverrideEnabled = false }: 
     if (!supabase || !me || !youtubeId) { setWatchCount(0); return; }
     let active = true;
     void supabase.rpc("mc_get_my_lesson_watch_count", { p_youtube_video_id: youtubeId }).then(({ data, error }) => {
-      if (active && !error) setWatchCount(Number(data) || 0);
+      if (active && !error) { const count=Number(data)||0; setWatchCount(count); if(count>0)setTrackingAvailable(true); }
     });
     return () => { active = false; };
   }, [me?.id, youtubeId]);
@@ -852,7 +853,7 @@ export function VideoScreen({ youtubeId, title, audioOverrideEnabled = false }: 
             if (!watchSessionId && !sessionStarting) {
               sessionStarting = true;
               void supabase!.rpc("mc_start_lesson_watch_session", { p_youtube_video_id: youtubeId }).then(({ data, error }) => {
-                if (!error && active && data) watchSessionId = String(data);
+                if (!error && active && data) { watchSessionId = String(data); setTrackingAvailable(true); }
                 sessionStarting = false;
               }, () => { sessionStarting = false; });
             }
@@ -897,8 +898,7 @@ export function VideoScreen({ youtubeId, title, audioOverrideEnabled = false }: 
       </Card>
       {!online ? <Card><p className="font-semibold text-navy">You are offline.</p><p className="mt-1 text-sm text-muted">Your lesson topics and subtopics remain available. Connect to the internet to stream this YouTube lesson.</p></Card> : <div className={full ? "fixed inset-0 z-30 bg-ink p-3" : ""}>
         <div ref={playerMount} className={full ? "h-full w-full rounded-2xl" : "aspect-video w-full rounded-2xl"} />
-        <p className="mt-2 text-xs font-semibold text-clinic">{watchCount>0?"Watched "+watchCount+" "+(watchCount===1?"time":"times"):"Not fully watched yet"}</p>
-        {watchStatus?<p role="status" className="text-xs font-semibold text-clinic">{watchStatus}</p>:<p className="text-xs text-muted">80% is required for the coin reward. The watch count and points are recorded only when the video finishes.</p>}
+        <>{trackingAvailable?<p className="mt-2 text-xs font-semibold text-clinic">{watchCount>0?"Watched "+watchCount+" "+(watchCount===1?"time":"times"):"Not fully watched yet"}</p>:null}{watchStatus?<p role="status" className="text-xs font-semibold text-clinic">{watchStatus}</p>:trackingAvailable?<p className="text-xs text-muted">80% is required for the coin reward. The watch count and points are recorded only when the video finishes.</p>:null}</>
         <Btn className="mt-3" tone="paper" onClick={() => { setFull((value) => !value); const orientation = screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> }; if (!full) void orientation.lock?.("landscape").then(() => undefined, () => undefined); else void orientation.unlock?.(); }}>
           {full ? "Leave wide screen" : "Wide screen"}
         </Btn>
