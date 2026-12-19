@@ -1300,7 +1300,8 @@ export function ProfileScreen() {
     if (!profileImageFile) return;
     setProfileImageBusy(true); setProfileImageMessage("");
     try {
-      const croppedFile = await makeCroppedProfilePhoto(profileImageFile, profileCropZoom, profileCropOffset);\n      const result = await uploadClinicProfilePhoto(croppedFile);
+      const croppedFile = await makeCroppedProfilePhoto(profileImageFile, profileCropZoom, profileCropOffset);
+      const result = await uploadClinicProfilePhoto(croppedFile);
       useClinic.setState((state) => ({
         people: state.people.map((person) => person.id === me.id
           ? { ...person, photo: result.profile_photo_url, photoStage: "drive", photoNote: "Stored securely in your connected Google Drive." }
