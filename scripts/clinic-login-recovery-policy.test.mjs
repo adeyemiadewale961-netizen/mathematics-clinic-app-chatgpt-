@@ -122,6 +122,6 @@ test("Supabase browser client is configured to persist and refresh the Google se
 
 test("saved local sessions are checked against Supabase before the app opens", () => {
   assert.ok(app.includes("restoreVerifiedClinicSession"));
-  assert.ok(app.includes("await restoreVerifiedClinicSession()"));
+  assert.ok(app.includes("restoreVerifiedClinicSession(),"));\n  assert.ok(app.includes("new Promise<void>((resolve) => window.setTimeout(resolve, 8000))"));
   assert.ok(app.includes('useClinic((s) => s.sessionUserId)'));
 });
