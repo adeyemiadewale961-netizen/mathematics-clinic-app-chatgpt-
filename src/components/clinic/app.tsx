@@ -154,27 +154,40 @@ function ClinicApp({ passwordRecovery, onPasswordRecoveryComplete }: { passwordR
   useEffect(() => {
     if (!userId || !supabase || !navigator.onLine) return;
     let active = true;
-    void (async () => {
+    const cacheKey = "mc-published-lesson-catalogue-v1";
+    const isFreshCache = () => {
       try {
-        const [topicResult, levelResult, videoResult, linkResult] = await Promise.all([
-          supabase.from("mc_lesson_topics").select("id,title,parent_topic_id,description,is_published,sort_order").eq("is_published", true).order("sort_order").order("title"),
-          supabase.from("mc_lesson_topic_levels").select("topic_id,academic_level"),
-          supabase.from("mc_lesson_videos").select("id,youtube_video_id,title").eq("is_published", true).order("title"),
-          supabase.from("mc_lesson_video_topics").select("video_id,topic_id"),
-        ]);
-        if (!active || topicResult.error || levelResult.error || videoResult.error || linkResult.error) return;
-        const videos = videoResult.data ?? [];
-        const videoIds = new Set(videos.map((video) => video.id));
-        localStorage.setItem("mc-published-lesson-catalogue-v1", JSON.stringify({
-          savedAt: Date.now(),
-          topics: topicResult.data ?? [],
-          videos,
-          topicLevels: levelResult.data ?? [],
-          videoTopics: (linkResult.data ?? []).filter((link) => videoIds.has(link.video_id)),
-        }));
-      } catch { /* The cached lesson catalogue remains available during network interruptions. */ }
-    })();
-    return () => { active = false; };
+        const cached = JSON.parse(localStorage.getItem(cacheKey) || "null") as { savedAt?: number } | null;
+        return Boolean(cached?.savedAt && Date.now() - cached.savedAt < 6 * 60 * 60 * 1000);
+      } catch { return false; }
+    };
+    // Do not compete with first-screen rendering for network/CPU on every launch.
+    // The Lessons screen refreshes its catalogue when the learner opens it.
+    if (isFreshCache()) return;
+    const timer = window.setTimeout(() => {
+      if (!active || !navigator.onLine || isFreshCache()) return;
+      void (async () => {
+        try {
+          const [topicResult, levelResult, videoResult, linkResult] = await Promise.all([
+            supabase!.from("mc_lesson_topics").select("id,title,parent_topic_id,description,is_published,sort_order").eq("is_published", true).order("sort_order").order("title"),
+            supabase!.from("mc_lesson_topic_levels").select("topic_id,academic_level"),
+            supabase!.from("mc_lesson_videos").select("id,youtube_video_id,title").eq("is_published", true).order("title"),
+            supabase!.from("mc_lesson_video_topics").select("video_id,topic_id"),
+          ]);
+          if (!active || topicResult.error || levelResult.error || videoResult.error || linkResult.error) return;
+          const videos = videoResult.data ?? [];
+          const videoIds = new Set(videos.map((video) => video.id));
+          localStorage.setItem(cacheKey, JSON.stringify({
+            savedAt: Date.now(),
+            topics: topicResult.data ?? [],
+            videos,
+            topicLevels: levelResult.data ?? [],
+            videoTopics: (linkResult.data ?? []).filter((link) => videoIds.has(link.video_id)),
+          }));
+        } catch { /* The cached lesson catalogue remains available during network interruptions. */ }
+      })();
+    }, 2500);
+    return () => { active = false; window.clearTimeout(timer); };
   }, [userId]);
   useEffect(() => {
     if (userId) void registerOneSignalIdentity(userId);
