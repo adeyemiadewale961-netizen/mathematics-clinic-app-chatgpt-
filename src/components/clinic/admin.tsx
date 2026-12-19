@@ -8,6 +8,7 @@ import { MultiplicationMusicControls } from "@/components/clinic/multiplication-
 import { supabase } from "@/lib/auth/supabase-client";
 import { getMyClinicStaffAccess, giftClinicCoins, listClinicDriveMedia, loadAdminClinicAdverts, previewClinicDriveMedia, reviewClinicDriveMedia, setClinicAdvertAudioOverride, setClinicCoinGiftPermission, type ClinicAdminAdvert, type ClinicDriveMedia } from "@/lib/clinic/backend-auth";
 import { clinicYoutubeVideoId, loadClinicLiveBroadcast, saveClinicLiveBroadcast } from "@/lib/clinic/live-broadcast";
+import { StudentAdviceAdmin } from "@/components/clinic/student-advice";
 
 
 function LiveBroadcastControl() {
@@ -963,8 +964,8 @@ export function AdminScreen() {
   const [options, setOptions] = useState("10,20,30,40,50");
   const [correct, setCorrect] = useState<Choice>("C");
   const [level, setLevel] = useState<Level>(2);
-  const [deskSection, setDeskSection] = useState<"controls"|"questionBank"|"finance"|"media"|"people"|"multiplication"|"security"|"claimSpace"|"live">("controls");
-  const deskSections = [["controls","App controls"], ...(directorAccess ? [["live","Live session"] as const] : []),["people","People & safety"],["security","PIN recovery"],["questionBank","Question Bank"],["media","Media & adverts"], ...(directorAccess ? [["multiplication","Multiplication"] as const] : []),["finance","Finance"], ...(directorAccess ? [["claimSpace","Claim Space"] as const] : [])] as const;
+  const [deskSection, setDeskSection] = useState<"controls"|"questionBank"|"finance"|"media"|"people"|"multiplication"|"security"|"claimSpace"|"live"|"advice">("controls");
+  const deskSections = [["controls","App controls"], ...(directorAccess ? [["live","Live session"] as const,["advice","Advice requests"] as const] : []),["people","People & safety"],["security","PIN recovery"],["questionBank","Question Bank"],["media","Media & adverts"], ...(directorAccess ? [["multiplication","Multiplication"] as const] : []),["finance","Finance"], ...(directorAccess ? [["claimSpace","Claim Space"] as const] : [])] as const;
   const alphabeticFeatures = [...FEATURES].sort((a,b) => a.label.localeCompare(b.label));
 
   if (!me) return <Card>Sign in to access the Lead Desk.</Card>;
@@ -994,6 +995,7 @@ export function AdminScreen() {
         <Btn className="mt-3 w-full" onClick={() => window.location.assign("https://mqykebttvxfwrtcyfpdf.supabase.co/functions/v1/google-drive-oauth")}>Connect Google Drive</Btn>
       </Card></div> : null}
       {directorAccess ? <div hidden={deskSection !== "live"}><LiveBroadcastControl /></div> : null}
+      {directorAccess ? <div hidden={deskSection !== "advice"}><StudentAdviceAdmin /></div> : null}
       <div hidden={deskSection !== "media"}>{lead ? <DriveMediaReview /> : null}</div>
 
       <div hidden={deskSection !== "media"}>{lead ? <CounsellingLibraryManager /> : null}</div>
