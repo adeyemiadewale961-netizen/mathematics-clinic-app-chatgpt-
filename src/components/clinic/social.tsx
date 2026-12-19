@@ -1789,13 +1789,19 @@ export function AssociationsScreen() {
 
 type AssociationMessage = {
   id: string;
-  sender_user_id: string;
+  sender_user_id: string | null;
   sender_name: string;
   body: string;
   voice_path: string | null;
   voice_seconds: number | null;
   created_at: string;
   voice_url?: string;
+  anonymous_at_send?: boolean;
+  identity_revealed?: boolean;
+  starred?: boolean;
+  pinned_for_me?: boolean;
+  tag?: string | null;
+  pinned_for_everyone?: boolean;
 };
 
 export function AssocScreen({ id }: { id: string }) {
@@ -1815,6 +1821,11 @@ export function AssocScreen({ id }: { id: string }) {
   const [error, setError] = useState("");
   const listEnd = useRef<HTMLDivElement | null>(null);
   const [broadcast, setBroadcast] = useState<ClinicLiveBroadcast | null>(null);
+  const [roomSettings, setRoomSettings] = useState<{ anonymous_mode: boolean; pinning_enabled: boolean; can_manage: boolean } | null>(null);
+  const [selectedMessageId, setSelectedMessageId] = useState<string | null>(null);
+  const [tagDraft, setTagDraft] = useState("");
+  const [tagEditing, setTagEditing] = useState(false);
+  const pressTimer = useRef<number | null>(null);
 
   useEffect(() => {
     if (id !== "student" && id !== "parent" && id !== "teacher") return;
@@ -1838,6 +1849,8 @@ export function AssocScreen({ id }: { id: string }) {
     if (opened.error) throw opened.error;
     const roomId = String(opened.data);
     setConversationId(roomId);
+    const settings = await client.rpc("mc_get_chat_room_settings", { p_room_id: roomId });
+    if (!settings.error && settings.data) setRoomSettings(settings.data as { anonymous_mode: boolean; pinning_enabled: boolean; can_manage: boolean });
     const listed = (isStaffDirect || isManagersRoom)
       ? await client.rpc("mc_list_staff_chat_messages", { p_conversation_id: roomId })
       : await client.rpc("mc_list_association_messages", { p_association_id: id });
@@ -1854,7 +1867,7 @@ export function AssocScreen({ id }: { id: string }) {
   }, [id]);
 
   useEffect(() => {
-    if (!me || ((id.startsWith("staff:") || id === "managers" || id.startsWith("managers:")) ? me.role !== "lead" : !canAccessAssociation(me.role, id, Boolean(me.subAdmin)))) return;
+    if (!me || ((id.startsWith("staff:") || id === "managers" || id.startsWith("managers:")) ? !isManagement : !canAccessAssociation(me.role, id, Boolean(me.subAdmin)))) return;
     let active = true;
     setLoading(true);
     void refresh().then(() => { if (active) setError(""); })
@@ -1874,6 +1887,64 @@ export function AssocScreen({ id }: { id: string }) {
   }, [conversationId, refresh]);
 
   useEffect(() => { listEnd.current?.scrollIntoView({ behavior: "smooth" }); }, [messages.length]);
+
+  const refreshRoomSettings = async () => {
+    if (!supabase || !conversationId) return;
+    const result = await supabase.rpc("mc_get_chat_room_settings", { p_room_id: conversationId });
+    if (!result.error && result.data) setRoomSettings(result.data as { anonymous_mode: boolean; pinning_enabled: boolean; can_manage: boolean });
+  };
+
+  const setAnonymity = async () => {
+    if (!supabase || !conversationId || !roomSettings?.can_manage) return;
+    const result = await supabase.rpc("mc_set_chat_room_anonymity", { p_room_id: conversationId, p_enabled: !roomSettings.anonymous_mode });
+    if (result.error) { setError(result.error.message); return; }
+    setRoomSettings(result.data as { anonymous_mode: boolean; pinning_enabled: boolean; can_manage: boolean });
+  };
+
+  const setPinning = async () => {
+    if (!supabase || !conversationId || !roomSettings?.can_manage) return;
+    const result = await supabase.rpc("mc_set_chat_room_pinning", { p_room_id: conversationId, p_enabled: !roomSettings.pinning_enabled });
+    if (result.error) { setError(result.error.message); return; }
+    setRoomSettings(result.data as { anonymous_mode: boolean; pinning_enabled: boolean; can_manage: boolean });
+  };
+
+  const applyMessageAction = async (action: string, value: string | null = null, enabled = true) => {
+    if (!supabase || !selectedMessageId) return;
+    const result = await supabase.rpc("mc_set_chat_message_action", { p_message_id: selectedMessageId, p_action: action, p_value: value, p_enabled: enabled });
+    if (result.error) { setError(result.error.message); return; }
+    setTagEditing(false); setSelectedMessageId(null); await refresh();
+  };
+
+  const setMessagePin = async (scope: "me" | "everyone", enabled: boolean) => {
+    if (!supabase || !selectedMessageId) return;
+    const result = await supabase.rpc("mc_set_chat_message_pin", { p_message_id: selectedMessageId, p_scope: scope, p_enabled: enabled });
+    if (result.error) { setError(result.error.message); return; }
+    setSelectedMessageId(null); await refresh();
+  };
+
+  const deleteSelectedMessage = async () => {
+    if (!supabase || !selectedMessageId) return;
+    const message = messages.find((item) => item.id === selectedMessageId);
+    if (!message) return;
+    const forEveryone = message.sender_user_id === userId || Boolean(roomSettings?.can_manage);
+    const result = await supabase.rpc("mc_delete_chat_message", { p_message_id: selectedMessageId, p_for_everyone: forEveryone });
+    if (result.error) { setError(result.error.message); return; }
+    setSelectedMessageId(null); await refresh();
+  };
+
+  const revealSelectedIdentity = async (reveal: boolean) => {
+    if (!supabase || !selectedMessageId || !roomSettings?.can_manage) return;
+    const result = await supabase.rpc("mc_set_chat_message_identity_reveal", { p_message_id: selectedMessageId, p_reveal: reveal });
+    if (result.error) { setError(result.error.message); return; }
+    setSelectedMessageId(null); await refresh();
+  };
+
+  const copySelectedMessage = async () => {
+    const message = messages.find((item) => item.id === selectedMessageId);
+    if (!message?.body) return;
+    try { await navigator.clipboard.writeText(message.body); setSelectedMessageId(null); }
+    catch { setError("This device did not allow copying the message."); }
+  };
 
   const sendMessage = async () => {
     if (!supabase || sending || (!text.trim() && !voiceClip) || !conversationId) return;
@@ -1911,7 +1982,32 @@ export function AssocScreen({ id }: { id: string }) {
   if (!assoc && !isStaffDirect && !isManagersRoom) return <Card>Chat room not found.</Card>;
   return (
     <div className="flex h-[calc(100dvh-190px)] min-h-[420px] flex-col">
-      <div className="border-b border-line pb-3"><h2 className="font-display text-2xl text-navy">{isStaffDirect ? "Private management chat" : isManagersRoom ? (id.startsWith("managers:") ? "Managers Association — Department Room" : "Managers Association · General Room") : isMathRoom ? "Math Room" : assoc?.title}</h2></div>
+      <div className="border-b border-line pb-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-display text-2xl text-navy">{isStaffDirect ? "Private management chat" : isManagersRoom ? (id.startsWith("managers:") ? "Managers Association — Department Room" : "Managers Association · General Room") : isMathRoom ? "Math Room" : assoc?.title}</h2>
+          {roomSettings?.can_manage ? <div className="flex flex-wrap gap-1">
+            <button type="button" onClick={() => void setAnonymity()} className={`rounded-full border px-2 py-1 text-[11px] font-bold ${roomSettings.anonymous_mode ? "border-amber-600 bg-amber-200 text-amber-950 dark:bg-amber-900 dark:text-amber-50" : "border-line bg-card text-ink"}`}>{roomSettings.anonymous_mode ? "Anonymous: ON" : "Anonymous: OFF"}</button>
+            <button type="button" onClick={() => void setPinning()} className="rounded-full border border-line bg-card px-2 py-1 text-[11px] font-semibold text-ink">{roomSettings.pinning_enabled ? "Pins: ON" : "Pins: OFF"}</button>
+          </div> : null}
+        </div>
+        {roomSettings?.anonymous_mode ? <div className="mt-2 rounded-lg border-2 border-amber-600 bg-amber-100 px-3 py-2 text-xs font-bold tracking-wide text-amber-950 dark:border-amber-300 dark:bg-amber-950 dark:text-amber-50">ANONYMOUS MODE IS ON · New messages stay anonymous even after this mode is turned off.</div> : null}
+      </div>
+      {selectedMessageId ? (() => {
+        const selected = messages.find((item) => item.id === selectedMessageId);
+        if (!selected) return null;
+        return <div className="sticky top-0 z-20 flex flex-wrap items-center gap-1 border-b border-line bg-paper py-2">
+          <span className="mr-1 text-[11px] font-bold text-muted">MESSAGE</span>
+          {selected.body ? <button onClick={() => void copySelectedMessage()} className="rounded-lg border border-line px-2 py-1 text-xs">Copy</button> : null}
+          <button onClick={() => void deleteSelectedMessage()} className="rounded-lg border border-line px-2 py-1 text-xs text-miss">Delete</button>
+          <button onClick={() => void applyMessageAction("star", null, !selected.starred)} className="rounded-lg border border-line px-2 py-1 text-xs">{selected.starred ? "Unstar" : "Star"}</button>
+          <button onClick={() => void setMessagePin("me", !selected.pinned_for_me)} className="rounded-lg border border-line px-2 py-1 text-xs">{selected.pinned_for_me ? "Unpin for me" : "Pin for me"}</button>
+          {roomSettings?.pinning_enabled && roomSettings?.can_manage ? <button onClick={() => void setMessagePin("everyone", !selected.pinned_for_everyone)} className="rounded-lg border border-line px-2 py-1 text-xs">{selected.pinned_for_everyone ? "Unpin for everyone" : "Pin for everyone"}</button> : null}
+          <button onClick={() => setTagEditing((value) => !value)} className="rounded-lg border border-line px-2 py-1 text-xs">Tag</button>
+          {roomSettings?.can_manage && selected.anonymous_at_send ? <button onClick={() => void revealSelectedIdentity(!selected.identity_revealed)} className="rounded-lg border border-line px-2 py-1 text-xs">{selected.identity_revealed ? "Hide identity" : "Reveal identity"}</button> : null}
+          <button onClick={() => setSelectedMessageId(null)} className="ml-auto rounded-lg px-2 py-1 text-xs font-bold">Close</button>
+          {tagEditing ? <div className="flex w-full gap-2 pt-1"><input value={tagDraft} onChange={(event) => setTagDraft(event.target.value)} maxLength={40} placeholder="Message tag" className="min-w-0 flex-1 rounded-lg border border-line bg-card px-2 py-1 text-xs"/><button onClick={() => void applyMessageAction("tag", tagDraft, true)} className="rounded-lg bg-clinic px-3 py-1 text-xs font-bold text-white">Save tag</button><button onClick={() => void applyMessageAction("tag", null, false)} className="rounded-lg border border-line px-2 py-1 text-xs">Clear</button></div> : null}
+        </div>;
+      })() : null}
       {!broadcast?.is_live || !broadcast.youtube_video_id ? (
         <p className="shrink-0 text-xs text-muted">{broadcast?.scheduled_at && new Date(broadcast.scheduled_at).getTime() > Date.now() ? `Next live meeting: ${new Date(broadcast.scheduled_at).toLocaleString([], { weekday: "long", hour: "numeric", minute: "2-digit" })}` : "No live meeting now."}</p>
       ) : null}
@@ -1926,13 +2022,23 @@ export function AssocScreen({ id }: { id: string }) {
         {!loading && messages.length === 0 ? <p className="pt-10 text-center text-sm text-muted">No messages yet. Start the conversation.</p> : null}
         {messages.map((message) => {
           const mine = message.sender_user_id === userId;
+          const anonymous = Boolean(message.anonymous_at_send && !message.identity_revealed);
           return (
             <div key={message.id} className={mine ? "flex justify-end" : "flex justify-start"}>
-              <div className={`max-w-[85%] rounded-2xl px-3 py-2 shadow-sm ${mine ? "rounded-br-sm bg-clinic text-white" : "rounded-bl-sm border border-line bg-card text-ink"}`}>
-                {!mine ? <p className="mb-1 text-[11px] font-bold text-clinic">{message.sender_name}</p> : null}
+              <div
+                onPointerDown={() => { if (pressTimer.current !== null) window.clearTimeout(pressTimer.current); pressTimer.current = window.setTimeout(() => setSelectedMessageId(message.id), 500); }}
+                onPointerUp={() => { if (pressTimer.current !== null) window.clearTimeout(pressTimer.current); pressTimer.current = null; }}
+                onPointerLeave={() => { if (pressTimer.current !== null) window.clearTimeout(pressTimer.current); pressTimer.current = null; }}
+                onContextMenu={(event) => { event.preventDefault(); setSelectedMessageId(message.id); }}
+                className={`max-w-[85%] rounded-2xl px-3 py-2 shadow-sm ${anonymous ? "border-2 border-amber-600 bg-amber-100 text-amber-950 dark:border-amber-300 dark:bg-amber-950 dark:text-amber-50" : mine ? "rounded-br-sm bg-clinic text-white" : "rounded-bl-sm border border-line bg-card text-ink"} ${selectedMessageId === message.id ? "ring-2 ring-clinic ring-offset-2" : ""}`}
+              >
+                {anonymous ? <p className="mb-1 text-[10px] font-extrabold tracking-widest">ANONYMOUS MESSAGE</p> : !mine ? <p className="mb-1 text-[11px] font-bold text-clinic">{message.sender_name}</p> : null}
+                {message.pinned_for_everyone ? <p className="mb-1 text-[10px] font-bold">PINNED FOR EVERYONE</p> : null}
+                {message.pinned_for_me ? <p className="mb-1 text-[10px] font-bold">PINNED FOR YOU</p> : null}
+                {message.tag ? <p className="mb-1 inline-flex rounded bg-black/10 px-2 py-0.5 text-[10px] font-bold">{message.tag}</p> : null}
                 {message.body ? <p className="whitespace-pre-wrap break-words text-sm">{message.body}</p> : null}
                 {message.voice_url ? <audio controls preload="none" src={message.voice_url} className="mt-1 max-w-full" /> : null}
-                <p className={`mt-1 text-right text-[10px] ${mine ? "text-white/70" : "text-muted"}`}>{new Date(message.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</p>
+                <p className={`mt-1 text-right text-[10px] ${anonymous ? "opacity-70" : mine ? "text-white/70" : "text-muted"}`}>{new Date(message.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}{message.starred ? " · ★" : ""}</p>
               </div>
             </div>
           );
