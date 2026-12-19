@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { loadMyCoinBalanceBreakdown, loadPublishedClinicAdverts, recordLearningActivity, type ClinicPublishedAdvert } from "@/lib/clinic/backend-auth";
+import { loadMyCoinBalanceBreakdown, loadPublishedClinicAdverts, type ClinicPublishedAdvert } from "@/lib/clinic/backend-auth";
 import {
   BarChart3,
   BookOpen,
@@ -769,7 +769,7 @@ export function ReviewScreen({ sessionId }: { sessionId: string }) {
 type YouTubePlayerInstance = { getCurrentTime: () => number; getDuration: () => number; destroy: () => void };
 type YouTubePlayerApi = {
   Player: new (element: HTMLElement, options: { videoId: string; playerVars?: Record<string, string | number>; events?: { onStateChange?: (event: { data: number }) => void } }) => YouTubePlayerInstance;
-  PlayerState: { PLAYING: number };
+  PlayerState: { PLAYING: number; ENDED: number };
 };
 declare global { interface Window { YT?: YouTubePlayerApi; onYouTubeIframeAPIReady?: () => void } }
 function loadYouTubePlayerApi(): Promise<YouTubePlayerApi> {
@@ -786,6 +786,7 @@ function loadYouTubePlayerApi(): Promise<YouTubePlayerApi> {
 }
 
 export function VideoScreen({ youtubeId, title, audioOverrideEnabled = false }: { youtubeId: string; title: string; audioOverrideEnabled?: boolean }) {
+  const me = useClinic((s) => s.me());
   const consent = useClinic((s) => s.youtubeConsent);
   const setFlag = useClinic((s) => s.setFlag);
   const markWatched = useClinic((s) => s.markWatched);
@@ -795,6 +796,8 @@ export function VideoScreen({ youtubeId, title, audioOverrideEnabled = false }: 
   const [subscription, setSubscription] = useState<YoutubeSubscriptionResult | null>(null);
   const [subscriptionError, setSubscriptionError] = useState("");
   const [checkingSubscription, setCheckingSubscription] = useState(false);
+  const [watchCount, setWatchCount] = useState(0);
+  const [watchStatus, setWatchStatus] = useState("");
   const playerMount = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
     const update = () => setOnline(navigator.onLine);
@@ -803,8 +806,42 @@ export function VideoScreen({ youtubeId, title, audioOverrideEnabled = false }: 
     return () => { window.removeEventListener("online", update); window.removeEventListener("offline", update); };
   }, []);
   useEffect(() => {
-    if (!consent || !online) return;
-    let active = true; let player: YouTubePlayerInstance | null = null; let watchTimer: number | null = null; let recorded = false; let watchSessionId: string | null = null; let sessionStarting = false; let lastHeartbeatAt = Date.now();
+    if (!supabase || !me || !youtubeId) { setWatchCount(0); return; }
+    let active = true;
+    void supabase.rpc("mc_get_my_lesson_watch_count", { p_youtube_video_id: youtubeId }).then(({ data, error }) => {
+      if (active && !error) setWatchCount(Number(data) || 0);
+    });
+    return () => { active = false; };
+  }, [me?.id, youtubeId]);
+  useEffect(() => {
+    if (!consent || !online || !supabase) return;
+    let active = true;
+    let player: YouTubePlayerInstance | null = null;
+    let watchTimer: number | null = null;
+    let watchSessionId: string | null = null;
+    let sessionStarting = false;
+    const sendProgress = (ended = false) => {
+      if (!player || !watchSessionId || !supabase) return;
+      const duration = Math.floor(player.getDuration());
+      if (duration <= 0) return;
+      void supabase.rpc("mc_record_lesson_watch_progress", {
+        p_session_id: watchSessionId,
+        p_player_seconds: Math.floor(player.getCurrentTime()),
+        p_duration_seconds: duration,
+        p_is_playing: !ended && Boolean(watchTimer),
+        p_is_ended: ended,
+      }).then(({ data, error }) => {
+        if (!active || error || !data) return;
+        const result = data as { watched_seconds?:number; coins_awarded?:number; points_awarded?:number; completed?:boolean; watch_count?:number };
+        if (typeof result.watch_count === "number") setWatchCount(result.watch_count);
+        if ((result.coins_awarded ?? 0) > 0) setWatchStatus("80% reached — lesson coin reward earned.");
+        if (result.completed) {
+          markWatched(youtubeId);
+          setWatchStatus("Lesson fully completed — +"+String(result.points_awarded ?? 0)+" points.");
+          window.dispatchEvent(new Event("mc-lesson-watch-updated"));
+        }
+      });
+    };
     void loadYouTubePlayerApi().then((api) => {
       if (!active || !playerMount.current) return;
       player = new api.Player(playerMount.current, {
@@ -812,28 +849,25 @@ export function VideoScreen({ youtubeId, title, audioOverrideEnabled = false }: 
         playerVars: { autoplay: 1, playsinline: 1, rel: 0, mute: audioOverrideEnabled ? 0 : 1, enablejsapi: 1, origin: window.location.origin },
         events: { onStateChange: (event) => {
           if (event.data === api.PlayerState.PLAYING) {
-             if (!watchSessionId && !sessionStarting && supabase) { sessionStarting = true; void supabase.rpc("mc_start_lesson_watch_session", { p_youtube_video_id: youtubeId }).then(({ data, error }) => { if (!error && active && data) { watchSessionId = String(data); lastHeartbeatAt = Date.now(); } sessionStarting = false; }, () => { sessionStarting = false; }); }
+            if (!watchSessionId && !sessionStarting) {
+              sessionStarting = true;
+              void supabase!.rpc("mc_start_lesson_watch_session", { p_youtube_video_id: youtubeId }).then(({ data, error }) => {
+                if (!error && active && data) watchSessionId = String(data);
+                sessionStarting = false;
+              }, () => { sessionStarting = false; });
+            }
             if (watchTimer !== null) window.clearInterval(watchTimer);
-            watchTimer = window.setInterval(() => {
-              if (!player || recorded) return;
-              const current = player.getCurrentTime();
-               if (watchSessionId && supabase && Date.now() - lastHeartbeatAt >= 60000) { lastHeartbeatAt = Date.now(); void supabase.rpc("mc_heartbeat_lesson_watch", { p_session_id: watchSessionId, p_player_seconds: Math.floor(current), p_is_playing: true }).then(() => undefined, () => undefined); }
-               const duration = player.getDuration();
-              if (duration > 0 && current >= duration * 0.8) {
-                recorded = true; if (watchTimer !== null) window.clearInterval(watchTimer); markWatched(youtubeId);
-                void recordLearningActivity("lesson_watched", youtubeId, 1, { title }).then(() => undefined, () => undefined);
-                void recordLearningActivity("new_lesson_viewed", youtubeId, 1, { title }).then(() => undefined, () => undefined);
-              }
-            }, 3000);
+            watchTimer = window.setInterval(() => sendProgress(false), 3000);
           } else {
-             if (watchSessionId && supabase && player) void supabase.rpc("mc_heartbeat_lesson_watch", { p_session_id: watchSessionId, p_player_seconds: Math.floor(player.getCurrentTime()), p_is_playing: false }).then(() => undefined, () => undefined);
-             if (watchTimer !== null) { window.clearInterval(watchTimer); watchTimer = null; }
-           }
+            sendProgress(false);
+            if (watchTimer !== null) { window.clearInterval(watchTimer); watchTimer = null; }
+            if (event.data === api.PlayerState.ENDED) sendProgress(true);
+          }
         } },
       });
     }).then(() => undefined, () => undefined);
     return () => { active = false; if (watchTimer !== null) window.clearInterval(watchTimer); player?.destroy(); };
-  }, [consent, online, youtubeId, title, audioOverrideEnabled]);
+  }, [consent, online, youtubeId, title, audioOverrideEnabled, me?.id, markWatched]);
   useEffect(() => {
     if (!consent || !online) return;
     let active = true; setCheckingSubscription(true);
@@ -863,6 +897,8 @@ export function VideoScreen({ youtubeId, title, audioOverrideEnabled = false }: 
       </Card>
       {!online ? <Card><p className="font-semibold text-navy">You are offline.</p><p className="mt-1 text-sm text-muted">Your lesson topics and subtopics remain available. Connect to the internet to stream this YouTube lesson.</p></Card> : <div className={full ? "fixed inset-0 z-30 bg-ink p-3" : ""}>
         <div ref={playerMount} className={full ? "h-full w-full rounded-2xl" : "aspect-video w-full rounded-2xl"} />
+        <p className="mt-2 text-xs font-semibold text-clinic">{watchCount>0?"Watched "+watchCount+" "+(watchCount===1?"time":"times"):"Not fully watched yet"}</p>
+        {watchStatus?<p role="status" className="text-xs font-semibold text-clinic">{watchStatus}</p>:<p className="text-xs text-muted">80% is required for the coin reward. The watch count and points are recorded only when the video finishes.</p>}
         <Btn className="mt-3" tone="paper" onClick={() => { setFull((value) => !value); const orientation = screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> }; if (!full) void orientation.lock?.("landscape").then(() => undefined, () => undefined); else void orientation.unlock?.(); }}>
           {full ? "Leave wide screen" : "Wide screen"}
         </Btn>
