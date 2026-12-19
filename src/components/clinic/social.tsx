@@ -2677,9 +2677,6 @@ export function ParentScreen() {
             </div>)}
           </div>
           <p className="mt-3 font-semibold">Coin requests from your children</p>
-          <Btn className="mt-2" tone="ghost" onClick={() => {
-            if ("Notification" in window && Notification.permission === "default") void Notification.requestPermission();
-          }}>Enable phone notifications</Btn>
           {coinRequestStatus ? <p className="mt-2 text-xs text-miss">{coinRequestStatus}</p> : null}
           {coinRequests.length === 0 && !coinRequestStatus ? <p className="mt-2 text-sm text-muted">No coin requests yet.</p> : null}
           {coinRequests.map((request) => (
