@@ -44,6 +44,10 @@ export function DirectorLessonAdmin() {
   const [isDirector, setIsDirector] = useState(false);
   const [videoManagers, setVideoManagers] = useState<VideoManager[]>([]);
   const [managerBusy, setManagerBusy] = useState(false);
+  const [lessonRewardsEnabled,setLessonRewardsEnabled]=useState(true);
+  const [lessonCoinsAt80,setLessonCoinsAt80]=useState("4");
+  const [lessonPointsAt100,setLessonPointsAt100]=useState("10");
+  const [lessonRewardBusy,setLessonRewardBusy]=useState(false);
 
   const refresh = useCallback(async () => {
     if (!supabase) return;
@@ -86,6 +90,30 @@ export function DirectorLessonAdmin() {
   useEffect(() => {
     void refreshVideoManagers().catch((e) => setError(e.message || "Administrator assignments could not be loaded."));
   }, [refreshVideoManagers]);
+  useEffect(()=>{
+    if(!isDirector||!supabase)return;
+    let active=true;
+    void supabase.rpc("mc_get_lesson_completion_reward_settings").then(({data,error})=>{
+      if(!active)return;
+      if(error){setError(error.message);return;}
+      if(data){setLessonRewardsEnabled(Boolean(data.rewards_enabled));setLessonCoinsAt80(String(data.coins_at_80??4));setLessonPointsAt100(String(data.points_at_100??10));}
+    });
+    return()=>{active=false;};
+  },[isDirector]);
+
+  const saveLessonRewards=async()=>{
+    if(!supabase)return;
+    const coins=Number(lessonCoinsAt80),points=Number(lessonPointsAt100);
+    if(!Number.isInteger(coins)||coins<0||coins>10000||!Number.isInteger(points)||points<0||points>100000){setError("Enter valid whole-number lesson rewards.");return;}
+    setLessonRewardBusy(true);setError("");setNotice("");
+    try{
+      const {data,error}=await supabase.rpc("mc_director_update_lesson_completion_rewards",{p_enabled:lessonRewardsEnabled,p_coins_at_80:coins,p_points_at_100:points});
+      if(error)throw error;
+      setLessonCoinsAt80(String(data?.coins_at_80??coins));setLessonPointsAt100(String(data?.points_at_100??points));
+      setNotice("Lesson completion rewards saved securely.");
+    }catch(e){setError(e instanceof Error?e.message:"Lesson reward settings could not be saved.");}
+    finally{setLessonRewardBusy(false);}
+  };
 
   const setVideoManagerAccess = async (userId: string, enabled: boolean) => {
     if (!supabase) return;
@@ -278,6 +306,16 @@ export function DirectorLessonAdmin() {
         <div className="min-w-0"><p className="truncate text-sm font-semibold">{manager.display_name}</p><p className="text-xs text-muted">{manager.role} · {manager.user_id.slice(0, 8)}…</p></div>
         <Btn tone={manager.is_assigned ? "miss" : "clinic"} disabled={managerBusy} onClick={() => void setVideoManagerAccess(manager.user_id, !manager.is_assigned)}>{manager.is_assigned ? "Revoke access" : "Assign access"}</Btn>
       </div>)}
+    </Card> : null}
+    {isDirector ? <Card>
+      <h4 className="font-semibold">Lesson watch rewards</h4>
+      <p className="mt-1 text-xs text-muted">A learner earns the coin reward after genuinely watching at least 80% of a lesson. Points and the completed-watch count are recorded only when the YouTube player reaches its end after the required watch time.</p>
+      <label className="mt-3 flex items-center gap-2 text-sm font-semibold"><input type="checkbox" checked={lessonRewardsEnabled} onChange={e=>setLessonRewardsEnabled(e.target.checked)}/> Enable lesson rewards</label>
+      <div className="mt-3 grid grid-cols-2 gap-2">
+        <label className="text-xs font-semibold">Coins at 80%<input className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-3 text-sm" type="number" min="0" max="10000" step="1" value={lessonCoinsAt80} onChange={e=>setLessonCoinsAt80(e.target.value)}/></label>
+        <label className="text-xs font-semibold">Points at full completion<input className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-3 text-sm" type="number" min="0" max="100000" step="1" value={lessonPointsAt100} onChange={e=>setLessonPointsAt100(e.target.value)}/></label>
+      </div>
+      <Btn className="mt-3 w-full" disabled={lessonRewardBusy} onClick={()=>void saveLessonRewards()}>{lessonRewardBusy?"Saving…":"Save lesson reward values"}</Btn>
     </Card> : null}
 
     <Card>
