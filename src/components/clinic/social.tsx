@@ -2146,6 +2146,8 @@ type AssociationMessage = {
   pinned_for_me?: boolean;
   tag?: string | null;
   pinned_for_everyone?: boolean;
+  highlighted?: boolean;
+  read_receipts?: { readers: { user_id: string; name: string; read_at: string }[]; recipient_count: number };
 };
 
 export function AssocScreen({ id }: { id: string }) {
@@ -2176,6 +2178,8 @@ export function AssocScreen({ id }: { id: string }) {
   const [speakerClinicId,setSpeakerClinicId]=useState("");
   const [meetingBusy,setMeetingBusy]=useState(false);
   const [selectedMessageId, setSelectedMessageId] = useState<string | null>(null);
+  const [messageInfo, setMessageInfo] = useState<AssociationMessage | null>(null);
+  const [receiptRows, setReceiptRows] = useState<Array<{message_id:string;recipient_count:number;readers:Array<{user_id:string;name:string;read_at:string}>}>>([]);
   const [tagDraft, setTagDraft] = useState("");
   const [tagEditing, setTagEditing] = useState(false);
   const pressTimer = useRef<number | null>(null);
@@ -2224,6 +2228,8 @@ export function AssocScreen({ id }: { id: string }) {
     // Voice notes remain unloaded until a member chooses to listen or download them.
     setMessages(rows);
     await client.rpc("mc_mark_chat_room_read", { p_room_id: roomId });
+    const receiptResult = await client.rpc("mc_get_chat_message_receipts", { p_room_id: roomId });
+    if (!receiptResult.error) setReceiptRows(Array.isArray(receiptResult.data) ? receiptResult.data as typeof receiptRows : []);
     const meetingResult=await client.rpc("mc_list_chat_room_meetings",{p_room_id:roomId});
     if(!meetingResult.error)setMeetings(Array.isArray(meetingResult.data)?meetingResult.data as ChatRoomMeeting[]:[]);
     window.dispatchEvent(new Event("mc-chat-unread-updated"));
@@ -2503,10 +2509,15 @@ export function AssocScreen({ id }: { id: string }) {
           <button onClick={() => void deleteSelectedMessage()} className="rounded-lg border border-line px-2 py-1 text-xs text-miss">Delete</button>
           <button onClick={() => setTagEditing((value) => !value)} className="rounded-lg border border-line px-2 py-1 text-xs">Tag</button>
           <button onClick={() => void applyMessageAction("star", null, !selected.starred)} className="rounded-lg border border-line px-2 py-1 text-xs">{selected.starred ? "Unstar" : "Star"}</button>
+          <button onClick={() => void applyMessageAction("highlight", null, !selected.highlighted)} className="rounded-lg border border-line px-2 py-1 text-xs">{selected.highlighted ? "Remove highlight" : "Highlight"}</button>
+          <button onClick={() => setMessageInfo(selected)} className="rounded-lg border border-line px-2 py-1 text-xs">Info</button>
+          <button onClick={() => { const q=window.prompt("Search messages in this chat"); if(q?.trim()){const found=messages.find(m=>(m.body||"").toLowerCase().includes(q.trim().toLowerCase())); if(found){setSelectedMessageId(found.id); document.getElementById("mc-message-"+found.id)?.scrollIntoView({behavior:"smooth",block:"center"});} else setError("No matching message was found in this chat.");} }} className="rounded-lg border border-line px-2 py-1 text-xs">Search</button>
+          {(selected.voice_path || !selected.body) ? <button onClick={() => { const url=selected.voice_url; if(url && navigator.share) void navigator.share({title:"Mathematics Clinic voice note",url}).catch(()=>undefined); else if(url) void navigator.clipboard.writeText(url); else void loadChatVoice(selected); }} className="rounded-lg border border-line px-2 py-1 text-xs">Share</button> : null}
           {roomSettings?.pinning_enabled !== false ? <button onClick={() => void setMessagePin("me", !selected.pinned_for_me)} className="rounded-lg border border-line px-2 py-1 text-xs">{selected.pinned_for_me ? "Unpin for me" : "Pin for me"}</button> : null}
           {roomSettings?.pinning_enabled && roomSettings?.can_manage ? <button onClick={() => void setMessagePin("everyone", !selected.pinned_for_everyone)} className="rounded-lg border border-line px-2 py-1 text-xs">{selected.pinned_for_everyone ? "Unpin for everyone" : "Pin for everyone"}</button> : null}
           {roomSettings?.can_manage && selected.anonymous_at_send ? <button onClick={() => void revealSelectedIdentity(!selected.identity_revealed)} className="rounded-lg border border-line px-2 py-1 text-xs">{selected.identity_revealed ? "Hide identity" : "Reveal identity"}</button> : null}
           <button onClick={() => setSelectedMessageId(null)} className="ml-auto rounded-lg px-2 py-1 text-xs font-bold">Close</button>
+          {messageInfo?.id === selected.id ? <div className="w-full rounded-lg border border-line bg-card p-3 text-xs"><p className="font-bold">Message information</p>{(() => { const receipt=receiptRows.find(r=>r.message_id===selected.id); const readers=receipt?.readers??[]; return <><p className="mt-1">Seen by {readers.length} of {receipt?.recipient_count??0} recipients</p>{readers.length ? <ul className="mt-2 space-y-1">{readers.map(r=><li key={r.user_id}>{r.name} · {new Date(r.read_at).toLocaleString()}</li>)}</ul> : <p className="mt-1 text-muted">No recipient has opened this message yet.</p>}</>; })()}</div> : null}
           {tagEditing ? <div className="flex w-full gap-2 pt-1"><input value={tagDraft} onChange={(event) => setTagDraft(event.target.value)} maxLength={40} placeholder="Message tag" className="min-w-0 flex-1 rounded-lg border border-line bg-card px-2 py-1 text-xs"/><button onClick={() => void applyMessageAction("tag", tagDraft, true)} className="rounded-lg bg-clinic px-3 py-1 text-xs font-bold text-white">Save tag</button><button onClick={() => void applyMessageAction("tag", null, false)} className="rounded-lg border border-line px-2 py-1 text-xs">Clear</button></div> : null}
         </div>;
       })() : null}
@@ -2530,13 +2541,13 @@ export function AssocScreen({ id }: { id: string }) {
           const mine = message.sender_user_id === userId;
           const anonymous = Boolean(message.anonymous_at_send);
           return (
-            <div key={message.id} className={mine ? "flex justify-end" : "flex justify-start"}>
+            <div key={message.id} id={"mc-message-"+message.id} className={mine ? "flex justify-end" : "flex justify-start"}>
               <div
                 onPointerDown={() => { if (pressTimer.current !== null) window.clearTimeout(pressTimer.current); pressTimer.current = window.setTimeout(() => setSelectedMessageId(message.id), 500); }}
                 onPointerUp={() => { if (pressTimer.current !== null) window.clearTimeout(pressTimer.current); pressTimer.current = null; }}
                 onPointerLeave={() => { if (pressTimer.current !== null) window.clearTimeout(pressTimer.current); pressTimer.current = null; }}
                 onContextMenu={(event) => { event.preventDefault(); setSelectedMessageId(message.id); }}
-                className={`max-w-[85%] rounded-2xl px-3 py-2 shadow-sm ${anonymous ? "border-2 border-amber-600 bg-amber-100 text-amber-950 dark:border-amber-300 dark:bg-amber-950 dark:text-amber-50" : mine ? "rounded-br-sm bg-clinic text-white" : "rounded-bl-sm border border-line bg-card text-ink"} ${selectedMessageId === message.id ? "ring-2 ring-clinic ring-offset-2" : ""}`}
+                className={`max-w-[85%] rounded-2xl px-3 py-2 shadow-sm ${message.highlighted ? "ring-2 ring-yellow-400 bg-yellow-50 dark:bg-yellow-950/40" : ""} ${anonymous ? "border-2 border-amber-600 bg-amber-100 text-amber-950 dark:border-amber-300 dark:bg-amber-950 dark:text-amber-50" : mine ? "rounded-br-sm bg-clinic text-white" : "rounded-bl-sm border border-line bg-card text-ink"} ${selectedMessageId === message.id ? "ring-2 ring-clinic ring-offset-2" : ""}`}
               >
                 {anonymous ? <p className="mb-1 text-[10px] font-extrabold tracking-widest">{message.identity_revealed ? "ANONYMOUS TIME · IDENTITY REVEALED BY ADMIN" : "ANONYMOUS MESSAGE"}</p> : null}
                 {!anonymous && !mine ? <p className="mb-1 text-[11px] font-bold text-clinic">{message.sender_is_admin ? "ADMIN · " : ""}{message.sender_name}</p> : anonymous && message.identity_revealed ? <p className="mb-1 text-[11px] font-bold">{message.sender_name}</p> : anonymous && message.sender_is_admin ? <p className="mb-1 text-[10px] font-extrabold tracking-wide">ADMIN · ANONYMOUS MESSAGE</p> : null}
@@ -2545,7 +2556,7 @@ export function AssocScreen({ id }: { id: string }) {
                 {message.tag ? <p className="mb-1 inline-flex rounded bg-black/10 px-2 py-0.5 text-[10px] font-bold">{message.tag}</p> : null}
                 {message.body ? <p className="whitespace-pre-wrap break-words text-sm">{message.body}</p> : null}
                 {message.voice_path ? <div className="mt-2">{message.voice_url ? <><audio controls preload="none" src={message.voice_url} className="min-h-12 w-full min-w-[230px] max-w-full rounded-lg" /><VoiceDownloadLink url={message.voice_url}/></> : <Btn tone="ghost" onClick={() => void loadChatVoice(message)}>Load voice note</Btn>}<VoiceBackupControls voicePath={message.voice_path}/></div> : null}
-                <p className={`mt-1 text-right text-[10px] ${anonymous ? "opacity-70" : mine ? "text-white/70" : "text-muted"}`}>{new Date(message.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}{message.starred ? " · ★" : ""}</p>
+                <p className={`mt-1 text-right text-[10px] ${anonymous ? "opacity-70" : mine ? "text-white/70" : "text-muted"}`}>{new Date(message.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}{message.starred ? " · ★" : ""}{mine ? (isStaffDirect ? (receiptRows.some(r=>r.message_id===message.id && r.readers.length>0) ? <CheckCheck className="ml-1 inline size-3 text-sky-300"/> : <Check className="ml-1 inline size-3 opacity-70"/>) : <Check className="ml-1 inline size-3 opacity-70"/>) : null}</p>
               </div>
             </div>
           );
@@ -2556,7 +2567,7 @@ export function AssocScreen({ id }: { id: string }) {
       {voiceClip ? <div className="mb-2 flex items-center gap-2 rounded-xl bg-mist px-3 py-2 text-xs"><audio controls preload="metadata" src={voiceClip.data} className="min-w-0 flex-1"/><span>{voiceClip.seconds}s</span><button type="button" onClick={() => setVoiceClip(null)} aria-label="Cancel voice note" className="text-xl font-bold text-miss">×</button></div> : null}
       {!canCompose ? <p className="shrink-0 rounded-xl border border-amber-300 bg-amber-50 p-2 text-xs font-semibold text-amber-950">{!studentChatOpen ? "Math Room messaging is open daily from "+String(roomSettings?.student_chat_start??"17:00").slice(0,5)+" to "+String(roomSettings?.student_chat_end??"18:00").slice(0,5)+" Nigeria time." : "Messaging has been paused by the administrator."}</p> : null}
       <div className="sticky bottom-0 flex items-end gap-2 border-t border-line bg-paper pt-3">
-        {voiceClip ? <div className="min-w-0 flex-1 rounded-xl border border-line bg-card p-2 text-xs font-semibold">Voice note ready · {voiceClip.seconds}s</div> : <textarea disabled={!canCompose} value={text} onChange={(event) => setText(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void sendMessage(); } }} placeholder="Write your message…" aria-label="Message" rows={2} className="min-h-14 max-h-36 min-w-0 flex-1 resize-y rounded-xl border-2 border-line bg-card px-3 py-3 text-base text-ink outline-none focus:border-clinic focus:ring-2 focus:ring-clinic/20" />}
+        {voiceClip ? <div className="min-w-0 flex-1 rounded-xl border border-line bg-card p-2 text-xs font-semibold"><p>Voice note ready · {voiceClip.seconds}s</p><audio controls preload="metadata" src={voiceClip.data} className="mt-2 w-full"/></div> : <textarea disabled={!canCompose} value={text} onChange={(event) => setText(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void sendMessage(); } }} placeholder="Write your message…" aria-label="Message" rows={2} className="min-h-14 max-h-36 min-w-0 flex-1 resize-y rounded-xl border-2 border-line bg-card px-3 py-3 text-base text-ink outline-none focus:border-clinic focus:ring-2 focus:ring-clinic/20" />}
         {roomSettings?.speech_to_text_enabled!==false ? <div className="flex flex-col items-center border-b-2 border-clinic pb-1"><SpeechToTextButton onTranscript={(words) => setText((current) => current ? current + " " + words : words)} /></div> : null}
         {!text.trim()&&!voiceClip ? <ChatVoiceRecorder disabled={!canCompose||roomSettings?.voice_enabled===false} onReady={(data,seconds)=>setVoiceClip({data,seconds})}/> : <Btn className="size-12 shrink-0 px-0 !bg-amber-400 !text-slate-950 shadow-md ring-2 ring-amber-200 hover:!bg-amber-300" disabled={!canCompose||sending||(!text.trim()&&!voiceClip)} onClick={()=>void sendMessage()} aria-label="Send message">{sending?<RefreshCw className="size-5 animate-spin"/>:<Send className="size-5"/>}</Btn>}
       </div>
