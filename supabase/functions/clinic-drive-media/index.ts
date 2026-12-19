@@ -326,8 +326,8 @@ Deno.serve(async (req: Request) => {
     if (!asset) return json({ ok: true, already_deleted: true });
     const { data: message } = await admin.from("mc_messages")
       .select("sender_user_id,archived_at,voice_path").eq("voice_path", voicePath).maybeSingle();
-    if (!message || !message.archived_at || message.voice_path !== voicePath) return json({ error: "Delete the chat message before removing its stored voice note." }, 409);
-    if (message.sender_user_id !== user.id && !staff) return json({ error: "Only the sender or authorised staff can delete this voice note." }, 403);
+    if (message && (!message.archived_at || message.voice_path !== voicePath)) return json({ error: "Delete the chat message before removing its stored voice note." }, 409);
+    if (asset.owner_user_id !== user.id && message?.sender_user_id !== user.id && !staff) return json({ error: "Only the sender or authorised staff can delete this voice note." }, 403);
     const token = await driveToken(admin);
     const deleted = await fetch("https://www.googleapis.com/drive/v3/files/" + asset.drive_file_id, {
       method: "DELETE", headers: { Authorization: "Bearer " + token },
