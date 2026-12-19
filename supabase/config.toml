@@ -109,3 +109,7 @@ verify_jwt = true
 # Signed-in members may browse public uploads for the Prayer Time library.
 [functions.prayer-channel-videos]
 verify_jwt = true
+
+# YouTube Live account linking and RTMP key management are Director/Admin-only.
+[functions.clinic-youtube-live]
+verify_jwt = true
