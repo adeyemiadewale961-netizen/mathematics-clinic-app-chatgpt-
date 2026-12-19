@@ -50,6 +50,9 @@ type NativeAlarmBridge = {
 function nativeAlarmBridge() {
   return (window as Window & { WebToApk?: NativeAlarmBridge }).WebToApk;
 }
+function isTTTQuietSchoolHour(day:number,hour:number) {
+  return (day>=1&&day<=3&&hour>=8&&hour<=14)||(day===5&&hour>=8&&hour<=12);
+}
 function syncNativeTTTAlarms(userId: string, slots: Slot[], learnerName?: string) {
   if (typeof window === "undefined") return;
   const bridge = nativeAlarmBridge();
@@ -59,11 +62,10 @@ function syncNativeTTTAlarms(userId: string, slots: Slot[], learnerName?: string
   const now = new Date();
   const activeSlots = slots.filter((slot) =>
     slot.enabled && slot.activity.trim() && slot.activity.toLowerCase() !== "free time"
-    && !((slot.day_of_week >= 1 && slot.day_of_week <= 3 && slot.hour_of_day >= 8 && slot.hour_of_day < 14)
-      || (slot.day_of_week === 5 && slot.hour_of_day >= 8 && slot.hour_of_day < 13))
   ).sort((a, b) => a.day_of_week - b.day_of_week || a.hour_of_day - b.hour_of_day);
   const dateKey=(date:Date)=>new Intl.DateTimeFormat("en-CA",{timeZone:"Africa/Lagos",year:"numeric",month:"2-digit",day:"2-digit"}).format(date);
   const validIds=new Set<string>();
+  const validRingIds=new Set<string>();
   const actions=[{id:"yes",label:"Yes"},{id:"no",label:"No"},{id:"snooze",label:"Snooze"}];
   for(const slot of activeSlots){
     const first=new Date(now);
@@ -83,21 +85,25 @@ function syncNativeTTTAlarms(userId: string, slots: Slot[], learnerName?: string
       const body=(learnerName?learnerName+", ":"")+"It is time for "+task+"."
         +(slot.notes?" Target: "+slot.notes+".":"")
         +" Were you able to complete this task? Choose Yes, No or Snooze.";
+      const quietSchoolHours=isTTTQuietSchoolHour(slot.day_of_week,slot.hour_of_day);
       bridge.scheduleNotificationEx(id,JSON.stringify({
-        at:dueAt.getTime(),title,body,sound:"silent",openApp:true,actions
+        at:dueAt.getTime(),title,body,sound:"silent",vibrate:false,openApp:!quietSchoolHours,quiet:quietSchoolHours,actions
       }));
-      bridge.scheduleNotificationEx(id+"#ring",JSON.stringify({
-        at:dueAt.getTime()+2*60*1000,title:"TTT reminder · "+task,
-        body:"Two minutes have passed. It is still time for "+task+". Choose Yes, No or Snooze.",
-        alarm:true,sound,vibrate:false,ringSeconds:120,snoozeMinutes:5,snoozeLabel:"Snooze",dismissLabel:"No",openApp:true,actions
-      }));
+      if(!quietSchoolHours){
+        validRingIds.add(id);
+        bridge.scheduleNotificationEx(id+"#ring",JSON.stringify({
+          at:dueAt.getTime()+2*60*1000,title:"TTT reminder · "+task,
+          body:"Two minutes have passed. It is still time for "+task+". Choose Yes, No or Snooze.",
+          alarm:true,sound,vibrate:false,ringSeconds:120,snoozeMinutes:5,snoozeLabel:"Snooze",dismissLabel:"No",openApp:true,actions
+        }));
+      }
     }
   }
   try {
     const scheduled=JSON.parse(bridge.getScheduledNotifications?.()||"[]") as {id?:string}[];
     scheduled.map((item)=>item.id??"").filter((id)=>id.startsWith(prefix)).forEach((id)=>{
       const base=id.replace(/#(?:ring|snooze)$/,"");
-      if(!validIds.has(base))bridge.cancelNotification?.(id);
+      if(!validIds.has(base)||(id.endsWith("#ring")&&!validRingIds.has(base)))bridge.cancelNotification?.(id);
     });
   } catch { /* The next sync will retry cleanup. */ }
 }
