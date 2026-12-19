@@ -226,6 +226,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const setTab = useClinic((s) => s.setTab);
   const pop = useClinic((s) => s.pop);
   const toast = useClinic((s) => s.toast);
+  const toastIsSuccess = /success|saved|created|updated|published|approved|completed|pinned|forwarded|copied|submitted|activated|assigned|recorded|unlocked|correct/i.test(toast) && !/could not|not saved|failed|incorrect|wrong|error|unable|blocked/i.test(toast);
   const flash = useClinic((s) => s.flash);
   const alert = useClinic((s) => s.alert);
   const logout = useClinic((s) => s.logout);
@@ -816,10 +817,20 @@ export function Shell({ children }: { children: ReactNode }) {
 
 
           {toast ? (
-            <div role="status" className="fixed bottom-24 left-1/2 z-30 flex max-w-[min(92vw,24rem)] -translate-x-1/2 flex-col items-center rounded-2xl border border-line bg-card px-5 py-3 text-center text-sm font-bold text-ink shadow-xl">
-              {/success|saved|created|updated|published|approved|completed|pinned|forwarded|copied|submitted|activated|assigned|recorded|unlocked|correct/i.test(toast) && !/could not|not saved|failed|incorrect|wrong|error|unable|blocked/i.test(toast) ? <Check className="mb-1 size-10 text-green-600" strokeWidth={3.5} /> : /could not|not saved|failed|incorrect|wrong|error|unable|blocked|does not|doesn.t/i.test(toast) ? <X className="mb-1 size-10 text-red-600" strokeWidth={3.5} /> : null}
-              <span>{toast}</span>
-            </div>
+            toastIsSuccess ? (
+              <div role="status" aria-live="polite" className="fixed inset-0 z-[90] flex items-center justify-center bg-black/55 p-4">
+                <div className="flex min-h-[34vh] w-full max-w-md flex-col items-center justify-center rounded-3xl border-2 border-green-500 bg-card px-6 py-8 text-center text-ink shadow-2xl">
+                  <span className="mb-4 flex size-28 items-center justify-center rounded-full bg-green-600 text-white shadow-lg"><Check className="size-20" strokeWidth={4} /></span>
+                  <span className="text-xl font-extrabold">Completed successfully</span>
+                  <span className="mt-2 text-base font-semibold">{toast}</span>
+                </div>
+              </div>
+            ) : (
+              <div role="status" aria-live="polite" className="fixed bottom-24 left-1/2 z-30 flex max-w-[min(92vw,24rem)] -translate-x-1/2 flex-col items-center rounded-2xl border border-line bg-card px-5 py-3 text-center text-sm font-bold text-ink shadow-xl">
+                {/could not|not saved|failed|incorrect|wrong|error|unable|blocked|does not|doesn.t/i.test(toast) ? <X className="mb-1 size-10 text-red-600" strokeWidth={3.5} /> : null}
+                <span>{toast}</span>
+              </div>
+            )
           ) : null}
         </div>
 
