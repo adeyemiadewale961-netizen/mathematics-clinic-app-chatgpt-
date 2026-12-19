@@ -88,7 +88,15 @@ export function ClinicRoot() {
       // local session can open the cached app while Supabase verification runs
       // in the background; a fresh install waits for that check before showing Gate.
       if (live) setBooted(true);
-      try { await restoreVerifiedClinicSession(); } catch {
+      try {
+        // Do not leave Android WebView showing an empty page if the network-backed
+        // session verification stalls. Let the sign-in gate appear after 8 seconds;
+        // a verification that finishes later can still restore the session.
+        await Promise.race([
+          restoreVerifiedClinicSession(),
+          new Promise<void>((resolve) => window.setTimeout(resolve, 8000)),
+        ]);
+      } catch {
         // The verified-session helper preserves a valid local session on transient outages.
       }
       if (live) setSessionReady(true);
@@ -98,7 +106,14 @@ export function ClinicRoot() {
     return () => { live = false; };
   }, []);
 
-  if (!booted || (!cachedUserId && !sessionReady)) return <div className="min-h-dvh bg-paper" aria-busy="true" />;
+  if (!booted || (!cachedUserId && !sessionReady)) return (
+    <main className="flex min-h-dvh flex-col items-center justify-center gap-5 bg-[#103f78] px-6 text-center text-white" aria-busy="true" aria-label="Opening Mathematics Clinic">
+      <img src={`${import.meta.env.BASE_URL}brand/logo-dark.jpg`} alt="Mathematics Clinic" className="h-28 w-28 rounded-2xl border border-white/25 bg-black object-contain shadow-xl" />
+      <div className="text-xl font-extrabold tracking-wide">Mathematics Clinic</div>
+      <div className="h-1.5 w-36 overflow-hidden rounded-full bg-white/20"><div className="h-full w-1/2 animate-pulse rounded-full bg-white" /></div>
+      <p className="max-w-xs text-sm text-white/85">Opening your learning clinic…</p>
+    </main>
+  );
 
   return <ClinicApp passwordRecovery={passwordRecovery} onPasswordRecoveryComplete={() => setPasswordRecovery(false)} />;
 }
