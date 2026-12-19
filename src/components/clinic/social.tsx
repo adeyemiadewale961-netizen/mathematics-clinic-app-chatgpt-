@@ -1705,6 +1705,15 @@ export function AssociationsScreen() {
   const push = useClinic((s) => s.push);
   const me = useClinic((s) => s.me());
   const visibleAssociations = ASSOCS.filter((assoc) => me && canAccessAssociation(me.role, assoc.id, Boolean(me.subAdmin)));
+  const [staffContacts, setStaffContacts] = useState<Array<{user_id:string;full_name:string;role:string}>>([]);
+  useEffect(() => {
+    if (me?.role !== "lead" || !supabase) return;
+    let active = true;
+    void supabase.rpc("mc_staff_chat_contacts").then(({data,error}) => {
+      if (active && !error) setStaffContacts(Array.isArray(data) ? data as typeof staffContacts : []);
+    });
+    return () => { active = false; };
+  }, [me?.id, me?.role]);
   return (
     <div className="space-y-3">
       <h2 className="font-display text-3xl text-navy">Associations</h2>
@@ -1714,6 +1723,14 @@ export function AssociationsScreen() {
           <span className="mt-1 block text-sm text-muted">{assoc.line}</span>
         </button>
       ))}
+      {me?.role === "lead" ? <Card>
+        <h3 className="font-semibold">Direct management messages</h3>
+        <p className="mt-1 text-xs text-muted">Private messages with authorised Director, Lead Admin, Admin and Manager accounts.</p>
+        {staffContacts.map((contact) => <button key={contact.user_id} className="mt-2 flex w-full items-center justify-between rounded-xl border border-line p-3 text-left" onClick={() => push({name:"assoc",id:"staff:"+contact.user_id})}>
+          <span className="text-sm font-semibold">{contact.full_name}</span><span className="text-xs text-muted">{contact.role.replace("_"," ")}</span>
+        </button>)}
+        {staffContacts.length===0 ? <p className="mt-2 text-xs text-muted">No other authorised management accounts are available.</p> : null}
+      </Card> : null}
     </div>
   );
 }
@@ -1731,6 +1748,8 @@ type AssociationMessage = {
 
 export function AssocScreen({ id }: { id: string }) {
   const me = useClinic((s) => s.me());
+  const isStaffDirect = id.startsWith("staff:");
+  const isManagersRoom = id === "managers";
   const assoc = ASSOCS.find((item) => item.id === id);
   const [messages, setMessages] = useState<AssociationMessage[]>([]);
   const [conversationId, setConversationId] = useState("");
@@ -1757,11 +1776,19 @@ export function AssocScreen({ id }: { id: string }) {
     const { data: auth, error: authError } = await client.auth.getUser();
     if (authError || !auth.user) throw new Error("Sign in to open this group.");
     setUserId(auth.user.id);
-    const { data: room, error: roomError } = await client.rpc("mc_open_association_conversation", { p_association_id: id });
-    if (roomError) throw roomError;
-    const roomId = String(room);
+    const opened = isStaffDirect
+      ? await client.rpc("mc_start_staff_direct_conversation", { p_other_user_id: id.slice(6) })
+      : isManagersRoom
+        ? await client.rpc("mc_open_managers_association", { p_department_key: null })
+        : await client.rpc("mc_open_association_conversation", { p_association_id: id });
+    if (opened.error) throw opened.error;
+    const roomId = String(opened.data);
     setConversationId(roomId);
-    const { data, error: messagesError } = await client.rpc("mc_list_association_messages", { p_association_id: id });
+    const listed = (isStaffDirect || isManagersRoom)
+      ? await client.rpc("mc_list_staff_chat_messages", { p_conversation_id: roomId })
+      : await client.rpc("mc_list_association_messages", { p_association_id: id });
+    const data = listed.data;
+    const messagesError = listed.error;
     if (messagesError) throw messagesError;
     const rows = (Array.isArray(data) ? data : []) as AssociationMessage[];
     const withAudio = await Promise.all(rows.map(async (message) => {
@@ -1806,11 +1833,16 @@ export function AssocScreen({ id }: { id: string }) {
         const uploaded = await supabase.storage.from("mc-chat-voice").upload(uploadedPath, blob, { contentType: blob.type || "audio/webm", upsert: false });
         if (uploaded.error) throw uploaded.error;
       }
-      const { error: sendError } = await supabase.rpc("mc_send_association_message", {
-        p_association_id: id, p_body: text.trim(), p_voice_path: uploadedPath,
-        p_voice_seconds: voiceClip?.seconds ?? null,
-        p_idempotency_key: "association-message:" + crypto.randomUUID(),
-      });
+      const { error: sendError } = (isStaffDirect || isManagersRoom)
+        ? await supabase.rpc("mc_send_staff_chat_message", {
+            p_conversation_id: conversationId, p_body: text.trim(), p_voice_path: uploadedPath,
+            p_voice_seconds: voiceClip?.seconds ?? null, p_idempotency_key: "staff-chat:" + crypto.randomUUID(),
+          })
+        : await supabase.rpc("mc_send_association_message", {
+            p_association_id: id, p_body: text.trim(), p_voice_path: uploadedPath,
+            p_voice_seconds: voiceClip?.seconds ?? null,
+            p_idempotency_key: "association-message:" + crypto.randomUUID(),
+          });
       if (sendError) throw sendError;
       setText("");
       setVoiceClip(null);
@@ -1821,11 +1853,11 @@ export function AssocScreen({ id }: { id: string }) {
     } finally { setSending(false); }
   };
 
-  if (!me || !canAccessAssociation(me.role, id, Boolean(me.subAdmin))) return <Card>This association is not available to your account.</Card>;
-  if (!assoc) return <Card>Association not found.</Card>;
+  if (!me || ((isStaffDirect || isManagersRoom) ? me.role !== "lead" : !canAccessAssociation(me.role, id, Boolean(me.subAdmin)))) return <Card>This association is not available to your account.</Card>;
+  if (!assoc && !isStaffDirect) return <Card>Association not found.</Card>;
   return (
     <div className="flex h-[calc(100dvh-190px)] min-h-[420px] flex-col">
-      <div className="border-b border-line pb-3"><h2 className="font-display text-2xl text-navy">{assoc.title}</h2></div>
+      <div className="border-b border-line pb-3"><h2 className="font-display text-2xl text-navy">{isStaffDirect ? "Private management chat" : assoc?.title}</h2></div>
       {!broadcast?.is_live || !broadcast.youtube_video_id ? (
         <p className="shrink-0 text-xs text-muted">{broadcast?.scheduled_at && new Date(broadcast.scheduled_at).getTime() > Date.now() ? `Next live meeting: ${new Date(broadcast.scheduled_at).toLocaleString([], { weekday: "long", hour: "numeric", minute: "2-digit" })}` : "No live meeting now."}</p>
       ) : null}
@@ -1854,13 +1886,13 @@ export function AssocScreen({ id }: { id: string }) {
         <div ref={listEnd} />
       </div>
       {error ? <p role="alert" className="mb-2 text-xs text-miss">{error}</p> : null}
-      {voiceClip ? <div className="mb-2 flex items-center justify-between rounded-xl bg-mist px-3 py-2 text-xs"><span>Voice note ready · {voiceClip.seconds}s · {Math.max(1, Math.ceil(voiceClip.seconds * 10 / 60))} coins</span><button onClick={() => setVoiceClip(null)} className="font-bold text-miss">Remove</button></div> : null}
+      {voiceClip ? <div className="mb-2 flex items-center justify-between rounded-xl bg-mist px-3 py-2 text-xs"><span>Voice note ready · {voiceClip.seconds}s · Free</span><button onClick={() => setVoiceClip(null)} className="font-bold text-miss">Remove</button></div> : null}
       <div className="sticky bottom-0 flex items-end gap-2 border-t border-line bg-paper pt-3">
         <Field value={text} onChange={(event) => setText(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void sendMessage(); } }} placeholder="Message" aria-label="Message" />
         <SpeechToTextButton onTranscript={(words) => setText((current) => current ? current + " " + words : words)} /><VoiceNote compact disabled={false} onSave={(data, seconds) => setVoiceClip({ data, seconds: seconds ?? 1 })} />
         <Btn className="size-11 shrink-0 px-0" tone="clinic" disabled={sending || (!text.trim() && !voiceClip)} onClick={() => void sendMessage()} aria-label="Send message"><Send className="size-4" /></Btn>
       </div>
-      <p className="mt-1 text-[10px] text-muted">Voice notes cost 10 coins per minute, calculated by recording length. File and photo attachments are unavailable.</p>
+      <p className="mt-1 text-[10px] text-muted">Voice notes are free. File and photo attachments are unavailable.</p>
     </div>
   );
 }
