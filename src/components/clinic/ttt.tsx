@@ -614,7 +614,8 @@ export function TTTAlarmWatcher() {
       const day=Number(suffix[0]),hour=Number(suffix[1]);
       const taskSlot=schedule.slots.find((slot)=>slot.day_of_week===day&&slot.hour_of_day===hour);
       const task=taskSlot?taskSlot.activity+(taskSlot.subject?" · "+taskSlot.subject:""):"your scheduled task";
-      const dueDate=new Intl.DateTimeFormat("en-CA",{timeZone:"Africa/Lagos",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
+      const todayKey=new Intl.DateTimeFormat("en-CA",{timeZone:"Africa/Lagos",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
+      const dueDate=/^\\d{4}-\\d{2}-\\d{2}$/.test(suffix.slice(2).join("-"))?suffix.slice(2).join("-"):todayKey;
       if(detail.action==="open"||detail.action==="alarm"||detail.action==="triggered"||detail.alarm===true){
         if(taskSlot)setAlarmPrompt({id:baseId,day,hour,dueDate,task,target:taskSlot.notes||"",busy:false,message:""});
         if(detail.action==="open"&&!detail.ringing&&taskSlot&&"speechSynthesis" in window){
@@ -663,7 +664,8 @@ export function TTTAlarmWatcher() {
       const day=Number(suffix[0]),hour=Number(suffix[1]);
       const slot=schedule.slots.find((item)=>item.day_of_week===day&&item.hour_of_day===hour);
       if(!slot)return;
-      const dueDate=new Intl.DateTimeFormat("en-CA",{timeZone:"Africa/Lagos",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
+      const todayKey=new Intl.DateTimeFormat("en-CA",{timeZone:"Africa/Lagos",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date());
+      const dueDate=/^\\d{4}-\\d{2}-\\d{2}$/.test(suffix.slice(2).join("-"))?suffix.slice(2).join("-"):todayKey;
       setAlarmPrompt({id:baseId,day,hour,dueDate,task:slot.activity+(slot.subject?" · "+slot.subject:""),target:slot.notes||"",busy:false,message:""});
       setNativeAction({id:baseId,action:detail.actionId});
     };
