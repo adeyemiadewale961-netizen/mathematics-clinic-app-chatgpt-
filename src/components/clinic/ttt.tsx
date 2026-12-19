@@ -94,7 +94,7 @@ function syncNativeTTTAlarms(userId: string, slots: Slot[], learnerName?: string
         bridge.scheduleNotificationEx(id+"#ring",JSON.stringify({
           at:dueAt.getTime()+2*60*1000,title:"TTT reminder · "+task,
           body:"Two minutes have passed. It is still time for "+task+". Choose Yes, No or Snooze.",
-          alarm:true,sound,vibrate:false,ringSeconds:120,snoozeMinutes:5,snoozeLabel:"Snooze",dismissLabel:"No",openApp:true,actions
+          alarm:true,sound,vibrate:false,ringSeconds:120,openApp:true,actions
         }));
       }
     }
