@@ -2101,7 +2101,7 @@ export function AssocScreen({ id }: { id: string }) {
     if (!supabase || !conversationId || !roomSettings?.can_manage) return;
     const result = await supabase.rpc("mc_set_chat_room_pinning", { p_room_id: conversationId, p_enabled: !roomSettings.pinning_enabled });
     if (result.error) { setError(result.error.message); return; }
-    setRoomSettings(result.data as { anonymous_mode: boolean; pinning_enabled: boolean; can_manage: boolean });
+    setRoomSettings(result.data as ChatRoomSettings);
   };
 
   const setChatControls = async (patch: Partial<ChatRoomSettings>) => {
