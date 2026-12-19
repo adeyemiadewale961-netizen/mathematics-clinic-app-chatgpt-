@@ -430,10 +430,11 @@ export function CounselorScreen() {
   const lastRing = useRef("");
 
   const refreshCounselingRequests = useCallback(async () => {
-    if (!supabase) return;
-    const { data: auth } = await supabase.auth.getUser();
+    const client = supabase;
+    if (!client) return;
+    const { data: auth } = await client.auth.getUser();
     if (!auth.user) return;
-    let query = supabase.from("mc_counseling_requests")
+    let query = client.from("mc_counseling_requests")
       .select("id,user_id,topic,message,staff_response,status,created_at,voice_path,voice_seconds,staff_voice_path,staff_voice_seconds")
       .order("created_at", { ascending: false }).limit(50);
     if (!careStaff) query = query.eq("user_id", auth.user.id);
@@ -442,8 +443,8 @@ export function CounselorScreen() {
     const rows = (data ?? []) as typeof requests;
     const withAudio = await Promise.all(rows.map(async (item) => {
       const [voice, staffVoice] = await Promise.all([
-        item.voice_path ? supabase.storage.from("mc-chat-voice").createSignedUrl(item.voice_path, 3600) : Promise.resolve({data:null}),
-        item.staff_voice_path ? supabase.storage.from("mc-chat-voice").createSignedUrl(item.staff_voice_path, 3600) : Promise.resolve({data:null}),
+        item.voice_path ? client.storage.from("mc-chat-voice").createSignedUrl(item.voice_path, 3600) : Promise.resolve({data:null}),
+        item.staff_voice_path ? client.storage.from("mc-chat-voice").createSignedUrl(item.staff_voice_path, 3600) : Promise.resolve({data:null}),
       ]);
       return {...item, voice_url:voice.data?.signedUrl, staff_voice_url:staffVoice.data?.signedUrl};
     }));
@@ -463,16 +464,16 @@ export function CounselorScreen() {
     let active = true;
     void (async () => {
       if (!supabase || !me || !["student","parent","teacher"].includes(me.role)) return;
-      const { data: categoryRows, error: categoryError } = await supabase.from("mc_counseling_categories")
+      const { data: categoryRows, error: categoryError } = await client.from("mc_counseling_categories")
         .select("category_key,label,sort_order").eq("audience_role", me.role).eq("active", true).order("sort_order");
       if (categoryError) throw categoryError;
       if (active) setCounselingCategories((categoryRows ?? []) as Array<{category_key:string;label:string;sort_order:number}>);
-      const { data: links, error: linkError } = await supabase.from("mc_counseling_video_topics")
+      const { data: links, error: linkError } = await client.from("mc_counseling_video_topics")
         .select("video_id,topic_key,audience_role").in("audience_role", [me.role, "all"]);
       if (linkError) throw linkError;
       const ids = [...new Set((links ?? []).map((row: {video_id:string}) => row.video_id))];
       if (!ids.length) { if (active) setCounselingVideos([]); return; }
-      const { data: videos, error: videoError } = await supabase.from("mc_lesson_videos")
+      const { data: videos, error: videoError } = await client.from("mc_lesson_videos")
         .select("id,title,youtube_video_id,thumbnail_url,is_published").in("id", ids).eq("is_published", true);
       if (videoError) throw videoError;
       const allowed = new Set((videos ?? []).map((video: {id:string}) => video.id));
