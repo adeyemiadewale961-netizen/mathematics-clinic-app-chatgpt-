@@ -1766,6 +1766,11 @@ export function NotificationDetailScreen({ id, source = "announcement" }: { id: 
         <h2 className="mt-2 font-display text-2xl text-navy">{detailTitle}</h2>
         <p className="mt-2 text-xs text-muted">{notice.created_at ? new Date(String(notice.created_at)).toLocaleString() : ""}</p>
         <div className="mt-4 whitespace-pre-wrap break-words text-sm leading-relaxed text-ink">{String(notice.body ?? "")}</div>
+        {(payloadType==="chat_room_invitation"||payloadType==="student_advice_invitation") ? <section className="mt-4 rounded-2xl border-2 border-clinic bg-clinic/5 p-3">
+          <p className="font-extrabold">You have been invited to a room</p>
+          <p className="mt-1 text-sm">This invitation gives you temporary access to {String(payload.room_title??(payload.room_association==="student"?"Math Room":payload.room_association==="parent"?"Parents' Room":"the invited room"))}.</p>
+          <button onClick={()=>push({name:"assoc",id:String(payload.room_association??"student")})} className="mt-3 min-h-11 w-full rounded-xl bg-clinic px-3 text-sm font-bold text-white">Open invited room</button>
+        </section> : null}
         {payloadType === "competition_preparation" ? <section className="mt-4 rounded-2xl border-2 border-clinic bg-clinic/5 p-3">
           <p className="text-sm font-extrabold">Have you started preparing for this competition?</p>
           <p className="mt-1 text-xs text-muted">Your answer is saved once for this reminder.</p>
@@ -1986,6 +1991,7 @@ export function AssocScreen({ id }: { id: string }) {
   const [meetingPurpose,setMeetingPurpose]=useState("");
   const [meetingAt,setMeetingAt]=useState("");
   const [meetingLeader,setMeetingLeader]=useState("");
+  const [speakerClinicId,setSpeakerClinicId]=useState("");
   const [meetingBusy,setMeetingBusy]=useState(false);
   const [selectedMessageId, setSelectedMessageId] = useState<string | null>(null);
   const [tagDraft, setTagDraft] = useState("");
@@ -2136,6 +2142,16 @@ export function AssocScreen({ id }: { id: string }) {
     const next=await supabase.rpc("mc_list_chat_room_meetings",{p_room_id:conversationId});
     if(!next.error)setMeetings(Array.isArray(next.data)?next.data as ChatRoomMeeting[]:[]);
   };
+  const inviteRoomSpeaker = async () => {
+    if(!supabase||!conversationId||!speakerClinicId.trim())return;
+    setMeetingBusy(true);setError("");
+    const result=await supabase.rpc("mc_invite_chat_room_speaker",{p_room_id:conversationId,p_clinic_id:speakerClinicId.trim(),p_expires_at:null});
+    setMeetingBusy(false);
+    if(result.error){setError(result.error.message);return;}
+    setSpeakerClinicId("");
+    setError("Invitation sent to "+String(result.data?.full_name??"the selected account")+". They can open the invited room from their notification.");
+  };
+
   const cancelRoomMeeting = async (meetingId:string) => {
     if(!supabase)return;
     const result=await supabase.rpc("mc_cancel_chat_room_meeting",{p_meeting_id:meetingId});
@@ -2265,6 +2281,13 @@ export function AssocScreen({ id }: { id: string }) {
           <p className="mt-1 text-sm">Leading: {meeting.leader_label}</p>
           {roomSettings?.can_manage?<button onClick={()=>void cancelRoomMeeting(meeting.id)} className="mt-3 rounded-lg border border-red-300 px-3 py-2 text-xs font-bold text-red-700">Cancel meeting</button>:null}
         </article>):<p className="rounded-xl border border-dashed border-line p-4 text-sm text-muted">No upcoming meeting has been scheduled for this room.</p>}
+        {roomSettings?.can_manage ? <div className="rounded-2xl border border-line bg-card p-3">
+          <h3 className="font-bold">Invite a parent or teacher</h3>
+          <p className="mt-1 text-xs text-muted">Invite a guest speaker into this room. Their access expires three hours after the invitation is sent.</p>
+          <label className="mt-2 block text-xs font-semibold">Parent or Teacher Clinic ID</label>
+          <input value={speakerClinicId} onChange={(event)=>setSpeakerClinicId(event.target.value.toUpperCase().replace(/[^A-Z0-9]/g,"").slice(0,20))} className="mt-1 min-h-11 w-full rounded-xl border border-line bg-paper px-3 text-sm" placeholder="Enter Clinic ID"/>
+          <button disabled={meetingBusy||speakerClinicId.trim().length<3} onClick={()=>void inviteRoomSpeaker()} className="mt-2 min-h-10 w-full rounded-xl border border-clinic px-3 text-sm font-bold text-clinic">Invite speaker to this room</button>
+        </div> : null}
         {roomSettings?.can_manage ? <div className="rounded-2xl border border-line bg-card p-3">
           <h3 className="font-bold">Schedule a room meeting</h3>
           <label className="mt-2 block text-xs font-semibold">Purpose of the meeting</label>
