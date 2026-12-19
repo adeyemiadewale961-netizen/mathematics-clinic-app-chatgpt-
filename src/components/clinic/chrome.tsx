@@ -529,12 +529,23 @@ export function Shell({ children }: { children: ReactNode }) {
       leaveOrBack();
       pushState();
     };
+    const onBackKey = (event: KeyboardEvent) => {
+      if (!(event.key==="Escape" || event.key==="BrowserBack" || event.keyCode===4)) return;
+      const target=event.target as HTMLElement|null;
+      if(target && (target.isContentEditable || ["INPUT","TEXTAREA","SELECT"].includes(target.tagName))) return;
+      event.preventDefault();
+      if (sessionStorage.getItem("mc-local-competition-active") === "1") return;
+      leaveOrBack();
+      pushState();
+    };
     window.addEventListener("popstate", onPop);
     // AppMint / Android WebViews dispatch this event for the physical Back button.
     window.addEventListener("backbutton", onNativeBack);
+    window.addEventListener("keydown",onBackKey);
     return () => {
       window.removeEventListener("popstate", onPop);
       window.removeEventListener("backbutton", onNativeBack);
+      window.removeEventListener("keydown",onBackKey);
     };
     // The listener should stay with the latest stack.
     // eslint-disable-next-line react-hooks/exhaustive-deps
