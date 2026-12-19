@@ -107,6 +107,17 @@ function SpeechToTextButton({ onTranscript }: { onTranscript: (value: string) =>
 }
 
 
+
+function ChatVoiceRecorder({disabled,onReady}:{disabled:boolean;onReady:(data:string,seconds:number)=>void}) {
+ const [recording,setRecording]=useState(false),[paused,setPaused]=useState(false),[seconds,setSeconds]=useState(0),[error,setError]=useState("");
+ const rec=useRef<MediaRecorder|null>(null),stream=useRef<MediaStream|null>(null),chunks=useRef<Blob[]>([]),started=useRef(0),prior=useRef(0),timer=useRef<number|null>(null);
+ const stop=(save:boolean)=>{const r=rec.current;if(r&&r.state!=="inactive"){r.onstop=()=>{stream.current?.getTracks().forEach(t=>t.stop());stream.current=null;if(save){const blob=new Blob(chunks.current,{type:r.mimeType||"audio/webm"});if(!blob.size||blob.size>1400000){setError("Voice note is empty or too large. Record a shorter note.");return;}const reader=new FileReader();reader.onload=()=>onReady(String(reader.result),Math.max(1,seconds));reader.readAsDataURL(blob);}rec.current=null;};r.stop();}if(timer.current!==null)window.clearInterval(timer.current);timer.current=null;setRecording(false);setPaused(false);};
+ const start=async()=>{setError("");try{if(!navigator.mediaDevices?.getUserMedia||typeof MediaRecorder==="undefined")throw new Error("Voice recording is not supported on this device.");const media=await navigator.mediaDevices.getUserMedia({audio:true});stream.current=media;const mime=["audio/webm;codecs=opus","audio/webm","audio/mp4"].find(t=>MediaRecorder.isTypeSupported(t));const r=new MediaRecorder(media,mime?{mimeType:mime}:undefined);chunks.current=[];r.ondataavailable=e=>{if(e.data.size)chunks.current.push(e.data);};rec.current=r;started.current=Date.now();prior.current=0;setSeconds(0);r.start(250);setRecording(true);timer.current=window.setInterval(()=>setSeconds(Math.min(60,prior.current+Math.floor((Date.now()-started.current)/1000))),250);}catch(e){setError(e instanceof Error?e.message:"Microphone permission is unavailable.");}};
+ const pause=()=>{const r=rec.current;if(!r)return;if(r.state==="recording"){prior.current=seconds;r.pause();setPaused(true);}else if(r.state==="paused"){started.current=Date.now();r.resume();setPaused(false);}};
+ useEffect(()=>()=>{if(timer.current!==null)window.clearInterval(timer.current);if(rec.current&&rec.current.state!=="inactive")rec.current.stop();stream.current?.getTracks().forEach(t=>t.stop());},[]);
+ return <div className="min-w-0 flex-1">{recording?<div className="flex min-h-14 items-center gap-2 rounded-xl border-2 border-emerald-500 bg-card p-2"><button type="button" onClick={pause} aria-label={paused?"Continue recording":"Pause recording"} className="size-10 rounded-full bg-amber-100 font-bold">{paused?"▶":"Ⅱ"}</button><div className="min-w-0 flex-1"><div className="flex h-7 items-center gap-[3px] overflow-hidden">{Array.from({length:24},(_,i)=><span key={i} className="w-1 shrink-0 rounded-full bg-emerald-600" style={{height:paused?"4px":(7+((i*17+seconds*7)%19))+"px",opacity:paused?.45:1}}/>)}</div><p className="text-[11px] font-semibold tabular-nums">{paused?"Paused · ":"Recording · "}{Math.floor(seconds/60)}:{String(seconds%60).padStart(2,"0")} / 1:00</p></div><button type="button" onClick={()=>stop(true)} aria-label="Stop and review" className="size-10 rounded-full bg-red-600 text-white">■</button><button type="button" onClick={()=>stop(false)} aria-label="Cancel recording" className="size-9 text-xl text-miss">×</button></div>:<button type="button" disabled={disabled} onClick={()=>void start()} aria-label="Record voice note" className="grid size-12 shrink-0 place-items-center rounded-full bg-emerald-600 text-white disabled:opacity-50"><Mic className="size-5"/></button>}{error?<p role="alert" className="mt-1 text-[11px] text-miss">{error}</p>:null}</div>;
+}
+
 function encodeVoiceBufferWav(buffer: AudioBuffer): Blob {
   const channels = buffer.numberOfChannels;
   const frames = buffer.length;
@@ -2211,36 +2222,21 @@ export function AssocScreen({ id }: { id: string }) {
 
   const sendMessage = async () => {
     if (!supabase || sending || (!text.trim() && !voiceClip) || !conversationId) return;
-    setSending(true);
-    setError("");
+    setSending(true); setError("");
     let uploadedPath: string | null = null;
     try {
-      if (voiceClip) {
-        const blob = await (await fetch(voiceClip.data)).blob();
-        const saved = await uploadClinicChatVoice(blob);
-        uploadedPath = conversationId + "/" + userId + "/drive:" + saved.drive_file_id;
-      }
-      const { error: sendError } = (isStaffDirect || isManagersRoom)
-        ? await supabase.rpc("mc_send_staff_chat_message", {
-            p_conversation_id: conversationId, p_body: text.trim(), p_voice_path: uploadedPath,
-            p_voice_seconds: voiceClip?.seconds ?? null, p_idempotency_key: "staff-chat:" + crypto.randomUUID(),
-          })
-        : await supabase.rpc("mc_send_association_message", {
-            p_association_id: id, p_body: text.trim(), p_voice_path: uploadedPath,
-            p_voice_seconds: voiceClip?.seconds ?? null,
-            p_idempotency_key: "association-message:" + crypto.randomUUID(),
-          });
-      if (sendError) throw sendError;
-      setText("");
-      setVoiceClip(null);
-      await refresh();
-    } catch (cause) {
-      if (uploadedPath) {
-        if (uploadedPath.includes("/drive:")) await deleteClinicChatVoice(uploadedPath).catch(() => undefined);
-        else if (supabase) await supabase.storage.from("mc-chat-voice").remove([uploadedPath]);
-      }
-      setError(cause instanceof Error ? cause.message : "Your message could not be sent.");
-    } finally { setSending(false); }
+      if (voiceClip) { const blob=await (await fetch(voiceClip.data)).blob(); const saved=await uploadClinicChatVoice(blob); uploadedPath=conversationId+"/"+userId+"/drive:"+saved.drive_file_id; }
+      const result=(isStaffDirect||isManagersRoom)
+        ? await supabase.rpc("mc_send_staff_chat_message",{p_conversation_id:conversationId,p_body:text.trim(),p_voice_path:uploadedPath,p_voice_seconds:voiceClip?.seconds??null,p_idempotency_key:"staff-chat:"+crypto.randomUUID()})
+        : await supabase.rpc("mc_send_association_message",{p_association_id:id,p_body:text.trim(),p_voice_path:uploadedPath,p_voice_seconds:voiceClip?.seconds??null,p_idempotency_key:"association-message:"+crypto.randomUUID()});
+      if(result.error)throw result.error;
+      if(result.data&&typeof result.data==="object"&&"error" in result.data&&result.data.error)throw new Error(String(result.data.error));
+      setText("");setVoiceClip(null);await refresh();
+    } catch(cause) {
+      if(uploadedPath){if(uploadedPath.includes("/drive:"))await deleteClinicChatVoice(uploadedPath).catch(()=>undefined);else await supabase.storage.from("mc-chat-voice").remove([uploadedPath]);}
+      const e=cause as {message?:string;code?:string;details?:string};
+      setError([e?.message,e?.code?"Code "+e.code:"",e?.details].filter(Boolean).join(" · ")||"Your message could not be sent. Check your connection and try again.");
+    } finally {setSending(false);}
   };
 
   if (!me || ((isStaffDirect || isManagersRoom) ? !isManagement : (isMathRoom && isManagement) ? false : !canAccessAssociation(me.role, id, Boolean(me.subAdmin)))) return <Card>This chat is not available to your account.</Card>;
@@ -2367,13 +2363,12 @@ export function AssocScreen({ id }: { id: string }) {
         <div ref={listEnd} />
       </div>
       {error ? <p role="alert" className="mb-2 text-xs text-miss">{error}</p> : null}
-      {voiceClip ? <div className="mb-2 flex items-center justify-between rounded-xl bg-mist px-3 py-2 text-xs"><span>Voice note ready · {voiceClip.seconds}s</span><button onClick={() => setVoiceClip(null)} className="font-bold text-miss">Remove</button></div> : null}
+      {voiceClip ? <div className="mb-2 flex items-center gap-2 rounded-xl bg-mist px-3 py-2 text-xs"><audio controls preload="metadata" src={voiceClip.data} className="min-w-0 flex-1"/><span>{voiceClip.seconds}s</span><button type="button" onClick={() => setVoiceClip(null)} aria-label="Cancel voice note" className="text-xl font-bold text-miss">×</button></div> : null}
       {!canCompose ? <p className="shrink-0 rounded-xl border border-amber-300 bg-amber-50 p-2 text-xs font-semibold text-amber-950">{!studentChatOpen ? "Math Room messaging is open daily from "+String(roomSettings?.student_chat_start??"17:00").slice(0,5)+" to "+String(roomSettings?.student_chat_end??"18:00").slice(0,5)+" Nigeria time." : "Messaging has been paused by the administrator."}</p> : null}
       <div className="sticky bottom-0 flex items-end gap-2 border-t border-line bg-paper pt-3">
-        <textarea disabled={!canCompose} value={text} onChange={(event) => setText(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void sendMessage(); } }} placeholder="Write your message…" aria-label="Message" rows={2} className="min-h-14 max-h-36 min-w-0 flex-1 resize-y rounded-xl border-2 border-line bg-card px-3 py-3 text-base text-ink outline-none focus:border-clinic focus:ring-2 focus:ring-clinic/20" />
-        {roomSettings?.speech_to_text_enabled!==false ? <SpeechToTextButton onTranscript={(words) => setText((current) => current ? current + " " + words : words)} /> : null}
-        <VoiceNote compact disabled={!canCompose || roomSettings?.voice_enabled===false} voiceChanger={isManagement && !isStaffDirect && !isManagersRoom} onSave={(data, seconds) => setVoiceClip({ data, seconds: seconds ?? 1 })} />
-        <Btn className="size-12 shrink-0 px-0 !bg-amber-400 !text-slate-950 shadow-md ring-2 ring-amber-200 hover:!bg-amber-300" disabled={!canCompose || sending || (!text.trim() && !voiceClip)} onClick={() => void sendMessage()} aria-label="Send message"><Send className="size-5" /></Btn>
+        {voiceClip ? <div className="min-w-0 flex-1 rounded-xl border border-line bg-card p-2 text-xs font-semibold">Voice note ready · {voiceClip.seconds}s</div> : <textarea disabled={!canCompose} value={text} onChange={(event) => setText(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void sendMessage(); } }} placeholder="Write your message…" aria-label="Message" rows={2} className="min-h-14 max-h-36 min-w-0 flex-1 resize-y rounded-xl border-2 border-line bg-card px-3 py-3 text-base text-ink outline-none focus:border-clinic focus:ring-2 focus:ring-clinic/20" />}
+        {roomSettings?.speech_to_text_enabled!==false ? <div className="flex flex-col items-center border-b-2 border-clinic pb-1"><SpeechToTextButton onTranscript={(words) => setText((current) => current ? current + " " + words : words)} /></div> : null}
+        {!text.trim()&&!voiceClip ? <ChatVoiceRecorder disabled={!canCompose||roomSettings?.voice_enabled===false} onReady={(data,seconds)=>setVoiceClip({data,seconds})}/> : <Btn className="size-12 shrink-0 px-0 !bg-amber-400 !text-slate-950 shadow-md ring-2 ring-amber-200 hover:!bg-amber-300" disabled={!canCompose||sending||(!text.trim()&&!voiceClip)} onClick={()=>void sendMessage()} aria-label="Send message">{sending?<RefreshCw className="size-5 animate-spin"/>:<Send className="size-5"/>}</Btn>}
       </div>
       {roomSettings?.file_upload_enabled ? <p className="mt-1 rounded-lg border border-emerald-400 bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-900">File uploads are enabled by the admin.</p> : <p className="mt-1 rounded-lg border border-amber-400 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-950">File upload is locked by the admin.</p>}
       </>}
