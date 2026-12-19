@@ -1,0 +1,10 @@
+create table if not exists public.mc_youtube_oauth_states(state_hash text primary key,requested_by uuid not null references auth.users(id) on delete cascade,expires_at timestamptz not null,consumed_at timestamptz,created_at timestamptz not null default now());
+alter table public.mc_youtube_oauth_states enable row level security;
+revoke all on public.mc_youtube_oauth_states from public,anon,authenticated;
+create table if not exists public.mc_youtube_live_connection(singleton boolean primary key default true check(singleton),google_email text not null,channel_id text not null,channel_title text not null,refresh_token_ciphertext text not null,encryption_iv text not null,connected_by uuid not null references auth.users(id),updated_at timestamptz not null default now());
+alter table public.mc_youtube_live_connection enable row level security;
+revoke all on public.mc_youtube_live_connection from public,anon,authenticated;
+create table if not exists public.mc_youtube_live_sessions(id uuid primary key default gen_random_uuid(),broadcast_id text not null unique,stream_id text not null,audience text not null check(audience in ('all','student','parent','teacher')),title text not null,scheduled_at timestamptz not null,ingestion_address text not null,encrypted_stream_key text not null,encryption_iv text not null,status text not null default 'ready' check(status in ('ready','live','complete','error')),created_by uuid not null references auth.users(id),created_at timestamptz not null default now(),updated_at timestamptz not null default now());
+create index if not exists mc_youtube_live_sessions_recent_idx on public.mc_youtube_live_sessions(created_at desc);
+alter table public.mc_youtube_live_sessions enable row level security;
+revoke all on public.mc_youtube_live_sessions from public,anon,authenticated;
