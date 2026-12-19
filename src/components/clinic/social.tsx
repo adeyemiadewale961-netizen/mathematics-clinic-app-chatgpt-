@@ -50,7 +50,6 @@ function VoiceBackupControls({ voicePath }: { voicePath: string | null | undefin
   }, [voicePath]);
   useEffect(() => { void refresh().catch((error) => setMessage(error instanceof Error ? error.message : "Backup status could not be checked.")); }, [refresh]);
   if (!voicePath?.includes("/drive:")) return null;
-  if (!owner) return <p className="mt-1 text-[11px] text-muted">The person who sent this voice note can back it up to their own Google Drive.</p>;
   const connect = async () => {
     setBusy(true); setMessage("");
     try { await connectMyPersonalGoogleDrive(); }
@@ -63,7 +62,7 @@ function VoiceBackupControls({ voicePath }: { voicePath: string | null | undefin
     finally { setBusy(false); }
   };
   const removeAppCopy = async () => {
-    if (!window.confirm("Remove only the Mathematics Clinic backend copy? Your verified Google Drive backup will remain. The copy saved on this phone will not be deleted.")) return;
+    if (!window.confirm("Remove only the Mathematics Clinic backend copy? Your verified Google Drive backup will remain and this phone's local copy will not be deleted. Other chat members may no longer be able to play this voice note.")) return;
     setBusy(true); setMessage("");
     try { await deleteMyClinicBackendVoiceCopy(voicePath); setMessage("Mathematics Clinic copy removed. Your Google Drive backup and this phone's local copy were left untouched."); }
     catch (error) { setMessage(error instanceof Error ? error.message : "The backend copy was not deleted."); }
@@ -75,7 +74,7 @@ function VoiceBackupControls({ voicePath }: { voicePath: string | null | undefin
     <div className="mt-2 flex flex-wrap gap-2">
       {!connected ? <Btn tone="ghost" disabled={busy} onClick={() => void connect()}>{busy ? "Opening…" : "Connect my Google Drive"}</Btn> : null}
       {connected && !verified ? <Btn tone="ghost" disabled={busy} onClick={() => void backup()}>{busy ? "Backing up…" : "Back up to my Google Drive"}</Btn> : null}
-      {verified ? <Btn tone="miss" disabled={busy} onClick={() => void removeAppCopy()}>{busy ? "Removing…" : "Delete Clinic backend copy"}</Btn> : null}
+      {verified && owner ? <Btn tone="miss" disabled={busy} onClick={() => void removeAppCopy()}>{busy ? "Removing…" : "Delete Clinic backend copy"}</Btn> : null}
       <Btn tone="ghost" disabled={busy} onClick={() => void refresh().catch((error) => setMessage(error instanceof Error ? error.message : "Status refresh failed."))}>Check backup</Btn>
     </div>
     {message ? <p role="status" className="mt-2 text-[11px] text-muted">{message}</p> : null}
