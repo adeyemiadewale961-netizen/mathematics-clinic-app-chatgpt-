@@ -1624,6 +1624,7 @@ export function NoticeScreen() {
 
 export function NotificationDetailScreen({ id, source = "announcement" }: { id: string; source?: "announcement" | "security" }) {
   const push = useClinic((s) => s.push);
+  const me = useClinic((s) => s.me());
   const [notice, setNotice] = useState<Record<string, unknown> | null>(null);
   const [securityNotice, setSecurityNotice] = useState<ClinicSecurityNotice | null>(null);
   const [reported, setReported] = useState(false);
@@ -1752,14 +1753,25 @@ export function NotificationDetailScreen({ id, source = "announcement" }: { id: 
     return parts.find((part)=>part.type==="year")!.value+"-"+parts.find((part)=>part.type==="month")!.value+"-"+parts.find((part)=>part.type==="day")!.value;
   })();
   const respondToTttAlarm = async (response:"yes"|"no"|"snooze") => {
-    if (!supabase || tttResponseBusy) return;
-    setTttResponseBusy(true); setTttResponseState("");
-    const result = response === "snooze"
-      ? await supabase.rpc("mc_ttt_snooze_alarm",{p_day:Number(payload.day),p_hour:Number(payload.hour),p_due_date:tttDueDate})
-      : await supabase.rpc("mc_ttt_respond_to_alarm",{p_day:Number(payload.day),p_hour:Number(payload.hour),p_due_date:tttDueDate,p_response:response});
+    if (tttResponseBusy) return;
+    if(response==="snooze"){
+      if(!me)return;
+      setTttResponseBusy(true);setTttResponseState("");
+      window.dispatchEvent(new CustomEvent("mc-ttt-snooze-from-notification",{detail:{
+        day:Number(payload.day),hour:Number(payload.hour),dueDate:tttDueDate,
+        task:String(payload.activity??"your scheduled task")+(payload.subject?" · "+String(payload.subject):""),
+        target:String(payload.target??""),
+      }}));
+      setTttResponseBusy(false);setTttResponseState("Alarm snoozed · 0 points.");
+      window.dispatchEvent(new Event("mc-notifications-updated"));
+      return;
+    }
+    if(!supabase)return;
+    setTttResponseBusy(true);setTttResponseState("");
+    const result=await supabase.rpc("mc_ttt_respond_to_alarm",{p_day:Number(payload.day),p_hour:Number(payload.hour),p_due_date:tttDueDate,p_response:response});
     setTttResponseBusy(false);
-    if (result.error) { setTttResponseState(result.error.message); return; }
-    setTttResponseState(response==="yes"?"Completed · 1 point awarded.":response==="no"?"Not completed · 0 points.":"Alarm snoozed · 0 points.");
+    if(result.error){setTttResponseState(result.error.message);return;}
+    setTttResponseState(response==="yes"?"Completed · 1 point awarded.":"Not completed · 0 points.");
     window.dispatchEvent(new Event("mc-notifications-updated"));
   };
   const detailTitle = /ttt|timetable|alarm|reminder/i.test(String(notice.category ?? "") + " " + payloadType) ? "TTT" : String(notice.title ?? "Announcement").replace(/^Mathematics Clinic\s*(?:[·:—-]\s*)?/i, "").trim() || "Notification";
