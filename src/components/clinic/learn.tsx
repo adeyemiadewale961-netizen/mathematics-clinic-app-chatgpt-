@@ -379,13 +379,13 @@ function HomeDashboard() {
                 content: (
                   <Charge text={tile.label} label={tile.label} screen={tile.screen ?? { name: "home" }}>
                     <button
-                      className={`flex min-h-14 min-w-0 w-full flex-col items-center justify-center gap-0.5 rounded-xl border border-line bg-card px-1.5 py-1.5 text-center text-ink ${tile.tab==="parents"&&pendingParentTask?"mc-notification-blink":tile.tab==="mentees"&&pendingTeacherTask?"mc-notification-blink":tile.tab==="chat"&&pendingChatMessages?"mc-notification-blink":tile.tab==="counselor"&&pendingCareMessages?"mc-notification-blink":""}`}
+                      className={`mc-home-service-tile flex min-h-14 min-w-0 w-full flex-col items-center justify-center gap-0.5 rounded-xl border px-1.5 py-1.5 text-center ${tile.tab==="parents"&&pendingParentTask?"mc-notification-blink":tile.tab==="mentees"&&pendingTeacherTask?"mc-notification-blink":tile.tab==="chat"&&pendingChatMessages?"mc-notification-blink":tile.tab==="counselor"&&pendingCareMessages?"mc-notification-blink":""}`}
                       onClick={() => {
                         if (tile.tab) setTab(tile.tab);
                         else if (tile.screen) push(tile.screen);
                       }}
                     >
-                      <Icon className="size-4 text-clinic" strokeWidth={2} />
+                      <Icon className="size-4 text-current" strokeWidth={2} />
                       <span className="line-clamp-2 max-w-full break-words text-center text-[11px] leading-tight font-bold">{tile.tab==="parents"&&me.role==="student"?"Parents & Tasks":tile.tab==="mentees"&&me.role==="teacher"?"Teachers & Tasks":tile.label}</span>
                     </button>
                   </Charge>
