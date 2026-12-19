@@ -51,33 +51,13 @@ function syncNativeTTTAlarms(userId: string, slots: Slot[], learnerName?: string
   const bridge = nativeAlarmBridge();
   if (!bridge?.getAlarmSupport || !bridge.scheduleNotificationEx) return;
   const support = bridge.getAlarmSupport();
-  if (support === "needs_exact_alarm" || support === "needs_notification_permission") return;
   if (support !== "ready") return;
   const prefix = "mc-ttt-" + userId + "-";
   const now = new Date();
-  // Install an hourly TTT check-in from 6 a.m. through 10 p.m.
-  // Mon–Wed school hours (8 a.m.–1:59 p.m.) and Friday school hours (8 a.m.–12:59 p.m.) are excluded. Thursday alarms continue through school hours.
-  const activeSlots: Slot[] = Array.from({ length: 7 }, (_, day) =>
-    Array.from({ length: 17 }, (_, index) => {
-      const hour = index + 6;
-      const saved = slots.find((slot) => slot.day_of_week === day && slot.hour_of_day === hour);
-      return saved?.enabled && saved.activity.toLowerCase() !== "free time"
-        ? saved
-        : {
-            id: "hourly-" + day + "-" + hour,
-            user_id: userId,
-            day_of_week: day,
-            hour_of_day: hour,
-            activity: "Hourly TTT check-in",
-            subject: null,
-            color: "#64748b",
-            notes: "",
-            completed_at: null,
-            enabled: true,
-            timezone: "Africa/Lagos",
-          } as Slot;
-    }).filter((slot) => !((day >= 1 && day <= 3 && slot.hour_of_day >= 8 && slot.hour_of_day < 14) || (day === 5 && slot.hour_of_day >= 8 && slot.hour_of_day < 13)))
-  ).flat().sort((a, b) => a.day_of_week - b.day_of_week || a.hour_of_day - b.hour_of_day);
+  // Only schedule tasks the learner or guardian actually saved. Never invent hourly check-ins.
+  const activeSlots = slots.filter((slot) =>
+    slot.enabled && slot.activity.trim() && slot.activity.toLowerCase() !== "free time"
+  ).sort((a, b) => a.day_of_week - b.day_of_week || a.hour_of_day - b.hour_of_day);
   const validIds = new Set(activeSlots.map((slot) => prefix + slot.day_of_week + "-" + slot.hour_of_day));
   try {
     const scheduled = JSON.parse(bridge.getScheduledNotifications?.() || "[]") as { id?: string }[];
@@ -86,23 +66,27 @@ function syncNativeTTTAlarms(userId: string, slots: Slot[], learnerName?: string
       .map((id) => id.endsWith("#snooze") ? id.slice(0, -7) : id)
       .filter((id) => !validIds.has(id)));
     stale.forEach((id) => bridge.cancelNotification?.(id));
-  } catch { /* The next successful timetable save will retry the schedule. */ }
-  for (const [slotIndex, slot] of activeSlots.entries()) {
+  } catch { /* Retry the cleanup on the next app launch. */ }
+  for (const slot of activeSlots) {
     const next = new Date(now);
     const daysUntil = (slot.day_of_week - now.getDay() + 7) % 7;
     next.setDate(now.getDate() + daysUntil);
     next.setHours(slot.hour_of_day, 0, 0, 0);
     if (next.getTime() <= now.getTime()) next.setDate(next.getDate() + 7);
+    // If this occurrence has already been completed, schedule the following week instead.
+    if (slot.completed_at && new Date(slot.completed_at).toDateString() === next.toDateString()) {
+      next.setDate(next.getDate() + 7);
+    }
     const task = slot.activity + (slot.subject ? " · " + slot.subject : "");
-    // Alternate the two bundled multiplication tracks across TTT slots.
     const sound = (slot.day_of_week + slot.hour_of_day) % 2 === 0
       ? "/audio/ttt/multiplication-a.mp3"
       : "/audio/ttt/multiplication-b.mp3";
-    // Verify the bundled sound before scheduling: never silently fall back to a phone tone.
     bridge.scheduleNotificationEx(prefix + slot.day_of_week + "-" + slot.hour_of_day, JSON.stringify({
       at: next.getTime(), repeat: "weekly", alarm: true,
       title: learnerName ? "Mathematics Clinic · " + learnerName + " TTT" : "Mathematics Clinic · TTT",
-      body: (learnerName ? learnerName + ", " : "") + "It is time for " + task + "." + (slot.notes ? " Target: " + slot.notes + "." : "") + " Were you able to complete this task? Open TTT and choose Done or Not done.",
+      body: (learnerName ? learnerName + ", " : "") + "It is time for " + task + "."
+        + (slot.notes ? " Target: " + slot.notes + "." : "")
+        + " Were you able to complete this task? Choose Yes, No or Snooze.",
       sound, vibrate: false, ringSeconds: 120, snoozeMinutes: 5, openApp: true
     }));
   }
