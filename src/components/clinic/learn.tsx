@@ -163,6 +163,7 @@ function HomeDashboard() {
   const [pendingParentTask, setPendingParentTask] = useState(false);
   const [pendingTeacherTask, setPendingTeacherTask] = useState(false);
   const [pendingChatMessages, setPendingChatMessages] = useState(false);
+  const [pendingCareMessages, setPendingCareMessages] = useState(false);
 
   useEffect(() => {
     if (!recallTarget) return;
@@ -209,11 +210,15 @@ function HomeDashboard() {
     const refreshUnreadChats=async()=>{
       const {data,error}=await client.rpc("mc_list_unread_chat_rooms");
       if(active&&!error)setPendingChatMessages(Array.isArray(data)&&data.some((row:Record<string,unknown>)=>Number(row.unread_count)>0));
+      const care=await client.rpc("mc_list_unread_care_messages");
+      if(active&&!care.error)setPendingCareMessages(Number(care.data)>0);
     };
     void refreshUnreadChats();
     const timer=window.setInterval(()=>void refreshUnreadChats(),15000);
     window.addEventListener("mc-chat-unread-updated",refreshUnreadChats);
-    return ()=>{active=false;window.clearInterval(timer);window.removeEventListener("mc-chat-unread-updated",refreshUnreadChats);};
+    window.addEventListener("mc-care-unread-updated",refreshUnreadChats);
+    return ()=>{active=false;window.clearInterval(timer);window.removeEventListener("mc-chat-unread-updated",refreshUnreadChats);
+    window.removeEventListener("mc-care-unread-updated",refreshUnreadChats);};
   },[me?.id]);
 
   const bannerCount = publishedAdverts.length || banners.length;
@@ -351,7 +356,7 @@ function HomeDashboard() {
                 content: (
                   <Charge text={tile.label} label={tile.label} screen={tile.screen ?? { name: "home" }}>
                     <button
-                      className={`flex min-h-14 min-w-0 w-full flex-col items-center justify-center gap-0.5 rounded-xl border border-line bg-card px-1.5 py-1.5 text-center text-ink ${tile.tab==="parents"&&pendingParentTask?"mc-notification-blink":tile.tab==="mentees"&&pendingTeacherTask?"mc-notification-blink":tile.tab==="chat"&&pendingChatMessages?"mc-notification-blink":""}`}
+                      className={`flex min-h-14 min-w-0 w-full flex-col items-center justify-center gap-0.5 rounded-xl border border-line bg-card px-1.5 py-1.5 text-center text-ink ${tile.tab==="parents"&&pendingParentTask?"mc-notification-blink":tile.tab==="mentees"&&pendingTeacherTask?"mc-notification-blink":tile.tab==="chat"&&pendingChatMessages?"mc-notification-blink":tile.tab==="care"&&pendingCareMessages?"mc-notification-blink":""}`}
                       onClick={() => {
                         if (tile.tab) setTab(tile.tab);
                         else if (tile.screen) push(tile.screen);
