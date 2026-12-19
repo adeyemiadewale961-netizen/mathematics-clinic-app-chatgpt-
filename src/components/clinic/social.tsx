@@ -1676,6 +1676,17 @@ export function NotificationDetailScreen({ id, source = "announcement" }: { id: 
     return () => { active = false; if ("speechSynthesis" in window) window.speechSynthesis.cancel(); };
   }, [id, source]);
 
+  useEffect(() => {
+    if (!notice || !("speechSynthesis" in window)) return;
+    const payload = notice.payload && typeof notice.payload === "object" ? notice.payload as Record<string,unknown> : {};
+    if (payload.read_aloud !== true || !String(notice.body ?? "").trim()) return;
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(String(notice.body));
+    utterance.rate = 0.92;
+    window.speechSynthesis.speak(utterance);
+    return () => window.speechSynthesis.cancel();
+  }, [notice?.id]);
+
   const respondToCompetitionPreparation = async (response:"yes"|"no") => {
     if (!supabase || competitionResponseBusy || !notice) return;
     const payload = notice.payload && typeof notice.payload === "object" ? notice.payload as Record<string,unknown> : {};
