@@ -702,3 +702,43 @@ export async function loadClinicDriveProfilePhoto(): Promise<string> {
   if (!blob.size || !blob.type.startsWith("image/")) throw new Error("Google Drive returned an invalid profile picture.");
   return URL.createObjectURL(blob);
 }
+
+async function clinicDriveChatVoiceRequest(action: "upload_chat_voice" | "get_chat_voice" | "delete_chat_voice", fields: Record<string, string>, file?: Blob) {
+  if (!supabase) throw new Error("Google Drive voice-note service is not configured.");
+  const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+  if (sessionError) throw sessionError;
+  const token = sessionData.session?.access_token;
+  if (!token) throw new Error("Sign in before using chat voice notes.");
+  const form = new FormData();
+  form.set("action", action);
+  Object.entries(fields).forEach(([key, value]) => form.set(key, value));
+  if (file) form.set("file", new File([file], "voice-note." + (file.type === "audio/mp4" ? "m4a" : "webm"), { type: file.type || "audio/webm" }));
+  const endpoint = (import.meta.env.VITE_SUPABASE_URL?.trim() || "https://mqykebttvxfwrtcyfpdf.supabase.co") + "/functions/v1/clinic-drive-media";
+  const response = await fetch(endpoint, {
+    method: "POST", headers: { Authorization: "Bearer " + token }, body: form,
+  });
+  if (!response.ok) {
+    const result = await response.json().catch(() => ({}));
+    throw new Error(result.error ?? "Google Drive voice-note request failed.");
+  }
+  return response;
+}
+
+export async function uploadClinicChatVoice(blob: Blob): Promise<{ drive_file_id: string; file_name: string; size_bytes: number }> {
+  const response = await clinicDriveChatVoiceRequest("upload_chat_voice", {}, blob);
+  const result = await response.json();
+  if (!result.voice?.drive_file_id) throw new Error("Google Drive did not return a saved voice-note reference.");
+  return result.voice as { drive_file_id: string; file_name: string; size_bytes: number };
+}
+
+export async function loadClinicChatVoice(roomId: string, voicePath: string): Promise<string> {
+  const response = await clinicDriveChatVoiceRequest("get_chat_voice", { room_id: roomId, voice_path: voicePath });
+  const blob = await response.blob();
+  if (!blob.size || !blob.type.startsWith("audio/")) throw new Error("Google Drive returned an invalid voice note.");
+  return URL.createObjectURL(blob);
+}
+
+export async function deleteClinicChatVoice(voicePath: string): Promise<void> {
+  const response = await clinicDriveChatVoiceRequest("delete_chat_voice", { voice_path: voicePath });
+  await response.json().catch(() => ({}));
+}
