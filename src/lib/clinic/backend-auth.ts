@@ -739,7 +739,7 @@ export async function loadClinicChatVoice(roomId: string, voicePath: string): Pr
   const response = await clinicDriveChatVoiceRequest("get_chat_voice", { room_id: roomId, voice_path: voicePath });
   const blob = await response.blob();
   if (!blob.size || !blob.type.startsWith("audio/")) throw new Error("Google Drive returned an invalid voice note.");
-  await saveLocalClinicVoice(driveFileId, blob);
+  // Received voice notes are not cached automatically; the user can choose Download to this phone.
   return URL.createObjectURL(blob);
 }
 
