@@ -160,13 +160,9 @@ Deno.serve(async (req: Request) => {
         profile_photo_drive_id: saved.id, profile_photo_url: null, updated_at: new Date().toISOString(),
       }).eq("clinic_id", identity.clinic_id);
       if (saveError) {
-        await fetch(`https://www.googleapis.com/drive/v3/files/${saved.id}`, { method: "DELETE", headers: { Authorization: `Bearer ${token}` } }).catch(() => {});
-        return json({ error: "The picture reached Drive, but the account reference could not be saved." }, 503);
+        return json({ error: "The picture reached Drive, but the account reference could not be saved. The uploaded file was kept and has not been deleted; contact an administrator to recover it." }, 503);
       }
-      const oldId = account.profile_photo_drive_id;
-      if (oldId && oldId !== saved.id) {
-        await fetch(`https://www.googleapis.com/drive/v3/files/${oldId}`, { method: "DELETE", headers: { Authorization: `Bearer ${token}` } }).catch(() => {});
-      }
+      // Keep the previous profile photo in Drive. Replacing a profile picture must never erase a user's earlier file.
       return json({ ok: true, profile_photo_drive_id: saved.id }, 201);
     } catch (error) {
       return json({ error: error instanceof Error ? error.message : "Google Drive profile-photo upload failed." }, 503);
@@ -254,10 +250,7 @@ Deno.serve(async (req: Request) => {
       size_bytes: Number(driveFile.size ?? file.size), related_question_ids: relatedIds,
     }).select("id,file_name,mime_type,size_bytes,drive_file_id,related_question_ids").single();
     if (saveError) {
-      await fetch(`https://www.googleapis.com/drive/v3/files/${driveFile.id}`, {
-        method: "DELETE", headers: { Authorization: `Bearer ${token}` },
-      }).catch(() => {});
-      return json({ error: "The image was uploaded but its secure archive record failed. Please retry." }, 500);
+      return json({ error: "The image reached Google Drive but its secure archive record failed. The original Drive file was kept; contact an administrator to recover it before retrying." }, 500);
     }
     return json({ asset, already_archived: false }, 201);
   }
@@ -314,10 +307,7 @@ Deno.serve(async (req: Request) => {
         mime_type: saved.mimeType ?? audioMime, size_bytes: Number(saved.size ?? file.size),
       }).select("drive_file_id,file_name,mime_type,size_bytes").single();
       if (saveError) {
-        await fetch("https://www.googleapis.com/drive/v3/files/" + saved.id, {
-          method: "DELETE", headers: { Authorization: "Bearer " + token },
-        }).catch(() => {});
-        return json({ error: "The voice note reached Drive but its secure app record could not be saved." }, 500);
+        return json({ error: "The voice note reached Drive but its secure app record could not be saved. The original file was kept; contact an administrator to recover it before retrying." }, 500);
       }
       return json({ voice: asset }, 201);
     } catch (error) {
@@ -472,9 +462,8 @@ Deno.serve(async (req: Request) => {
       }
       const {data:media,error} = await admin.from("mc_drive_media").insert({owner_user_id:user.id,media_kind:kind,drive_file_id:savedDrive.id,file_name:savedDrive.name??name,mime_type:savedDrive.mimeType??file.type,size_bytes:Number(savedDrive.size??file.size),related_advert_id:advertId}).select("id,file_name,mime_type,size_bytes,review_status,created_at").single();
       if (error) {
-        await fetch(`https://www.googleapis.com/drive/v3/files/${savedDrive.id}`,{method:"DELETE",headers:{Authorization:`Bearer ${token}`}}).catch(()=>{});
-        if (kind === "advert_video") await notifyMediaAdmins("Learning Video upload needs attention", "The video reached Google Drive, but Mathematics Clinic could not save its review record. The file was removed from Drive where possible; please investigate.", "critical");
-        return json({error:"File uploaded but its review record could not be saved."},500);
+        if (kind === "advert_video") await notifyMediaAdmins("Learning Video upload needs attention", "The video reached Google Drive, but Mathematics Clinic could not save its review record. The original file was kept in Drive for administrator recovery.", "critical");
+        return json({error:"File uploaded but its review record could not be saved. The original Drive file was kept; contact an administrator to recover it before retrying."},500);
       }
       if (kind === "advert_video") await notifyMediaAdmins("Learning Video received", "A new Learning Video has finished uploading to Google Drive and is awaiting administrator review.", "success", media.id);
       return json({media},201);
