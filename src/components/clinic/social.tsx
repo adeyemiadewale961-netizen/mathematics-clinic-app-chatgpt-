@@ -2275,6 +2275,15 @@ export function AssocScreen({ id }: { id: string }) {
   }, [me?.id, id, refresh]);
 
   useEffect(() => {
+    if (!supabase || !conversationId) return;
+    let active=true;
+    const refreshReceipts=async()=>{const result=await supabase.rpc("mc_get_chat_message_receipts",{p_room_id:conversationId});if(active&&!result.error)setReceiptRows(Array.isArray(result.data)?result.data as typeof receiptRows:[]);};
+    void refreshReceipts();
+    const timer=window.setInterval(()=>void refreshReceipts(),8000);
+    return()=>{active=false;window.clearInterval(timer);};
+  },[conversationId]);
+
+  useEffect(() => {
     const client = supabase;
     if (!client || !conversationId) return;
     let active = true;
@@ -2535,7 +2544,7 @@ export function AssocScreen({ id }: { id: string }) {
           <button onClick={() => setTagEditing((value) => !value)} className="rounded-lg border border-line px-2 py-1 text-xs">Tag</button>
           <button onClick={() => void applyMessageAction("star", null, !selected.starred)} className="rounded-lg border border-line px-2 py-1 text-xs">{selected.starred ? "Unstar" : "Star"}</button>
           <button onClick={() => void applyMessageAction("highlight", null, !selected.highlighted)} className="rounded-lg border border-line px-2 py-1 text-xs">{selected.highlighted ? "Remove highlight" : "Highlight"}</button>
-          <button onClick={() => setMessageInfo(selected)} className="rounded-lg border border-line px-2 py-1 text-xs">Info</button>
+          {selected.sender_user_id === userId ? <button onClick={() => setMessageInfo(selected)} className="rounded-lg border border-line px-2 py-1 text-xs">Message Info</button> : null}
           <button onClick={() => { const q=window.prompt("Search messages in this chat"); if(q?.trim()){const found=messages.find(m=>(m.body||"").toLowerCase().includes(q.trim().toLowerCase())); if(found){setSelectedMessageId(found.id); document.getElementById("mc-message-"+found.id)?.scrollIntoView({behavior:"smooth",block:"center"});} else setError("No matching message was found in this chat.");} }} className="rounded-lg border border-line px-2 py-1 text-xs">Search</button>
           {(selected.voice_path || !selected.body) ? <button onClick={() => { const url=selected.voice_url; if(url && navigator.share) void navigator.share({title:"Mathematics Clinic voice note",url}).catch(()=>undefined); else if(url) void navigator.clipboard.writeText(url); else void loadChatVoice(selected); }} className="rounded-lg border border-line px-2 py-1 text-xs">Share</button> : null}
           {roomSettings?.pinning_enabled !== false ? <button onClick={() => void setMessagePin("me", !selected.pinned_for_me)} className="rounded-lg border border-line px-2 py-1 text-xs">{selected.pinned_for_me ? "Unpin for me" : "Pin for me"}</button> : null}
