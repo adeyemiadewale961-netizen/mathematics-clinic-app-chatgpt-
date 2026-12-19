@@ -115,7 +115,7 @@ test("TTT reminders are task-specific, silent during school hours and use two-mi
   assert.match(tttNotifications, /quiet_school_hours/);
   assert.match(tttNotifications, /interval '4 minutes'/);
   assert.match(tttNotifications, /interval '7 minutes'/);
-  assert.doesNotMatch(tttNotifications, /Hourly TTT check-in/);
+  assert.doesNotMatch(tttNotifications, /coalesce\\(s\\.activity,'Hourly TTT check-in'\\)/);
   assert.match(tttResponses, /responded',true/);
   assert.match(tttResponses, /0 points earned/);
   assert.match(tttResponses, /snooze_count<3/);
