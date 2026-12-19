@@ -41,3 +41,14 @@
 7. Do not claim support for 100,000 or 1,000,000 users without load testing and a reviewed capacity plan.
 
 This document describes the approved target architecture, not a claim that the migration is complete or production-ready.
+
+
+## User-owned backup and retention protection
+
+Chat voice notes are cached in the user's device IndexedDB when recorded or first played. This local cache is best-effort and may be cleared by the operating system or browser; it is not a substitute for a durable backup.
+
+Each user can connect their own Google Drive. Mathematics Clinic copies that user's voice note into their personal Drive, then checks the resulting Drive file ID, size, and non-trashed state before recording a verified backup. Only the file owner can request removal of the Mathematics Clinic backend copy. The deletion endpoint re-checks the personal Drive backup immediately before deleting the app-owned copy. The user's personal Drive backup and local device cache are not deleted.
+
+If the personal Drive connection is missing, the backup cannot be verified, or the Google Drive file is missing/trashed/size-mismatched, deletion is refused. Customer Care bulk deletion preflights all attached voice notes and refuses the entire request deletion if any required backup is not verified. No automatic cleanup job is permitted to bypass these checks.
+
+This workflow currently covers chat and Customer Care voice notes tracked in `mc_chat_voice_drive_assets`. Other file classes need their own verified backup adapters before they may be cleaned up.
