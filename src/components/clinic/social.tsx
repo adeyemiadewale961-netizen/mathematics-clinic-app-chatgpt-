@@ -2375,7 +2375,7 @@ export function AssocScreen({ id }: { id: string }) {
         <VoiceNote compact disabled={!canCompose || roomSettings?.voice_enabled===false} voiceChanger={isManagement && !isStaffDirect && !isManagersRoom} onSave={(data, seconds) => setVoiceClip({ data, seconds: seconds ?? 1 })} />
         <Btn className="size-12 shrink-0 px-0 !bg-amber-400 !text-slate-950 shadow-md ring-2 ring-amber-200 hover:!bg-amber-300" disabled={!canCompose || sending || (!text.trim() && !voiceClip)} onClick={() => void sendMessage()} aria-label="Send message"><Send className="size-5" /></Btn>
       </div>
-      <p className="mt-1 rounded-lg border border-amber-400 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-950">File upload is locked by the admin.</p>
+      {roomSettings?.file_upload_enabled ? <p className="mt-1 rounded-lg border border-emerald-400 bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-900">File uploads are enabled by the admin.</p> : <p className="mt-1 rounded-lg border border-amber-400 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-950">File upload is locked by the admin.</p>}
       </>}
     </div>
   );
