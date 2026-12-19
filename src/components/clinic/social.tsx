@@ -1628,6 +1628,8 @@ export function NotificationDetailScreen({ id, source = "announcement" }: { id: 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [reporting, setReporting] = useState(false);
+  const [tttResponseState, setTttResponseState] = useState("");
+  const [tttResponseBusy, setTttResponseBusy] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -1708,6 +1710,24 @@ export function NotificationDetailScreen({ id, source = "announcement" }: { id: 
   if (!notice) return null;
   const payload = notice.payload && typeof notice.payload === "object" ? notice.payload as Record<string, unknown> : {};
   const payloadType = String(payload.type ?? "");
+  const tttAlarm = payload.kind === "ttt_alarm" && Number.isInteger(Number(payload.day)) && Number.isInteger(Number(payload.hour));
+  const tttDueDate = (() => {
+    const date = new Date(String(notice.created_at ?? ""));
+    if (Number.isNaN(date.getTime())) return new Date().toLocaleDateString("en-CA", { timeZone:"Africa/Lagos" });
+    const parts = new Intl.DateTimeFormat("en-CA", { timeZone:"Africa/Lagos", year:"numeric", month:"2-digit", day:"2-digit" }).formatToParts(date);
+    return parts.find((part)=>part.type==="year")!.value+"-"+parts.find((part)=>part.type==="month")!.value+"-"+parts.find((part)=>part.type==="day")!.value;
+  })();
+  const respondToTttAlarm = async (response:"yes"|"no"|"snooze") => {
+    if (!supabase || tttResponseBusy) return;
+    setTttResponseBusy(true); setTttResponseState("");
+    const result = response === "snooze"
+      ? await supabase.rpc("mc_ttt_snooze_alarm",{p_day:Number(payload.day),p_hour:Number(payload.hour),p_due_date:tttDueDate})
+      : await supabase.rpc("mc_ttt_respond_to_alarm",{p_day:Number(payload.day),p_hour:Number(payload.hour),p_due_date:tttDueDate,p_response:response});
+    setTttResponseBusy(false);
+    if (result.error) { setTttResponseState(result.error.message); return; }
+    setTttResponseState(response==="yes"?"Completed · 1 point awarded.":response==="no"?"Not completed · 0 points.":"Alarm snoozed · 0 points.");
+    window.dispatchEvent(new Event("mc-notifications-updated"));
+  };
   const detailTitle = /ttt|timetable|alarm|reminder/i.test(String(notice.category ?? "") + " " + payloadType) ? "TTT" : String(notice.title ?? "Announcement").replace(/^Mathematics Clinic\s*(?:[·:—-]\s*)?/i, "").trim() || "Notification";
   return (
     <div className="space-y-3">
@@ -1716,6 +1736,15 @@ export function NotificationDetailScreen({ id, source = "announcement" }: { id: 
         <h2 className="mt-2 font-display text-2xl text-navy">{detailTitle}</h2>
         <p className="mt-2 text-xs text-muted">{notice.created_at ? new Date(String(notice.created_at)).toLocaleString() : ""}</p>
         <div className="mt-4 whitespace-pre-wrap break-words text-sm leading-relaxed text-ink">{String(notice.body ?? "")}</div>
+        {tttAlarm ? <section className="mt-4 rounded-2xl border-2 border-amber-400 bg-amber-50 p-3 text-amber-950">
+          <p className="text-sm font-extrabold">Were you able to complete this task?</p>
+          <div className="mt-3 grid grid-cols-3 gap-2">
+            <button disabled={tttResponseBusy} onClick={()=>void respondToTttAlarm("yes")} className="min-h-12 rounded-xl bg-green-700 px-2 text-sm font-extrabold text-white">Yes</button>
+            <button disabled={tttResponseBusy} onClick={()=>void respondToTttAlarm("no")} className="min-h-12 rounded-xl bg-red-700 px-2 text-sm font-extrabold text-white">No</button>
+            <button disabled={tttResponseBusy} onClick={()=>void respondToTttAlarm("snooze")} className="min-h-12 rounded-xl border border-amber-800 bg-amber-100 px-2 text-sm font-extrabold text-amber-950">Snooze</button>
+          </div>
+          {tttResponseState ? <p role="status" className="mt-3 text-xs font-bold">{tttResponseState}</p> : null}
+        </section> : null}
         <p className="mt-4 text-[11px] font-semibold text-muted">{notice.read_at ? "Read" : "Unread"}</p>
       </Card>
       {["family_link_request","parent_task","parent_task_completed","family_link_confirmed"].includes(payloadType) ? <Btn tone="ghost" className="w-full" onClick={() => push({ name: "parents" })}>Open Parents / Children</Btn> : null}
