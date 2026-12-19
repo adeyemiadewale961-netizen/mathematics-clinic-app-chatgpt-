@@ -820,7 +820,7 @@ export function VideoScreen({ youtubeId, title, audioOverrideEnabled = false }: 
     let watchTimer: number | null = null;
     let watchSessionId: string | null = null;
     let sessionStarting = false;
-    const sendProgress = (ended = false) => {
+    const sendProgress = (ended = false, isPlaying = true) => {
       if (!player || !watchSessionId || !supabase) return;
       const duration = Math.floor(player.getDuration());
       if (duration <= 0) return;
@@ -828,7 +828,7 @@ export function VideoScreen({ youtubeId, title, audioOverrideEnabled = false }: 
         p_session_id: watchSessionId,
         p_player_seconds: Math.floor(player.getCurrentTime()),
         p_duration_seconds: duration,
-        p_is_playing: !ended && Boolean(watchTimer),
+        p_is_playing: !ended && isPlaying,
         p_is_ended: ended,
       }).then(({ data, error }) => {
         if (!active || error || !data) return;
@@ -857,11 +857,11 @@ export function VideoScreen({ youtubeId, title, audioOverrideEnabled = false }: 
               }, () => { sessionStarting = false; });
             }
             if (watchTimer !== null) window.clearInterval(watchTimer);
-            watchTimer = window.setInterval(() => sendProgress(false), 3000);
+            watchTimer = window.setInterval(() => sendProgress(false, true), 3000);
           } else {
-            sendProgress(false);
+            sendProgress(false, true);
             if (watchTimer !== null) { window.clearInterval(watchTimer); watchTimer = null; }
-            if (event.data === api.PlayerState.ENDED) sendProgress(true);
+            if (event.data === api.PlayerState.ENDED) sendProgress(true, false);
           }
         } },
       });
