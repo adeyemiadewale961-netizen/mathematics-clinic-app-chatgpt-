@@ -392,9 +392,9 @@ export function TTTScreen() {
   };
 
   const markDone = async (slot: Slot) => {
-    if (!me) return;
-    const done = !slotDone(slot);
-    const completedAt = done ? new Date().toISOString() : null;
+    if (!me || slotDone(slot)) return;
+    const done = true;
+    const completedAt = new Date().toISOString();
     if (!navigator.onLine || !supabase) {
       const nextSlots = slots.map((item) => item.day_of_week === slot.day_of_week && item.hour_of_day === slot.hour_of_day ? { ...item, completed_at: completedAt } : item); setSlots(nextSlots);
       writeTTTCache(me.id, childId, { slots: nextSlots, children, prefs }); queueTTT(me.id, { kind: "slot", action: "done", ownerId, values: { day_of_week: slot.day_of_week, hour_of_day: slot.hour_of_day, completed_at: completedAt } }); return;
@@ -525,7 +525,7 @@ export function TTTScreen() {
               <span className="min-w-0 flex-1"><span className="block font-semibold">{title || "＋ Add an activity"}</span><span className="text-xs text-muted">{slot?.notes ? "Target: " + slot.notes : (fallback ? "Default schedule · tap to edit" : "Tap to choose a task")}</span></span>
               <ChevronDown className="size-4 shrink-0 text-muted" />
             </button>
-            {slot ? <button onClick={() => void markDone(slot)} className={`min-h-10 shrink-0 rounded-xl px-3 text-xs font-semibold ${slotDone(slot) ? "bg-green-100 text-green-800" : "bg-paper text-ink"}`} aria-label={slotDone(slot) ? "Mark task incomplete" : "Mark task complete"}>{slotDone(slot) ? <Check className="size-4" /> : "Done"}</button> : null}
+            {slot ? <button onClick={() => void markDone(slot)} disabled={slotDone(slot)} className={`min-h-10 shrink-0 rounded-xl px-3 text-xs font-semibold ${slotDone(slot) ? "bg-green-100 text-green-800" : "bg-paper text-ink"}`} aria-label={slotDone(slot) ? "Task completed" : "Mark task complete"}>{slotDone(slot) ? <Check className="size-4" /> : "Done"}</button> : null}
           </div>;
         })}
       </section>
