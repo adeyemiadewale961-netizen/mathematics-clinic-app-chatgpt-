@@ -1875,6 +1875,7 @@ type AssociationMessage = {
 
 export function AssocScreen({ id }: { id: string }) {
   const me = useClinic((s) => s.me());
+  const push = useClinic((s) => s.push);
   const isStaffDirect = id.startsWith("staff:");
   const isManagersRoom = id === "managers" || id.startsWith("managers:");
   const isMathRoom = id === "student" || id === "teacher" || id === "parent";
@@ -2078,10 +2079,13 @@ export function AssocScreen({ id }: { id: string }) {
       <div className="border-b border-line pb-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="font-display text-2xl text-navy">{isStaffDirect ? "Private management chat" : isManagersRoom ? (id.startsWith("managers:") ? "Managers Association — Department Room" : "Managers Association · General Room") : isMathRoom ? "Math Room" : assoc?.title}</h2>
-          {roomSettings?.can_manage ? <div className="flex flex-wrap gap-1">
-            <button type="button" onClick={() => void setAnonymity()} className={`rounded-full border px-2 py-1 text-[11px] font-bold ${roomSettings.anonymous_mode ? "border-amber-600 bg-amber-200 text-amber-950 dark:bg-amber-900 dark:text-amber-50" : "border-line bg-card text-ink"}`}>{roomSettings.anonymous_mode ? "Anonymous: ON" : "Anonymous: OFF"}</button>
-            <button type="button" onClick={() => void setPinning()} className="rounded-full border border-line bg-card px-2 py-1 text-[11px] font-semibold text-ink">{roomSettings.pinning_enabled ? "Pins: ON" : "Pins: OFF"}</button>
-          </div> : null}
+          <div className="flex flex-wrap items-center gap-1">
+            {isMathRoom && isManagement ? <select aria-label="Choose Math Room" value={id} onChange={(event) => push({ name: "assoc", id: event.target.value })} className="rounded-full border border-line bg-card px-2 py-1 text-[11px] text-ink"><option value="student">Student Math Room</option><option value="parent">Parent Math Room</option><option value="teacher">Teacher Math Room</option></select> : null}
+            {roomSettings?.can_manage ? <>
+              <button type="button" onClick={() => void setAnonymity()} className={`rounded-full border px-2 py-1 text-[11px] font-bold ${roomSettings.anonymous_mode ? "border-amber-600 bg-amber-200 text-amber-950 dark:bg-amber-900 dark:text-amber-50" : "border-line bg-card text-ink"}`}>{roomSettings.anonymous_mode ? "Anonymous: ON" : "Anonymous: OFF"}</button>
+              <button type="button" onClick={() => void setPinning()} className="rounded-full border border-line bg-card px-2 py-1 text-[11px] font-semibold text-ink">{roomSettings.pinning_enabled ? "Pins: ON" : "Pins: OFF"}</button>
+            </> : null}
+          </div>
         </div>
         {roomSettings?.anonymous_mode ? <div className="mt-2 rounded-lg border-2 border-amber-600 bg-amber-100 px-3 py-2 text-xs font-bold tracking-wide text-amber-950 dark:border-amber-300 dark:bg-amber-950 dark:text-amber-50">ANONYMOUS MODE IS ON · New messages stay anonymous even after this mode is turned off.</div> : null}
       </div>
