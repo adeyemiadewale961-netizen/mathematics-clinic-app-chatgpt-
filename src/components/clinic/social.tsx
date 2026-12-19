@@ -1938,6 +1938,7 @@ export function AssociationsScreen() {
   );
 }
 
+type ChatRoomMeeting={id:string;purpose:string;starts_at:string;leader_label:string;status:string};
 type ChatRoomSettings = {
   anonymous_mode:boolean; pinning_enabled:boolean; can_manage:boolean;
   chat_enabled:boolean; voice_enabled:boolean; speech_to_text_enabled:boolean;
@@ -1979,6 +1980,12 @@ export function AssocScreen({ id }: { id: string }) {
   const listEnd = useRef<HTMLDivElement | null>(null);
   const [broadcast, setBroadcast] = useState<ClinicLiveBroadcast | null>(null);
   const [roomSettings, setRoomSettings] = useState<ChatRoomSettings | null>(null);
+  const [meetings,setMeetings]=useState<ChatRoomMeeting[]>([]);
+  const [roomView,setRoomView]=useState<"chat"|"meeting">("chat");
+  const [meetingPurpose,setMeetingPurpose]=useState("");
+  const [meetingAt,setMeetingAt]=useState("");
+  const [meetingLeader,setMeetingLeader]=useState("");
+  const [meetingBusy,setMeetingBusy]=useState(false);
   const [selectedMessageId, setSelectedMessageId] = useState<string | null>(null);
   const [tagDraft, setTagDraft] = useState("");
   const [tagEditing, setTagEditing] = useState(false);
@@ -2041,6 +2048,8 @@ export function AssocScreen({ id }: { id: string }) {
     }));
     setMessages(withAudio);
     await client.rpc("mc_mark_chat_room_read", { p_room_id: roomId });
+    const meetingResult=await client.rpc("mc_list_chat_room_meetings",{p_room_id:roomId});
+    if(!meetingResult.error)setMeetings(Array.isArray(meetingResult.data)?meetingResult.data as ChatRoomMeeting[]:[]);
     window.dispatchEvent(new Event("mc-chat-unread-updated"));
   }, [id]);
 
@@ -2112,6 +2121,25 @@ export function AssocScreen({ id }: { id: string }) {
   const studentChatOpen=id!=="student" || !roomSettings || roomSettings.student_chat_mode==="always"
     || (roomSettings.student_chat_mode==="scheduled" && studentNow>=String(roomSettings.student_chat_start).slice(0,5) && studentNow<String(roomSettings.student_chat_end).slice(0,5));
   const canCompose=(roomSettings?.chat_enabled!==false || Boolean(roomSettings?.can_manage)) && studentChatOpen;
+
+  const scheduleRoomMeeting = async () => {
+    if(!supabase||!conversationId||!meetingPurpose.trim()||!meetingAt||!meetingLeader.trim())return;
+    setMeetingBusy(true);setError("");
+    const result=await supabase.rpc("mc_schedule_chat_room_meeting",{
+      p_room_id:conversationId,p_purpose:meetingPurpose.trim(),p_starts_at:new Date(meetingAt).toISOString(),p_leader_label:meetingLeader.trim()
+    });
+    setMeetingBusy(false);
+    if(result.error){setError(result.error.message);return;}
+    setMeetingPurpose("");setMeetingAt("");setMeetingLeader("");
+    const next=await supabase.rpc("mc_list_chat_room_meetings",{p_room_id:conversationId});
+    if(!next.error)setMeetings(Array.isArray(next.data)?next.data as ChatRoomMeeting[]:[]);
+  };
+  const cancelRoomMeeting = async (meetingId:string) => {
+    if(!supabase)return;
+    const result=await supabase.rpc("mc_cancel_chat_room_meeting",{p_meeting_id:meetingId});
+    if(result.error){setError(result.error.message);return;}
+    setMeetings((current)=>current.filter((meeting)=>meeting.id!==meetingId));
+  };
 
   const applyMessageAction = async (action: string, value: string | null = null, enabled = true) => {
     if (!supabase || !selectedMessageId) return;
@@ -2222,6 +2250,29 @@ export function AssocScreen({ id }: { id: string }) {
           </> : null}
         </div> : null}
       </div>
+      <div className="flex shrink-0 gap-2 border-b border-line py-2" role="tablist" aria-label="Room sections">
+        <button type="button" role="tab" aria-selected={roomView==="chat"} onClick={()=>setRoomView("chat")} className={`rounded-full px-3 py-2 text-xs font-bold ${roomView==="chat"?"bg-navy text-white":"border border-line bg-card text-ink"}`}>Chat</button>
+        <button type="button" role="tab" aria-selected={roomView==="meeting"} onClick={()=>setRoomView("meeting")} className={`rounded-full px-3 py-2 text-xs font-bold ${roomView==="meeting"?"bg-navy text-white":"border border-line bg-card text-ink"}`}>Next meeting{meetings.length?" ("+meetings.length+")":""}</button>
+      </div>
+      {roomView==="meeting" ? <section className="min-h-0 flex-1 space-y-3 overflow-y-auto py-3">
+        {meetings.length ? meetings.map((meeting,index)=><article key={meeting.id} className="rounded-2xl border border-line bg-card p-3">
+          <p className="text-xs font-extrabold uppercase tracking-wide text-clinic">{index===0?"NEXT MEETING":"UPCOMING MEETING"}</p>
+          <h3 className="mt-1 text-lg font-bold text-ink">{meeting.purpose}</h3>
+          <p className="mt-2 text-sm">Time: {new Date(meeting.starts_at).toLocaleString("en-NG",{timeZone:"Africa/Lagos"})} (Nigeria time)</p>
+          <p className="mt-1 text-sm">Leading: {meeting.leader_label}</p>
+          {roomSettings?.can_manage?<button onClick={()=>void cancelRoomMeeting(meeting.id)} className="mt-3 rounded-lg border border-red-300 px-3 py-2 text-xs font-bold text-red-700">Cancel meeting</button>:null}
+        </article>):<p className="rounded-xl border border-dashed border-line p-4 text-sm text-muted">No upcoming meeting has been scheduled for this room.</p>}
+        {roomSettings?.can_manage ? <div className="rounded-2xl border border-line bg-card p-3">
+          <h3 className="font-bold">Schedule a room meeting</h3>
+          <label className="mt-2 block text-xs font-semibold">Purpose of the meeting</label>
+          <textarea value={meetingPurpose} onChange={(event)=>setMeetingPurpose(event.target.value)} maxLength={500} rows={3} className="mt-1 w-full rounded-xl border border-line bg-paper p-2 text-sm" placeholder="What will this meeting discuss?"/>
+          <label className="mt-2 block text-xs font-semibold">Meeting date and time</label>
+          <input type="datetime-local" value={meetingAt} min={new Date().toISOString().slice(0,16)} onChange={(event)=>setMeetingAt(event.target.value)} className="mt-1 min-h-11 w-full rounded-xl border border-line bg-paper px-3 text-sm"/>
+          <label className="mt-2 block text-xs font-semibold">Person leading the meeting</label>
+          <input value={meetingLeader} onChange={(event)=>setMeetingLeader(event.target.value)} maxLength={120} className="mt-1 min-h-11 w-full rounded-xl border border-line bg-paper px-3 text-sm" placeholder="Name or title, e.g. MC-T"/>
+          <button disabled={meetingBusy||meetingPurpose.trim().length<3||!meetingAt||meetingLeader.trim().length<2} onClick={()=>void scheduleRoomMeeting()} className="mt-3 min-h-11 w-full rounded-xl bg-clinic px-3 text-sm font-bold text-white">{meetingBusy?"Scheduling…":"Schedule meeting and notify the room"}</button>
+        </div>:null}
+      </section> : <>
       {selectedMessageId ? (() => {
         const selected = messages.find((item) => item.id === selectedMessageId);
         if (!selected) return null;
@@ -2286,6 +2337,7 @@ export function AssocScreen({ id }: { id: string }) {
         <Btn className="size-11 shrink-0 px-0" tone="clinic" disabled={!canCompose || sending || (!text.trim() && !voiceClip)} onClick={() => void sendMessage()} aria-label="Send message"><Send className="size-4" /></Btn>
       </div>
       <p className="mt-1 text-[10px] text-muted">Voice notes are free. File and photo attachments are unavailable.</p>
+      </>}
     </div>
   );
 }
