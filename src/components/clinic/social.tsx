@@ -2278,9 +2278,10 @@ export function AssocScreen({ id }: { id: string }) {
   }, [me?.id, id, refresh]);
 
   useEffect(() => {
-    if (!supabase || !conversationId) return;
+    const client=supabase;
+    if (!client || !conversationId) return;
     let active=true;
-    const refreshReceipts=async()=>{const result=await supabase.rpc("mc_get_chat_message_receipts",{p_room_id:conversationId});if(active&&!result.error)setReceiptRows(Array.isArray(result.data)?result.data as typeof receiptRows:[]);};
+    const refreshReceipts=async()=>{const result=await client.rpc("mc_get_chat_message_receipts",{p_room_id:conversationId});if(active&&!result.error)setReceiptRows(Array.isArray(result.data)?result.data as typeof receiptRows:[]);};
     void refreshReceipts();
     const timer=window.setInterval(()=>void refreshReceipts(),8000);
     return()=>{active=false;window.clearInterval(timer);};
