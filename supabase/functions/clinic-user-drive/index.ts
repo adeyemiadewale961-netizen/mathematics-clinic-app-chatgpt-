@@ -55,17 +55,24 @@ Deno.serve(async(req:Request)=>{
   const {data}=await admin.from("mc_user_drive_connections").select("google_email,connected_at").eq("user_id",user.id).maybeSingle();
   const path=String(form.get("voice_path")??"").trim();
   let backupVerified=false;
-  if(path && path.split("/")[1]===user.id){
+  if(path){
     const sourceId=path.split("/").at(-1)?.replace(/^drive:/,"")??"";
     if(sourceId) backupVerified=await verifyBackup(admin,user.id,sourceId);
   }
   return json({connected:Boolean(data),google_email:data?.google_email??null,connected_at:data?.connected_at??null,backup_verified:backupVerified});
  }
  if(action==="backup_chat_voice"){
-  const path=String(form.get("voice_path")??"").trim(),sourceId=path.split("/").at(-1)?.replace(/^drive:/,"")??"";
-  if(!sourceId||path.split("/")[1]!==user.id)return json({error:"You can back up only your own uploaded voice note."},403);
+  const path=String(form.get("voice_path")??"").trim(),parts=path.split("/"),sourceId=parts.at(-1)?.replace(/^drive:/,"")??"",uploaderId=parts[1]??"";
+  if(!sourceId||!uploaderId||parts.length<3||!path.includes("/drive:"))return json({error:"Invalid voice-note reference."},400);
   const {data:asset}=await admin.from("mc_chat_voice_drive_assets").select("drive_file_id,file_name,mime_type,size_bytes,owner_user_id,deleted_at").eq("drive_file_id",sourceId).maybeSingle();
-  if(!asset||asset.owner_user_id!==user.id||asset.deleted_at)return json({error:"The original app file is unavailable."},404);
+  if(!asset||asset.owner_user_id!==uploaderId||asset.deleted_at)return json({error:"The original app file is unavailable."},404);
+  // A sender or an authorised recipient may preserve a voice note in their own Drive.
+  const {data:member}=await admin.from("mc_conversation_members").select("conversation_id").eq("conversation_id",parts[0]).eq("user_id",user.id).maybeSingle();
+  const {data:message}=member?await admin.from("mc_messages").select("id,archived_at,sender_user_id,voice_path").eq("room_id",parts[0]).eq("voice_path",path).maybeSingle():{data:null};
+  const {data:care}=!message?await admin.from("mc_counseling_requests").select("id,user_id,voice_path,staff_voice_path").eq("id",parts[0]).maybeSingle():{data:null};
+  const canAccessChat=Boolean(member&&message&&!message.archived_at&&message.sender_user_id===uploaderId);
+  const canAccessCare=Boolean(care&&(care.voice_path===path||care.staff_voice_path===path)&&(care.user_id===user.id||uploaderId===user.id));
+  if(!canAccessChat&&!canAccessCare)return json({error:"You are not authorised to back up this voice note."},403);
   const existing=await verifyBackup(admin,user.id,sourceId);
   if(existing){const {data:record}=await admin.from("mc_user_file_backups").select("backup_drive_file_id,file_name,size_bytes,verified_at").eq("owner_user_id",user.id).eq("source_drive_file_id",sourceId).single();return json({backup:record,already_backed_up:true});}
   const central=await getCentralDriveToken(admin),personal=await getUserDriveToken(admin,user.id);
@@ -80,7 +87,7 @@ Deno.serve(async(req:Request)=>{
   const check=await fetch("https://www.googleapis.com/drive/v3/files/"+encodeURIComponent(saved.id)+"?fields=id,size,trashed,mimeType",{headers:{Authorization:"Bearer "+personal}});
   const verified=await check.json().catch(()=>({})) as {id?:string;size?:string;trashed?:boolean};
   if(!check.ok||verified.id!==saved.id||verified.trashed||Number(verified.size)!==blob.size){return json({error:"The upload completed but Google Drive verification failed. The Mathematics Clinic original has been kept."},409);}
-  const {data:backup,error}=await admin.from("mc_user_file_backups").upsert({owner_user_id:user.id,source_kind:"chat_voice",source_drive_file_id:sourceId,backup_drive_file_id:saved.id,file_name:saved.name??asset.file_name,mime_type:saved.mimeType??asset.mime_type,size_bytes:Number(saved.size??blob.size),verified_at:new Date().toISOString()},{onConflict:"owner_user_id,source_kind,source_drive_file_id"}).select("backup_drive_file_id,file_name,size_bytes,verified_at").single();
+  const {data:backup,error}=await admin.from("mc_user_file_backups").upsert({owner_user_id:user.id,source_kind:canAccessCare?"care_voice":"chat_voice",source_drive_file_id:sourceId,backup_drive_file_id:saved.id,file_name:saved.name??asset.file_name,mime_type:saved.mimeType??asset.mime_type,size_bytes:Number(saved.size??blob.size),verified_at:new Date().toISOString()},{onConflict:"owner_user_id,source_kind,source_drive_file_id"}).select("backup_drive_file_id,file_name,size_bytes,verified_at").single();
   if(error)return json({error:"The personal backup exists, but Mathematics Clinic could not save its verification record. Keep the original app copy and contact support."},503);
   return json({backup,verified:true});
  }
