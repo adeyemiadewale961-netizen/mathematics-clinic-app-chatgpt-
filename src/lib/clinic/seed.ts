@@ -338,4 +338,5 @@ export const ASSOCS = [
   { id: "teacher", title: "Teacher Association", line: "For teachers." },
   { id: "pta", title: "Parent–Teacher Association", line: "For parents and teachers." },
   { id: "parent", title: "Parent Association", line: "For parents." },
+  { id: "managers", title: "Managers Association", line: "Private management room for authorised management accounts." },
 ];
