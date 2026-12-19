@@ -64,10 +64,15 @@ Deno.serve(async (req: Request) => {
   if (!form) return json({ error: "Expected multipart form data." }, 400);
   const action = String(form.get("action") ?? "");
   const { data: roles } = await admin.from("user_roles").select("role,branch_id").eq("user_id", user.id);
-  // This endpoint manages shared/global Drive media. Branch-scoped roles are
-  // deliberately excluded until media records have explicit branch ownership.
+  const { data: roleIdentity } = await admin.from("mc_clinic_auth_identities").select("clinic_id").eq("user_id", user.id).maybeSingle();
+  const { data: linkedAccount } = roleIdentity?.clinic_id
+    ? await admin.from("mc_clinic_accounts").select("account_role").eq("clinic_id", roleIdentity.clinic_id).maybeSingle()
+    : { data: null };
+  // This endpoint manages shared/global Drive media. Branch-scoped role grants
+  // remain excluded; the linked Clinic account role is also checked server-side.
   const staff = (roles ?? []).some((r: {role:string;branch_id?:string|null}) =>
-    ["director","admin","lead","lead_admin","manager"].includes(r.role) && r.branch_id == null);
+    ["director","admin","lead","lead_admin","manager"].includes(r.role) && r.branch_id == null)
+    || ["director","admin","lead","lead_admin","manager"].includes(String(linkedAccount?.account_role ?? "").toLowerCase());
 
   // Keep global administrators informed about every Learning Video upload result.
   // Notification failures are logged but never conceal the original upload result.
