@@ -807,9 +807,9 @@ export async function connectMyPersonalGoogleDrive(): Promise<void> {
   if (typeof result.url !== "string") throw new Error("Google Drive sign-in link was not returned.");
   window.location.assign(result.url);
 }
-export async function getMyPersonalDriveStatus(): Promise<{ connected: boolean; google_email: string | null }> {
-  const result = await clinicUserDriveAction({ action: "status" });
-  return { connected: result.connected === true, google_email: typeof result.google_email === "string" ? result.google_email : null };
+export async function getMyPersonalDriveStatus(voicePath?: string): Promise<{ connected: boolean; google_email: string | null; backup_verified: boolean }> {
+  const result = await clinicUserDriveAction({ action: "status", ...(voicePath ? { voice_path: voicePath } : {}) });
+  return { connected: result.connected === true, google_email: typeof result.google_email === "string" ? result.google_email : null, backup_verified: result.backup_verified === true };
 }
 export async function backupMyClinicVoiceToPersonalDrive(voicePath: string): Promise<{ verified: boolean; already_backed_up?: boolean }> {
   const result = await clinicUserDriveAction({ action: "backup_chat_voice", voice_path: voicePath });
