@@ -42,6 +42,8 @@ type NativeAlarmBridge = {
   prepareNotificationSound?: (spec: string) => boolean;
   getScheduledNotifications?: () => string;
   cancelNotification?: (id: string) => boolean;
+  stopAlarm?: (id: string) => boolean;
+  snoozeAlarm?: (id: string, minutes: number) => boolean;
 };
 function nativeAlarmBridge() {
   return (window as Window & { WebToApk?: NativeAlarmBridge }).WebToApk;
@@ -56,7 +58,6 @@ function syncNativeTTTAlarms(userId: string, slots: Slot[], learnerName?: string
   if (support !== "ready") return;
   const prefix = "mc-ttt-" + userId + "-";
   const now = new Date();
-  // Only schedule tasks the learner or guardian actually saved. Never invent hourly check-ins.
   const activeSlots = slots.filter((slot) =>
     slot.enabled && slot.activity.trim() && slot.activity.toLowerCase() !== "free time"
     && !((slot.day_of_week >= 1 && slot.day_of_week <= 3 && slot.hour_of_day >= 8 && slot.hour_of_day < 14)
@@ -65,33 +66,36 @@ function syncNativeTTTAlarms(userId: string, slots: Slot[], learnerName?: string
   const validIds = new Set(activeSlots.map((slot) => prefix + slot.day_of_week + "-" + slot.hour_of_day));
   try {
     const scheduled = JSON.parse(bridge.getScheduledNotifications?.() || "[]") as { id?: string }[];
-    const stale = new Set(scheduled.map((item) => item.id ?? "")
-      .filter((id) => id.startsWith(prefix))
-      .map((id) => id.endsWith("#snooze") ? id.slice(0, -7) : id)
-      .filter((id) => !validIds.has(id)));
-    stale.forEach((id) => bridge.cancelNotification?.(id));
-  } catch { /* Retry the cleanup on the next app launch. */ }
+    scheduled.map((item) => item.id ?? "").filter((id) => id.startsWith(prefix)).forEach((id) => {
+      const base = id.replace(/#(?:ring|snooze)$/, "");
+      if (!validIds.has(base)) bridge.cancelNotification?.(id);
+    });
+  } catch { /* Retry stale-alarm cleanup on the next app launch. */ }
+  const actions = [{id:"yes",label:"Yes"},{id:"no",label:"No"},{id:"snooze",label:"Snooze"}];
   for (const slot of activeSlots) {
     const next = new Date(now);
     const daysUntil = (slot.day_of_week - now.getDay() + 7) % 7;
     next.setDate(now.getDate() + daysUntil);
     next.setHours(slot.hour_of_day, 0, 0, 0);
     if (next.getTime() <= now.getTime()) next.setDate(next.getDate() + 7);
-    // If this occurrence has already been completed, schedule the following week instead.
-    if (slot.completed_at && new Date(slot.completed_at).toDateString() === next.toDateString()) {
-      next.setDate(next.getDate() + 7);
-    }
+    if (slot.completed_at && new Date(slot.completed_at).toDateString() === next.toDateString()) next.setDate(next.getDate() + 7);
     const task = slot.activity + (slot.subject ? " · " + slot.subject : "");
     const sound = (slot.day_of_week + slot.hour_of_day) % 2 === 0
       ? "/audio/ttt/multiplication-a.mp3"
       : "/audio/ttt/multiplication-b.mp3";
-    bridge.scheduleNotificationEx(prefix + slot.day_of_week + "-" + slot.hour_of_day, JSON.stringify({
-      at: next.getTime(), repeat: "weekly", alarm: true,
-      title: learnerName ? "Mathematics Clinic · " + learnerName + " TTT" : "Mathematics Clinic · TTT",
-      body: (learnerName ? learnerName + ", " : "") + "It is time for " + task + "."
-        + (slot.notes ? " Target: " + slot.notes + "." : "")
-        + " Were you able to complete this task? Choose Yes, No or Snooze.",
-      sound, vibrate: false, ringSeconds: 120, snoozeMinutes: 5, openApp: true
+    const id = prefix + slot.day_of_week + "-" + slot.hour_of_day;
+    const title = learnerName ? "Mathematics Clinic · " + learnerName + " TTT" : "Mathematics Clinic · TTT";
+    const body = (learnerName ? learnerName + ", " : "") + "It is time for " + task + "."
+      + (slot.notes ? " Target: " + slot.notes + "." : "")
+      + " Were you able to complete this task? Choose Yes, No or Snooze.";
+    // First announce the actual task and show Yes / No / Snooze. The separate alarm starts two minutes later.
+    bridge.scheduleNotificationEx(id, JSON.stringify({
+      at:next.getTime(),repeat:"weekly",title,body,sound:"silent",openApp:true,actions
+    }));
+    bridge.scheduleNotificationEx(id+"#ring", JSON.stringify({
+      at:next.getTime()+2*60*1000,repeat:"weekly",title:"TTT reminder · "+task,
+      body:"Two minutes have passed. It is still time for "+task+". Choose Yes, No or Snooze.",
+      alarm:true,sound,vibrate:false,ringSeconds:120,snoozeMinutes:5,snoozeLabel:"Snooze",dismissLabel:"Stop",openApp:true,actions
     }));
   }
 }
