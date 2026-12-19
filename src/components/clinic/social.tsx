@@ -2343,11 +2343,11 @@ export function AssocScreen({ id }: { id: string }) {
   };
 
   const loadChatVoice = async (message: AssociationMessage) => {
-    if (!message.voice_path || !roomId) return;
+    if (!message.voice_path || !conversationId) return;
     try {
       let url = voiceUrls.current.get(message.voice_path);
       if (!url) {
-        if (message.voice_path.includes("/drive:")) url = await loadClinicChatVoice(roomId, message.voice_path);
+        if (message.voice_path.includes("/drive:")) url = await loadClinicChatVoice(conversationId, message.voice_path);
         else {
           const signed = await supabase?.storage.from("mc-chat-voice").createSignedUrl(message.voice_path, 3600);
           if (!signed?.data?.signedUrl) throw new Error("The voice note could not be loaded.");
