@@ -1,0 +1,1 @@
+drop function if exists public.mc_set_chat_room_controls(text,boolean,boolean,boolean,text,time,time);
