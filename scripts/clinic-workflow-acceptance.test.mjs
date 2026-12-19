@@ -98,7 +98,7 @@ test("OneSignal push is optional, authenticated identities register, and generic
   assert.match(oneSignalClient, /sdk\.login\(userId\)/);
   assert.match(appShell, /registerOneSignalIdentity\(userId\)/);
   assert.match(socialScreens, /listClinicNotifications/);
-  assert.match(socialScreens, /Enable phone notifications/);
+  assert.doesNotMatch(socialScreens, /Enable phone notifications/);
   assert.doesNotMatch(socialScreens, /SpeechSynthesisUtterance|speechSynthesis\.speak/);
 });
 
