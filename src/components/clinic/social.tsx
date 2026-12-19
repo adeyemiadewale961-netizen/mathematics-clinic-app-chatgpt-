@@ -1152,6 +1152,10 @@ export function ProfileScreen() {
   const [emailReminderOpen,setEmailReminderOpen]=useState(false);
 
   useEffect(() => {
+    return () => { if (profileImageUrl) URL.revokeObjectURL(profileImageUrl); };
+  }, [profileImageUrl]);
+
+  useEffect(() => {
     if (!me) return;
     setRecoveryEmail(me.email ?? "");
     if (supabase) void supabase.functions.invoke("clinic-email-security",{body:{action:"email_status"}}).then(({data,error})=>{
@@ -1237,6 +1241,7 @@ export function ProfileScreen() {
       } : person),
     }));
     setDetailsMessage("Your personal information has been saved.");
+    useClinic.getState().flash("Personal information saved successfully.");
   };
 
   const savePhoto = async () => {
@@ -1268,6 +1273,7 @@ export function ProfileScreen() {
       useClinic.setState((state) => ({ people: state.people.map((person) => person.id === me.id ? { ...person, pinHash } : person) }));
       setCurrentPin(""); setNewPin(""); setConfirmPin("");
       setPinMessage("Your Clinic PIN has been changed successfully.");
+      useClinic.getState().flash("Clinic PIN changed successfully.");
     } else {
       setPinMessage(result.error);
     }
@@ -1394,6 +1400,7 @@ export function ProfileScreen() {
               useClinic.setState(state=>({people:state.people.map(person=>person.id===me.id?{...person,phone:result.phone}:person)}));
               setDetails(current=>({...current,phone:result.phone}));
               setPhonePassword("");setPhoneClinicPin("");setPhoneMessage("Your phone number has been changed successfully.");
+              useClinic.getState().flash("Phone number updated successfully.");
             } else setPhoneError(result.error);
             setPhoneBusy(false);
           })()}>{phoneBusy ? "Verifying…" : "Verify and change phone number"}</Btn>
@@ -1427,6 +1434,7 @@ export function ProfileScreen() {
             try{const{data,error}=await supabase.functions.invoke("clinic-email-security",{body:{action:"profile_email_verify",challenge_id:emailChallenge,otp:emailOtp}});
               if(error||!data?.ok)throw new Error(data?.error||error?.message||"Email could not be verified.");
               setRecoveryEmail(data.email);setEmailVerified(true);setEmailChallenge("");setEmailOtp("");setEmailCurrentPin("");setEmailMessage("Your recovery email has been verified and saved.");
+              useClinic.getState().flash("Recovery email verified and saved successfully.");
               useClinic.setState(state=>({people:state.people.map(person=>person.id===me.id?{...person,email:data.email}:person)}));
             }catch(cause){setEmailError(cause instanceof Error?cause.message:"Email verification failed.");}finally{setEmailBusy(false);}
           })()}>{emailBusy?"Verifying…":"Confirm email code"}</Btn>}
