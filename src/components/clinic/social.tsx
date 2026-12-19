@@ -10,7 +10,6 @@ import { loadClinicLiveBroadcast, watchClinicLiveBroadcast, type ClinicLiveAudie
 import { getParentLinkedChildren, getClinicDirectory, type ClinicDirectoryContact, listParentCoinRequests, respondToParentCoinRequest, postponeParentCoinRequest, type ParentLinkedChild, type ParentCoinRequest, changeMyClinicPin, updateMyClinicProfile, updateMyClinicPhone } from "@/lib/auth/clinic-auth";
 import { loadPublishedClinicAdverts, playClinicAdvertVideo, uploadClinicDriveMedia, uploadClinicProfilePhoto, uploadClinicChatVoice, loadClinicChatVoice, deleteClinicChatVoice, deleteClinicCareRequest, type ClinicPublishedAdvert } from "@/lib/clinic/backend-auth";
 import { createClinicInvite, listClinicInvites, listClinicNotifications, markClinicNotificationRead } from "@/lib/clinic/workflows";
-import { promptOneSignalPermission } from "@/lib/clinic/onesignal";
 import { ASSOCS, canAccessAssociation } from "@/lib/clinic/seed";
 import { useClinic } from "@/lib/clinic/store";
 
@@ -1441,7 +1440,6 @@ export function NoticeScreen() {
   const [announcements, setAnnouncements] = useState<Record<string, unknown>[]>([]);
   const [announcementError, setAnnouncementError] = useState("");
   const [announcementLoading, setAnnouncementLoading] = useState(false);
-  const [pushMessage, setPushMessage] = useState("");
   const [securityNotices, setSecurityNotices] = useState<ClinicSecurityNotice[]>([]);
   const [securityState, setSecurityState] = useState<"loading" | "ready" | "signed_out" | "error">("loading");
   const [securityError, setSecurityError] = useState("");
@@ -1492,14 +1490,6 @@ export function NoticeScreen() {
     return () => { window.clearInterval(refresh); if (holdTimer.current !== null) window.clearTimeout(holdTimer.current); };
   }, [loadAnnouncements, loadSecurityNotices]);
 
-  const enablePush = async () => {
-    setPushMessage("");
-    try {
-      const prompted = await promptOneSignalPermission();
-      setPushMessage(prompted ? "Phone permission was requested. Phone delivery still depends on valid OneSignal credentials." : "Phone push is not fully configured yet. In-app notifications remain available.");
-    } catch (error) { setPushMessage(error instanceof Error ? error.message : "Push notification setup could not be opened."); }
-  };
-
   const classify = (notice: Record<string, unknown>) => {
     const category = String(notice.category ?? "").toLowerCase().replace(/[\\s-]+/g, "_");
     const payload = notice.payload && typeof notice.payload === "object" ? notice.payload as Record<string, unknown> : {};
@@ -1537,10 +1527,10 @@ export function NoticeScreen() {
   ].sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
 
   const tabs = [
-    { id: "all", label: "All" }, { id: "competition", label: "Competition" }, { id: "ttt", label: "TTT / Timetable" },
+    { id: "all", label: "General" }, { id: "important", label: "Important" }, { id: "competition", label: "Competition" }, { id: "ttt", label: "TTT / Timetable" },
     { id: "assignments", label: "Assignments" }, { id: "family", label: "Parent & Family" }, { id: "teacher", label: "Teacher / Mentee" },
     { id: "multiplication", label: "Multiplication" }, { id: "learning", label: "Learning" }, { id: "research", label: "Research" },
-    { id: "security", label: "Security" }, { id: "registration", label: "Registration" }, { id: "student_advert_publishing", label: "Student Advert Publishing" }, { id: "important", label: "Important" }, { id: "other", label: "Other" },
+    { id: "security", label: "Security" }, { id: "registration", label: "Registration" }, { id: "student_advert_publishing", label: "Student Advert Publishing" }, { id: "other", label: "Other" },
   ] as const;
   const filtered = activeTab === "all" ? inbox : activeTab === "important" ? inbox.filter((item) => item.important) : inbox.filter((item) => item.group === activeTab);
   const unread = inbox.filter((item) => !item.read_at).length;
@@ -1583,11 +1573,10 @@ export function NoticeScreen() {
       <div className="flex items-center justify-between gap-2">
         <div><div className="flex items-center gap-2"><h2 className="font-display text-3xl text-navy">Notifications</h2>{unread > 0 ? <span className="inline-flex min-w-7 items-center justify-center rounded-full bg-red-600 px-2 py-1 text-xs font-extrabold text-white">{unread > 99 ? "99+" : unread}</span> : null}</div><p className="mt-1 text-xs text-muted">{unread ? `${unread} unread notification${unread === 1 ? "" : "s"}` : "You are all caught up."}</p></div>
         <div className="flex items-center gap-2">
-          <Btn tone="clinic" onClick={() => void enablePush()}>Enable phone alerts</Btn>
+          
           <Btn tone="ghost" onClick={() => { void loadAnnouncements(); void loadSecurityNotices(); }} disabled={announcementLoading || securityState === "loading"} aria-label="Refresh notifications"><RefreshCw size={16} className={announcementLoading || securityState === "loading" ? "animate-spin" : ""} /></Btn>
         </div>
       </div>
-      {pushMessage ? <p role="status" className="text-xs text-muted">{pushMessage}</p> : null}
       {announcementError ? <p role="alert" className="text-sm text-miss">{announcementError}</p> : null}
       {securityState === "error" ? <p role="alert" className="text-sm text-miss">{securityError}</p> : null}
       <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1" role="tablist" aria-label="Notification categories">
@@ -1607,10 +1596,11 @@ export function NoticeScreen() {
         </> : null}
       </div> : null}
       {announcementLoading && !inbox.length ? <p className="rounded-xl border border-dashed border-line p-4 text-sm text-muted">Loading notifications…</p> : null}
+      <div className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-card">
       {filtered.map((item) => {
         const key = keyOf(item); const isSelected = selected.includes(key);
         const critical = item.severity === "critical";
-        return <Card key={key} className={critical ? "border-2 border-red-600 bg-red-950/15 shadow-lg shadow-red-900/20" : !item.read_at ? "border-2 border-clinic bg-clinic/10 shadow-md" : isSelected ? "border-2 border-clinic bg-clinic/5" : "border border-line"}>
+        return <div key={key} className={critical ? "border-l-4 border-red-600 bg-red-950/10 px-3 py-2" : !item.read_at ? "border-l-4 border-clinic bg-clinic/5 px-3 py-2" : isSelected ? "border-l-4 border-clinic bg-clinic/5 px-3 py-2" : "border-l-4 border-transparent px-3 py-2"}>
           <div className="flex items-start gap-2" onPointerDown={() => beginHold(key)} onPointerUp={cancelHold} onPointerLeave={cancelHold} onContextMenu={(event) => event.preventDefault()}>
             {selected.length ? <button type="button" aria-label={isSelected ? "Unselect notification" : "Select notification"} aria-pressed={isSelected} className={`mt-1 grid size-7 shrink-0 place-items-center rounded-full border ${isSelected ? "border-clinic bg-clinic text-white" : "border-line bg-paper"}`} onClick={() => toggleSelected(key)}>{isSelected ? <Check size={16}/> : null}</button> : null}
             <button type="button" className="min-w-0 flex-1 text-left" onClick={() => { if (held.current) { held.current = false; return; } if (selected.length) toggleSelected(key); else push({ name: "notification-detail", id: item.id, source: item.source }); }}>
@@ -1619,11 +1609,12 @@ export function NoticeScreen() {
                 {!item.read_at ? <span className="inline-flex items-center gap-1 rounded-full bg-clinic px-2 py-1 text-[10px] font-extrabold text-white"><span className="size-1.5 rounded-full bg-white"/>UNREAD</span> : <span className="rounded-full bg-paper px-2 py-1 text-[10px] font-semibold text-muted">READ</span>}
               </span></div>
               <p className="mt-1 text-xs text-muted">{item.category} · {item.created_at ? new Date(item.created_at).toLocaleString() : ""}</p>
-              <p className="mt-2 text-xs font-semibold text-clinic">{selected.length ? (isSelected ? "Selected" : "Tap to select") : "Open full notification"} <span aria-hidden="true">→</span></p>
+              {selected.length ? <p className="mt-1 text-[10px] font-semibold text-clinic">{isSelected ? "Selected" : "Tap to select"}</p> : null}
             </button>
           </div>
-        </Card>;
+        </div>;
       })}
+      </div>
       {!announcementLoading && !filtered.length && !announcementError && securityState !== "loading" ? <p className="rounded-xl border border-dashed border-line p-4 text-sm text-muted">No notifications in this tab yet.</p> : null}
     </div>
   );
