@@ -431,6 +431,7 @@ export function CounselorScreen() {
   const [counselingCategories, setCounselingCategories] = useState<Array<{category_key:string;label:string;sort_order:number}>>([]);
   const [selectedCounselingTopic, setSelectedCounselingTopic] = useState("");
   const lastRing = useRef("");
+  const careVoiceUrls = useRef<Map<string, string>>(new Map());
 
   const refreshCounselingRequests = useCallback(async () => {
     const client = supabase;
@@ -445,11 +446,19 @@ export function CounselorScreen() {
     if (error) throw error;
     const rows = (data ?? []) as typeof requests;
     const withAudio = await Promise.all(rows.map(async (item) => {
-      const [voice, staffVoice] = await Promise.all([
-        item.voice_path ? client.storage.from("mc-chat-voice").createSignedUrl(item.voice_path, 3600) : Promise.resolve({data:null}),
-        item.staff_voice_path ? client.storage.from("mc-chat-voice").createSignedUrl(item.staff_voice_path, 3600) : Promise.resolve({data:null}),
-      ]);
-      return {...item, voice_url:voice.data?.signedUrl, staff_voice_url:staffVoice.data?.signedUrl};
+      const getVoiceUrl = async (path: string | null | undefined) => {
+        if (!path) return undefined;
+        if (path.includes("/drive:")) {
+          const cached = careVoiceUrls.current.get(path);
+          if (cached) return cached;
+          try { const url = await loadClinicChatVoice(item.id, path); careVoiceUrls.current.set(path, url); return url; }
+          catch { return undefined; }
+        }
+        const signed = await client.storage.from("mc-chat-voice").createSignedUrl(path, 3600);
+        return signed.data?.signedUrl;
+      };
+      const [voiceUrl, staffVoiceUrl] = await Promise.all([getVoiceUrl(item.voice_path), getVoiceUrl(item.staff_voice_path)]);
+      return {...item, voice_url:voiceUrl, staff_voice_url:staffVoiceUrl};
     }));
     setRequests(withAudio);
   }, [careStaff]);
@@ -505,11 +514,10 @@ export function CounselorScreen() {
       if (error) throw error;
       if (requestVoiceClip) {
         const blob = await (await fetch(requestVoiceClip.data)).blob();
-        const path = requestId + "/" + auth.user.id + "/" + crypto.randomUUID() + ".webm";
-        const upload = await supabase.storage.from("mc-chat-voice").upload(path, blob, {contentType:blob.type || "audio/webm",upsert:false});
-        if (upload.error) throw upload.error;
+        const saved = await uploadClinicChatVoice(blob);
+        const path = requestId + "/" + auth.user.id + "/drive:" + saved.drive_file_id;
         const update = await supabase.rpc("mc_set_care_request_voice", {p_request_id:requestId,p_voice_path:path,p_voice_seconds:requestVoiceClip.seconds});
-        if (update.error) throw update.error;
+        if (update.error) { await deleteClinicChatVoice(path).catch(() => undefined); throw update.error; }
       }
       setRequestMessage("");
       setRequestVoiceClip(null);
@@ -530,9 +538,8 @@ export function CounselorScreen() {
       let staff_voice_path: string | null = null;
       if (voiceDraft) {
         const blob = await (await fetch(voiceDraft.data)).blob();
-        staff_voice_path = id + "/" + auth.user.id + "/" + crypto.randomUUID() + ".webm";
-        const upload = await supabase.storage.from("mc-chat-voice").upload(staff_voice_path, blob, {contentType:blob.type || "audio/webm",upsert:false});
-        if (upload.error) throw upload.error;
+        const saved = await uploadClinicChatVoice(blob);
+        staff_voice_path = id + "/" + auth.user.id + "/drive:" + saved.drive_file_id;
       }
       const { error } = await supabase.from("mc_counseling_requests").update({
         staff_response, ...(staff_voice_path ? {staff_voice_path,staff_voice_seconds:voiceDraft?.seconds} : {}),
@@ -624,9 +631,9 @@ export function CounselorScreen() {
             <div key={item.id} className="mt-3 rounded-xl border border-line p-3">
               <p className="text-xs text-muted">{item.user_id} · {new Date(item.created_at).toLocaleString()}</p>
               <p className="mt-1 text-sm whitespace-pre-wrap">{item.message || item.topic}</p>
-              {item.voice_url ? <audio controls preload="none" src={item.voice_url} className="mt-2 max-w-full"/> : null}
+              {item.voice_url ? <div className="mt-2 flex flex-wrap items-center gap-2"><audio controls preload="none" src={item.voice_url} className="max-w-full"/>{item.voice_path ? <button type="button" onClick={() => void deleteClinicChatVoice(item.voice_path!).then(refreshCounselingRequests).catch((e) => setError(e.message || "Voice note could not be deleted."))} className="text-xs font-semibold text-miss">Delete voice note</button> : null}</div> : null}
               {item.staff_response ? <p className="mt-2 rounded-lg bg-mist p-2 text-sm">Previous response: {item.staff_response}</p> : null}
-              {item.staff_voice_url ? <audio controls preload="none" src={item.staff_voice_url} className="mt-2 max-w-full"/> : null}
+              {item.staff_voice_url ? <div className="mt-2 flex flex-wrap items-center gap-2"><audio controls preload="none" src={item.staff_voice_url} className="max-w-full"/>{careStaff && item.staff_voice_path ? <button type="button" onClick={() => void deleteClinicChatVoice(item.staff_voice_path!).then(refreshCounselingRequests).catch((e) => setError(e.message || "Voice note could not be deleted."))} className="text-xs font-semibold text-miss">Delete voice note</button> : null}</div> : null}
               <textarea className="mt-2 w-full rounded-xl border border-line bg-card p-3 text-sm" rows={2} maxLength={2000} value={replyDrafts[item.id] ?? ""} onChange={(e) => setReplyDrafts((current) => ({ ...current, [item.id]: e.target.value }))} placeholder="Write a response to the student" />
               <div className="mt-2 flex items-center gap-2"><VoiceNote compact disabled={false} onSave={(data,seconds) => setReplyVoiceDrafts((current)=>({...current,[item.id]:{data,seconds:seconds ?? 1}}))}/><span className="text-xs text-muted">{replyVoiceDrafts[item.id] ? "Voice note ready" : "Or record a voice reply"}</span></div>
               <Btn className="mt-2" disabled={requestBusy || (!(replyDrafts[item.id] ?? "").trim() && !replyVoiceDrafts[item.id])} onClick={() => void replyToCounselingRequest(item.id)}>Send response</Btn>
