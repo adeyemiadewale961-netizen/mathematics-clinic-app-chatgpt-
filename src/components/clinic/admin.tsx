@@ -7,6 +7,61 @@ import { NavigationLayoutControls } from "@/components/clinic/navigation";
 import { MultiplicationMusicControls } from "@/components/clinic/multiplication-music";
 import { supabase } from "@/lib/auth/supabase-client";
 import { getMyClinicStaffAccess, giftClinicCoins, listClinicDriveMedia, loadAdminClinicAdverts, previewClinicDriveMedia, reviewClinicDriveMedia, setClinicAdvertAudioOverride, setClinicCoinGiftPermission, type ClinicAdminAdvert, type ClinicDriveMedia } from "@/lib/clinic/backend-auth";
+import { clinicYoutubeVideoId, loadClinicLiveBroadcast, saveClinicLiveBroadcast } from "@/lib/clinic/live-broadcast";
+
+
+function LiveBroadcastControl() {
+  const [videoUrl, setVideoUrl] = useState("");
+  const [title, setTitle] = useState("Mathematics Clinic Live");
+  const [isLive, setIsLive] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [notice, setNotice] = useState("");
+  useEffect(() => {
+    let active = true;
+    void loadClinicLiveBroadcast("all").then((value) => {
+      if (!active || !value) return;
+      setVideoUrl(value.youtube_video_id ?? "");
+      setTitle(value.title || "Mathematics Clinic Live");
+      setIsLive(value.is_live);
+    }).catch((error) => { if (active) setNotice(error instanceof Error ? error.message : "Live settings could not be loaded."); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, []);
+  const save = async (live: boolean, clearVideo = false) => {
+    const videoId = clearVideo ? null : clinicYoutubeVideoId(videoUrl);
+    if (!clearVideo && !videoId) { setNotice("Paste a valid YouTube video or live URL first."); return; }
+    setSaving(true); setNotice("");
+    try {
+      const saved = await saveClinicLiveBroadcast({
+        audience: "all", youtubeVideoId: videoId, title: title.trim() || "Mathematics Clinic Live",
+        scheduledAt: null, isLive: live && Boolean(videoId),
+      });
+      setIsLive(Boolean(saved?.is_live));
+      setVideoUrl(saved?.youtube_video_id ?? "");
+      setNotice(live ? "Live video is now shown at the top of every chat." : clearVideo ? "The shared video has been removed from chat headers." : "The YouTube video is now shown as a featured video in every chat.");
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "The live video setting could not be saved.");
+    } finally { setSaving(false); }
+  };
+  return <Card>
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <h3 className="font-semibold">Maths Room live session</h3>
+      <span className={\`rounded-full px-2 py-1 text-[10px] font-bold \${isLive ? "bg-red-100 text-red-700 dark:bg-red-950 dark:text-red-200" : "bg-mist text-muted"}\`}>{isLive ? "LIVE" : "NOT LIVE"}</span>
+    </div>
+    <p className="mt-1 text-xs text-muted">Paste a YouTube video or active livestream URL. It appears at the top of Maths Room, Managers Association and other chat rooms for every account.</p>
+    <Field value={title} onChange={(event) => setTitle(event.target.value)} placeholder="Session title" aria-label="Live session title" />
+    <Field value={videoUrl} onChange={(event) => setVideoUrl(event.target.value)} placeholder="YouTube video or live URL" aria-label="YouTube video or live URL" />
+    <div className="mt-2 flex flex-wrap gap-2">
+      <Btn disabled={loading || saving} onClick={() => void save(true)}>{saving ? "Saving…" : "Go live"}</Btn>
+      <Btn tone="ghost" disabled={loading || saving} onClick={() => void save(false)}>{saving ? "Saving…" : "Show as video"}</Btn>
+      <Btn tone="miss" disabled={loading || saving || !videoUrl} onClick={() => void save(false, true)}>Remove video</Btn>
+      {isLive ? <Btn tone="ghost" disabled={loading || saving} onClick={() => void save(false)}>Stop live</Btn> : null}
+    </div>
+    <p className="mt-2 text-[11px] text-muted">The stream-key/YouTube Live account connection is a separate integration and is not active yet. Do not paste a private stream key into the video URL field.</p>
+    {notice ? <p role="status" className="mt-2 text-xs text-muted">{notice}</p> : null}
+  </Card>;
+}
 
 function DriveMediaReview() {
   const [items,setItems]=useState<ClinicDriveMedia[]>([]);
@@ -939,6 +994,7 @@ export function AdminScreen() {
         <Btn className="mt-3 w-full" onClick={() => window.location.assign("https://mqykebttvxfwrtcyfpdf.supabase.co/functions/v1/google-drive-oauth")}>Connect Google Drive</Btn>
       </Card></div> : null}
       <div hidden={deskSection !== "media"}>{lead ? <DriveMediaReview /> : null}</div>
+      {directorAccess ? <div hidden={deskSection !== "media"}><LiveBroadcastControl /></div> : null}
       <div hidden={deskSection !== "media"}>{lead ? <CounsellingLibraryManager /> : null}</div>
       <div hidden={deskSection !== "media"}>{lead ? <AdvertAudioControls /> : null}</div>
       <div hidden={deskSection !== "finance"}><CoinGiftControls /></div>
