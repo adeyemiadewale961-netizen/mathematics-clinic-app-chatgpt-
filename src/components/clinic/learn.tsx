@@ -186,7 +186,10 @@ function HomeDashboard() {
   useEffect(() => {
     if (!me) return;
     let active=true;
+    let inFlight=false;
     const refreshTaskAlerts=async()=>{
+      if(inFlight || document.visibilityState!=="visible") return;
+      inFlight=true;
       try {
         const result=await listClinicNotifications();
         if(!active)return;
@@ -198,29 +201,45 @@ function HomeDashboard() {
         setPendingParentTask(types.some((type)=>["parent_task","parent_task_due","parent_task_completed","ttt_alarm_response"].includes(type)));
         setPendingTeacherTask(types.some((type)=>["mentor_task","mentor_task_completed","mentor_task_due"].includes(type)));
       } catch {/* Keep the previous home alert state until the next refresh. */}
+      finally { inFlight=false; }
     };
+    const onResume=()=>{if(document.visibilityState==="visible")void refreshTaskAlerts();};
     void refreshTaskAlerts();
-    const timer=window.setInterval(()=>void refreshTaskAlerts(),15000);
+    const timer=window.setInterval(()=>void refreshTaskAlerts(),60000);
     window.addEventListener("mc-notifications-updated",refreshTaskAlerts);
-    return ()=>{active=false;window.clearInterval(timer);window.removeEventListener("mc-notifications-updated",refreshTaskAlerts);};
+    window.addEventListener("focus",onResume);
+    document.addEventListener("visibilitychange",onResume);
+    return ()=>{active=false;window.clearInterval(timer);window.removeEventListener("mc-notifications-updated",refreshTaskAlerts);window.removeEventListener("focus",onResume);document.removeEventListener("visibilitychange",onResume);};
   },[me?.id]);
 
   useEffect(() => {
     const client=supabase;
     if (!me || !client) return;
     let active=true;
+    let inFlight=false;
     const refreshUnreadChats=async()=>{
-      const {data,error}=await client.rpc("mc_list_unread_chat_rooms");
-      if(active&&!error)setPendingChatMessages(Array.isArray(data)&&data.some((row:Record<string,unknown>)=>Number(row.unread_count)>0));
-      const care=await client.rpc("mc_list_unread_care_messages");
-      if(active&&!care.error)setPendingCareMessages(Number(care.data)>0);
+      if(inFlight || document.visibilityState!=="visible") return;
+      inFlight=true;
+      try {
+        const [chat,care]=await Promise.all([
+          client.rpc("mc_list_unread_chat_rooms"),
+          client.rpc("mc_list_unread_care_messages"),
+        ]);
+        if(!active)return;
+        if(!chat.error)setPendingChatMessages(Array.isArray(chat.data)&&chat.data.some((row:Record<string,unknown>)=>Number(row.unread_count)>0));
+        if(!care.error)setPendingCareMessages(Number(care.data)>0);
+      } catch {/* Keep the last known unread indicators until the next refresh. */}
+      finally { inFlight=false; }
     };
+    const onResume=()=>{if(document.visibilityState==="visible")void refreshUnreadChats();};
     void refreshUnreadChats();
-    const timer=window.setInterval(()=>void refreshUnreadChats(),15000);
+    const timer=window.setInterval(()=>void refreshUnreadChats(),60000);
     window.addEventListener("mc-chat-unread-updated",refreshUnreadChats);
     window.addEventListener("mc-care-unread-updated",refreshUnreadChats);
+    window.addEventListener("focus",onResume);
+    document.addEventListener("visibilitychange",onResume);
     return ()=>{active=false;window.clearInterval(timer);window.removeEventListener("mc-chat-unread-updated",refreshUnreadChats);
-    window.removeEventListener("mc-care-unread-updated",refreshUnreadChats);};
+    window.removeEventListener("mc-care-unread-updated",refreshUnreadChats);window.removeEventListener("focus",onResume);document.removeEventListener("visibilitychange",onResume);};
   },[me?.id]);
 
   const bannerCount = publishedAdverts.length || banners.length;
