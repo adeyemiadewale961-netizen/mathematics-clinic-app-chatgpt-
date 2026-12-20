@@ -62,10 +62,10 @@ export function LessonsScreen() {
           {allowed.map((item) => (
             <button
               key={item.id}
-              className={`w-full min-w-0 rounded-2xl border px-4 py-4 text-left break-words ${item.id === me.level ? "border-clinic bg-clinic text-paper" : "border-line bg-card"}`}
+              className="w-full min-w-0 rounded-2xl border border-line bg-mist px-4 py-4 text-left text-navy break-words"
               onClick={() => setLevel(item.id)}
             >
-              <span className="block text-lg font-extrabold">Level {item.id}</span>
+              <span className="block text-lg font-extrabold text-navy">Level {item.id}</span>
             </button>
           ))}
         </div>
@@ -74,8 +74,8 @@ export function LessonsScreen() {
         <div className="space-y-2">
           <Btn tone="ghost" onClick={() => setLevel(null)}>Change level</Btn>
           {topics.filter((item) => item.level === level && !hidden.includes(item.level)).map((item) => (
-            <button key={item.id} className="w-full min-w-0 rounded-2xl border border-line bg-card px-4 py-3 text-left break-words" onClick={() => setTopicId(item.id)}>
-              <span className="block font-bold leading-snug">{item.name}</span>
+            <button key={item.id} className="w-full min-w-0 rounded-2xl border border-line bg-mist px-4 py-3 text-left text-navy break-words" onClick={() => setTopicId(item.id)}>
+              <span className="block font-extrabold leading-snug text-navy">{item.name}</span>
             </button>
           ))}
           {!topics.some((item) => item.level === level) ? <p className="text-sm text-muted">No topics yet. Staff add them on the Question Bank desk.</p> : null}
@@ -84,10 +84,10 @@ export function LessonsScreen() {
       {topic && !sub ? (
         <div className="space-y-2">
           <Btn tone="ghost" onClick={() => setTopicId(null)}>Topics</Btn>
-          <p className="font-semibold">{topic.name}</p>
+          <p className="font-extrabold text-navy">{topic.name}</p>
           {topic.subs.map((item) => (
-            <button key={item.id} className="w-full min-w-0 rounded-2xl border border-line bg-card px-4 py-3 text-left break-words" onClick={() => setSubId(item.id)}>
-              <span className="block font-semibold leading-snug">{item.name}</span>
+            <button key={item.id} className="w-full min-w-0 rounded-2xl border border-line bg-mist px-4 py-3 text-left text-navy break-words" onClick={() => setSubId(item.id)}>
+              <span className="block font-extrabold leading-snug text-navy">{item.name}</span>
             </button>
           ))}
         </div>
