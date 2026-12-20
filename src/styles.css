@@ -144,3 +144,18 @@ html[data-theme="soft"] .mc-home-service-tile {
   border: 1px solid #ffffff;
   box-shadow: 0 1px 3px rgb(0 0 0 / 22%);
 }
+
+/* Keep touch devices responsive: avoid continuous icon motion and full-screen compositing. */
+@media (pointer: coarse) {
+  .screen-zoom {
+    animation: none;
+  }
+  .mc-taskbar-item .mc-taskbar-icon {
+    animation: none;
+    transition: none;
+  }
+  .mc-taskbar-item:active .mc-taskbar-icon,
+  .mc-taskbar-item:focus-visible .mc-taskbar-icon {
+    animation: none;
+  }
+}
