@@ -98,10 +98,10 @@ export function ResearchScreen() {
           <Area className="mt-2" value={options} onChange={(e) => setOptions(e.target.value.split("\n").map((line) => line.slice(0, 70)).join("\n"))} placeholder="One short option per line" aria-label="Answer options" />
           <p className="mt-1 text-xs text-muted">Keep each option to 70 characters or fewer. Add or remove lines to match the question (including True/False questions).</p>
           <label className="mt-2 flex items-center gap-2 text-sm font-semibold">
-            <input type="checkbox" checked={audioOn} onChange={(e) => setAudioOn(e.target.checked)} />
-            Attach an optional voice note · extra ₦{audioFee}
+            <input type="checkbox" checked={audioOn} disabled aria-label="Voice notes temporarily unavailable" />
+            Voice notes are temporarily unavailable while secure storage is being completed.
           </label>
-          {audioOn ? <VoiceNote disabled={false} onSave={setVoice} /> : null}
+          {audioOn ? <VoiceNote disabled={true} onSave={setVoice} /> : null}
           {voice && audioOn ? <audio controls src={voice} className="mt-2 w-full" /> : null}
           {error ? <p className="mt-2 text-sm text-miss">{error}</p> : null}
           <Btn
@@ -143,7 +143,7 @@ export function ResearchScreen() {
             {me.role === "lead" || me.subAdmin ? (
               <div className="mt-2 space-y-2">
                 <Field value={caption} onChange={(e) => setCaption(e.target.value)} aria-label="Share caption" />
-                <VoiceNote disabled={false} onSave={setShareVoice} />
+                <VoiceNote disabled={true} onSave={setShareVoice} />
                 <div className="flex flex-wrap gap-2">
                   <Btn onClick={() => setResearch(item.id, "live")}>Approve</Btn>
                   <Btn tone="ghost" onClick={() => setResearch(item.id, "pended", 4)}>Pend 4h</Btn>
