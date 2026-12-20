@@ -594,7 +594,7 @@ export function Shell({ children }: { children: ReactNode }) {
         }
       >
         <div className="mx-auto flex min-h-dvh max-w-3xl flex-col bg-paper">
-          <style>{`@keyframes mc-notification-blink { 0%, 49% { color: #ffffff; background-color: #c62828; box-shadow: 0 0 0 3px rgba(255,255,255,.22); } 50%, 100% { color: #ffffff; background-color: rgba(255,255,255,.12); box-shadow: none; } } .mc-notification-blink { animation: mc-notification-blink .9s steps(1,end) infinite; }`}</style>
+          <style>{`.mc-notification-blink { color: #ffffff; background-color: #c62828; box-shadow: none; }`}</style>
           {!competitionFocusLock ? <header className="sticky top-0 z-20 border-b border-line bg-bar px-3 pt-2 pb-2 text-white">
             <div className="flex items-center justify-between gap-2">
               <div className="flex min-w-0 items-center gap-2">
