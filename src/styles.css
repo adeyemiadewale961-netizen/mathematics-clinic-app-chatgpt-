@@ -131,18 +131,18 @@ body {
 }
 
 
-/* Home service tiles match the app's selected blue navigation tab. */
+/* Restore the original solid home-tile surface with clear white labels. */
 .mc-home-service-tile {
-  color: #071827;
-  background: #60a5fa;
-  border: 3px solid #2563eb;
-  box-shadow: 0 2px 0 rgb(37 99 235 / 22%);
+  color: #ffffff;
+  background: #174b36;
+  border: 1px solid #0d3827;
+  box-shadow: none;
 }
-html[data-theme="soft"] .mc-home-service-tile {
-  color: #111827;
-  background: #ffffff;
-  border: 1px solid #ffffff;
-  box-shadow: 0 1px 3px rgb(0 0 0 / 22%);
+.mc-home-service-tile > span {
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.01em;
 }
 
 /* Keep touch devices responsive: avoid continuous icon motion and full-screen compositing. */
