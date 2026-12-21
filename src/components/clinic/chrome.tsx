@@ -235,6 +235,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const graduationForce = useClinic((s) => s.graduationForce);
   const graduate = useClinic((s) => s.graduate);
   const [online, setOnline] = useState(() => typeof navigator === "undefined" ? true : navigator.onLine);
+  const [liveUpdateAvailable, setLiveUpdateAvailable] = useState(false);
   const [unreadNotificationCount, setUnreadNotificationCount] = useState(0);
   const [switcher, setSwitcher] = useState(false);
   const [globalSearchOpen, setGlobalSearchOpen] = useState(false);
@@ -259,6 +260,31 @@ export function Shell({ children }: { children: ReactNode }) {
   const hold = useRef<number | null>(null);
   const theme = useClinic((s) => s.theme);
   const logo = theme === "soft" ? `${import.meta.env.BASE_URL}brand/logo-dark.jpg` : `${import.meta.env.BASE_URL}brand/logo.jpg`;
+  useEffect(() => {
+    let active = true;
+    const refreshLiveUpdate = async () => {
+      const enabled = localStorage.getItem("mc-live-update-indicator-enabled") !== "0";
+      if (!enabled) { if (active) setLiveUpdateAvailable(false); return; }
+      try {
+        const response = await fetch("https://raw.githubusercontent.com/adeyemiadewale961-netizen/mathematics-clinic-app-chatgpt-/supabase-only-no-grok-no-vercel/public/deployment-status.json?check=" + Date.now(), { cache: "no-store" });
+        if (!response.ok) return;
+        const marker = await response.json() as { commit?: string };
+        if (!active || !marker.commit) return;
+        const dismissed = localStorage.getItem("mc-live-update-indicator-dismissed-sha");
+        setLiveUpdateAvailable(dismissed !== marker.commit);
+      } catch { /* A temporary status-check failure must not interrupt the app. */ }
+    };
+    const onSettingChanged = (event: Event) => {
+      const enabled = (event as CustomEvent<{ enabled?: boolean }>).detail?.enabled;
+      if (enabled === false) setLiveUpdateAvailable(false);
+      else void refreshLiveUpdate();
+    };
+    void refreshLiveUpdate();
+    const timer = window.setInterval(() => void refreshLiveUpdate(), 5 * 60 * 1000);
+    window.addEventListener("mc-update-indicator-setting-changed", onSettingChanged);
+    window.addEventListener("mc-app-resumed", refreshLiveUpdate);
+    return () => { active = false; window.clearInterval(timer); window.removeEventListener("mc-update-indicator-setting-changed", onSettingChanged); window.removeEventListener("mc-app-resumed", refreshLiveUpdate); };
+  }, []);
   const textSize = useClinic((s) => s.textSize);
   const setLook = useClinic((s) => s.setLook);
   const lockDesk = useClinic((s) => s.lockDesk);
@@ -559,7 +585,12 @@ export function Shell({ children }: { children: ReactNode }) {
                   onPointerUp={() => { if (hold.current) window.clearTimeout(hold.current); }}
                   onPointerLeave={() => { if (hold.current) window.clearTimeout(hold.current); }}
                   onClick={() => { if (!staffTriggered.current) push({ name: "settings" }); }}>
-                  {screen.name === "home" ? (
+                  {liveUpdateAvailable ? (
+                    <svg viewBox="0 0 36 36" className="size-9 rounded-xl" role="img" aria-label="A new Mathematics Clinic update is live">
+                      <defs><filter id="mc-live-white-logo"><feColorMatrix type="matrix" values="0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0.333 0.333 0.333 0 0" /></filter></defs>
+                      <image href={logo} width="36" height="36" preserveAspectRatio="xMidYMid meet" filter="url(#mc-live-white-logo)" />
+                    </svg>
+                  ) : screen.name === "home" ? (
                     <AnimatedClinicLogo theme={theme} className="size-9 rounded-xl object-contain" />
                   ) : (
                     <img src={logo} alt="" className="size-9 bg-black object-cover" />
