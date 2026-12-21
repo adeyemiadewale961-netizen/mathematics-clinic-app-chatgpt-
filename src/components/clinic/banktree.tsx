@@ -69,6 +69,11 @@ export function LessonsScreen() {
       setLessonAccessResolved(true);
       return () => { active = false; };
     }
+    const accessDeadline = window.setTimeout(() => {
+      if (!active) return;
+      setLessonAccessError("The Lessons service is taking too long to respond. Check your connection and try again.");
+      setLessonAccessResolved(true);
+    }, 15000);
     void (async () => {
       const { data: auth, error: authError } = await supabase.auth.getUser();
       if (authError) throw authError;
@@ -104,6 +109,7 @@ export function LessonsScreen() {
         setLessonAccessError(message);
       }
     }).finally(() => {
+      window.clearTimeout(accessDeadline);
       if (active) setLessonAccessResolved(true);
     });
     return () => { active = false; };
