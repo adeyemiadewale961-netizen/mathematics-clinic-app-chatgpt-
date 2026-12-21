@@ -48,7 +48,6 @@ import type { FeatureId, Screen, TabId } from "@/lib/clinic/types";
 import { TABS } from "@/lib/clinic/types";
 import { supabase } from "@/lib/auth/supabase-client";
 import { listClinicNotifications } from "@/lib/clinic/workflows";
-import { AnimatedClinicLogo } from "@/components/clinic/splash";
 import { ClinicGlobalSearch } from "@/components/clinic/global-search";
 import { DEFAULT_HIDDEN_TABS, DEFAULT_MAIN_TABS, DEFAULT_MORE_TABS } from "@/lib/clinic/types";
 
@@ -603,11 +602,7 @@ export function Shell({ children }: { children: ReactNode }) {
                   onPointerUp={() => { if (hold.current) window.clearTimeout(hold.current); }}
                   onPointerLeave={() => { if (hold.current) window.clearTimeout(hold.current); }}
                   onClick={() => { if (!staffTriggered.current) push({ name: "settings" }); }}>
-                  {screen.name === "home" ? (
-                    <AnimatedClinicLogo theme={theme} className="size-9 rounded-xl object-contain" />
-                  ) : (
-                    <img src={logo} alt="" className="size-9 bg-black object-cover" />
-                  )}
+                  <img src={logo} alt="" className="size-9 rounded-xl bg-black object-contain" />
                 </button>
                 <span className="truncate text-sm font-bold">Mathematics Clinic</span>
               </div>
