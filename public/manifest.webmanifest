@@ -1,0 +1,22 @@
+{
+  "id": "./",
+  "name": "Mathematics Clinic",
+  "short_name": "Math Clinic",
+  "description": "Learn, practise and improve in mathematics with Mathematics Clinic.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "orientation": "any",
+  "background_color": "#ffffff",
+  "theme_color": "#0c2461",
+  "categories": ["education"],
+  "icons": [
+    {
+      "src": "./favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
