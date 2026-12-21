@@ -254,31 +254,6 @@ function ManagedLessonsScreen({ isDirector = false, canManage = false }: { isDir
   const [directorToolsOpen,setDirectorToolsOpen]=useState(false);
   const [savingTopic,setSavingTopic]=useState<string | null>(null);
   const [expandedDefinitions,setExpandedDefinitions]=useState<string[]>([]);
-  const [watchCounts,setWatchCounts]=useState<Record<string,number>>({});
-  useEffect(()=>{
-    let active=true;
-    const refresh=async()=>{
-      if(!supabase)return;
-      const selectedIds=new Set(videoTopics.filter(link=>link.topic_id===selectedTopic).map(link=>link.video_id));
-      const ids=[...new Set(videos.filter(video=>selectedIds.has(video.id)).map(video=>video.youtube_video_id))];
-      const values: Array<readonly [string,number] | null> = [];
-      // Limit concurrent count requests so opening a topic with many videos
-      // does not flood the mobile WebView/network with simultaneous RPC calls.
-      for (let start = 0; start < ids.length; start += 4) {
-        if (!active) return;
-        const batch = await Promise.all(ids.slice(start, start + 4).map(async id => {
-          const {data,error}=await supabase!.rpc("mc_get_my_lesson_watch_count",{p_youtube_video_id:id});
-          return error ? null : [id,Number(data)||0] as const;
-        }));
-        values.push(...batch);
-      }
-      if(active)setWatchCounts(Object.fromEntries(values.filter((item):item is readonly [string,number]=>Boolean(item))));
-    };
-    void refresh();
-    window.addEventListener("mc-lesson-watch-updated",refresh);
-    window.addEventListener("focus",refresh);
-    return()=>{active=false;window.removeEventListener("mc-lesson-watch-updated",refresh);window.removeEventListener("focus",refresh);};
-  },[videos,videoTopics,selectedTopic,me?.id]);
   useEffect(() => {
     if (!topics.length || !topicLevels.length) return;
     try {
@@ -316,21 +291,21 @@ function ManagedLessonsScreen({ isDirector = false, canManage = false }: { isDir
         return;
       }
       if(!supabase) throw new Error("Lessons service is unavailable.");
-      const [topicResult,levelResult,videoResult]=await Promise.all([
+      const [topicResult,levelResult,videoResult,linkResult]=await Promise.all([
         supabase.from("mc_lesson_topics").select("id,title,parent_topic_id,description,is_published,sort_order").eq("is_published",true).order("sort_order").order("title"),
         supabase.from("mc_lesson_topic_levels").select("topic_id,academic_level"),
-        supabase.from("mc_lesson_videos").select("id,youtube_video_id,title").eq("is_published",true).order("title")
+        supabase.from("mc_lesson_videos").select("id,youtube_video_id,title").eq("is_published",true).order("title"),
+        supabase.from("mc_lesson_video_topics").select("video_id,topic_id")
       ]);
       if(topicResult.error) throw topicResult.error;
       if(levelResult.error) throw levelResult.error;
       if(videoResult.error) throw videoResult.error;
-      const links=await supabase.from("mc_lesson_video_topics").select("video_id,topic_id");
-      if(links.error) throw links.error;
+      if(linkResult.error) throw linkResult.error;
       if(!active)return;
       const publishedTopics=(topicResult.data||[]) as ManagedTopic[];
       const publishedVideos=(videoResult.data||[]) as ManagedVideo[];
       const videoIds=new Set(publishedVideos.map(video=>video.id));
-      const publishedLinks=((links.data||[]) as Array<{video_id:string;topic_id:string}>).filter(link=>videoIds.has(link.video_id));
+      const publishedLinks=((linkResult.data||[]) as Array<{video_id:string;topic_id:string}>).filter(link=>videoIds.has(link.video_id));
       const nextCache: LessonCatalogueCache = { savedAt: Date.now(), topics: publishedTopics, videos: publishedVideos, topicLevels: (levelResult.data||[]) as Array<{topic_id:string;academic_level:number}>, videoTopics: publishedLinks };
       try { localStorage.setItem(LESSON_CATALOGUE_CACHE_KEY, JSON.stringify(nextCache)); } catch { /* App still works online if device storage is full. */ }
       setTopics(publishedTopics); setTopicLevels(nextCache.topicLevels); setVideos(publishedVideos); setVideoTopics(publishedLinks);
@@ -373,9 +348,7 @@ function ManagedLessonsScreen({ isDirector = false, canManage = false }: { isDir
   const children=chosen?visible.filter(x=>x.parent_topic_id===chosen.id):[];
   const curriculumSections=visible.filter(x=>!x.parent_topic_id);
   const allCurriculumTopics=curriculumSections.flatMap(section=>visible.filter(x=>x.parent_topic_id===section.id));
-  const linked=chosen?videoTopics.filter(x=>x.topic_id===chosen.id).map(x=>videos.find(v=>v.id===x.video_id)).filter((x):x is ManagedVideo=>Boolean(x)):[];
   const parentTopic=chosen?.parent_topic_id?visible.find(x=>x.id===chosen.parent_topic_id):undefined;
-  const linkedQuestions=chosen && parentTopic ? questions.filter(q=>q.topic===parentTopic.title && q.subtopic===chosen.title && q.bankStatus!=="draft" && (q.level<=selectedLevel || (q.crossLevels??[]).includes(selectedLevel as 1|2|3))) : [];
   const toggleTopicPublished = async (item: ManagedTopic) => {
     if (!isDirector || !supabase) return;
     setSavingTopic(item.id);
@@ -428,14 +401,14 @@ function ManagedLessonsScreen({ isDirector = false, canManage = false }: { isDir
       </div>}
     </>:<>
       <Btn tone="ghost" onClick={()=>{const parent=visible.find(x=>x.id===chosen.parent_topic_id);setSelectedTopic(parent?.id??"");}}>Back</Btn>
-      <div className="rounded-2xl border-[4px] border-white bg-white p-3 shadow-lg">
-        <p className="text-[10px] font-extrabold uppercase tracking-[0.16em] text-slate-600">Topic heading</p>
-        <h3 className="mt-1 flex items-center gap-2 text-lg font-extrabold text-slate-950"><span className="rounded-lg bg-slate-900 px-2 py-1 text-sm text-white">{curriculumNumber(chosen)}</span><span>{chosen.title}</span></h3>
+      <div className="rounded-2xl border-2 border-navy bg-navy p-3 shadow-lg">
+        <p className="text-[10px] font-extrabold uppercase tracking-[0.16em] text-white/70">Topic heading</p>
+        <h3 className="mt-1 flex items-center gap-2 text-lg font-extrabold text-white"><span className="rounded-lg bg-slate-900 px-2 py-1 text-sm text-white">{curriculumNumber(chosen)}</span><span>{chosen.title}</span></h3>
       </div>{definition(chosen)}
       {children.map(item=>{
         const grandchildren=visible.filter(child=>child.parent_topic_id===item.id);
-        return <div key={item.id} className="rounded-xl border-2 border-sky-600 border-b-4 border-b-sky-800 bg-sky-50 p-3 shadow-sm">
-          <button type="button" className="w-full text-left" onClick={()=>setSelectedTopic(item.id)}><span className="flex items-center gap-2"><b className="rounded-lg bg-sky-700 px-2 py-1 text-xs font-extrabold text-white">{curriculumNumber(item)}</b><span className="font-extrabold text-slate-950">{item.title}</span></span><span className="mt-2 block text-xs font-semibold text-sky-900">{grandchildren.length?"Open subtopics":"Open lesson"}</span></button>
+        return <div key={item.id} className="rounded-xl border-2 border-navy border-b-4 border-b-black bg-navy p-3 text-white shadow-sm">
+          <button type="button" className="w-full text-left" onClick={()=>setSelectedTopic(item.id)}><span className="flex items-center gap-2"><b className="rounded-lg bg-black px-2 py-1 text-xs font-extrabold text-white">{curriculumNumber(item)}</b><span className="font-extrabold text-white">{item.title}</span></span><span className="mt-2 block text-xs font-semibold text-white/80">{grandchildren.length?"Open subtopics":"Open lesson"}</span></button>
           {definition(item)}
           {isDirector ? <div className="mt-2 flex flex-wrap items-center gap-2 text-xs"><Btn tone="ghost" disabled={savingTopic===item.id} onClick={()=>void toggleTopicPublished(item)}>{item.is_published ? "Hide topic" : "Show topic"}</Btn>{[1,2,3].map(n=><label key={n} className="flex items-center gap-1"><input type="checkbox" checked={topicLevels.some(x=>x.topic_id===item.id && x.academic_level===n)} onChange={e=>void toggleTopicLevel(item.id,n,e.target.checked)}/>L{n}</label>)}</div> : null}
         </div>;
