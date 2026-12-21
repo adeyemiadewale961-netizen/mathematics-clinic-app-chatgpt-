@@ -169,7 +169,6 @@ body {
   box-shadow: none !important;
   animation: none !important;
 }
-.mc-notification-blink *,
 .mc-progress-blink,
 .mc-progress-blink * {
   color: #ffffff !important;
