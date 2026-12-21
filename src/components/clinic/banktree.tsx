@@ -49,27 +49,35 @@ export function LessonsScreen() {
   const [isDirector, setIsDirector] = useState(false);
   useEffect(() => {
     let active = true;
-    setLessonAccessResolved(false);
-    setLessonAccessError("");
+    const cached = readLessonCatalogueCache();
+    const hasCachedCatalogue = Boolean(cached && me && cached.topics.length > 0);
+    // Show the last downloaded catalogue immediately. Network checks refresh
+    // permissions in the background instead of blocking the Lessons screen.
+    if (hasCachedCatalogue) {
+      setIsDirector(false);
+      setCanManageLessonVideos(false);
+      setManagedAvailable(true);
+      setLessonAccessError("");
+      setLessonAccessResolved(true);
+    } else {
+      setLessonAccessResolved(false);
+      setLessonAccessError("");
+    }
     if (!navigator.onLine) {
-      const cached = readLessonCatalogueCache();
-      if (cached && me) {
-        setIsDirector(false);
-        setCanManageLessonVideos(false);
-        setManagedAvailable(cached.topics.length > 0);
-        setLessonAccessResolved(true);
-      } else {
+      if (!hasCachedCatalogue) {
         setLessonAccessError("Connect to the internet once to download the lesson catalogue. Then you can browse topics and subtopics offline.");
         setLessonAccessResolved(true);
       }
       return () => { active = false; };
     }
     if (!supabase || !me) {
-      setLessonAccessError("The secure Lessons service is unavailable. Please sign in again.");
-      setLessonAccessResolved(true);
+      if (!hasCachedCatalogue) {
+        setLessonAccessError("The secure Lessons service is unavailable. Please sign in again.");
+        setLessonAccessResolved(true);
+      }
       return () => { active = false; };
     }
-    const accessDeadline = window.setTimeout(() => {
+    const accessDeadline = hasCachedCatalogue ? undefined : window.setTimeout(() => {
       if (!active) return;
       setLessonAccessError("The Lessons service is taking too long to respond. Check your connection and try again.");
       setLessonAccessResolved(true);
@@ -78,41 +86,36 @@ export function LessonsScreen() {
       const { data: auth, error: authError } = await supabase.auth.getUser();
       if (authError) throw authError;
       if (!auth.user) throw new Error("Your secure session has expired. Sign in again to open Lessons.");
-      const { data: roles, error: rolesError } = await supabase.from("user_roles").select("role").eq("user_id", auth.user.id);
-      if (rolesError) throw rolesError;
-      const director = (roles ?? []).some((row: {role:string}) => row.role === "director");
-      let assigned = false;
-      if (!director) {
-        const { data: grant, error: grantError } = await supabase.from("mc_lesson_video_managers").select("user_id").eq("user_id", auth.user.id).maybeSingle();
-        if (grantError) throw grantError;
-        assigned = Boolean(grant);
-      }
-      const { count, error: countError } = await supabase.from("mc_lesson_topics").select("id", { count: "exact", head: true })
-        .eq("is_published", true);
-      if (countError) throw countError;
+      // These checks are independent, so run them together to avoid serial
+      // network round-trips on slower mobile connections.
+      const [rolesResult, grantResult, topicsResult] = await Promise.all([
+        supabase.from("user_roles").select("role").eq("user_id", auth.user.id),
+        supabase.from("mc_lesson_video_managers").select("user_id").eq("user_id", auth.user.id).maybeSingle(),
+        supabase.from("mc_lesson_topics").select("id", { count: "exact", head: true }).eq("is_published", true),
+      ]);
+      if (rolesResult.error) throw rolesResult.error;
+      if (grantResult.error) throw grantResult.error;
+      if (topicsResult.error) throw topicsResult.error;
       if (!active) return;
+      const director = (rolesResult.data ?? []).some((row: {role:string}) => row.role === "director");
       setIsDirector(director);
-      setCanManageLessonVideos(director || assigned);
-      setManagedAvailable((count ?? 0) > 0);
+      setCanManageLessonVideos(director || Boolean(grantResult.data));
+      setManagedAvailable((topicsResult.count ?? 0) > 0);
+      setLessonAccessError("");
     })().catch((error: unknown) => {
-      if (!active) return;
+      if (!active || hasCachedCatalogue) return;
       const message = error && typeof error === "object" && "message" in error
         ? String((error as { message: unknown }).message)
         : "The published lesson catalogue could not be checked.";
-      const cached = readLessonCatalogueCache();
-      if (cached && me) {
-        setIsDirector(false);
-        setCanManageLessonVideos(false);
-        setManagedAvailable(cached.topics.length > 0);
-        setLessonAccessError("");
-      } else {
-        setLessonAccessError(message);
-      }
+      setLessonAccessError(message);
     }).finally(() => {
-      window.clearTimeout(accessDeadline);
-      if (active) setLessonAccessResolved(true);
+      if (accessDeadline !== undefined) window.clearTimeout(accessDeadline);
+      if (active && !hasCachedCatalogue) setLessonAccessResolved(true);
     });
-    return () => { active = false; };
+    return () => {
+      active = false;
+      if (accessDeadline !== undefined) window.clearTimeout(accessDeadline);
+    };
   }, [me?.id]);
   if (!me) return null;
   if (!lessonAccessResolved) return <div className="space-y-3"><h2 className="font-display text-3xl text-navy">Lessons</h2><Card><p className="text-sm">Loading your published lesson catalogue…</p></Card></div>;
