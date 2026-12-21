@@ -66,10 +66,17 @@ self.addEventListener("fetch", (event) => {
   event.respondWith((async () => {
     const cache = await caches.open(SHELL_CACHE);
     const cached = await cache.match(request);
-    const network = fetch(request).then((response) => {
-      if (response.ok && response.type === "basic") void cache.put(request, response.clone());
+    const network = fetch(request).then(async (response) => {
+      if (response.ok && response.type === "basic") {
+        // Keep the worker alive until the Cache API write has completed.
+        await cache.put(request, response.clone());
+      }
       return response;
     }).catch(() => null);
+
+    // Cache-first keeps the current screen responsive; the network refresh updates
+    // the cache for the next visit without blocking the cached response.
+    event.waitUntil(network.then(() => undefined));
     return cached || (await network) || Response.error();
   })());
 });
