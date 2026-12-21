@@ -88,19 +88,19 @@ export function LessonsScreen() {
       if (!auth.user) throw new Error("Your secure session has expired. Sign in again to open Lessons.");
       // These checks are independent, so run them together to avoid serial
       // network round-trips on slower mobile connections.
-      const [rolesResult, grantResult, topicsResult] = await Promise.all([
+      const [rolesResult, grantResult] = await Promise.all([
         supabase.from("user_roles").select("role").eq("user_id", auth.user.id),
         supabase.from("mc_lesson_video_managers").select("user_id").eq("user_id", auth.user.id).maybeSingle(),
-        supabase.from("mc_lesson_topics").select("id", { count: "exact", head: true }).eq("is_published", true),
       ]);
       if (rolesResult.error) throw rolesResult.error;
       if (grantResult.error) throw grantResult.error;
-      if (topicsResult.error) throw topicsResult.error;
       if (!active) return;
       const director = (rolesResult.data ?? []).some((row: {role:string}) => row.role === "director");
       setIsDirector(director);
       setCanManageLessonVideos(director || Boolean(grantResult.data));
-      setManagedAvailable((topicsResult.count ?? 0) > 0);
+      // Let the catalogue query determine whether there are published topics;
+      // do not add a separate COUNT request before loading the actual rows.
+      setManagedAvailable(true);
       setLessonAccessError("");
     })().catch((error: unknown) => {
       if (!active || hasCachedCatalogue) return;
