@@ -383,7 +383,7 @@ function ManagedLessonsScreen({ isDirector = false, canManage = false }: { isDir
         <button type="button" role="tab" aria-selected={showAllTopics} onClick={()=>{setShowAllTopics(true);setSelectedTopic("");}} className={`min-h-11 rounded-lg px-3 text-sm font-bold ${showAllTopics?"bg-clinic text-white shadow-sm":"text-ink"}`}>All Topics</button>
       </div>
       {showAllTopics ? <div className="space-y-2">
-        {allCurriculumTopics.map((item,index)=><button key={item.id} type="button" className="w-full rounded-xl border border-line bg-card px-4 py-3 text-left" onClick={()=>{setSelectedTopic(item.id);setShowAllTopics(false);}}>
+        {allCurriculumTopics.map((item,index)=><button key={item.id} type="button" className="w-full rounded-xl border border-line bg-card px-4 py-3 text-left" style={{contentVisibility:"auto",containIntrinsicSize:"72px"}} onClick={()=>{setSelectedTopic(item.id);setShowAllTopics(false);}}>
           <span className="font-bold">{index+1}. {item.title}</span>
           <span className="mt-1 block text-xs text-muted">{curriculumSections.find(section=>section.id===item.parent_topic_id)?.title}</span>
         </button>)}
