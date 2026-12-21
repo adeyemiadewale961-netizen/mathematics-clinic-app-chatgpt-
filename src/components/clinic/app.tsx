@@ -1,7 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { Shell } from "@/components/clinic/chrome";
 import { Away, Gate, LockGate, restoreVerifiedClinicSession } from "@/components/clinic/gate";
-import { MultiplicationChallenge } from "@/components/clinic/multiplication";
 import { useClinic } from "@/lib/clinic/store";
 import { supabase } from "@/lib/auth/supabase-client";
 import { registerOneSignalIdentity } from "@/lib/clinic/onesignal";
@@ -297,7 +296,6 @@ function ClinicApp({ passwordRecovery, onPasswordRecoveryComplete }: { passwordR
         setResearchVideoLock(null);
         window.setTimeout(() => checkAssignedResearchRef.current(), 500);
       }} /> : null}
-      <MultiplicationChallenge />
       <TTTAlarmWatcher />
       <YoutubeSubscriptionInvite clinicUserId={userId} />
       {showRecoveryEmailReminder ? <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 p-4" role="dialog" aria-modal="true" aria-labelledby="clinic-recovery-email-title">
