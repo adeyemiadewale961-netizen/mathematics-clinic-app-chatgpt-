@@ -731,8 +731,7 @@ function LessonUnitsPanel({topicId,topicTitle,canEdit,canUnlockSolutions}:{topic
   const [units,setUnits]=useState<LessonUnit[]>([]);
   const [selected,setSelected]=useState<LessonUnit|null>(null);
   const [watchCounts,setWatchCounts]=useState<Record<string,number>>({});
-  const swipeStart=useRef<{x:number;y:number}|null>(null);
-  const [kind,setKind]=useState<"introduction"|"lesson">("introduction");
+   const [kind,setKind]=useState<"introduction"|"lesson">("introduction");
   const [number,setNumber]=useState("1");
   const [title,setTitle]=useState("Introduction");
   const [youtube,setYoutube]=useState("");
@@ -782,18 +781,18 @@ function LessonUnitsPanel({topicId,topicTitle,canEdit,canUnlockSolutions}:{topic
     setYoutube(unit.youtube_video_id||"");setVideo(unit.video_url||"");setClassworkTitle(unit.classwork_title||"Try This");setClasswork(unit.classwork_content||"");
     setAudio(null);
   };
-  const swipeUnit=(direction:number)=>{
-    const available=units.filter(unit=>canEdit||unit.is_published);
-    if(available.length<2)return;
-    const index=available.findIndex(unit=>unit.id===selected?.id);
-    const next=available[index<0?(direction>0?0:available.length-1):index+direction];
-    if(next)edit(next);
+  const reset=(unitKind:"introduction"|"lesson")=>{
+    setSelected(null);setKind(unitKind);
+    const nextLesson=Math.max(0,...units.map(x=>x.lesson_number||0))+1;
+    const nextIntro=units.filter(x=>x.unit_type==="introduction").length+1;
+    setNumber(String(nextLesson));
+    setTitle(unitKind==="introduction"?"Introduction "+nextIntro:"Lesson "+nextLesson);
+    setYoutube("");setVideo("");setClassworkTitle("Try This");setClasswork("");setAudio(null);
   };
-  const reset=()=>{
-    setSelected(null);setKind("lesson");setNumber(String(Math.max(0,...units.map(x=>x.lesson_number||0))+1));
-    setTitle("Lesson "+(Math.max(0,...units.map(x=>x.lesson_number||0))+1));setYoutube("");setVideo("");
-    setClassworkTitle("Try This");setClasswork("");setAudio(null);
-  };
+  const availableUnits=units.filter(unit=>canEdit||unit.is_published)
+    .sort((a,b)=>a.sort_order-b.sort_order || (a.lesson_number||0)-(b.lesson_number||0));
+  const selectedIndex=availableUnits.findIndex(unit=>unit.id===selected?.id);
+  const nextUnit=selectedIndex>=0?availableUnits[selectedIndex+1]:availableUnits[0];
   const save=async()=>{
     if(!supabase)return;
     setBusy(true);setError("");setMessage("");
@@ -810,7 +809,8 @@ function LessonUnitsPanel({topicId,topicTitle,canEdit,canUnlockSolutions}:{topic
       const unitType=kind;
       const lessonNo=unitType==="lesson"?Number(number):null;
       if(unitType==="lesson"&&(!Number.isInteger(lessonNo)||!lessonNo||lessonNo<1))throw new Error("Enter a valid lesson number.");
-      const payload={topic_id:topicId,unit_type:unitType,lesson_number:lessonNo,title:title.trim()||(unitType==="introduction"?"Introduction":"Lesson "+lessonNo),youtube_video_id:youtube.trim()||null,video_url:video.trim()||null,audio_path:audioPath,classwork_title:classworkTitle.trim()||"Try This",classwork_content:classwork,sort_order:unitType==="introduction"?0:(lessonNo||1)*100,created_by:auth.user.id};
+      const introOrder=selected?.unit_type==="introduction" ? selected.sort_order : (Math.max(0,...units.filter(x=>x.unit_type==="introduction").map(x=>x.sort_order))+100);
+      const payload={topic_id:topicId,unit_type:unitType,lesson_number:lessonNo,title:title.trim()||(unitType==="introduction"?"Introduction":"Lesson "+lessonNo),youtube_video_id:youtube.trim()||null,video_url:video.trim()||null,audio_path:audioPath,classwork_title:"Try This",classwork_content:unitType==="lesson"?classwork:"",sort_order:unitType==="introduction"?introOrder:(lessonNo||1)*100,created_by:auth.user.id};
       const result=selected
         ? await supabase.from("mc_lesson_units").update(payload).eq("id",selected.id).select("*").single()
         : await supabase.from("mc_lesson_units").insert(payload).select("*").single();
@@ -835,38 +835,30 @@ function LessonUnitsPanel({topicId,topicTitle,canEdit,canUnlockSolutions}:{topic
   };
   const embedId=(value:string)=>/^[A-Za-z0-9_-]{11}$/.test(value.trim())?value.trim():value.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?v=|embed\/|shorts\/))([A-Za-z0-9_-]{11})/)?.[1]||"";
   const selectedId=selected?.youtube_video_id||embedId(youtube);
-  return <section
-    className="mt-4 space-y-3 rounded-xl border border-clinic border-t-4 border-t-black p-3"
-    style={{touchAction:"pan-y"}}
-    onPointerDown={event=>{event.stopPropagation();swipeStart.current={x:event.clientX,y:event.clientY};}}
-    onPointerUp={event=>{
-      event.stopPropagation();
-      if(swipeStart.current){
-        const dx=event.clientX-swipeStart.current.x;
-        const dy=event.clientY-swipeStart.current.y;
-        if(Math.abs(dx)>48&&Math.abs(dx)>Math.abs(dy))swipeUnit(dx<0?1:-1);
-      }
-      swipeStart.current=null;
-    }}
-    onPointerCancel={event=>{event.stopPropagation();swipeStart.current=null;}}
-  >
+  return <section className="mt-4 space-y-3 rounded-xl border border-clinic border-t-4 border-t-black p-3">
     <div><h4 className="font-bold">Lessons · {topicTitle}</h4><p className="text-xs text-muted">Each Introduction and numbered lesson has its own video, audio attachment and Try This classwork.</p></div>
     {error?<p role="alert" className="text-sm text-miss">{error}</p>:null}{message?<p role="status" className="text-sm text-clinic">{message}</p>:null}
     <div className="flex flex-col gap-0 rounded-lg border-y-4 border-black">
-      {units.filter(x=>canEdit||x.is_published).map(unit=><button key={unit.id} onClick={()=>edit(unit)} className={"w-full border-b-2 border-slate-300 px-3 py-3 text-left text-sm "+(selected?.id===unit.id?"bg-black text-white":"bg-card text-ink")}><span className="block font-bold">{unit.unit_type==="introduction"?"Introduction":"Lesson "+unit.lesson_number}</span>{unit.youtube_video_id?<span className={"mt-1 block text-xs "+(selected?.id===unit.id?"text-slate-200":"text-muted")}>{(watchCounts[unit.youtube_video_id]||0)>0?"Watched "+watchCounts[unit.youtube_video_id]+" "+(watchCounts[unit.youtube_video_id]===1?"time":"times"):"Not fully watched yet"}</span>:null}</button>)}
-      {canEdit?<button onClick={reset} className="w-full border-b-2 border-black border-dashed px-3 py-3 text-left text-sm font-semibold">+ Add lesson</button>:null}
+      {availableUnits.map(unit=>{
+        const introNumber=availableUnits.filter(x=>x.unit_type==="introduction").findIndex(x=>x.id===unit.id)+1;
+        const label=unit.unit_type==="introduction"?"Introduction "+introNumber:"Lesson "+unit.lesson_number;
+        return <button key={unit.id} onClick={()=>edit(unit)} className={"w-full border-b-2 border-slate-300 px-3 py-3 text-left text-sm "+(selected?.id===unit.id?"bg-black text-white":"bg-card text-ink")}><span className="block font-bold">{label}</span><span className={"mt-1 block text-xs "+(selected?.id===unit.id?"text-slate-200":"text-muted")}>{unit.title}</span>{unit.youtube_video_id?<span className={"mt-1 block text-xs "+(selected?.id===unit.id?"text-slate-200":"text-muted")}>{(watchCounts[unit.youtube_video_id]||0)>0?"Watched "+watchCounts[unit.youtube_video_id]+" "+(watchCounts[unit.youtube_video_id]===1?"time":"times"):"Not fully watched yet"}</span>:null}</button>;
+      })}
+      {canEdit?<div className="grid grid-cols-2 gap-2 border-b-2 border-black border-dashed p-2"><button onClick={()=>reset("introduction")} className="rounded-lg border border-line px-2 py-3 text-sm font-semibold">+ Add introduction</button><button onClick={()=>reset("lesson")} className="rounded-lg border border-line px-2 py-3 text-sm font-semibold">+ Add lesson</button></div>:null}
     </div>
     {selected&&!canEdit&&!selected.is_published?null:selected?<div className="grid gap-3 lg:grid-cols-[minmax(0,1.6fr)_minmax(260px,1fr)]">
       <div className="space-y-3">
         {selectedId?<div className="rounded-xl border-2 border-clinic bg-mist p-3"><p className="text-sm font-bold">{(watchCounts[selectedId]||0)>0?"Watched "+watchCounts[selectedId]+" "+(watchCounts[selectedId]===1?"time":"times"):"Not fully watched yet"}</p><p className="mt-1 text-xs text-muted">The lesson player records the 80% coin milestone and full-completion points.</p><Btn className="mt-3 w-full" onClick={()=>push({name:"video",youtubeId:selectedId,title:selected.title})}>Play lesson video</Btn></div>:selected.video_url?<video className="w-full rounded-xl bg-black" controls playsInline src={selected.video_url}/>:<div className="flex aspect-video items-center justify-center rounded-xl bg-mist text-sm text-muted">No video has been attached yet.</div>}
         {selected.audio_path&&audioUrl?<div className="rounded-xl border border-line p-3"><p className="mb-2 text-sm font-semibold">Audio attachment</p><audio controls preload="metadata" className="w-full" src={audioUrl}/></div>:null}
       </div>
-      <div className="rounded-xl border border-line p-3">
+      {selected.unit_type==="lesson"?<div className="rounded-xl border border-line p-3">
         <h5 className="font-bold">{selected.classwork_title||"Try This"}</h5>
         <p className="mt-2 whitespace-pre-wrap text-sm">{selected.classwork_content||"Classwork will appear here when it is added."}</p>
+      </div>:null}
       </div>
-      <LessonQuestionBankLinks lessonUnitId={selected.id} canEdit={canEdit} canUnlockSolutions={canUnlockSolutions} />
+      {selected.unit_type==="lesson"?<LessonQuestionBankLinks lessonUnitId={selected.id} canEdit={canEdit} canUnlockSolutions={canUnlockSolutions} />:null}
     </div>:!canEdit?<p className="text-sm text-muted">No published Introduction or lessons are available for this topic yet.</p>:null}
+    {selected&&availableUnits.length>1?<div className="flex items-center justify-between gap-2 rounded-xl border border-line p-2"><span className="text-xs text-muted">{selectedIndex+1} of {availableUnits.length}</span><Btn className="ml-auto" disabled={!nextUnit||busy} onClick={()=>nextUnit&&edit(nextUnit)}>Next lesson <span aria-hidden="true">→</span></Btn></div>:null}
     {canEdit?<details className="rounded-lg border border-line p-3" open={!selected||!selected.id}>
       <summary className="cursor-pointer text-sm font-semibold">{selected?.id?"Edit selected lesson":"Create / edit lesson content"}</summary>
       <div className="mt-3 grid gap-2 sm:grid-cols-2">
@@ -876,8 +868,8 @@ function LessonUnitsPanel({topicId,topicTitle,canEdit,canUnlockSolutions}:{topic
         <label className="text-xs text-muted sm:col-span-2">YouTube video URL or ID<input className="mt-1 w-full rounded-lg border border-line bg-card p-2 text-sm" value={youtube} onChange={e=>setYoutube(e.target.value)} placeholder="Paste the video already uploaded to your channel"/></label>
         <label className="text-xs text-muted sm:col-span-2">Or direct video URL<input className="mt-1 w-full rounded-lg border border-line bg-card p-2 text-sm" value={video} onChange={e=>setVideo(e.target.value)} placeholder="Optional MP4 URL"/></label>
         <label className="text-xs text-muted sm:col-span-2">Audio attachment (MP3, M4A, WAV, OGG, AAC)<input className="mt-1 block w-full text-sm" type="file" accept="audio/*" onChange={e=>setAudio(e.target.files?.[0]||null)}/></label>
-        <label className="text-xs text-muted sm:col-span-2">Classwork heading<input className="mt-1 w-full rounded-lg border border-line bg-card p-2 text-sm" value={classworkTitle} onChange={e=>setClassworkTitle(e.target.value)}/></label>
-        <label className="text-xs text-muted sm:col-span-2">Classwork / Try This<textarea className="mt-1 min-h-28 w-full rounded-lg border border-line bg-card p-3 text-sm" value={classwork} onChange={e=>setClasswork(e.target.value)} placeholder="Write the classwork questions and instructions for this lesson."/></label>
+        {kind==="lesson"?<><label className="text-xs text-muted sm:col-span-2">Classwork heading<input className="mt-1 w-full rounded-lg border border-line bg-card p-2 text-sm" value={classworkTitle} onChange={e=>setClassworkTitle(e.target.value)}/></label>
+        <label className="text-xs text-muted sm:col-span-2">Classwork / Try This<textarea className="mt-1 min-h-28 w-full rounded-lg border border-line bg-card p-3 text-sm" value={classwork} onChange={e=>setClasswork(e.target.value)} placeholder="Write the classwork questions and instructions for this lesson."/></label></>:<p className="text-xs text-muted sm:col-span-2">Introductions contain the teaching video and optional audio. Question Bank classwork is attached to numbered lessons.</p>}
       </div>
       <div className="mt-3 flex flex-wrap gap-2"><Btn disabled={busy} onClick={()=>void save()}>{busy?"Saving…":"Save lesson"}</Btn>{selected?<><Btn tone="ghost" disabled={busy} onClick={()=>void publish(selected)}>{selected.is_published?"Unpublish":"Publish"}</Btn><Btn tone="miss" disabled={busy} onClick={()=>void remove(selected)}>Delete</Btn></>:null}</div>
     </details>:null}
