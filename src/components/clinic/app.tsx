@@ -26,7 +26,7 @@ const PracticeSetup = lazy(() => import("@/components/clinic/learn").then(m => (
 const SessionScreen = lazy(() => import("@/components/clinic/learn").then(m => ({ default: m.SessionScreen })));
 const ReviewScreen = lazy(() => import("@/components/clinic/learn").then(m => ({ default: m.ReviewScreen })));
 const VideoScreen = lazy(() => import("@/components/clinic/learn").then(m => ({ default: m.VideoScreen })));
-const HomeScreen = lazy(() => import("@/components/clinic/learn").then(m => ({ default: m.HomeScreen })));
+const HomeScreen = lazy(() => import("@/components/clinic/home").then(m => ({ default: m.HomeScreen })));
 const LiveScreen = lazy(() => import("@/components/clinic/learn").then(m => ({ default: m.LiveScreen })));
 const CoinDesk = lazy(() => import("@/components/clinic/learn").then(m => ({ default: m.CoinDesk })));
 const WorkflowDesk = lazy(() => import("@/components/clinic/workflow-desk").then(m => ({ default: m.WorkflowDesk })));
