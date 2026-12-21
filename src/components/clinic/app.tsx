@@ -30,7 +30,6 @@ import { ResearchScreen } from "@/components/clinic/research-screen";
 import { useClinic } from "@/lib/clinic/store";
 import { supabase } from "@/lib/auth/supabase-client";
 import { registerOneSignalIdentity } from "@/lib/clinic/onesignal";
-import { YoutubeSubscriptionInvite } from "@/components/clinic/youtube-subscription-invite";
 import { DirectorAiAssistant } from "@/components/clinic/director-ai";
 import { StoryStudio } from "@/components/clinic/story-studio";
 import { ShareWhatYouLearned } from "@/components/clinic/share-what-you-learned";
@@ -256,7 +255,6 @@ function ClinicApp({ passwordRecovery, onPasswordRecoveryComplete }: { passwordR
       <MultiplicationChallenge />
       <NotificationSoundWatcher />
       <TTTAlarmWatcher />
-      <YoutubeSubscriptionInvite clinicUserId={userId} />
       {showRecoveryEmailReminder ? <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 p-4" role="dialog" aria-modal="true" aria-labelledby="clinic-recovery-email-title">
         <div className="w-full max-w-sm rounded-2xl border border-line bg-card p-5 shadow-2xl">
           <h2 id="clinic-recovery-email-title" className="text-lg font-bold text-navy">Add an email for easy PIN recovery</h2>

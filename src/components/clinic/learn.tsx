@@ -22,7 +22,6 @@ import { Area, Btn, Card, Charge, Killed, Shown, SmilePop } from "@/components/c
 import { playCorrect, playWrong } from "@/lib/clinic/audio";
 import { compLabel, liveSession, screenTitle, useClinic } from "@/lib/clinic/store";
 import { CustomerMenuGrid } from "@/components/clinic/customer-menu-grid";
-import { HomeKnowledgeTicker, StudentDoYouKnowPopup } from "@/components/clinic/knowledge-center";
 import { CHOICES, LEVELS, type Choice, type Level, type Screen } from "@/lib/clinic/types";
 import { checkYoutubeSubscriptionForLesson, connectYoutubeSubscriptionAccount, type YoutubeSubscriptionResult } from "@/lib/clinic/youtube";
 import { startServerPractice, submitServerPracticeAnswer, type ServerPracticeStart } from "@/lib/clinic/server-practice";
@@ -309,7 +308,6 @@ function HomeDashboard() {
           </Btn>
         </Card>
       ) : null}
-      <HomeKnowledgeTicker />
       <p className="py-0.5 text-center text-[11px] font-semibold text-clinic">Please kindly subscribe to our YouTube channel.</p>
       <Shown id="home.banner">
         {bannerYoutubeId ? (
@@ -363,7 +361,6 @@ function HomeDashboard() {
           </button>
         ) : null}
       </Shown>
-      <StudentDoYouKnowPopup />
       {me.role === "lead" ? <button type="button" className="w-full rounded-xl border border-line bg-card px-3 py-3 text-sm font-bold text-clinic" onClick={() => push({ name: "knowledge-admin" })}>Knowledge & Notification Studio</button> : null}
       <Shown id="home.grid">
         <p className="mb-2 text-sm font-semibold">Services</p>
