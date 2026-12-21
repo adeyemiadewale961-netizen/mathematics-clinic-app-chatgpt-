@@ -1,39 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { loadMyCoinBalanceBreakdown } from "@/lib/clinic/backend-auth";
-import {
-  BarChart3,
-  BookOpen,
-  Clapperboard,
-  Coins,
-  HeartHandshake,
-  MessagesSquare,
-  Trophy,
-  Users,
-  Video,
-  HandHeart,
-  Bell,
-  ClipboardList,
-  GraduationCap,
-  Medal,
-  Timer,
-  BookMarked,
-} from "lucide-react";
-import { Area, Btn, Card, Charge, Killed, Shown, SmilePop } from "@/components/clinic/chrome";
+import { Clapperboard, Coins, Video, Timer } from "lucide-react";
+import { Area, Btn, Card, Killed, SmilePop } from "@/components/clinic/chrome";
 import { playCorrect, playWrong } from "@/lib/clinic/audio";
-import { compLabel, liveSession, screenTitle, useClinic } from "@/lib/clinic/store";
-import { CustomerMenuGrid } from "@/components/clinic/customer-menu-grid";
+import { compLabel, liveSession, useClinic } from "@/lib/clinic/store";
 
 import { CHOICES, LEVELS, type Choice, type Level, type Screen } from "@/lib/clinic/types";
 import { checkYoutubeSubscriptionForLesson, connectYoutubeSubscriptionAccount, type YoutubeSubscriptionResult } from "@/lib/clinic/youtube";
 import { startServerPractice, submitServerPracticeAnswer, type ServerPracticeStart } from "@/lib/clinic/server-practice";
 import { purchaseCloudSolution, loadPurchasedWrittenSolution, loadPurchasedVideoSolution } from "@/lib/clinic/question-bank";
 import { supabase } from "@/lib/auth/supabase-client";
-import { FamilyHub } from "@/components/clinic/family-hub";
 import { FormulaPracticeScreen } from "@/components/clinic/formula-practice";
 import { LocalCompetitionDesk } from "@/components/clinic/compete";
-import { TeacherHub } from "@/components/clinic/teacher-hub";
 import { loadClinicLiveBroadcast, saveClinicLiveBroadcast, watchClinicLiveBroadcast, clinicYoutubeVideoId, type ClinicLiveAudience, type ClinicLiveBroadcast } from "@/lib/clinic/live-broadcast";
-import { listClinicNotifications } from "@/lib/clinic/workflows";
 
 
 export function LiveScreen() {
