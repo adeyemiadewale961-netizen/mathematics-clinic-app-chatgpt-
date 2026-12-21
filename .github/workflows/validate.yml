@@ -1,6 +1,7 @@
 name: Validate application
 
 on:
+  workflow_dispatch:
   pull_request:
     branches: [main, supabase-only-no-grok-no-vercel, appmint-performance-test-2026-12-21]
   push:
