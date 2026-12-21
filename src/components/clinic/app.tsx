@@ -5,7 +5,7 @@ import { useClinic } from "@/lib/clinic/store";
 import { supabase } from "@/lib/auth/supabase-client";
 import { registerOneSignalIdentity } from "@/lib/clinic/onesignal";
 import { TTTAlarmWatcher, TTTScreen } from "@/components/clinic/ttt";
-import { YoutubeSubscriptionInvite } from "@/components/clinic/youtube-subscription-invite";
+const YoutubeSubscriptionInvite = lazy(() => import("@/components/clinic/youtube-subscription-invite").then((module) => ({ default: module.YoutubeSubscriptionInvite })));
 
 const AdminScreen = lazy(() => import("@/components/clinic/admin").then(m => ({ default: m.AdminScreen })));
 const DirectorAccessGate = lazy(() => import("@/components/clinic/director-access-gate").then(m => ({ default: m.DirectorAccessGate })));
@@ -128,6 +128,7 @@ function ClinicApp({ passwordRecovery, onPasswordRecoveryComplete }: { passwordR
   const setRecallTarget = useClinic((s) => s.setRecallTarget);
   const [recallSeconds, setRecallSeconds] = useState(15);
   const [showRecoveryEmailReminder, setShowRecoveryEmailReminder] = useState(false);
+  const [showYoutubeInvite, setShowYoutubeInvite] = useState(false);
   const [researchVideoLock, setResearchVideoLock] = useState<ResearchVideoLock | null>(null);
   const checkAssignedResearchRef = useRef<() => void>(() => {});
 
@@ -204,6 +205,12 @@ function ClinicApp({ passwordRecovery, onPasswordRecoveryComplete }: { passwordR
   }, [userId]);
   useEffect(() => {
     if (userId) void registerOneSignalIdentity(userId);
+  }, [userId]);
+
+  useEffect(() => {
+    if (!userId) return;
+    const timer = window.setTimeout(() => setShowYoutubeInvite(true), 10000);
+    return () => window.clearTimeout(timer);
   }, [userId]);
   useEffect(() => {
     const client = supabase;
@@ -297,7 +304,7 @@ function ClinicApp({ passwordRecovery, onPasswordRecoveryComplete }: { passwordR
         window.setTimeout(() => checkAssignedResearchRef.current(), 500);
       }} /> : null}
       <TTTAlarmWatcher />
-      <YoutubeSubscriptionInvite clinicUserId={userId} />
+      {showYoutubeInvite ? <Suspense fallback={null}><YoutubeSubscriptionInvite clinicUserId={userId} /></Suspense> : null}
       {showRecoveryEmailReminder ? <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 p-4" role="dialog" aria-modal="true" aria-labelledby="clinic-recovery-email-title">
         <div className="w-full max-w-sm rounded-2xl border border-line bg-card p-5 shadow-2xl">
           <h2 id="clinic-recovery-email-title" className="text-lg font-bold text-navy">Add an email for easy PIN recovery</h2>
