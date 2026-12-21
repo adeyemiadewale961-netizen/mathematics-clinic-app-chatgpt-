@@ -22,6 +22,7 @@ function ytOf(id: string) {
 export function LessonsScreen() {
   const me = useClinic((s) => s.me());
   const topics = useClinic((s) => s.lessonTopics);
+  const questions = useClinic((s) => s.questions);
   const hidden = useClinic((s) => s.hiddenLevels);
   const watched = useClinic((s) => s.watched);
   const markWatched = useClinic((s) => s.markWatched);
@@ -240,7 +241,6 @@ function ManagedLessonsScreen({ isDirector = false, canManage = false }: { isDir
   const push = useClinic((s) => s.push);
   const watched = useClinic((s) => s.watched);
   const markWatched = useClinic((s) => s.markWatched);
-  const questions = useClinic((s) => s.questions);
   const [topics,setTopics]=useState<ManagedTopic[]>([]);
   const [topicLevels,setTopicLevels]=useState<Array<{topic_id:string;academic_level:number}>>([]);
   const [selectedLevel,setSelectedLevel]=useState<number>(me?.level??1);
