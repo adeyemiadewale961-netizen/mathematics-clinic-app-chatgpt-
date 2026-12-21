@@ -790,7 +790,9 @@ function LessonUnitsPanel({topicId,topicTitle,canEdit,canUnlockSolutions}:{topic
     setYoutube("");setVideo("");setClassworkTitle("Try This");setClasswork("");setAudio(null);
   };
   const availableUnits=units.filter(unit=>canEdit||unit.is_published)
-    .sort((a,b)=>a.sort_order-b.sort_order || (a.lesson_number||0)-(b.lesson_number||0));
+    .sort((a,b)=>a.unit_type===b.unit_type
+      ? (a.unit_type==="introduction"?a.sort_order-b.sort_order:(a.lesson_number||0)-(b.lesson_number||0))
+      : a.unit_type==="introduction"?-1:1);
   const selectedIndex=availableUnits.findIndex(unit=>unit.id===selected?.id);
   const nextUnit=selectedIndex>=0?availableUnits[selectedIndex+1]:availableUnits[0];
   const save=async()=>{
@@ -836,7 +838,7 @@ function LessonUnitsPanel({topicId,topicTitle,canEdit,canUnlockSolutions}:{topic
   const embedId=(value:string)=>/^[A-Za-z0-9_-]{11}$/.test(value.trim())?value.trim():value.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?v=|embed\/|shorts\/))([A-Za-z0-9_-]{11})/)?.[1]||"";
   const selectedId=selected?.youtube_video_id||embedId(youtube);
   return <section className="mt-4 space-y-3 rounded-xl border border-clinic border-t-4 border-t-black p-3">
-    <div><h4 className="font-bold">Lessons · {topicTitle}</h4><p className="text-xs text-muted">Each Introduction and numbered lesson has its own video, audio attachment and Try This classwork.</p></div>
+    <div><h4 className="font-bold">Lessons · {topicTitle}</h4><p className="text-xs text-muted">Each subtopic contains numbered introductions followed by numbered lessons. Introductions carry teaching videos and optional audio; numbered lessons carry videos, optional audio and Question Bank classwork.</p></div>
     {error?<p role="alert" className="text-sm text-miss">{error}</p>:null}{message?<p role="status" className="text-sm text-clinic">{message}</p>:null}
     <div className="flex flex-col gap-0 rounded-lg border-y-4 border-black">
       {availableUnits.map(unit=>{
@@ -855,14 +857,13 @@ function LessonUnitsPanel({topicId,topicTitle,canEdit,canUnlockSolutions}:{topic
         <h5 className="font-bold">{selected.classwork_title||"Try This"}</h5>
         <p className="mt-2 whitespace-pre-wrap text-sm">{selected.classwork_content||"Classwork will appear here when it is added."}</p>
       </div>:null}
-      </div>
       {selected.unit_type==="lesson"?<LessonQuestionBankLinks lessonUnitId={selected.id} canEdit={canEdit} canUnlockSolutions={canUnlockSolutions} />:null}
     </div>:!canEdit?<p className="text-sm text-muted">No published Introduction or lessons are available for this topic yet.</p>:null}
-    {selected&&availableUnits.length>1?<div className="flex items-center justify-between gap-2 rounded-xl border border-line p-2"><span className="text-xs text-muted">{selectedIndex+1} of {availableUnits.length}</span><Btn className="ml-auto" disabled={!nextUnit||busy} onClick={()=>nextUnit&&edit(nextUnit)}>Next lesson <span aria-hidden="true">→</span></Btn></div>:null}
+    {selected&&availableUnits.length>1?<div className="flex items-center justify-between gap-2 rounded-xl border border-line p-2"><span className="text-xs text-muted">{selectedIndex+1} of {availableUnits.length}</span><Btn className="ml-auto" disabled={!nextUnit||busy} onClick={()=>nextUnit&&edit(nextUnit)}>Next <span aria-hidden="true">→</span></Btn></div>:null}
     {canEdit?<details className="rounded-lg border border-line p-3" open={!selected||!selected.id}>
       <summary className="cursor-pointer text-sm font-semibold">{selected?.id?"Edit selected lesson":"Create / edit lesson content"}</summary>
       <div className="mt-3 grid gap-2 sm:grid-cols-2">
-        <label className="text-xs text-muted">Content type<select className="mt-1 w-full rounded-lg border border-line bg-card p-2 text-sm" value={kind} onChange={e=>{const v=e.target.value as "introduction"|"lesson";setKind(v);if(v==="introduction"){setNumber("");setTitle("Introduction");}else{const n=String(Math.max(0,...units.map(x=>x.lesson_number||0))+1);setNumber(n);setTitle("Lesson "+n);}}}><option value="introduction">Introduction</option><option value="lesson">Numbered lesson</option></select></label>
+        <label className="text-xs text-muted">Content type<select className="mt-1 w-full rounded-lg border border-line bg-card p-2 text-sm" value={kind} onChange={e=>{const v=e.target.value as "introduction"|"lesson";setKind(v);if(v==="introduction"){const n=units.filter(x=>x.unit_type==="introduction").length+1;setNumber("");setTitle("Introduction "+n);}else{const n=String(Math.max(0,...units.map(x=>x.lesson_number||0))+1);setNumber(n);setTitle("Lesson "+n);}}}><option value="introduction">Introduction</option><option value="lesson">Numbered lesson</option></select></label>
         {kind==="lesson"?<label className="text-xs text-muted">Lesson number<input className="mt-1 w-full rounded-lg border border-line bg-card p-2 text-sm" type="number" min="1" value={number} onChange={e=>setNumber(e.target.value)}/></label>:null}
         <label className="text-xs text-muted sm:col-span-2">Display title<input className="mt-1 w-full rounded-lg border border-line bg-card p-2 text-sm" value={title} onChange={e=>setTitle(e.target.value)}/></label>
         <label className="text-xs text-muted sm:col-span-2">YouTube video URL or ID<input className="mt-1 w-full rounded-lg border border-line bg-card p-2 text-sm" value={youtube} onChange={e=>setYoutube(e.target.value)} placeholder="Paste the video already uploaded to your channel"/></label>
