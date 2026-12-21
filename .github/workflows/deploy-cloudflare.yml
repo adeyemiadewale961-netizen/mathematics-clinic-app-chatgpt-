@@ -80,6 +80,6 @@ jobs:
               path,
               branch,
               message: "Record successful Cloudflare deployment",
-              content: Buffer.from(JSON.stringify(marker, null, 2) + "\\n").toString("base64"),
+              content: Buffer.from(JSON.stringify(marker, null, 2)).toString("base64"),
               ...(sha ? { sha } : {})
             });
