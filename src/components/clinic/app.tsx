@@ -176,8 +176,7 @@ function ClinicApp({ passwordRecovery, onPasswordRecoveryComplete }: { passwordR
         return Boolean(cached?.savedAt && Date.now() - cached.savedAt < 6 * 60 * 60 * 1000);
       } catch { return false; }
     };
-    // Do not compete with first-screen rendering for network/CPU on every launch.
-    // The Lessons screen refreshes its catalogue when the learner opens it.
+    // Keep lesson metadata prefetch for offline access, but delay it so AppMint can finish first-screen rendering first.
     if (isFreshCache()) return;
     const timer = window.setTimeout(() => {
       if (!active || !navigator.onLine || isFreshCache()) return;
@@ -201,7 +200,7 @@ function ClinicApp({ passwordRecovery, onPasswordRecoveryComplete }: { passwordR
           }));
         } catch { /* The cached lesson catalogue remains available during network interruptions. */ }
       })();
-    }, 2500);
+    }, 10000);
     return () => { active = false; window.clearTimeout(timer); };
   }, [userId]);
   useEffect(() => {
