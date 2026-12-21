@@ -179,7 +179,12 @@ function ClinicApp({ passwordRecovery, onPasswordRecoveryComplete }: { passwordR
     // Keep lesson metadata prefetch for offline access, but delay it so AppMint can finish first-screen rendering first.
     if (isFreshCache()) return;
     const timer = window.setTimeout(() => {
-      if (!active || !navigator.onLine || isFreshCache()) return;
+      const state = useClinic.getState();
+      const currentStack = state.stacks[state.activeTab] ?? [];
+      const currentScreen = currentStack[currentStack.length - 1]?.name ?? "home";
+      // Lessons loads its own catalogue. Do not start a second copy of the
+      // same four requests while that screen is already loading.
+      if (!active || !navigator.onLine || isFreshCache() || currentScreen === "lessons") return;
       void (async () => {
         try {
           const [topicResult, levelResult, videoResult, linkResult] = await Promise.all([
