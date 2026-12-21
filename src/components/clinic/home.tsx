@@ -33,7 +33,6 @@ export function HomeScreen() {
 
 function HomeDashboard() {
   const me = useClinic((s) => s.me());
-  const attempts = useClinic((s) => s.attempts);
   const push = useClinic((s) => s.push);
   const setTab = useClinic((s) => s.setTab);
   const shown = useClinic((s) => s.shown);
@@ -124,7 +123,6 @@ function HomeDashboard() {
 
   if (!me) return null;
   const roleLabel = me.role === "lead" ? "Director account" : me.role === "student" ? "Student account" : me.role === "parent" ? "Parent account" : "Teacher account";
-  const mine = attempts.filter((a) => a.userId === me.id);
 
   const tiles: { id: string; feature: typeof import("@/lib/clinic/types").FEATURES[number]["id"]; label: string; icon: typeof Trophy; screen?: Screen; tab?: typeof import("@/lib/clinic/types").TABS[number]["id"] }[] = [
     { id: "nav.lessons", feature: "nav.lessons", label: "Lessons", icon: BookOpen, tab: "lessons" },
