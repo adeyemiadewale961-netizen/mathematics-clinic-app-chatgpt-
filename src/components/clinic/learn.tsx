@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { loadMyCoinBalanceBreakdown, loadPublishedClinicAdverts, type ClinicPublishedAdvert } from "@/lib/clinic/backend-auth";
+import { loadMyCoinBalanceBreakdown } from "@/lib/clinic/backend-auth";
 import {
   BarChart3,
   BookOpen,
@@ -22,7 +22,7 @@ import { Area, Btn, Card, Charge, Killed, Shown, SmilePop } from "@/components/c
 import { playCorrect, playWrong } from "@/lib/clinic/audio";
 import { compLabel, liveSession, screenTitle, useClinic } from "@/lib/clinic/store";
 import { CustomerMenuGrid } from "@/components/clinic/customer-menu-grid";
-import { HomeKnowledgeTicker, StudentDoYouKnowPopup } from "@/components/clinic/knowledge-center";
+
 import { CHOICES, LEVELS, type Choice, type Level, type Screen } from "@/lib/clinic/types";
 import { checkYoutubeSubscriptionForLesson, connectYoutubeSubscriptionAccount, type YoutubeSubscriptionResult } from "@/lib/clinic/youtube";
 import { startServerPractice, submitServerPracticeAnswer, type ServerPracticeStart } from "@/lib/clinic/server-practice";
@@ -138,7 +138,6 @@ export function HomeScreen() {
 
 function HomeDashboard() {
   const me = useClinic((s) => s.me());
-  const banners = useClinic((s) => s.banners);
   const attempts = useClinic((s) => s.attempts);
   const push = useClinic((s) => s.push);
   const setTab = useClinic((s) => s.setTab);
@@ -147,8 +146,6 @@ function HomeDashboard() {
   const resumeRecall = useClinic((s) => s.resumeRecall);
   const setRecallTarget = useClinic((s) => s.setRecallTarget);
   const recallTouchStart = useRef<number | null>(null);
-  const advertSwipeStart = useRef<number | null>(null);
-  const suppressAdvertClick = useRef(false);
   const [showResumePrompt, setShowResumePrompt] = useState(() => {
     if (!recallTarget) return false;
     try {
@@ -160,8 +157,6 @@ function HomeDashboard() {
     return true;
   });
   const dismissRecall = useCallback(() => { setShowResumePrompt(false); setRecallTarget(null); }, [setRecallTarget]);
-  const [slide, setSlide] = useState(0);
-  const [publishedAdverts, setPublishedAdverts] = useState<ClinicPublishedAdvert[]>([]);
   const [pendingParentTask, setPendingParentTask] = useState(false);
   const [pendingTeacherTask, setPendingTeacherTask] = useState(false);
   const [pendingChatMessages, setPendingChatMessages] = useState(false);
@@ -172,16 +167,6 @@ function HomeDashboard() {
     const timer = window.setTimeout(dismissRecall, 5 * 60 * 1000);
     return () => window.clearTimeout(timer);
   }, [recallTarget, dismissRecall]);
-
-  useEffect(() => {
-    let active = true;
-    void loadPublishedClinicAdverts(me?.role ?? "student").then((items) => {
-      if (active) setPublishedAdverts(items.filter((item) => Boolean(item.youtube_video_id)));
-    }).catch(() => {
-      if (active) setPublishedAdverts([]);
-    });
-    return () => { active = false; };
-  }, [me?.role]);
 
   useEffect(() => {
     if (!me) return;
@@ -242,22 +227,9 @@ function HomeDashboard() {
     window.removeEventListener("mc-care-unread-updated",refreshUnreadChats);window.removeEventListener("focus",onResume);document.removeEventListener("visibilitychange",onResume);};
   },[me?.id]);
 
-  const bannerCount = publishedAdverts.length || banners.length;
-  useEffect(() => {
-    if (!bannerCount || !shown("home.banner")) return;
-    const timer = window.setTimeout(() => setSlide((n) => (n + 1) % bannerCount), 12000);
-    return () => window.clearTimeout(timer);
-  }, [bannerCount, slide, shown]);
-
   if (!me) return null;
   const roleLabel = me.role === "lead" ? "Director account" : me.role === "student" ? "Student account" : me.role === "parent" ? "Parent account" : "Teacher account";
   const mine = attempts.filter((a) => a.userId === me.id);
-  const currentAdvert = publishedAdverts.length ? publishedAdverts[slide % publishedAdverts.length] : null;
-  const current = banners[slide % Math.max(banners.length, 1)];
-  const bannerYoutubeId = currentAdvert?.youtube_video_id || current?.youtubeId;
-  const bannerTitle = currentAdvert?.sponsor || current?.title || "Mathematics Clinic";
-  const bannerSubtitle = currentAdvert?.message || current?.subtitle || "";
-  const bannerAudio = Boolean(currentAdvert?.audio_override_enabled);
 
   const tiles: { id: string; feature: typeof import("@/lib/clinic/types").FEATURES[number]["id"]; label: string; icon: typeof Trophy; screen?: Screen; tab?: typeof import("@/lib/clinic/types").TABS[number]["id"] }[] = [
     { id: "nav.lessons", feature: "nav.lessons", label: "Lessons", icon: BookOpen, tab: "lessons" },
@@ -328,61 +300,7 @@ function HomeDashboard() {
           </Btn>
         </Card>
       ) : null}
-      <HomeKnowledgeTicker />
-      <p className="py-0.5 text-center text-[11px] font-semibold text-clinic">Please kindly subscribe to our YouTube channel.</p>
-      <Shown id="home.banner">
-        {bannerYoutubeId ? (
-          <button
-            type="button"
-            className="flex w-full items-center gap-3 overflow-hidden rounded-2xl border-[5px] border-clinic ring-4 ring-amber-400 bg-card p-2 text-left shadow-xl"
-            aria-label={`Play full advert: ${bannerTitle}. Swipe left for the next item or right for the previous item.`}
-            onPointerDown={(event) => {
-              advertSwipeStart.current = event.clientX;
-              suppressAdvertClick.current = false;
-            }}
-            onPointerUp={(event) => {
-              const start = advertSwipeStart.current;
-              advertSwipeStart.current = null;
-              if (start === null) return;
-              const delta = event.clientX - start;
-              if (Math.abs(delta) > 40 && bannerCount > 1) {
-                suppressAdvertClick.current = true;
-                setSlide((currentSlide) => (currentSlide + (delta < 0 ? 1 : -1) + bannerCount) % bannerCount);
-              }
-            }}
-            onPointerCancel={() => { advertSwipeStart.current = null; }}
-            onClick={() => {
-              if (suppressAdvertClick.current) {
-                suppressAdvertClick.current = false;
-                return;
-              }
-              push({
-                name: "video",
-                youtubeId: bannerYoutubeId,
-                title: bannerTitle,
-                audioOverrideEnabled: bannerAudio,
-              });
-            }}
-          >
-            <div className="relative h-[72px] w-32 shrink-0 overflow-hidden rounded-xl bg-black">
-              <iframe
-                key={bannerYoutubeId}
-                className="h-full w-full"
-                src={`https://www.youtube-nocookie.com/embed/${bannerYoutubeId}?autoplay=1&mute=1&controls=0&rel=0&playsinline=1&loop=1&playlist=${bannerYoutubeId}&iv_load_policy=3&disablekb=1`}
-                title={`${bannerTitle} preview`}
-                allow="autoplay; encrypted-media; picture-in-picture"
-                tabIndex={-1}
-              />
-            </div>
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-extrabold text-ink">{bannerTitle}</p>
-              {bannerSubtitle ? <p className="mt-1 line-clamp-2 text-xs text-muted">{bannerSubtitle}</p> : null}
-              <p className="mt-1 text-[10px] font-bold text-clinic">{bannerAudio ? "Tap to play with sound" : "Tap to watch advert"}</p>
-            </div>
-          </button>
-        ) : null}
-      </Shown>
-      <StudentDoYouKnowPopup />
+      {/* Home performance test: temporarily pause the remote formula ticker, daily fact query, and autoplaying advert preview. Their dedicated screens and stored content remain intact. */}
       {me.role === "lead" ? <button type="button" className="w-full rounded-xl border border-line bg-card px-3 py-3 text-sm font-bold text-clinic" onClick={() => push({ name: "knowledge-admin" })}>Knowledge & Notification Studio</button> : null}
       <Shown id="home.grid">
         <p className="mb-2 text-sm font-semibold">Services</p>
