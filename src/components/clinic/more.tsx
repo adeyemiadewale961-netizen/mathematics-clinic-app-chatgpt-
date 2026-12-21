@@ -595,6 +595,7 @@ export function SettingsScreen() {
   const [pinBusy, setPinBusy] = useState(false);
   const [pinMessage, setPinMessage] = useState("");
   const [isClinicDirector, setIsClinicDirector] = useState(false);
+  const [liveUpdateIndicatorEnabled, setLiveUpdateIndicatorEnabled] = useState(() => localStorage.getItem("mc-live-update-indicator-enabled") !== "0");
   const [counselorCallsEnabled, setCounselorCallsEnabled] = useState(false);
   const [counselorCallsProviderReady, setCounselorCallsProviderReady] = useState(false);
   const [callControlBusy, setCallControlBusy] = useState(false);
@@ -618,6 +619,20 @@ export function SettingsScreen() {
     })();
     return () => { active = false; };
   }, []);
+  const updateLiveUpdateIndicator = async (enabled: boolean) => {
+    localStorage.setItem("mc-live-update-indicator-enabled", enabled ? "1" : "0");
+    setLiveUpdateIndicatorEnabled(enabled);
+    if (!enabled) {
+      try {
+        const response = await fetch("https://raw.githubusercontent.com/adeyemiadewale961-netizen/mathematics-clinic-app-chatgpt-/supabase-only-no-grok-no-vercel/public/deployment-status.json?dismiss=" + Date.now(), { cache: "no-store" });
+        if (response.ok) {
+          const marker = await response.json() as { commit?: string };
+          if (marker.commit) localStorage.setItem("mc-live-update-indicator-dismissed-sha", marker.commit);
+        }
+      } catch { /* The Director's off switch is saved locally even if the status check is offline. */ }
+    }
+    window.dispatchEvent(new CustomEvent("mc-update-indicator-setting-changed", { detail: { enabled } }));
+  };
   const updateCounselorCallControl = async (enabled: boolean) => {
     if (!supabase || !isClinicDirector) return;
     setCallControlBusy(true); setCallControlMessage("");
@@ -668,6 +683,16 @@ export function SettingsScreen() {
         <Btn className="mt-3" tone="clinic" disabled={pinBusy} onClick={() => void submitPinChange()}>{pinBusy ? "Changing PIN…" : "Change PIN"}</Btn>
       </Card>
 
+      {isClinicDirector ? (
+        <Card>
+          <p className="font-semibold">Live update indicator</p>
+          <p className="mt-1 text-sm text-muted">When Cloudflare successfully publishes a new version, the Mathematics Clinic logo turns completely white. This switch controls that update sign on this device.</p>
+          <div className="mt-3 flex items-center justify-between gap-3">
+            <span className="text-sm font-semibold">{liveUpdateIndicatorEnabled ? "Update sign enabled" : "Update sign turned off"}</span>
+            <Btn tone={liveUpdateIndicatorEnabled ? "miss" : "clinic"} onClick={() => void updateLiveUpdateIndicator(!liveUpdateIndicatorEnabled)}>{liveUpdateIndicatorEnabled ? "Turn off sign" : "Turn on sign"}</Btn>
+          </div>
+        </Card>
+      ) : null}
       {isClinicDirector ? (
         <Card>
           <p className="font-semibold">Counselor calling control</p>
