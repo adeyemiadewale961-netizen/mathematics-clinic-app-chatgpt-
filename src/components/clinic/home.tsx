@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import {
   BarChart3, BookOpen, HeartHandshake, MessagesSquare, Trophy, Users, Video,
   HandHeart, Bell, ClipboardList, GraduationCap, Medal, Timer, BookMarked,
@@ -6,11 +6,12 @@ import {
 import { Btn, Card, Charge, Shown } from "@/components/clinic/chrome";
 import { screenTitle, useClinic } from "@/lib/clinic/store";
 import { CustomerMenuGrid } from "@/components/clinic/customer-menu-grid";
-import { FamilyHub } from "@/components/clinic/family-hub";
-import { TeacherHub } from "@/components/clinic/teacher-hub";
 import { supabase } from "@/lib/auth/supabase-client";
 import { listClinicNotifications } from "@/lib/clinic/workflows";
 import type { Screen } from "@/lib/clinic/types";
+
+const FamilyHub = lazy(() => import("@/components/clinic/family-hub").then((module) => ({ default: module.FamilyHub })));
+const TeacherHub = lazy(() => import("@/components/clinic/teacher-hub").then((module) => ({ default: module.TeacherHub })));
 
 export function HomeScreen() {
   const me = useClinic((s) => s.me());
@@ -26,7 +27,7 @@ export function HomeScreen() {
     {sections.length ? <div className="grid grid-cols-3 gap-1 rounded-xl bg-mist p-1" aria-label="Home sections">
       {sections.map(item=><button key={item.id} type="button" aria-pressed={section===item.id} onClick={()=>setSection(item.id)} className={"min-h-11 rounded-lg border-2 px-2 text-xs font-extrabold transition-colors "+(section===item.id?"border-clinic bg-clinic text-white shadow-md":"border-line bg-card text-ink")}>{item.label}</button>)}
     </div> : null}
-    {section==="parent" ? <FamilyHub/> : section==="teacher" ? <TeacherHub/> : <HomeDashboard/>}
+    {section==="parent" ? <Suspense fallback={<div className="rounded-xl border border-line bg-card p-3 text-sm text-muted">Opening parent desk…</div>}><FamilyHub/></Suspense> : section==="teacher" ? <Suspense fallback={<div className="rounded-xl border border-line bg-card p-3 text-sm text-muted">Opening teacher desk…</div>}><TeacherHub/></Suspense> : <HomeDashboard/>}
   </div>;
 }
 
@@ -83,12 +84,12 @@ function HomeDashboard() {
       finally { inFlight=false; }
     };
     const onResume=()=>{if(document.visibilityState==="visible")void refreshTaskAlerts();};
-    void refreshTaskAlerts();
-    const timer=window.setInterval(()=>void refreshTaskAlerts(),60000);
+    const initial=window.setTimeout(()=>void refreshTaskAlerts(),5000);
+    const timer=window.setInterval(()=>void refreshTaskAlerts(),120000);
     window.addEventListener("mc-notifications-updated",refreshTaskAlerts);
     window.addEventListener("focus",onResume);
     document.addEventListener("visibilitychange",onResume);
-    return ()=>{active=false;window.clearInterval(timer);window.removeEventListener("mc-notifications-updated",refreshTaskAlerts);window.removeEventListener("focus",onResume);document.removeEventListener("visibilitychange",onResume);};
+    return ()=>{active=false;window.clearTimeout(initial);window.clearInterval(timer);window.removeEventListener("mc-notifications-updated",refreshTaskAlerts);window.removeEventListener("focus",onResume);document.removeEventListener("visibilitychange",onResume);};
   },[me?.id]);
 
   useEffect(() => {
@@ -111,13 +112,13 @@ function HomeDashboard() {
       finally { inFlight=false; }
     };
     const onResume=()=>{if(document.visibilityState==="visible")void refreshUnreadChats();};
-    void refreshUnreadChats();
-    const timer=window.setInterval(()=>void refreshUnreadChats(),60000);
+    const initial=window.setTimeout(()=>void refreshUnreadChats(),8000);
+    const timer=window.setInterval(()=>void refreshUnreadChats(),120000);
     window.addEventListener("mc-chat-unread-updated",refreshUnreadChats);
     window.addEventListener("mc-care-unread-updated",refreshUnreadChats);
     window.addEventListener("focus",onResume);
     document.addEventListener("visibilitychange",onResume);
-    return ()=>{active=false;window.clearInterval(timer);window.removeEventListener("mc-chat-unread-updated",refreshUnreadChats);
+    return ()=>{active=false;window.clearTimeout(initial);window.clearInterval(timer);window.removeEventListener("mc-chat-unread-updated",refreshUnreadChats);
     window.removeEventListener("mc-care-unread-updated",refreshUnreadChats);window.removeEventListener("focus",onResume);document.removeEventListener("visibilitychange",onResume);};
   },[me?.id]);
 
