@@ -853,13 +853,13 @@ function LessonUnitsPanel({topicId,topicTitle,canEdit,canUnlockSolutions}:{topic
         {selectedId?<div className="rounded-xl border-2 border-clinic bg-mist p-3"><p className="text-sm font-bold">{(watchCounts[selectedId]||0)>0?"Watched "+watchCounts[selectedId]+" "+(watchCounts[selectedId]===1?"time":"times"):"Not fully watched yet"}</p><p className="mt-1 text-xs text-muted">The lesson player records the 80% coin milestone and full-completion points.</p><Btn className="mt-3 w-full" onClick={()=>push({name:"video",youtubeId:selectedId,title:selected.title})}>Play lesson video</Btn></div>:selected.video_url?<video className="w-full rounded-xl bg-black" controls playsInline src={selected.video_url}/>:<div className="flex aspect-video items-center justify-center rounded-xl bg-mist text-sm text-muted">No video has been attached yet.</div>}
         {selected.audio_path&&audioUrl?<div className="rounded-xl border border-line p-3"><p className="mb-2 text-sm font-semibold">Audio attachment</p><audio controls preload="metadata" className="w-full" src={audioUrl}/></div>:null}
       </div>
-      {selected.unit_type==="lesson"?<div className="rounded-xl border border-line p-3">
-        <h5 className="font-bold">{selected.classwork_title||"Try This"}</h5>
-        <p className="mt-2 whitespace-pre-wrap text-sm">{selected.classwork_content||"Classwork will appear here when it is added."}</p>
+      {selected.unit_type==="lesson"?<div className="space-y-3 rounded-xl border border-line p-3">
+        <div><h5 className="font-bold">{selected.classwork_title||"Try This"}</h5>
+        <p className="mt-2 whitespace-pre-wrap text-sm">{selected.classwork_content||"Classwork will appear here when it is added."}</p></div>
+        <LessonQuestionBankLinks lessonUnitId={selected.id} canEdit={canEdit} canUnlockSolutions={canUnlockSolutions} />
       </div>:null}
-      {selected.unit_type==="lesson"?<LessonQuestionBankLinks lessonUnitId={selected.id} canEdit={canEdit} canUnlockSolutions={canUnlockSolutions} />:null}
     </div>:!canEdit?<p className="text-sm text-muted">No published Introduction or lessons are available for this topic yet.</p>:null}
-    {selected&&availableUnits.length>1?<div className="flex items-center justify-between gap-2 rounded-xl border border-line p-2"><span className="text-xs text-muted">{selectedIndex+1} of {availableUnits.length}</span><Btn className="ml-auto" disabled={!nextUnit||busy} onClick={()=>nextUnit&&edit(nextUnit)}>Next <span aria-hidden="true">→</span></Btn></div>:null}
+    {selected&&availableUnits.length>0?<div className="flex items-center justify-between gap-2 rounded-xl border border-line p-2"><span className="text-xs text-muted">{selectedIndex+1} of {availableUnits.length}</span><Btn className="ml-auto" disabled={!nextUnit||busy} onClick={()=>nextUnit&&edit(nextUnit)}>Next <span aria-hidden="true">→</span></Btn></div>:null}
     {canEdit?<details className="rounded-lg border border-line p-3" open={!selected||!selected.id}>
       <summary className="cursor-pointer text-sm font-semibold">{selected?.id?"Edit selected lesson":"Create / edit lesson content"}</summary>
       <div className="mt-3 grid gap-2 sm:grid-cols-2">
