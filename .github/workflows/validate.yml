@@ -1,10 +1,11 @@
 name: Validate application
 
 on:
+  workflow_dispatch:
   pull_request:
-    branches: [main, supabase-only-no-grok-no-vercel]
+    branches: [main, supabase-only-no-grok-no-vercel, appmint-performance-test-2026-12-21]
   push:
-    branches: [main, supabase-only-no-grok-no-vercel, advert-audio-override, admin-departments-tabs, director-admin-rooms-completion, cloudflare-workers-migration, student-director-security-20261210, ttt-curriculum-rest-requirements-20261211]
+    branches: [main, supabase-only-no-grok-no-vercel, appmint-performance-test-2026-12-21, advert-audio-override, admin-departments-tabs, director-admin-rooms-completion, cloudflare-workers-migration, student-director-security-20261210, ttt-curriculum-rest-requirements-20261211]
 
 permissions:
   contents: read

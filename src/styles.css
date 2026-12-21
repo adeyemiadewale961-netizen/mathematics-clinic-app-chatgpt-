@@ -159,3 +159,29 @@ body {
     animation: none;
   }
 }
+
+
+/* AppMint performance test: keep attention indicators visible without animation. */
+.mc-notification-blink {
+  color: #ffffff !important;
+  background-color: #c62828 !important;
+  border-color: #b71c1c !important;
+  box-shadow: none !important;
+  animation: none !important;
+}
+.mc-progress-blink,
+.mc-progress-blink * {
+  color: #ffffff !important;
+  animation: none !important;
+}
+.mc-progress-blink {
+  background-color: #c62828 !important;
+  border-color: #b71c1c !important;
+  box-shadow: none !important;
+}
+.mc-taskbar-item .mc-taskbar-icon,
+.mc-taskbar-item:active .mc-taskbar-icon,
+.mc-taskbar-item:focus-visible .mc-taskbar-icon {
+  animation: none !important;
+  transition: none !important;
+}

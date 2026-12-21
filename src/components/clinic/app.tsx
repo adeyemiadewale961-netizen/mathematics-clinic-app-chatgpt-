@@ -1,12 +1,11 @@
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { Shell } from "@/components/clinic/chrome";
 import { Away, Gate, LockGate, restoreVerifiedClinicSession } from "@/components/clinic/gate";
-import { MultiplicationChallenge } from "@/components/clinic/multiplication";
 import { useClinic } from "@/lib/clinic/store";
 import { supabase } from "@/lib/auth/supabase-client";
 import { registerOneSignalIdentity } from "@/lib/clinic/onesignal";
 import { TTTAlarmWatcher, TTTScreen } from "@/components/clinic/ttt";
-import { YoutubeSubscriptionInvite } from "@/components/clinic/youtube-subscription-invite";
+const YoutubeSubscriptionInvite = lazy(() => import("@/components/clinic/youtube-subscription-invite").then((module) => ({ default: module.YoutubeSubscriptionInvite })));
 
 const AdminScreen = lazy(() => import("@/components/clinic/admin").then(m => ({ default: m.AdminScreen })));
 const DirectorAccessGate = lazy(() => import("@/components/clinic/director-access-gate").then(m => ({ default: m.DirectorAccessGate })));
@@ -26,7 +25,7 @@ const PracticeSetup = lazy(() => import("@/components/clinic/learn").then(m => (
 const SessionScreen = lazy(() => import("@/components/clinic/learn").then(m => ({ default: m.SessionScreen })));
 const ReviewScreen = lazy(() => import("@/components/clinic/learn").then(m => ({ default: m.ReviewScreen })));
 const VideoScreen = lazy(() => import("@/components/clinic/learn").then(m => ({ default: m.VideoScreen })));
-const HomeScreen = lazy(() => import("@/components/clinic/learn").then(m => ({ default: m.HomeScreen })));
+const HomeScreen = lazy(() => import("@/components/clinic/home").then(m => ({ default: m.HomeScreen })));
 const LiveScreen = lazy(() => import("@/components/clinic/learn").then(m => ({ default: m.LiveScreen })));
 const CoinDesk = lazy(() => import("@/components/clinic/learn").then(m => ({ default: m.CoinDesk })));
 const WorkflowDesk = lazy(() => import("@/components/clinic/workflow-desk").then(m => ({ default: m.WorkflowDesk })));
@@ -129,6 +128,7 @@ function ClinicApp({ passwordRecovery, onPasswordRecoveryComplete }: { passwordR
   const setRecallTarget = useClinic((s) => s.setRecallTarget);
   const [recallSeconds, setRecallSeconds] = useState(15);
   const [showRecoveryEmailReminder, setShowRecoveryEmailReminder] = useState(false);
+  const [showYoutubeInvite, setShowYoutubeInvite] = useState(false);
   const [researchVideoLock, setResearchVideoLock] = useState<ResearchVideoLock | null>(null);
   const checkAssignedResearchRef = useRef<() => void>(() => {});
 
@@ -176,11 +176,15 @@ function ClinicApp({ passwordRecovery, onPasswordRecoveryComplete }: { passwordR
         return Boolean(cached?.savedAt && Date.now() - cached.savedAt < 6 * 60 * 60 * 1000);
       } catch { return false; }
     };
-    // Do not compete with first-screen rendering for network/CPU on every launch.
-    // The Lessons screen refreshes its catalogue when the learner opens it.
+    // Keep lesson metadata prefetch for offline access, but delay it so AppMint can finish first-screen rendering first.
     if (isFreshCache()) return;
     const timer = window.setTimeout(() => {
-      if (!active || !navigator.onLine || isFreshCache()) return;
+      const state = useClinic.getState();
+      const currentStack = state.stacks[state.activeTab] ?? [];
+      const currentScreen = currentStack[currentStack.length - 1]?.name ?? "home";
+      // Lessons loads its own catalogue. Do not start a second copy of the
+      // same four requests while that screen is already loading.
+      if (!active || !navigator.onLine || isFreshCache() || currentScreen === "lessons") return;
       void (async () => {
         try {
           const [topicResult, levelResult, videoResult, linkResult] = await Promise.all([
@@ -201,11 +205,17 @@ function ClinicApp({ passwordRecovery, onPasswordRecoveryComplete }: { passwordR
           }));
         } catch { /* The cached lesson catalogue remains available during network interruptions. */ }
       })();
-    }, 2500);
+    }, 10000);
     return () => { active = false; window.clearTimeout(timer); };
   }, [userId]);
   useEffect(() => {
     if (userId) void registerOneSignalIdentity(userId);
+  }, [userId]);
+
+  useEffect(() => {
+    if (!userId) return;
+    const timer = window.setTimeout(() => setShowYoutubeInvite(true), 10000);
+    return () => window.clearTimeout(timer);
   }, [userId]);
   useEffect(() => {
     const client = supabase;
@@ -298,9 +308,8 @@ function ClinicApp({ passwordRecovery, onPasswordRecoveryComplete }: { passwordR
         setResearchVideoLock(null);
         window.setTimeout(() => checkAssignedResearchRef.current(), 500);
       }} /> : null}
-      <MultiplicationChallenge />
       <TTTAlarmWatcher />
-      <YoutubeSubscriptionInvite clinicUserId={userId} />
+      {showYoutubeInvite ? <Suspense fallback={null}><YoutubeSubscriptionInvite clinicUserId={userId} /></Suspense> : null}
       {showRecoveryEmailReminder ? <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 p-4" role="dialog" aria-modal="true" aria-labelledby="clinic-recovery-email-title">
         <div className="w-full max-w-sm rounded-2xl border border-line bg-card p-5 shadow-2xl">
           <h2 id="clinic-recovery-email-title" className="text-lg font-bold text-navy">Add an email for easy PIN recovery</h2>
