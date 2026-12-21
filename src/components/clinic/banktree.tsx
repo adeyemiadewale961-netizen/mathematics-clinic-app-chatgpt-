@@ -22,7 +22,6 @@ function ytOf(id: string) {
 export function LessonsScreen() {
   const me = useClinic((s) => s.me());
   const topics = useClinic((s) => s.lessonTopics);
-  const questions = useClinic((s) => s.questions);
   const hidden = useClinic((s) => s.hiddenLevels);
   const watched = useClinic((s) => s.watched);
   const markWatched = useClinic((s) => s.markWatched);
@@ -243,9 +242,7 @@ function ManagedLessonsScreen({ isDirector = false, canManage = false }: { isDir
   const markWatched = useClinic((s) => s.markWatched);
   const questions = useClinic((s) => s.questions);
   const [topics,setTopics]=useState<ManagedTopic[]>([]);
-  const [videos,setVideos]=useState<ManagedVideo[]>([]);
   const [topicLevels,setTopicLevels]=useState<Array<{topic_id:string;academic_level:number}>>([]);
-  const [videoTopics,setVideoTopics]=useState<Array<{video_id:string;topic_id:string}>>([]);
   const [selectedLevel,setSelectedLevel]=useState<number>(me?.level??1);
   const [selectedTopic,setSelectedTopic]=useState("");
   const [showAllTopics,setShowAllTopics]=useState(false);
@@ -282,7 +279,7 @@ function ManagedLessonsScreen({ isDirector = false, canManage = false }: { isDir
     let active=true;
     const cached=readLessonCatalogueCache();
     if (cached) {
-      setTopics(cached.topics); setTopicLevels(cached.topicLevels); setVideos(cached.videos); setVideoTopics(cached.videoTopics);
+      setTopics(cached.topics); setTopicLevels(cached.topicLevels);
       setCatalogueOffline(!navigator.onLine);
     }
     const load=async()=>{
@@ -290,6 +287,9 @@ function ManagedLessonsScreen({ isDirector = false, canManage = false }: { isDir
         if (!cached) throw new Error("Connect once to download the lesson catalogue. After that, lesson topics and subtopics will open without data.");
         return;
       }
+      // Reuse recently refreshed metadata when learners switch tabs repeatedly.
+      // Stale catalogues are refreshed in the background; cached topics remain usable.
+      if (cached && Date.now() - cached.savedAt < 2 * 60 * 1000) return;
       if(!supabase) throw new Error("Lessons service is unavailable.");
       const [topicResult,levelResult,videoResult,linkResult]=await Promise.all([
         supabase.from("mc_lesson_topics").select("id,title,parent_topic_id,description,is_published,sort_order").eq("is_published",true).order("sort_order").order("title"),
@@ -308,7 +308,7 @@ function ManagedLessonsScreen({ isDirector = false, canManage = false }: { isDir
       const publishedLinks=((linkResult.data||[]) as Array<{video_id:string;topic_id:string}>).filter(link=>videoIds.has(link.video_id));
       const nextCache: LessonCatalogueCache = { savedAt: Date.now(), topics: publishedTopics, videos: publishedVideos, topicLevels: (levelResult.data||[]) as Array<{topic_id:string;academic_level:number}>, videoTopics: publishedLinks };
       try { localStorage.setItem(LESSON_CATALOGUE_CACHE_KEY, JSON.stringify(nextCache)); } catch { /* App still works online if device storage is full. */ }
-      setTopics(publishedTopics); setTopicLevels(nextCache.topicLevels); setVideos(publishedVideos); setVideoTopics(publishedLinks);
+      setTopics(publishedTopics); setTopicLevels(nextCache.topicLevels);
       setCatalogueOffline(false); setError("");
     };
     void load().catch((e: unknown) => {
@@ -348,7 +348,6 @@ function ManagedLessonsScreen({ isDirector = false, canManage = false }: { isDir
   const children=chosen?visible.filter(x=>x.parent_topic_id===chosen.id):[];
   const curriculumSections=visible.filter(x=>!x.parent_topic_id);
   const allCurriculumTopics=curriculumSections.flatMap(section=>visible.filter(x=>x.parent_topic_id===section.id));
-  const parentTopic=chosen?.parent_topic_id?visible.find(x=>x.id===chosen.parent_topic_id):undefined;
   const toggleTopicPublished = async (item: ManagedTopic) => {
     if (!isDirector || !supabase) return;
     setSavingTopic(item.id);
