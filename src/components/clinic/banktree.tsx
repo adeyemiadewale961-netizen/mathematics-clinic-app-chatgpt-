@@ -406,14 +406,14 @@ function ManagedLessonsScreen({ isDirector = false, canManage = false }: { isDir
       </div>
     </>:<>
       <Btn tone="ghost" onClick={()=>{const parent=visible.find(x=>x.id===chosen.parent_topic_id);setSelectedTopic(parent?.id??"");}}>Back</Btn>
-      <div className="rounded-2xl border-[4px] border-white bg-white p-3 shadow-lg">
-        <p className="text-[10px] font-extrabold uppercase tracking-[0.16em] text-slate-600">Topic heading</p>
-        <h3 className="mt-1 flex items-center gap-2 text-lg font-extrabold text-slate-950"><span className="rounded-lg bg-slate-900 px-2 py-1 text-sm text-white">{curriculumNumber(chosen)}</span><span>{chosen.title}</span></h3>
+      <div className="rounded-xl border border-clinic/30 bg-clinic/10 px-4 py-3">
+        <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-muted">Topic</p>
+        <h3 className="mt-1 flex items-start gap-3 text-xl font-extrabold text-ink"><span className="shrink-0 rounded-lg bg-slate-900 px-2 py-1 text-sm font-extrabold text-white">{curriculumNumber(chosen)}</span><span>{chosen.title}</span></h3>
       </div>{definition(chosen)}
       {children.map(item=>{
         const grandchildren=visible.filter(child=>child.parent_topic_id===item.id);
         return <div key={item.id} className="rounded-xl border border-line bg-card px-4 py-3 text-left shadow-sm">
-          <button type="button" className="w-full text-left" onClick={()=>setSelectedTopic(item.id)}><span className="flex items-center gap-2"><b className="rounded-lg bg-slate-900 px-2 py-1 text-xs font-extrabold text-white">{curriculumNumber(item)}</b><span className="font-bold text-ink">{item.title}</span></span><span className="mt-2 block text-xs font-semibold text-muted">{grandchildren.length?"Open subtopics":"Open lesson"}</span></button>
+          <button type="button" className="w-full text-left" onClick={()=>setSelectedTopic(item.id)}><span className="flex items-start gap-3"><b className="w-9 shrink-0 rounded-lg bg-slate-900 px-2 py-1 text-center text-xs font-extrabold text-white">{curriculumNumber(item)}</b><span className="font-medium text-ink">{item.title}</span></span><span className="mt-2 block text-xs font-semibold text-muted">{grandchildren.length?"Open subtopics":"Open lesson"}</span></button>
           {definition(item)}
           {isDirector ? <div className="mt-2 flex flex-wrap items-center gap-2 text-xs"><Btn tone="ghost" disabled={savingTopic===item.id} onClick={()=>void toggleTopicPublished(item)}>{item.is_published ? "Hide topic" : "Show topic"}</Btn>{[1,2,3].map(n=><label key={n} className="flex items-center gap-1"><input type="checkbox" checked={topicLevels.some(x=>x.topic_id===item.id && x.academic_level===n)} onChange={e=>void toggleTopicLevel(item.id,n,e.target.checked)}/>L{n}</label>)}</div> : null}
         </div>;
@@ -769,7 +769,7 @@ function LessonUnitsPanel({topicId,topicTitle,canEdit,canUnlockSolutions}:{topic
     for(const item of defaults) if(!rows.some(row=>row.unit_type===item.unit_type&&(item.unit_type==="introduction"||row.lesson_number===item.lesson_number))) merged.push(item);
     merged.sort((a,b)=>a.sort_order-b.sort_order);
     setUnits(merged);
-    setSelected(current=>current?merged.find(x=>x.id===current.id)||null:merged.find(x=>x.unit_type==="introduction")||merged[0]||null);
+    setSelected(current=>current?merged.find(x=>x.id===current.id)||null:null);
   },[topicId]);
   useEffect(()=>{void load().catch(e=>setError(e.message||"Lessons could not be loaded."));},[load]);
   useEffect(()=>{
@@ -877,7 +877,7 @@ function LessonUnitsPanel({topicId,topicTitle,canEdit,canUnlockSolutions}:{topic
   const stopVoiceNote=()=>{if(mediaRecorder.current&&mediaRecorder.current.state!=="inactive")mediaRecorder.current.stop();};
   useEffect(()=>()=>{if(mediaRecorder.current&&mediaRecorder.current.state!=="inactive")mediaRecorder.current.stop();recordingStream.current?.getTracks().forEach(track=>track.stop());},[]);
   const shareLesson=async()=>{
-    const url=selectedId? "https://youtu.be/"+selectedId : window.location.href;
+    const url=window.location.href;
     const data={title:selected?.title||topicTitle,text:"Mathematics Clinic lesson: "+(selected?.title||topicTitle),url};
     try{if(navigator.share)await navigator.share(data);else{await navigator.clipboard.writeText(url);setMessage("Lesson link copied.");}}catch{/* Share sheet dismissed. */}
   };
@@ -904,18 +904,19 @@ function LessonUnitsPanel({topicId,topicTitle,canEdit,canUnlockSolutions}:{topic
   >
     <div><h4 className="font-bold">Lessons · {topicTitle}</h4><p className="text-xs text-muted">Each Introduction and numbered lesson has its own video, audio attachment and Try This classwork.</p></div>
     {error?<p role="alert" className="text-sm text-miss">{error}</p>:null}{message?<p role="status" className="text-sm text-clinic">{message}</p>:null}
-    <div className="flex flex-col gap-0 rounded-lg border-y-4 border-black">
+    {!selected?<div className="flex flex-col gap-0 rounded-lg border-y-4 border-black">
       {units.filter(x=>canEdit||x.is_published).map(unit=><button key={unit.id} onClick={()=>edit(unit)} className={"w-full border-b-2 border-slate-300 px-3 py-3 text-left text-sm "+(selected?.id===unit.id?"bg-black text-white":"bg-card text-ink")}><span className="block font-bold">{unit.unit_type==="introduction"?"Introduction":"Lesson "+unit.lesson_number}</span>{unit.youtube_video_id?<span className={"mt-1 block text-xs "+(selected?.id===unit.id?"text-slate-200":"text-muted")}>{(watchCounts[unit.youtube_video_id]||0)>0?"Watched "+watchCounts[unit.youtube_video_id]+" "+(watchCounts[unit.youtube_video_id]===1?"time":"times"):"Not fully watched yet"}</span>:null}</button>)}
       {canEdit?<button onClick={reset} className="w-full border-b-2 border-black border-dashed px-3 py-3 text-left text-sm font-semibold">+ Add lesson</button>:null}
-    </div>
-    {selected&&!canEdit&&!selected.is_published?null:selected?<div className="grid gap-3 lg:grid-cols-[minmax(0,1.6fr)_minmax(280px,1fr)]">
+    </div>:<div className="space-y-3">
+      <Btn tone="ghost" onClick={()=>setSelected(null)}>← Back to lessons</Btn>
+      <h5 className="text-lg font-extrabold">{selected.title}</h5>
+      {selected&&!canEdit&&!selected.is_published?null:<div className="grid gap-3 lg:grid-cols-[minmax(0,1.6fr)_minmax(280px,1fr)]">
       <div className="space-y-3">
         {audioPosition==="before"&&selected.audio_path&&audioUrl?<div className="rounded-xl border border-line bg-card p-3"><p className="mb-2 text-sm font-semibold">Audio attachment</p><audio controls preload="metadata" className="w-full" src={audioUrl}/></div>:null}
         <div ref={playerFrame} className="overflow-hidden rounded-xl border-2 border-clinic bg-black">
           {selectedId?<iframe className="aspect-video w-full" title={selected.title} src={"https://www.youtube-nocookie.com/embed/"+selectedId+"?rel=0&playsinline=1"} allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowFullScreen/>:selected.video_url?<video className="aspect-video w-full bg-black" controls playsInline src={selected.video_url}/>:<div className="flex aspect-video items-center justify-center text-sm text-white">Video will appear here when added.</div>}
         </div>
         <div className="flex flex-wrap gap-2">
-          {selectedId?<Btn onClick={()=>push({name:"video",youtubeId:selectedId,title:selected.title})}>Open full lesson player</Btn>:null}
           <Btn tone="ghost" onClick={()=>void toggleFullscreen()}>Full screen</Btn>
           <Btn tone="ghost" onClick={()=>void shareLesson()}>Share lesson</Btn>
         </div>
@@ -923,14 +924,11 @@ function LessonUnitsPanel({topicId,topicTitle,canEdit,canUnlockSolutions}:{topic
         {selected.audio_path&&!audioUrl?<p className="text-xs text-muted">Loading secure audio attachment…</p>:null}
         {audio?<p className="rounded-lg bg-mist p-2 text-xs text-clinic">New voice note / audio attachment ready to save with this lesson.</p>:null}
       </div>
-      <div className="space-y-3">
-        <div className="rounded-xl border border-line bg-card p-3">
-          <h5 className="font-bold">{selected.classwork_title||"Classwork"}</h5>
-          <p className="mt-2 whitespace-pre-wrap text-sm">{selected.classwork_content||"Choose a Question Bank item below or add classwork for this lesson."}</p>
-        </div>
-        <LessonQuestionBankLinks lessonUnitId={selected.id.startsWith("virtual:")?"":selected.id} topicTitle={topicTitle} canEdit={canEdit} canUnlockSolutions={canUnlockSolutions}/>
+      <div className="flex flex-col items-end gap-3">
+        {(selected.classwork_content||selected.classwork_title)?<div className="max-w-[92%] self-end rounded-2xl rounded-br-sm bg-clinic px-4 py-3 text-white shadow-sm"><h5 className="font-bold">{selected.classwork_title||"Classwork"}</h5><p className="mt-2 whitespace-pre-wrap text-sm">{selected.classwork_content}</p></div>:null}
+        {canEdit?<details className="w-full rounded-xl border border-line p-3"><summary className="cursor-pointer text-sm font-semibold">Director: attach Question Bank classwork</summary><LessonQuestionBankLinks lessonUnitId={selected.id.startsWith("virtual:")?"":selected.id} topicTitle={topicTitle} canEdit={canEdit} canUnlockSolutions={false}/></details>:null}
       </div>
-    </div>:!canEdit?<p className="text-sm text-muted">No published Introduction or lessons are available for this topic yet.</p>:null}
+    </div>:null}</div>
     {canEdit?<details className="rounded-lg border border-line p-3" open={!selected||!selected.id||selected.id.startsWith("virtual:")}>
       <summary className="cursor-pointer text-sm font-semibold">{selected?.id?"Edit selected lesson":"Create / edit lesson content"}</summary>
       <div className="mt-3 grid gap-2 sm:grid-cols-2">
