@@ -932,7 +932,7 @@ function LessonUnitsPanel({topicId,topicTitle,canEdit,canUnlockSolutions}:{topic
         <LessonQuestionBankLinks lessonUnitId={selected.id.startsWith("virtual:")?"":selected.id} topicTitle={topicTitle} canEdit={canEdit} canUnlockSolutions={canUnlockSolutions}/>
       </div>
     </div>:!canEdit?<p className="text-sm text-muted">No published Introduction or lessons are available for this topic yet.</p>:null}
-    {canEdit?<details className="rounded-lg border border-line p-3" open={!selected||!selected.id}>
+    {canEdit?<details className="rounded-lg border border-line p-3" open={!selected||!selected.id||selected.id.startsWith("virtual:")}>
       <summary className="cursor-pointer text-sm font-semibold">{selected?.id?"Edit selected lesson":"Create / edit lesson content"}</summary>
       <div className="mt-3 grid gap-2 sm:grid-cols-2">
         <label className="text-xs text-muted">Content type<select className="mt-1 w-full rounded-lg border border-line bg-card p-2 text-sm" value={kind} onChange={e=>{const v=e.target.value as "introduction"|"lesson";setKind(v);if(v==="introduction"){setNumber("");setTitle("Introduction");}else{const n=String(Math.max(0,...units.map(x=>x.lesson_number||0))+1);setNumber(n);setTitle("Lesson "+n);}}}><option value="introduction">Introduction</option><option value="lesson">Numbered lesson</option></select></label>
@@ -946,7 +946,7 @@ function LessonUnitsPanel({topicId,topicTitle,canEdit,canUnlockSolutions}:{topic
         <label className="text-xs text-muted sm:col-span-2">Classwork heading<input className="mt-1 w-full rounded-lg border border-line bg-card p-2 text-sm" value={classworkTitle} onChange={e=>setClassworkTitle(e.target.value)}/></label>
         <label className="text-xs text-muted sm:col-span-2">Classwork / Try This<textarea className="mt-1 min-h-28 w-full rounded-lg border border-line bg-card p-3 text-sm" value={classwork} onChange={e=>setClasswork(e.target.value)} placeholder="Write the classwork questions and instructions for this lesson."/></label>
       </div>
-      <div className="mt-3 flex flex-wrap gap-2"><Btn disabled={busy} onClick={()=>void save()}>{busy?"Saving…":"Save lesson"}</Btn>{selected?<><Btn tone="ghost" disabled={busy} onClick={()=>void publish(selected)}>{selected.is_published?"Unpublish":"Publish"}</Btn><Btn tone="miss" disabled={busy} onClick={()=>void remove(selected)}>Delete</Btn></>:null}</div>
+      <div className="mt-3 flex flex-wrap gap-2"><Btn disabled={busy} onClick={()=>void save()}>{busy?"Saving…":"Save lesson"}</Btn>{selected?.id&&!selected.id.startsWith("virtual:")?<><Btn tone="ghost" disabled={busy} onClick={()=>void publish(selected)}>{selected.is_published?"Unpublish":"Publish"}</Btn><Btn tone="miss" disabled={busy} onClick={()=>void remove(selected)}>Delete</Btn></>:null}</div>
     </details>:null}
   </section>;
 }
