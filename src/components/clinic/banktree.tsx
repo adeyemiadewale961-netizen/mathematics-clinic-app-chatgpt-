@@ -914,7 +914,7 @@ function LessonUnitsPanel({topicId,topicTitle,canEdit,canUnlockSolutions}:{topic
       <div className="space-y-3">
         {audioPosition==="before"&&selected.audio_path&&audioUrl?<div className="rounded-xl border border-line bg-card p-3"><p className="mb-2 text-sm font-semibold">Audio attachment</p><audio controls preload="metadata" className="w-full" src={audioUrl}/></div>:null}
         <div ref={playerFrame} className="overflow-hidden rounded-xl border-2 border-clinic bg-black">
-          {selectedId?<iframe className="aspect-video w-full" title={selected.title} src={"https://www.youtube-nocookie.com/embed/"+selectedId+"?rel=0&playsinline=1"} allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowFullScreen/>:selected.video_url?<video className="aspect-video w-full bg-black" controls playsInline src={selected.video_url}/>:<div className="flex aspect-video items-center justify-center text-sm text-white">Video will appear here when added.</div>}
+          {selectedId?<iframe className="aspect-video w-full" title={selected.title} src={"https://www.youtube-nocookie.com/embed/"+selectedId+"?rel=0&playsinline=1&modestbranding=1"} sandbox="allow-scripts allow-same-origin allow-presentation" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowFullScreen/>:selected.video_url?<video className="aspect-video w-full bg-black" controls playsInline src={selected.video_url}/>:<div className="flex aspect-video items-center justify-center text-sm text-white">Video will appear here when added.</div>}
         </div>
         <div className="flex flex-wrap gap-2">
           <Btn tone="ghost" onClick={()=>void toggleFullscreen()}>Full screen</Btn>
