@@ -1,0 +1,20 @@
+{
+  "id": "./",
+  "name": "Mathematics Clinic",
+  "short_name": "Mathematics Clinic",
+  "description": "Mathematics Clinic refreshes memory, builds mastery, and challenges learners across three academic levels.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#ffffff",
+  "theme_color": "#0c2461",
+  "icons": [
+    {
+      "src": "./icons/mathematics-clinic-logo.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
