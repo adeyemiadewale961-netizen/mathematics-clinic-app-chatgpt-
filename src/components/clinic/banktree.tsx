@@ -239,7 +239,7 @@ function ManagedLessonsScreen({ isDirector = false, canManage = false }: { isDir
   const [videoTopics,setVideoTopics]=useState<Array<{video_id:string;topic_id:string}>>([]);
   const [selectedLevel,setSelectedLevel]=useState<number>(me?.level??1);
   const [selectedTopic,setSelectedTopic]=useState("");
-  const [showAllTopics,setShowAllTopics]=useState(false);
+  const [showAllTopics,setShowAllTopics]=useState(true);
   const [error,setError]=useState("");
   const [catalogueOffline,setCatalogueOffline]=useState(false);
   const [directorToolsOpen,setDirectorToolsOpen]=useState(false);
@@ -397,26 +397,13 @@ function ManagedLessonsScreen({ isDirector = false, canManage = false }: { isDir
       <div>
         <div className="flex flex-nowrap gap-2 overflow-x-auto pb-1">{allowedLevels.map(n=><Btn key={n} tone={selectedLevel===n?"clinic":"ghost"} onClick={()=>{setSelectedLevel(n);setSelectedTopic("");}}>Level {n}</Btn>)}</div>
       </div>
-      <div className="grid grid-cols-2 gap-2 rounded-xl bg-mist p-1" role="tablist" aria-label="Lesson view">
-        <button type="button" role="tab" aria-selected={!showAllTopics} onClick={()=>{setShowAllTopics(false);setSelectedTopic("");}} className={`min-h-11 rounded-lg px-3 text-sm font-bold ${!showAllTopics?"bg-clinic text-white shadow-sm":"text-ink"}`}>Sections</button>
-        <button type="button" role="tab" aria-selected={showAllTopics} onClick={()=>{setShowAllTopics(true);setSelectedTopic("");}} className={`min-h-11 rounded-lg px-3 text-sm font-bold ${showAllTopics?"bg-clinic text-white shadow-sm":"text-ink"}`}>All Topics</button>
-      </div>
-      {showAllTopics ? <div className="space-y-2">
-        {allCurriculumTopics.map((item,index)=><button key={item.id} type="button" className="w-full rounded-xl border border-line bg-card px-4 py-3 text-left" onClick={()=>{setSelectedTopic(item.id);setShowAllTopics(false);}}>
+      <div className="space-y-2">
+        <p className="text-sm font-semibold text-muted">All Topics</p>
+        {allCurriculumTopics.map((item,index)=><button key={item.id} type="button" className="w-full rounded-xl border border-line bg-card px-4 py-3 text-left" onClick={()=>{setSelectedTopic(item.id);}}>
           <span className="font-bold">{index+1}. {item.title}</span>
-          <span className="mt-1 block text-xs text-muted">{curriculumSections.find(section=>section.id===item.parent_topic_id)?.title}</span>
         </button>)}
         {!allCurriculumTopics.length?<p className="rounded-xl border border-line p-3 text-sm text-muted">No published topics are available for this level yet.</p>:null}
-      </div> : <div className="space-y-2">
-      {visible.filter(x=>!x.parent_topic_id).map((item,index)=>{
-        // Section 1 is the director's own introductory section. Curriculum references
-        // begin with the next section, so Section 2 maps to Reference 1.
-        const sectionNumber = index + 1;
-        const referenceNumber = sectionNumber - 1;
-        return <div key={item.id} className="w-full rounded-xl border border-line bg-card p-3"><button className="w-full text-left" onClick={()=>setSelectedTopic(item.id)}><b className="font-bold">Section {sectionNumber}. {item.title}</b>{sectionNumber > 1 ? <span className="mt-1 block text-xs text-muted">Curriculum Section Reference {referenceNumber}</span> : null}</button>{definition(item)}{isDirector ? <div className="mt-2 flex flex-wrap items-center gap-2 text-xs"><Btn tone="ghost" disabled={savingTopic===item.id} onClick={()=>void toggleTopicPublished(item)}>{item.is_published ? "Hide section" : "Show section"}</Btn>{[1,2,3].map(n=><label key={n} className="flex items-center gap-1"><input type="checkbox" checked={topicLevels.some(x=>x.topic_id===item.id && x.academic_level===n)} onChange={e=>void toggleTopicLevel(item.id,n,e.target.checked)}/>L{n}</label>)}</div> : null}</div>;
-      })}
-      {!visible.length?<p className="rounded-xl border border-line p-3 text-sm text-muted">No lessons have been published for this level yet.</p>:null}
-      </div>}
+      </div>
     </>:<>
       <Btn tone="ghost" onClick={()=>{const parent=visible.find(x=>x.id===chosen.parent_topic_id);setSelectedTopic(parent?.id??"");}}>Back</Btn>
       <div className="rounded-2xl border-[4px] border-white bg-white p-3 shadow-lg">
@@ -743,7 +730,7 @@ export function BankDesk() {
 type LessonUnit = {
   id: string; topic_id: string; unit_type: "introduction" | "lesson"; lesson_number: number | null;
   title: string; youtube_video_id: string | null; video_url: string | null; audio_path: string | null;
-  classwork_title: string; classwork_content: string; sort_order: number; is_published: boolean;
+  classwork_title: string; classwork_content: string; sort_order: number; is_published: boolean; audio_position?: "before"|"after";
 };
 function LessonUnitsPanel({topicId,topicTitle,canEdit,canUnlockSolutions}:{topicId:string;topicTitle:string;canEdit:boolean;canUnlockSolutions:boolean}) {
   const push=useClinic(s=>s.push);
@@ -751,6 +738,12 @@ function LessonUnitsPanel({topicId,topicTitle,canEdit,canUnlockSolutions}:{topic
   const [selected,setSelected]=useState<LessonUnit|null>(null);
   const [watchCounts,setWatchCounts]=useState<Record<string,number>>({});
   const swipeStart=useRef<{x:number;y:number}|null>(null);
+  const mediaRecorder=useRef<MediaRecorder|null>(null);
+  const recordingStream=useRef<MediaStream|null>(null);
+  const recordingChunks=useRef<Blob[]>([]);
+  const [recording,setRecording]=useState(false);
+  const [audioPosition,setAudioPosition]=useState<"before"|"after">("after");
+  const playerFrame=useRef<HTMLDivElement|null>(null);
   const [kind,setKind]=useState<"introduction"|"lesson">("introduction");
   const [number,setNumber]=useState("1");
   const [title,setTitle]=useState("Introduction");
@@ -768,8 +761,15 @@ function LessonUnitsPanel({topicId,topicTitle,canEdit,canUnlockSolutions}:{topic
     const {data,error}=await supabase.from("mc_lesson_units").select("*").eq("topic_id",topicId).order("sort_order").order("lesson_number");
     if(error)throw error;
     const rows=(data||[]) as LessonUnit[];
-    setUnits(rows);
-    setSelected(current=>current?rows.find(x=>x.id===current.id)||null:rows.find(x=>x.unit_type==="introduction"&&x.is_published)||rows.find(x=>x.is_published)||null);
+    const defaults: LessonUnit[] = [
+      {id:"virtual:introduction",topic_id:topicId,unit_type:"introduction",lesson_number:null,title:"Introduction",youtube_video_id:null,video_url:null,audio_path:null,classwork_title:"Classwork",classwork_content:"",sort_order:0,is_published:true,audio_position:"after"},
+      ...[1,2,3].map(n=>({id:"virtual:lesson:"+n,topic_id:topicId,unit_type:"lesson" as const,lesson_number:n,title:"Lesson "+n,youtube_video_id:null,video_url:null,audio_path:null,classwork_title:"Classwork",classwork_content:"",sort_order:n*100,is_published:true,audio_position:"after" as const}))
+    ];
+    const merged=[...rows];
+    for(const item of defaults) if(!rows.some(row=>row.unit_type===item.unit_type&&(item.unit_type==="introduction"||row.lesson_number===item.lesson_number))) merged.push(item);
+    merged.sort((a,b)=>a.sort_order-b.sort_order);
+    setUnits(merged);
+    setSelected(current=>current?merged.find(x=>x.id===current.id)||null:merged.find(x=>x.unit_type==="introduction")||merged[0]||null);
   },[topicId]);
   useEffect(()=>{void load().catch(e=>setError(e.message||"Lessons could not be loaded."));},[load]);
   useEffect(()=>{
@@ -800,6 +800,7 @@ function LessonUnitsPanel({topicId,topicTitle,canEdit,canUnlockSolutions}:{topic
     setSelected(unit);setKind(unit.unit_type);setNumber(String(unit.lesson_number||1));setTitle(unit.title);
     setYoutube(unit.youtube_video_id||"");setVideo(unit.video_url||"");setClassworkTitle(unit.classwork_title||"Try This");setClasswork(unit.classwork_content||"");
     setAudio(null);
+    setAudioPosition(unit.audio_position==="before"?"before":"after");
   };
   const swipeUnit=(direction:number)=>{
     const available=units.filter(unit=>canEdit||unit.is_published);
@@ -811,7 +812,7 @@ function LessonUnitsPanel({topicId,topicTitle,canEdit,canUnlockSolutions}:{topic
   const reset=()=>{
     setSelected(null);setKind("lesson");setNumber(String(Math.max(0,...units.map(x=>x.lesson_number||0))+1));
     setTitle("Lesson "+(Math.max(0,...units.map(x=>x.lesson_number||0))+1));setYoutube("");setVideo("");
-    setClassworkTitle("Try This");setClasswork("");setAudio(null);
+    setClassworkTitle("Try This");setClasswork("");setAudio(null);setAudioPosition("after");
   };
   const save=async()=>{
     if(!supabase)return;
@@ -829,9 +830,10 @@ function LessonUnitsPanel({topicId,topicTitle,canEdit,canUnlockSolutions}:{topic
       const unitType=kind;
       const lessonNo=unitType==="lesson"?Number(number):null;
       if(unitType==="lesson"&&(!Number.isInteger(lessonNo)||!lessonNo||lessonNo<1))throw new Error("Enter a valid lesson number.");
-      const payload={topic_id:topicId,unit_type:unitType,lesson_number:lessonNo,title:title.trim()||(unitType==="introduction"?"Introduction":"Lesson "+lessonNo),youtube_video_id:youtube.trim()||null,video_url:video.trim()||null,audio_path:audioPath,classwork_title:classworkTitle.trim()||"Try This",classwork_content:classwork,sort_order:unitType==="introduction"?0:(lessonNo||1)*100,created_by:auth.user.id};
-      const result=selected
-        ? await supabase.from("mc_lesson_units").update(payload).eq("id",selected.id).select("*").single()
+      const payload={topic_id:topicId,unit_type:unitType,lesson_number:lessonNo,title:title.trim()||(unitType==="introduction"?"Introduction":"Lesson "+lessonNo),youtube_video_id:youtube.trim()||null,video_url:video.trim()||null,audio_path:audioPath,audio_position:audioPosition,classwork_title:classworkTitle.trim()||"Try This",classwork_content:classwork,sort_order:unitType==="introduction"?0:(lessonNo||1)*100,created_by:auth.user.id};
+      const existingId=selected?.id&&!selected.id.startsWith("virtual:")?selected.id:null;
+      const result=existingId
+        ? await supabase.from("mc_lesson_units").update(payload).eq("id",existingId).select("*").single()
         : await supabase.from("mc_lesson_units").insert(payload).select("*").single();
       if(result.error)throw result.error;
       await load();setSelected(result.data as LessonUnit);setMessage("Lesson content saved. Publish it when ready.");setAudio(null);
@@ -853,6 +855,37 @@ function LessonUnitsPanel({topicId,topicTitle,canEdit,canUnlockSolutions}:{topic
     setBusy(false);
   };
   const embedId=(value:string)=>/^[A-Za-z0-9_-]{11}$/.test(value.trim())?value.trim():value.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?v=|embed\/|shorts\/))([A-Za-z0-9_-]{11})/)?.[1]||"";
+  const startVoiceNote=async()=>{
+    if(!navigator.mediaDevices?.getUserMedia||typeof MediaRecorder==="undefined"){setError("Voice recording is not supported by this browser.");return;}
+    try{
+      const stream=await navigator.mediaDevices.getUserMedia({audio:true});
+      recordingStream.current=stream;recordingChunks.current=[];
+      const recorder=new MediaRecorder(stream);
+      mediaRecorder.current=recorder;
+      recorder.ondataavailable=event=>{if(event.data.size)recordingChunks.current.push(event.data);};
+      recorder.onstop=()=>{
+        const blob=new Blob(recordingChunks.current,{type:recorder.mimeType||"audio/webm"});
+        const ext=blob.type.includes("ogg")?"ogg":blob.type.includes("mp4")?"m4a":"webm";
+        setAudio(new File([blob],"lesson-voice-note-"+Date.now()+"."+ext,{type:blob.type}));
+        stream.getTracks().forEach(track=>track.stop());
+        recordingStream.current=null;mediaRecorder.current=null;setRecording(false);
+        setMessage("Voice note recorded. Save lesson to store it securely.");
+      };
+      recorder.start();setRecording(true);setError("");setMessage("Recording voice note…");
+    }catch(error){setError(error instanceof Error?error.message:"Microphone access was not granted.");}
+  };
+  const stopVoiceNote=()=>{if(mediaRecorder.current&&mediaRecorder.current.state!=="inactive")mediaRecorder.current.stop();};
+  useEffect(()=>()=>{if(mediaRecorder.current&&mediaRecorder.current.state!=="inactive")mediaRecorder.current.stop();recordingStream.current?.getTracks().forEach(track=>track.stop());},[]);
+  const shareLesson=async()=>{
+    const url=selectedId? "https://youtu.be/"+selectedId : window.location.href;
+    const data={title:selected?.title||topicTitle,text:"Mathematics Clinic lesson: "+(selected?.title||topicTitle),url};
+    try{if(navigator.share)await navigator.share(data);else{await navigator.clipboard.writeText(url);setMessage("Lesson link copied.");}}catch{/* Share sheet dismissed. */}
+  };
+  const toggleFullscreen=async()=>{
+    const node=playerFrame.current;
+    if(!node)return;
+    try{if(document.fullscreenElement)await document.exitFullscreen();else await node.requestFullscreen();}catch{setError("Full-screen mode is not available in this browser.");}
+  };
   const selectedId=selected?.youtube_video_id||embedId(youtube);
   return <section
     className="mt-4 space-y-3 rounded-xl border border-clinic border-t-4 border-t-black p-3"
@@ -875,18 +908,30 @@ function LessonUnitsPanel({topicId,topicTitle,canEdit,canUnlockSolutions}:{topic
       {units.filter(x=>canEdit||x.is_published).map(unit=><button key={unit.id} onClick={()=>edit(unit)} className={"w-full border-b-2 border-slate-300 px-3 py-3 text-left text-sm "+(selected?.id===unit.id?"bg-black text-white":"bg-card text-ink")}><span className="block font-bold">{unit.unit_type==="introduction"?"Introduction":"Lesson "+unit.lesson_number}</span>{unit.youtube_video_id?<span className={"mt-1 block text-xs "+(selected?.id===unit.id?"text-slate-200":"text-muted")}>{(watchCounts[unit.youtube_video_id]||0)>0?"Watched "+watchCounts[unit.youtube_video_id]+" "+(watchCounts[unit.youtube_video_id]===1?"time":"times"):"Not fully watched yet"}</span>:null}</button>)}
       {canEdit?<button onClick={reset} className="w-full border-b-2 border-black border-dashed px-3 py-3 text-left text-sm font-semibold">+ Add lesson</button>:null}
     </div>
-    {selected&&!canEdit&&!selected.is_published?null:selected?<div className="grid gap-3 lg:grid-cols-[minmax(0,1.6fr)_minmax(260px,1fr)]">
+    {selected&&!canEdit&&!selected.is_published?null:selected?<div className="grid gap-3 lg:grid-cols-[minmax(0,1.6fr)_minmax(280px,1fr)]">
       <div className="space-y-3">
-        {selectedId?<div className="rounded-xl border-2 border-clinic bg-mist p-3"><p className="text-sm font-bold">{(watchCounts[selectedId]||0)>0?"Watched "+watchCounts[selectedId]+" "+(watchCounts[selectedId]===1?"time":"times"):"Not fully watched yet"}</p><p className="mt-1 text-xs text-muted">The lesson player records the 80% coin milestone and full-completion points.</p><Btn className="mt-3 w-full" onClick={()=>push({name:"video",youtubeId:selectedId,title:selected.title})}>Play lesson video</Btn></div>:selected.video_url?<video className="w-full rounded-xl bg-black" controls playsInline src={selected.video_url}/>:<div className="flex aspect-video items-center justify-center rounded-xl bg-mist text-sm text-muted">No video has been attached yet.</div>}
-        {selected.audio_path&&audioUrl?<div className="rounded-xl border border-line p-3"><p className="mb-2 text-sm font-semibold">Audio attachment</p><audio controls preload="metadata" className="w-full" src={audioUrl}/></div>:null}
+        {audioPosition==="before"&&selected.audio_path&&audioUrl?<div className="rounded-xl border border-line bg-card p-3"><p className="mb-2 text-sm font-semibold">Audio attachment</p><audio controls preload="metadata" className="w-full" src={audioUrl}/></div>:null}
+        <div ref={playerFrame} className="overflow-hidden rounded-xl border-2 border-clinic bg-black">
+          {selectedId?<iframe className="aspect-video w-full" title={selected.title} src={"https://www.youtube-nocookie.com/embed/"+selectedId+"?rel=0&playsinline=1"} allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowFullScreen/>:selected.video_url?<video className="aspect-video w-full bg-black" controls playsInline src={selected.video_url}/>:<div className="flex aspect-video items-center justify-center text-sm text-white">Video will appear here when added.</div>}
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {selectedId?<Btn onClick={()=>push({name:"video",youtubeId:selectedId,title:selected.title})}>Open full lesson player</Btn>:null}
+          <Btn tone="ghost" onClick={()=>void toggleFullscreen()}>Full screen</Btn>
+          <Btn tone="ghost" onClick={()=>void shareLesson()}>Share lesson</Btn>
+        </div>
+        {audioPosition==="after"&&selected.audio_path&&audioUrl?<div className="rounded-xl border border-line bg-card p-3"><p className="mb-2 text-sm font-semibold">Audio attachment</p><audio controls preload="metadata" className="w-full" src={audioUrl}/></div>:null}
+        {selected.audio_path&&!audioUrl?<p className="text-xs text-muted">Loading secure audio attachment…</p>:null}
+        {audio?<p className="rounded-lg bg-mist p-2 text-xs text-clinic">New voice note / audio attachment ready to save with this lesson.</p>:null}
       </div>
-      <div className="rounded-xl border border-line p-3">
-        <h5 className="font-bold">{selected.classwork_title||"Try This"}</h5>
-        <p className="mt-2 whitespace-pre-wrap text-sm">{selected.classwork_content||"Classwork will appear here when it is added."}</p>
+      <div className="space-y-3">
+        <div className="rounded-xl border border-line bg-card p-3">
+          <h5 className="font-bold">{selected.classwork_title||"Classwork"}</h5>
+          <p className="mt-2 whitespace-pre-wrap text-sm">{selected.classwork_content||"Choose a Question Bank item below or add classwork for this lesson."}</p>
+        </div>
+        <LessonQuestionBankLinks lessonUnitId={selected.id.startsWith("virtual:")?"":selected.id} topicTitle={topicTitle} canEdit={canEdit} canUnlockSolutions={canUnlockSolutions}/>
       </div>
-      <LessonQuestionBankLinks lessonUnitId={selected.id} canEdit={canEdit} canUnlockSolutions={canUnlockSolutions} />
     </div>:!canEdit?<p className="text-sm text-muted">No published Introduction or lessons are available for this topic yet.</p>:null}
-    {canEdit?<details className="rounded-lg border border-line p-3" open={!selected||!selected.id}>
+    {canEdit?<details className="rounded-lg border border-line p-3" open={!selected||!selected.id||selected.id.startsWith("virtual:")}>
       <summary className="cursor-pointer text-sm font-semibold">{selected?.id?"Edit selected lesson":"Create / edit lesson content"}</summary>
       <div className="mt-3 grid gap-2 sm:grid-cols-2">
         <label className="text-xs text-muted">Content type<select className="mt-1 w-full rounded-lg border border-line bg-card p-2 text-sm" value={kind} onChange={e=>{const v=e.target.value as "introduction"|"lesson";setKind(v);if(v==="introduction"){setNumber("");setTitle("Introduction");}else{const n=String(Math.max(0,...units.map(x=>x.lesson_number||0))+1);setNumber(n);setTitle("Lesson "+n);}}}><option value="introduction">Introduction</option><option value="lesson">Numbered lesson</option></select></label>
@@ -894,11 +939,13 @@ function LessonUnitsPanel({topicId,topicTitle,canEdit,canUnlockSolutions}:{topic
         <label className="text-xs text-muted sm:col-span-2">Display title<input className="mt-1 w-full rounded-lg border border-line bg-card p-2 text-sm" value={title} onChange={e=>setTitle(e.target.value)}/></label>
         <label className="text-xs text-muted sm:col-span-2">YouTube video URL or ID<input className="mt-1 w-full rounded-lg border border-line bg-card p-2 text-sm" value={youtube} onChange={e=>setYoutube(e.target.value)} placeholder="Paste the video already uploaded to your channel"/></label>
         <label className="text-xs text-muted sm:col-span-2">Or direct video URL<input className="mt-1 w-full rounded-lg border border-line bg-card p-2 text-sm" value={video} onChange={e=>setVideo(e.target.value)} placeholder="Optional MP4 URL"/></label>
+        <label className="text-xs text-muted sm:col-span-2">Audio attachment position<select className="mt-1 w-full rounded-lg border border-line bg-card p-2 text-sm" value={audioPosition} onChange={e=>setAudioPosition(e.target.value as "before"|"after")}><option value="before">Before the video</option><option value="after">After the video</option></select></label>
         <label className="text-xs text-muted sm:col-span-2">Audio attachment (MP3, M4A, WAV, OGG, AAC)<input className="mt-1 block w-full text-sm" type="file" accept="audio/*" onChange={e=>setAudio(e.target.files?.[0]||null)}/></label>
+        <div className="sm:col-span-2 rounded-xl border border-line p-3"><p className="text-sm font-semibold">Record a lesson voice note</p><p className="mt-1 text-xs text-muted">Record an explanation using your microphone, then save the lesson to upload it to the existing private lesson-audio storage.</p><div className="mt-2 flex gap-2">{recording?<Btn tone="miss" onClick={stopVoiceNote}>Stop recording</Btn>:<Btn tone="paper" onClick={()=>void startVoiceNote()}>Record voice note</Btn>}{audio?<Btn tone="ghost" onClick={()=>setAudio(null)}>Remove recording</Btn>:null}</div></div>
         <label className="text-xs text-muted sm:col-span-2">Classwork heading<input className="mt-1 w-full rounded-lg border border-line bg-card p-2 text-sm" value={classworkTitle} onChange={e=>setClassworkTitle(e.target.value)}/></label>
         <label className="text-xs text-muted sm:col-span-2">Classwork / Try This<textarea className="mt-1 min-h-28 w-full rounded-lg border border-line bg-card p-3 text-sm" value={classwork} onChange={e=>setClasswork(e.target.value)} placeholder="Write the classwork questions and instructions for this lesson."/></label>
       </div>
-      <div className="mt-3 flex flex-wrap gap-2"><Btn disabled={busy} onClick={()=>void save()}>{busy?"Saving…":"Save lesson"}</Btn>{selected?<><Btn tone="ghost" disabled={busy} onClick={()=>void publish(selected)}>{selected.is_published?"Unpublish":"Publish"}</Btn><Btn tone="miss" disabled={busy} onClick={()=>void remove(selected)}>Delete</Btn></>:null}</div>
+      <div className="mt-3 flex flex-wrap gap-2"><Btn disabled={busy} onClick={()=>void save()}>{busy?"Saving…":"Save lesson"}</Btn>{selected?.id&&!selected.id.startsWith("virtual:")?<><Btn tone="ghost" disabled={busy} onClick={()=>void publish(selected)}>{selected.is_published?"Unpublish":"Publish"}</Btn><Btn tone="miss" disabled={busy} onClick={()=>void remove(selected)}>Delete</Btn></>:null}</div>
     </details>:null}
   </section>;
 }

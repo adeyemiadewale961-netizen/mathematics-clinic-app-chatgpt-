@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - supabase-only-no-grok-no-vercel
+      - lesson-area-layout-2026-12-23
       - advert-audio-override
       - dmc-complete-work
       - cloudflare-workers-migration

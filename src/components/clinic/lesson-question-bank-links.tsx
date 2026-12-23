@@ -12,8 +12,8 @@ const youtubeEmbedUrl = (value: string) => {
   return id ? "https://www.youtube-nocookie.com/embed/" + id : value;
 };
 
-export function LessonQuestionBankLinks({ lessonUnitId, canEdit, canUnlockSolutions }: {
-  lessonUnitId: string; canEdit: boolean; canUnlockSolutions: boolean;
+export function LessonQuestionBankLinks({ lessonUnitId, topicTitle = "", canEdit, canUnlockSolutions }: {
+  lessonUnitId: string; topicTitle?: string; canEdit: boolean; canUnlockSolutions: boolean;
 }) {
   const [questions, setQuestions] = useState<BankQuestion[]>([]);
   const [bankTopicOptions, setBankTopicOptions] = useState<string[]>([]);
@@ -30,10 +30,10 @@ export function LessonQuestionBankLinks({ lessonUnitId, canEdit, canUnlockSoluti
 
   useEffect(() => {
     let active = true;
-    if (!supabase || !lessonUnitId) return;
+    if (!supabase) return;
     void (async () => {
       const [linkResult, questionResult] = await Promise.all([
-        supabase.from("mc_lesson_unit_questions").select("id,question_id,is_classwork,sort_order").eq("lesson_unit_id",lessonUnitId).order("sort_order"),
+        lessonUnitId ? supabase.from("mc_lesson_unit_questions").select("id,question_id,is_classwork,sort_order").eq("lesson_unit_id",lessonUnitId).order("sort_order") : Promise.resolve({data:[],error:null}),
         supabase.from("mc_question_bank").select("id,level,topic,subtopic,additional_topics,prompt,options,exam_type,exam_year").eq("status","approved").order("created_at",{ascending:false}).limit(1000),
       ]);
       if (linkResult.error) throw linkResult.error;
@@ -49,11 +49,13 @@ export function LessonQuestionBankLinks({ lessonUnitId, canEdit, canUnlockSoluti
         for (const extra of question.additional_topics ?? []) if (extra) topicNames.add(extra);
       }
       setBankTopicOptions([...topicNames].sort((a,b)=>a.localeCompare(b)));
+      const matchingTopic = candidateRows.filter(question => topicTitle && (question.subtopic?.trim().toLowerCase()===topicTitle.trim().toLowerCase() || question.topic.trim().toLowerCase()===topicTitle.trim().toLowerCase() || (question.additional_topics??[]).some(value=>value.trim().toLowerCase()===topicTitle.trim().toLowerCase())));
       const filtered = canEdit
-        ? candidateRows.filter((question) => !questionTopicFilter
-          || question.topic === questionTopicFilter
-          || question.subtopic === questionTopicFilter
-          || (question.additional_topics ?? []).includes(questionTopicFilter))
+        ? questionTopicFilter
+          ? candidateRows.filter((question) => question.topic === questionTopicFilter || question.subtopic === questionTopicFilter || (question.additional_topics ?? []).includes(questionTopicFilter))
+          : linkedRows.length
+            ? candidateRows.filter((question) => linkedIds.has(question.id))
+            : matchingTopic.length ? matchingTopic : candidateRows.slice(0,1)
         : candidateRows.filter((question)=>linkedIds.has(question.id));
       const visibleIds = canEdit ? filtered.map((question)=>question.id) : [...linkedIds];
       const solutionResult = canUnlockSolutions && !canEdit && visibleIds.length
@@ -64,11 +66,11 @@ export function LessonQuestionBankLinks({ lessonUnitId, canEdit, canUnlockSoluti
       setSolutionMeta(Object.fromEntries(meta.map((item)=>[item.question_id,item])));
       setQuestions(filtered);
       setLinks(linkedRows);
-      setSelected(linkedRows.map((row)=>row.question_id));
-      setClasswork(linkedRows.filter((row)=>row.is_classwork).map((row)=>row.question_id));
+      setSelected(linkedRows.length ? linkedRows.map((row)=>row.question_id) : current => current.length ? current : (canEdit && filtered.length ? [filtered[0].id] : []));
+      setClasswork(linkedRows.length ? linkedRows.filter((row)=>row.is_classwork).map((row)=>row.question_id) : canEdit && filtered.length ? [filtered[0].id] : []);
     })().catch((cause)=>{ if(active) setError(cause instanceof Error ? cause.message : "Lesson questions could not be loaded."); });
     return ()=>{active=false;};
-  },[lessonUnitId,canEdit,canUnlockSolutions,questionTopicFilter]);
+  },[lessonUnitId,topicTitle,canEdit,canUnlockSolutions,questionTopicFilter]);
 
   const visibleQuestions = useMemo(()=>questions.filter((question)=>canEdit || links.some((link)=>link.question_id===question.id)),[questions,links,canEdit]);
   const unlockWritten = async (questionId: string) => {
@@ -113,7 +115,6 @@ export function LessonQuestionBankLinks({ lessonUnitId, canEdit, canUnlockSoluti
     finally{setBusy(false);}
   };
 
-  if(!lessonUnitId)return null;
   if(!canEdit && !visibleQuestions.length)return null;
   return <section className="mt-3 rounded-xl border border-line p-3">
     <h5 className="font-semibold">{canEdit?"Attach Question Bank items":"Questions for this lesson"}</h5>
@@ -144,6 +145,6 @@ export function LessonQuestionBankLinks({ lessonUnitId, canEdit, canUnlockSoluti
       })}
       {!visibleQuestions.length?<p className="text-sm text-muted">No approved Question Bank questions match this topic yet.</p>:null}
     </div>
-    {canEdit?<Btn className="mt-3" disabled={busy||!selected.length} onClick={()=>void save()}>Save questions in this lesson</Btn>:null}
+    {canEdit?<Btn className="mt-3" disabled={busy||!lessonUnitId||!selected.length} onClick={()=>void save()}>{lessonUnitId?"Save questions in this lesson":"Save the lesson first to attach this question"}</Btn>:null}
   </section>;
 }
