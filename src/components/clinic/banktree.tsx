@@ -239,7 +239,7 @@ function ManagedLessonsScreen({ isDirector = false, canManage = false }: { isDir
   const [videoTopics,setVideoTopics]=useState<Array<{video_id:string;topic_id:string}>>([]);
   const [selectedLevel,setSelectedLevel]=useState<number>(me?.level??1);
   const [selectedTopic,setSelectedTopic]=useState("");
-  const [showAllTopics,setShowAllTopics]=useState(false);
+  const [showAllTopics,setShowAllTopics]=useState(true);
   const [error,setError]=useState("");
   const [catalogueOffline,setCatalogueOffline]=useState(false);
   const [directorToolsOpen,setDirectorToolsOpen]=useState(false);
@@ -397,26 +397,14 @@ function ManagedLessonsScreen({ isDirector = false, canManage = false }: { isDir
       <div>
         <div className="flex flex-nowrap gap-2 overflow-x-auto pb-1">{allowedLevels.map(n=><Btn key={n} tone={selectedLevel===n?"clinic":"ghost"} onClick={()=>{setSelectedLevel(n);setSelectedTopic("");}}>Level {n}</Btn>)}</div>
       </div>
-      <div className="grid grid-cols-2 gap-2 rounded-xl bg-mist p-1" role="tablist" aria-label="Lesson view">
-        <button type="button" role="tab" aria-selected={!showAllTopics} onClick={()=>{setShowAllTopics(false);setSelectedTopic("");}} className={`min-h-11 rounded-lg px-3 text-sm font-bold ${!showAllTopics?"bg-clinic text-white shadow-sm":"text-ink"}`}>Sections</button>
-        <button type="button" role="tab" aria-selected={showAllTopics} onClick={()=>{setShowAllTopics(true);setSelectedTopic("");}} className={`min-h-11 rounded-lg px-3 text-sm font-bold ${showAllTopics?"bg-clinic text-white shadow-sm":"text-ink"}`}>All Topics</button>
-      </div>
-      {showAllTopics ? <div className="space-y-2">
-        {allCurriculumTopics.map((item,index)=><button key={item.id} type="button" className="w-full rounded-xl border border-line bg-card px-4 py-3 text-left" onClick={()=>{setSelectedTopic(item.id);setShowAllTopics(false);}}>
+      <div className="space-y-2">
+        <p className="text-sm font-semibold text-muted">All Topics</p>
+        {allCurriculumTopics.map((item,index)=><button key={item.id} type="button" className="w-full rounded-xl border border-line bg-card px-4 py-3 text-left" onClick={()=>{setSelectedTopic(item.id);}}>
           <span className="font-bold">{index+1}. {item.title}</span>
           <span className="mt-1 block text-xs text-muted">{curriculumSections.find(section=>section.id===item.parent_topic_id)?.title}</span>
         </button>)}
         {!allCurriculumTopics.length?<p className="rounded-xl border border-line p-3 text-sm text-muted">No published topics are available for this level yet.</p>:null}
-      </div> : <div className="space-y-2">
-      {visible.filter(x=>!x.parent_topic_id).map((item,index)=>{
-        // Section 1 is the director's own introductory section. Curriculum references
-        // begin with the next section, so Section 2 maps to Reference 1.
-        const sectionNumber = index + 1;
-        const referenceNumber = sectionNumber - 1;
-        return <div key={item.id} className="w-full rounded-xl border border-line bg-card p-3"><button className="w-full text-left" onClick={()=>setSelectedTopic(item.id)}><b className="font-bold">Section {sectionNumber}. {item.title}</b>{sectionNumber > 1 ? <span className="mt-1 block text-xs text-muted">Curriculum Section Reference {referenceNumber}</span> : null}</button>{definition(item)}{isDirector ? <div className="mt-2 flex flex-wrap items-center gap-2 text-xs"><Btn tone="ghost" disabled={savingTopic===item.id} onClick={()=>void toggleTopicPublished(item)}>{item.is_published ? "Hide section" : "Show section"}</Btn>{[1,2,3].map(n=><label key={n} className="flex items-center gap-1"><input type="checkbox" checked={topicLevels.some(x=>x.topic_id===item.id && x.academic_level===n)} onChange={e=>void toggleTopicLevel(item.id,n,e.target.checked)}/>L{n}</label>)}</div> : null}</div>;
-      })}
-      {!visible.length?<p className="rounded-xl border border-line p-3 text-sm text-muted">No lessons have been published for this level yet.</p>:null}
-      </div>}
+      </div>
     </>:<>
       <Btn tone="ghost" onClick={()=>{const parent=visible.find(x=>x.id===chosen.parent_topic_id);setSelectedTopic(parent?.id??"");}}>Back</Btn>
       <div className="rounded-2xl border-[4px] border-white bg-white p-3 shadow-lg">
