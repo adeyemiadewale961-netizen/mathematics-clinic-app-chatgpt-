@@ -70,7 +70,7 @@ jobs:
             cd dist
             zip -qr ../release/mathematics-clinic-web-build.zip .
           else
-            echo "Expected .vercel/output or .output was not created by build:web"
+            echo "Expected .output or dist was not created by build:web"
             exit 1
           fi
 
