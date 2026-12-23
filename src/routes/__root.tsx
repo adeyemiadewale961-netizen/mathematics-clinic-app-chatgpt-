@@ -16,7 +16,6 @@ export const Route = createRootRoute({
     ],
     links: [
       { rel: "icon", type: "image/svg+xml", href: "/icons/mathematics-clinic-logo.svg" },
-      { rel: "apple-touch-icon", sizes: "512x512", href: "/icons/mathematics-clinic-logo.svg" },
       { rel: "manifest", href: "/manifest.webmanifest" },
       { rel: "stylesheet", href: appCss },
     ],
