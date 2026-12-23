@@ -739,6 +739,12 @@ function LessonUnitsPanel({topicId,topicTitle,canEdit,canUnlockSolutions}:{topic
   const [selected,setSelected]=useState<LessonUnit|null>(null);
   const [watchCounts,setWatchCounts]=useState<Record<string,number>>({});
   const swipeStart=useRef<{x:number;y:number}|null>(null);
+  const mediaRecorder=useRef<MediaRecorder|null>(null);
+  const recordingStream=useRef<MediaStream|null>(null);
+  const recordingChunks=useRef<Blob[]>([]);
+  const [recording,setRecording]=useState(false);
+  const [audioPosition,setAudioPosition]=useState<"before"|"after">("after");
+  const playerFrame=useRef<HTMLDivElement|null>(null);
   const [kind,setKind]=useState<"introduction"|"lesson">("introduction");
   const [number,setNumber]=useState("1");
   const [title,setTitle]=useState("Introduction");
@@ -756,8 +762,15 @@ function LessonUnitsPanel({topicId,topicTitle,canEdit,canUnlockSolutions}:{topic
     const {data,error}=await supabase.from("mc_lesson_units").select("*").eq("topic_id",topicId).order("sort_order").order("lesson_number");
     if(error)throw error;
     const rows=(data||[]) as LessonUnit[];
-    setUnits(rows);
-    setSelected(current=>current?rows.find(x=>x.id===current.id)||null:rows.find(x=>x.unit_type==="introduction"&&x.is_published)||rows.find(x=>x.is_published)||null);
+    const defaults: LessonUnit[] = [
+      {id:"virtual:introduction",topic_id:topicId,unit_type:"introduction",lesson_number:null,title:"Introduction",youtube_video_id:null,video_url:null,audio_path:null,classwork_title:"Classwork",classwork_content:"",sort_order:0,is_published:true},
+      ...[1,2,3].map(n=>({id:"virtual:lesson:"+n,topic_id:topicId,unit_type:"lesson" as const,lesson_number:n,title:"Lesson "+n,youtube_video_id:null,video_url:null,audio_path:null,classwork_title:"Classwork",classwork_content:"",sort_order:n*100,is_published:true}))
+    ];
+    const merged=[...rows];
+    for(const item of defaults) if(!rows.some(row=>row.unit_type===item.unit_type&&(item.unit_type==="introduction"||row.lesson_number===item.lesson_number))) merged.push(item);
+    merged.sort((a,b)=>a.sort_order-b.sort_order);
+    setUnits(merged);
+    setSelected(current=>current?merged.find(x=>x.id===current.id)||null:merged.find(x=>x.unit_type==="introduction")||merged[0]||null);
   },[topicId]);
   useEffect(()=>{void load().catch(e=>setError(e.message||"Lessons could not be loaded."));},[load]);
   useEffect(()=>{
@@ -788,6 +801,7 @@ function LessonUnitsPanel({topicId,topicTitle,canEdit,canUnlockSolutions}:{topic
     setSelected(unit);setKind(unit.unit_type);setNumber(String(unit.lesson_number||1));setTitle(unit.title);
     setYoutube(unit.youtube_video_id||"");setVideo(unit.video_url||"");setClassworkTitle(unit.classwork_title||"Try This");setClasswork(unit.classwork_content||"");
     setAudio(null);
+    setAudioPosition("after");
   };
   const swipeUnit=(direction:number)=>{
     const available=units.filter(unit=>canEdit||unit.is_published);
@@ -799,7 +813,7 @@ function LessonUnitsPanel({topicId,topicTitle,canEdit,canUnlockSolutions}:{topic
   const reset=()=>{
     setSelected(null);setKind("lesson");setNumber(String(Math.max(0,...units.map(x=>x.lesson_number||0))+1));
     setTitle("Lesson "+(Math.max(0,...units.map(x=>x.lesson_number||0))+1));setYoutube("");setVideo("");
-    setClassworkTitle("Try This");setClasswork("");setAudio(null);
+    setClassworkTitle("Try This");setClasswork("");setAudio(null);setAudioPosition("after");
   };
   const save=async()=>{
     if(!supabase)return;
@@ -818,8 +832,9 @@ function LessonUnitsPanel({topicId,topicTitle,canEdit,canUnlockSolutions}:{topic
       const lessonNo=unitType==="lesson"?Number(number):null;
       if(unitType==="lesson"&&(!Number.isInteger(lessonNo)||!lessonNo||lessonNo<1))throw new Error("Enter a valid lesson number.");
       const payload={topic_id:topicId,unit_type:unitType,lesson_number:lessonNo,title:title.trim()||(unitType==="introduction"?"Introduction":"Lesson "+lessonNo),youtube_video_id:youtube.trim()||null,video_url:video.trim()||null,audio_path:audioPath,classwork_title:classworkTitle.trim()||"Try This",classwork_content:classwork,sort_order:unitType==="introduction"?0:(lessonNo||1)*100,created_by:auth.user.id};
-      const result=selected
-        ? await supabase.from("mc_lesson_units").update(payload).eq("id",selected.id).select("*").single()
+      const existingId=selected?.id&&!selected.id.startsWith("virtual:")?selected.id:null;
+      const result=existingId
+        ? await supabase.from("mc_lesson_units").update(payload).eq("id",existingId).select("*").single()
         : await supabase.from("mc_lesson_units").insert(payload).select("*").single();
       if(result.error)throw result.error;
       await load();setSelected(result.data as LessonUnit);setMessage("Lesson content saved. Publish it when ready.");setAudio(null);
@@ -841,6 +856,37 @@ function LessonUnitsPanel({topicId,topicTitle,canEdit,canUnlockSolutions}:{topic
     setBusy(false);
   };
   const embedId=(value:string)=>/^[A-Za-z0-9_-]{11}$/.test(value.trim())?value.trim():value.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?v=|embed\/|shorts\/))([A-Za-z0-9_-]{11})/)?.[1]||"";
+  const startVoiceNote=async()=>{
+    if(!navigator.mediaDevices?.getUserMedia||typeof MediaRecorder==="undefined"){setError("Voice recording is not supported by this browser.");return;}
+    try{
+      const stream=await navigator.mediaDevices.getUserMedia({audio:true});
+      recordingStream.current=stream;recordingChunks.current=[];
+      const recorder=new MediaRecorder(stream);
+      mediaRecorder.current=recorder;
+      recorder.ondataavailable=event=>{if(event.data.size)recordingChunks.current.push(event.data);};
+      recorder.onstop=()=>{
+        const blob=new Blob(recordingChunks.current,{type:recorder.mimeType||"audio/webm"});
+        const ext=blob.type.includes("ogg")?"ogg":blob.type.includes("mp4")?"m4a":"webm";
+        setAudio(new File([blob],"lesson-voice-note-"+Date.now()+"."+ext,{type:blob.type}));
+        stream.getTracks().forEach(track=>track.stop());
+        recordingStream.current=null;mediaRecorder.current=null;setRecording(false);
+        setMessage("Voice note recorded. Save lesson to store it securely.");
+      };
+      recorder.start();setRecording(true);setError("");setMessage("Recording voice note…");
+    }catch(error){setError(error instanceof Error?error.message:"Microphone access was not granted.");}
+  };
+  const stopVoiceNote=()=>{if(mediaRecorder.current&&mediaRecorder.current.state!=="inactive")mediaRecorder.current.stop();};
+  useEffect(()=>()=>{if(mediaRecorder.current&&mediaRecorder.current.state!=="inactive")mediaRecorder.current.stop();recordingStream.current?.getTracks().forEach(track=>track.stop());},[]);
+  const shareLesson=async()=>{
+    const url=selectedId? "https://youtu.be/"+selectedId : window.location.href;
+    const data={title:selected?.title||topicTitle,text:"Mathematics Clinic lesson: "+(selected?.title||topicTitle),url};
+    try{if(navigator.share)await navigator.share(data);else{await navigator.clipboard.writeText(url);setMessage("Lesson link copied.");}}catch{/* Share sheet dismissed. */}
+  };
+  const toggleFullscreen=async()=>{
+    const node=playerFrame.current;
+    if(!node)return;
+    try{if(document.fullscreenElement)await document.exitFullscreen();else await node.requestFullscreen();}catch{setError("Full-screen mode is not available in this browser.");}
+  };
   const selectedId=selected?.youtube_video_id||embedId(youtube);
   return <section
     className="mt-4 space-y-3 rounded-xl border border-clinic border-t-4 border-t-black p-3"
