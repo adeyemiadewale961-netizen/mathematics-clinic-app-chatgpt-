@@ -909,16 +909,28 @@ function LessonUnitsPanel({topicId,topicTitle,canEdit,canUnlockSolutions}:{topic
       {units.filter(x=>canEdit||x.is_published).map(unit=><button key={unit.id} onClick={()=>edit(unit)} className={"w-full border-b-2 border-slate-300 px-3 py-3 text-left text-sm "+(selected?.id===unit.id?"bg-black text-white":"bg-card text-ink")}><span className="block font-bold">{unit.unit_type==="introduction"?"Introduction":"Lesson "+unit.lesson_number}</span>{unit.youtube_video_id?<span className={"mt-1 block text-xs "+(selected?.id===unit.id?"text-slate-200":"text-muted")}>{(watchCounts[unit.youtube_video_id]||0)>0?"Watched "+watchCounts[unit.youtube_video_id]+" "+(watchCounts[unit.youtube_video_id]===1?"time":"times"):"Not fully watched yet"}</span>:null}</button>)}
       {canEdit?<button onClick={reset} className="w-full border-b-2 border-black border-dashed px-3 py-3 text-left text-sm font-semibold">+ Add lesson</button>:null}
     </div>
-    {selected&&!canEdit&&!selected.is_published?null:selected?<div className="grid gap-3 lg:grid-cols-[minmax(0,1.6fr)_minmax(260px,1fr)]">
+    {selected&&!canEdit&&!selected.is_published?null:selected?<div className="grid gap-3 lg:grid-cols-[minmax(0,1.6fr)_minmax(280px,1fr)]">
       <div className="space-y-3">
-        {selectedId?<div className="rounded-xl border-2 border-clinic bg-mist p-3"><p className="text-sm font-bold">{(watchCounts[selectedId]||0)>0?"Watched "+watchCounts[selectedId]+" "+(watchCounts[selectedId]===1?"time":"times"):"Not fully watched yet"}</p><p className="mt-1 text-xs text-muted">The lesson player records the 80% coin milestone and full-completion points.</p><Btn className="mt-3 w-full" onClick={()=>push({name:"video",youtubeId:selectedId,title:selected.title})}>Play lesson video</Btn></div>:selected.video_url?<video className="w-full rounded-xl bg-black" controls playsInline src={selected.video_url}/>:<div className="flex aspect-video items-center justify-center rounded-xl bg-mist text-sm text-muted">No video has been attached yet.</div>}
-        {selected.audio_path&&audioUrl?<div className="rounded-xl border border-line p-3"><p className="mb-2 text-sm font-semibold">Audio attachment</p><audio controls preload="metadata" className="w-full" src={audioUrl}/></div>:null}
+        {audioPosition==="before"&&selected.audio_path&&audioUrl?<div className="rounded-xl border border-line bg-card p-3"><p className="mb-2 text-sm font-semibold">Audio attachment</p><audio controls preload="metadata" className="w-full" src={audioUrl}/></div>:null}
+        <div ref={playerFrame} className="overflow-hidden rounded-xl border-2 border-clinic bg-black">
+          {selectedId?<iframe className="aspect-video w-full" title={selected.title} src={"https://www.youtube-nocookie.com/embed/"+selectedId+"?rel=0&playsinline=1"} allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowFullScreen/>:selected.video_url?<video className="aspect-video w-full bg-black" controls playsInline src={selected.video_url}/>:<div className="flex aspect-video items-center justify-center text-sm text-white">Video will appear here when added.</div>}
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {selectedId?<Btn onClick={()=>push({name:"video",youtubeId:selectedId,title:selected.title})}>Open full lesson player</Btn>:null}
+          <Btn tone="ghost" onClick={()=>void toggleFullscreen()}>Full screen</Btn>
+          <Btn tone="ghost" onClick={()=>void shareLesson()}>Share lesson</Btn>
+        </div>
+        {audioPosition==="after"&&selected.audio_path&&audioUrl?<div className="rounded-xl border border-line bg-card p-3"><p className="mb-2 text-sm font-semibold">Audio attachment</p><audio controls preload="metadata" className="w-full" src={audioUrl}/></div>:null}
+        {selected.audio_path&&!audioUrl?<p className="text-xs text-muted">Loading secure audio attachment…</p>:null}
+        {audio?<p className="rounded-lg bg-mist p-2 text-xs text-clinic">New voice note / audio attachment ready to save with this lesson.</p>:null}
       </div>
-      <div className="rounded-xl border border-line p-3">
-        <h5 className="font-bold">{selected.classwork_title||"Try This"}</h5>
-        <p className="mt-2 whitespace-pre-wrap text-sm">{selected.classwork_content||"Classwork will appear here when it is added."}</p>
+      <div className="space-y-3">
+        <div className="rounded-xl border border-line bg-card p-3">
+          <h5 className="font-bold">{selected.classwork_title||"Classwork"}</h5>
+          <p className="mt-2 whitespace-pre-wrap text-sm">{selected.classwork_content||"Choose a Question Bank item below or add classwork for this lesson."}</p>
+        </div>
+        <LessonQuestionBankLinks lessonUnitId={selected.id.startsWith("virtual:")?"":selected.id} topicTitle={topicTitle} canEdit={canEdit} canUnlockSolutions={canUnlockSolutions}/>
       </div>
-      <LessonQuestionBankLinks lessonUnitId={selected.id} canEdit={canEdit} canUnlockSolutions={canUnlockSolutions} />
     </div>:!canEdit?<p className="text-sm text-muted">No published Introduction or lessons are available for this topic yet.</p>:null}
     {canEdit?<details className="rounded-lg border border-line p-3" open={!selected||!selected.id}>
       <summary className="cursor-pointer text-sm font-semibold">{selected?.id?"Edit selected lesson":"Create / edit lesson content"}</summary>
@@ -928,7 +940,9 @@ function LessonUnitsPanel({topicId,topicTitle,canEdit,canUnlockSolutions}:{topic
         <label className="text-xs text-muted sm:col-span-2">Display title<input className="mt-1 w-full rounded-lg border border-line bg-card p-2 text-sm" value={title} onChange={e=>setTitle(e.target.value)}/></label>
         <label className="text-xs text-muted sm:col-span-2">YouTube video URL or ID<input className="mt-1 w-full rounded-lg border border-line bg-card p-2 text-sm" value={youtube} onChange={e=>setYoutube(e.target.value)} placeholder="Paste the video already uploaded to your channel"/></label>
         <label className="text-xs text-muted sm:col-span-2">Or direct video URL<input className="mt-1 w-full rounded-lg border border-line bg-card p-2 text-sm" value={video} onChange={e=>setVideo(e.target.value)} placeholder="Optional MP4 URL"/></label>
+        <label className="text-xs text-muted sm:col-span-2">Audio attachment position<select className="mt-1 w-full rounded-lg border border-line bg-card p-2 text-sm" value={audioPosition} onChange={e=>setAudioPosition(e.target.value as "before"|"after")}><option value="before">Before the video</option><option value="after">After the video</option></select></label>
         <label className="text-xs text-muted sm:col-span-2">Audio attachment (MP3, M4A, WAV, OGG, AAC)<input className="mt-1 block w-full text-sm" type="file" accept="audio/*" onChange={e=>setAudio(e.target.files?.[0]||null)}/></label>
+        <div className="sm:col-span-2 rounded-xl border border-line p-3"><p className="text-sm font-semibold">Record a lesson voice note</p><p className="mt-1 text-xs text-muted">Record an explanation using your microphone, then save the lesson to upload it to the existing private lesson-audio storage.</p><div className="mt-2 flex gap-2">{recording?<Btn tone="miss" onClick={stopVoiceNote}>Stop recording</Btn>:<Btn tone="paper" onClick={()=>void startVoiceNote()}>Record voice note</Btn>}{audio?<Btn tone="ghost" onClick={()=>setAudio(null)}>Remove recording</Btn>:null}</div></div>
         <label className="text-xs text-muted sm:col-span-2">Classwork heading<input className="mt-1 w-full rounded-lg border border-line bg-card p-2 text-sm" value={classworkTitle} onChange={e=>setClassworkTitle(e.target.value)}/></label>
         <label className="text-xs text-muted sm:col-span-2">Classwork / Try This<textarea className="mt-1 min-h-28 w-full rounded-lg border border-line bg-card p-3 text-sm" value={classwork} onChange={e=>setClasswork(e.target.value)} placeholder="Write the classwork questions and instructions for this lesson."/></label>
       </div>
