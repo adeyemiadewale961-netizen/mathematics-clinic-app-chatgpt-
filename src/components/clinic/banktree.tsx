@@ -401,7 +401,6 @@ function ManagedLessonsScreen({ isDirector = false, canManage = false }: { isDir
         <p className="text-sm font-semibold text-muted">All Topics</p>
         {allCurriculumTopics.map((item,index)=><button key={item.id} type="button" className="w-full rounded-xl border border-line bg-card px-4 py-3 text-left" onClick={()=>{setSelectedTopic(item.id);}}>
           <span className="font-bold">{index+1}. {item.title}</span>
-          <span className="mt-1 block text-xs text-muted">{curriculumSections.find(section=>section.id===item.parent_topic_id)?.title}</span>
         </button>)}
         {!allCurriculumTopics.length?<p className="rounded-xl border border-line p-3 text-sm text-muted">No published topics are available for this level yet.</p>:null}
       </div>
