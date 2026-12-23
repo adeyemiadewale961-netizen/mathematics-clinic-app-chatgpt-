@@ -75,6 +75,8 @@ jobs:
           html = html.replaceAll('="/./assets/', '="./assets/');
           html = html.replaceAll('="/assets/', '="./assets/');
           html = html.replaceAll('="/favicon.svg"', '="./favicon.svg"');
+          html = html.replaceAll('="/icons/', '="./icons/');
+          html = html.replaceAll('="/manifest.webmanifest"', '="./manifest.webmanifest"');
           // TanStack's inline router manifest also stores asset URLs as JSON strings.
           html = html.replaceAll('"/./assets/', '"./assets/');
           html = html.replaceAll('"/assets/', '"./assets/');
