@@ -412,8 +412,8 @@ function ManagedLessonsScreen({ isDirector = false, canManage = false }: { isDir
       </div>{definition(chosen)}
       {children.map(item=>{
         const grandchildren=visible.filter(child=>child.parent_topic_id===item.id);
-        return <div key={item.id} className="rounded-xl border-2 border-sky-600 border-b-4 border-b-sky-800 bg-sky-50 p-3 shadow-sm">
-          <button type="button" className="w-full text-left" onClick={()=>setSelectedTopic(item.id)}><span className="flex items-center gap-2"><b className="rounded-lg bg-sky-700 px-2 py-1 text-xs font-extrabold text-white">{curriculumNumber(item)}</b><span className="font-extrabold text-slate-950">{item.title}</span></span><span className="mt-2 block text-xs font-semibold text-sky-900">{grandchildren.length?"Open subtopics":"Open lesson"}</span></button>
+        return <div key={item.id} className="rounded-xl border border-line bg-card px-4 py-3 text-left shadow-sm">
+          <button type="button" className="w-full text-left" onClick={()=>setSelectedTopic(item.id)}><span className="flex items-center gap-2"><b className="rounded-lg bg-slate-900 px-2 py-1 text-xs font-extrabold text-white">{curriculumNumber(item)}</b><span className="font-bold text-ink">{item.title}</span></span><span className="mt-2 block text-xs font-semibold text-muted">{grandchildren.length?"Open subtopics":"Open lesson"}</span></button>
           {definition(item)}
           {isDirector ? <div className="mt-2 flex flex-wrap items-center gap-2 text-xs"><Btn tone="ghost" disabled={savingTopic===item.id} onClick={()=>void toggleTopicPublished(item)}>{item.is_published ? "Hide topic" : "Show topic"}</Btn>{[1,2,3].map(n=><label key={n} className="flex items-center gap-1"><input type="checkbox" checked={topicLevels.some(x=>x.topic_id===item.id && x.academic_level===n)} onChange={e=>void toggleTopicLevel(item.id,n,e.target.checked)}/>L{n}</label>)}</div> : null}
         </div>;
