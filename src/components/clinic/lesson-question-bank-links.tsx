@@ -51,10 +51,11 @@ export function LessonQuestionBankLinks({ lessonUnitId, topicTitle = "", canEdit
       setBankTopicOptions([...topicNames].sort((a,b)=>a.localeCompare(b)));
       const matchingTopic = candidateRows.filter(question => topicTitle && (question.subtopic?.trim().toLowerCase()===topicTitle.trim().toLowerCase() || question.topic.trim().toLowerCase()===topicTitle.trim().toLowerCase() || (question.additional_topics??[]).some(value=>value.trim().toLowerCase()===topicTitle.trim().toLowerCase())));
       const filtered = canEdit
-        ? candidateRows.filter((question) => !questionTopicFilter
-          || question.topic === questionTopicFilter
-          || question.subtopic === questionTopicFilter
-          || (question.additional_topics ?? []).includes(questionTopicFilter))
+        ? questionTopicFilter
+          ? candidateRows.filter((question) => question.topic === questionTopicFilter || question.subtopic === questionTopicFilter || (question.additional_topics ?? []).includes(questionTopicFilter))
+          : linkedRows.length
+            ? candidateRows.filter((question) => linkedIds.has(question.id))
+            : matchingTopic.length ? matchingTopic : candidateRows.slice(0,1)
         : candidateRows.filter((question)=>linkedIds.has(question.id));
       const visibleIds = canEdit ? filtered.map((question)=>question.id) : [...linkedIds];
       const solutionResult = canUnlockSolutions && !canEdit && visibleIds.length
@@ -65,8 +66,8 @@ export function LessonQuestionBankLinks({ lessonUnitId, topicTitle = "", canEdit
       setSolutionMeta(Object.fromEntries(meta.map((item)=>[item.question_id,item])));
       setQuestions(filtered);
       setLinks(linkedRows);
-      setSelected(linkedRows.length ? linkedRows.map((row)=>row.question_id) : current => current.length ? current : (canEdit && matchingTopic.length ? [matchingTopic[0].id] : []));
-      setClasswork(linkedRows.length ? linkedRows.filter((row)=>row.is_classwork).map((row)=>row.question_id) : canEdit && matchingTopic.length ? [matchingTopic[0].id] : []);
+      setSelected(linkedRows.length ? linkedRows.map((row)=>row.question_id) : current => current.length ? current : (canEdit && filtered.length ? [filtered[0].id] : []));
+      setClasswork(linkedRows.length ? linkedRows.filter((row)=>row.is_classwork).map((row)=>row.question_id) : canEdit && filtered.length ? [filtered[0].id] : []);
     })().catch((cause)=>{ if(active) setError(cause instanceof Error ? cause.message : "Lesson questions could not be loaded."); });
     return ()=>{active=false;};
   },[lessonUnitId,topicTitle,canEdit,canUnlockSolutions,questionTopicFilter]);
