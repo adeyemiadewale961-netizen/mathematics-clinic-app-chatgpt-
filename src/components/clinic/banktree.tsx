@@ -731,7 +731,7 @@ export function BankDesk() {
 type LessonUnit = {
   id: string; topic_id: string; unit_type: "introduction" | "lesson"; lesson_number: number | null;
   title: string; youtube_video_id: string | null; video_url: string | null; audio_path: string | null;
-  classwork_title: string; classwork_content: string; sort_order: number; is_published: boolean;
+  classwork_title: string; classwork_content: string; sort_order: number; is_published: boolean; audio_position?: "before"|"after";
 };
 function LessonUnitsPanel({topicId,topicTitle,canEdit,canUnlockSolutions}:{topicId:string;topicTitle:string;canEdit:boolean;canUnlockSolutions:boolean}) {
   const push=useClinic(s=>s.push);
@@ -763,8 +763,8 @@ function LessonUnitsPanel({topicId,topicTitle,canEdit,canUnlockSolutions}:{topic
     if(error)throw error;
     const rows=(data||[]) as LessonUnit[];
     const defaults: LessonUnit[] = [
-      {id:"virtual:introduction",topic_id:topicId,unit_type:"introduction",lesson_number:null,title:"Introduction",youtube_video_id:null,video_url:null,audio_path:null,classwork_title:"Classwork",classwork_content:"",sort_order:0,is_published:true},
-      ...[1,2,3].map(n=>({id:"virtual:lesson:"+n,topic_id:topicId,unit_type:"lesson" as const,lesson_number:n,title:"Lesson "+n,youtube_video_id:null,video_url:null,audio_path:null,classwork_title:"Classwork",classwork_content:"",sort_order:n*100,is_published:true}))
+      {id:"virtual:introduction",topic_id:topicId,unit_type:"introduction",lesson_number:null,title:"Introduction",youtube_video_id:null,video_url:null,audio_path:null,classwork_title:"Classwork",classwork_content:"",sort_order:0,is_published:true,audio_position:"after"},
+      ...[1,2,3].map(n=>({id:"virtual:lesson:"+n,topic_id:topicId,unit_type:"lesson" as const,lesson_number:n,title:"Lesson "+n,youtube_video_id:null,video_url:null,audio_path:null,classwork_title:"Classwork",classwork_content:"",sort_order:n*100,is_published:true,audio_position:"after"}))
     ];
     const merged=[...rows];
     for(const item of defaults) if(!rows.some(row=>row.unit_type===item.unit_type&&(item.unit_type==="introduction"||row.lesson_number===item.lesson_number))) merged.push(item);
@@ -801,7 +801,7 @@ function LessonUnitsPanel({topicId,topicTitle,canEdit,canUnlockSolutions}:{topic
     setSelected(unit);setKind(unit.unit_type);setNumber(String(unit.lesson_number||1));setTitle(unit.title);
     setYoutube(unit.youtube_video_id||"");setVideo(unit.video_url||"");setClassworkTitle(unit.classwork_title||"Try This");setClasswork(unit.classwork_content||"");
     setAudio(null);
-    setAudioPosition("after");
+    setAudioPosition(unit.audio_position==="before"?"before":"after");
   };
   const swipeUnit=(direction:number)=>{
     const available=units.filter(unit=>canEdit||unit.is_published);
@@ -831,7 +831,7 @@ function LessonUnitsPanel({topicId,topicTitle,canEdit,canUnlockSolutions}:{topic
       const unitType=kind;
       const lessonNo=unitType==="lesson"?Number(number):null;
       if(unitType==="lesson"&&(!Number.isInteger(lessonNo)||!lessonNo||lessonNo<1))throw new Error("Enter a valid lesson number.");
-      const payload={topic_id:topicId,unit_type:unitType,lesson_number:lessonNo,title:title.trim()||(unitType==="introduction"?"Introduction":"Lesson "+lessonNo),youtube_video_id:youtube.trim()||null,video_url:video.trim()||null,audio_path:audioPath,classwork_title:classworkTitle.trim()||"Try This",classwork_content:classwork,sort_order:unitType==="introduction"?0:(lessonNo||1)*100,created_by:auth.user.id};
+      const payload={topic_id:topicId,unit_type:unitType,lesson_number:lessonNo,title:title.trim()||(unitType==="introduction"?"Introduction":"Lesson "+lessonNo),youtube_video_id:youtube.trim()||null,video_url:video.trim()||null,audio_path:audioPath,audio_position:audioPosition,classwork_title:classworkTitle.trim()||"Try This",classwork_content:classwork,sort_order:unitType==="introduction"?0:(lessonNo||1)*100,created_by:auth.user.id};
       const existingId=selected?.id&&!selected.id.startsWith("virtual:")?selected.id:null;
       const result=existingId
         ? await supabase.from("mc_lesson_units").update(payload).eq("id",existingId).select("*").single()
