@@ -928,7 +928,7 @@ function LessonUnitsPanel({topicId,topicTitle,canEdit,canUnlockSolutions}:{topic
         {(selected.classwork_content||selected.classwork_title)?<div className="max-w-[92%] self-end rounded-2xl rounded-br-sm bg-clinic px-4 py-3 text-white shadow-sm"><h5 className="font-bold">{selected.classwork_title||"Classwork"}</h5><p className="mt-2 whitespace-pre-wrap text-sm">{selected.classwork_content}</p></div>:null}
         {canEdit?<details className="w-full rounded-xl border border-line p-3"><summary className="cursor-pointer text-sm font-semibold">Director: attach Question Bank classwork</summary><LessonQuestionBankLinks lessonUnitId={selected.id.startsWith("virtual:")?"":selected.id} topicTitle={topicTitle} canEdit={canEdit} canUnlockSolutions={false}/></details>:null}
       </div>
-    </div>:null}</div>
+    </div>}</div>
     {canEdit?<details className="rounded-lg border border-line p-3" open={!selected||!selected.id||selected.id.startsWith("virtual:")}>
       <summary className="cursor-pointer text-sm font-semibold">{selected?.id?"Edit selected lesson":"Create / edit lesson content"}</summary>
       <div className="mt-3 grid gap-2 sm:grid-cols-2">
