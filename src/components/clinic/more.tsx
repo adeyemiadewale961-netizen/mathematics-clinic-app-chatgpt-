@@ -3,6 +3,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Share2 } from "lucide-react";
 import { Btn, Card, Field, Area } from "@/components/clinic/chrome";
 import { VoiceNote } from "@/components/clinic/social";
+
+const CLINIC_R2_VOICE_NOTES_ENABLED = false;
 import { useClinic } from "@/lib/clinic/store";
 import { type Role } from "@/lib/clinic/types";
 import { listClinicLeaderboard } from "@/lib/clinic/workflows";
@@ -98,11 +100,11 @@ export function ResearchScreen() {
           <Area className="mt-2" value={options} onChange={(e) => setOptions(e.target.value.split("\n").map((line) => line.slice(0, 70)).join("\n"))} placeholder="One short option per line" aria-label="Answer options" />
           <p className="mt-1 text-xs text-muted">Keep each option to 70 characters or fewer. Add or remove lines to match the question (including True/False questions).</p>
           <label className="mt-2 flex items-center gap-2 text-sm font-semibold">
-            <input type="checkbox" checked={audioOn} onChange={(e) => setAudioOn(e.target.checked)} />
+            <input type="checkbox" checked={audioOn} disabled={!CLINIC_R2_VOICE_NOTES_ENABLED} onChange={(e) => setAudioOn(e.target.checked)} />
             Attach an optional voice note · extra ₦{audioFee}
           </label>
           {audioOn ? <VoiceNote disabled={false} onSave={setVoice} /> : null}
-          {voice && audioOn ? <audio controls src={voice} className="mt-2 w-full" /> : null}
+          {CLINIC_R2_VOICE_NOTES_ENABLED && voice && audioOn ? <audio controls src={voice} className="mt-2 w-full" /> : null}
           {error ? <p className="mt-2 text-sm text-miss">{error}</p> : null}
           <Btn
             className="mt-3"
@@ -113,7 +115,7 @@ export function ResearchScreen() {
                 setError("Enter a research question and at least two short answer options.");
                 return;
               }
-              const message = submit(title.trim() || "What's your opinion?", [{ prompt: prompt.trim(), options: cleanOptions }], audioOn ? voice || "voice-note" : undefined);
+              const message = submit(title.trim() || "What's your opinion?", [{ prompt: prompt.trim(), options: cleanOptions }], audioOn && CLINIC_R2_VOICE_NOTES_ENABLED ? voice || "voice-note" : undefined);
               setError(message ?? "");
               if (!message) {
                 setTitle("What's your opinion?");
@@ -134,9 +136,9 @@ export function ResearchScreen() {
         {visible.map((item) => (
           <li key={item.id} className="rounded-2xl border border-line bg-card p-3 text-sm">
             <p className="font-semibold">{item.title}</p>
-            {item.audio && item.audio.startsWith("data:") ? <audio controls src={item.audio} className="mt-2 w-full" /> : item.audio ? <p className="text-xs text-clinic">Voice note attached</p> : null}
+            {CLINIC_R2_VOICE_NOTES_ENABLED && item.audio && item.audio.startsWith("data:") ? <audio controls src={item.audio} className="mt-2 w-full" /> : item.audio ? <p className="text-xs text-clinic">Voice note temporarily unavailable while secure storage is being configured.</p> : null}
             {item.caption ? <p className="text-sm">{item.caption}</p> : null}
-            {item.shareVoice ? <audio controls src={item.shareVoice} className="mt-2 w-full" /> : null}
+            {CLINIC_R2_VOICE_NOTES_ENABLED && item.shareVoice ? <audio controls src={item.shareVoice} className="mt-2 w-full" /> : item.shareVoice ? <p className="mt-2 text-xs text-muted">Voice note temporarily unavailable while secure storage is being configured.</p> : null}
             {item.questions.map((question, index) => <ResearchQuestionCard key={`${item.id}-${index}`} title={item.title} prompt={question.prompt} options={question.options} />)}
             {item.shareTo?.length ? <p className="mt-2 text-xs text-muted">Shared to {item.shareTo.join(", ")}</p> : null}
             <p className="text-muted">{item.status}{item.pendHours ? ` · pend ${item.pendHours}h` : ""}</p>
