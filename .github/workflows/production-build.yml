@@ -60,8 +60,6 @@ jobs:
             cp -a dist/client/. webview-dist/
           elif [ -s .output/public/index.html ]; then
             cp -a .output/public/. webview-dist/
-          elif [ -s .vercel/output/static/index.html ]; then
-            cp -a .vercel/output/static/. webview-dist/
           else
             echo "Build did not produce a non-empty static WebView index.html"
             find . -maxdepth 7 -type f -name index.html -not -path './node_modules/*' -print
