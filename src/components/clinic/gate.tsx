@@ -1,5 +1,6 @@
 import { useEffect, useState, type ComponentProps } from "react";
-import { Eye, EyeOff } from "lucide-react";
+import { Check, Eye, EyeOff, X } from "lucide-react";
+import { playCorrect, playWrong } from "@/lib/clinic/audio";
 import { Btn, Field, Card, ThemeSwitch, primeAudio } from "@/components/clinic/chrome";
 import { compactId } from "@/lib/clinic/cloud";
 import { loadClinicAdverts, loadClinicAssignments, loadClinicVideoClips } from "@/lib/clinic/backend-auth";
@@ -128,6 +129,7 @@ export function Gate({ forcePasswordRecovery = false, onPasswordRecoveryComplete
   const [confirmPin, setConfirmPin] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [loginFeedback, setLoginFeedback] = useState<"wrong" | "success" | null>(null);
   const [password, setPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmNewPassword, setConfirmNewPassword] = useState("");
@@ -322,11 +324,24 @@ export function Gate({ forcePasswordRecovery = false, onPasswordRecoveryComplete
             event.preventDefault();
             primeAudio();
             setBusy(true);
+            setError("");
             const result = await signInClinicWithPhonePin(clinicId, pin, accountId);
-            setBusy(false);
-            if (!result.ok) { setError(result.error); return; }
-            const message = await activateVerifiedAccount();
-            setError(message ?? "");
+            if (!result.ok) {
+              setBusy(false);
+              setError(result.error);
+              setLoginFeedback("wrong");
+              playWrong();
+              window.setTimeout(() => setLoginFeedback(null), 1000);
+              return;
+            }
+            setLoginFeedback("success");
+            playCorrect();
+            window.setTimeout(async () => {
+              const message = await activateVerifiedAccount();
+              setBusy(false);
+              setLoginFeedback(null);
+              setError(message ?? "");
+            }, 650);
           }}>
             <p className="text-center text-xs text-muted">Sign in with your phone number or Clinic ID and 4-digit PIN.</p>
             <label className="block text-sm font-semibold">Phone number <span className="font-normal text-muted">(optional if you enter your Clinic ID)</span>
@@ -691,6 +706,13 @@ export function Gate({ forcePasswordRecovery = false, onPasswordRecoveryComplete
         </div>
       ) : null}
 
+      {loginFeedback ? (
+        <div role="alert" aria-live="assertive" className="fixed inset-0 z-[150] flex items-center justify-center bg-black/80">
+          <div className={`flex size-56 items-center justify-center rounded-full border-8 bg-card shadow-2xl ${loginFeedback === "wrong" ? "border-red-600 text-red-600" : "border-green-600 text-green-600"}`}>
+            {loginFeedback === "wrong" ? <X className="size-40" strokeWidth={5} /> : <Check className="size-40" strokeWidth={5} />}
+          </div>
+        </div>
+      ) : null}
       <div className="mt-4 flex flex-wrap gap-4 text-sm font-semibold">
         <button className={mode === "enter" ? "rounded-lg bg-mist px-3 py-2 text-clinic underline underline-offset-4" : "rounded-lg px-3 py-2 text-muted"} onClick={() => { setMode("enter"); setError(""); }}>
           Sign in
