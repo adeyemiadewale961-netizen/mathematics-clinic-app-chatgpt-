@@ -1051,6 +1051,7 @@ export function AdminScreen() {
   const [correct, setCorrect] = useState<Choice>("C");
   const [level, setLevel] = useState<Level>(2);
   const [deskSection, setDeskSection] = useState<"controls"|"questionBank"|"finance"|"media"|"people"|"multiplication"|"security"|"claimSpace"|"live"|"advice">("controls");
+  const [deskSectionOpen, setDeskSectionOpen] = useState(false);
   const deskSections = [["controls","App controls"], ...(directorAccess ? [["live","Live session"] as const] : []), ...((directorAccess || ["lead","admin","lead_admin"].includes(me?.role??"")) ? [["advice","Advice requests"] as const] : []),["people","People & safety"],["security","PIN recovery"],["questionBank","Question Bank"],["media","Media & adverts"], ...(directorAccess ? [["multiplication","Multiplication"] as const] : []),["finance","Finance"], ...(directorAccess ? [["claimSpace","Claim Space"] as const] : [])] as const;
   const alphabeticFeatures = [...FEATURES].sort((a,b) => a.label.localeCompare(b.label));
 
@@ -1061,36 +1062,43 @@ export function AdminScreen() {
 
   return (
     <div className="space-y-4">
-      <h2 className="font-display text-3xl text-navy">Lead desk</h2>
-      {directorAccess ? <Card><h3 className="font-semibold">Director Management Centre</h3><p className="mt-1 text-sm text-muted">The Director has a separate protected management area for global administration, security, finance and audit history.</p><Btn className="mt-3 w-full" onClick={() => push({ name: "dmc" })}>Open Director Management Centre</Btn></Card> : null}
-      <p className="text-sm text-muted">
-        Manage which features are available and review clinic content.
-      </p>
-      <div className="grid grid-cols-2 gap-2" role="tablist" aria-label="Lead desk departments">
-        {deskSections.map(([id,label]) => <button key={id} type="button" role="tab" aria-selected={deskSection===id} onClick={() => setDeskSection(id)} className={`min-h-11 rounded-xl border p-3 text-left text-sm font-semibold ${deskSection===id ? "border-clinic bg-clinic/10 text-clinic" : "border-line bg-card"}`}>{label}</button>)}
-      </div>
-      <DeskRules lead={lead} />
+      {deskSectionOpen ? (
+        <div className="space-y-3">
+          <button type="button" onClick={() => setDeskSectionOpen(false)} className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-line bg-card px-4 text-sm font-bold">← Back to Lead Desk</button>
+          <h2 className="font-display text-2xl text-navy">{deskSections.find(([id]) => id === deskSection)?.[1] ?? "Lead Desk"}</h2>
+        </div>
+      ) : (
+        <>
+          <h2 className="font-display text-3xl text-navy">Lead desk</h2>
+          {directorAccess ? <Card><h3 className="font-semibold">Director Management Centre</h3><p className="mt-1 text-sm text-muted">The Director has a separate protected management area for global administration, security, finance and audit history.</p><Btn className="mt-3 w-full" onClick={() => push({ name: "dmc" })}>Open Director Management Centre</Btn></Card> : null}
+          <p className="text-sm text-muted">Manage which features are available and review clinic content.</p>
+          <div className="grid grid-cols-2 gap-2" aria-label="Lead desk departments">
+            {deskSections.map(([id,label]) => <button key={id} type="button" onClick={() => { setDeskSection(id); setDeskSectionOpen(true); }} className="min-h-14 rounded-xl border border-line bg-card p-3 text-left text-sm font-semibold">{label}<span className="mt-1 block text-xs font-normal text-muted">Open page →</span></button>)}
+          </div>
+        </>
+      )}
+      {deskSection === "controls" && <DeskRules lead={lead} />}
 
-      <div hidden={deskSection !== "people"}>{lead ? <ClinicSecurityReports /> : null}</div>
-      <div hidden={deskSection !== "security"}>{lead ? <PinRecoveryQueue /> : null}</div>
-      {directorAccess ? <div hidden={deskSection !== "claimSpace"}><ClaimSpacePanel /></div> : null}
-      {directorAccess ? <div hidden={deskSection !== "media"}><Card>
+      <div hidden={!deskSectionOpen || deskSection !== "people"}>{lead ? <ClinicSecurityReports /> : null}</div>
+      <div hidden={!deskSectionOpen || deskSection !== "security"}>{lead ? <PinRecoveryQueue /> : null}</div>
+      {directorAccess ? <div hidden={!deskSectionOpen || deskSection !== "claimSpace"}><ClaimSpacePanel /></div> : null}
+      {directorAccess ? <div hidden={!deskSectionOpen || deskSection !== "media"}><Card>
         <h3 className="font-semibold">Connect App 1 Google Drive</h3>
         <p className="mt-1 text-sm text-muted">Profile pictures and approved media are stored in the authorised Google Drive account. Supabase keeps only the Drive file reference, not profile-picture files.</p>
         <p className="mt-2 text-xs text-muted">Connect the authorised App 1 account: oneapp366@gmail.com.</p>
         <Btn className="mt-3 w-full" onClick={() => window.location.assign("https://mqykebttvxfwrtcyfpdf.supabase.co/functions/v1/google-drive-oauth")}>Connect Google Drive</Btn>
       </Card></div> : null}
-      {directorAccess ? <div hidden={deskSection !== "live"}><LiveBroadcastControl /><div className="mt-3"><YouTubeVideoStudio /></div></div> : null}
-      {directorAccess || ["lead","admin","lead_admin"].includes(me.role) ? <div hidden={deskSection !== "advice"}><StudentAdviceAdmin /></div> : null}
-      <div hidden={deskSection !== "media"}>{lead ? <DriveMediaReview /> : null}</div>
+      {directorAccess ? <div hidden={!deskSectionOpen || deskSection !== "live"}><LiveBroadcastControl /><div className="mt-3"><YouTubeVideoStudio /></div></div> : null}
+      {directorAccess || ["lead","admin","lead_admin"].includes(me.role) ? <div hidden={!deskSectionOpen || deskSection !== "advice"}><StudentAdviceAdmin /></div> : null}
+      <div hidden={!deskSectionOpen || deskSection !== "media"}>{lead ? <DriveMediaReview /> : null}</div>
 
-      <div hidden={deskSection !== "media"}>{lead ? <CounsellingLibraryManager /> : null}</div>
-      <div hidden={deskSection !== "media"}>{lead ? <AdvertAudioControls /> : null}</div>
-      <div hidden={deskSection !== "finance"}><CoinGiftControls /></div>
-      {directorAccess ? <div hidden={deskSection !== "multiplication"}><MultiplicationControls /><MultiplicationMusicControls /></div> : null}
+      <div hidden={!deskSectionOpen || deskSection !== "media"}>{lead ? <CounsellingLibraryManager /> : null}</div>
+      <div hidden={!deskSectionOpen || deskSection !== "media"}>{lead ? <AdvertAudioControls /> : null}</div>
+      <div hidden={!deskSectionOpen || deskSection !== "finance"}><CoinGiftControls /></div>
+      {directorAccess ? <div hidden={!deskSectionOpen || deskSection !== "multiplication"}><MultiplicationControls /><MultiplicationMusicControls /></div> : null}
 
       {lead ? (
-        <div hidden={deskSection !== "controls"}>
+        <div hidden={!deskSectionOpen || deskSection !== "controls"}>
           <NavigationLayoutControls />
           <Card>
             <h3 className="font-semibold">Focused screen layout</h3>
@@ -1128,7 +1136,7 @@ export function AdminScreen() {
       ) : null}
 
       {lead ? (
-        <div hidden={deskSection !== "controls"}><Card>
+        <div hidden={!deskSectionOpen || deskSection !== "controls"}><Card>
           <h3 className="font-semibold">Kill switch</h3>
           <div className="mt-3 flex flex-wrap gap-2">
             <Btn tone={killChat ? "miss" : "ghost"} onClick={() => setKill("killChat", !killChat)}>
@@ -1151,7 +1159,7 @@ export function AdminScreen() {
       ) : null}
 
       {lead ? (
-        <div hidden={deskSection !== "controls"}><Card>
+        <div hidden={!deskSectionOpen || deskSection !== "controls"}><Card>
           <h3 className="font-semibold">Critical overlay</h3>
           <form
             className="mt-3 space-y-2"
@@ -1170,7 +1178,7 @@ export function AdminScreen() {
         </Card></div>
       ) : null}
 
-      <div hidden={deskSection !== "media"}><Card>
+      <div hidden={!deskSectionOpen || deskSection !== "media"}><Card>
         <h3 className="font-semibold">YouTube auto-pick</h3>
         <p className="mt-1 text-sm text-muted">Paste a channel id, @name, or playlist. The app reads the public film list and attaches films to questions that do not have one yet.</p>
         <form
@@ -1223,7 +1231,7 @@ export function AdminScreen() {
       </Card></div>
 
       {lead || me.subAdmin === "creator" ? (
-        <div hidden={deskSection !== "questionBank"}><Card>
+        <div hidden={!deskSectionOpen || deskSection !== "questionBank"}><Card>
           <h3 className="font-semibold">Question bank</h3>
           <form
             className="mt-3 space-y-2"
@@ -1263,7 +1271,7 @@ export function AdminScreen() {
       ) : null}
 
       {lead ? (
-        <div hidden={deskSection !== "media"}><Card>
+        <div hidden={!deskSectionOpen || deskSection !== "media"}><Card>
           <h3 className="font-semibold">Google Drive vaults</h3>
           <p className="mt-1 text-sm text-muted">Additional vault settings are planning configuration. The live monitor above measures files actually stored in the connected Mathematics Clinic Drive folder.</p>
           <div className="mb-4"><DriveUsageMonitor /></div>\n          <div className="mb-4"><SupabaseUsageMonitor /></div>
@@ -1292,7 +1300,7 @@ export function AdminScreen() {
       ) : null}
 
       {lead ? (
-        <div hidden={deskSection !== "people"}><Card>
+        <div hidden={!deskSectionOpen || deskSection !== "people"}><Card>
           <h3 className="font-semibold">Sub-admins</h3>
           <ul className="mt-2 space-y-2">
             {people
@@ -1324,7 +1332,7 @@ export function AdminScreen() {
       ) : null}
 
       {lead ? (
-        <div hidden={deskSection !== "media"}><Card>
+        <div hidden={!deskSectionOpen || deskSection !== "media"}><Card>
           <h3 className="font-semibold">Advert schedule</h3>
           {[...adverts].sort((a,b) => a.sponsor.localeCompare(b.sponsor)).map((ad) => (
             <div key={ad.id} className="mt-2 flex items-center justify-between gap-2 text-sm">
@@ -1363,7 +1371,7 @@ export function AdminScreen() {
       ) : null}
 
       {lead ? (
-        <div hidden={deskSection !== "people"}><Card>
+        <div hidden={!deskSectionOpen || deskSection !== "people"}><Card>
           <h3 className="font-semibold">Soft archive</h3>
           <ul className="mt-2 space-y-2 text-sm">
             {messages
