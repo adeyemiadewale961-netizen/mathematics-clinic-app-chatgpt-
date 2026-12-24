@@ -118,7 +118,7 @@ Deno.serve(async(req:Request)=>{
       }
       const uploadUrl=response.headers.get("Location");
       if(!uploadUrl)return json({error:"YouTube did not return a resumable upload URL"},502);
-      return json({upload_url:uploadUrl,expires_note:"Start uploading immediately; YouTube resumable session URLs expire."});
+      return json({upload_url:uploadUrl,access_token:access.accessToken,expires_note:"Start uploading immediately; the short-lived channel access token is held only in the active upload session."});
     }
     if(action==="connection"){
       const {data:connection}=await admin.from("mc_youtube_live_connection").select("google_email,channel_id,channel_title,updated_at").eq("singleton",true).maybeSingle();
