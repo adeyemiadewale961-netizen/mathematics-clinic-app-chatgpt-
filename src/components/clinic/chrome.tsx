@@ -591,7 +591,7 @@ export function Shell({ children }: { children: ReactNode }) {
         <div className="mx-auto flex min-h-dvh max-w-3xl flex-col bg-paper">
           <style>{`@keyframes mc-progress-blink { 0%, 49% { background-color: #2563eb; color: #ffffff; } 50%, 100% { background-color: transparent; color: inherit; } } .mc-progress-blink { animation: mc-progress-blink 1s steps(1,end) infinite; } @keyframes mc-notification-blink { 0%, 49% { color: #ffffff; background-color: #c62828; box-shadow: 0 0 0 3px rgba(255,255,255,.22); } 50%, 100% { color: #ffffff; background-color: rgba(255,255,255,.12); box-shadow: none; } } .mc-notification-blink { animation: mc-notification-blink .9s steps(1,end) infinite; }`}</style>
           {!competitionFocusLock ? <header className="sticky top-0 z-20 border-b border-line bg-bar px-3 pt-2 pb-2 text-white">
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-col gap-2">
               <div className="flex min-w-0 items-center gap-2">
                 <button aria-label="Mathematics Clinic settings" className="size-9 shrink-0 overflow-hidden rounded-xl bg-card"
                   onPointerDown={() => { staffTriggered.current = false; hold.current = window.setTimeout(() => { staffTriggered.current = true; setStaffHint(true); }, 2000); }}
@@ -604,9 +604,9 @@ export function Shell({ children }: { children: ReactNode }) {
                     <img src={logo} alt="" className="size-9 bg-black object-cover" />
                   )}
                 </button>
-                <span className="truncate text-sm font-bold">Mathematics Clinic</span>
+                <span className="min-w-0 whitespace-nowrap text-base font-extrabold tracking-tight">Mathematics Clinic</span>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center justify-end gap-2">
                 <button type="button" className="inline-flex size-9 items-center justify-center rounded-full border border-white/30 bg-white/10 text-white" aria-label="Search Mathematics Clinic" title="Search" onClick={() => setGlobalSearchOpen(true)}><Search className="size-5" /></button>
                 <button type="button" className={`relative inline-flex size-9 items-center justify-center rounded-full border ${activeTab === "notifications" ? "border-white bg-white text-red-700 shadow-sm" : unreadNotificationCount > 0 ? "border-white/30 text-white mc-notification-blink" : "border-white/30 bg-white/10 text-white"}`} aria-label={unreadNotificationCount > 0 ? `Notifications, ${unreadNotificationCount} unread` : "Notifications"} title="Notifications" onClick={() => push({ name: "notifications" })}>
                   <Bell className="size-5" />
