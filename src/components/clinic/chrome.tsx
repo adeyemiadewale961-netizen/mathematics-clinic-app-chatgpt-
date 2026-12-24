@@ -41,7 +41,7 @@ import {
   VolumeX,
   X,
 } from "lucide-react";
-import { audioContext, playLock } from "@/lib/clinic/audio";
+import { audioContext, playLock, playCorrect, playWrong } from "@/lib/clinic/audio";
 import { compactId } from "@/lib/clinic/cloud";
 import { screenBrief, screenTitle, useClinic } from "@/lib/clinic/store";
 import type { FeatureId, Screen, TabId } from "@/lib/clinic/types";
@@ -224,6 +224,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const activeTab = useClinic((s) => s.activeTab);
   const stacks = useClinic((s) => s.stacks);
   const setTab = useClinic((s) => s.setTab);
+  const resetNavigationToHome = useClinic((s) => s.resetNavigationToHome);
   const pop = useClinic((s) => s.pop);
   const toast = useClinic((s) => s.toast);
   const toastIsSuccess = /success|saved|created|updated|published|approved|completed|pinned|forwarded|copied|submitted|activated|assigned|recorded|unlocked|correct/i.test(toast) && !/could not|not saved|failed|incorrect|wrong|error|unable|blocked/i.test(toast);
@@ -269,6 +270,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const [switchPin, setSwitchPin] = useState("");
   const [switchPinVisible, setSwitchPinVisible] = useState(false);
   const [switchTarget, setSwitchTarget] = useState<string | null>(null);
+  const [switchFeedback, setSwitchFeedback] = useState<"wrong" | "success" | null>(null);
   const focusNavigation = useClinic((s) => s.focusNavigation);
   const taskbarRef = useRef<HTMLElement | null>(null);
 
@@ -794,6 +796,24 @@ export function Shell({ children }: { children: ReactNode }) {
             ) : null}
             {children}
           </main>
+          {!competitionFocusLock && me && !atRoot ? (
+            <button
+              type="button"
+              onClick={() => { resetNavigationToHome(); setTabFocused(false); setTabsPickerOpen(false); }}
+              aria-label="Go to Mathematics Clinic home"
+              title="Home"
+              className="fixed bottom-[max(5.5rem,calc(env(safe-area-inset-bottom)+4.75rem))] left-3 z-40 flex size-11 items-center justify-center rounded-full border border-white/20 bg-navy text-white shadow-xl"
+            >
+              <Home className="size-5" strokeWidth={2.7} />
+            </button>
+          ) : null}
+          {switchFeedback ? (
+            <div role="alert" aria-live="assertive" className="fixed inset-0 z-[120] flex items-center justify-center bg-black/75">
+              <div className={`flex size-56 items-center justify-center rounded-full border-8 bg-card shadow-2xl ${switchFeedback === "wrong" ? "border-red-600 text-red-600" : "border-green-600 text-green-600"}`}>
+                {switchFeedback === "wrong" ? <X className="size-40" strokeWidth={5} /> : <Check className="size-40" strokeWidth={5} />}
+              </div>
+            </div>
+          ) : null}
 
           {!competitionFocusLock && (atRoot || tabsPickerOpen) ? (
             <nav ref={taskbarRef} aria-label="Main sections" className="sticky bottom-0 z-20 mt-auto flex shrink-0 gap-1 overflow-x-auto overscroll-x-contain touch-pan-x border-t border-line bg-card px-2 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
@@ -865,11 +885,21 @@ export function Shell({ children }: { children: ReactNode }) {
                       event.preventDefault();
                       if (switchPin.length !== 4) { flash("Enter the four-digit PIN for this account."); return; }
                       const error = await login(switchTarget, switchPin);
-                      if (error) { flash(error); return; }
-                      setSwitcher(false);
-                      setSwitchPin("");
-                      setSwitchTarget(null);
-                      setSwitchPinVisible(false);
+                      if (error) {
+                        setSwitchFeedback("wrong");
+                        playWrong();
+                        window.setTimeout(() => setSwitchFeedback(null), 1000);
+                        return;
+                      }
+                      setSwitchFeedback("success");
+                      playCorrect();
+                      window.setTimeout(() => {
+                        setSwitcher(false);
+                        setSwitchPin("");
+                        setSwitchTarget(null);
+                        setSwitchPinVisible(false);
+                        setSwitchFeedback(null);
+                      }, 650);
                     }}>
                       <div>
                         <label className="mb-2 block text-base font-bold text-ink" htmlFor="mc-switch-account-pin">Enter this account's 4-digit PIN</label>
