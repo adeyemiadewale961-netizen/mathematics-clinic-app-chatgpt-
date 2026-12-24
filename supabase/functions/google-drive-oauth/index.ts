@@ -36,8 +36,10 @@ Deno.serve(async (request: Request) => {
   const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
   const clientId = Deno.env.get("GOOGLE_DRIVE_CLIENT_ID");
   const clientSecret = Deno.env.get("GOOGLE_DRIVE_CLIENT_SECRET");
+  const youtubeClientId = Deno.env.get("YOUTUBE_CLIENT_ID");
+  const youtubeClientSecret = Deno.env.get("YOUTUBE_CLIENT_SECRET");
   const encryptionKey = Deno.env.get("GOOGLE_TOKEN_ENCRYPTION_KEY");
-  if (!supabaseUrl || !serviceKey || !clientId || !clientSecret || !encryptionKey) {
+  if (!supabaseUrl || !serviceKey || !encryptionKey) {
     return json({ error: "Google Drive connection is not configured. Required server secrets are missing." }, 503);
   }
 
@@ -112,9 +114,10 @@ Deno.serve(async (request: Request) => {
     const allowed = (roleRows ?? []).some((row: {role:string}) => ["director","admin","lead_admin","lead","manager"].includes(String(row.role).toLowerCase()))
       || (accounts ?? []).some((row: {account_role:string}) => ["director","admin","lead_admin","lead","manager"].includes(String(row.account_role).toLowerCase()));
     if (!allowed) return page("Only an authorised Mathematics Clinic administrator can connect the YouTube account.", 403);
+    if (!youtubeClientId || !youtubeClientSecret) return page("YouTube OAuth credentials are missing. Add YOUTUBE_CLIENT_ID and YOUTUBE_CLIENT_SECRET in Supabase Edge Function Secrets.", 503);
     const tokenResponse = await fetch("https://oauth2.googleapis.com/token", {
       method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({ code, client_id: clientId, client_secret: clientSecret, redirect_uri: redirectUri, grant_type: "authorization_code" }),
+      body: new URLSearchParams({ code, client_id: youtubeClientId, client_secret: youtubeClientSecret, redirect_uri: redirectUri, grant_type: "authorization_code" }),
     });
     const tokenData = await tokenResponse.json().catch(() => ({})) as {access_token?:string;refresh_token?:string;error?:string};
     if (!tokenResponse.ok || !tokenData.access_token || !tokenData.refresh_token) return page("Google did not return a usable offline YouTube permission. Revoke the previous Mathematics Clinic Google permission and reconnect, choosing the correct channel account.", 502);
@@ -139,6 +142,7 @@ Deno.serve(async (request: Request) => {
   if (providerError) return page("Google sign-in was cancelled. You can close this page.", 400);
 
   if (!code && !state) {
+    if (!clientId || !clientSecret) return json({ error: "Google Drive OAuth credentials are missing." }, 503);
     const random = crypto.getRandomValues(new Uint8Array(32));
     const stateValue = base64(random).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
     const { error } = await admin.from("mc_google_drive_oauth_states").insert({
