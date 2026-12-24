@@ -60,11 +60,13 @@ export function YouTubeVideoStudio() {
       if(error)throw new Error(error.message||"Could not prepare YouTube upload.");
       if(data?.error)throw new Error(String(data.error));
       const uploadUrl=String(data?.upload_url||"");
-      if(!uploadUrl)throw new Error("YouTube did not return an upload session.");
+      const accessToken=String(data?.access_token||"");
+      if(!uploadUrl||!accessToken)throw new Error("YouTube did not return a complete upload session.");
       setNotice("Uploading to your Mathematics Clinic YouTube channel…");
       await new Promise<void>((resolve,reject)=>{
         const xhr=new XMLHttpRequest();
         xhr.open("PUT",uploadUrl,true);
+        xhr.setRequestHeader("Authorization","Bearer "+accessToken);
         xhr.setRequestHeader("Content-Type",file.type||"application/octet-stream");
         xhr.upload.onprogress=(event)=>{if(event.lengthComputable)setProgress(Math.round(event.loaded/event.total*100));};
         xhr.onerror=()=>reject(new Error("Network interrupted the upload. Please try again with a stable connection."));
