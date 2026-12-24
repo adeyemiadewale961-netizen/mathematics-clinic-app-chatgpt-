@@ -30,8 +30,8 @@ Deno.serve(async(req:Request)=>{
   const supabaseUrl=Deno.env.get("SUPABASE_URL")||"";
   const serviceKey=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")||"";
   const anonKey=Deno.env.get("SUPABASE_ANON_KEY")||"";
-  const clientId=Deno.env.get("GOOGLE_DRIVE_CLIENT_ID")||"";
-  const clientSecret=Deno.env.get("GOOGLE_DRIVE_CLIENT_SECRET")||"";
+  const clientId=Deno.env.get("YOUTUBE_CLIENT_ID")||"";
+  const clientSecret=Deno.env.get("YOUTUBE_CLIENT_SECRET")||"";
   const encryptionKey=Deno.env.get("GOOGLE_TOKEN_ENCRYPTION_KEY")||"";
   if(!supabaseUrl||!serviceKey||!anonKey||!clientId||!clientSecret||!encryptionKey)return json({error:"YouTube Live is not configured. Required server secrets are missing."},503);
   const authHeader=req.headers.get("Authorization")||"";
@@ -80,10 +80,45 @@ Deno.serve(async(req:Request)=>{
       const authUrl=new URL("https://accounts.google.com/o/oauth2/v2/auth");
       authUrl.search=new URLSearchParams({
         client_id:clientId,redirect_uri:redirectUri,response_type:"code",
-        scope:"openid email https://www.googleapis.com/auth/youtube.force-ssl",
+        scope:"openid email https://www.googleapis.com/auth/youtube.force-ssl https://www.googleapis.com/auth/youtube.upload",
         access_type:"offline",prompt:"consent",include_granted_scopes:"true",state,
       }).toString();
       return json({auth_url:authUrl.toString()});
+    }
+    if(action==="upload_start"){
+      const title=String(body.title||"").trim().slice(0,100);
+      const description=String(body.description||"").slice(0,5000);
+      const mimeType=String(body.mime_type||"");
+      const size=Number(body.size||0);
+      const privacy=String(body.privacy_status||"unlisted");
+      const tags=Array.isArray(body.tags)?body.tags.map((tag)=>String(tag).trim()).filter(Boolean).slice(0,30):[];
+      if(title.length<3)return json({error:"Enter a video title of at least three characters"},400);
+      if(!mimeType.startsWith("video/")||!Number.isSafeInteger(size)||size<=0)return json({error:"Choose a valid video file"},400);
+      if(size>256*1024*1024*1024)return json({error:"The selected video exceeds YouTube's 256 GB upload limit"},413);
+      if(!["private","unlisted","public"].includes(privacy))return json({error:"Invalid video privacy setting"},400);
+      const access=await getAccessToken();
+      if(!access)return json({error:"Connect the official YouTube channel first"},409);
+      const metadata={
+        snippet:{title,description,tags,categoryId:"27"},
+        status:{privacyStatus:privacy,selfDeclaredMadeForKids:false},
+      };
+      const response=await fetch("https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status&notifySubscribers=false",{
+        method:"POST",
+        headers:{
+          Authorization:"Bearer "+access.accessToken,
+          "Content-Type":"application/json; charset=UTF-8",
+          "X-Upload-Content-Length":String(size),
+          "X-Upload-Content-Type":mimeType,
+        },
+        body:JSON.stringify(metadata),
+      });
+      if(!response.ok){
+        const failure=await response.json().catch(()=>({}));
+        return json({error:failure?.error?.message||"YouTube could not start the upload session ("+response.status+")"},502);
+      }
+      const uploadUrl=response.headers.get("Location");
+      if(!uploadUrl)return json({error:"YouTube did not return a resumable upload URL"},502);
+      return json({upload_url:uploadUrl,expires_note:"Start uploading immediately; YouTube resumable session URLs expire."});
     }
     if(action==="connection"){
       const {data:connection}=await admin.from("mc_youtube_live_connection").select("google_email,channel_id,channel_title,updated_at").eq("singleton",true).maybeSingle();
