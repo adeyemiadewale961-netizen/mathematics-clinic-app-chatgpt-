@@ -76,7 +76,7 @@ export function YouTubeVideoStudio() {
             catch(error){reject(error);}
           }else{
             let message="YouTube upload failed ("+xhr.status+").";
-            try{const result=JSON.parse(xhr.responseText);message=result?.error?.message||message;}catch{}
+            try{const result=JSON.parse(xhr.responseText);message=result?.error?.message||message;}catch{/* Keep the HTTP status message when YouTube returns a non-JSON error body. */}
             reject(new Error(message));
           }
         };
