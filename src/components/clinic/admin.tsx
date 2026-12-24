@@ -1054,6 +1054,7 @@ export function AdminScreen() {
   const [deskSectionOpen, setDeskSectionOpen] = useState(false);
   const deskSections = [["controls","App controls"], ...(directorAccess ? [["live","Live session"] as const] : []), ...((directorAccess || ["lead","admin","lead_admin"].includes(me?.role??"")) ? [["advice","Advice requests"] as const] : []),["people","People & safety"],["security","PIN recovery"],["questionBank","Question Bank"],["media","Media & adverts"], ...(directorAccess ? [["multiplication","Multiplication"] as const] : []),["finance","Finance"], ...(directorAccess ? [["claimSpace","Claim Space"] as const] : [])] as const;
   const alphabeticFeatures = [...FEATURES].sort((a,b) => a.label.localeCompare(b.label));
+  const alphabeticDeskSections = [...deskSections].sort((a,b) => a[1].localeCompare(b[1]));
 
   if (!me) return <Card>Sign in to access the Lead Desk.</Card>;
   if (directorAccessChecking) return <Card>Verifying your assigned Clinic permissions…</Card>;
