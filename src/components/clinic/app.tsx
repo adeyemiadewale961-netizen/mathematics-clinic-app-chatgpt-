@@ -66,7 +66,7 @@ export function ClinicRoot() {
       const previousStack = state.stacks[state.activeTab] ?? [];
       const hadPreviousActivity = state.activeTab !== "home" || previousStack.length > 1;
       state.setRecallTarget(hadPreviousActivity ? { activeTab: state.activeTab, stacks: state.stacks, paperTab: state.paperTab, lessonHold: state.lessonHold } : null);
-      state.resetNavigationToHome();
+      // Keep the persisted tab and screen stack so Chrome refresh resumes where the learner was.
       if (!state.themeChosen) state.setLook({ theme: "soft", themeChosen: true });
       document.documentElement.dataset.theme = useClinic.getState().theme;
       // Render immediately from the persisted app state. A previously verified
