@@ -11,6 +11,12 @@
   "theme_color": "#0c2461",
   "icons": [
     {
+      "src": "./icons/mathematics-clinic-logo.jpg",
+      "sizes": "512x512",
+      "type": "image/jpeg",
+      "purpose": "any"
+    },
+    {
       "src": "./icons/mathematics-clinic-logo.svg",
       "sizes": "192x192",
       "type": "image/svg+xml",
@@ -20,7 +26,7 @@
       "src": "./icons/mathematics-clinic-logo.svg",
       "sizes": "512x512",
       "type": "image/svg+xml",
-      "purpose": "any maskable"
+      "purpose": "maskable"
     }
   ]
 }
