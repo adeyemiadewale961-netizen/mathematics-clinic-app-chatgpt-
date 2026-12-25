@@ -10,7 +10,7 @@ import type { Person, Role } from "@/lib/clinic/types";
 import { LEVELS, type Level } from "@/lib/clinic/types";
 import { supabase } from "@/lib/auth/supabase-client";
 import { RegistrationAgreement, CLINIC_TERMS_VERSION, CLINIC_PRIVACY_VERSION } from "@/components/clinic/legal";
-import { AnimatedClinicLogo } from "@/components/clinic/splash";
+import { AnimatedClinicLogo, ClinicLoadingScreen } from "@/components/clinic/splash";
 import COUNTRY_STATE_DATA from "@/data/country-states.json";
 const COUNTRY_STATE_LOOKUP = COUNTRY_STATE_DATA as unknown as Record<string, string[]>;
 
@@ -246,16 +246,26 @@ export function Gate({ forcePasswordRecovery = false, onPasswordRecoveryComplete
 
   return (
     <main className="mx-auto flex min-h-dvh max-w-lg flex-col bg-paper px-4 py-6">
+      {busy ? <ClinicLoadingScreen theme={theme} label="Please wait…" /> : null}
       <div className="mb-4 flex items-center justify-between">
         <p className="text-xs font-semibold tracking-wide text-muted uppercase">Theme</p>
         <ThemeSwitch />
       </div>
-      <AnimatedClinicLogo theme={theme} className="mx-auto mb-2 block size-28 rounded-2xl object-contain" />
-      <p className="mt-2 text-center text-xs font-semibold tracking-wide text-muted">Welcome to</p>
-      <h1 className="mt-1 text-center text-[clamp(2rem,8vw,3rem)] font-extrabold leading-[1.05] tracking-tight text-navy">
-        <span className="block whitespace-nowrap">Mathematics</span>
-        <span className="block">Clinic</span>
-      </h1>
+      {theme === "soft" ? (
+        <div className="mb-2 flex flex-col items-center">
+          <AnimatedClinicLogo theme={theme} className="mx-auto block size-32 rounded-2xl object-contain" />
+          <h1 className="mc-brand-write mt-2 text-center text-2xl font-extrabold tracking-tight text-white">Mathematics Clinic</h1>
+        </div>
+      ) : (
+        <>
+          <AnimatedClinicLogo theme={theme} className="mx-auto mb-2 block size-28 rounded-2xl object-contain" />
+          <p className="mt-2 text-center text-xs font-semibold tracking-wide text-muted">Welcome to</p>
+          <h1 className="mt-1 text-center text-[clamp(2rem,8vw,3rem)] font-extrabold leading-[1.05] tracking-tight text-navy">
+            <span className="block whitespace-nowrap">Mathematics</span>
+            <span className="block">Clinic</span>
+          </h1>
+        </>
+      )}
       <p className="mt-2 text-center text-sm text-muted">
         {googleSignInEnabled ? "Sign in with Google, or use your registered phone number and 4-digit PIN." : "Sign in with your registered phone number and 4-digit PIN."}
       </p>
