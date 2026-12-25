@@ -140,3 +140,20 @@ body {
   font-weight: 900;
   text-shadow: 0 1px 0 rgb(0 0 0 / 18%);
 }
+
+/* The Clinic wordmark writes on at the same moment the logo begins drawing. */
+.mc-brand-write {
+  display: inline-block;
+  clip-path: inset(0 100% 0 0);
+  animation: mc-brand-write 1750ms cubic-bezier(.2,.7,.2,1) forwards;
+}
+@keyframes mc-brand-write {
+  to { clip-path: inset(0 0 0 0); }
+}
+.mc-loading-pulse {
+  animation: mc-loading-pulse 900ms ease-in-out infinite alternate;
+}
+@keyframes mc-loading-pulse {
+  from { transform: scaleX(.45); opacity: .35; }
+  to { transform: scaleX(1); opacity: .9; }
+}
