@@ -108,7 +108,7 @@ export function AnimatedClinicLogo({ className = "", theme }: { className?: stri
       ctx.globalCompositeOperation = "destination-in";
       ctx.drawImage(mask, 0, 0);
       ctx.globalCompositeOperation = "destination-over";
-      ctx.fillStyle = dark ? "#000000" : "#ffffff";
+      ctx.fillStyle = dark ? "#0e1626" : "#ffffff";
       ctx.fillRect(0, 0, width, height);
       ctx.globalCompositeOperation = "source-over";
       if (!reducedMotion) frame = window.requestAnimationFrame((next) => paint(next, start));
@@ -143,5 +143,34 @@ export function AnimatedClinicLogo({ className = "", theme }: { className?: stri
       role="img"
       className={className}
     />
+  );
+}
+ 
+/** Full-screen brand animation reused during app launch and authentication work. */
+export function ClinicLoadingScreen({
+  theme,
+  label = "Please wait…",
+}: {
+  theme: "soft" | "light";
+  label?: string;
+}) {
+  const dark = theme === "soft";
+  return (
+    <div
+      className="fixed inset-0 z-[100] flex min-h-dvh flex-col items-center justify-center bg-paper px-6 text-center"
+      role="status"
+      aria-live="polite"
+      aria-busy="true"
+    >
+      <AnimatedClinicLogo
+        theme={theme}
+        className="mx-auto mb-4 block size-44 max-w-[58vw] rounded-2xl object-contain"
+      />
+      <h1 className={`mc-brand-write text-2xl font-extrabold tracking-tight ${dark ? "text-white" : "text-navy"}`}>
+        Mathematics Clinic
+      </h1>
+      <p className="mt-3 text-sm text-muted">{label}</p>
+      <span className="mc-loading-pulse mt-5 h-1 w-12 rounded-full bg-current opacity-70" aria-hidden="true" />
+    </div>
   );
 }
