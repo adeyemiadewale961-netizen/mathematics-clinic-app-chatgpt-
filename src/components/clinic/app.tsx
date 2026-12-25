@@ -40,6 +40,7 @@ import { FamilyHub } from "@/components/clinic/family-hub";
 import { FormulaScreen, KnowledgeAdminScreen } from "@/components/clinic/knowledge-center";
 import { TeacherHub } from "@/components/clinic/teacher-hub";
 import { PrayerTimeScreen } from "@/components/clinic/prayer-time";
+import { ClinicLoadingScreen } from "@/components/clinic/splash";
 
 type ResearchVideoLock = { key: string; videoId: string; topic: string; question: string };
 
@@ -47,6 +48,7 @@ export function ClinicRoot() {
   const [booted, setBooted] = useState(false);
   const [sessionReady, setSessionReady] = useState(false);
   const cachedUserId = useClinic((s) => s.sessionUserId);
+  const theme = useClinic((s) => s.theme);
   const [passwordRecovery, setPasswordRecovery] = useState(false);
 
   useEffect(() => {
@@ -83,7 +85,7 @@ export function ClinicRoot() {
     return () => { live = false; };
   }, []);
 
-  if (!booted || (!cachedUserId && !sessionReady)) return <div className="min-h-dvh bg-paper" aria-busy="true" />;
+  if (!booted || (!cachedUserId && !sessionReady)) return <ClinicLoadingScreen theme={theme} label="Opening Mathematics Clinic…" />;
 
   return <ClinicApp passwordRecovery={passwordRecovery} onPasswordRecoveryComplete={() => setPasswordRecovery(false)} />;
 }
