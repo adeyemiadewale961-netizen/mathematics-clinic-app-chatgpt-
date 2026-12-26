@@ -133,8 +133,10 @@ export function PhoneLiveStudio() {
       liveStreamRef.current?.getTracks().forEach(track => peer.addTrack(track, liveStreamRef.current!));
       peer.onicecandidate = event => { if (event.candidate) send({ type: "ice", to: viewerId, from: hostId, candidate: event.candidate.toJSON() }); };
       peer.onconnectionstatechange = () => {
-        if (["failed", "closed", "disconnected"].includes(peer.connectionState)) {
+        if (peer.connectionState === "connected") setLiveStatus("Live · " + livePeersRef.current.size + " viewer(s) connected");
+        if (peer.connectionState === "failed" || peer.connectionState === "closed") {
           peer.close(); livePeersRef.current.delete(viewerId); setLiveViewers(livePeersRef.current.size);
+          setLiveStatus("Room open · " + livePeersRef.current.size + " viewer(s) connected");
         }
       };
       const offer = await peer.createOffer();
