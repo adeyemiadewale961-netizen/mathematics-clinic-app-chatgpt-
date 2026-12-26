@@ -11,7 +11,7 @@
 <style>
 :root{font-family:Inter,system-ui,-apple-system,Segoe UI,sans-serif;color:#14213d;background:#f4f7fb;font-synthesis:none}
 *{box-sizing:border-box}body{margin:0;padding:20px 14px 44px}.wrap{max-width:760px;margin:0 auto}
-header{display:flex;align-items:center;gap:13px;margin:8px 0 20px}.logo{width:48px;height:48px;border-radius:15px;background:#0c2461;display:grid;place-items:center;color:white}
+header{display:flex;align-items:center;gap:13px;margin:8px 0 20px}header .head-copy{flex:1;min-width:0}#theme-toggle{padding:10px 12px;white-space:nowrap}.logo{width:48px;height:48px;border-radius:15px;background:#0c2461;display:grid;place-items:center;color:white}
 h1{font-size:25px;margin:0;color:#0c2461}header p{margin:3px 0 0;color:#64748b;font-size:13px}
 .panel{background:#fff;border:1px solid #e2e8f0;border-radius:20px;padding:18px;margin:14px 0;box-shadow:0 5px 22px #0f172a0a}
 .drop{border:2px dashed #a8b8d2;border-radius:16px;padding:25px 14px;text-align:center;background:#f8fbff}
@@ -24,16 +24,35 @@ button,.pick{border:0;border-radius:12px;background:#0c2461;color:white;padding:
 .row{display:flex;justify-content:space-between;align-items:center;gap:10px}.row h2{font-size:17px;margin:0;color:#0c2461}
 .item{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid #edf1f6}.item:last-child{border:0}.fileicon{width:40px;height:40px;display:grid;place-items:center;background:#eef3fa;border-radius:12px;font-size:19px;flex-shrink:0}.item .meta{min-width:0;flex:1}.item strong{display:block;font-size:14px;overflow-wrap:anywhere}.item small{color:#64748b}.actions{display:flex;gap:7px;flex-wrap:wrap}.actions a{font-size:13px;color:#174ea6;font-weight:700;text-decoration:none;padding:7px}.expiry{display:inline-flex;margin-top:6px;padding:5px 8px;border-radius:8px;background:#fff7e6;color:#9a5b00;font-size:12px;font-weight:700}.shared-mark{color:#087443;font-weight:800;font-size:12px;margin-bottom:3px}
 footer{text-align:center;color:#94a3b8;font-size:11px;margin:25px 0 0}
+:root[data-theme="dark"]{color:#e5edf8;background:#080f1d;color-scheme:dark}
+:root[data-theme="dark"] body{background:#080f1d;color:#e5edf8}
+:root[data-theme="dark"] h1,:root[data-theme="dark"] .row h2{color:#dbeafe}
+:root[data-theme="dark"] header p,:root[data-theme="dark"] .muted,:root[data-theme="dark"] .file small,:root[data-theme="dark"] .item small{color:#9aabc2}
+:root[data-theme="dark"] .panel{background:#111c2e;border-color:#26364d;box-shadow:none}
+:root[data-theme="dark"] .drop{background:#0d192b;border-color:#405675}
+:root[data-theme="dark"] .file{background:#17263b}
+:root[data-theme="dark"] .secondary{background:#26364d;color:#e5edf8}
+:root[data-theme="dark"] .progress{background:#33445c}
+:root[data-theme="dark"] .item{border-color:#26364d}
+:root[data-theme="dark"] .fileicon{background:#26364d}
+:root[data-theme="dark"] .expiry{background:#44351c;color:#ffd88a}
+:root[data-theme="dark"] .shared-mark{color:#6ee7a8}
+:root[data-theme="dark"] .logo{background:#243b68}
+.queue-actions{display:flex;gap:7px;flex-wrap:wrap;margin-top:8px}
+.queue-actions button{padding:8px 10px;font-size:12px}
+.file-state{font-size:12px;font-weight:700;margin-top:5px}
+.file-state.done{color:#087443}.file-state.failed{color:#b42318}
+:root[data-theme="dark"] .file-state.done{color:#6ee7a8}:root[data-theme="dark"] .file-state.failed{color:#fda4af}
 @media(min-width:600px){body{padding:32px 20px}.panel{padding:22px}}
 </style>
 </head>
 <body>
 <div class="wrap">
-<header><div class="logo"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 16V4m0 0L7 9m5-5 5 5M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg></div><div><h1>My Share</h1><p>Send it here. Download it from anywhere.</p></div></header>
+<header><div class="logo"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 16V4m0 0L7 9m5-5 5 5M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg></div><div class="head-copy"><h1>My Share</h1><p>Send it here. Download it from anywhere.</p></div><button id="theme-toggle" class="secondary" type="button" aria-label="Switch colour theme">🌙 Dark</button></header>
 <section class="panel">
 <div class="drop" id="drop"><strong>Share or choose your files</strong><div class="muted">Photos · Videos · Music · Audio · PDF · Word · Other documents</div><div style="display:flex;gap:9px;justify-content:center;flex-wrap:wrap;margin-top:14px"><label class="pick" for="photos">🖼 Choose photos / screenshots</label><label class="pick secondary" for="files">＋ Choose other files</label></div><input id="photos" type="file" accept="image/*" multiple><input id="files" type="file" multiple accept="video/*,audio/*,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.zip,application/*"></div>
 <div id="selected" class="filelist"></div>
-<div class="row" style="margin-top:14px"><div class="muted" id="selection-count">No files selected</div><div style="display:flex;gap:8px;flex-wrap:wrap"><button id="upload" disabled>Upload files</button><button id="done" class="secondary" hidden>Done ✓</button></div></div>
+<div class="row" style="margin-top:14px"><div class="muted" id="selection-count">No files selected</div><div style="display:flex;gap:8px;flex-wrap:wrap"><button id="send-all" disabled>Send all</button><button id="done" class="secondary" hidden>Done ✓</button></div></div>
 <div class="status" id="status" aria-live="polite"></div>
 </section>
 <section class="panel" id="director-panel">
