@@ -5,6 +5,18 @@ const inviteFromUrl=new URLSearchParams(location.search).get("invite");
 if(inviteFromUrl)localStorage.setItem("quick-share-upload-invite",inviteFromUrl);
 const currentInvite=()=>localStorage.getItem("quick-share-upload-invite")||"";
 const $=id=>document.getElementById(id);
+const directorCreated=new URLSearchParams(location.search).has("director_created");
+if(directorCreated&&inviteFromUrl){
+ const link=location.origin+location.pathname+"?invite="+encodeURIComponent(inviteFromUrl);
+ const inviteStatus=$("invite-status");
+ if(inviteStatus){
+  inviteStatus.className="status success";
+  inviteStatus.innerHTML='✓ Director verified. Invitation ready. <a href="'+esc(link)+'">Open/copy the upload invitation</a>. It is valid for 24 hours and allows up to 20 uploads.';
+ }
+ try{navigator.clipboard.writeText(link).catch(()=>{});}catch{}
+ const clean=new URL(location.href);clean.searchParams.delete("director_created");history.replaceState(null,"",clean.toString());
+}
+
 let selected=[];let previewUrls=[];
 const autoUploadOnReceive=new URLSearchParams(location.search).has("received");
 const humanSize=n=>{if(n<1024)return n+" B";const u=["KB","MB","GB","TB"];let i=-1;do{n/=1024;i++;}while(n>=1024&&i<u.length-1);return n.toFixed(1)+" "+u[i];};
