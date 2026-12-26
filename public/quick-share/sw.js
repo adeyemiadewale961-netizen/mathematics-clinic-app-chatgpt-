@@ -6,6 +6,6 @@ self.addEventListener("activate",e=>e.waitUntil(self.clients.claim()));
 self.addEventListener("fetch",event=>{
  const req=event.request,url=new URL(req.url);
  if(req.method==="POST"&&url.pathname.endsWith("/receive")){
-  event.respondWith((async()=>{try{const form=await req.formData(),files=form.getAll("files").filter(x=>x instanceof File);await saveFiles(files);return Response.redirect(new URL("./?received=1",self.registration.scope),303);}catch(e){return new Response("Quick Share could not receive those files. Open Quick Share and try again.",{status:400,headers:{"Content-Type":"text/plain"}});}})());
+  event.respondWith((async()=>{try{const form=await req.formData(),files=form.getAll("files").filter(x=>x instanceof File);await saveFiles(files);return Response.redirect(new URL("./?received=1",self.registration.scope),303);}catch(e){return new Response("My Share could not receive those files. Open My Share and try again.",{status:400,headers:{"Content-Type":"text/plain"}});}})());
  }
 });
