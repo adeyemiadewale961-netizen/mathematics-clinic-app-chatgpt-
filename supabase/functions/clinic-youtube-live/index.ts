@@ -134,6 +134,8 @@ Deno.serve(async(req:Request)=>{
       if(!broadcastId||title.length<3)return json({error:"A completed broadcast and a valid title are required."},400);
       if(!publishAtText||!Number.isFinite(publishAt.getTime())||publishAt.getTime()<=Date.now())return json({error:"Choose a future public release time."},400);
       const access=await getAccessToken();if(!access)return json({error:"Connect the official YouTube channel first."},409);
+      const {data:recordingSession,error:recordingSessionError}=await admin.from("mc_youtube_live_sessions").select("lesson_unit_id,privacy_status").eq("broadcast_id",broadcastId).maybeSingle();
+      if(recordingSessionError||!recordingSession||recordingSession.privacy_status!=="private"||!recordingSession.lesson_unit_id)return json({error:"This private recording is not linked to a prepared lesson unit."},409);
       const broadcast=await youtubeFetch("liveBroadcasts?part=status&id="+encodeURIComponent(broadcastId),"GET",undefined,access.accessToken);
       const lifecycle=String(broadcast.items?.[0]?.status?.lifeCycleStatus||"");
       if(lifecycle!=="complete")return json({error:"YouTube has not marked this livestream complete yet. Stop OBS, finish the broadcast, and retry after the replay is processed."},409);
@@ -147,7 +149,11 @@ Deno.serve(async(req:Request)=>{
         snippet:{title,description,tags,categoryId:String(snippet.categoryId||"27"),...(snippet.defaultLanguage?{defaultLanguage:snippet.defaultLanguage}:{}),...(snippet.defaultAudioLanguage?{defaultAudioLanguage:snippet.defaultAudioLanguage}:{})},
         status:{privacyStatus:"private",publishAt:publishAt.toISOString(),selfDeclaredMadeForKids:Boolean(status.selfDeclaredMadeForKids),embeddable:true,publicStatsViewable:status.publicStatsViewable!==false,license:status.license==="creativeCommon"?"creativeCommon":"youtube"},
       },access.accessToken);
-      return json({ok:true,video_id:broadcastId,publish_at:updated.status?.publishAt||publishAt.toISOString(),privacy_status:updated.status?.privacyStatus||"private"});
+      const {error:unitLinkError}=await admin.from("mc_lesson_units").update({youtube_video_id:broadcastId}).eq("id",recordingSession.lesson_unit_id).is("youtube_video_id",null);
+      if(unitLinkError)throw new Error("YouTube scheduled the replay, but Mathematics Clinic could not link it to the prepared lesson: "+unitLinkError.message);
+      const {error:sessionUpdateError}=await admin.from("mc_youtube_live_sessions").update({publish_at:publishAt.toISOString(),status:"complete"}).eq("broadcast_id",broadcastId);
+      if(sessionUpdateError)throw new Error("YouTube scheduled the replay, but the Mathematics Clinic schedule could not be saved: "+sessionUpdateError.message);
+      return json({ok:true,video_id:broadcastId,lesson_unit_id:recordingSession.lesson_unit_id,publish_at:updated.status?.publishAt||publishAt.toISOString(),privacy_status:updated.status?.privacyStatus||"private"});
     }
     if(action==="connection"){
       const {data:connection}=await admin.from("mc_youtube_live_connection").select("google_email,channel_id,channel_title,updated_at").eq("singleton",true).maybeSingle();
@@ -165,7 +171,14 @@ Deno.serve(async(req:Request)=>{
       if(!access)return json({error:"Connect the official YouTube channel first"},409);
       const description=String(body.description||"Mathematics Clinic live session.").slice(0,5000);
       const privacy=String(body.privacy_status||"unlisted");
+      const lessonUnitId=String(body.lesson_unit_id||"").trim();
       if(!["private","unlisted"].includes(privacy))return json({error:"OBS broadcasts must be Private or Unlisted."},400);
+      if(privacy==="private"&&!lessonUnitId)return json({error:"Choose the Introduction or numbered lesson this private OBS recording belongs to."},400);
+      if(lessonUnitId){
+        const {data:targetUnit,error:targetError}=await admin.from("mc_lesson_units").select("id,youtube_video_id").eq("id",lessonUnitId).maybeSingle();
+        if(targetError||!targetUnit)return json({error:"The selected lesson unit could not be found."},404);
+        if(targetUnit.youtube_video_id)return json({error:"This lesson already has a YouTube video linked. Choose an empty lesson unit or remove the old link first."},409);
+      }
       const broadcast=await youtubeFetch("liveBroadcasts?part=snippet,status,contentDetails","POST",{
         snippet:{title,description,scheduledStartTime:scheduledDate.toISOString()},
         status:{privacyStatus:privacy,selfDeclaredMadeForKids:false},
@@ -184,6 +197,7 @@ Deno.serve(async(req:Request)=>{
       const {data:session,error:saveError}=await admin.from("mc_youtube_live_sessions").insert({
         broadcast_id:broadcastId,stream_id:streamId,audience,title,scheduled_at:scheduledDate.toISOString(),
         ingestion_address:String(ingestion.ingestionAddress),encrypted_stream_key:encrypted.ciphertext,encryption_iv:encrypted.iv,
+        lesson_unit_id:lessonUnitId||null,privacy_status:privacy,publish_at:null,
         status:"ready",created_by:user.id,
       }).select("id,broadcast_id,stream_id,audience,title,scheduled_at,ingestion_address,status").single();
       if(saveError||!session)throw new Error("The YouTube broadcast was created but its encrypted stream details could not be saved.");
@@ -203,7 +217,7 @@ Deno.serve(async(req:Request)=>{
       return json({broadcast_id:session.broadcast_id,ingestion_address:session.ingestion_address,stream_key:streamKey});
     }
     if(action==="list_sessions"){
-      const {data,error}=await admin.from("mc_youtube_live_sessions").select("id,broadcast_id,audience,title,scheduled_at,ingestion_address,status,created_at").order("created_at",{ascending:false}).limit(10);
+      const {data,error}=await admin.from("mc_youtube_live_sessions").select("id,broadcast_id,audience,title,scheduled_at,ingestion_address,status,created_at,lesson_unit_id,privacy_status,publish_at").order("created_at",{ascending:false}).limit(10);
       if(error)return json({error:"Could not load YouTube live sessions"},503);
       return json({sessions:data??[]});
     }
