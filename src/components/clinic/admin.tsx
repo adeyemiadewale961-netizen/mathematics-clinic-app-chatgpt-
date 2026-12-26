@@ -23,7 +23,7 @@ function LiveBroadcastControl() {
   const [publishAt,setPublishAt]=useState(()=>{const d=new Date(Date.now()+24*60*60*1000);return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,16);});
   const [archiveReady,setArchiveReady]=useState(false);
   const [audience,setAudience]=useState<"all"|"student"|"parent"|"teacher">("student");
-  const [scheduledAt,setScheduledAt]=useState(()=>{const d=new Date(Date.now()+60*60*1000);return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,16);});
+  const [scheduledAt,setScheduledAt]=useState(()=>{const d=new Date(Date.now()+5*60*1000);return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,16);});
   const [connection,setConnection]=useState<Connection|null>(null);
   const [sessions,setSessions]=useState<Session[]>([]);
   const [selectedSession,setSelectedSession]=useState<Session|null>(null);
@@ -74,6 +74,8 @@ function LiveBroadcastControl() {
     finally{setSaving(false);}
   };
   const revealKey=async(session:Session)=>{
+    setMode(session.audience==="all"?"private_archive":"student_meeting");
+    setArchiveReady(session.status==="complete"&&session.audience==="all");
     setSaving(true);setNotice("");
     try{const result=await call("get_stream_key",{session_id:session.id});setSelectedSession(session);setStreamKey(String(result.stream_key||""));setIngestionAddress(String(result.ingestion_address||""));setNotice("Stream key retrieved securely for the Director.");}
     catch(error){setNotice(error instanceof Error?error.message:"Could not retrieve the stream key.");}
