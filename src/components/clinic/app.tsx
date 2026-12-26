@@ -117,6 +117,7 @@ function ClinicApp({ passwordRecovery, onPasswordRecoveryComplete }: { passwordR
         const result = await response.json().catch(() => ({}));
         if (!response.ok || !result.token) throw new Error(result.error || "The Global Director invitation could not be created.");
         target.searchParams.set("invite", result.token);
+        target.searchParams.set("director_created", "1");
         window.location.replace(target.toString());
       } catch (cause) {
         if (!active) return;
