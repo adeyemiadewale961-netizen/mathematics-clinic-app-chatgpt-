@@ -13,6 +13,9 @@ export function YouTubeVideoStudio() {
   const [busy,setBusy]=useState(false);
   const [notice,setNotice]=useState("");
   const [uploadedUrl,setUploadedUrl]=useState("");
+  const [scheduledAt,setScheduledAt]=useState("");
+  const [aiBusy,setAiBusy]=useState(false);
+  const [queued,setQueued]=useState<Array<{id:string;title:string;youtube_video_id:string;scheduled_publish_at:string|null}>>([]);
   const videoRef=useRef<HTMLVideoElement|null>(null);
   const streamRef=useRef<MediaStream|null>(null);
   const recorderRef=useRef<MediaRecorder|null>(null);
@@ -20,6 +23,28 @@ export function YouTubeVideoStudio() {
   const previewUrlRef=useRef("");
 
   useEffect(()=>()=>{streamRef.current?.getTracks().forEach(track=>track.stop());if(previewUrlRef.current)URL.revokeObjectURL(previewUrlRef.current);},[]);
+
+
+  const refreshQueue=async()=>{if(!supabase)return;const {data}=await supabase.from("mc_lesson_videos").select("id,title,youtube_video_id,scheduled_publish_at").eq("is_smart_skill",true).not("scheduled_publish_at","is",null).eq("is_published",false).order("scheduled_publish_at");setQueued((data??[]) as typeof queued);};
+  useEffect(()=>{void refreshQueue();},[]);
+  const generateDetails=async()=>{
+    if(!supabase||aiBusy)return;setAiBusy(true);setNotice("Gemini is preparing the video title and description…");
+    try{
+      const {data,error}=await supabase.functions.invoke("clinic-gemini",{body:{prompt:"Create an engaging Mathematics Clinic YouTube title and student-friendly description. Return JSON only with keys title and description. Current title: "+title+". Current description: "+description,systemInstruction:"You are the Mathematics Clinic content editor. Write accurate, warm, concise educational copy. Do not invent facts; use only details supplied by the Director."}});
+      if(error)throw error;if(data?.error)throw new Error(String(data.error));
+      const parsed=JSON.parse(String(data?.text||"").replace(/^\x60\x60\x60(?:json)?\s*/i,"").replace(/\s*\x60\x60\x60$/,""));
+      if(typeof parsed.title==="string")setTitle(parsed.title.slice(0,100));
+      if(typeof parsed.description==="string")setDescription(parsed.description.slice(0,5000));
+      setNotice("Gemini suggestions are ready. Review them before uploading.");
+    }catch(error){setNotice(error instanceof Error?error.message:"Gemini could not prepare the video details.");}
+    finally{setAiBusy(false);}
+  };
+  const publishNow=async(video:{id:string;title:string;youtube_video_id:string})=>{
+    if(!supabase||busy)return;setBusy(true);setNotice("Publishing this scheduled video now…");
+    try{const {data,error}=await supabase.functions.invoke("clinic-youtube-live",{body:{action:"publish_now",video_id:video.youtube_video_id}});if(error)throw error;if(data?.error)throw new Error(String(data.error));setNotice("Published now. The video is available in YouTube Smart Skills.");await refreshQueue();}
+    catch(error){setNotice(error instanceof Error?error.message:"The video could not be published.");}
+    finally{setBusy(false);}
+  };
 
   const chooseFile=(next:File|null)=>{setFile(next);setUploadedUrl("");setNotice("");if(previewUrlRef.current)URL.revokeObjectURL(previewUrlRef.current);previewUrlRef.current=next?URL.createObjectURL(next):"";if(videoRef.current){videoRef.current.srcObject=null;videoRef.current.src=previewUrlRef.current;}};
 
