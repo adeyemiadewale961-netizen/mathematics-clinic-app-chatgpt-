@@ -3,7 +3,7 @@ import { Card } from "@/components/clinic/chrome";
 import { supabase } from "@/lib/auth/supabase-client";
 
 type LogoPosition = "top-left" | "top-center" | "top-right" | "bottom-left" | "bottom-center" | "bottom-right";
-type StudioAction = "mic" | "volume" | "break" | "background" | "equalizer";
+type StudioAction = "mic" | "volume" | "break" | "background" | "equalizer" | "watermark";
 type BandName = "low" | "mid" | "high";
 type ProgrammeMode = "lesson" | "broadcast";
 type StudioState = { cameraOn: boolean; micMuted: boolean; volume: number; onBreak: boolean; background: string; eq: Record<BandName, number>; compression: Record<BandName, { threshold: number; ratio: number }> };
@@ -19,6 +19,13 @@ export function PhoneLiveStudio() {
   const [logoPosition, setLogoPosition] = useState<LogoPosition>("top-left");
   const [programmeMode, setProgrammeMode] = useState<ProgrammeMode>("lesson");
   const [silenceSeconds, setSilenceSeconds] = useState(3);
+  const [logoMotionOn, setLogoMotionOn] = useState(true);
+  const [brandTextOn, setBrandTextOn] = useState(true);
+  const [topicText, setTopicText] = useState("YOUR LESSON / PROGRAMME TOPIC");
+  const [brandMotionOn, setBrandMotionOn] = useState(true);
+  const [tickerMotionOn, setTickerMotionOn] = useState(true);
+  const [motionSpeed, setMotionSpeed] = useState(3);
+  const [motionStyle, setMotionStyle] = useState<"bounce"|"diagonal"|"orbit">("bounce");
   const [ticker, setTicker] = useState("WELCOME TO MATHEMATICS CLINIC");
   const [tickerOn, setTickerOn] = useState(true);
   const [adUrl, setAdUrl] = useState("");
@@ -58,9 +65,9 @@ export function PhoneLiveStudio() {
   const chunksRef = useRef<Blob[]>([]);
   const channelRef = useRef<ReturnType<NonNullable<typeof supabase>["channel"]> | null>(null);
   const stateRef = useRef(state);
-  const overlayRef = useRef({ logoPosition, ticker, tickerOn, adOn, adKind, musicOn, programmeMode, silenceSeconds });
+  const overlayRef = useRef({ logoPosition, ticker, tickerOn, adOn, adKind, musicOn, programmeMode, silenceSeconds, logoMotionOn, brandTextOn, topicText, brandMotionOn, tickerMotionOn, motionSpeed, motionStyle });
   useEffect(() => { stateRef.current = state; }, [state]);
-  useEffect(() => { overlayRef.current = { logoPosition, ticker, tickerOn, adOn, adKind, musicOn, programmeMode, silenceSeconds }; }, [logoPosition, ticker, tickerOn, adOn, adKind, musicOn, programmeMode, silenceSeconds]);
+  useEffect(() => { overlayRef.current = { logoPosition, ticker, tickerOn, adOn, adKind, musicOn, programmeMode, silenceSeconds, logoMotionOn, brandTextOn, topicText, brandMotionOn, tickerMotionOn, motionSpeed, motionStyle }; }, [logoPosition, ticker, tickerOn, adOn, adKind, musicOn, programmeMode, silenceSeconds, logoMotionOn, brandTextOn, topicText, brandMotionOn, tickerMotionOn, motionSpeed, motionStyle]);
 
   const stopCamera = useCallback(() => {
     streamRef.current?.getTracks().forEach(track => track.stop());
@@ -148,28 +155,33 @@ export function PhoneLiveStudio() {
             if (rms > 0.025) { speechActiveRef.current = true; lastSpeechAtRef.current = performance.now(); }
             else if (performance.now()-lastSpeechAtRef.current > o.silenceSeconds*1000) speechActiveRef.current = false;
           } else { speechActiveRef.current = false; }
-          if (logoRef.current) {
-            const img = logoRef.current, maxW = Math.max(100, Math.min(180, w*.16)), ratio = img.width / Math.max(1, img.height), lw = Math.min(maxW, w*.22), lh = lw / ratio;
-            const corners: [number,number][] = [[24,20],[w-lw-24,20],[w-lw-24,h-lh-24],[24,h-lh-24]];
-            let x = o.logoPosition.endsWith("left") ? 24 : o.logoPosition.endsWith("right") ? w-lw-24 : (w-lw)/2;
-            let y = o.logoPosition.startsWith("top") ? 20 : h-lh-24;
-            const moving = o.programmeMode === "broadcast" || !speechActiveRef.current;
-            if (moving) {
-              const perimeter = Math.max(1, 2*(w-lw-48)+2*(h-lh-48));
-              const p = (performance.now()/35)%perimeter;
-              if (p < w-lw-48) { x=24+p; y=20; }
-              else if (p < w-lw-48+h-lh-48) { x=w-lw-24; y=20+(p-(w-lw-48)); }
-              else if (p < 2*(w-lw-48)+h-lh-48) { x=w-lw-24-(p-(w-lw-48+h-lh-48)); y=h-lh-24; }
-              else { x=24; y=h-lh-24-(p-(2*(w-lw-48)+h-lh-48)); }
-            }
-            ctx.save(); ctx.globalAlpha = .88; ctx.drawImage(img, x, y, lw, lh); ctx.restore();
+          const isBroadcast = o.programmeMode === "broadcast";
+          const movingWatermark = isBroadcast || !speechActiveRef.current;
+          const t = performance.now()/1000 * (0.12 + o.motionSpeed*0.16);
+          const drawMovingBlock = (blockW:number, blockH:number, enabled:boolean) => {
+            if (!enabled || !movingWatermark) return {x:(w-blockW)/2,y:24};
+            if (o.motionStyle === "diagonal") return {x:Math.abs(((t*90)%(2*Math.max(1,w-blockW)))-Math.max(1,w-blockW)),y:Math.abs(((t*55)%(2*Math.max(1,h-blockH)))-Math.max(1,h-blockH))};
+            if (o.motionStyle === "orbit") return {x:(w-blockW)/2+Math.cos(t)*Math.max(0,(w-blockW)/2-24),y:(h-blockH)/2+Math.sin(t)*Math.max(0,(h-blockH)/2-24)};
+            return {x:Math.abs(((t*100)%(2*Math.max(1,w-blockW)))-Math.max(1,w-blockW)),y:Math.abs(((t*68)%(2*Math.max(1,h-blockH)))-Math.max(1,h-blockH))};
+          };
+          if (logoRef.current && o.logoMotionOn) {
+            const img=logoRef.current, lw=Math.min(150,w*.18), lh=lw/(img.width/Math.max(1,img.height));
+            const pos=drawMovingBlock(lw,lh,movingWatermark);
+            ctx.save();ctx.globalAlpha=.9;ctx.drawImage(img,pos.x,pos.y,lw,lh);ctx.restore();
+          }
+          if (o.brandTextOn && o.brandMotionOn) {
+            const lines=["MATHEMATICS CLINIC",o.topicText].filter(Boolean);
+            ctx.save();ctx.font="bold 24px Arial";const bw=Math.min(w-32,Math.max(...lines.map(line=>ctx.measureText(line).width))+28);const bh=lines.length*30+18;
+            const pos=drawMovingBlock(bw,bh,movingWatermark);
+            ctx.fillStyle="rgba(5,15,35,.82)";ctx.fillRect(pos.x,pos.y,bw,bh);ctx.fillStyle="#fff";ctx.textAlign="center";ctx.font="bold 22px Arial";
+            lines.forEach((line,i)=>ctx.fillText(line,pos.x+bw/2,pos.y+30+i*28,bw-12));ctx.restore();
           }
           if (o.tickerOn && o.ticker.trim() && o.programmeMode === "broadcast") {
             ctx.fillStyle = "rgba(5,15,35,.86)"; ctx.fillRect(0,h-48,w,48);
             ctx.fillStyle = "#fff"; ctx.font = "bold 22px Arial"; ctx.textAlign = "left";
             const message = o.ticker + "     •     " + o.ticker + "     •     ";
             const textW = ctx.measureText(message).width;
-            const x = w - ((Date.now()/28) % Math.max(1,textW));
+            const x = o.tickerMotionOn ? w - ((Date.now()/(70/o.motionSpeed)) % Math.max(1,textW)) : 24;
             ctx.fillText(message, x, h-17); ctx.fillText(message, x-textW, h-17);
           }
           if (o.adOn) {
@@ -299,6 +311,7 @@ export function PhoneLiveStudio() {
       if(action==="break")updateState({onBreak:Boolean(value)});
       if(action==="background")updateState({background:String(value)});
       if(action==="equalizer")updateState({eq:value as StudioState["eq"]});
+      if(action==="watermark" && value && typeof value==="object") { const v=value as Record<string,unknown>; if(typeof v.logoMotionOn==="boolean")setLogoMotionOn(v.logoMotionOn); if(typeof v.brandTextOn==="boolean")setBrandTextOn(v.brandTextOn); if(typeof v.brandMotionOn==="boolean")setBrandMotionOn(v.brandMotionOn); if(typeof v.tickerOn==="boolean")setTickerOn(v.tickerOn); if(typeof v.tickerMotionOn==="boolean")setTickerMotionOn(v.tickerMotionOn); if(typeof v.motionSpeed==="number")setMotionSpeed(v.motionSpeed); }
     });
     ch.subscribe(status=>{if(status==="SUBSCRIBED")setNotice("Remote room open. Use the same six-digit code on the second phone.");});
     channelRef.current=ch;
@@ -364,10 +377,10 @@ export function PhoneLiveStudio() {
     <div className="mt-4 rounded-xl border border-line p-3">
       <p className="text-sm font-semibold">Second-phone remote</p>
       {role==="host"?<><button className={button+" mt-2"} onClick={()=>void createPair()}>Create remote code</button>{pairCode?<p className="mt-2 font-mono text-xl font-bold tracking-widest">{pairCode}</p>:null}<p className="mt-1 text-xs text-muted">Enter this code on the second phone. Keep it private; this is a temporary prototype pairing method, not production-grade access control.</p></>:<p className="text-xs text-muted">Connected as remote.</p>}
-      {role==="host"?<div className="mt-2 flex gap-2"><input className={field+" mt-0"} value={remoteCode} onChange={e=>setRemoteCode(e.target.value.replace(/\D/g,"").slice(0,6))} placeholder="Six-digit code"/><button className={button} onClick={()=>void joinRemote()}>Join</button></div>:<div className="mt-2 flex flex-wrap gap-2"><button className={button} onClick={()=>remoteControl("mic",!state.micMuted)}>Toggle mic</button><button className={button} onClick={()=>remoteControl("break",!state.onBreak)}>Toggle break</button></div>}
+      {role==="host"?<div className="mt-2 flex gap-2"><input className={field+" mt-0"} value={remoteCode} onChange={e=>setRemoteCode(e.target.value.replace(/\D/g,"").slice(0,6))} placeholder="Six-digit code"/><button className={button} onClick={()=>void joinRemote()}>Join</button></div>:<div className="mt-2 flex flex-wrap gap-2"><button className={button} onClick={()=>remoteControl("mic",!state.micMuted)}>Toggle mic</button><button className={button} onClick={()=>remoteControl("break",!state.onBreak)}>Toggle break</button><button className={button} onClick={()=>remoteControl("watermark",{logoMotionOn:!logoMotionOn})}>Toggle logo movement</button><button className={button} onClick={()=>remoteControl("watermark",{brandTextOn:!brandTextOn})}>Toggle brand/topic</button><button className={button} onClick={()=>remoteControl("watermark",{tickerOn:!tickerOn})}>Toggle ticker</button></div>}
     </div>
     <div className="mt-3 rounded-xl bg-mist p-3 text-xs text-muted">
-      <strong className="text-ink">Connection status:</strong> The mixer splits microphone audio into low, mid and high bands, with independent EQ gain and compressor controls. These affect the local preview/recording audio path. Camera capture requests the browser/device default supported resolution; the canvas follows the camera track dimensions when reported. The logo is composited into the programme image as a moving watermark: in lesson mode it stays at the selected position while speech is detected and moves around the screen after the silence delay; in broadcast mode it moves continuously. Scrolling text is reserved for broadcast mode so it does not cover lesson calculations. This version still creates a local preview/recording only; YouTube live transmission is not connected yet. Background image remains a graphic overlay, not AI/green-screen subject separation.
+      <strong className="text-ink">Connection status:</strong> The mixer splits microphone audio into low, mid and high bands, with independent EQ gain and compressor controls. These affect the local preview/recording audio path. Camera capture requests the browser/device default supported resolution; the canvas follows the camera track dimensions when reported. The logo, Mathematics Clinic name and topic are composited into the recorded programme image. Broadcast mode supports selectable bounce, diagonal or orbit movement, adjustable speed, and separate visibility/movement controls for logo, brand/topic and ticker. Lesson mode keeps branding still while speech is detected and activates movement after the silence delay. This version still creates a local preview/recording only; YouTube live transmission is not connected yet. Background image remains a graphic overlay, not AI/green-screen subject separation.
     </div>
   </Card>;
 }
