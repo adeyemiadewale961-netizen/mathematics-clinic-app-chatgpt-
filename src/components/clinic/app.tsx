@@ -78,7 +78,7 @@ export function ClinicRoot() {
       // Never leave the launch screen hanging if Supabase Auth or account
       // verification is slow/unreachable. A cached verified session can still
       // open immediately; otherwise show the sign-in gate after this deadline.
-      const restore = restoreVerifiedClinicSession().catch(() => undefined);
+      const restore = (async () => { await restoreVerifiedClinicSession(); })().catch(() => undefined);
       await Promise.race([
         restore,
         new Promise<void>((resolve) => window.setTimeout(resolve, 8000)),
