@@ -3,7 +3,7 @@ import { Card } from "@/components/clinic/chrome";
 import { supabase } from "@/lib/auth/supabase-client";
 
 type LogoPosition = "top-left" | "top-center" | "top-right" | "bottom-left" | "bottom-center" | "bottom-right";
-type StudioAction = "mic" | "volume" | "break" | "background" | "equalizer" | "watermark";
+type StudioAction = "mic" | "volume" | "break" | "background" | "equalizer" | "watermark" | "slides";
 type BandName = "sub" | "low" | "lowMid" | "mid" | "highMid" | "high";
 const BAND_NAMES: BandName[] = ["sub", "low", "lowMid", "mid", "highMid", "high"];
 const BAND_FREQUENCIES: Record<BandName, number> = { sub: 60, low: 150, lowMid: 400, mid: 1000, highMid: 3000, high: 8000 };
