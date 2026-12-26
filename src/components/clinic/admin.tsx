@@ -18,7 +18,11 @@ function LiveBroadcastControl() {
   type Session={id:string;broadcast_id:string;audience:string;title:string;scheduled_at:string;ingestion_address:string;status:string};
   const [videoUrl,setVideoUrl]=useState("");
   const [title,setTitle]=useState("Mathematics Clinic Live");
-  const [audience,setAudience]=useState<"all"|"student"|"parent"|"teacher">("all");
+  const [description,setDescription]=useState("Mathematics Clinic lesson / live session.");
+  const [mode,setMode]=useState<"private_archive"|"student_meeting">("student_meeting");
+  const [publishAt,setPublishAt]=useState(()=>{const d=new Date(Date.now()+24*60*60*1000);return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,16);});
+  const [archiveReady,setArchiveReady]=useState(false);
+  const [audience,setAudience]=useState<"all"|"student"|"parent"|"teacher">("student");
   const [scheduledAt,setScheduledAt]=useState(()=>{const d=new Date(Date.now()+60*60*1000);return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,16);});
   const [connection,setConnection]=useState<Connection|null>(null);
   const [sessions,setSessions]=useState<Session[]>([]);
@@ -58,11 +62,13 @@ function LiveBroadcastControl() {
   const createStream=async()=>{
     setSaving(true);setNotice("");setStreamKey("");setIngestionAddress("");
     try{
-      const result=await call("create_broadcast",{title,audience,scheduled_at:new Date(scheduledAt).toISOString()});
+      const privacy_status=mode==="private_archive"?"private":"unlisted";
+      const targetAudience=mode==="private_archive"?"all":audience;
+      const result=await call("create_broadcast",{title,description,audience:targetAudience,privacy_status,scheduled_at:new Date(scheduledAt).toISOString()});
       const session=result.session as Session;
       setSelectedSession(session);setSessions((current)=>[session,...current.filter((item)=>item.id!==session.id)]);
       setStreamKey(String(result.stream_key||""));setIngestionAddress(String(result.ingestion_address||""));
-      setVideoUrl(session.broadcast_id);setIsLive(false);
+      setVideoUrl(session.broadcast_id);setIsLive(false);setArchiveReady(false);
       setNotice("YouTube broadcast and private stream key created. Paste the RTMP address and key into your streaming encoder, then start the broadcast.");
     }catch(error){setNotice(error instanceof Error?error.message:"Could not create the YouTube stream.");}
     finally{setSaving(false);}
@@ -80,6 +86,7 @@ function LiveBroadcastControl() {
       const result=await call("transition",{broadcast_id:selectedSession.broadcast_id,target});
       setIsLive(target==="live");
       setSelectedSession({...selectedSession,status:target});
+      if(target==="complete"&&mode==="private_archive")setArchiveReady(true);
       setSessions((current)=>current.map((item)=>item.id===selectedSession.id?{...item,status:target}:item));
       setNotice(target==="live"?"YouTube reports the broadcast is live. It is now marked LIVE in the selected chat audience.":"The YouTube broadcast has been ended.");
       void result;
@@ -90,6 +97,18 @@ function LiveBroadcastControl() {
     setSaving(true);
     try{const result=await call("refresh_status",{broadcast_id:session.broadcast_id});setIsLive(Boolean(result.is_live));setSelectedSession({...session,status:result.is_live?"live":String(result.life_cycle_status||"ready")});setNotice("YouTube status refreshed: "+String(result.life_cycle_status||"unknown")+".");}
     catch(error){setNotice(error instanceof Error?error.message:"Could not refresh YouTube status.");}
+    finally{setSaving(false);}
+  };
+  const scheduleArchive=async()=>{
+    if(!selectedSession)return;
+    const release=new Date(publishAt);
+    if(!Number.isFinite(release.getTime())||release.getTime()<=Date.now()){setNotice("Choose a future public release time.");return;}
+    setSaving(true);setNotice("");
+    try{
+      await call("schedule_archive",{broadcast_id:selectedSession.broadcast_id,title:title.trim(),description,publish_at:release.toISOString(),tags:["Mathematics Clinic","Mathematics","Lesson"]});
+      setNotice("The private livestream replay has been scheduled. YouTube will make it public at the selected Nigeria time after its archive has finished processing.");
+      setArchiveReady(false);setSelectedSession(null);setStreamKey("");setIngestionAddress("");
+    }catch(error){setNotice(error instanceof Error?error.message:"The replay is not ready yet. Wait for YouTube to finish processing, then try again.");}
     finally{setSaving(false);}
   };
   const saveManualVideo=async(clearVideo=false)=>{
@@ -119,12 +138,21 @@ function LiveBroadcastControl() {
       <Btn tone="ghost" className="mt-2" disabled={saving} onClick={()=>void connect()}>Reconnect YouTube account</Btn>
     </div>:<Btn className="mt-3 w-full" disabled={saving||loading} onClick={()=>void connect()}>{saving?"Opening Google…":"Connect official YouTube account"}</Btn>}
     <div className="mt-3 space-y-2 border-t border-line pt-3">
-      <h4 className="font-semibold">Create a new livestream</h4>
-      <Field value={title} onChange={(event)=>setTitle(event.target.value)} placeholder="Livestream title" aria-label="Livestream title"/>
-      <label className="block text-xs font-semibold">Who should see this live session?</label>
-      <select value={audience} onChange={(event)=>setAudience(event.target.value as typeof audience)} className="min-h-11 w-full rounded-xl border border-line bg-card px-3 text-sm">
-        <option value="all">All accounts</option><option value="student">Students</option><option value="teacher">Teachers</option><option value="parent">Parents</option>
+      <h4 className="font-semibold">Create an OBS broadcast</h4>
+      <label className="block text-xs font-semibold">Broadcast type</label>
+      <select value={mode} onChange={(event)=>{setMode(event.target.value as typeof mode);setArchiveReady(false);}} className="min-h-11 w-full rounded-xl border border-line bg-card px-3 text-sm">
+        <option value="student_meeting">Live meeting · students watch in the app</option>
+        <option value="private_archive">Private lesson recording · publish replay later</option>
       </select>
+      <p className="text-xs text-muted">{mode==="private_archive"?"YouTube visibility is set to PRIVATE before OBS starts. Students cannot watch the stream. After you stop it, schedule the processed replay for automatic public release.":"YouTube visibility is UNLISTED. The live meeting is embedded in the selected Mathematics Clinic audience room."}</p>
+      <Field value={title} onChange={(event)=>setTitle(event.target.value)} placeholder="Livestream title" aria-label="Livestream title"/>
+      <Area value={description} onChange={(event)=>setDescription(event.target.value)} placeholder="YouTube description" aria-label="YouTube description"/>
+      {mode==="student_meeting"?<>
+        <label className="block text-xs font-semibold">Who should see this live session?</label>
+        <select value={audience} onChange={(event)=>setAudience(event.target.value as typeof audience)} className="min-h-11 w-full rounded-xl border border-line bg-card px-3 text-sm">
+          <option value="student">Students</option><option value="teacher">Teachers</option><option value="parent">Parents</option>
+        </select>
+      </>:null}
       <label className="block text-xs font-semibold">Scheduled start (Nigeria local time)</label>
       <input type="datetime-local" value={scheduledAt} min={new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,16)} onChange={(event)=>setScheduledAt(event.target.value)} className="min-h-11 w-full rounded-xl border border-line bg-card px-3 text-sm"/>
       <Btn className="w-full" disabled={!connection||saving||loading||!title.trim()||!scheduledAt} onClick={()=>void createStream()}>{saving?"Creating…":"Create broadcast and stream key"}</Btn>
@@ -133,12 +161,19 @@ function LiveBroadcastControl() {
       <p className="font-bold">{selectedSession.title}</p><p className="text-xs text-muted">{selectedSession.status.toUpperCase()} · {new Date(selectedSession.scheduled_at).toLocaleString("en-NG",{timeZone:"Africa/Lagos"})}</p>
       {ingestionAddress?<div><label className="text-xs font-semibold">RTMP server address</label><div className="flex gap-2"><Field value={ingestionAddress} readOnly aria-label="RTMP server address"/><Btn tone="ghost" onClick={()=>void copy(ingestionAddress,"RTMP address")}>Copy</Btn></div></div>:null}
       {streamKey?<div><label className="text-xs font-semibold">Private stream key · Director only</label><div className="flex gap-2"><Field value={streamKey} readOnly aria-label="Private YouTube stream key"/><Btn tone="ghost" onClick={()=>void copy(streamKey,"Stream key")}>Copy</Btn></div></div>:<Btn tone="ghost" disabled={saving} onClick={()=>void revealKey(selectedSession)}>Reveal stream key</Btn>}
-      <p className="text-[11px] text-muted">Paste these details into OBS or another RTMP encoder. Connect the encoder before pressing Start broadcast.</p>
+      <p className="text-[11px] text-muted">In OBS open Settings → Stream, choose Service: Custom, paste this RTMP server into Server and the private key into Stream Key, then Apply. Start Streaming in OBS first; return here and press Start broadcast. Visibility is selected above in Mathematics Clinic, not in OBS.</p>
       <div className="flex flex-wrap gap-2">
         <Btn disabled={saving||selectedSession.status==="live"} onClick={()=>void transition("live")}>Start broadcast</Btn>
         <Btn tone="miss" disabled={saving||selectedSession.status!=="live"} onClick={()=>void transition("complete")}>End broadcast</Btn>
         <Btn tone="ghost" disabled={saving} onClick={()=>void refreshStatus(selectedSession)}>Refresh status</Btn>
       </div>
+      {archiveReady&&mode==="private_archive"?<div className="mt-3 space-y-2 rounded-xl bg-mist p-3">
+        <h4 className="font-semibold">Schedule the private replay</h4>
+        <label className="block text-xs font-semibold">Final YouTube title<Field value={title} onChange={event=>setTitle(event.target.value)}/></label>
+        <label className="block text-xs font-semibold">Final caption / description<Area value={description} onChange={event=>setDescription(event.target.value)}/></label>
+        <label className="block text-xs font-semibold">Automatically publish on (Nigeria time)<input type="datetime-local" value={publishAt} onChange={event=>setPublishAt(event.target.value)} className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-3 text-sm"/></label>
+        <Btn className="w-full" disabled={saving} onClick={()=>void scheduleArchive()}>{saving?"Scheduling…":"Save caption & schedule public release"}</Btn>
+      </div>:null}
     </div>:null}
     {sessions.length?<div className="mt-3 border-t border-line pt-3"><h4 className="font-semibold">Recent broadcasts</h4>{sessions.map((session)=><div key={session.id} className="mt-2 flex flex-wrap items-center justify-between gap-2 border-b border-line py-2 text-xs"><span><strong>{session.title}</strong><br/><span className="text-muted">{session.audience} · {session.status}</span></span><Btn tone="ghost" onClick={()=>void revealKey(session)}>Load key</Btn></div>)}</div>:null}
     <div className="mt-3 border-t border-line pt-3">
