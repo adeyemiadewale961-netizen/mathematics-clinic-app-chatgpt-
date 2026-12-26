@@ -30,6 +30,7 @@ import { supabase } from "@/lib/auth/supabase-client";
 import { FamilyHub } from "@/components/clinic/family-hub";
 import { FormulaPracticeScreen } from "@/components/clinic/formula-practice";
 import { HomeKnowledgeTicker } from "@/components/clinic/knowledge-center";
+import { YouTubeSmartSkills } from "@/components/clinic/youtube-smart-skills";
 import { LocalCompetitionDesk } from "@/components/clinic/compete";
 import { TeacherHub } from "@/components/clinic/teacher-hub";
 import { loadClinicLiveBroadcast, saveClinicLiveBroadcast, watchClinicLiveBroadcast, clinicYoutubeVideoId, type ClinicLiveAudience, type ClinicLiveBroadcast } from "@/lib/clinic/live-broadcast";
@@ -283,6 +284,7 @@ function HomeDashboard() {
       <Shown id="home.banner">
         <HomeKnowledgeTicker />
       </Shown>
+      <YouTubeSmartSkills />
       {me.role === "lead" ? <button type="button" className="w-full rounded-xl border border-line bg-card px-3 py-3 text-sm font-bold text-clinic" onClick={() => push({ name: "knowledge-admin" })}>Knowledge & Notification Studio</button> : null}
       <Shown id="home.grid">
         <p className="mb-2 text-sm font-semibold">Services</p>
