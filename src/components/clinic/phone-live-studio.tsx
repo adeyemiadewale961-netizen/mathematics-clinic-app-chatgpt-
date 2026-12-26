@@ -52,6 +52,9 @@ export function PhoneLiveStudio() {
   const [selectedSlideIndex, setSelectedSlideIndex] = useState(0);
   const [slideOn, setSlideOn] = useState(false);
   const [micLevel, setMicLevel] = useState(0);
+  const [liveCode, setLiveCode] = useState("");
+  const [liveViewers, setLiveViewers] = useState(0);
+  const [liveStatus, setLiveStatus] = useState("Not broadcasting");
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const logoRef = useRef<HTMLImageElement | null>(null);
@@ -78,19 +81,100 @@ export function PhoneLiveStudio() {
   const recorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
   const channelRef = useRef<ReturnType<NonNullable<typeof supabase>["channel"]> | null>(null);
+  const liveChannelRef = useRef<ReturnType<NonNullable<typeof supabase>["channel"]> | null>(null);
+  const livePeersRef = useRef<Map<string, RTCPeerConnection>>(new Map());
+  const liveStreamRef = useRef<MediaStream | null>(null);
+  const liveHostIdRef = useRef("");
+  const pendingHostIceRef = useRef<Map<string, RTCIceCandidateInit[]>>(new Map());
   const stateRef = useRef(state);
   const overlayRef = useRef({ logoPosition, ticker, tickerOn, adOn, adKind, musicOn, programmeMode, silenceSeconds, logoMotionOn, brandTextOn, topicText, brandMotionOn, tickerMotionOn, motionSpeed, motionStyle, silenceCardOn, silenceMessage, silenceSubtext });
   useEffect(() => { stateRef.current = state; }, [state]);
   useEffect(() => { slideOnRef.current = slideOn; }, [slideOn]);
   useEffect(() => { overlayRef.current = { logoPosition, ticker, tickerOn, adOn, adKind, musicOn, programmeMode, silenceSeconds, logoMotionOn, brandTextOn, topicText, brandMotionOn, tickerMotionOn, motionSpeed, motionStyle, silenceCardOn, silenceMessage, silenceSubtext }; }, [logoPosition, ticker, tickerOn, adOn, adKind, musicOn, programmeMode, silenceSeconds, logoMotionOn, brandTextOn, topicText, brandMotionOn, tickerMotionOn, motionSpeed, motionStyle, silenceCardOn, silenceMessage, silenceSubtext]);
 
+  const stopPhoneLive = useCallback(async () => {
+    const channel = liveChannelRef.current;
+    if (channel) {
+      await channel.send({ type: "broadcast", event: "signal", payload: { type: "ended", to: "all" } }).catch(() => undefined);
+      if (supabase) await supabase.removeChannel(channel);
+    }
+    liveChannelRef.current = null;
+    livePeersRef.current.forEach(peer => peer.close());
+    livePeersRef.current.clear();
+    pendingHostIceRef.current.clear();
+    liveStreamRef.current?.getTracks().forEach(track => track.stop());
+    liveStreamRef.current = null;
+    liveHostIdRef.current = "";
+    setLiveCode("");
+    setLiveViewers(0);
+    setLiveStatus("Not broadcasting");
+  }, []);
+
+  const startPhoneLive = async () => {
+    if (!state.cameraOn || !canvasRef.current || !audioDestinationRef.current) {
+      setNotice("Start the phone camera and microphone before starting a live room.");
+      return;
+    }
+    if (!supabase) { setNotice("Supabase Realtime is not connected."); return; }
+    if (liveChannelRef.current) return;
+    const code = String(Math.floor(10000000 + Math.random() * 90000000));
+    const hostId = "host-" + Math.random().toString(36).slice(2, 10);
+    const videoStream = canvasRef.current.captureStream(24);
+    const audioTracks = audioDestinationRef.current.stream.getAudioTracks();
+    liveStreamRef.current = new MediaStream([...videoStream.getVideoTracks(), ...audioTracks]);
+    liveHostIdRef.current = hostId;
+    const channel = supabase.channel("mc-phone-live-" + code, { config: { broadcast: { self: false } } });
+    const send = (payload: Record<string, unknown>) => void channel.send({ type: "broadcast", event: "signal", payload });
+    const createPeer = async (viewerId: string) => {
+      if (livePeersRef.current.has(viewerId)) return;
+      if (livePeersRef.current.size >= 4) { send({ type: "limit", to: viewerId, from: hostId }); return; }
+      const peer = new RTCPeerConnection({ iceServers: [{ urls: "stun:stun.l.google.com:19302" }] });
+      livePeersRef.current.set(viewerId, peer);
+      liveStreamRef.current?.getTracks().forEach(track => peer.addTrack(track, liveStreamRef.current!));
+      peer.onicecandidate = event => { if (event.candidate) send({ type: "ice", to: viewerId, from: hostId, candidate: event.candidate.toJSON() }); };
+      peer.onconnectionstatechange = () => {
+        if (["failed", "closed", "disconnected"].includes(peer.connectionState)) {
+          peer.close(); livePeersRef.current.delete(viewerId); setLiveViewers(livePeersRef.current.size);
+        }
+      };
+      const offer = await peer.createOffer();
+      await peer.setLocalDescription(offer);
+      send({ type: "offer", to: viewerId, from: hostId, sdp: peer.localDescription });
+      setLiveViewers(livePeersRef.current.size);
+    };
+    channel.on("broadcast", { event: "signal" }, async ({ payload }) => {
+      const message = payload as { type?: string; to?: string; from?: string; viewerId?: string; sdp?: RTCSessionDescriptionInit; candidate?: RTCIceCandidateInit };
+      if (message.type === "join" && typeof message.viewerId === "string") { await createPeer(message.viewerId); return; }
+      if (message.to !== hostId || typeof message.from !== "string") return;
+      const peer = livePeersRef.current.get(message.from);
+      if (!peer) return;
+      if (message.type === "answer" && message.sdp) {
+        await peer.setRemoteDescription(message.sdp);
+        const queued = pendingHostIceRef.current.get(message.from) ?? [];
+        for (const candidate of queued) await peer.addIceCandidate(candidate).catch(() => undefined);
+        pendingHostIceRef.current.delete(message.from);
+      } else if (message.type === "ice" && message.candidate) {
+        if (peer.remoteDescription) await peer.addIceCandidate(message.candidate).catch(() => undefined);
+        else pendingHostIceRef.current.set(message.from, [...(pendingHostIceRef.current.get(message.from) ?? []), message.candidate]);
+      } else if (message.type === "leave") {
+        peer.close(); livePeersRef.current.delete(message.from); setLiveViewers(livePeersRef.current.size);
+      }
+    });
+    channel.subscribe(status => {
+      if (status === "SUBSCRIBED") { setLiveCode(code); setLiveStatus("Room open · waiting for viewers"); setNotice("Phone live room is open. Share the 8-digit code with signed-in Mathematics Clinic members."); }
+      else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") { setLiveStatus("Connection error"); setNotice("The phone live room could not connect to Supabase Realtime."); }
+    });
+    liveChannelRef.current = channel;
+  };
+
   const stopCamera = useCallback(() => {
+    if (liveChannelRef.current) void stopPhoneLive();
     streamRef.current?.getTracks().forEach(track => track.stop());
     streamRef.current = null;
     if (videoRef.current) videoRef.current.srcObject = null;
     setState(s => ({ ...s, cameraOn: false }));
     setNotice("Camera stopped.");
-  }, []);
+  }, [stopPhoneLive]);
 
   const startCamera = useCallback(async () => {
     setBusy(true);
@@ -324,6 +408,7 @@ export function PhoneLiveStudio() {
   }, [recording]);
 
   useEffect(() => () => {
+    if (liveChannelRef.current) void stopPhoneLive();
     streamRef.current?.getTracks().forEach(t=>t.stop());
     canvasStreamRef.current?.getTracks().forEach(t=>t.stop());
     if (audioContextRef.current) void audioContextRef.current.close();
@@ -434,9 +519,11 @@ export function PhoneLiveStudio() {
     <canvas ref={canvasRef} width={1280} height={720} className="mt-3 w-full rounded-xl bg-black" />
     <audio ref={musicRef} loop preload="metadata" />
     <p role="status" className="mt-2 text-xs text-muted">{notice}</p>
+    {liveCode ? <div className="mt-2 rounded-xl border border-clinic bg-mist p-3"><p className="text-sm font-bold text-clinic">PHONE LIVE ROOM · {liveViewers}/4 viewers</p><p className="mt-1 text-2xl font-black tracking-[0.2em]">{liveCode}</p><p className="mt-1 text-xs text-muted">{liveStatus}. Share this code only with signed-in Mathematics Clinic members. Direct phone-to-phone connection; audience size is limited by your upload speed.</p></div> : null}
     <div className="mt-3 flex flex-wrap gap-2">
       {role==="host" ? <button className={button} disabled={busy} onClick={()=>state.cameraOn?stopCamera():void startCamera()}>{busy?"Opening camera…":state.cameraOn?"Stop camera":"Start camera & microphone"}</button> : <button className={button} onClick={()=>setRole("host")}>Leave remote mode</button>}
       {role==="host"&&state.cameraOn?<button className={button} onClick={()=>void switchCamera()}>Switch front/back</button>:null}
+      {role==="host"&&state.cameraOn?<button className={button+" bg-clinic text-white"} onClick={()=>liveChannelRef.current?void stopPhoneLive():void startPhoneLive()}>{liveChannelRef.current?"Stop phone live":"Start phone live"}</button>:null}
       {role==="host"&&slides.length>0?<button className={button} onClick={()=>setSlideOn(true)}>SHOW selected slide</button>:null}
       {role==="host"&&slideOn?<button className={button} onClick={()=>setSlideOn(false)}>RETURN TO CAMERA</button>:null}
       <button className={button} onClick={()=>updateState({micMuted:!state.micMuted})}>{state.micMuted?"Unmute microphone":"Mute microphone"}</button>
