@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Card } from "@/components/clinic/chrome";
 import { supabase } from "@/lib/auth/supabase-client";
+import { ObsBroadcastManager } from "@/components/clinic/obs-broadcast-manager";
 
 type LogoPosition = "top-left" | "top-center" | "top-right" | "bottom-left" | "bottom-center" | "bottom-right";
 type StudioAction = "mic" | "volume" | "break" | "background" | "equalizer" | "watermark";
@@ -345,7 +346,7 @@ export function PhoneLiveStudio() {
     if(role==="remote"&&channelRef.current)void channelRef.current.send({type:"broadcast",event:"studio-control",payload:{action,value}});
   };
 
-  return <Card>
+  return <><ObsBroadcastManager /><Card>
     <div className="flex flex-wrap items-center justify-between gap-2">
       <div><h3 className="font-semibold">Phone Live Production Studio</h3><p className="text-xs text-muted">Compose and record the finished programme on this phone.</p></div>
       <span className="rounded-full bg-mist px-2 py-1 text-[10px] font-bold">{recording?"LOCAL RECORDING": "PRODUCTION PREVIEW"}</span>
@@ -404,5 +405,5 @@ export function PhoneLiveStudio() {
     <div className="mt-3 rounded-xl bg-mist p-3 text-xs text-muted">
       <strong className="text-ink">Connection status:</strong> The mixer splits microphone audio into low, mid and high bands, with independent EQ gain and compressor controls. These affect the local preview/recording audio path. Camera capture requests the browser/device default supported resolution; the canvas follows the camera track dimensions when reported. The logo, Mathematics Clinic name and topic are composited into the recorded programme image. Broadcast mode supports selectable bounce, diagonal or orbit movement, adjustable speed, and separate visibility/movement controls for logo, brand/topic and ticker. Lesson mode keeps branding still while speech is detected and activates movement after the silence delay. This version still creates a local preview/recording only; YouTube live transmission is not connected yet. Background image remains a graphic overlay, not AI/green-screen subject separation.
     </div>
-  </Card>;
+  </Card></>;
 }
