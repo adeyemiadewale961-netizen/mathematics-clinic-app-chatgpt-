@@ -202,7 +202,7 @@ Deno.serve(async(req:Request)=>{
         ingestion_address:String(ingestion.ingestionAddress),encrypted_stream_key:encrypted.ciphertext,encryption_iv:encrypted.iv,
         lesson_unit_id:lessonUnitId||null,privacy_status:privacy,publish_at:null,
         status:"ready",created_by:user.id,
-      }).select("id,broadcast_id,stream_id,audience,title,scheduled_at,ingestion_address,status").single();
+      }).select("id,broadcast_id,stream_id,audience,title,scheduled_at,ingestion_address,status,lesson_unit_id,privacy_status,publish_at").single();
       if(saveError||!session)throw new Error("The YouTube broadcast was created but its encrypted stream details could not be saved.");
       if(privacy==="unlisted"){
         const {error:shareError}=await admin.from("mc_chat_live_broadcast").upsert({
