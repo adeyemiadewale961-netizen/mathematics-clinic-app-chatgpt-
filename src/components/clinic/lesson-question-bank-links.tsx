@@ -49,7 +49,6 @@ export function LessonQuestionBankLinks({ lessonUnitId, topicTitle = "", canEdit
         for (const extra of question.additional_topics ?? []) if (extra) topicNames.add(extra);
       }
       setBankTopicOptions([...topicNames].sort((a,b)=>a.localeCompare(b)));
-      const matchingTopic = candidateRows.filter(question => topicTitle && (question.subtopic?.trim().toLowerCase()===topicTitle.trim().toLowerCase() || question.topic.trim().toLowerCase()===topicTitle.trim().toLowerCase() || (question.additional_topics??[]).some(value=>value.trim().toLowerCase()===topicTitle.trim().toLowerCase())));
       const filtered = canEdit
         ? questionTopicFilter
           ? candidateRows.filter((question) => question.topic === questionTopicFilter || question.subtopic === questionTopicFilter || (question.additional_topics ?? []).includes(questionTopicFilter))
