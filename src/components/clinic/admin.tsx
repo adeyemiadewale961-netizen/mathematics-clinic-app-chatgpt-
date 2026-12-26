@@ -127,8 +127,10 @@ function LiveBroadcastControl() {
     if(!Number.isFinite(release.getTime())||release.getTime()<=Date.now()){setNotice("Choose a future public release time.");return;}
     setSaving(true);setNotice("");
     try{
+      const targetId=selectedSession.lesson_unit_id||lessonUnitId;
       await call("schedule_archive",{broadcast_id:selectedSession.broadcast_id,title:title.trim(),description,publish_at:release.toISOString(),tags:["Mathematics Clinic","Mathematics","Lesson"]});
-      setNotice("The private livestream replay has been scheduled. YouTube will make it public at the selected Nigeria time after its archive has finished processing.");
+      if(targetId)setLessonUnits(current=>current.map(unit=>unit.id===targetId?{...unit,youtube_video_id:selectedSession.broadcast_id}:unit));
+      setNotice("The private livestream replay has been scheduled and linked to the selected lesson. YouTube will make it public at the selected Nigeria time after its archive has finished processing.");
       setArchiveReady(false);setSelectedSession(null);setStreamKey("");setIngestionAddress("");setLessonUnitId("");
     }catch(error){setNotice(error instanceof Error?error.message:"The replay is not ready yet. Wait for YouTube to finish processing, then try again.");}
     finally{setSaving(false);}
