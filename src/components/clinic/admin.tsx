@@ -9,6 +9,7 @@ import { supabase } from "@/lib/auth/supabase-client";
 import { getMyClinicStaffAccess, giftClinicCoins, listClinicDriveMedia, loadAdminClinicAdverts, previewClinicDriveMedia, reviewClinicDriveMedia, setClinicAdvertAudioOverride, setClinicCoinGiftPermission, type ClinicAdminAdvert, type ClinicDriveMedia } from "@/lib/clinic/backend-auth";
 import { clinicYoutubeVideoId, loadClinicLiveBroadcast, saveClinicLiveBroadcast } from "@/lib/clinic/live-broadcast";
 import { StudentAdviceAdmin } from "@/components/clinic/student-advice";
+import { PhoneLiveStudio } from "@/components/clinic/phone-live-studio";
 
 
 function LiveBroadcastControl() {
@@ -1157,7 +1158,7 @@ export function AdminScreen() {
         <p className="mt-2 text-xs text-muted">Connect the authorised App 1 account: oneapp366@gmail.com.</p>
         <Btn className="mt-3 w-full" onClick={() => window.location.assign("https://mqykebttvxfwrtcyfpdf.supabase.co/functions/v1/google-drive-oauth")}>Connect Google Drive</Btn>
       </Card></div> : null}
-      {directorAccess ? <div hidden={!deskSectionOpen || deskSection !== "live"}><LiveBroadcastControl /></div> : null}
+      {directorAccess ? <div hidden={!deskSectionOpen || deskSection !== "live"} className="space-y-4"><LiveBroadcastControl /><PhoneLiveStudio /></div> : null}
       {directorAccess || ["lead","admin","lead_admin"].includes(me.role) ? <div hidden={!deskSectionOpen || deskSection !== "advice"}><StudentAdviceAdmin /></div> : null}
       <div hidden={!deskSectionOpen || deskSection !== "media"}>{lead ? <DriveMediaReview /> : null}</div>
 
