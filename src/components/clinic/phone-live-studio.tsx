@@ -18,7 +18,11 @@ export function PhoneLiveStudio() {
   const [logoUrl, setLogoUrl] = useState("");
   const [logoPosition, setLogoPosition] = useState<LogoPosition>("top-left");
   const [programmeMode, setProgrammeMode] = useState<ProgrammeMode>("lesson");
-  const [silenceSeconds, setSilenceSeconds] = useState(3);
+  const [silenceSeconds, setSilenceSeconds] = useState(1);
+  const [silenceCardOn, setSilenceCardOn] = useState(true);
+  const [silenceMessage, setSilenceMessage] = useState("PLEASE REMAIN FOCUSED");
+  const [silenceSubtext, setSilenceSubtext] = useState("Keep watching and keep learning!");
+  const [silenceImageUrl, setSilenceImageUrl] = useState("");
   const [logoMotionOn, setLogoMotionOn] = useState(true);
   const [brandTextOn, setBrandTextOn] = useState(true);
   const [topicText, setTopicText] = useState("YOUR LESSON / PROGRAMME TOPIC");
@@ -44,6 +48,7 @@ export function PhoneLiveStudio() {
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const logoRef = useRef<HTMLImageElement | null>(null);
+  const silenceImageRef = useRef<HTMLImageElement | null>(null);
   const adImageRef = useRef<HTMLImageElement | null>(null);
   const adVideoRef = useRef<HTMLVideoElement | null>(null);
   const backgroundRef = useRef<HTMLImageElement | null>(null);
@@ -65,9 +70,9 @@ export function PhoneLiveStudio() {
   const chunksRef = useRef<Blob[]>([]);
   const channelRef = useRef<ReturnType<NonNullable<typeof supabase>["channel"]> | null>(null);
   const stateRef = useRef(state);
-  const overlayRef = useRef({ logoPosition, ticker, tickerOn, adOn, adKind, musicOn, programmeMode, silenceSeconds, logoMotionOn, brandTextOn, topicText, brandMotionOn, tickerMotionOn, motionSpeed, motionStyle });
+  const overlayRef = useRef({ logoPosition, ticker, tickerOn, adOn, adKind, musicOn, programmeMode, silenceSeconds, logoMotionOn, brandTextOn, topicText, brandMotionOn, tickerMotionOn, motionSpeed, motionStyle, silenceCardOn, silenceMessage, silenceSubtext });
   useEffect(() => { stateRef.current = state; }, [state]);
-  useEffect(() => { overlayRef.current = { logoPosition, ticker, tickerOn, adOn, adKind, musicOn, programmeMode, silenceSeconds, logoMotionOn, brandTextOn, topicText, brandMotionOn, tickerMotionOn, motionSpeed, motionStyle }; }, [logoPosition, ticker, tickerOn, adOn, adKind, musicOn, programmeMode, silenceSeconds, logoMotionOn, brandTextOn, topicText, brandMotionOn, tickerMotionOn, motionSpeed, motionStyle]);
+  useEffect(() => { overlayRef.current = { logoPosition, ticker, tickerOn, adOn, adKind, musicOn, programmeMode, silenceSeconds, logoMotionOn, brandTextOn, topicText, brandMotionOn, tickerMotionOn, motionSpeed, motionStyle, silenceCardOn, silenceMessage, silenceSubtext }; }, [logoPosition, ticker, tickerOn, adOn, adKind, musicOn, programmeMode, silenceSeconds, logoMotionOn, brandTextOn, topicText, brandMotionOn, tickerMotionOn, motionSpeed, motionStyle, silenceCardOn, silenceMessage, silenceSubtext]);
 
   const stopCamera = useCallback(() => {
     streamRef.current?.getTracks().forEach(track => track.stop());
@@ -184,6 +189,16 @@ export function PhoneLiveStudio() {
             const x = o.tickerMotionOn ? w - ((Date.now()/(70/o.motionSpeed)) % Math.max(1,textW)) : 24;
             ctx.fillText(message, x, h-17); ctx.fillText(message, x-textW, h-17);
           }
+          if (o.silenceCardOn && o.programmeMode === "lesson" && !speechActiveRef.current && stateRef.current.cameraOn && silenceImageRef.current) {
+            ctx.save(); ctx.fillStyle = "rgba(3,12,32,.88)"; ctx.fillRect(0,0,w,h);
+            const img=silenceImageRef.current; const scale=Math.min(w/img.width,h/img.height); const iw=img.width*scale, ih=img.height*scale;
+            ctx.drawImage(img,(w-iw)/2,(h-ih)/2,iw,ih);
+            ctx.fillStyle="rgba(3,12,32,.78)"; ctx.fillRect(0,0,w,Math.max(76,h*.14));
+            if (logoRef.current) { const li=logoRef.current, lw=Math.min(92,w*.12), lh=lw/(li.width/Math.max(1,li.height)); ctx.drawImage(li,(w-lw)/2,8,lw,lh); }
+            ctx.textAlign="center"; ctx.fillStyle="#fff"; ctx.shadowColor="#000"; ctx.shadowBlur=8;
+            ctx.font=`bold ${Math.max(24,Math.min(54,w*.055))}px Arial`; ctx.fillText(o.silenceMessage,w/2,h*.78,w-36);
+            ctx.font=`bold ${Math.max(16,Math.min(28,w*.028))}px Arial`; ctx.fillText(o.silenceSubtext,w/2,h*.86,w-36); ctx.restore();
+          }
           if (o.adOn) {
             ctx.fillStyle = "rgba(0,0,0,.84)"; ctx.fillRect(0,0,w,h);
             if (o.adKind === "image" && adImageRef.current) {
@@ -245,7 +260,7 @@ export function PhoneLiveStudio() {
     if (recordingUrl) URL.revokeObjectURL(recordingUrl);
   }, [recordingUrl]);
 
-  const loadFile = (file: File, kind: "logo"|"ad"|"music"|"background") => {
+  const loadFile = (file: File, kind: "logo"|"ad"|"music"|"background"|"silence") => {
     const url = URL.createObjectURL(file);
     if (kind === "logo") {
       const img = new Image(); img.onload=()=>{logoRef.current=img;setLogoUrl(url);}; img.src=url;
@@ -253,6 +268,8 @@ export function PhoneLiveStudio() {
       if (adKind === "video") { const v=document.createElement("video");v.src=url;v.muted=true;v.loop=true;v.playsInline=true;adVideoRef.current=v;void v.play(); }
       else { const img=new Image();img.onload=()=>{adImageRef.current=img;setAdUrl(url);};img.src=url; }
       setAdUrl(url); setAdOn(false);
+    } else if (kind === "silence") {
+      const img=new Image(); img.onload=()=>{silenceImageRef.current=img;setSilenceImageUrl(url);}; img.src=url;
     } else if (kind === "background") {
       const img=new Image();img.onload=()=>{backgroundRef.current=img;setState(s=>({...s,background:"custom"}));};img.src=url;
     } else {
@@ -294,7 +311,7 @@ export function PhoneLiveStudio() {
 
   const stopRecording = () => { recorderRef.current?.stop();setRecording(false); };
   const updateState = (patch: Partial<StudioState>) => setState(s=>({...s,...patch}));
-  const upload = (kind:"logo"|"ad"|"music"|"background") => (event:React.ChangeEvent<HTMLInputElement>) => {
+  const upload = (kind:"logo"|"ad"|"music"|"background"|"silence") => (event:React.ChangeEvent<HTMLInputElement>) => {
     const file=event.target.files?.[0];if(file)loadFile(file,kind);
     event.currentTarget.value="";
   };
@@ -346,7 +363,11 @@ export function PhoneLiveStudio() {
     </div>
     <div className="mt-4 grid gap-3 sm:grid-cols-2">
       <label className="text-xs font-semibold">Programme type<select className={field} value={programmeMode} onChange={e=>setProgrammeMode(e.target.value as ProgrammeMode)}><option value="lesson">Video lesson (logo moves only during silence)</option><option value="broadcast">General broadcast / meeting (logo keeps moving)</option></select></label>
-      <label className="text-xs font-semibold">Silence before logo moves · {silenceSeconds} seconds<input className="mt-2 w-full" type="range" min="1" max="5" step="1" value={silenceSeconds} onChange={e=>setSilenceSeconds(Number(e.target.value))}/><span className="block text-[11px] font-normal text-muted">During a lesson, the logo stays at your chosen position while you speak, then travels around the screen after this much silence.</span></label>
+      <label className="text-xs font-semibold">Silence trigger · {silenceSeconds} second(s)<input className="mt-2 w-full" type="range" min="1" max="5" step="1" value={silenceSeconds} onChange={e=>setSilenceSeconds(Number(e.target.value))}/><span className="block text-[11px] font-normal text-muted">The focus screen appears after this pause and disappears when you speak again.</span></label>
+      <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={silenceCardOn} onChange={e=>setSilenceCardOn(e.target.checked)}/> Show focus image during lesson silence</label>
+      <label className="text-xs font-semibold">Choose silence / focus image<input className={field} type="file" accept="image/*" onChange={upload("silence")}/><span className="block text-[11px] font-normal text-muted">{silenceImageUrl?"Focus image selected":"Upload the “Please Be Focused” image or another encouragement image."}</span></label>
+      <label className="text-xs font-semibold">Silence message<input className={field} value={silenceMessage} onChange={e=>setSilenceMessage(e.target.value)} placeholder="PLEASE REMAIN FOCUSED"/></label>
+      <label className="text-xs font-semibold">Supporting message<input className={field} value={silenceSubtext} onChange={e=>setSilenceSubtext(e.target.value)} placeholder="Keep watching and keep learning!"/></label>
       <label className="text-xs font-semibold">Upload clinic logo<input className={field} type="file" accept="image/*" onChange={upload("logo")}/></label>
       <label className="text-xs font-semibold">Logo position<select className={field} value={logoPosition} onChange={e=>setLogoPosition(e.target.value as LogoPosition)}>{(["top-left","top-center","top-right","bottom-left","bottom-center","bottom-right"] as LogoPosition[]).map(v=><option key={v} value={v}>{v.replace("-"," ")}</option>)}</select></label>
       <label className="text-xs font-semibold">Scrolling announcement<input className={field} value={ticker} onChange={e=>setTicker(e.target.value)} placeholder="Type your scrolling announcement"/></label>
