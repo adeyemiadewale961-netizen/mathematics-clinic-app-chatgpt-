@@ -1,24 +1,24 @@
 {
-  "id": "/quick-share/my-share-pwa/",
+  "id": "/my-share-pwa/",
   "name": "My Share",
   "short_name": "My Share",
   "description": "My Share — share photos, screenshots, videos, audio and documents.",
-  "start_url": "/quick-share/?app=my-share",
-  "scope": "/quick-share/",
+  "start_url": "/?app=my-share",
+  "scope": "/",
   "display": "standalone",
   "orientation": "portrait",
   "background_color": "#f4f7fb",
   "theme_color": "#0c2461",
   "icons": [
     {
-      "src": "./my-share-icon.svg",
+      "src": "/my-share-icon.svg",
       "sizes": "any",
       "type": "image/svg+xml",
       "purpose": "any maskable"
     }
   ],
   "share_target": {
-    "action": "/quick-share/receive",
+    "action": "/receive",
     "method": "POST",
     "enctype": "multipart/form-data",
     "params": {
