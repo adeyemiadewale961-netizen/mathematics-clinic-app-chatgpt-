@@ -15,6 +15,7 @@ export function LessonUnitPlanner(){
   const [classworkTitle,setClassworkTitle]=useState("Classwork");
   const [classworkContent,setClassworkContent]=useState("");
   const [editing,setEditing]=useState<string|null>(null);
+  const [showEditor,setShowEditor]=useState(false);
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState("");
   const [notice,setNotice]=useState("");
@@ -44,11 +45,11 @@ export function LessonUnitPlanner(){
   const nextLessonNumber=(lessons.reduce((max,unit)=>Math.max(max,unit.lesson_number??0),0)+1);
 
   const startNew=(type:"introduction"|"lesson")=>{
-    setEditing(null);setUnitType(type);setTitle(type==="introduction"?"Introduction":"Lesson "+nextLessonNumber);
+    setEditing(null);setShowEditor(true);setUnitType(type);setTitle(type==="introduction"?"Introduction":"Lesson "+nextLessonNumber);
     setClassworkTitle("Classwork");setClassworkContent("");setError("");setNotice("");
   };
   const edit=(unit:Unit)=>{
-    setEditing(unit.id);setUnitType(unit.unit_type);setTitle(unit.title);setClassworkTitle(unit.classwork_title);setClassworkContent(unit.classwork_content);setError("");setNotice("");
+    setEditing(unit.id);setShowEditor(true);setUnitType(unit.unit_type);setTitle(unit.title);setClassworkTitle(unit.classwork_title);setClassworkContent(unit.classwork_content);setError("");setNotice("");
   };
   const save=async()=>{
     if(!supabase||!topicId)return;setBusy(true);setError("");setNotice("");
@@ -59,7 +60,7 @@ export function LessonUnitPlanner(){
       const payload={topic_id:topicId,unit_type:unitType,lesson_number:unitType==="lesson"?(existing?.lesson_number??nextLessonNumber):null,title:title.trim(),classwork_title:classworkTitle.trim()||"Classwork",classwork_content:classworkContent.trim(),sort_order:unitType==="introduction"?0:((existing?.lesson_number??nextLessonNumber)*100),created_by:auth.user.id};
       if(existing){const {error}=await supabase.from("mc_lesson_units").update(payload).eq("id",existing.id);if(error)throw error;setNotice("Lesson details updated.");}
       else{const {error}=await supabase.from("mc_lesson_units").insert(payload);if(error)throw error;setNotice("Lesson unit created. You can now attach several Question Bank questions below.");}
-      await refreshUnits();setEditing(null);
+      await refreshUnits();setEditing(null);setShowEditor(false);
     }catch(cause){setError(cause instanceof Error?cause.message:"Lesson unit could not be saved.");}
     finally{setBusy(false);}
   };
@@ -79,12 +80,12 @@ export function LessonUnitPlanner(){
       <Btn tone="paper" disabled={busy||!!intro} onClick={()=>startNew("introduction")}>{intro?"Introduction already exists":"Add Introduction"}</Btn>
       <Btn disabled={busy} onClick={()=>startNew("lesson")}>Add Lesson {nextLessonNumber}</Btn>
     </div>
-    {editing!==null||(!intro&&unitType==="introduction")?<div className="mt-3 space-y-2 rounded-xl border border-line p-3">
+    {showEditor?<div className="mt-3 space-y-2 rounded-xl border border-line p-3">
       <p className="text-sm font-semibold">{editing?"Edit lesson unit":unitType==="introduction"?"New Introduction":"New Lesson "+nextLessonNumber}</p>
       <label className="block text-xs font-semibold">Unit title<Field value={title} onChange={e=>setTitle(e.target.value)}/></label>
       <label className="block text-xs font-semibold">Classwork heading<Field value={classworkTitle} onChange={e=>setClassworkTitle(e.target.value)}/></label>
       <label className="block text-xs font-semibold">Classwork instructions / content<Area value={classworkContent} onChange={e=>setClassworkContent(e.target.value)} placeholder="Add the classwork students should attempt after the lesson."/></label>
-      <div className="flex gap-2"><Btn disabled={busy} onClick={()=>void save()}>{busy?"Saving…":"Save lesson details"}</Btn><Btn tone="ghost" disabled={busy} onClick={()=>setEditing(null)}>Cancel</Btn></div>
+      <div className="flex gap-2"><Btn disabled={busy} onClick={()=>void save()}>{busy?"Saving…":"Save lesson details"}</Btn><Btn tone="ghost" disabled={busy} onClick={()=>{setEditing(null);setShowEditor(false);}}>Cancel</Btn></div>
     </div>:null}
     <div className="mt-4 space-y-3">
       {intro?<div className="rounded-xl border border-line p-3"><div className="flex items-start justify-between gap-2"><div><p className="font-semibold">Introduction</p><p className="text-xs text-muted">{intro.title} · {intro.is_published?"Published":"Draft"}</p></div><div className="flex gap-1"><Btn tone="ghost" onClick={()=>edit(intro)}>Edit</Btn><Btn tone="paper" disabled={busy} onClick={()=>void togglePublished(intro)}>{intro.is_published?"Unpublish":"Publish"}</Btn></div></div><LessonQuestionBankLinks key={intro.id} lessonUnitId={intro.id} topicTitle={topics.find(t=>t.id===topicId)?.title??""} canEdit canUnlockSolutions={false}/></div>:null}
