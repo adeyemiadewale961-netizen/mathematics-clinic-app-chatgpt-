@@ -49,27 +49,26 @@ export function LessonQuestionBankLinks({ lessonUnitId, topicTitle = "", canEdit
         for (const extra of question.additional_topics ?? []) if (extra) topicNames.add(extra);
       }
       setBankTopicOptions([...topicNames].sort((a,b)=>a.localeCompare(b)));
-      const filtered = canEdit
-        ? questionTopicFilter
-          ? candidateRows.filter((question) => question.topic === questionTopicFilter || question.subtopic === questionTopicFilter || (question.additional_topics ?? []).includes(questionTopicFilter))
-          : candidateRows
-        : candidateRows.filter((question)=>linkedIds.has(question.id));
-      const visibleIds = canEdit ? filtered.map((question)=>question.id) : [...linkedIds];
-      const solutionResult = canUnlockSolutions && !canEdit && visibleIds.length
-        ? await supabase.functions.invoke("practice-session",{body:{action:"lesson_question_solutions",question_ids:visibleIds}})
+      const linkedQuestions = candidateRows.filter((question)=>linkedIds.has(question.id));
+      const solutionResult = canUnlockSolutions && !canEdit && linkedQuestions.length
+        ? await supabase.functions.invoke("practice-session",{body:{action:"lesson_question_solutions",question_ids:linkedQuestions.map(question=>question.id)}})
         : {data:{solutions:[]},error:null};
       if (solutionResult.error) throw solutionResult.error;
       const meta = (solutionResult.data?.solutions ?? []) as Array<SolutionMeta & {question_id:string}>;
       setSolutionMeta(Object.fromEntries(meta.map((item)=>[item.question_id,item])));
-      setQuestions(filtered);
+      setQuestions(canEdit?candidateRows:linkedQuestions);
       setLinks(linkedRows);
       setSelected(linkedRows.map((row)=>row.question_id));
       setClasswork(linkedRows.filter((row)=>row.is_classwork).map((row)=>row.question_id));
     })().catch((cause)=>{ if(active) setError(cause instanceof Error ? cause.message : "Lesson questions could not be loaded."); });
     return ()=>{active=false;};
-  },[lessonUnitId,topicTitle,canEdit,canUnlockSolutions,questionTopicFilter]);
+  },[lessonUnitId,topicTitle,canEdit,canUnlockSolutions]);
 
-  const visibleQuestions = useMemo(()=>questions.filter((question)=>canEdit || links.some((link)=>link.question_id===question.id)),[questions,links,canEdit]);
+  const visibleQuestions = useMemo(()=>questions.filter((question)=>
+    canEdit
+      ? (!questionTopicFilter || question.topic===questionTopicFilter || question.subtopic===questionTopicFilter || (question.additional_topics??[]).includes(questionTopicFilter))
+      : links.some((link)=>link.question_id===question.id)
+  ),[questions,links,canEdit,questionTopicFilter]);
   const unlockWritten = async (questionId: string) => {
     setBusy(true);setError("");setNotice("");
     try {
