@@ -97,7 +97,7 @@ function LiveBroadcastControl() {
   };
   const refreshStatus=async(session:Session)=>{
     setSaving(true);
-    try{const result=await call("refresh_status",{broadcast_id:session.broadcast_id});setIsLive(Boolean(result.is_live));setSelectedSession({...session,status:result.is_live?"live":String(result.life_cycle_status||"ready")});setNotice("YouTube status refreshed: "+String(result.life_cycle_status||"unknown")+".");}
+    try{const result=await call("refresh_status",{broadcast_id:session.broadcast_id});setIsLive(Boolean(result.is_live));setSelectedSession({...session,status:result.is_live?"live":String(result.life_cycle_status||"ready")});if(String(result.life_cycle_status)==="complete"&&session.audience==="all")setArchiveReady(true);setNotice("YouTube status refreshed: "+String(result.life_cycle_status||"unknown")+".");}
     catch(error){setNotice(error instanceof Error?error.message:"Could not refresh YouTube status.");}
     finally{setSaving(false);}
   };
