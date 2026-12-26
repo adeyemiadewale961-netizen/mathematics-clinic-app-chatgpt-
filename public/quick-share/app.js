@@ -2,19 +2,8 @@
 const SUPABASE_URL="https://mqykebttvxfwrtcyfpdf.supabase.co";
 const SUPABASE_KEY="sb_publishable_rbB9VnA8ZsOdySTYApSXxA_-JXWYtR1";
 const API=SUPABASE_URL+"/functions/v1/quick-share";
-const inviteFromUrl=new URLSearchParams(location.search).get("invite");
-if(inviteFromUrl)localStorage.setItem("quick-share-upload-invite",inviteFromUrl);
-const currentInvite=()=>localStorage.getItem("quick-share-upload-invite")||"";
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const directorCreated=new URLSearchParams(location.search).has("director_created");
-if(directorCreated&&inviteFromUrl){
- const link=location.origin+location.pathname+"?invite="+encodeURIComponent(inviteFromUrl);
- const inviteStatus=$("invite-status");
- if(inviteStatus){inviteStatus.className="status success";inviteStatus.innerHTML='✓ Director verified. Invitation ready. <a href="'+esc(link)+'">Open/copy the upload invitation</a>. It is valid for 24 hours and allows up to 20 uploads.';}
- try{navigator.clipboard.writeText(link).catch(error=>console.debug("Clipboard permission unavailable",error));}catch(error){console.debug("Clipboard permission unavailable",error);}
- const clean=new URL(location.href);clean.searchParams.delete("director_created");history.replaceState(null,"",clean.toString());
-}
 const humanSize=n=>{if(n<1024)return n+" B";const u=["KB","MB","GB","TB"];let i=-1;do{n/=1024;i++;}while(n>=1024&&i<u.length-1);return n.toFixed(1)+" "+u[i];};
 function iconFor(f){const t=f.type||"";return t.startsWith("image/")?"🖼️":t.startsWith("video/")?"🎬":t.startsWith("audio/")?"🎵":t.includes("pdf")?"📕":"📄";}
 async function api(action,payload={},token=null){const r=await fetch(API,{method:"POST",headers:{"Content-Type":"application/json","apikey":SUPABASE_KEY,...(token?{Authorization:"Bearer "+token}:{})},body:JSON.stringify({action,...payload})});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||"Request failed ("+r.status+")");return d;}
@@ -52,15 +41,14 @@ async function notifyComplete(title,body){try{if(!("Notification" in window)||No
 function updateStatus(text,kind=""){const el=$("status");el.className="status"+(kind?" "+kind:"");el.textContent=text;}
 async function sendItem(item,index,total){
  item.status="uploading";item.progress=0;item.error="";await queueWrite(item);renderSelected();updateStatus("Preparing "+(index+1)+" of "+total+": "+item.file.name);
- const invite_token=currentInvite();if(!invite_token)throw new Error("Upload access is required. Ask the Global Director for an invitation.");
- const start=await api("begin",{name:item.file.name,mime_type:item.file.type||"application/octet-stream",size_bytes:item.file.size,invite_token});
+ const start=await api("begin",{name:item.file.name,mime_type:item.file.type||"application/octet-stream",size_bytes:item.file.size});
  const fileId=await uploadResumable(start.upload_url,item.file,async bytes=>{
   item.progress=item.file.size?Math.min(100,bytes/item.file.size*100):0;
   const label="Uploading "+(index+1)+" of "+total+" · "+item.file.name+" · "+Math.round(item.progress)+"%";
   updateStatus(label);const row=$("selected").querySelectorAll(".file")[selected.indexOf(item)];if(row){const bar=row.querySelector(".progress i");if(bar)bar.style.width=item.progress+"%";const state=row.querySelector(".file-state");if(state)state.textContent="Uploading · "+Math.round(item.progress)+"%";}
   if(!item._lastSave||Date.now()-item._lastSave>900){item._lastSave=Date.now();void queueWrite(item);}
  });
- await api("publish",{drive_file_id:fileId,invite_token:currentInvite()});
+ await api("publish",{drive_file_id:fileId});
  item.status="done";item.progress=100;await queueDelete(item.id);selected=selected.filter(x=>x.id!==item.id);renderSelected();await loadShared();
  return item.file.name;
 }
@@ -70,9 +58,9 @@ $("send-all").addEventListener("click",sendAll);
 $("done").addEventListener("click",()=>{$("status").textContent="";$("status").className="status";$("done").hidden=true;$("shared").scrollIntoView({behavior:"smooth",block:"start"});});
 function updateCountdowns(){document.querySelectorAll("[data-expiry]").forEach(el=>{const ms=new Date(el.dataset.expiry).getTime()-Date.now();if(ms<=0){el.textContent="Expired · removing…";el.style.background="#fee2e2";el.style.color="#991b1b";return;}const sec=Math.floor(ms/1000),m=Math.floor(sec/60),s=sec%60;el.textContent="⏳ "+(m?m+"m ":"")+s+"s remaining";});}
 setInterval(updateCountdowns,1000);
-async function loadShared(){const root=$("shared");root.innerHTML='<p class="muted">Loading…</p>';try{const data=await api("list");const files=data.files||[];if(!files.length){root.innerHTML='<p class="muted">No files have been shared yet. Upload a file with a valid invitation.</p>';return;}root.innerHTML=files.map(f=>'<div class="item"><div class="fileicon">'+iconFor({type:f.mime_type})+'</div><div class="meta"><div class="shared-mark">✓ Shared successfully</div><strong>'+esc(f.name)+'</strong><small>'+humanSize(f.size_bytes)+' · Shared at '+new Date(f.uploaded_at||f.created_at||Date.now()).toLocaleTimeString()+'</small><div class="expiry" data-expiry="'+esc(f.expires_at)+'">⏳ Calculating…</div><div class="actions"><a href="'+esc(f.open_url)+'" target="_blank" rel="noopener">Open</a><a href="'+esc(f.download_url)+'" target="_blank" rel="noopener">Download</a></div></div>'+(getDirectorToken()?'<button class="danger" data-delete="'+esc(f.id)+'" data-drive="'+esc(f.drive_file_id)+'">Delete</button>':"")+'</div>').join("");updateCountdowns();}catch(e){root.innerHTML='<p class="status error">'+esc(e.message)+'</p>';}}
+async function loadShared(){const root=$("shared");root.innerHTML='<p class="muted">Loading…</p>';try{const data=await api("list");const files=data.files||[];if(!files.length){root.innerHTML='<p class="muted">No files have been shared yet.</p>';return;}root.innerHTML=files.map(f=>'<div class="item"><div class="fileicon">'+iconFor({type:f.mime_type})+'</div><div class="meta"><div class="shared-mark">✓ Shared successfully</div><strong>'+esc(f.name)+'</strong><small>'+humanSize(f.size_bytes)+' · Shared at '+new Date(f.uploaded_at||f.created_at||Date.now()).toLocaleTimeString()+'</small><div class="expiry" data-expiry="'+esc(f.expires_at)+'">⏳ Calculating…</div><div class="actions"><a href="'+esc(f.open_url)+'" target="_blank" rel="noopener">Open</a><a href="'+esc(f.download_url)+'" target="_blank" rel="noopener">Download</a></div></div>'+(getDirectorToken()?'<button class="danger" data-delete="'+esc(f.id)+'" data-drive="'+esc(f.drive_file_id)+'">Delete</button>':"")+'</div>').join("");updateCountdowns();}catch(e){root.innerHTML='<p class="status error">'+esc(e.message)+'</p>';}}
 $("shared").addEventListener("click",async e=>{const b=e.target.closest("[data-delete]");if(!b)return;if(!confirm("Permanently delete this shared file?"))return;try{await api("delete",{drive_file_id:b.dataset.drive},getDirectorToken());await loadShared();}catch(err){alert(err.message);}});
-$("create-invite").addEventListener("click",()=>{const status=$("invite-status");status.className="status";status.textContent="Opening Mathematics Clinic securely to verify Global Director access…";const target=new URL("https://mathematics-clinic-app-chatgpt.adeyemiadewale961.workers.dev/");target.searchParams.set("quick_share_connect","1");target.searchParams.set("return_to",location.origin+location.pathname);location.assign(target.toString());});
+
 $("refresh").addEventListener("click",loadShared);
 async function openInbox(){try{const db=await openDb();const rows=await new Promise((resolve,reject)=>{const r=db.transaction("incoming","readonly").objectStore("incoming").getAll();r.onsuccess=()=>resolve(r.result||[]);r.onerror=()=>reject(r.error);});db.close();if(!rows.length)return;await addFiles(rows.map(x=>x.file));const delDb=await openDb();await new Promise((resolve,reject)=>{const tx=delDb.transaction("incoming","readwrite");tx.objectStore("incoming").clear();tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);});delDb.close();updateStatus(rows.length+" shared file(s) added to your saved sending list.");if(autoUploadOnReceive)await sendAll();}catch(e){console.warn("Could not read shared files",e);}}
 if("serviceWorker" in navigator)navigator.serviceWorker.register("./sw.js",{scope:"./"}).catch(e=>console.warn("Service worker registration failed",e));
