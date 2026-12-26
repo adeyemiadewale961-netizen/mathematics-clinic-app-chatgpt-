@@ -2,7 +2,8 @@ const SUPABASE_URL="https://mqykebttvxfwrtcyfpdf.supabase.co";
 const SUPABASE_KEY="sb_publishable_rbB9VnA8ZsOdySTYApSXxA_-JXWYtR1";
 const API=SUPABASE_URL+"/functions/v1/quick-share";
 const $=id=>document.getElementById(id);
-let selected=[];\nconst autoUploadOnReceive=new URLSearchParams(location.search).has("received");
+let selected=[];
+const autoUploadOnReceive=new URLSearchParams(location.search).has("received");
 const humanSize=n=>{if(n<1024)return n+" B";const u=["KB","MB","GB","TB"];let i=-1;do{n/=1024;i++;}while(n>=1024&&i<u.length-1);return n.toFixed(1)+" "+u[i];};
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 async function api(action,payload={},token=null){const r=await fetch(API,{method:"POST",headers:{"Content-Type":"application/json","apikey":SUPABASE_KEY,...(token?{Authorization:"Bearer "+token}:{})},body:JSON.stringify({action,...payload})});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||"Request failed ("+r.status+")");return d;}
