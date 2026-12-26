@@ -189,10 +189,11 @@ export function PhoneLiveStudio() {
             const x = o.tickerMotionOn ? w - ((Date.now()/(70/o.motionSpeed)) % Math.max(1,textW)) : 24;
             ctx.fillText(message, x, h-17); ctx.fillText(message, x-textW, h-17);
           }
-          if (o.silenceCardOn && o.programmeMode === "lesson" && !speechActiveRef.current && stateRef.current.cameraOn && silenceImageRef.current) {
+          if (o.silenceCardOn && o.programmeMode === "lesson" && !speechActiveRef.current && stateRef.current.cameraOn) {
             ctx.save(); ctx.fillStyle = "rgba(3,12,32,.88)"; ctx.fillRect(0,0,w,h);
-            const img=silenceImageRef.current; const scale=Math.min(w/img.width,h/img.height); const iw=img.width*scale, ih=img.height*scale;
-            ctx.drawImage(img,(w-iw)/2,(h-ih)/2,iw,ih);
+            if (silenceImageRef.current) { const img=silenceImageRef.current; const scale=Math.min(w/img.width,h/img.height); const iw=img.width*scale, ih=img.height*scale;
+              ctx.drawImage(img,(w-iw)/2,(h-ih)/2,iw,ih);
+            } else { ctx.fillStyle="#102b59"; ctx.fillRect(0,0,w,h); }
             ctx.fillStyle="rgba(3,12,32,.78)"; ctx.fillRect(0,0,w,Math.max(76,h*.14));
             if (logoRef.current) { const li=logoRef.current, lw=Math.min(92,w*.12), lh=lw/(li.width/Math.max(1,li.height)); ctx.drawImage(li,(w-lw)/2,8,lw,lh); }
             ctx.textAlign="center"; ctx.fillStyle="#fff"; ctx.shadowColor="#000"; ctx.shadowBlur=8;
