@@ -25,7 +25,7 @@ export function YouTubeVideoStudio() {
   useEffect(()=>()=>{streamRef.current?.getTracks().forEach(track=>track.stop());if(previewUrlRef.current)URL.revokeObjectURL(previewUrlRef.current);},[]);
 
 
-  const refreshQueue=async()=>{if(!supabase)return;const {data}=await supabase.from("mc_lesson_videos").select("id,title,youtube_video_id,scheduled_publish_at").eq("is_smart_skill",true).not("scheduled_publish_at","is",null).eq("is_published",false).order("scheduled_publish_at");setQueued((data??[]) as typeof queued);};
+  const refreshQueue=async()=>{if(!supabase)return;const {data}=await supabase.from("mc_lesson_videos").select("id,title,youtube_video_id,scheduled_publish_at").eq("is_smart_skill",true).eq("is_published",false).order("scheduled_publish_at",{ascending:true,nullsFirst:true});setQueued((data??[]) as typeof queued);};
   useEffect(()=>{void refreshQueue();},[]);
   const generateDetails=async()=>{
     if(!supabase||aiBusy)return;setAiBusy(true);setNotice("Gemini is preparing the video title and description…");
@@ -110,7 +110,7 @@ export function YouTubeVideoStudio() {
         xhr.send(file);
       });
       const {data:{user}}=await supabase.auth.getUser();if(!user)throw new Error("Your Mathematics Clinic session expired. Sign in again.");
-      const visible=!!scheduledAt||privacy==="public"||privacy==="unlisted";
+      const visible=privacy==="public"||privacy==="unlisted";
       const {error:catalogueError}=await supabase.from("mc_lesson_videos").insert({youtube_video_id:completedVideoId,title:title.trim(),description,is_published:!scheduledAt&&visible,is_smart_skill:true,scheduled_publish_at:scheduledAt?new Date(scheduledAt).toISOString():null,created_by:user.id});
       if(catalogueError)throw new Error("YouTube received the video, but Mathematics Clinic could not save it to Smart Skills: "+catalogueError.message);
       await refreshQueue();
@@ -150,6 +150,6 @@ export function YouTubeVideoStudio() {
     {busy&&progress>0?<div className="mt-3"><div className="h-2 overflow-hidden rounded-full bg-mist"><div className="h-full bg-clinic transition-all" style={{width:progress+"%"}}/></div><p className="mt-1 text-xs text-muted">{progress}% uploaded</p></div>:null}
     {notice?<p role="status" className="mt-3 rounded-xl bg-mist p-3 text-xs">{notice}</p>:null}
     {uploadedUrl?<a className="mt-2 inline-block text-sm font-semibold text-clinic underline" href={uploadedUrl} target="_blank" rel="noreferrer">Open uploaded YouTube video</a>:null}
-    {queued.length?<Card><h4 className="font-semibold">Scheduled Smart Skills</h4>{queued.map(video=><div key={video.id} className="flex items-center gap-2 border-b border-line py-2"><div className="min-w-0 flex-1"><p className="text-sm font-semibold">{video.title}</p><p className="text-xs text-muted">{video.scheduled_publish_at?new Intl.DateTimeFormat("en-NG",{dateStyle:"medium",timeStyle:"short",timeZone:"Africa/Lagos"}).format(new Date(video.scheduled_publish_at))+" WAT":"Scheduled"}</p></div><Btn disabled={busy} onClick={()=>void publishNow(video)}>Publish now</Btn></div>)}</Card>:null}
+    {queued.length?<Card><h4 className="font-semibold">Scheduled Smart Skills</h4>{queued.map(video=><div key={video.id} className="flex items-center gap-2 border-b border-line py-2"><div className="min-w-0 flex-1"><p className="text-sm font-semibold">{video.title}</p><p className="text-xs text-muted">{video.scheduled_publish_at?new Intl.DateTimeFormat("en-NG",{dateStyle:"medium",timeStyle:"short",timeZone:"Africa/Lagos"}).format(new Date(video.scheduled_publish_at))+" WAT":"Draft · ready to publish"}</p></div><Btn disabled={busy} onClick={()=>void publishNow(video)}>Publish now</Btn></div>)}</Card>:null}
   </Card>;
 }
