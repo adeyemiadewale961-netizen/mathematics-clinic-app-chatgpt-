@@ -92,6 +92,40 @@ export function ClinicRoot() {
 
 function ClinicApp({ passwordRecovery, onPasswordRecoveryComplete }: { passwordRecovery: boolean; onPasswordRecoveryComplete: () => void }) {
   const userId = useClinic((s) => s.sessionUserId);
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("quick_share_connect") !== "1" || !supabase) return;
+    let active = true;
+    void (async () => {
+      try {
+        const returnTo = params.get("return_to") || "";
+        const target = new URL(returnTo);
+        if (target.origin !== "https://my-share.adeyemiadewale961.workers.dev" || target.pathname !== "/") {
+          throw new Error("The My Share return address is not trusted.");
+        }
+        const { data, error } = await supabase.auth.getSession();
+        if (error || !data.session?.access_token) throw new Error("Please sign in to Mathematics Clinic first, then connect My Share again.");
+        const response = await fetch("https://mqykebttvxfwrtcyfpdf.supabase.co/functions/v1/quick-share", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "apikey": "sb_publishable_rbB9nA8ZsOdySTYApSXxA_-JXWYtR1",
+            "Authorization": "Bearer " + data.session.access_token,
+          },
+          body: JSON.stringify({ action: "create_invite" }),
+        });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok || !result.token) throw new Error(result.error || "The Global Director invitation could not be created.");
+        target.searchParams.set("invite", result.token);
+        window.location.replace(target.toString());
+      } catch (cause) {
+        if (!active) return;
+        window.history.replaceState({}, "", window.location.pathname);
+        window.alert(cause instanceof Error ? cause.message : "My Share connection failed.");
+      }
+    })();
+    return () => { active = false; };
+  }, [userId]);
   const hub = useClinic((s) => s.hubOpen);
   const locked = useClinic((s) => s.locked);
   const push = useClinic((s) => s.push);
