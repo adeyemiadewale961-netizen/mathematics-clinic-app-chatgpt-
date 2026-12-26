@@ -152,10 +152,10 @@ function LiveBroadcastControl() {
   };
   return <Card>
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <h3 className="font-semibold">YouTube Live · stream-key connection</h3>
+      <h3 className="font-semibold">OBS direct stream · YouTube Live</h3>
       <span className={`rounded-full px-2 py-1 text-[10px] font-bold ${isLive?"bg-red-100 text-red-700 dark:bg-red-950 dark:text-red-200":"bg-mist text-muted"}`}>{isLive?"LIVE":"NOT LIVE"}</span>
     </div>
-    <p className="mt-1 text-xs text-muted">Connect the official YouTube channel. Stream keys are encrypted in the backend and shown only to authorised administrators.</p>
+    <p className="mt-1 text-xs text-muted">OBS sends video directly to YouTube over the internet. No finished video file is saved to this phone. Stream keys are encrypted in the backend and shown only to the Global Director.</p>
     {connection?<div className="mt-3 rounded-xl border border-line p-3 text-sm">
       <p className="font-bold">{connection.channel_title}</p><p className="text-xs text-muted">{connection.google_email}</p>
       <p className="mt-1 text-[10px] text-muted">Connected {new Date(connection.updated_at).toLocaleString()}</p>
@@ -208,8 +208,8 @@ function LiveBroadcastControl() {
     </div>:null}
     {sessions.length?<div className="mt-3 border-t border-line pt-3"><h4 className="font-semibold">Recent broadcasts</h4>{sessions.map((session)=><div key={session.id} className="mt-2 flex flex-wrap items-center justify-between gap-2 border-b border-line py-2 text-xs"><span><strong>{session.title}</strong><br/><span className="text-muted">{session.audience} · {session.status}</span></span><Btn tone="ghost" onClick={()=>void revealKey(session)}>Load key</Btn></div>)}</div>:null}
     <div className="mt-3 border-t border-line pt-3">
-      <h4 className="font-semibold">Show an existing YouTube video</h4>
-      <p className="mt-1 text-xs text-muted">This does not start a livestream; it simply displays the selected video at the top of the room.</p>
+      <h4 className="font-semibold">Optional · show an existing YouTube video in the room</h4>
+      <p className="mt-1 text-xs text-muted">This is only for displaying an already-existing YouTube link. It does not upload a file or start an OBS stream.</p>
       <Field value={videoUrl} onChange={(event)=>setVideoUrl(event.target.value)} placeholder="YouTube video or live URL" aria-label="Existing YouTube video or live URL"/>
       <div className="mt-2 flex flex-wrap gap-2"><Btn tone="ghost" disabled={saving||loading} onClick={()=>void saveManualVideo(false)}>Show as video</Btn><Btn tone="miss" disabled={saving||loading||!videoUrl} onClick={()=>void saveManualVideo(true)}>Remove video</Btn></div>
     </div>
