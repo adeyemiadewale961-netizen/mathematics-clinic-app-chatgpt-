@@ -37,7 +37,7 @@ export function YouTubeSmartSkills(){
       player.current=new YT.Player(host.current,{
         width:"100%",height:"100%",videoId:videos[active]?.youtube_video_id,
         playerVars:{autoplay:1,mute:1,playsinline:1,rel:0,modestbranding:1},
-        events:{onStateChange:(event:any)=>{if(event.data===0){if(videosRef.current.length<2){player.current?.playVideo?.();return;}const next=(activeRef.current+1)%videosRef.current.length;setActive(next);}}}
+        events:{onStateChange:(event:any)=>{if(event.data===0){if(videosRef.current.length<2){player.current?.seekTo?.(0,true);player.current?.playVideo?.();return;}const next=(activeRef.current+1)%videosRef.current.length;setActive(next);}}}
       });
     };
     if(!(window as any).YT?.Player&&!document.querySelector('script[src="https://www.youtube.com/iframe_api"]')){
