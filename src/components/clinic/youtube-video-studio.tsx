@@ -76,11 +76,12 @@ export function YouTubeVideoStudio() {
     if(!supabase){setNotice("Supabase connection is unavailable.");return;}
     if(!file){setNotice("Record a video or choose a video file first.");return;}
     if(!title.trim()){setNotice("Enter a video title.");return;}
+    if(scheduledAt&&new Date(scheduledAt).getTime()<=Date.now()){setNotice("Choose a future publication date and time.");return;}
     setBusy(true);setProgress(0);setNotice("Preparing secure YouTube upload…");setUploadedUrl("");
     try{
       const {data,error}=await supabase.functions.invoke("clinic-youtube-live",{body:{
         action:"upload_start",title:title.trim(),description, tags:tags.split(",").map(tag=>tag.trim()).filter(Boolean),
-        privacy_status:privacy,mime_type:file.type||"video/mp4",size:file.size,
+        privacy_status:scheduledAt?"private":privacy,publish_at:scheduledAt?new Date(scheduledAt).toISOString():null,mime_type:file.type||"video/mp4",size:file.size,
       }});
       if(error)throw new Error(error.message||"Could not prepare YouTube upload.");
       if(data?.error)throw new Error(String(data.error));
@@ -88,6 +89,7 @@ export function YouTubeVideoStudio() {
       const accessToken=String(data?.access_token||"");
       if(!uploadUrl||!accessToken)throw new Error("YouTube did not return a complete upload session.");
       setNotice("Uploading to your Mathematics Clinic YouTube channel…");
+      let completedVideoId="";
       await new Promise<void>((resolve,reject)=>{
         const xhr=new XMLHttpRequest();
         xhr.open("PUT",uploadUrl,true);
@@ -97,7 +99,7 @@ export function YouTubeVideoStudio() {
         xhr.onerror=()=>reject(new Error("Network interrupted the upload. Please try again with a stable connection."));
         xhr.onload=()=>{
           if(xhr.status===201||xhr.status===200){
-            try{const result=JSON.parse(xhr.responseText);const id=String(result.id||"");if(!id)throw new Error("YouTube completed the request but did not return a video ID.");setUploadedUrl("https://www.youtube.com/watch?v="+id);setProgress(100);resolve();}
+            try{const result=JSON.parse(xhr.responseText);const id=String(result.id||"");if(!id)throw new Error("YouTube completed the request but did not return a video ID.");completedVideoId=id;setUploadedUrl("https://www.youtube.com/watch?v="+id);setProgress(100);resolve();}
             catch(error){reject(error);}
           }else{
             let message="YouTube upload failed ("+xhr.status+").";
@@ -107,7 +109,12 @@ export function YouTubeVideoStudio() {
         };
         xhr.send(file);
       });
-      setNotice("Upload complete. Your video is now on your YouTube channel. YouTube may still be processing it.");
+      const {data:{user}}=await supabase.auth.getUser();if(!user)throw new Error("Your Mathematics Clinic session expired. Sign in again.");
+      const visible=!!scheduledAt||privacy==="public"||privacy==="unlisted";
+      const {error:catalogueError}=await supabase.from("mc_lesson_videos").insert({youtube_video_id:completedVideoId,title:title.trim(),description,is_published:!scheduledAt&&visible,is_smart_skill:true,scheduled_publish_at:scheduledAt?new Date(scheduledAt).toISOString():null,created_by:user.id});
+      if(catalogueError)throw new Error("YouTube received the video, but Mathematics Clinic could not save it to Smart Skills: "+catalogueError.message);
+      await refreshQueue();
+      setNotice(scheduledAt?"Video uploaded privately and scheduled. YouTube will publish it automatically at the selected time.":"Upload complete. Your video has been added to YouTube Smart Skills.");
     }catch(error){setNotice(error instanceof Error?error.message:"Video upload failed.");}
     finally{setBusy(false);}
   };
