@@ -25,7 +25,7 @@ export function YouTubeVideoStudio() {
   useEffect(()=>()=>{streamRef.current?.getTracks().forEach(track=>track.stop());if(previewUrlRef.current)URL.revokeObjectURL(previewUrlRef.current);},[]);
 
 
-  const refreshQueue=async()=>{if(!supabase)return;const {data}=await supabase.from("mc_lesson_videos").select("id,title,youtube_video_id,scheduled_publish_at").eq("is_smart_skill",true).eq("is_published",false).order("scheduled_publish_at",{ascending:true,nullsFirst:true});setQueued((data??[]) as typeof queued);};
+  const refreshQueue=async()=>{if(!supabase)return;const {data}=await supabase.from("mc_lesson_videos").select("id,title,youtube_video_id,scheduled_publish_at").eq("is_smart_skill",true).eq("is_published",false).or("scheduled_publish_at.is.null,scheduled_publish_at.gt."+new Date().toISOString()).order("scheduled_publish_at",{ascending:true,nullsFirst:true});setQueued((data??[]) as typeof queued);};
   useEffect(()=>{void refreshQueue();},[]);
   const generateDetails=async()=>{
     if(!supabase||aiBusy)return;setAiBusy(true);setNotice("Gemini is preparing the video title and description…");
