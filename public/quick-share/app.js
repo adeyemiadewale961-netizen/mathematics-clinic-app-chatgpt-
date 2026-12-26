@@ -13,7 +13,7 @@ if(directorCreated&&inviteFromUrl){
   inviteStatus.className="status success";
   inviteStatus.innerHTML='✓ Director verified. Invitation ready. <a href="'+esc(link)+'">Open/copy the upload invitation</a>. It is valid for 24 hours and allows up to 20 uploads.';
  }
- try{navigator.clipboard.writeText(link).catch(()=>{});}catch{}
+ try{navigator.clipboard.writeText(link).catch(()=>{});}catch(error){console.debug('Clipboard permission unavailable',error);}
  const clean=new URL(location.href);clean.searchParams.delete("director_created");history.replaceState(null,"",clean.toString());
 }
 
