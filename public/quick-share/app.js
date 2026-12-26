@@ -1,5 +1,5 @@
 const SUPABASE_URL="https://mqykebttvxfwrtcyfpdf.supabase.co";
-const SUPABASE_KEY="sb_publishable_rbB9nA8ZsOdySTYApSXxA_-JXWYtR1";
+const SUPABASE_KEY="sb_publishable_rbB9VnA8ZsOdySTYApSXxA_-JXWYtR1";
 const API=SUPABASE_URL+"/functions/v1/quick-share";
 const inviteFromUrl=new URLSearchParams(location.search).get("invite");
 if(inviteFromUrl)localStorage.setItem("quick-share-upload-invite",inviteFromUrl);
