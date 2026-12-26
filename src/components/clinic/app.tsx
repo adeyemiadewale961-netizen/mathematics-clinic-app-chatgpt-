@@ -75,9 +75,14 @@ export function ClinicRoot() {
       // local session can open the cached app while Supabase verification runs
       // in the background; a fresh install waits for that check before showing Gate.
       if (live) setBooted(true);
-      try { await restoreVerifiedClinicSession(); } catch {
-        // The verified-session helper preserves a valid local session on transient outages.
-      }
+      // Never leave the launch screen hanging if Supabase Auth or account
+      // verification is slow/unreachable. A cached verified session can still
+      // open immediately; otherwise show the sign-in gate after this deadline.
+      const restore = restoreVerifiedClinicSession().catch(() => undefined);
+      await Promise.race([
+        restore,
+        new Promise<void>((resolve) => window.setTimeout(resolve, 8000)),
+      ]);
       if (live) setSessionReady(true);
     }).catch(() => {
       if (live) setBooted(true);
