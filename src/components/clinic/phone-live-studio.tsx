@@ -26,7 +26,7 @@ export function PhoneLiveStudio() {
   const [silenceMessage, setSilenceMessage] = useState("PLEASE REMAIN FOCUSED");
   const [silenceSubtext, setSilenceSubtext] = useState("Keep watching and keep learning!");
   const [silenceImageUrl, setSilenceImageUrl] = useState("");
-  const [logoMotionOn, setLogoMotionOn] = useState(true);
+  const [logoMotionOn, setLogoMotionOn] = useState(false);
   const [brandTextOn, setBrandTextOn] = useState(true);
   const [topicText, setTopicText] = useState("YOUR LESSON / PROGRAMME TOPIC");
   const [brandMotionOn, setBrandMotionOn] = useState(true);
@@ -204,7 +204,7 @@ export function PhoneLiveStudio() {
             if (o.motionStyle === "orbit") return {x:(w-blockW)/2+Math.cos(t)*Math.max(0,(w-blockW)/2-24),y:(h-blockH)/2+Math.sin(t)*Math.max(0,(h-blockH)/2-24)};
             return {x:Math.abs(((t*100)%(2*Math.max(1,w-blockW)))-Math.max(1,w-blockW)),y:Math.abs(((t*68)%(2*Math.max(1,h-blockH)))-Math.max(1,h-blockH))};
           };
-          if (logoRef.current && o.logoMotionOn) {
+          if (logoRef.current) {
             const img=logoRef.current, lw=Math.min(150,w*.18), lh=lw/(img.width/Math.max(1,img.height));
             const anchored = { x: o.logoPosition.endsWith("left") ? 16 : o.logoPosition.endsWith("right") ? w-lw-16 : (w-lw)/2, y: o.logoPosition.startsWith("top") ? 16 : h-lh-16 };
             const pos = o.logoMotionOn && movingWatermark ? drawMovingBlock(lw,lh,true) : anchored;
@@ -449,7 +449,7 @@ export function PhoneLiveStudio() {
         <p className="text-sm font-semibold">Picture / slide library</p>
         <p className="mt-1 text-xs text-muted">Upload several images. The selected thumbnail is private to the host until SHOW is pressed. Use the arrow keys or a paired Bluetooth keyboard/remote to browse; Enter = SHOW, Escape = RETURN TO CAMERA.</p>
         <label className="mt-2 block text-xs font-semibold">Add slide pictures<input className={field} type="file" accept="image/*" multiple onChange={uploadSlides}/></label>
-        {slides.length ? <div className="mt-3 grid grid-cols-3 sm:grid-cols-5 gap-2">{slides.map((slide,index)=><button type="button" key={slide.url} onClick={()=>{setSelectedSlideIndex(index);setSlideOn(false);}} className={`rounded-lg border p-1 text-left ${index===selectedSlideIndex?"border-clinic ring-2 ring-clinic":"border-line"}`}><img src={slide.url} alt={slide.name} className="aspect-video w-full rounded object-cover"/><span className="block truncate text-[10px]">{slide.name}</span></button>)}</div> : <p className="mt-2 text-xs text-muted">No slides uploaded yet.</p>}
+        {slides.length ? <><div className="mt-3 grid grid-cols-3 sm:grid-cols-5 gap-2">{slides.map((slide,index)=><button type="button" key={slide.url} onClick={()=>{setSelectedSlideIndex(index);setSlideOn(false);}} className={`rounded-lg border p-1 text-left ${index===selectedSlideIndex?"border-clinic ring-2 ring-clinic":"border-line"}`}><img src={slide.url} alt={slide.name} className="aspect-video w-full rounded object-cover"/><span className="block truncate text-[10px]">{slide.name}</span></button>)}</div><div className="mt-3 rounded-lg bg-mist p-2"><p className="mb-2 text-xs font-semibold">Private preview · not on programme</p><img src={slides[selectedSlideIndex]?.url} alt={`Private preview: ${slides[selectedSlideIndex]?.name ?? "selected slide"}`} className="mx-auto max-h-64 max-w-full rounded object-contain"/></div></> : <p className="mt-2 text-xs text-muted">No slides uploaded yet.</p>}
         <div className="mt-2 flex flex-wrap gap-2"><button type="button" className={button} disabled={!slides.length || selectedSlideIndex===0} onClick={()=>setSelectedSlideIndex(i=>Math.max(0,i-1))}>Previous</button><span className="self-center text-xs text-muted">{slides.length ? `${selectedSlideIndex+1} / ${slides.length}` : "No slides"}</span><button type="button" className={button} disabled={!slides.length || selectedSlideIndex>=slides.length-1} onClick={()=>setSelectedSlideIndex(i=>Math.min(slides.length-1,i+1))}>Next</button><button type="button" className={button+" bg-clinic text-white"} disabled={!slides.length} onClick={()=>setSlideOn(true)}>SHOW</button><button type="button" className={button} onClick={()=>setSlideOn(false)}>RETURN TO CAMERA</button></div>
       </div>
       <div className="sm:col-span-2 rounded-xl border border-line p-3">
