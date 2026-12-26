@@ -52,9 +52,7 @@ export function LessonQuestionBankLinks({ lessonUnitId, topicTitle = "", canEdit
       const filtered = canEdit
         ? questionTopicFilter
           ? candidateRows.filter((question) => question.topic === questionTopicFilter || question.subtopic === questionTopicFilter || (question.additional_topics ?? []).includes(questionTopicFilter))
-          : linkedRows.length
-            ? candidateRows.filter((question) => linkedIds.has(question.id))
-            : matchingTopic.length ? matchingTopic : candidateRows.slice(0,1)
+          : candidateRows
         : candidateRows.filter((question)=>linkedIds.has(question.id));
       const visibleIds = canEdit ? filtered.map((question)=>question.id) : [...linkedIds];
       const solutionResult = canUnlockSolutions && !canEdit && visibleIds.length
