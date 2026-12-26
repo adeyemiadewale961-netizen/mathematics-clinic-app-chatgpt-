@@ -6,7 +6,7 @@ type LogoPosition = "top-left" | "top-center" | "top-right" | "bottom-left" | "b
 type StudioAction = "mic" | "volume" | "break" | "background" | "equalizer" | "watermark" | "slides";
 type BandName = "sub" | "low" | "lowMid" | "mid" | "highMid" | "high";
 const BAND_NAMES: BandName[] = ["sub", "low", "lowMid", "mid", "highMid", "high"];
-const BAND_FREQUENCIES: Record<BandName, number> = { sub: 60, low: 150, lowMid: 400, mid: 1000, highMid: 3000, high: 8000 };
+const BAND_CUTOFFS = [120, 250, 500, 1500, 5000];
 type ProgrammeMode = "lesson" | "broadcast";
 type StudioState = { cameraOn: boolean; micMuted: boolean; volume: number; onBreak: boolean; background: string; eq: Record<BandName, number>; compression: Record<BandName, { threshold: number; ratio: number }> };
 const initialState: StudioState = { cameraOn: false, micMuted: false, volume: 100, onBreak: false, background: "none", eq: { sub: 0, low: 0, lowMid: 0, mid: 0, highMid: 0, high: 0 }, compression: { sub: { threshold: -24, ratio: 2 }, low: { threshold: -24, ratio: 2 }, lowMid: { threshold: -24, ratio: 2 }, mid: { threshold: -24, ratio: 2 }, highMid: { threshold: -24, ratio: 2 }, high: { threshold: -24, ratio: 2 } } };
@@ -113,20 +113,37 @@ export function PhoneLiveStudio() {
       const micSource = ctx.createMediaStreamSource(stream);
       const analyser = ctx.createAnalyser(); analyser.fftSize = 2048; micSource.connect(analyser); micAnalyserRef.current = analyser;
       const compressors = BAND_NAMES.map(() => ctx.createDynamicsCompressor());
-      const bandFilters = BAND_NAMES.map((band) => {
-        const filter = ctx.createBiquadFilter();
-        filter.type = "bandpass";
-        filter.frequency.value = BAND_FREQUENCIES[band];
-        filter.Q.value = 0.85;
-        return filter;
+      const bandFilters = BAND_NAMES.map((_, bandIndex) => {
+        const filters: BiquadFilterNode[] = [];
+        const addFilter = (type: BiquadFilterType, frequency: number) => {
+          const filter = ctx.createBiquadFilter();
+          filter.type = type;
+          filter.frequency.value = frequency;
+          filter.Q.value = 0.707;
+          filters.push(filter);
+        };
+        // Fourth-order Linkwitz-Riley style crossovers: two matching biquads per edge.
+        if (bandIndex > 0) {
+          addFilter("highpass", BAND_CUTOFFS[bandIndex - 1]);
+          addFilter("highpass", BAND_CUTOFFS[bandIndex - 1]);
+        }
+        if (bandIndex < BAND_NAMES.length - 1) {
+          addFilter("lowpass", BAND_CUTOFFS[bandIndex]);
+          addFilter("lowpass", BAND_CUTOFFS[bandIndex]);
+        }
+        return filters;
       });
       compressors.forEach(comp => { comp.threshold.value = -24; comp.ratio.value = 2; comp.attack.value = 0.01; comp.release.value = 0.18; });
       const bandGains = BAND_NAMES.map(() => ctx.createGain());
       const micGain = ctx.createGain(); micGain.gain.value = 1;
-      bandFilters.forEach((filter, index) => micSource.connect(filter).connect(compressors[index]).connect(bandGains[index]).connect(micGain));
+      bandFilters.forEach((filters, index) => {
+        let node: AudioNode = micSource;
+        filters.forEach(filter => { node.connect(filter); node = filter; });
+        node.connect(compressors[index]).connect(bandGains[index]).connect(micGain);
+      });
       micGain.connect(destination);
       audioContextRef.current = ctx; audioDestinationRef.current = destination; micGainRef.current = micGain;
-      bandFiltersRef.current = bandFilters.map(filter => [filter]);
+      bandFiltersRef.current = bandFilters;
       bandCompressorsRef.current = compressors; bandGainsRef.current = bandGains;
       setState(s => ({ ...s, cameraOn: true, micMuted: false }));
       setNotice("Camera and production audio are ready. The programme preview includes your overlays.");
@@ -161,6 +178,13 @@ export function PhoneLiveStudio() {
           }
           if (backgroundRef.current && stateRef.current.background !== "none") {
             ctx.save(); ctx.globalAlpha = .24; ctx.drawImage(backgroundRef.current, 0, 0, w, h); ctx.restore();
+          }
+          if (slideOnRef.current && slideImageRef.current) {
+            const img = slideImageRef.current;
+            ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, w, h);
+            const scale = Math.min(w / img.width, h / img.height);
+            const sw = img.width * scale, sh = img.height * scale;
+            ctx.drawImage(img, (w-sw)/2, (h-sh)/2, sw, sh);
           }
           const o = overlayRef.current;
           const analyser = micAnalyserRef.current;
@@ -211,13 +235,6 @@ export function PhoneLiveStudio() {
             ctx.textAlign="center"; ctx.fillStyle="#fff"; ctx.shadowColor="#000"; ctx.shadowBlur=8;
             ctx.font=`bold ${Math.max(24,Math.min(54,w*.055))}px Arial`; ctx.fillText(o.silenceMessage,w/2,h*.78,w-36);
             ctx.font=`bold ${Math.max(16,Math.min(28,w*.028))}px Arial`; ctx.fillText(o.silenceSubtext,w/2,h*.86,w-36); ctx.restore();
-          }
-          if (slideOnRef.current && slideImageRef.current) {
-            const img = slideImageRef.current;
-            ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, w, h);
-            const scale = Math.min(w / img.width, h / img.height);
-            const sw = img.width * scale, sh = img.height * scale;
-            ctx.drawImage(img, (w-sw)/2, (h-sh)/2, sw, sh);
           }
           if (o.adOn) {
             ctx.fillStyle = "rgba(0,0,0,.84)"; ctx.fillRect(0,0,w,h);
