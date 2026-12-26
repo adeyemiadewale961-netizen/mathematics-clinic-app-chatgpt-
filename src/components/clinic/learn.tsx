@@ -35,6 +35,7 @@ import { LocalCompetitionDesk } from "@/components/clinic/compete";
 import { TeacherHub } from "@/components/clinic/teacher-hub";
 import { loadClinicLiveBroadcast, saveClinicLiveBroadcast, watchClinicLiveBroadcast, clinicYoutubeVideoId, type ClinicLiveAudience, type ClinicLiveBroadcast } from "@/lib/clinic/live-broadcast";
 import { listClinicNotifications } from "@/lib/clinic/workflows";
+import { PhoneLiveViewer } from "@/components/clinic/phone-live-studio";
 
 
 export function LiveScreen() {
@@ -83,11 +84,12 @@ export function LiveScreen() {
     finally { setBusy(false); }
   };
 
-  if (!director) return <Card>Live meeting controls are available to the Director only.</Card>;
+  if (!director) return <div className="space-y-3"><PhoneLiveViewer /></div>;
 
   return (
     <div className="space-y-3">
       <h2 className="font-display text-3xl text-navy">Live meeting control</h2>
+      <PhoneLiveViewer />
       <Card>
         <label className="block text-xs font-semibold">Choose the audience</label>
         <select className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-3 text-sm" value={audience} onChange={(event) => setAudience(event.target.value as ClinicLiveAudience)}>
