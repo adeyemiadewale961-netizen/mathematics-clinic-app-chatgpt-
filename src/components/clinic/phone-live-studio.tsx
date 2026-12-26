@@ -4,8 +4,9 @@ import { supabase } from "@/lib/auth/supabase-client";
 
 type LogoPosition = "top-left" | "top-center" | "top-right" | "bottom-left" | "bottom-center" | "bottom-right";
 type StudioAction = "mic" | "volume" | "break" | "background" | "equalizer";
-type StudioState = { cameraOn: boolean; micMuted: boolean; volume: number; onBreak: boolean; background: string; eq: { low: number; mid: number; high: number } };
-const initialState: StudioState = { cameraOn: false, micMuted: false, volume: 100, onBreak: false, background: "none", eq: { low: 0, mid: 0, high: 0 } };
+type BandName = "low" | "mid" | "high";
+type StudioState = { cameraOn: boolean; micMuted: boolean; volume: number; onBreak: boolean; background: string; eq: Record<BandName, number>; compression: Record<BandName, { threshold: number; ratio: number }> };
+const initialState: StudioState = { cameraOn: false, micMuted: false, volume: 100, onBreak: false, background: "none", eq: { low: 0, mid: 0, high: 0 }, compression: { low: { threshold: -24, ratio: 2 }, mid: { threshold: -24, ratio: 2 }, high: { threshold: -24, ratio: 2 } } };
 const button = "min-h-10 rounded-xl border border-line bg-card px-3 py-2 text-sm font-semibold";
 const field = "mt-1 min-h-10 w-full rounded-xl border border-line bg-card px-3 py-2 text-sm";
 
@@ -44,7 +45,9 @@ export function PhoneLiveStudio() {
   const micGainRef = useRef<GainNode | null>(null);
   const musicGainRef = useRef<GainNode | null>(null);
   const musicSourceRef = useRef<MediaElementAudioSourceNode | null>(null);
-  const filtersRef = useRef<BiquadFilterNode[]>([]);
+  const bandFiltersRef = useRef<BiquadFilterNode[][]>([]);
+  const bandCompressorsRef = useRef<DynamicsCompressorNode[]>([]);
+  const bandGainsRef = useRef<GainNode[]>([]);
   const recorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
   const channelRef = useRef<ReturnType<NonNullable<typeof supabase>["channel"]> | null>(null);
@@ -73,12 +76,21 @@ export function PhoneLiveStudio() {
       const ctx = new AudioContext();
       const destination = ctx.createMediaStreamDestination();
       const micSource = ctx.createMediaStreamSource(stream);
-      const low = ctx.createBiquadFilter(); low.type = "lowshelf"; low.frequency.value = 180;
-      const mid = ctx.createBiquadFilter(); mid.type = "peaking"; mid.frequency.value = 1200; mid.Q.value = .8;
-      const high = ctx.createBiquadFilter(); high.type = "highshelf"; high.frequency.value = 4500;
+      const lowPass = ctx.createBiquadFilter(); lowPass.type = "lowpass"; lowPass.frequency.value = 250;
+      const midHighPass = ctx.createBiquadFilter(); midHighPass.type = "highpass"; midHighPass.frequency.value = 250;
+      const midLowPass = ctx.createBiquadFilter(); midLowPass.type = "lowpass"; midLowPass.frequency.value = 4000;
+      const highPass = ctx.createBiquadFilter(); highPass.type = "highpass"; highPass.frequency.value = 4000;
+      const compressors = [0,1,2].map(() => ctx.createDynamicsCompressor());
+      compressors.forEach(comp => { comp.threshold.value = -24; comp.ratio.value = 2; comp.attack.value = 0.01; comp.release.value = 0.18; });
+      const bandGains = [0,1,2].map(() => ctx.createGain());
       const micGain = ctx.createGain(); micGain.gain.value = 1;
-      micSource.connect(low).connect(mid).connect(high).connect(micGain).connect(destination);
-      audioContextRef.current = ctx; audioDestinationRef.current = destination; micGainRef.current = micGain; filtersRef.current = [low, mid, high];
+      micSource.connect(lowPass).connect(compressors[0]).connect(bandGains[0]).connect(micGain);
+      micSource.connect(midHighPass).connect(midLowPass).connect(compressors[1]).connect(bandGains[1]).connect(micGain);
+      micSource.connect(highPass).connect(compressors[2]).connect(bandGains[2]).connect(micGain);
+      micGain.connect(destination);
+      audioContextRef.current = ctx; audioDestinationRef.current = destination; micGainRef.current = micGain;
+      bandFiltersRef.current = [[lowPass], [midHighPass, midLowPass], [highPass]];
+      bandCompressorsRef.current = compressors; bandGainsRef.current = bandGains;
       setState(s => ({ ...s, cameraOn: true, micMuted: false }));
       setNotice("Camera and production audio are ready. The programme preview includes your overlays.");
     } catch (e) {
@@ -158,12 +170,16 @@ export function PhoneLiveStudio() {
   }, [musicVolume, musicUrl, state.cameraOn]);
 
   useEffect(() => {
-    if (micGainRef.current) micGainRef.current.gain.value = state.micMuted ? 0 : state.volume/100;
-  }, [state.micMuted, state.volume]);
-
-  useEffect(() => {
-    if (audioContextRef.current && micGainRef.current) micGainRef.current.gain.value = state.micMuted ? 0 : 1;
-    filtersRef.current.forEach((f,i) => { f.gain.value = [state.eq.low,state.eq.mid,state.eq.high][i] ?? 0; });
+    if (micGainRef.current) micGainRef.current.gain.value = state.micMuted ? 0 : state.volume / 100;
+    (["low","mid","high"] as BandName[]).forEach((band, i) => {
+      const compressor = bandCompressorsRef.current[i];
+      const gain = bandGainsRef.current[i];
+      if (compressor) {
+        compressor.threshold.value = state.compression[band].threshold;
+        compressor.ratio.value = state.compression[band].ratio;
+      }
+      if (gain) gain.gain.value = Math.pow(10, state.eq[band] / 20);
+    });
     if (musicRef.current) {
       if (musicOn && !adOn && !state.onBreak) void musicRef.current.play().catch(() => setNotice("Tap Play music again to allow audio playback."));
       else musicRef.current.pause();
@@ -295,7 +311,20 @@ export function PhoneLiveStudio() {
       <div className="flex flex-wrap items-center gap-2"><button className={button} onClick={()=>setMusicOn(v=>!v)}>{musicOn?"Pause music":"Play background music"}</button><span className="text-xs text-muted">{musicUrl?"Music selected":"No music selected"}</span></div>
       <label className="text-xs font-semibold">Music volume · {musicVolume}%<input className="mt-2 w-full" type="range" min="0" max="100" value={musicVolume} onChange={e=>setMusicVolume(Number(e.target.value))}/></label>
       <label className="text-xs font-semibold">Microphone output level<input className="mt-2 w-full" type="range" min="0" max="150" value={state.volume} onChange={e=>updateState({volume:Number(e.target.value)})}/></label>
-      <div className="grid grid-cols-3 gap-2">{(["low","mid","high"] as const).map(b=><label className="text-xs capitalize" key={b}>{b} · {state.eq[b]} dB<input className="mt-2 w-full" type="range" min="-12" max="12" value={state.eq[b]} onChange={e=>updateState({eq:{...state.eq,[b]:Number(e.target.value)}})}/></label>)}</div>
+      <div className="sm:col-span-2 rounded-xl border border-line p-3">
+        <p className="text-sm font-semibold">3-band EQ · frequency volume</p>
+        <p className="mt-1 text-xs text-muted">Lower or raise each frequency range independently. Negative dB reduces that band.</p>
+        <div className="mt-3 grid grid-cols-3 gap-2">{(["low","mid","high"] as BandName[]).map(b=><label className="text-xs capitalize" key={b}>{b} · {state.eq[b]} dB<input aria-label={`${b} frequency gain`} className="mt-2 w-full" type="range" min="-18" max="12" value={state.eq[b]} onChange={e=>updateState({eq:{...state.eq,[b]:Number(e.target.value)}})}/></label>)}</div>
+      </div>
+      <div className="sm:col-span-2 rounded-xl border border-line p-3">
+        <p className="text-sm font-semibold">Independent frequency-band compression</p>
+        <p className="mt-1 text-xs text-muted">Each band has its own threshold and compression ratio.</p>
+        <div className="mt-3 grid gap-4 sm:grid-cols-3">{(["low","mid","high"] as BandName[]).map(b=><div key={b} className="rounded-lg bg-mist p-2">
+          <p className="text-xs font-bold capitalize">{b} band compressor</p>
+          <label className="mt-2 block text-xs">Threshold · {state.compression[b].threshold} dB<input className="mt-1 w-full" type="range" min="-60" max="0" value={state.compression[b].threshold} onChange={e=>updateState({compression:{...state.compression,[b]:{...state.compression[b],threshold:Number(e.target.value)}}})}/></label>
+          <label className="mt-2 block text-xs">Ratio · {state.compression[b].ratio}:1<input className="mt-1 w-full" type="range" min="1" max="20" step="0.5" value={state.compression[b].ratio} onChange={e=>updateState({compression:{...state.compression,[b]:{...state.compression[b],ratio:Number(e.target.value)}}})}/></label>
+        </div>)}</div>
+      </div>
     </div>
     <div className="mt-4 rounded-xl border border-line p-3">
       <p className="text-sm font-semibold">Second-phone remote</p>
@@ -303,7 +332,7 @@ export function PhoneLiveStudio() {
       {role==="host"?<div className="mt-2 flex gap-2"><input className={field+" mt-0"} value={remoteCode} onChange={e=>setRemoteCode(e.target.value.replace(/\D/g,"").slice(0,6))} placeholder="Six-digit code"/><button className={button} onClick={()=>void joinRemote()}>Join</button></div>:<div className="mt-2 flex flex-wrap gap-2"><button className={button} onClick={()=>remoteControl("mic",!state.micMuted)}>Toggle mic</button><button className={button} onClick={()=>remoteControl("break",!state.onBreak)}>Toggle break</button></div>}
     </div>
     <div className="mt-3 rounded-xl bg-mist p-3 text-xs text-muted">
-      <strong className="text-ink">Connection status:</strong> This update adds the local composed programme preview and phone recording. The YouTube/LiveKit transmission still requires the LiveKit project credentials and secure server-side publishing token. Background image is currently a graphic overlay, not full AI/green-screen subject separation. Recording downloads as WebM on supported Android browsers.
+      <strong className="text-ink">Connection status:</strong> The mixer splits microphone audio into low, mid and high bands, with independent EQ gain and compressor controls. These affect the local preview/recording audio path. The YouTube/LiveKit transmission still requires the LiveKit project credentials and secure server-side publishing token. Background image is currently a graphic overlay, not full AI/green-screen subject separation. Recording downloads as WebM on supported Android browsers.
     </div>
   </Card>;
 }
