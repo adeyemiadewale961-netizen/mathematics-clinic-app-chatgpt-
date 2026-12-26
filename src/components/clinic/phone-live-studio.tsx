@@ -5,6 +5,7 @@ import { supabase } from "@/lib/auth/supabase-client";
 type LogoPosition = "top-left" | "top-center" | "top-right" | "bottom-left" | "bottom-center" | "bottom-right";
 type StudioAction = "mic" | "volume" | "break" | "background" | "equalizer";
 type BandName = "low" | "mid" | "high";
+type ProgrammeMode = "lesson" | "broadcast";
 type StudioState = { cameraOn: boolean; micMuted: boolean; volume: number; onBreak: boolean; background: string; eq: Record<BandName, number>; compression: Record<BandName, { threshold: number; ratio: number }> };
 const initialState: StudioState = { cameraOn: false, micMuted: false, volume: 100, onBreak: false, background: "none", eq: { low: 0, mid: 0, high: 0 }, compression: { low: { threshold: -24, ratio: 2 }, mid: { threshold: -24, ratio: 2 }, high: { threshold: -24, ratio: 2 } } };
 const button = "min-h-10 rounded-xl border border-line bg-card px-3 py-2 text-sm font-semibold";
@@ -16,6 +17,8 @@ export function PhoneLiveStudio() {
   const [notice, setNotice] = useState("Ready. Start the phone camera when you are ready.");
   const [logoUrl, setLogoUrl] = useState("");
   const [logoPosition, setLogoPosition] = useState<LogoPosition>("top-left");
+  const [programmeMode, setProgrammeMode] = useState<ProgrammeMode>("lesson");
+  const [silenceSeconds, setSilenceSeconds] = useState(3);
   const [ticker, setTicker] = useState("WELCOME TO MATHEMATICS CLINIC");
   const [tickerOn, setTickerOn] = useState(true);
   const [adUrl, setAdUrl] = useState("");
@@ -42,6 +45,9 @@ export function PhoneLiveStudio() {
   const canvasStreamRef = useRef<MediaStream | null>(null);
   const audioContextRef = useRef<AudioContext | null>(null);
   const audioDestinationRef = useRef<MediaStreamAudioDestinationNode | null>(null);
+  const micAnalyserRef = useRef<AnalyserNode | null>(null);
+  const speechActiveRef = useRef(false);
+  const lastSpeechAtRef = useRef(0);
   const micGainRef = useRef<GainNode | null>(null);
   const musicGainRef = useRef<GainNode | null>(null);
   const musicSourceRef = useRef<MediaElementAudioSourceNode | null>(null);
@@ -52,9 +58,9 @@ export function PhoneLiveStudio() {
   const chunksRef = useRef<Blob[]>([]);
   const channelRef = useRef<ReturnType<NonNullable<typeof supabase>["channel"]> | null>(null);
   const stateRef = useRef(state);
-  const overlayRef = useRef({ logoPosition, ticker, tickerOn, adOn, adKind, musicOn });
+  const overlayRef = useRef({ logoPosition, ticker, tickerOn, adOn, adKind, musicOn, programmeMode, silenceSeconds });
   useEffect(() => { stateRef.current = state; }, [state]);
-  useEffect(() => { overlayRef.current = { logoPosition, ticker, tickerOn, adOn, adKind, musicOn }; }, [logoPosition, ticker, tickerOn, adOn, adKind, musicOn]);
+  useEffect(() => { overlayRef.current = { logoPosition, ticker, tickerOn, adOn, adKind, musicOn, programmeMode, silenceSeconds }; }, [logoPosition, ticker, tickerOn, adOn, adKind, musicOn, programmeMode, silenceSeconds]);
 
   const stopCamera = useCallback(() => {
     streamRef.current?.getTracks().forEach(track => track.stop());
@@ -68,14 +74,20 @@ export function PhoneLiveStudio() {
     setBusy(true);
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30, max: 30 } },
+        video: { facingMode: "user" },
         audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: false }
       });
       streamRef.current = stream;
       if (videoRef.current) { videoRef.current.srcObject = stream; await videoRef.current.play(); }
+      const actualVideo = stream.getVideoTracks()[0]?.getSettings();
+      if (canvasRef.current && actualVideo?.width && actualVideo?.height) {
+        canvasRef.current.width = actualVideo.width;
+        canvasRef.current.height = actualVideo.height;
+      }
       const ctx = new AudioContext();
       const destination = ctx.createMediaStreamDestination();
       const micSource = ctx.createMediaStreamSource(stream);
+      const analyser = ctx.createAnalyser(); analyser.fftSize = 2048; micSource.connect(analyser); micAnalyserRef.current = analyser;
       const lowPass = ctx.createBiquadFilter(); lowPass.type = "lowpass"; lowPass.frequency.value = 250;
       const midHighPass = ctx.createBiquadFilter(); midHighPass.type = "highpass"; midHighPass.frequency.value = 250;
       const midLowPass = ctx.createBiquadFilter(); midLowPass.type = "lowpass"; midLowPass.frequency.value = 4000;
@@ -100,6 +112,7 @@ export function PhoneLiveStudio() {
 
   useEffect(() => {
     let frame = 0;
+    const audioSamples = new Uint8Array(2048);
     const draw = () => {
       const canvas = canvasRef.current;
       const video = videoRef.current;
@@ -125,13 +138,31 @@ export function PhoneLiveStudio() {
             ctx.save(); ctx.globalAlpha = .24; ctx.drawImage(backgroundRef.current, 0, 0, w, h); ctx.restore();
           }
           const o = overlayRef.current;
+          const analyser = micAnalyserRef.current;
+          if (analyser && stateRef.current.cameraOn && !stateRef.current.micMuted) {
+            analyser.getByteTimeDomainData(audioSamples);
+            let energy = 0; for (let i=0;i<audioSamples.length;i++) { const v=(audioSamples[i]-128)/128; energy += v*v; }
+            const rms = Math.sqrt(energy/audioSamples.length);
+            if (rms > 0.025) { speechActiveRef.current = true; lastSpeechAtRef.current = performance.now(); }
+            else if (performance.now()-lastSpeechAtRef.current > o.silenceSeconds*1000) speechActiveRef.current = false;
+          } else { speechActiveRef.current = false; }
           if (logoRef.current) {
-            const img = logoRef.current, maxW = 150, ratio = img.width / Math.max(1, img.height), lw = Math.min(maxW, w*.22), lh = lw / ratio;
-            const x = o.logoPosition.endsWith("left") ? 24 : o.logoPosition.endsWith("right") ? w-lw-24 : (w-lw)/2;
-            const y = o.logoPosition.startsWith("top") ? 20 : h-lh-68;
-            ctx.drawImage(img, x, y, lw, lh);
+            const img = logoRef.current, maxW = Math.max(100, Math.min(180, w*.16)), ratio = img.width / Math.max(1, img.height), lw = Math.min(maxW, w*.22), lh = lw / ratio;
+            const corners: [number,number][] = [[24,20],[w-lw-24,20],[w-lw-24,h-lh-24],[24,h-lh-24]];
+            let x = o.logoPosition.endsWith("left") ? 24 : o.logoPosition.endsWith("right") ? w-lw-24 : (w-lw)/2;
+            let y = o.logoPosition.startsWith("top") ? 20 : h-lh-24;
+            const moving = o.programmeMode === "broadcast" || !speechActiveRef.current;
+            if (moving) {
+              const perimeter = Math.max(1, 2*(w-lw-48)+2*(h-lh-48));
+              const p = (performance.now()/35)%perimeter;
+              if (p < w-lw-48) { x=24+p; y=20; }
+              else if (p < w-lw-48+h-lh-48) { x=w-lw-24; y=20+(p-(w-lw-48)); }
+              else if (p < 2*(w-lw-48)+h-lh-48) { x=w-lw-24-(p-(w-lw-48+h-lh-48)); y=h-lh-24; }
+              else { x=24; y=h-lh-24-(p-(2*(w-lw-48)+h-lh-48)); }
+            }
+            ctx.save(); ctx.globalAlpha = .88; ctx.drawImage(img, x, y, lw, lh); ctx.restore();
           }
-          if (o.tickerOn && o.ticker.trim()) {
+          if (o.tickerOn && o.ticker.trim() && o.programmeMode === "broadcast") {
             ctx.fillStyle = "rgba(5,15,35,.86)"; ctx.fillRect(0,h-48,w,48);
             ctx.fillStyle = "#fff"; ctx.font = "bold 22px Arial"; ctx.textAlign = "left";
             const message = o.ticker + "     •     " + o.ticker + "     •     ";
@@ -229,7 +260,7 @@ export function PhoneLiveStudio() {
     const canvas=canvasRef.current;
     if(!canvas || !state.cameraOn){setNotice("Start the camera before recording the programme.");return;}
     if(!("MediaRecorder" in window) || !canvas.captureStream){setNotice("This browser does not support local programme recording.");return;}
-    const videoStream=canvas.captureStream(30);
+    const videoStream=canvas.captureStream(streamRef.current?.getVideoTracks()[0]?.getSettings().frameRate || 30);
     canvasStreamRef.current=videoStream;
     const tracks=[...videoStream.getVideoTracks(),...(audioDestinationRef.current?.stream.getAudioTracks() ?? [])];
     const finalStream=new MediaStream(tracks);
@@ -299,6 +330,8 @@ export function PhoneLiveStudio() {
       {recordingUrl?<a className={button+" inline-flex items-center"} href={recordingUrl} download={recordingName}>Download recording to phone</a>:null}
     </div>
     <div className="mt-4 grid gap-3 sm:grid-cols-2">
+      <label className="text-xs font-semibold">Programme type<select className={field} value={programmeMode} onChange={e=>setProgrammeMode(e.target.value as ProgrammeMode)}><option value="lesson">Video lesson (logo moves only during silence)</option><option value="broadcast">General broadcast / meeting (logo keeps moving)</option></select></label>
+      <label className="text-xs font-semibold">Silence before logo moves · {silenceSeconds} seconds<input className="mt-2 w-full" type="range" min="1" max="5" step="1" value={silenceSeconds} onChange={e=>setSilenceSeconds(Number(e.target.value))}/><span className="block text-[11px] font-normal text-muted">During a lesson, the logo stays at your chosen position while you speak, then travels around the screen after this much silence.</span></label>
       <label className="text-xs font-semibold">Upload clinic logo<input className={field} type="file" accept="image/*" onChange={upload("logo")}/></label>
       <label className="text-xs font-semibold">Logo position<select className={field} value={logoPosition} onChange={e=>setLogoPosition(e.target.value as LogoPosition)}>{(["top-left","top-center","top-right","bottom-left","bottom-center","bottom-right"] as LogoPosition[]).map(v=><option key={v} value={v}>{v.replace("-"," ")}</option>)}</select></label>
       <label className="text-xs font-semibold">Scrolling announcement<input className={field} value={ticker} onChange={e=>setTicker(e.target.value)} placeholder="Type your scrolling announcement"/></label>
@@ -332,7 +365,7 @@ export function PhoneLiveStudio() {
       {role==="host"?<div className="mt-2 flex gap-2"><input className={field+" mt-0"} value={remoteCode} onChange={e=>setRemoteCode(e.target.value.replace(/\D/g,"").slice(0,6))} placeholder="Six-digit code"/><button className={button} onClick={()=>void joinRemote()}>Join</button></div>:<div className="mt-2 flex flex-wrap gap-2"><button className={button} onClick={()=>remoteControl("mic",!state.micMuted)}>Toggle mic</button><button className={button} onClick={()=>remoteControl("break",!state.onBreak)}>Toggle break</button></div>}
     </div>
     <div className="mt-3 rounded-xl bg-mist p-3 text-xs text-muted">
-      <strong className="text-ink">Connection status:</strong> The mixer splits microphone audio into low, mid and high bands, with independent EQ gain and compressor controls. These affect the local preview/recording audio path. The YouTube/LiveKit transmission still requires the LiveKit project credentials and secure server-side publishing token. Background image is currently a graphic overlay, not full AI/green-screen subject separation. Recording downloads as WebM on supported Android browsers.
+      <strong className="text-ink">Connection status:</strong> The mixer splits microphone audio into low, mid and high bands, with independent EQ gain and compressor controls. These affect the local preview/recording audio path. Camera capture requests the browser/device default supported resolution; the canvas follows the camera track dimensions when reported. The logo is composited into the programme image as a moving watermark: in lesson mode it stays at the selected position while speech is detected and moves around the screen after the silence delay; in broadcast mode it moves continuously. Scrolling text is reserved for broadcast mode so it does not cover lesson calculations. This version still creates a local preview/recording only; YouTube live transmission is not connected yet. Background image remains a graphic overlay, not AI/green-screen subject separation.
     </div>
   </Card>;
 }
