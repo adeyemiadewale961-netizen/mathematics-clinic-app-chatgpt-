@@ -32,14 +32,14 @@ footer{text-align:center;color:#94a3b8;font-size:11px;margin:25px 0 0}
 <header><div class="logo"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 16V4m0 0L7 9m5-5 5 5M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg></div><div><h1>My Share</h1><p>Send it here. Download it from anywhere.</p></div></header>
 <section class="panel">
 <div class="drop" id="drop"><strong>Share or choose your files</strong><div class="muted">Photos · Videos · Music · Audio · PDF · Word · Other documents</div><div style="display:flex;gap:9px;justify-content:center;flex-wrap:wrap;margin-top:14px"><label class="pick" for="photos">🖼 Choose photos / screenshots</label><label class="pick secondary" for="files">＋ Choose other files</label></div><input id="photos" type="file" accept="image/*" multiple><input id="files" type="file" multiple accept="video/*,audio/*,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.zip,application/*"></div>
-<div style="margin-top:14px"><label for="retention" class="muted" style="display:block;margin-bottom:6px">Automatically delete files after</label><select id="retention" style="width:100%;padding:12px;border:1px solid #cbd5e1;border-radius:11px;background:white;color:#14213d;font:inherit"><option value="10">10 minutes</option><option value="30">30 minutes</option><option value="60">1 hour</option><option value="360">6 hours</option><option value="720">12 hours</option><option value="1440">24 hours</option><option value="10080">7 days</option></select></div><div id="selected" class="filelist"></div>
+<div id="selected" class="filelist"></div>
 <div class="row" style="margin-top:14px"><div class="muted" id="selection-count">No files selected</div><button id="upload" disabled>Upload files</button></div>
 <div class="status" id="status" aria-live="polite"></div>
 </section>
 <section class="panel" id="director-panel">
 <div class="row"><h2>Upload access</h2><button id="create-invite">Create invitation</button></div>
-<p class="muted">Only people with an invitation from the Global Director can upload. Each invitation allows up to 20 files and expires after 24 hours. Choose an automatic deletion time for each upload (10 minutes to 7 days). Each invitation allows up to 20 files and expires after 24 hours.</p>
-<div id="invite-status" class="status" aria-live="polite"></div>
+<p class="muted">Only people with an invitation from the Global Director can upload. Each invitation allows up to 20 files and expires after 24 hours. </p>
+<div id="invite-status" class="status" aria-live="polite"></div><div style="display:flex;gap:9px;align-items:center;flex-wrap:wrap;margin-top:12px"><label for="retention-minutes" class="muted">Delete uploaded files after (minutes)</label><input id="retention-minutes" type="number" min="1" max="10080" step="1" value="30" style="width:120px;padding:10px;border:1px solid #cbd5e1;border-radius:10px;font:inherit"><button id="save-retention" class="secondary">Save deletion time</button></div><p class="muted">Enter any whole number from 1 minute up to 10,080 minutes (7 days). The new setting applies to new uploads.</p>
 </section>
 <section class="panel">
 <div class="row"><h2>Shared files</h2><button class="secondary" id="refresh">Refresh</button></div>
