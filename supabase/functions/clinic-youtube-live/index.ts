@@ -120,6 +120,32 @@ Deno.serve(async(req:Request)=>{
       if(!uploadUrl)return json({error:"YouTube did not return a resumable upload URL"},502);
       return json({upload_url:uploadUrl,access_token:access.accessToken,expires_note:"Start uploading immediately; the short-lived channel access token is held only in the active upload session."});
     }
+    if(action==="schedule_archive"){
+      if(!((roleRows??[]).some((row:{role:string})=>String(row.role).toLowerCase()==="director")))return json({error:"Only the Global Director can schedule a private OBS replay."},403);
+      const broadcastId=String(body.broadcast_id||"").trim();
+      const title=String(body.title||"").trim().slice(0,100);
+      const description=String(body.description||"").slice(0,5000);
+      const tags=Array.isArray(body.tags)?body.tags.map((tag)=>String(tag).trim()).filter(Boolean).slice(0,30):[];
+      const publishAtText=String(body.publish_at||"");
+      const publishAt=new Date(publishAtText);
+      if(!broadcastId||title.length<3)return json({error:"A completed broadcast and a valid title are required."},400);
+      if(!publishAtText||!Number.isFinite(publishAt.getTime())||publishAt.getTime()<=Date.now())return json({error:"Choose a future public release time."},400);
+      const access=await getAccessToken();if(!access)return json({error:"Connect the official YouTube channel first."},409);
+      const broadcast=await youtubeFetch("liveBroadcasts?part=status&id="+encodeURIComponent(broadcastId),"GET",undefined,access.accessToken);
+      const lifecycle=String(broadcast.items?.[0]?.status?.lifeCycleStatus||"");
+      if(lifecycle!=="complete")return json({error:"YouTube has not marked this livestream complete yet. Stop OBS, finish the broadcast, and retry after the replay is processed."},409);
+      const videos=await youtubeFetch("videos?part=snippet,status,processingDetails&id="+encodeURIComponent(broadcastId),"GET",undefined,access.accessToken);
+      const archived=videos.items?.[0];
+      if(!archived?.id||archived.processingDetails?.processingStatus!=="succeeded")return json({error:"YouTube is still processing the livestream replay. Wait for processing to finish, then schedule it again."},409);
+      const snippet=archived.snippet||{};
+      const status=archived.status||{};
+      const updated=await youtubeFetch("videos?part=snippet,status","PUT",{
+        id:broadcastId,
+        snippet:{title,description,tags,categoryId:String(snippet.categoryId||"27")},
+        status:{privacyStatus:"private",publishAt:publishAt.toISOString(),selfDeclaredMadeForKids:Boolean(status.selfDeclaredMadeForKids)},
+      },access.accessToken);
+      return json({ok:true,video_id:broadcastId,publish_at:updated.status?.publishAt||publishAt.toISOString(),privacy_status:updated.status?.privacyStatus||"private"});
+    }
     if(action==="connection"){
       const {data:connection}=await admin.from("mc_youtube_live_connection").select("google_email,channel_id,channel_title,updated_at").eq("singleton",true).maybeSingle();
       return json({connected:!!connection,connection:connection??null});
@@ -134,10 +160,12 @@ Deno.serve(async(req:Request)=>{
       if(!["all","student","parent","teacher"].includes(audience))return json({error:"Invalid audience"},400);
       const access=await getAccessToken();
       if(!access)return json({error:"Connect the official YouTube channel first"},409);
-      const description="Mathematics Clinic live session.";
+      const description=String(body.description||"Mathematics Clinic live session.").slice(0,5000);
+      const privacy=String(body.privacy_status||"unlisted");
+      if(!["private","unlisted"].includes(privacy))return json({error:"OBS broadcasts must be Private or Unlisted."},400);
       const broadcast=await youtubeFetch("liveBroadcasts?part=snippet,status,contentDetails","POST",{
         snippet:{title,description,scheduledStartTime:scheduledDate.toISOString()},
-        status:{privacyStatus:"unlisted",selfDeclaredMadeForKids:false},
+        status:{privacyStatus:privacy,selfDeclaredMadeForKids:false},
         contentDetails:{enableAutoStart:false,enableAutoStop:false,enableDvr:true},
       },access.accessToken);
       const stream=await youtubeFetch("liveStreams?part=snippet,cdn,status","POST",{
@@ -156,10 +184,12 @@ Deno.serve(async(req:Request)=>{
         status:"ready",created_by:user.id,
       }).select("id,broadcast_id,stream_id,audience,title,scheduled_at,ingestion_address,status").single();
       if(saveError||!session)throw new Error("The YouTube broadcast was created but its encrypted stream details could not be saved.");
-      const {error:shareError}=await admin.from("mc_chat_live_broadcast").upsert({
-        singleton:true,audience,youtube_video_id:broadcastId,title,scheduled_at:scheduledDate.toISOString(),is_live:false,updated_by:user.id,updated_at:new Date().toISOString(),
-      },{onConflict:"audience"});
-      if(shareError)throw new Error("The YouTube broadcast was created, but the app player could not be updated.");
+      if(privacy==="unlisted"){
+        const {error:shareError}=await admin.from("mc_chat_live_broadcast").upsert({
+          singleton:true,audience,youtube_video_id:broadcastId,title,scheduled_at:scheduledDate.toISOString(),is_live:false,updated_by:user.id,updated_at:new Date().toISOString(),
+        },{onConflict:"audience"});
+        if(shareError)throw new Error("The YouTube broadcast was created, but the app player could not be updated.");
+      }
       return json({session,stream_key:String(ingestion.streamName),ingestion_address:String(ingestion.ingestionAddress),backup_ingestion_address:String(ingestion.backupIngestionAddress||"")});
     }
     if(action==="get_stream_key"){
