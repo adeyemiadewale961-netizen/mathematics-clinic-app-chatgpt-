@@ -120,7 +120,7 @@ export function PhoneLiveStudio() {
     const code = String(Math.floor(10000000 + Math.random() * 90000000));
     const hostId = "host-" + Math.random().toString(36).slice(2, 10);
     const videoStream = canvasRef.current.captureStream(24);
-    const audioTracks = audioDestinationRef.current.stream.getAudioTracks();
+    const audioTracks = audioDestinationRef.current.stream.getAudioTracks().map(track => track.clone());
     liveStreamRef.current = new MediaStream([...videoStream.getVideoTracks(), ...audioTracks]);
     liveHostIdRef.current = hostId;
     const channel = supabase.channel("mc-phone-live-" + code, { config: { broadcast: { self: false } } });
@@ -414,7 +414,7 @@ export function PhoneLiveStudio() {
     if (audioContextRef.current) void audioContextRef.current.close();
     if (channelRef.current && supabase) void supabase.removeChannel(channelRef.current);
     if (recordingUrl) URL.revokeObjectURL(recordingUrl);
-  }, [recordingUrl]);
+  }, [recordingUrl, stopPhoneLive]);
 
   const loadFile = (file: File, kind: "logo"|"ad"|"music"|"background"|"silence") => {
     const url = URL.createObjectURL(file);
@@ -583,5 +583,113 @@ export function PhoneLiveStudio() {
     <div className="mt-3 rounded-xl bg-mist p-3 text-xs text-muted">
       <strong className="text-ink">Connection status:</strong> The mixer splits microphone audio into six overlapping frequency bands (sub, low, low-mid, mid, high-mid and high), each with independent EQ gain and compressor controls. These affect the local preview/recording audio path. Camera capture requests the browser/device default supported resolution; the canvas follows the camera track dimensions when reported. The logo, Mathematics Clinic name and topic are composited into the recorded programme image. Broadcast mode supports selectable bounce, diagonal or orbit movement, adjustable speed, and separate visibility/movement controls for logo, brand/topic and ticker. Lesson mode keeps branding still while speech is detected and activates movement after the silence delay. This phone studio currently composes and records locally. It does not yet send a live programme to YouTube or stream to viewers. Background image remains a graphic overlay, not AI/green-screen subject separation.
     </div>
+  </Card>;
+}
+
+
+export function PhoneLiveViewer() {
+  const [code, setCode] = useState("");
+  const [status, setStatus] = useState("Enter the phone live room code.");
+  const [joining, setJoining] = useState(false);
+  const [joined, setJoined] = useState(false);
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const channelRef = useRef<ReturnType<NonNullable<typeof supabase>["channel"]> | null>(null);
+  const peerRef = useRef<RTCPeerConnection | null>(null);
+  const viewerIdRef = useRef("");
+  const hostIdRef = useRef("");
+  const pendingIceRef = useRef<RTCIceCandidateInit[]>([]);
+
+  const leave = async () => {
+    const channel = channelRef.current;
+    if (channel && viewerIdRef.current) {
+      await channel.send({ type: "broadcast", event: "signal", payload: { type: "leave", from: viewerIdRef.current, to: hostIdRef.current } }).catch(() => undefined);
+      if (supabase) await supabase.removeChannel(channel);
+    }
+    channelRef.current = null;
+    peerRef.current?.close();
+    peerRef.current = null;
+    pendingIceRef.current = [];
+    if (videoRef.current) videoRef.current.srcObject = null;
+    viewerIdRef.current = "";
+    hostIdRef.current = "";
+    setJoined(false);
+    setJoining(false);
+    setStatus("Disconnected from phone live.");
+  };
+
+  const join = async () => {
+    if (!supabase || !/^\d{8}$/.test(code.trim())) { setStatus("Enter the 8-digit code shown by the Director."); return; }
+    setJoining(true); setStatus("Checking your Mathematics Clinic sign-in…");
+    try {
+      const { data, error } = await supabase.auth.getSession();
+      if (error || !data.session?.user) throw new Error("Sign in to Mathematics Clinic before joining the live room.");
+      if (channelRef.current) await leave();
+      const viewerId = "viewer-" + Math.random().toString(36).slice(2, 12);
+      viewerIdRef.current = viewerId;
+      const channel = supabase.channel("mc-phone-live-" + code.trim(), { config: { broadcast: { self: false } } });
+      const send = (payload: Record<string, unknown>) => void channel.send({ type: "broadcast", event: "signal", payload });
+      channel.on("broadcast", { event: "signal" }, async ({ payload }) => {
+        const message = payload as { type?: string; to?: string; from?: string; sdp?: RTCSessionDescriptionInit; candidate?: RTCIceCandidateInit };
+        if (message.to !== viewerId && message.to !== "all") return;
+        if (message.type === "limit") { setStatus("This phone live room has reached its four-viewer limit. Please try again later."); return; }
+        if (message.type === "ended") { setStatus("The Director has ended this phone live session."); await leave(); return; }
+        if (message.type === "offer" && message.sdp && message.from) {
+          hostIdRef.current = message.from;
+          peerRef.current?.close();
+          const peer = new RTCPeerConnection({ iceServers: [{ urls: "stun:stun.l.google.com:19302" }] });
+          peerRef.current = peer;
+          peer.ontrack = event => {
+            if (videoRef.current) {
+              videoRef.current.srcObject = event.streams[0] ?? new MediaStream([event.track]);
+              void videoRef.current.play().catch(() => setStatus("Live connected. Tap Play to hear and view the programme."));
+            }
+            setStatus("LIVE · connected to the Director's phone.");
+          };
+          peer.onicecandidate = event => { if (event.candidate) send({ type: "ice", to: hostIdRef.current, from: viewerId, candidate: event.candidate.toJSON() }); };
+          peer.onconnectionstatechange = () => {
+            if (peer.connectionState === "failed") setStatus("Connection failed on this network. Try a different network or use the OBS YouTube option.");
+          };
+          await peer.setRemoteDescription(message.sdp);
+          for (const candidate of pendingIceRef.current) await peer.addIceCandidate(candidate).catch(() => undefined);
+          pendingIceRef.current = [];
+          const answer = await peer.createAnswer();
+          await peer.setLocalDescription(answer);
+          send({ type: "answer", to: hostIdRef.current, from: viewerId, sdp: peer.localDescription });
+        } else if (message.type === "ice" && message.candidate) {
+          if (peerRef.current?.remoteDescription) await peerRef.current.addIceCandidate(message.candidate).catch(() => undefined);
+          else pendingIceRef.current.push(message.candidate);
+        }
+      });
+      channel.subscribe(state => {
+        if (state === "SUBSCRIBED") {
+          setJoined(true); setJoining(false); setStatus("Waiting for the Director's phone to connect…");
+          send({ type: "join", viewerId });
+        } else if (state === "CHANNEL_ERROR" || state === "TIMED_OUT") {
+          setJoining(false); setStatus("Could not reach this live room. Check the code and your connection.");
+        }
+      });
+      channelRef.current = channel;
+    } catch (error) {
+      setJoining(false);
+      setStatus(error instanceof Error ? error.message : "Could not join the phone live room.");
+    }
+  };
+
+  useEffect(() => () => {
+    const channel = channelRef.current;
+    if (channel && supabase) void supabase.removeChannel(channel);
+    peerRef.current?.close();
+  }, []);
+
+  return <Card>
+    <h3 className="font-semibold">Join phone live lesson</h3>
+    <p className="mt-1 text-xs text-muted">Available to signed-in students, teachers and parents with the Director's room code. This direct connection supports up to four viewers and depends on the host phone's upload speed and network compatibility.</p>
+    <div className="mt-3 flex gap-2">
+      <input className={field + " mt-0"} value={code} onChange={event => setCode(event.target.value.replace(/\D/g, "").slice(0, 8))} inputMode="numeric" placeholder="8-digit live code" aria-label="Phone live room code" />
+      {!joined ? <button className={button} disabled={joining || code.length !== 8} onClick={() => void join()}>{joining ? "Joining…" : "Join live"}</button> : <button className={button} onClick={() => void leave()}>Leave</button>}
+    </div>
+    <p role="status" className="mt-2 text-xs text-muted">{status}</p>
+    <video ref={videoRef} autoPlay playsInline controls className="mt-3 aspect-video w-full rounded-xl bg-black" />
+    <p className="mt-2 text-[11px] text-muted">This free direct connection does not use a media subscription or relay server. Some mobile networks block direct peer connections; if that happens, use the existing OBS-to-YouTube option.</p>
   </Card>;
 }
