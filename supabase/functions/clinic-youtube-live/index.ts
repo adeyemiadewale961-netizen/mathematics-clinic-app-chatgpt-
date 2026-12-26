@@ -149,8 +149,11 @@ Deno.serve(async(req:Request)=>{
         snippet:{title,description,tags,categoryId:String(snippet.categoryId||"27"),...(snippet.defaultLanguage?{defaultLanguage:snippet.defaultLanguage}:{}),...(snippet.defaultAudioLanguage?{defaultAudioLanguage:snippet.defaultAudioLanguage}:{})},
         status:{privacyStatus:"private",publishAt:publishAt.toISOString(),selfDeclaredMadeForKids:Boolean(status.selfDeclaredMadeForKids),embeddable:true,publicStatsViewable:status.publicStatsViewable!==false,license:status.license==="creativeCommon"?"creativeCommon":"youtube"},
       },access.accessToken);
-      const {error:unitLinkError}=await admin.from("mc_lesson_units").update({youtube_video_id:broadcastId}).eq("id",recordingSession.lesson_unit_id).is("youtube_video_id",null);
-      if(unitLinkError)throw new Error("YouTube scheduled the replay, but Mathematics Clinic could not link it to the prepared lesson: "+unitLinkError.message);
+      const {data:targetUnit,error:targetUnitError}=await admin.from("mc_lesson_units").select("id,youtube_video_id").eq("id",recordingSession.lesson_unit_id).maybeSingle();
+      if(targetUnitError||!targetUnit)throw new Error("YouTube scheduled the replay, but the prepared lesson unit could not be found.");
+      if(targetUnit.youtube_video_id&&targetUnit.youtube_video_id!==broadcastId)throw new Error("YouTube scheduled the replay, but this lesson now has another video linked. The existing lesson link was not overwritten.");
+      const {data:linkedUnit,error:unitLinkError}=await admin.from("mc_lesson_units").update({youtube_video_id:broadcastId}).eq("id",recordingSession.lesson_unit_id).select("id").maybeSingle();
+      if(unitLinkError||!linkedUnit)throw new Error("YouTube scheduled the replay, but Mathematics Clinic could not link it to the prepared lesson.");
       const {error:sessionUpdateError}=await admin.from("mc_youtube_live_sessions").update({publish_at:publishAt.toISOString(),status:"complete"}).eq("broadcast_id",broadcastId);
       if(sessionUpdateError)throw new Error("YouTube scheduled the replay, but the Mathematics Clinic schedule could not be saved: "+sessionUpdateError.message);
       return json({ok:true,video_id:broadcastId,lesson_unit_id:recordingSession.lesson_unit_id,publish_at:updated.status?.publishAt||publishAt.toISOString(),privacy_status:updated.status?.privacyStatus||"private"});
