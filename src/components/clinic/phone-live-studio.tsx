@@ -184,7 +184,7 @@ export function PhoneLiveStudio() {
       if (musicOn && !adOn && !state.onBreak) void musicRef.current.play().catch(() => setNotice("Tap Play music again to allow audio playback."));
       else musicRef.current.pause();
     }
-  }, [state.micMuted,state.eq,musicOn,adOn,state.onBreak]);
+  }, [state.micMuted,state.volume,state.eq,state.compression,musicOn,adOn,state.onBreak]);
 
   useEffect(() => {
     if (!recording) return;
