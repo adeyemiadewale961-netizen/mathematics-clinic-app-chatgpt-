@@ -145,7 +145,7 @@ Deno.serve(async(req:Request)=>{
       const updated=await youtubeFetch("videos?part=snippet,status","PUT",{
         id:broadcastId,
         snippet:{title,description,tags,categoryId:String(snippet.categoryId||"27"),...(snippet.defaultLanguage?{defaultLanguage:snippet.defaultLanguage}:{}),...(snippet.defaultAudioLanguage?{defaultAudioLanguage:snippet.defaultAudioLanguage}:{})},
-        status:{privacyStatus:"private",publishAt:publishAt.toISOString(),selfDeclaredMadeForKids:Boolean(status.selfDeclaredMadeForKids),embeddable:status.embeddable!==false,publicStatsViewable:status.publicStatsViewable!==false,license:status.license==="creativeCommon"?"creativeCommon":"youtube"},
+        status:{privacyStatus:"private",publishAt:publishAt.toISOString(),selfDeclaredMadeForKids:Boolean(status.selfDeclaredMadeForKids),embeddable:true,publicStatsViewable:status.publicStatsViewable!==false,license:status.license==="creativeCommon"?"creativeCommon":"youtube"},
       },access.accessToken);
       return json({ok:true,video_id:broadcastId,publish_at:updated.status?.publishAt||publishAt.toISOString(),privacy_status:updated.status?.privacyStatus||"private"});
     }
