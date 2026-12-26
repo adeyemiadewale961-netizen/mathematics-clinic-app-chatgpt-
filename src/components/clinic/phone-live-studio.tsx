@@ -78,6 +78,8 @@ export function PhoneLiveStudio() {
         audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: false }
       });
       streamRef.current = stream;
+      lastSpeechAtRef.current = performance.now();
+      speechActiveRef.current = false;
       if (videoRef.current) { videoRef.current.srcObject = stream; await videoRef.current.play(); }
       const actualVideo = stream.getVideoTracks()[0]?.getSettings();
       if (canvasRef.current && actualVideo?.width && actualVideo?.height) {
