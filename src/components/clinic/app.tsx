@@ -109,7 +109,7 @@ function ClinicApp({ passwordRecovery, onPasswordRecoveryComplete }: { passwordR
           method: "POST",
           headers: {
             "Content-Type": "application/json",
-            "apikey": "sb_publishable_rbB9nA8ZsOdySTYApSXxA_-JXWYtR1",
+            "apikey": "sb_publishable_rbB9VnA8ZsOdySTYApSXxA_-JXWYtR1",
             "Authorization": "Bearer " + data.session.access_token,
           },
           body: JSON.stringify({ action: "create_invite" }),
