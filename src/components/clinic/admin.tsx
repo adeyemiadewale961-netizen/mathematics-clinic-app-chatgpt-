@@ -13,13 +13,16 @@ import { StudentAdviceAdmin } from "@/components/clinic/student-advice";
 
 function LiveBroadcastControl() {
   type Connection={google_email:string;channel_id:string;channel_title:string;updated_at:string};
-  type Session={id:string;broadcast_id:string;audience:string;title:string;scheduled_at:string;ingestion_address:string;status:string};
+  type Session={id:string;broadcast_id:string;audience:string;title:string;scheduled_at:string;ingestion_address:string;status:string;lesson_unit_id?:string|null;privacy_status?:string;publish_at?:string|null};
+  type UnitOption={id:string;topic_id:string;unit_type:"introduction"|"lesson";lesson_number:number|null;title:string;youtube_video_id:string|null;label:string};
   const [videoUrl,setVideoUrl]=useState("");
   const [title,setTitle]=useState("Mathematics Clinic Live");
   const [description,setDescription]=useState("Mathematics Clinic lesson / live session.");
   const [mode,setMode]=useState<"private_archive"|"student_meeting">("student_meeting");
   const [publishAt,setPublishAt]=useState(()=>{const d=new Date(Date.now()+24*60*60*1000);return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,16);});
   const [archiveReady,setArchiveReady]=useState(false);
+  const [lessonUnits,setLessonUnits]=useState<UnitOption[]>([]);
+  const [lessonUnitId,setLessonUnitId]=useState("");
   const [audience,setAudience]=useState<"all"|"student"|"parent"|"teacher">("student");
   const [scheduledAt,setScheduledAt]=useState(()=>{const d=new Date(Date.now()+5*60*1000);return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,16);});
   const [connection,setConnection]=useState<Connection|null>(null);
@@ -41,9 +44,24 @@ function LiveBroadcastControl() {
   const refresh=useCallback(async()=>{
     setLoading(true);
     try{
-      const [connectionData,sessionData,shared]=await Promise.all([
+      if(!supabase)throw new Error("Supabase is not connected.");
+      const [connectionData,sessionData,shared,unitResult,topicResult]=await Promise.all([
         call("connection"),call("list_sessions"),loadClinicLiveBroadcast(audience),
+        supabase.from("mc_lesson_units").select("id,topic_id,unit_type,lesson_number,title,youtube_video_id").order("sort_order"),
+        supabase.from("mc_lesson_topics").select("id,title,parent_topic_id"),
       ]);
+      if(unitResult.error)throw unitResult.error;
+      if(topicResult.error)throw topicResult.error;
+      const topicRows=(topicResult.data??[]) as Array<{id:string;title:string;parent_topic_id:string|null}>;
+      const unitRows=(unitResult.data??[]) as Array<{id:string;topic_id:string;unit_type:"introduction"|"lesson";lesson_number:number|null;title:string;youtube_video_id:string|null}>;
+      const options=unitRows.map(unit=>{
+        const topic=topicRows.find(row=>row.id===unit.topic_id);
+        const parent=topicRows.find(row=>row.id===topic?.parent_topic_id);
+        const unitLabel=unit.unit_type==="introduction"?"Introduction":"Lesson "+unit.lesson_number;
+        return {...unit,label:[parent?.title,topic?.title,unitLabel].filter(Boolean).join(" › ")};
+      });
+      setLessonUnits(options);
+      setLessonUnitId(current=>options.some(item=>item.id===current)?current:"");
       setConnection(connectionData.connected?connectionData.connection:null);
       setSessions(Array.isArray(sessionData.sessions)?sessionData.sessions:[]);
       if(shared){setVideoUrl(shared.youtube_video_id??"");setTitle(shared.title||"Mathematics Clinic Live");setIsLive(shared.is_live);}
@@ -62,7 +80,10 @@ function LiveBroadcastControl() {
     try{
       const privacy_status=mode==="private_archive"?"private":"unlisted";
       const targetAudience=mode==="private_archive"?"all":audience;
-      const result=await call("create_broadcast",{title,description,audience:targetAudience,privacy_status,scheduled_at:new Date(scheduledAt).toISOString()});
+      if(mode==="private_archive"&&!lessonUnitId)throw new Error("Choose the Introduction or numbered lesson you prepared before creating this private recording.");
+      const selectedUnit=lessonUnits.find(item=>item.id===lessonUnitId);
+      if(mode==="private_archive"&&selectedUnit?.youtube_video_id)throw new Error("That lesson already has a YouTube video. Choose an empty lesson unit.");
+      const result=await call("create_broadcast",{title,description,audience:targetAudience,privacy_status,lesson_unit_id:mode==="private_archive"?lessonUnitId:null,scheduled_at:new Date(scheduledAt).toISOString()});
       const session=result.session as Session;
       setSelectedSession(session);setSessions((current)=>[session,...current.filter((item)=>item.id!==session.id)]);
       setStreamKey(String(result.stream_key||""));setIngestionAddress(String(result.ingestion_address||""));
@@ -73,6 +94,7 @@ function LiveBroadcastControl() {
   };
   const revealKey=async(session:Session)=>{
     setMode(session.audience==="all"?"private_archive":"student_meeting");
+    setLessonUnitId(session.lesson_unit_id||"");
     setArchiveReady(session.status==="complete"&&session.audience==="all");
     setSaving(true);setNotice("");
     try{const result=await call("get_stream_key",{session_id:session.id});setSelectedSession(session);setStreamKey(String(result.stream_key||""));setIngestionAddress(String(result.ingestion_address||""));setNotice("Stream key retrieved securely for the Director.");}
@@ -107,7 +129,7 @@ function LiveBroadcastControl() {
     try{
       await call("schedule_archive",{broadcast_id:selectedSession.broadcast_id,title:title.trim(),description,publish_at:release.toISOString(),tags:["Mathematics Clinic","Mathematics","Lesson"]});
       setNotice("The private livestream replay has been scheduled. YouTube will make it public at the selected Nigeria time after its archive has finished processing.");
-      setArchiveReady(false);setSelectedSession(null);setStreamKey("");setIngestionAddress("");
+      setArchiveReady(false);setSelectedSession(null);setStreamKey("");setIngestionAddress("");setLessonUnitId("");
     }catch(error){setNotice(error instanceof Error?error.message:"The replay is not ready yet. Wait for YouTube to finish processing, then try again.");}
     finally{setSaving(false);}
   };
@@ -147,6 +169,13 @@ function LiveBroadcastControl() {
       <p className="text-xs text-muted">{mode==="private_archive"?"YouTube visibility is set to PRIVATE before OBS starts. Students cannot watch the stream. After you stop it, schedule the processed replay for automatic public release.":"YouTube visibility is UNLISTED. The live meeting is embedded in the selected Mathematics Clinic audience room."}</p>
       <Field value={title} onChange={(event)=>setTitle(event.target.value)} placeholder="Livestream title" aria-label="Livestream title"/>
       <Area value={description} onChange={(event)=>setDescription(event.target.value)} placeholder="YouTube description" aria-label="YouTube description"/>
+      {mode==="private_archive"?<label className="block text-xs font-semibold">Which prepared lesson is this recording for?
+        <select value={lessonUnitId} onChange={event=>setLessonUnitId(event.target.value)} className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-3 text-sm">
+          <option value="">Choose a subtopic Introduction or Lesson…</option>
+          {lessonUnits.map(unit=><option key={unit.id} value={unit.id} disabled={Boolean(unit.youtube_video_id)}>{unit.label}{unit.youtube_video_id?" · already has a video":""}</option>)}
+        </select>
+        <span className="mt-1 block font-normal text-muted">Prepare the questions in Lessons first. When the private replay is scheduled, Mathematics Clinic will attach it to this exact lesson unit.</span>
+      </label>:null}
       {mode==="student_meeting"?<>
         <label className="block text-xs font-semibold">Who should see this live session?</label>
         <select value={audience} onChange={(event)=>setAudience(event.target.value as typeof audience)} className="min-h-11 w-full rounded-xl border border-line bg-card px-3 text-sm">
