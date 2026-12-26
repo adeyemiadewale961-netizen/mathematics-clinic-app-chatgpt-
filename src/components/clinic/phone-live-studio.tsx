@@ -172,7 +172,7 @@ export function PhoneLiveStudio() {
           if (o.brandTextOn && o.brandMotionOn) {
             const lines=["MATHEMATICS CLINIC",o.topicText].filter(Boolean);
             ctx.save();ctx.font="bold 24px Arial";const bw=Math.min(w-32,Math.max(...lines.map(line=>ctx.measureText(line).width))+28);const bh=lines.length*30+18;
-            const pos=drawMovingBlock(bw,bh,movingWatermark);
+            const pos=drawMovingBlock(bw,bh,movingWatermark && o.brandMotionOn);
             ctx.fillStyle="rgba(5,15,35,.82)";ctx.fillRect(pos.x,pos.y,bw,bh);ctx.fillStyle="#fff";ctx.textAlign="center";ctx.font="bold 22px Arial";
             lines.forEach((line,i)=>ctx.fillText(line,pos.x+bw/2,pos.y+30+i*28,bw-12));ctx.restore();
           }
