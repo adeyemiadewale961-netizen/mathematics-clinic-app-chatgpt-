@@ -22,7 +22,7 @@ button,.pick{border:0;border-radius:12px;background:#0c2461;color:white;padding:
 .progress{height:6px;background:#e2e8f0;border-radius:10px;overflow:hidden;margin-top:7px}.progress i{display:block;height:100%;width:0;background:#16865c;transition:width .15s}
 .status{font-size:13px;color:#475569;margin-top:10px;min-height:20px}.success{color:#087443}.error{color:#b42318}
 .row{display:flex;justify-content:space-between;align-items:center;gap:10px}.row h2{font-size:17px;margin:0;color:#0c2461}
-.item{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid #edf1f6}.item:last-child{border:0}.fileicon{width:40px;height:40px;display:grid;place-items:center;background:#eef3fa;border-radius:12px;font-size:19px;flex-shrink:0}.item .meta{min-width:0;flex:1}.item strong{display:block;font-size:14px;overflow-wrap:anywhere}.item small{color:#64748b}.actions{display:flex;gap:7px;flex-wrap:wrap}.actions a{font-size:13px;color:#174ea6;font-weight:700;text-decoration:none;padding:7px}
+.item{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid #edf1f6}.item:last-child{border:0}.fileicon{width:40px;height:40px;display:grid;place-items:center;background:#eef3fa;border-radius:12px;font-size:19px;flex-shrink:0}.item .meta{min-width:0;flex:1}.item strong{display:block;font-size:14px;overflow-wrap:anywhere}.item small{color:#64748b}.actions{display:flex;gap:7px;flex-wrap:wrap}.actions a{font-size:13px;color:#174ea6;font-weight:700;text-decoration:none;padding:7px}.expiry{display:inline-flex;margin-top:6px;padding:5px 8px;border-radius:8px;background:#fff7e6;color:#9a5b00;font-size:12px;font-weight:700}.shared-mark{color:#087443;font-weight:800;font-size:12px;margin-bottom:3px}
 footer{text-align:center;color:#94a3b8;font-size:11px;margin:25px 0 0}
 @media(min-width:600px){body{padding:32px 20px}.panel{padding:22px}}
 </style>
@@ -33,7 +33,7 @@ footer{text-align:center;color:#94a3b8;font-size:11px;margin:25px 0 0}
 <section class="panel">
 <div class="drop" id="drop"><strong>Share or choose your files</strong><div class="muted">Photos · Videos · Music · Audio · PDF · Word · Other documents</div><div style="display:flex;gap:9px;justify-content:center;flex-wrap:wrap;margin-top:14px"><label class="pick" for="photos">🖼 Choose photos / screenshots</label><label class="pick secondary" for="files">＋ Choose other files</label></div><input id="photos" type="file" accept="image/*" multiple><input id="files" type="file" multiple accept="video/*,audio/*,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.zip,application/*"></div>
 <div id="selected" class="filelist"></div>
-<div class="row" style="margin-top:14px"><div class="muted" id="selection-count">No files selected</div><button id="upload" disabled>Upload files</button></div>
+<div class="row" style="margin-top:14px"><div class="muted" id="selection-count">No files selected</div><div style="display:flex;gap:8px;flex-wrap:wrap"><button id="upload" disabled>Upload files</button><button id="done" class="secondary" hidden>Done ✓</button></div></div>
 <div class="status" id="status" aria-live="polite"></div>
 </section>
 <section class="panel" id="director-panel">
