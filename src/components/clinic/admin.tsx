@@ -1072,6 +1072,7 @@ export function AdminScreen() {
       ) : (
         <>
           <h2 className="font-display text-3xl text-navy">Lead desk</h2>
+          {directorAccess ? <div className="mb-4"><SupabaseUsageMonitor /></div> : null}
           {directorAccess ? <Card><h3 className="font-semibold">Director Management Centre</h3><p className="mt-1 text-sm text-muted">The Director has a separate protected management area for global administration, security, finance and audit history.</p><Btn className="mt-3 w-full" onClick={() => push({ name: "dmc" })}>Open Director Management Centre</Btn></Card> : null}
           <p className="text-sm text-muted">Manage which features are available and review clinic content.</p>
           <div className="flex flex-col gap-2" aria-label="Lead desk departments">
@@ -1276,7 +1277,7 @@ export function AdminScreen() {
         <div hidden={!deskSectionOpen || deskSection !== "media"}><Card>
           <h3 className="font-semibold">Google Drive vaults</h3>
           <p className="mt-1 text-sm text-muted">Additional vault settings are planning configuration. The live monitor above measures files actually stored in the connected Mathematics Clinic Drive folder.</p>
-          <div className="mb-4"><DriveUsageMonitor /></div>\n          <div className="mb-4"><SupabaseUsageMonitor /></div>
+          <div className="mb-4"><DriveUsageMonitor /></div>\n          
           <div className="mb-4"><DirectorProfilePhotoMigration /></div>
           <div className="mt-3 space-y-3">
             {[...vaults].sort((a,b) => a.label.localeCompare(b.label)).map((vault) => (
