@@ -43,6 +43,7 @@ export function PhoneLiveStudio() {
   const audioDestinationRef = useRef<MediaStreamAudioDestinationNode | null>(null);
   const micGainRef = useRef<GainNode | null>(null);
   const musicGainRef = useRef<GainNode | null>(null);
+  const musicSourceRef = useRef<MediaElementAudioSourceNode | null>(null);
   const filtersRef = useRef<BiquadFilterNode[]>([]);
   const recorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
@@ -78,11 +79,6 @@ export function PhoneLiveStudio() {
       const micGain = ctx.createGain(); micGain.gain.value = 1;
       micSource.connect(low).connect(mid).connect(high).connect(micGain).connect(destination);
       audioContextRef.current = ctx; audioDestinationRef.current = destination; micGainRef.current = micGain; filtersRef.current = [low, mid, high];
-      if (musicRef.current && musicUrl) {
-        const musicSource = ctx.createMediaElementSource(musicRef.current);
-        const musicGain = ctx.createGain(); musicGain.gain.value = musicVolume / 100;
-        musicSource.connect(musicGain).connect(destination); musicGainRef.current = musicGain;
-      }
       setState(s => ({ ...s, cameraOn: true, micMuted: false }));
       setNotice("Camera and production audio are ready. The programme preview includes your overlays.");
     } catch (e) {
@@ -150,9 +146,20 @@ export function PhoneLiveStudio() {
   }, []);
 
   useEffect(() => {
-    if (musicRef.current) musicRef.current.volume = Math.max(0, Math.min(1, musicVolume/100));
+    if (musicRef.current) musicRef.current.volume = 1;
+    if (audioContextRef.current && audioDestinationRef.current && musicRef.current && musicUrl && !musicSourceRef.current) {
+      const source = audioContextRef.current.createMediaElementSource(musicRef.current);
+      const gain = audioContextRef.current.createGain();
+      source.connect(gain).connect(audioDestinationRef.current);
+      musicSourceRef.current = source;
+      musicGainRef.current = gain;
+    }
     if (musicGainRef.current) musicGainRef.current.gain.value = musicVolume/100;
-  }, [musicVolume]);
+  }, [musicVolume, musicUrl, state.cameraOn]);
+
+  useEffect(() => {
+    if (micGainRef.current) micGainRef.current.gain.value = state.micMuted ? 0 : state.volume/100;
+  }, [state.micMuted, state.volume]);
 
   useEffect(() => {
     if (audioContextRef.current && micGainRef.current) micGainRef.current.gain.value = state.micMuted ? 0 : 1;
