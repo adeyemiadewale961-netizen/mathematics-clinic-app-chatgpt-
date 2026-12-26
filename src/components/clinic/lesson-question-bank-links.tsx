@@ -92,7 +92,7 @@ export function LessonQuestionBankLinks({ lessonUnitId, topicTitle = "", canEdit
   };
 
   const save = async () => {
-    if (!supabase || !lessonUnitId || !selected.length) return;
+    if (!supabase || !lessonUnitId) return;
     setBusy(true);setError("");setNotice("");
     try {
       const {data:auth}=await supabase.auth.getUser();
@@ -101,9 +101,14 @@ export function LessonQuestionBankLinks({ lessonUnitId, topicTitle = "", canEdit
         lesson_unit_id:lessonUnitId,question_id:questionId,sort_order:index+1,
         is_classwork:classwork.includes(questionId),created_by:auth.user.id,
       }));
-      const {error}=await supabase.from("mc_lesson_unit_questions").upsert(rows,{onConflict:"lesson_unit_id,question_id"});
-      if(error)throw error;
-      const {error:removeError}=await supabase.from("mc_lesson_unit_questions").delete().eq("lesson_unit_id",lessonUnitId).not("question_id","in",`(${selected.join(",")})`);
+      if(rows.length){
+        const {error}=await supabase.from("mc_lesson_unit_questions").upsert(rows,{onConflict:"lesson_unit_id,question_id"});
+        if(error)throw error;
+      }
+      const removal=supabase.from("mc_lesson_unit_questions").delete().eq("lesson_unit_id",lessonUnitId);
+      const {error:removeError}=selected.length
+        ? await removal.not("question_id","in",`(${selected.join(",")})`)
+        : await removal;
       if(removeError)throw removeError;
       const {data:updated,error:loadError}=await supabase.from("mc_lesson_unit_questions").select("id,question_id,is_classwork,sort_order").eq("lesson_unit_id",lessonUnitId).order("sort_order");
       if(loadError)throw loadError;
@@ -143,6 +148,6 @@ export function LessonQuestionBankLinks({ lessonUnitId, topicTitle = "", canEdit
       })}
       {!visibleQuestions.length?<p className="text-sm text-muted">No approved Question Bank questions match this topic yet.</p>:null}
     </div>
-    {canEdit?<Btn className="mt-3" disabled={busy||!lessonUnitId||!selected.length} onClick={()=>void save()}>{lessonUnitId?"Save questions in this lesson":"Save the lesson first to attach this question"}</Btn>:null}
+    {canEdit?<Btn className="mt-3" disabled={busy||!lessonUnitId} onClick={()=>void save()}>{lessonUnitId?"Save selected questions":"Save the lesson first to attach questions"}</Btn>:null}
   </section>;
 }
