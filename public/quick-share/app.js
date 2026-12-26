@@ -5,14 +5,14 @@ const inviteFromUrl=new URLSearchParams(location.search).get("invite");
 if(inviteFromUrl)localStorage.setItem("quick-share-upload-invite",inviteFromUrl);
 const currentInvite=()=>localStorage.getItem("quick-share-upload-invite")||"";
 const $=id=>document.getElementById(id);
-let selected=[];
+let selected=[];let previewUrls=[];
 const autoUploadOnReceive=new URLSearchParams(location.search).has("received");
 const humanSize=n=>{if(n<1024)return n+" B";const u=["KB","MB","GB","TB"];let i=-1;do{n/=1024;i++;}while(n>=1024&&i<u.length-1);return n.toFixed(1)+" "+u[i];};
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 async function api(action,payload={},token=null){const r=await fetch(API,{method:"POST",headers:{"Content-Type":"application/json","apikey":SUPABASE_KEY,...(token?{Authorization:"Bearer "+token}:{})},body:JSON.stringify({action,...payload})});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||"Request failed ("+r.status+")");return d;}
 function iconFor(f){const t=f.type||"";return t.startsWith("image/")?"🖼️":t.startsWith("video/")?"🎬":t.startsWith("audio/")?"🎵":t.includes("pdf")?"📕":"📄";}
-function renderSelected(){ $("selection-count").textContent=selected.length?selected.length+" file(s) · "+humanSize(selected.reduce((s,f)=>s+f.size,0)):"No files selected";$("upload").disabled=!selected.length;$("selected").innerHTML=selected.map((f,i)=>'<div class="file"><span>'+iconFor(f)+'</span><div class="meta"><strong>'+esc(f.name)+'</strong><small>'+humanSize(f.size)+'</small></div><button class="danger" data-remove="'+i+'" aria-label="Remove">×</button></div>').join("");}
-$("files").addEventListener("change",e=>{selected.push(...Array.from(e.target.files||[]));renderSelected();e.target.value="";});
+function renderSelected(){previewUrls.forEach(u=>URL.revokeObjectURL(u));previewUrls=[];$("selection-count").textContent=selected.length?selected.length+" file(s) · "+humanSize(selected.reduce((s,f)=>s+f.size,0)):"No files selected";$("upload").disabled=!selected.length;$("selected").innerHTML=selected.map((f,i)=>{const thumb=f.type&&f.type.startsWith("image/")?URL.createObjectURL(f):null;if(thumb)previewUrls.push(thumb);return '<div class="file">'+(thumb?'<img src="'+thumb+'" alt="" style="width:52px;height:52px;object-fit:cover;border-radius:9px">':'<span style="font-size:24px">'+iconFor(f)+'</span>')+'<div class="meta"><strong>'+esc(f.name)+'</strong><small>'+humanSize(f.size)+'</small></div><button class="danger" data-remove="'+i+'" aria-label="Remove">×</button></div>';}).join("");}
+for(const picker of [$("photos"),$("files")])picker.addEventListener("change",e=>{selected.push(...Array.from(e.target.files||[]));renderSelected();e.target.value="";});
 $("selected").addEventListener("click",e=>{const b=e.target.closest("[data-remove]");if(b){selected.splice(Number(b.dataset.remove),1);renderSelected();}});
 const drop=$("drop");["dragenter","dragover"].forEach(n=>drop.addEventListener(n,e=>{e.preventDefault();drop.style.background="#edf4ff";}));["dragleave","drop"].forEach(n=>drop.addEventListener(n,e=>{e.preventDefault();drop.style.background="#f8fbff";}));drop.addEventListener("drop",e=>{selected.push(...Array.from(e.dataTransfer.files||[]));renderSelected();});
 function getDirectorToken(){try{const raw=localStorage.getItem("sb-mqykebttvxfwrtcyfpdf-auth-token");if(!raw)return null;const s=JSON.parse(raw);return s.access_token||s.currentSession?.access_token||null;}catch{return null;}}
