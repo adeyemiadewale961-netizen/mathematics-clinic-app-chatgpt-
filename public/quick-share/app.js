@@ -1,3 +1,4 @@
+// Build: e706e1043df8 — force refreshed app bundle after publishable-key correction.
 const SUPABASE_URL="https://mqykebttvxfwrtcyfpdf.supabase.co";
 const SUPABASE_KEY="sb_publishable_rbB9VnA8ZsOdySTYApSXxA_-JXWYtR1";
 const API=SUPABASE_URL+"/functions/v1/quick-share";
