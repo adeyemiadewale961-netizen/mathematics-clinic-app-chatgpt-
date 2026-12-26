@@ -176,6 +176,8 @@ Deno.serve(async(req:Request)=>{
       const privacy=String(body.privacy_status||"unlisted");
       const lessonUnitId=String(body.lesson_unit_id||"").trim();
       if(!["private","unlisted"].includes(privacy))return json({error:"OBS broadcasts must be Private or Unlisted."},400);
+      const isDirector=(roleRows??[]).some((row:{role:string})=>String(row.role).toLowerCase()==="director");
+      if(privacy==="private"&&!isDirector)return json({error:"Only the Global Director can create private lesson recordings."},403);
       if(privacy==="private"&&!lessonUnitId)return json({error:"Choose the Introduction or numbered lesson this private OBS recording belongs to."},400);
       if(lessonUnitId){
         const {data:targetUnit,error:targetError}=await admin.from("mc_lesson_units").select("id,youtube_video_id").eq("id",lessonUnitId).maybeSingle();
@@ -213,6 +215,7 @@ Deno.serve(async(req:Request)=>{
       return json({session,stream_key:String(ingestion.streamName),ingestion_address:String(ingestion.ingestionAddress),backup_ingestion_address:String(ingestion.backupIngestionAddress||"")});
     }
     if(action==="get_stream_key"){
+      if(!((roleRows??[]).some((row:{role:string})=>String(row.role).toLowerCase()==="director")))return json({error:"Only the Global Director can retrieve an OBS stream key."},403);
       const sessionId=String(body.session_id||"");
       const {data:session,error}=await admin.from("mc_youtube_live_sessions").select("id,broadcast_id,ingestion_address,encrypted_stream_key,encryption_iv").eq("id",sessionId).maybeSingle();
       if(error||!session)return json({error:"Live session not found"},404);
