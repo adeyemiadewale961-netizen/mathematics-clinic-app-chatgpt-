@@ -21,8 +21,9 @@ export function YouTubeSmartSkills(){
       if(live&&!error){setVideos((data??[]) as SmartVideo[]);setActive(0);}
     };
     void load();
+    const refreshTimer=window.setInterval(()=>void load(),45000);
     const channel=supabase.channel("mc-smart-skills-feed").on("postgres_changes",{event:"*",schema:"public",table:"mc_lesson_videos"},()=>void load()).subscribe();
-    return()=>{live=false;void supabase?.removeChannel(channel);};
+    return()=>{live=false;window.clearInterval(refreshTimer);void supabase?.removeChannel(channel);};
   },[]);
   useEffect(()=>{
     if(!videos.length||!host.current)return;
@@ -36,7 +37,7 @@ export function YouTubeSmartSkills(){
       player.current=new YT.Player(host.current,{
         width:"100%",height:"100%",videoId:videos[active]?.youtube_video_id,
         playerVars:{autoplay:1,mute:1,playsinline:1,rel:0,modestbranding:1},
-        events:{onStateChange:(event:any)=>{if(event.data===0){const next=(activeRef.current+1)%Math.max(1,videosRef.current.length);setActive(next);}}}
+        events:{onStateChange:(event:any)=>{if(event.data===0){if(videosRef.current.length<2){player.current?.playVideo?.();return;}const next=(activeRef.current+1)%videosRef.current.length;setActive(next);}}}
       });
     };
     if(!(window as any).YT?.Player&&!document.querySelector('script[src="https://www.youtube.com/iframe_api"]')){
