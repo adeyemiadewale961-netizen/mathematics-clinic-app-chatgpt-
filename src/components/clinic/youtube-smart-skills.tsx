@@ -13,17 +13,18 @@ export function YouTubeSmartSkills(){
   useEffect(()=>{videosRef.current=videos;},[videos]);
   useEffect(()=>{activeRef.current=active;},[active]);
   useEffect(()=>{
-    if(!supabase)return;
+    const client=supabase;
+    if(!client)return;
     let live=true;
     const load=async()=>{
       const now=new Date().toISOString();
-      const {data,error}=await supabase.from("mc_lesson_videos").select("id,title,description,youtube_video_id,thumbnail_url,scheduled_publish_at").eq("is_smart_skill",true).or("is_published.eq.true,scheduled_publish_at.lte."+now).order("created_at",{ascending:false}).limit(30);
+      const {data,error}=await client.from("mc_lesson_videos").select("id,title,description,youtube_video_id,thumbnail_url,scheduled_publish_at").eq("is_smart_skill",true).or("is_published.eq.true,scheduled_publish_at.lte."+now).order("created_at",{ascending:false}).limit(30);
       if(live&&!error){setVideos((data??[]) as SmartVideo[]);setActive(0);}
     };
     void load();
     const refreshTimer=window.setInterval(()=>void load(),45000);
-    const channel=supabase.channel("mc-smart-skills-feed").on("postgres_changes",{event:"*",schema:"public",table:"mc_lesson_videos"},()=>void load()).subscribe();
-    return()=>{live=false;window.clearInterval(refreshTimer);void supabase?.removeChannel(channel);};
+    const channel=client.channel("mc-smart-skills-feed").on("postgres_changes",{event:"*",schema:"public",table:"mc_lesson_videos"},()=>void load()).subscribe();
+    return()=>{live=false;window.clearInterval(refreshTimer);void client.removeChannel(channel);};
   },[]);
   useEffect(()=>{
     if(!videos.length||!host.current)return;
