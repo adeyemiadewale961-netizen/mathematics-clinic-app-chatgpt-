@@ -91,7 +91,10 @@ Deno.serve(async(req:Request)=>{
       const mimeType=String(body.mime_type||"");
       const size=Number(body.size||0);
       const privacy=String(body.privacy_status||"unlisted");
+      const publishAtText=String(body.publish_at||"");
+      const publishAt=publishAtText?new Date(publishAtText):null;
       const tags=Array.isArray(body.tags)?body.tags.map((tag)=>String(tag).trim()).filter(Boolean).slice(0,30):[];
+      if(publishAt&&(!Number.isFinite(publishAt.getTime())||publishAt.getTime()<=Date.now()))return json({error:"Choose a future publication time."},400);
       if(title.length<3)return json({error:"Enter a video title of at least three characters"},400);
       if(!mimeType.startsWith("video/")||!Number.isSafeInteger(size)||size<=0)return json({error:"Choose a valid video file"},400);
       if(size>256*1024*1024*1024)return json({error:"The selected video exceeds YouTube's 256 GB upload limit"},413);
@@ -100,7 +103,7 @@ Deno.serve(async(req:Request)=>{
       if(!access)return json({error:"Connect the official YouTube channel first"},409);
       const metadata={
         snippet:{title,description,tags,categoryId:"27"},
-        status:{privacyStatus:privacy,selfDeclaredMadeForKids:false},
+        status:{privacyStatus:publishAt?"private":privacy,selfDeclaredMadeForKids:false,...(publishAt?{publishAt:publishAt.toISOString()}:{})},
       };
       const response=await fetch("https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status&notifySubscribers=false",{
         method:"POST",
@@ -141,8 +144,8 @@ Deno.serve(async(req:Request)=>{
       const status=archived.status||{};
       const updated=await youtubeFetch("videos?part=snippet,status","PUT",{
         id:broadcastId,
-        snippet:{title,description,tags,categoryId:String(snippet.categoryId||"27")},
-        status:{privacyStatus:"private",publishAt:publishAt.toISOString(),selfDeclaredMadeForKids:Boolean(status.selfDeclaredMadeForKids)},
+        snippet:{title,description,tags,categoryId:String(snippet.categoryId||"27"),...(snippet.defaultLanguage?{defaultLanguage:snippet.defaultLanguage}:{}),...(snippet.defaultAudioLanguage?{defaultAudioLanguage:snippet.defaultAudioLanguage}:{})},
+        status:{privacyStatus:"private",publishAt:publishAt.toISOString(),selfDeclaredMadeForKids:Boolean(status.selfDeclaredMadeForKids),embeddable:status.embeddable!==false,publicStatsViewable:status.publicStatsViewable!==false,license:status.license==="creativeCommon"?"creativeCommon":"youtube"},
       },access.accessToken);
       return json({ok:true,video_id:broadcastId,publish_at:updated.status?.publishAt||publishAt.toISOString(),privacy_status:updated.status?.privacyStatus||"private"});
     }
@@ -166,7 +169,7 @@ Deno.serve(async(req:Request)=>{
       const broadcast=await youtubeFetch("liveBroadcasts?part=snippet,status,contentDetails","POST",{
         snippet:{title,description,scheduledStartTime:scheduledDate.toISOString()},
         status:{privacyStatus:privacy,selfDeclaredMadeForKids:false},
-        contentDetails:{enableAutoStart:false,enableAutoStop:false,enableDvr:true},
+        contentDetails:{enableAutoStart:false,enableAutoStop:false,enableDvr:true,recordFromStart:true},
       },access.accessToken);
       const stream=await youtubeFetch("liveStreams?part=snippet,cdn,status","POST",{
         snippet:{title:title+" · Encoder"},
@@ -209,6 +212,13 @@ Deno.serve(async(req:Request)=>{
       const target=String(body.target||"");
       if(!broadcastId||!["live","complete"].includes(target))return json({error:"Invalid broadcast transition"},400);
       const access=await getAccessToken();if(!access)return json({error:"Connect the official YouTube channel first"},409);
+      if(target==="live"){
+        const {data:sessionForStream}=await admin.from("mc_youtube_live_sessions").select("stream_id").eq("broadcast_id",broadcastId).maybeSingle();
+        if(!sessionForStream?.stream_id)return json({error:"The OBS stream session could not be found."},404);
+        const streamState=await youtubeFetch("liveStreams?part=status&id="+encodeURIComponent(sessionForStream.stream_id),"GET",undefined,access.accessToken);
+        const streamStatus=String(streamState.items?.[0]?.status?.streamStatus||"");
+        if(streamStatus!=="active")return json({error:"OBS has not connected yet. In OBS, click Start Streaming and wait until YouTube detects the incoming stream, then press Start broadcast here."},409);
+      }
       const result=await youtubeFetch("liveBroadcasts/transition?broadcastStatus="+target+"&id="+encodeURIComponent(broadcastId)+"&part=id,status","POST",{},access.accessToken);
       const status=target==="live"?"live":"complete";
       const {data:session}=await admin.from("mc_youtube_live_sessions").update({status,updated_at:new Date().toISOString()}).eq("broadcast_id",broadcastId).select("audience,title").maybeSingle();
