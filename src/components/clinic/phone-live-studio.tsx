@@ -123,7 +123,7 @@ export function PhoneLiveStudio() {
     const audioTracks = audioDestinationRef.current.stream.getAudioTracks().map(track => track.clone());
     liveStreamRef.current = new MediaStream([...videoStream.getVideoTracks(), ...audioTracks]);
     liveHostIdRef.current = hostId;
-    const channel = supabase.channel("mc-phone-live-" + code, { config: { broadcast: { self: false } } });
+    const channel = supabase.channel("mc-phone-live-" + code, { config: { private: true, broadcast: { self: false } } });
     const send = (payload: Record<string, unknown>) => void channel.send({ type: "broadcast", event: "signal", payload });
     const createPeer = async (viewerId: string) => {
       if (livePeersRef.current.has(viewerId)) return;
@@ -626,7 +626,7 @@ export function PhoneLiveViewer() {
       if (channelRef.current) await leave();
       const viewerId = "viewer-" + Math.random().toString(36).slice(2, 12);
       viewerIdRef.current = viewerId;
-      const channel = supabase.channel("mc-phone-live-" + code.trim(), { config: { broadcast: { self: false } } });
+      const channel = supabase.channel("mc-phone-live-" + code.trim(), { config: { private: true, broadcast: { self: false } } });
       const send = (payload: Record<string, unknown>) => void channel.send({ type: "broadcast", event: "signal", payload });
       channel.on("broadcast", { event: "signal" }, async ({ payload }) => {
         const message = payload as { type?: string; to?: string; from?: string; sdp?: RTCSessionDescriptionInit; candidate?: RTCIceCandidateInit };
