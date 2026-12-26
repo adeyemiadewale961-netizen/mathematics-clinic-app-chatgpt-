@@ -284,8 +284,6 @@ function HomeDashboard() {
       <Shown id="home.banner">
         <HomeKnowledgeTicker />
       </Shown>
-      <YouTubeSmartSkills />
-      {me.role === "lead" ? <button type="button" className="w-full rounded-xl border border-line bg-card px-3 py-3 text-sm font-bold text-clinic" onClick={() => push({ name: "knowledge-admin" })}>Knowledge & Notification Studio</button> : null}
       <Shown id="home.grid">
         <p className="mb-2 text-sm font-semibold">Services</p>
         <CustomerMenuGrid
@@ -315,6 +313,8 @@ function HomeDashboard() {
             })}
         />
       </Shown>
+      <YouTubeSmartSkills />
+      {me.role === "lead" ? <button type="button" className="w-full rounded-xl border border-line bg-card px-3 py-3 text-sm font-bold text-clinic" onClick={() => push({ name: "knowledge-admin" })}>Knowledge & Notification Studio</button> : null}
 
       {shown("nav.research") ? <Btn tone="paper" className="w-full" onClick={() => push({ name: "research" })}>
         {me.role === "student" ? "Open Research" : "Research"}
