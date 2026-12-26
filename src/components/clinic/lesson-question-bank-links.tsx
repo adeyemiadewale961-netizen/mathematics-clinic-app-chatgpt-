@@ -66,8 +66,8 @@ export function LessonQuestionBankLinks({ lessonUnitId, topicTitle = "", canEdit
       setSolutionMeta(Object.fromEntries(meta.map((item)=>[item.question_id,item])));
       setQuestions(filtered);
       setLinks(linkedRows);
-      setSelected(linkedRows.length ? linkedRows.map((row)=>row.question_id) : current => current.length ? current : (canEdit && filtered.length ? [filtered[0].id] : []));
-      setClasswork(linkedRows.length ? linkedRows.filter((row)=>row.is_classwork).map((row)=>row.question_id) : canEdit && filtered.length ? [filtered[0].id] : []);
+      setSelected(linkedRows.map((row)=>row.question_id));
+      setClasswork(linkedRows.filter((row)=>row.is_classwork).map((row)=>row.question_id));
     })().catch((cause)=>{ if(active) setError(cause instanceof Error ? cause.message : "Lesson questions could not be loaded."); });
     return ()=>{active=false;};
   },[lessonUnitId,topicTitle,canEdit,canUnlockSolutions,questionTopicFilter]);
@@ -107,6 +107,8 @@ export function LessonQuestionBankLinks({ lessonUnitId, topicTitle = "", canEdit
       }));
       const {error}=await supabase.from("mc_lesson_unit_questions").upsert(rows,{onConflict:"lesson_unit_id,question_id"});
       if(error)throw error;
+      const {error:removeError}=await supabase.from("mc_lesson_unit_questions").delete().eq("lesson_unit_id",lessonUnitId).not("question_id","in",`(${selected.join(",")})`);
+      if(removeError)throw removeError;
       const {data:updated,error:loadError}=await supabase.from("mc_lesson_unit_questions").select("id,question_id,is_classwork,sort_order").eq("lesson_unit_id",lessonUnitId).order("sort_order");
       if(loadError)throw loadError;
       setLinks((updated??[]) as QuestionLink[]);
@@ -118,7 +120,7 @@ export function LessonQuestionBankLinks({ lessonUnitId, topicTitle = "", canEdit
   if(!canEdit && !visibleQuestions.length)return null;
   return <section className="mt-3 rounded-xl border border-line p-3">
     <h5 className="font-semibold">{canEdit?"Attach Question Bank items":"Questions for this lesson"}</h5>
-    <p className="mt-1 text-xs text-muted">{canEdit?"Select any approved Question Bank item, regardless of curriculum wording. Mark any that should be free classwork. Add each YouTube solution to its Question Bank record.":"These questions come directly from the approved Question Bank."}</p>
+    <p className="mt-1 text-xs text-muted">{canEdit?"Select one or more approved Question Bank items from any topic. Mark the questions that should appear as free classwork. Your selected order is saved with this lesson.":"These questions come directly from the approved Question Bank."}</p>
     {canEdit?<select className="mt-2 min-h-10 w-full rounded-lg border border-line bg-card px-3 text-sm" value={questionTopicFilter} onChange={(event)=>setQuestionTopicFilter(event.target.value)}><option value="">All Question Bank topics</option>{bankTopicOptions.map((topic)=><option key={topic} value={topic}>{topic}</option>)}</select>:null}
     {error?<p role="alert" className="mt-2 text-sm text-miss">{error}</p>:null}
     {notice?<p role="status" className="mt-2 text-xs text-clinic">{notice}</p>:null}
