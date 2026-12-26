@@ -4,12 +4,15 @@ import { supabase } from "@/lib/auth/supabase-client";
 
 type LogoPosition = "top-left" | "top-center" | "top-right" | "bottom-left" | "bottom-center" | "bottom-right";
 type StudioAction = "mic" | "volume" | "break" | "background" | "equalizer" | "watermark";
-type BandName = "low" | "mid" | "high";
+type BandName = "sub" | "low" | "lowMid" | "mid" | "highMid" | "high";
+const BAND_NAMES: BandName[] = ["sub", "low", "lowMid", "mid", "highMid", "high"];
+const BAND_FREQUENCIES: Record<BandName, number> = { sub: 60, low: 150, lowMid: 400, mid: 1000, highMid: 3000, high: 8000 };
 type ProgrammeMode = "lesson" | "broadcast";
 type StudioState = { cameraOn: boolean; micMuted: boolean; volume: number; onBreak: boolean; background: string; eq: Record<BandName, number>; compression: Record<BandName, { threshold: number; ratio: number }> };
-const initialState: StudioState = { cameraOn: false, micMuted: false, volume: 100, onBreak: false, background: "none", eq: { low: 0, mid: 0, high: 0 }, compression: { low: { threshold: -24, ratio: 2 }, mid: { threshold: -24, ratio: 2 }, high: { threshold: -24, ratio: 2 } } };
+const initialState: StudioState = { cameraOn: false, micMuted: false, volume: 100, onBreak: false, background: "none", eq: { sub: 0, low: 0, lowMid: 0, mid: 0, highMid: 0, high: 0 }, compression: { sub: { threshold: -24, ratio: 2 }, low: { threshold: -24, ratio: 2 }, lowMid: { threshold: -24, ratio: 2 }, mid: { threshold: -24, ratio: 2 }, highMid: { threshold: -24, ratio: 2 }, high: { threshold: -24, ratio: 2 } } };
 const button = "min-h-10 rounded-xl border border-line bg-card px-3 py-2 text-sm font-semibold";
 const field = "mt-1 min-h-10 w-full rounded-xl border border-line bg-card px-3 py-2 text-sm";
+
 
 export function PhoneLiveStudio() {
   const [state, setState] = useState(initialState);
@@ -45,6 +48,10 @@ export function PhoneLiveStudio() {
   const [pairCode, setPairCode] = useState("");
   const [remoteCode, setRemoteCode] = useState("");
   const [role, setRole] = useState<"host" | "remote">("host");
+  const [slides, setSlides] = useState<Array<{ name: string; url: string }>>([]);
+  const [selectedSlideIndex, setSelectedSlideIndex] = useState(0);
+  const [slideOn, setSlideOn] = useState(false);
+  const [micLevel, setMicLevel] = useState(0);
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const logoRef = useRef<HTMLImageElement | null>(null);
@@ -52,6 +59,8 @@ export function PhoneLiveStudio() {
   const adImageRef = useRef<HTMLImageElement | null>(null);
   const adVideoRef = useRef<HTMLVideoElement | null>(null);
   const backgroundRef = useRef<HTMLImageElement | null>(null);
+  const slideImageRef = useRef<HTMLImageElement | null>(null);
+  const slideOnRef = useRef(false);
   const musicRef = useRef<HTMLAudioElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const canvasStreamRef = useRef<MediaStream | null>(null);
@@ -72,6 +81,7 @@ export function PhoneLiveStudio() {
   const stateRef = useRef(state);
   const overlayRef = useRef({ logoPosition, ticker, tickerOn, adOn, adKind, musicOn, programmeMode, silenceSeconds, logoMotionOn, brandTextOn, topicText, brandMotionOn, tickerMotionOn, motionSpeed, motionStyle, silenceCardOn, silenceMessage, silenceSubtext });
   useEffect(() => { stateRef.current = state; }, [state]);
+  useEffect(() => { slideOnRef.current = slideOn; }, [slideOn]);
   useEffect(() => { overlayRef.current = { logoPosition, ticker, tickerOn, adOn, adKind, musicOn, programmeMode, silenceSeconds, logoMotionOn, brandTextOn, topicText, brandMotionOn, tickerMotionOn, motionSpeed, motionStyle, silenceCardOn, silenceMessage, silenceSubtext }; }, [logoPosition, ticker, tickerOn, adOn, adKind, musicOn, programmeMode, silenceSeconds, logoMotionOn, brandTextOn, topicText, brandMotionOn, tickerMotionOn, motionSpeed, motionStyle, silenceCardOn, silenceMessage, silenceSubtext]);
 
   const stopCamera = useCallback(() => {
@@ -102,20 +112,21 @@ export function PhoneLiveStudio() {
       const destination = ctx.createMediaStreamDestination();
       const micSource = ctx.createMediaStreamSource(stream);
       const analyser = ctx.createAnalyser(); analyser.fftSize = 2048; micSource.connect(analyser); micAnalyserRef.current = analyser;
-      const lowPass = ctx.createBiquadFilter(); lowPass.type = "lowpass"; lowPass.frequency.value = 250;
-      const midHighPass = ctx.createBiquadFilter(); midHighPass.type = "highpass"; midHighPass.frequency.value = 250;
-      const midLowPass = ctx.createBiquadFilter(); midLowPass.type = "lowpass"; midLowPass.frequency.value = 4000;
-      const highPass = ctx.createBiquadFilter(); highPass.type = "highpass"; highPass.frequency.value = 4000;
-      const compressors = [0,1,2].map(() => ctx.createDynamicsCompressor());
+      const compressors = BAND_NAMES.map(() => ctx.createDynamicsCompressor());
+      const bandFilters = BAND_NAMES.map((band) => {
+        const filter = ctx.createBiquadFilter();
+        filter.type = "bandpass";
+        filter.frequency.value = BAND_FREQUENCIES[band];
+        filter.Q.value = 0.85;
+        return filter;
+      });
       compressors.forEach(comp => { comp.threshold.value = -24; comp.ratio.value = 2; comp.attack.value = 0.01; comp.release.value = 0.18; });
-      const bandGains = [0,1,2].map(() => ctx.createGain());
+      const bandGains = BAND_NAMES.map(() => ctx.createGain());
       const micGain = ctx.createGain(); micGain.gain.value = 1;
-      micSource.connect(lowPass).connect(compressors[0]).connect(bandGains[0]).connect(micGain);
-      micSource.connect(midHighPass).connect(midLowPass).connect(compressors[1]).connect(bandGains[1]).connect(micGain);
-      micSource.connect(highPass).connect(compressors[2]).connect(bandGains[2]).connect(micGain);
+      bandFilters.forEach((filter, index) => micSource.connect(filter).connect(compressors[index]).connect(bandGains[index]).connect(micGain));
       micGain.connect(destination);
       audioContextRef.current = ctx; audioDestinationRef.current = destination; micGainRef.current = micGain;
-      bandFiltersRef.current = [[lowPass], [midHighPass, midLowPass], [highPass]];
+      bandFiltersRef.current = bandFilters.map(filter => [filter]);
       bandCompressorsRef.current = compressors; bandGainsRef.current = bandGains;
       setState(s => ({ ...s, cameraOn: true, micMuted: false }));
       setNotice("Camera and production audio are ready. The programme preview includes your overlays.");
@@ -171,7 +182,8 @@ export function PhoneLiveStudio() {
           };
           if (logoRef.current && o.logoMotionOn) {
             const img=logoRef.current, lw=Math.min(150,w*.18), lh=lw/(img.width/Math.max(1,img.height));
-            const pos=drawMovingBlock(lw,lh,movingWatermark);
+            const anchored = { x: o.logoPosition.endsWith("left") ? 16 : o.logoPosition.endsWith("right") ? w-lw-16 : (w-lw)/2, y: o.logoPosition.startsWith("top") ? 16 : h-lh-16 };
+            const pos = o.logoMotionOn && movingWatermark ? drawMovingBlock(lw,lh,true) : anchored;
             ctx.save();ctx.globalAlpha=.9;ctx.drawImage(img,pos.x,pos.y,lw,lh);ctx.restore();
           }
           if (o.brandTextOn && o.brandMotionOn) {
@@ -200,6 +212,13 @@ export function PhoneLiveStudio() {
             ctx.font=`bold ${Math.max(24,Math.min(54,w*.055))}px Arial`; ctx.fillText(o.silenceMessage,w/2,h*.78,w-36);
             ctx.font=`bold ${Math.max(16,Math.min(28,w*.028))}px Arial`; ctx.fillText(o.silenceSubtext,w/2,h*.86,w-36); ctx.restore();
           }
+          if (slideOnRef.current && slideImageRef.current) {
+            const img = slideImageRef.current;
+            ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, w, h);
+            const scale = Math.min(w / img.width, h / img.height);
+            const sw = img.width * scale, sh = img.height * scale;
+            ctx.drawImage(img, (w-sw)/2, (h-sh)/2, sw, sh);
+          }
           if (o.adOn) {
             ctx.fillStyle = "rgba(0,0,0,.84)"; ctx.fillRect(0,0,w,h);
             if (o.adKind === "image" && adImageRef.current) {
@@ -219,6 +238,40 @@ export function PhoneLiveStudio() {
   }, []);
 
   useEffect(() => {
+    const slide = slides[selectedSlideIndex];
+    if (!slide) { slideImageRef.current = null; return; }
+    const image = new Image();
+    image.onload = () => { slideImageRef.current = image; };
+    image.src = slide.url;
+  }, [slides, selectedSlideIndex]);
+
+  useEffect(() => {
+    if (!state.cameraOn || !micAnalyserRef.current) { setMicLevel(0); return; }
+    const samples = new Uint8Array(1024);
+    const timer = window.setInterval(() => {
+      const analyser = micAnalyserRef.current;
+      if (!analyser) return;
+      analyser.getByteTimeDomainData(samples);
+      let sum = 0;
+      for (const sample of samples) { const value = (sample - 128) / 128; sum += value * value; }
+      setMicLevel(Math.min(100, Math.round(Math.sqrt(sum / samples.length) * 320)));
+    }, 120);
+    return () => window.clearInterval(timer);
+  }, [state.cameraOn]);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (role !== "host" || !slides.length || (event.target instanceof HTMLElement && /INPUT|TEXTAREA|SELECT/.test(event.target.tagName))) return;
+      if (event.key === "ArrowLeft") { event.preventDefault(); setSelectedSlideIndex(index => Math.max(0, index - 1)); }
+      else if (event.key === "ArrowRight") { event.preventDefault(); setSelectedSlideIndex(index => Math.min(slides.length - 1, index + 1)); }
+      else if (event.key === "Enter") { event.preventDefault(); setSlideOn(true); }
+      else if (event.key === "Escape") { setSlideOn(false); }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [role, slides.length]);
+
+  useEffect(() => {
     if (musicRef.current) musicRef.current.volume = 1;
     if (audioContextRef.current && audioDestinationRef.current && musicRef.current && musicUrl && !musicSourceRef.current) {
       const source = audioContextRef.current.createMediaElementSource(musicRef.current);
@@ -232,7 +285,7 @@ export function PhoneLiveStudio() {
 
   useEffect(() => {
     if (micGainRef.current) micGainRef.current.gain.value = state.micMuted ? 0 : state.volume / 100;
-    (["low","mid","high"] as BandName[]).forEach((band, i) => {
+    BAND_NAMES.forEach((band, i) => {
       const compressor = bandCompressorsRef.current[i];
       const gain = bandGainsRef.current[i];
       if (compressor) {
@@ -312,6 +365,15 @@ export function PhoneLiveStudio() {
 
   const stopRecording = () => { recorderRef.current?.stop();setRecording(false); };
   const updateState = (patch: Partial<StudioState>) => setState(s=>({...s,...patch}));
+  const uploadSlides = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(event.target.files ?? []).filter(file => file.type.startsWith("image/"));
+    if (files.length) {
+      const additions = files.map(file => ({ name: file.name, url: URL.createObjectURL(file) }));
+      setSlides(current => [...current, ...additions]);
+      setNotice(`${files.length} slide image(s) added. Browse privately, then tap SHOW to put one on the programme.`);
+    }
+    event.currentTarget.value = "";
+  };
   const upload = (kind:"logo"|"ad"|"music"|"background"|"silence") => (event:React.ChangeEvent<HTMLInputElement>) => {
     const file=event.target.files?.[0];if(file)loadFile(file,kind);
     event.currentTarget.value="";
@@ -329,6 +391,7 @@ export function PhoneLiveStudio() {
       if(action==="break")updateState({onBreak:Boolean(value)});
       if(action==="background")updateState({background:String(value)});
       if(action==="equalizer")updateState({eq:value as StudioState["eq"]});
+      if(action==="slides" && value && typeof value==="object") { const v=value as Record<string,unknown>; if(typeof v.show==="boolean")setSlideOn(v.show); if(typeof v.index==="number")setSelectedSlideIndex(Math.max(0,Math.min(slides.length-1,v.index))); }
       if(action==="watermark" && value && typeof value==="object") { const v=value as Record<string,unknown>; if(typeof v.logoMotionOn==="boolean")setLogoMotionOn(v.logoMotionOn); if(typeof v.brandTextOn==="boolean")setBrandTextOn(v.brandTextOn); if(typeof v.brandMotionOn==="boolean")setBrandMotionOn(v.brandMotionOn); if(typeof v.tickerOn==="boolean")setTickerOn(v.tickerOn); if(typeof v.tickerMotionOn==="boolean")setTickerMotionOn(v.tickerMotionOn); if(typeof v.motionSpeed==="number")setMotionSpeed(v.motionSpeed); }
     });
     ch.subscribe(status=>{if(status==="SUBSCRIBED")setNotice("Remote room open. Use the same six-digit code on the second phone.");});
@@ -357,12 +420,24 @@ export function PhoneLiveStudio() {
     <div className="mt-3 flex flex-wrap gap-2">
       {role==="host" ? <button className={button} disabled={busy} onClick={()=>state.cameraOn?stopCamera():void startCamera()}>{busy?"Opening camera…":state.cameraOn?"Stop camera":"Start camera & microphone"}</button> : <button className={button} onClick={()=>setRole("host")}>Leave remote mode</button>}
       {role==="host"&&state.cameraOn?<button className={button} onClick={()=>void switchCamera()}>Switch front/back</button>:null}
+      {role==="host"&&slides.length>0?<button className={button} onClick={()=>setSlideOn(true)}>SHOW selected slide</button>:null}
+      {role==="host"&&slideOn?<button className={button} onClick={()=>setSlideOn(false)}>RETURN TO CAMERA</button>:null}
       <button className={button} onClick={()=>updateState({micMuted:!state.micMuted})}>{state.micMuted?"Unmute microphone":"Mute microphone"}</button>
       <button className={button} onClick={()=>updateState({onBreak:!state.onBreak})}>{state.onBreak?"Return to camera":"Short break screen"}</button>
       {!recording?<button className={button+" bg-clinic text-white"} onClick={startRecording}>Start local recording</button>:<button className={button+" bg-red-700 text-white"} onClick={stopRecording}>Stop recording · {Math.floor(recordSeconds/60)}:{String(recordSeconds%60).padStart(2,"0")}</button>}
       {recordingUrl?<a className={button+" inline-flex items-center"} href={recordingUrl} download={recordingName}>Download recording to phone</a>:null}
     </div>
     <div className="mt-4 grid gap-3 sm:grid-cols-2">
+      <div className="sm:col-span-2 rounded-xl border border-line p-3">
+        <p className="text-sm font-semibold">Picture / slide library</p>
+        <p className="mt-1 text-xs text-muted">Upload several images. The selected thumbnail is private to the host until SHOW is pressed. Use the arrow keys or a paired Bluetooth keyboard/remote to browse; Enter = SHOW, Escape = RETURN TO CAMERA.</p>
+        <label className="mt-2 block text-xs font-semibold">Add slide pictures<input className={field} type="file" accept="image/*" multiple onChange={uploadSlides}/></label>
+        {slides.length ? <div className="mt-3 grid grid-cols-3 sm:grid-cols-5 gap-2">{slides.map((slide,index)=><button type="button" key={slide.url} onClick={()=>{setSelectedSlideIndex(index);setSlideOn(false);}} className={`rounded-lg border p-1 text-left ${index===selectedSlideIndex?"border-clinic ring-2 ring-clinic":"border-line"}`}><img src={slide.url} alt={slide.name} className="aspect-video w-full rounded object-cover"/><span className="block truncate text-[10px]">{slide.name}</span></button>)}</div> : <p className="mt-2 text-xs text-muted">No slides uploaded yet.</p>}
+        <div className="mt-2 flex flex-wrap gap-2"><button type="button" className={button} disabled={!slides.length || selectedSlideIndex===0} onClick={()=>setSelectedSlideIndex(i=>Math.max(0,i-1))}>Previous</button><span className="self-center text-xs text-muted">{slides.length ? `${selectedSlideIndex+1} / ${slides.length}` : "No slides"}</span><button type="button" className={button} disabled={!slides.length || selectedSlideIndex>=slides.length-1} onClick={()=>setSelectedSlideIndex(i=>Math.min(slides.length-1,i+1))}>Next</button><button type="button" className={button+" bg-clinic text-white"} disabled={!slides.length} onClick={()=>setSlideOn(true)}>SHOW</button><button type="button" className={button} onClick={()=>setSlideOn(false)}>RETURN TO CAMERA</button></div>
+      </div>
+      <div className="sm:col-span-2 rounded-xl border border-line p-3">
+        <p className="text-sm font-semibold">Microphone input meter · {micLevel}%</p><div className="mt-2 h-3 overflow-hidden rounded-full bg-mist"><div className="h-full rounded-full bg-clinic transition-all" style={{width:`${micLevel}%`}}/></div>
+      </div>
       <label className="text-xs font-semibold">Programme type<select className={field} value={programmeMode} onChange={e=>setProgrammeMode(e.target.value as ProgrammeMode)}><option value="lesson">Video lesson (logo moves only during silence)</option><option value="broadcast">General broadcast / meeting (logo keeps moving)</option></select></label>
       <label className="text-xs font-semibold">Silence trigger · {silenceSeconds} second(s)<input className="mt-2 w-full" type="range" min="1" max="5" step="1" value={silenceSeconds} onChange={e=>setSilenceSeconds(Number(e.target.value))}/><span className="block text-[11px] font-normal text-muted">The focus screen appears after this pause and disappears when you speak again.</span></label>
       <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={silenceCardOn} onChange={e=>setSilenceCardOn(e.target.checked)}/> Show focus image during lesson silence</label>
@@ -382,14 +457,14 @@ export function PhoneLiveStudio() {
       <label className="text-xs font-semibold">Music volume · {musicVolume}%<input className="mt-2 w-full" type="range" min="0" max="100" value={musicVolume} onChange={e=>setMusicVolume(Number(e.target.value))}/></label>
       <label className="text-xs font-semibold">Microphone output level<input className="mt-2 w-full" type="range" min="0" max="150" value={state.volume} onChange={e=>updateState({volume:Number(e.target.value)})}/></label>
       <div className="sm:col-span-2 rounded-xl border border-line p-3">
-        <p className="text-sm font-semibold">3-band EQ · frequency volume</p>
+        <p className="text-sm font-semibold">6-band EQ · frequency volume</p>
         <p className="mt-1 text-xs text-muted">Lower or raise each frequency range independently. Negative dB reduces that band.</p>
-        <div className="mt-3 grid grid-cols-3 gap-2">{(["low","mid","high"] as BandName[]).map(b=><label className="text-xs capitalize" key={b}>{b} · {state.eq[b]} dB<input aria-label={`${b} frequency gain`} className="mt-2 w-full" type="range" min="-18" max="12" value={state.eq[b]} onChange={e=>updateState({eq:{...state.eq,[b]:Number(e.target.value)}})}/></label>)}</div>
+        <div className="mt-3 grid grid-cols-2 sm:grid-cols-3 gap-2">{BAND_NAMES.map(b=><label className="text-xs capitalize" key={b}>{b} · {state.eq[b]} dB<input aria-label={`${b} frequency gain`} className="mt-2 w-full" type="range" min="-18" max="12" value={state.eq[b]} onChange={e=>updateState({eq:{...state.eq,[b]:Number(e.target.value)}})}/></label>)}</div>
       </div>
       <div className="sm:col-span-2 rounded-xl border border-line p-3">
         <p className="text-sm font-semibold">Independent frequency-band compression</p>
         <p className="mt-1 text-xs text-muted">Each band has its own threshold and compression ratio.</p>
-        <div className="mt-3 grid gap-4 sm:grid-cols-3">{(["low","mid","high"] as BandName[]).map(b=><div key={b} className="rounded-lg bg-mist p-2">
+        <div className="mt-3 grid gap-4 sm:grid-cols-3">{BAND_NAMES.map(b=><div key={b} className="rounded-lg bg-mist p-2">
           <p className="text-xs font-bold capitalize">{b} band compressor</p>
           <label className="mt-2 block text-xs">Threshold · {state.compression[b].threshold} dB<input className="mt-1 w-full" type="range" min="-60" max="0" value={state.compression[b].threshold} onChange={e=>updateState({compression:{...state.compression,[b]:{...state.compression[b],threshold:Number(e.target.value)}}})}/></label>
           <label className="mt-2 block text-xs">Ratio · {state.compression[b].ratio}:1<input className="mt-1 w-full" type="range" min="1" max="20" step="0.5" value={state.compression[b].ratio} onChange={e=>updateState({compression:{...state.compression,[b]:{...state.compression[b],ratio:Number(e.target.value)}}})}/></label>
@@ -399,10 +474,10 @@ export function PhoneLiveStudio() {
     <div className="mt-4 rounded-xl border border-line p-3">
       <p className="text-sm font-semibold">Second-phone remote</p>
       {role==="host"?<><button className={button+" mt-2"} onClick={()=>void createPair()}>Create remote code</button>{pairCode?<p className="mt-2 font-mono text-xl font-bold tracking-widest">{pairCode}</p>:null}<p className="mt-1 text-xs text-muted">Enter this code on the second phone. Keep it private; this is a temporary prototype pairing method, not production-grade access control.</p></>:<p className="text-xs text-muted">Connected as remote.</p>}
-      {role==="host"?<div className="mt-2 flex gap-2"><input className={field+" mt-0"} value={remoteCode} onChange={e=>setRemoteCode(e.target.value.replace(/\D/g,"").slice(0,6))} placeholder="Six-digit code"/><button className={button} onClick={()=>void joinRemote()}>Join</button></div>:<div className="mt-2 flex flex-wrap gap-2"><button className={button} onClick={()=>remoteControl("mic",!state.micMuted)}>Toggle mic</button><button className={button} onClick={()=>remoteControl("break",!state.onBreak)}>Toggle break</button><button className={button} onClick={()=>remoteControl("watermark",{logoMotionOn:!logoMotionOn})}>Toggle logo movement</button><button className={button} onClick={()=>remoteControl("watermark",{brandTextOn:!brandTextOn})}>Toggle brand/topic</button><button className={button} onClick={()=>remoteControl("watermark",{tickerOn:!tickerOn})}>Toggle ticker</button></div>}
+      {role==="host"?<div className="mt-2 flex gap-2"><input className={field+" mt-0"} value={remoteCode} onChange={e=>setRemoteCode(e.target.value.replace(/\D/g,"").slice(0,6))} placeholder="Six-digit code"/><button className={button} onClick={()=>void joinRemote()}>Join</button></div>:<div className="mt-2 flex flex-wrap gap-2"><button className={button} onClick={()=>remoteControl("mic",!state.micMuted)}>Toggle mic</button><button className={button} onClick={()=>remoteControl("break",!state.onBreak)}>Toggle break</button><button className={button} onClick={()=>remoteControl("slides",{show:true})}>SHOW current slide</button><button className={button} onClick={()=>remoteControl("slides",{show:false})}>RETURN TO CAMERA</button><button className={button} onClick={()=>remoteControl("watermark",{logoMotionOn:!logoMotionOn})}>Toggle logo movement</button><button className={button} onClick={()=>remoteControl("watermark",{brandTextOn:!brandTextOn})}>Toggle brand/topic</button><button className={button} onClick={()=>remoteControl("watermark",{tickerOn:!tickerOn})}>Toggle ticker</button></div>}
     </div>
     <div className="mt-3 rounded-xl bg-mist p-3 text-xs text-muted">
-      <strong className="text-ink">Connection status:</strong> The mixer splits microphone audio into low, mid and high bands, with independent EQ gain and compressor controls. These affect the local preview/recording audio path. Camera capture requests the browser/device default supported resolution; the canvas follows the camera track dimensions when reported. The logo, Mathematics Clinic name and topic are composited into the recorded programme image. Broadcast mode supports selectable bounce, diagonal or orbit movement, adjustable speed, and separate visibility/movement controls for logo, brand/topic and ticker. Lesson mode keeps branding still while speech is detected and activates movement after the silence delay. This version still creates a local preview/recording only; YouTube live transmission is not connected yet. Background image remains a graphic overlay, not AI/green-screen subject separation.
+      <strong className="text-ink">Connection status:</strong> The mixer splits microphone audio into six overlapping frequency bands (sub, low, low-mid, mid, high-mid and high), each with independent EQ gain and compressor controls. These affect the local preview/recording audio path. Camera capture requests the browser/device default supported resolution; the canvas follows the camera track dimensions when reported. The logo, Mathematics Clinic name and topic are composited into the recorded programme image. Broadcast mode supports selectable bounce, diagonal or orbit movement, adjustable speed, and separate visibility/movement controls for logo, brand/topic and ticker. Lesson mode keeps branding still while speech is detected and activates movement after the silence delay. This phone studio currently composes and records locally. It does not yet send a live programme to YouTube or stream to viewers. Background image remains a graphic overlay, not AI/green-screen subject separation.
     </div>
   </Card>;
 }
