@@ -61,8 +61,16 @@ export function ClinicRoot() {
 
   useEffect(() => {
     let live = true;
-    void Promise.resolve(useClinic.persist.rehydrate()).then(async () => {
+    void (async () => {
+      // Persisted Zustand hydration is normally immediate, but corrupted or
+      // unavailable browser storage must never hold the entire app at splash.
+      const hydration = Promise.resolve(useClinic.persist.rehydrate()).catch(() => undefined);
+      await Promise.race([
+        hydration,
+        new Promise<void>((resolve) => window.setTimeout(resolve, 5000)),
+      ]);
       if (!live) return;
+
       const state = useClinic.getState();
       // Keep the previous destination available for an optional recall after returning Home.
       const previousStack = state.stacks[state.activeTab] ?? [];
@@ -71,21 +79,22 @@ export function ClinicRoot() {
       // Keep the persisted tab and screen stack so Chrome refresh resumes where the learner was.
       if (!state.themeChosen) state.setLook({ theme: "soft", themeChosen: true });
       document.documentElement.dataset.theme = useClinic.getState().theme;
-      // Render immediately from the persisted app state. A previously verified
-      // local session can open the cached app while Supabase verification runs
-      // in the background; a fresh install waits for that check before showing Gate.
-      if (live) setBooted(true);
-      // Never leave the launch screen hanging if Supabase Auth or account
-      // verification is slow/unreachable. A cached verified session can still
-      // open immediately; otherwise show the sign-in gate after this deadline.
+      setBooted(true);
+
+      // A slow/unavailable auth check must not strand a fresh install on splash.
       const restore = (async () => { await restoreVerifiedClinicSession(); })().catch(() => undefined);
       await Promise.race([
         restore,
         new Promise<void>((resolve) => window.setTimeout(resolve, 8000)),
       ]);
       if (live) setSessionReady(true);
-    }).catch(() => {
-      if (live) setBooted(true);
+    })().catch(() => {
+      // If hydration or startup setup fails, show the sign-in gate instead of
+      // leaving the user on an endless loading screen.
+      if (live) {
+        setBooted(true);
+        setSessionReady(true);
+      }
     });
     return () => { live = false; };
   }, []);
