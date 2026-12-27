@@ -475,7 +475,7 @@ Deno.serve(async (req: Request) => {
     if (action === "join") {
       const sessionId = clean(body.session_id, 64);
       const { data: session, error } = await admin.from("mc_teacher_tutorial_sessions")
-        .select("id,teacher_user_id,starts_at,ends_at,payment_status,session_status,live_started_at,livekit_room_name,teacher_display_name,teacher_clinic_id,disclaimer_text")
+        .select("id,teacher_user_id,starts_at,ends_at,currency_code,country_code,payment_status,session_status,live_started_at,livekit_room_name,teacher_display_name,teacher_clinic_id,disclaimer_text")
         .eq("id", sessionId).maybeSingle();
       if (error) throw error;
       if (!session || session.payment_status !== "paid" || !["scheduled","live"].includes(session.session_status)) return json({ error: "This paid tutorial is not available to join." }, 409);
