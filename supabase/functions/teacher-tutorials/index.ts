@@ -155,7 +155,7 @@ Deno.serve(async (req: Request) => {
       if (identitiesError) throw identitiesError;
       const userByClinic = new Map((identities ?? []).map((x: { clinic_id: string; user_id: string }) => [x.clinic_id, x.user_id]));
       if (validIds.some((id) => !userByClinic.has(id))) return json({ error: "One or more student accounts do not yet have a verified login." }, 409);
-      const rows = validIds.map((id) => ({ class_id: classId, teacher_user_id: user.id, student_user_id: userByClinic.get(id), student_clinic_id: id }));
+      const rows = validIds.map((id) => ({ class_id: classId, teacher_user_id: user.id, student_user_id: userByClinic.get(id)!, student_clinic_id: id }));
       const { error: inviteError } = await admin.from("mc_teacher_tutorial_invites").upsert(rows, { onConflict: "class_id,student_user_id", ignoreDuplicates: true });
       if (inviteError) throw inviteError;
       return json({ ok: true, invited_count: rows.length, student_clinic_ids: validIds });
