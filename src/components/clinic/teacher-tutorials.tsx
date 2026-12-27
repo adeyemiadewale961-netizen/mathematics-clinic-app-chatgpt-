@@ -8,7 +8,7 @@ type TutorialClass = {
   id: string; title: string; topic: string; is_random_topic: boolean; academic_level: number;
   scheduled_at: string; fee_kobo: number; currency: string; payment_status: string; status: string;
   youtube_video_id: string | null; recording_url: string | null; recording_storage: string | null;
-  recording_status: string; created_at: string;
+  recording_status: string; teacher_attribution?: string; created_at: string;
 };
 type Invite = { class_id: string; student_clinic_id: string; invite_status: string };
 
