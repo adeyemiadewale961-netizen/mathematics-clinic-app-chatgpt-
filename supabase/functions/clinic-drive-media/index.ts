@@ -169,6 +169,46 @@ Deno.serve(async (req: Request) => {
     }
   }
 
+  if (action === "assign_teacher_demo") {
+    const globalDirector = (roles ?? []).some((r: {role:string;branch_id?:string|null}) => r.role === "director" && r.branch_id == null)
+      && roleIdentity?.clinic_id === "MCA01";
+    if (!globalDirector) return json({ error: "Only the Global Director can assign teacher demo work." }, 403);
+    const teacherUserId = String(form.get("teacher_user_id") ?? "");
+    const youtubeDestination = String(form.get("youtube_destination") ?? "").trim().slice(0, 500);
+    if (!/^[0-9a-f-]{36}$/i.test(teacherUserId)) return json({ error: "Choose a valid teacher account." }, 400);
+    let youtubeUrl: URL;
+    try { youtubeUrl = new URL(youtubeDestination); } catch { return json({ error: "Enter a valid YouTube destination URL." }, 400); }
+    if (youtubeUrl.protocol !== "https:" || !["youtube.com","www.youtube.com","m.youtube.com"].includes(youtubeUrl.hostname)) {
+      return json({ error: "Demo destination must be an HTTPS YouTube URL." }, 400);
+    }
+    const { data: identity, error: identityError } = await admin.from("mc_clinic_auth_identities")
+      .select("clinic_id").eq("user_id", teacherUserId).maybeSingle();
+    if (identityError || !identity?.clinic_id) return json({ error: "Teacher Clinic ID could not be verified." }, 403);
+    const { data: account, error: accountError } = await admin.from("mc_clinic_accounts")
+      .select("account_role,account_status").eq("clinic_id", identity.clinic_id).maybeSingle();
+    if (accountError || account?.account_role !== "teacher" || account.account_status !== "active") return json({ error: "An active teacher account is required." }, 403);
+    const { data: profile, error: profileError } = await admin.from("mc_teacher_profiles")
+      .select("status,reference_id").eq("user_id", teacherUserId).maybeSingle();
+    if (profileError || profile?.status !== "approved" || !profile.reference_id) return json({ error: "Only a verified teacher with an application reference can receive a demo assignment." }, 409);
+    try {
+      const token = await driveToken(admin);
+      let folder = await ensureDriveFolder(token, "Mathematics Clinic");
+      folder = await ensureDriveFolder(token, "Teacher Demos", folder);
+      folder = await ensureDriveFolder(token, identity.clinic_id, folder);
+      folder = await ensureDriveFolder(token, profile.reference_id, folder);
+      const { error: updateError } = await admin.from("mc_teacher_profiles").update({
+        demo_drive_folder_id: folder, demo_youtube_destination: youtubeUrl.toString(),
+        demo_assignment_status: "assigned", demo_assigned_at: new Date().toISOString(), updated_at: new Date().toISOString(),
+      }).eq("user_id", teacherUserId);
+      if (updateError) return json({ error: "Demo folder created but teacher assignment could not be saved. The folder was kept for recovery." }, 503);
+      return json({ ok: true, teacher_clinic_id: identity.clinic_id, reference_id: profile.reference_id,
+        demo_drive_folder_id: folder, demo_drive_folder_url: "https://drive.google.com/drive/folders/" + folder,
+        youtube_destination: youtubeUrl.toString(), demo_assignment_status: "assigned" }, 201);
+    } catch (error) {
+      return json({ error: error instanceof Error ? error.message : "Teacher demo folder could not be created." }, 503);
+    }
+  }
+
   if (action === "upload_teacher_application_document") {
     const file = form.get("file");
     const documentType = String(form.get("document_type") ?? "supporting");
