@@ -38,7 +38,8 @@ export function TeacherTutorialsScreen() {
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const isTeacher = me?.role === "teacher";
-  const isStudent = me?.role === "student";\n  const isParent = me?.role === "parent";
+  const isStudent = me?.role === "student";
+  const isParent = me?.role === "parent";
 
   const invoke = useCallback(async (action: string, extra: Record<string, unknown> = {}) => {
     if (!supabase) throw new Error("Secure Mathematics Clinic connection is unavailable.");
