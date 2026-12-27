@@ -6,6 +6,7 @@ import { supabase } from "@/lib/auth/supabase-client";
 type Currency = { currency_code: string; currency_name: string; minor_unit: number; enabled: boolean; provider_supported: boolean; provider_notes: string | null };
 type Service = { service_key: string; display_name: string; description: string; billing_unit: string; active: boolean };
 type Price = { id: string; service_key: string; currency_code: string; country_code: string | null; amount_minor: number; active: boolean; created_at: string };
+type PendingTeacherApplication = { user_id: string; clinic_id: string; full_name: string; qualification: string; subjects: string[]; highest_degree: string; course_of_study: string; teacher_type: string; state_of_residence: string; years_experience: number; strength_topics: string[]; weak_topics: string[]; requested_teaching_level: number; reference_id: string; cv_document_path: string | null; supporting_document_paths: string[] };
 type UnassignedTeacher = { user_id: string; clinic_id: string; full_name: string; qualification: string; subjects: string[]; highest_degree: string; course_of_study: string };
 type LevelRequest = { id: string; teacher_user_id: string; teacher_name: string; current_level: number; requested_level: number; reason: string; created_at: string };
 type Audit = { id: number; action: string; service_key: string | null; currency_code: string | null; country_code: string | null; old_amount_minor: number | null; new_amount_minor: number | null; created_at: string };
@@ -24,6 +25,8 @@ export function DirectorPricingManager() {
   const [audit, setAudit] = useState<Audit[]>([]);
   const [levelRequests, setLevelRequests] = useState<LevelRequest[]>([]);
   const [unassignedTeachers, setUnassignedTeachers] = useState<UnassignedTeacher[]>([]);
+  const [pendingApplications, setPendingApplications] = useState<PendingTeacherApplication[]>([]);
+  const [applicationLevels, setApplicationLevels] = useState<Record<string,string>>({});
   const [levelAssignments, setLevelAssignments] = useState<Record<string,string>>({});
   const [delegateUserId, setDelegateUserId] = useState("");
   const [delegateCountries, setDelegateCountries] = useState("NG");
@@ -53,10 +56,11 @@ export function DirectorPricingManager() {
     setLivekitReady(Boolean(data.livekit_ready));
     setIsGlobalDirector(Boolean(data.is_global_director));
     if (data.is_global_director) {
-      const [history, levels, unassigned] = await Promise.all([invoke("audit"), invoke("level_requests"), invoke("unassigned_teacher_levels")]);
+      const [history, levels, unassigned, applications] = await Promise.all([invoke("audit"), invoke("level_requests"), invoke("unassigned_teacher_levels"), invoke("pending_teacher_applications")]);
       setAudit(history.audit ?? []);
       setLevelRequests(levels.requests ?? []);
       setUnassignedTeachers(unassigned.teachers ?? []);
+      setPendingApplications(applications.applications ?? []);
     }
   }, [invoke]);
 
@@ -71,6 +75,19 @@ export function DirectorPricingManager() {
       setTutorialsEnabled(Boolean(result.enabled));
       setMessage(enabled ? "Teacher tutorials enabled." : "Teacher tutorials paused.");
     } catch (error) { setMessage(error instanceof Error ? error.message : "Tutorial setting could not be changed."); }
+    finally { setBusy(false); }
+  };
+
+  const reviewApplication = async (teacherUserId: string, decision: "approve" | "reject", requestedLevel?: number) => {
+    setBusy(true); setMessage("");
+    try {
+      const result = await invoke("review_teacher_application", {
+        teacher_user_id: teacherUserId, decision,
+        approved_level: decision === "approve" ? Number(applicationLevels[teacherUserId] ?? requestedLevel) : null,
+      });
+      setMessage(decision === "approve" ? "Teacher approved at one level. Reference: " + result.reference_id : "Teacher application rejected.");
+      await refresh();
+    } catch (error) { setMessage(error instanceof Error ? error.message : "Teacher application could not be reviewed."); }
     finally { setBusy(false); }
   };
 
@@ -137,6 +154,28 @@ export function DirectorPricingManager() {
       <div className="flex items-center gap-2 font-semibold text-clinic"><ShieldCheck size={15}/> Director-controlled pricing</div>
       Set each currency amount independently. A currency is not available for checkout merely because a price exists; payment-provider support must be verified and enabled separately.
     </div>
+    {isGlobalDirector ? <div className="mt-4 border-t border-line pt-3">
+      <p className="text-sm font-semibold">Pending teacher applications</p>
+      <p className="mt-1 text-xs text-muted">Review qualifications, requested level and uploaded documents. Approval assigns exactly one teaching level.</p>
+      {pendingApplications.map((item) => <div key={item.user_id} className="mt-2 rounded-lg border border-line p-3">
+        <p className="text-sm font-semibold">{item.full_name} · {item.clinic_id}</p>
+        <p className="mt-1 text-xs text-muted">{item.highest_degree} · {item.course_of_study} · {item.teacher_type}</p>
+        <p className="mt-1 text-xs">State: {item.state_of_residence} · Experience: {item.years_experience} year(s)</p>
+        <p className="mt-1 text-xs">Subjects: {(item.subjects ?? []).join(", ")}</p>
+        <p className="mt-1 text-xs">Strong: {(item.strength_topics ?? []).join(", ") || "Not supplied"}</p>
+        <p className="mt-1 text-xs">Needs support: {(item.weak_topics ?? []).join(", ") || "Not supplied"}</p>
+        <p className="mt-1 text-xs">CV: {item.cv_document_path ? "Uploaded" : "Not uploaded"} · Supporting documents: {(item.supporting_document_paths ?? []).length}</p>
+        <p className="mt-1 text-xs text-muted">Requested level: {item.requested_teaching_level} · Reference: {item.reference_id}</p>
+        <select className="mt-2 w-full rounded-lg border border-line bg-card p-2 text-sm" value={applicationLevels[item.user_id] ?? String(item.requested_teaching_level)} onChange={(event) => setApplicationLevels((current) => ({...current,[item.user_id]:event.target.value}))}>
+          <option value="1">Approve: Primary School</option><option value="2">Approve: JSS 1–3</option><option value="3">Approve: SS 1–3</option>
+        </select>
+        <div className="mt-2 grid grid-cols-2 gap-2">
+          <Btn disabled={busy} onClick={() => void reviewApplication(item.user_id,"approve",item.requested_teaching_level)}>Approve teacher</Btn>
+          <Btn tone="paper" disabled={busy} onClick={() => void reviewApplication(item.user_id,"reject")}>Reject</Btn>
+        </div>
+      </div>)}
+      {!pendingApplications.length ? <p className="mt-2 text-xs text-muted">No pending teacher applications.</p> : null}
+    </div> : null}
     {isGlobalDirector ? <div className="mt-4 border-t border-line pt-3">
       <p className="text-sm font-semibold">Approved teachers awaiting their first teaching level</p>
       {unassignedTeachers.map((teacher) => <div key={teacher.user_id} className="mt-2 rounded-lg border border-line p-3">
