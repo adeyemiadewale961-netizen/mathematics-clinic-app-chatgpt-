@@ -7,7 +7,7 @@ import { useClinic } from "@/lib/clinic/store";
 type Session = {
   id: string; title: string; topic: string; academic_level: number; starts_at: string; ends_at: string | null;
   amount_minor?: number; currency_code?: string; payment_status: string; session_status: string;
-  teacher_display_name?: string; attribution_label?: string; disclaimer_text?: string;
+  teacher_display_name?: string; attribution_label?: string; disclaimer_text?: string; student_user_id?: string; student_clinic_id?: string; parent_accepted?: boolean;
 };
 type Invite = { id?: string; session_id: string; student_clinic_id?: string; invite_status: string; disclaimer_accepted_at?: string | null };
 
@@ -21,7 +21,7 @@ const localDateTime = () => {
 
 export function TeacherTutorialsScreen() {
   const me = useClinic((state) => state.me());
-  const [tab, setTab] = useState<"schedule" | "classes" | "invited" | "guide">(me?.role === "student" ? "invited" : "schedule");
+  const [tab, setTab] = useState<"schedule" | "classes" | "invited" | "guide">(me?.role === "student" || me?.role === "parent" ? "invited" : "schedule");
   const [teacher, setTeacher] = useState<{ clinicId: string; fullName: string; level: number } | null>(null);
   const [enabled, setEnabled] = useState(false);
   const [feeMinor, setFeeMinor] = useState<number | null>(null);
@@ -38,7 +38,7 @@ export function TeacherTutorialsScreen() {
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const isTeacher = me?.role === "teacher";
-  const isStudent = me?.role === "student";
+  const isStudent = me?.role === "student";\n  const isParent = me?.role === "parent";
 
   const invoke = useCallback(async (action: string, extra: Record<string, unknown> = {}) => {
     if (!supabase) throw new Error("Secure Mathematics Clinic connection is unavailable.");
@@ -60,9 +60,9 @@ export function TeacherTutorialsScreen() {
   }, [invoke, isTeacher]);
 
   useEffect(() => {
-    if (!isTeacher && !isStudent) return;
+    if (!isTeacher && !isStudent && !isParent) return;
     void refresh().catch((error) => setMessage(error instanceof Error ? error.message : "Tutorials could not load."));
-  }, [me?.id, isTeacher, isStudent, refresh]);
+  }, [me?.id, isTeacher, isStudent, isParent, refresh]);
 
   useEffect(() => {
     if (!isTeacher) return;
@@ -86,7 +86,7 @@ export function TeacherTutorialsScreen() {
     return grouped;
   }, [invites]);
 
-  if (!isTeacher && !isStudent) return null;
+  if (!isTeacher && !isStudent && !isParent) return null;
 
   const createSession = async () => {
     setBusy(true); setMessage("");
@@ -138,7 +138,7 @@ export function TeacherTutorialsScreen() {
   const feeText = feeMinor == null ? "Price not configured" : "₦" + (feeMinor / 100).toLocaleString("en-NG");
 
   return <div className="space-y-3">
-    <div className="flex items-center gap-2"><Video className="size-6 text-clinic"/><div><h2 className="font-display text-3xl text-navy">{isTeacher ? "My Tutorials" : "Live Invited Tutorials"}</h2><p className="text-xs text-muted">{isTeacher ? "Organise a paid 60-minute live class at a time you choose." : "Teacher-led third-party tutorials you have been invited to attend."}</p></div></div>
+    <div className="flex items-center gap-2"><Video className="size-6 text-clinic"/><div><h2 className="font-display text-3xl text-navy">{isTeacher ? "My Tutorials" : isParent ? "Tutorial approvals" : "Live Invited Tutorials"}</h2><p className="text-xs text-muted">{isTeacher ? "Organise a paid 60-minute live class at a time you choose." : isParent ? "Review and acknowledge your linked child’s invited teacher tutorials." : "Teacher-led third-party tutorials you have been invited to attend."}</p></div></div>
     <div className="grid grid-cols-3 gap-1 rounded-xl bg-mist p-1">
       {(isTeacher ? ["schedule","classes","guide"] as const : ["invited","guide"] as const).map((key) => <button key={key} type="button" onClick={() => setTab(key)} className={`rounded-lg px-1 py-2 text-xs font-semibold ${tab===key?"bg-card text-clinic shadow-sm":"text-muted"}`}>{key==="schedule"?"Schedule":key==="classes"?"My Classes":key==="invited"?"Invitations":"Guide"}</button>)}
     </div>
@@ -167,8 +167,8 @@ export function TeacherTutorialsScreen() {
       {selectedSession ? <div className="mt-4 border-t border-line pt-3"><p className="font-semibold">Invite students by MCS ID</p><Area className="mt-2" rows={3} value={studentIds} onChange={(event) => setStudentIds(event.target.value)} placeholder={"MCS001, MCS002\nMCS003"}/><Btn className="mt-2 w-full" disabled={busy || !studentIds.trim()} onClick={() => void inviteStudents()}><Users size={15}/>Send invitations</Btn></div> : null}
     </Card> : null}
 
-    {isStudent && tab === "invited" ? <Card>
-      <p className="font-semibold">Invited live tutorials</p>
+    {(isStudent || isParent) && tab === "invited" ? <Card>
+      <p className="font-semibold">{isParent ? "Linked children’s invited tutorials" : "Invited live tutorials"}</p>
       {sessions.length ? sessions.map((item) => {
         const invite = invites.find((entry) => entry.session_id === item.id);
         const accepted = Boolean(invite?.disclaimer_accepted_at);
@@ -177,7 +177,14 @@ export function TeacherTutorialsScreen() {
           <p className="mt-1 text-xs text-muted">Teacher: {item.teacher_display_name} · Mathematics Clinic Teacher</p>
           <p className="mt-1 text-xs text-muted">{dateValue(item.starts_at)} · exactly 60 minutes</p>
           <div className="mt-2 rounded-lg bg-mist p-2 text-xs leading-5">{item.disclaimer_text}</div>
-          {!accepted ? <Btn className="mt-2 w-full" disabled={busy} onClick={() => void acceptDisclaimer(item.id)}><ShieldCheck size={15}/>I understand and accept</Btn> : <p className="mt-2 text-xs font-semibold text-clinic">Disclaimer accepted. Joining is restricted to the scheduled session window.</p>}
+          {isParent ? (!accepted ? <Btn className="mt-2 w-full" disabled={busy || !item.student_user_id} onClick={() => {
+            setBusy(true); setMessage("");
+            void invoke("accept_parent_disclaimer", { session_id: item.id, student_user_id: item.student_user_id })
+              .then(() => { setMessage("Parent/guardian acknowledgment saved for " + (item.student_clinic_id ?? "your child") + "."); return refresh(); })
+              .catch((error) => setMessage(error instanceof Error ? error.message : "Parent acknowledgment failed."))
+              .finally(() => setBusy(false));
+          }}><ShieldCheck size={15}/>I acknowledge for {item.student_clinic_id ?? "my child"}</Btn> : <p className="mt-2 text-xs font-semibold text-clinic">Parent/guardian acknowledgment recorded.</p>)
+          : (!accepted ? <Btn className="mt-2 w-full" disabled={busy} onClick={() => void acceptDisclaimer(item.id)}><ShieldCheck size={15}/>I understand and accept</Btn> : <p className="mt-2 text-xs font-semibold text-clinic">Disclaimer accepted. Joining is restricted to the scheduled session window.</p>)}
           <p className="mt-1 text-[10px] text-muted">This is a teacher-led third-party tutorial, not an official Mathematics Clinic lesson.</p>
         </div>;
       }) : <p className="mt-2 text-sm text-muted">No teacher tutorial invitations yet.</p>}
