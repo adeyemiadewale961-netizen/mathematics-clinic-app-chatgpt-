@@ -46,6 +46,7 @@ Deno.serve(async (req: Request) => {
   if (action === "set_tutorials_enabled") {
     if (!isDirector) return reply({ error: "Only the Global Director can enable or pause teacher-organised tutorials." }, 403);
     const enabled = body.enabled === true;
+    if (enabled && (!Deno.env.get("LIVEKIT_API_KEY") || !Deno.env.get("LIVEKIT_API_SECRET") || !Deno.env.get("LIVEKIT_URL") || Deno.env.get("LIVEKIT_WEB_CLIENT_READY") !== "true")) return reply({ error: "Live tutorials cannot be enabled until LiveKit server credentials and the browser classroom client have both been configured and verified." }, 409);
     const { data: before } = await admin.from("mc_teacher_tutorial_live_settings").select("enabled").eq("singleton", true).maybeSingle();
     const { error } = await admin.from("mc_teacher_tutorial_live_settings").upsert({
       singleton: true, enabled, updated_by: actorId, updated_at: new Date().toISOString(),
