@@ -53,7 +53,7 @@ export function HomeKnowledgeTicker() {
         (!x.ends_at || new Date(x.ends_at)>new Date(now))
       ));
       if(!a.error)setAdverts(((a.data??[]) as Advert[]).filter(x=>{
-        const audienceOk=me.role==="lead"||x.audience==="all"||x.audience===me.role||(x.audience==="students"&&me.role==="student")||(x.audience==="teachers"&&me.role==="teacher")||(x.audience==="parents"&&me.role==="parent");
+        const audienceOk=me.role==="lead"||x.audience==="all"||x.audience===me.role||(me.role==="student"&&["students","ts","sp"].includes(x.audience))||(me.role==="teacher"&&["teachers","tp","ts"].includes(x.audience))||(me.role==="parent"&&["parents","tp","sp"].includes(x.audience));
         return audienceOk&&new Date(x.created_at).getTime()+Math.max(1,x.duration_days)*86400000>Date.now();
       }));
     };
