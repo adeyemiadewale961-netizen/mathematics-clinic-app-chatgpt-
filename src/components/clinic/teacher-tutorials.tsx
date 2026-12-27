@@ -7,10 +7,10 @@ import { useClinic } from "@/lib/clinic/store";
 type Session = {
   id: string; title: string; topic: string; academic_level: number; starts_at: string; ends_at: string | null;
   amount_minor?: number; currency_code?: string; payment_status: string; session_status: string;
-  teacher_display_name?: string; teacher_clinic_id?: string; attribution_label?: string; disclaimer_text?: string; student_user_id?: string; student_clinic_id?: string; parent_accepted?: boolean;
+  teacher_display_name?: string; teacher_clinic_id?: string; attribution_label?: string; disclaimer_text?: string; student_user_id?: string; student_clinic_id?: string; parent_accepted?: boolean; join_fee_minor?: number | null; join_fee_paid?: boolean;
 };
 type CurrencyOption = { currency_code: string; currency_name: string; minor_unit: number; price_minor: number | null };
-type Invite = { id?: string; session_id: string; student_clinic_id?: string; invite_status: string; disclaimer_accepted_at?: string | null };
+type Invite = { id?: string; session_id: string; student_user_id?: string; student_clinic_id?: string; invite_status: string; disclaimer_accepted_at?: string | null; join_fee_paid?: boolean };
 
 const levelLabel = (level: number) => level === 1 ? "Primary School" : level === 2 ? "JSS 1–3" : "SS 1–3";
 const dateValue = (value: string) => new Date(value).toLocaleString("en-NG", { dateStyle: "medium", timeStyle: "short" });
@@ -89,6 +89,23 @@ export function TeacherTutorialsScreen() {
       });
   }, [invoke, isTeacher, refresh]);
 
+  useEffect(() => {
+    if (!isTeacher && !isParent) return;
+    const params = new URLSearchParams(window.location.search);
+    const sessionId = params.get("tutorial_join_session");
+    const studentUserId = params.get("tutorial_join_student");
+    if (!sessionId || !studentUserId) return;
+    setBusy(true);
+    void invoke("verify_student_join_fee", { session_id: sessionId, student_user_id: studentUserId })
+      .then(() => { setMessage("Student access payment verified. The child can join during the scheduled class window."); return refresh(); })
+      .catch((error) => setMessage(error instanceof Error ? error.message : "Student access payment verification is pending."))
+      .finally(() => {
+        setBusy(false); params.delete("tutorial_join_session"); params.delete("tutorial_join_student");
+        const query = params.toString();
+        window.history.replaceState({}, "", window.location.pathname + (query ? "?" + query : "") + window.location.hash);
+      });
+  }, [invoke, isTeacher, isParent, refresh]);
+
   const invitesBySession = useMemo(() => {
     const grouped: Record<string, Invite[]> = {};
     for (const invite of invites) (grouped[invite.session_id] ??= []).push(invite);
@@ -131,6 +148,23 @@ export function TeacherTutorialsScreen() {
       setMessage("Third-party tutorial disclaimer accepted. You may join only during the scheduled 60-minute window.");
       await refresh();
     } catch (error) { setMessage(error instanceof Error ? error.message : "Disclaimer could not be accepted."); }
+    finally { setBusy(false); }
+  };
+
+  const payJoinFee = async (sessionId: string, studentUserId: string) => {
+    setBusy(true); setMessage("");
+    try {
+      const result = await invoke("pay_student_join_fee", {
+        session_id: sessionId, student_user_id: studentUserId,
+        return_url: window.location.origin + window.location.pathname,
+      });
+      if (result.free || result.already_paid) {
+        setMessage(result.free ? "Student tutorial access is free for this class." : "Student access fee has already been paid.");
+        await refresh();
+      } else if (result.authorization_url) {
+        window.location.assign(result.authorization_url);
+      }
+    } catch (error) { setMessage(error instanceof Error ? error.message : "Student access payment could not start."); }
     finally { setBusy(false); }
   };
 
@@ -177,6 +211,10 @@ export function TeacherTutorialsScreen() {
       {sessions.length ? sessions.map((item) => <div key={item.id} className="mt-3 rounded-xl border border-line p-3">
         <div className="flex items-start justify-between gap-2"><div><p className="font-semibold">{item.title}</p><p className="text-xs text-muted">{item.topic} · {levelLabel(item.academic_level)}</p><p className="mt-1 text-xs text-muted">{dateValue(item.starts_at)} · 60 minutes</p></div><span className="rounded-full bg-mist px-2 py-1 text-[10px] font-semibold">{item.payment_status==="paid"?item.session_status:item.payment_status}</span></div>
         <p className="mt-2 text-xs text-muted">{(invitesBySession[item.id]??[]).length} invited student(s) · {item.currency_code==="NGN"?"₦"+((item.amount_minor??0)/100).toLocaleString("en-NG"):""}</p>
+        {(invitesBySession[item.id]??[]).map((invite) => <div key={invite.student_user_id ?? invite.student_clinic_id} className="mt-2 flex items-center justify-between gap-2 rounded-lg bg-mist p-2 text-xs">
+          <span>{invite.student_clinic_id} · {invite.invite_status}</span>
+          {item.join_fee_minor != null && item.join_fee_minor > 0 && !invite.join_fee_paid && invite.student_user_id ? <button type="button" disabled={busy} className="font-semibold text-clinic underline" onClick={() => void payJoinFee(item.id,invite.student_user_id!)}>Pay student access fee</button> : <span className="text-muted">{item.join_fee_minor === 0 ? "Free access" : invite.join_fee_paid ? "Fee paid" : ""}</span>}
+        </div>)}
         {item.payment_status==="paid" ? <Btn className="mt-2 w-full" tone="paper" onClick={() => setSelectedSession(item.id)}>Invite students</Btn> : null}
         <p className="mt-2 text-[11px] text-muted">{item.attribution_label ?? "Mathematics Clinic Teacher"} · {dateValue(item.starts_at)}–{dateValue(item.ends_at ?? item.starts_at)}</p>
       </div>) : <p className="mt-2 text-sm text-muted">Your paid and pending tutorial sessions will appear here.</p>}
@@ -193,6 +231,7 @@ export function TeacherTutorialsScreen() {
           <p className="mt-1 text-xs text-muted">Teacher: {item.teacher_display_name} · MCT ID: {item.teacher_clinic_id} · Mathematics Clinic Teacher</p>
           <p className="mt-1 text-xs text-muted">{dateValue(item.starts_at)} · exactly 60 minutes</p>
           <div className="mt-2 rounded-lg bg-mist p-2 text-xs leading-5">{item.disclaimer_text}</div>
+          {isParent && item.join_fee_minor != null && item.join_fee_minor > 0 && !item.join_fee_paid ? <Btn className="mt-2 w-full" tone="paper" disabled={busy || !item.student_user_id} onClick={() => void payJoinFee(item.id,item.student_user_id!)}>Pay student access fee ({item.join_fee_currency ?? item.currency_code})</Btn> : null}
           {isParent ? (!accepted ? <Btn className="mt-2 w-full" disabled={busy || !item.student_user_id} onClick={() => {
             setBusy(true); setMessage("");
             void invoke("accept_parent_disclaimer", { session_id: item.id, student_user_id: item.student_user_id })
@@ -201,6 +240,7 @@ export function TeacherTutorialsScreen() {
               .finally(() => setBusy(false));
           }}><ShieldCheck size={15}/>I acknowledge for {item.student_clinic_id ?? "my child"}</Btn> : <p className="mt-2 text-xs font-semibold text-clinic">Parent/guardian acknowledgment recorded.</p>)
           : (!accepted ? <Btn className="mt-2 w-full" disabled={busy} onClick={() => void acceptDisclaimer(item.id)}><ShieldCheck size={15}/>I understand and accept</Btn> : <p className="mt-2 text-xs font-semibold text-clinic">Disclaimer accepted. Joining is restricted to the scheduled session window.</p>)}
+          {isStudent && item.join_fee_minor != null && item.join_fee_minor > 0 && !item.join_fee_paid ? <p className="mt-2 text-xs text-muted">Student access payment is pending. Your parent/guardian or the teacher must pay; students cannot pay.</p> : null}
           <p className="mt-1 text-[10px] text-muted">This is a teacher-led third-party tutorial, not an official Mathematics Clinic lesson.</p>
         </div>;
       }) : <p className="mt-2 text-sm text-muted">No teacher tutorial invitations yet.</p>}
