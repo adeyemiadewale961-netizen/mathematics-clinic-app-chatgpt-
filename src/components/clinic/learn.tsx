@@ -219,6 +219,7 @@ function HomeDashboard() {
     { id: "nav.competitions", feature: "nav.competitions", label: "Competition", icon: Trophy, tab: "competitions" },
     { id: "nav.difficult", feature: "nav.difficult", label: "Submit Difficult Assignment", icon: ClipboardList, screen: { name: "difficult-assignment" } },
     { id: "home.live-private-tutorial", feature: "nav.home", label: me.role === "parent" ? "Book a Private Lesson" : me.role === "teacher" ? "Sponsor a Student Lesson" : "Live Private Tutorial", icon: GraduationCap, screen: { name: "live-private-tutorial" } },
+    { id: "home.teacher-tutorials", feature: "nav.home", label: "My Tutorials", icon: Video, screen: { name: "teacher-tutorials" } },
     { id: "nav.assignments", feature: "nav.assignments", label: "Tasks", icon: ClipboardList, tab: "assignments" },
     { id: "nav.progress", feature: "nav.progress", label: "Progress Report", icon: BarChart3, tab: "progress" },
     { id: "nav.leaderboard", feature: "nav.leaderboard", label: "Leaderboard", icon: Medal, tab: "leaderboard" },
@@ -296,6 +297,7 @@ function HomeDashboard() {
                 id: tile.id,
                 label: tile.label,
                 visible: (tile.id !== "home.live-private-tutorial" || me.role === "parent" || me.role === "teacher" || me.role === "lead")
+                  && (tile.id !== "home.teacher-tutorials" || me.role === "teacher")
                   && (tile.feature !== "nav.sponsor" || me.role !== "student")
                   && (tile.feature !== "nav.parents" || me.role === "parent" || me.role === "student" || me.role === "lead")
                   && (tile.feature !== "nav.mentees" || me.role === "teacher" || me.role === "lead"),
