@@ -94,6 +94,21 @@ Deno.serve(async (req: Request) => {
     return reply({ ok: true, currencies: currencies.data, services: services.data, prices: prices.data, tutorials_enabled: Boolean(tutorialSettings.data?.enabled), livekit_ready: livekitReady, can_edit_global: canEditGlobal, is_global_director: isDirector, editable_countries: isDirector || canEditGlobal ? ["*"] : delegated?.country_codes ?? [] });
   }
 
+  if (action === "approved_teachers_for_demo") {
+    if (!isDirector) return reply({ error: "Only the Global Director can assign teacher demo work." }, 403);
+    const { data, error } = await admin.from("mc_teacher_profiles")
+      .select("user_id,display_name,reference_id,demo_assignment_status,approved_teaching_level")
+      .eq("status", "approved").order("display_name").limit(200);
+    if (error) return reply({ error: "Approved teacher list could not be loaded." }, 503);
+    const ids = (data ?? []).map((item) => item.user_id);
+    const { data: identities, error: identityError } = ids.length ? await admin.from("mc_clinic_auth_identities")
+      .select("user_id,clinic_id").in("user_id", ids) : { data: [], error: null };
+    if (identityError) return reply({ error: "Teacher Clinic IDs could not be loaded." }, 503);
+    return reply({ ok: true, teachers: (data ?? []).map((item) => ({
+      ...item, clinic_id: identities?.find((identity) => identity.user_id === item.user_id)?.clinic_id ?? "",
+    })) });
+  }
+
   if (action === "teacher_documents") {
     if (!isDirector) return reply({ error: "Only the Global Director can review teacher documents." }, 403);
     const { data, error } = await admin.from("mc_teacher_application_documents")
