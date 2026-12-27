@@ -194,6 +194,7 @@ async function clearChatVoiceDraft(id:string):Promise<void>{
 
 function ChatVoiceRecorder({disabled,draftKey,onReady}:{disabled:boolean;draftKey:string;onReady:(data:string,seconds:number)=>void}) {
  const [recording,setRecording]=useState(false),[paused,setPaused]=useState(false),[seconds,setSeconds]=useState(0),[error,setError]=useState("");
+ const [voiceEffect,setVoiceEffect]=useState<"normal"|"friendly"|"robot"|"higher"|"lower">("normal");
  const rec=useRef<MediaRecorder|null>(null),stream=useRef<MediaStream|null>(null),chunks=useRef<Blob[]>([]),started=useRef(0),elapsed=useRef(0),timer=useRef<number|null>(null),silenceTimer=useRef<number|null>(null),silenceSince=useRef<number|null>(null),analyser=useRef<AnalyserNode|null>(null),audioCtx=useRef<AudioContext|null>(null),finishMode=useRef<"review"|"cancel"|"background">("review"),unmounted=useRef(false);
  const clearTimers=()=>{if(timer.current!==null)window.clearInterval(timer.current);if(silenceTimer.current!==null)window.clearInterval(silenceTimer.current);timer.current=null;silenceTimer.current=null;};
  const currentElapsed=()=>elapsed.current+(rec.current?.state==="recording"?Math.floor((Date.now()-started.current)/1000):0);
@@ -202,10 +203,48 @@ function ChatVoiceRecorder({disabled,draftKey,onReady}:{disabled:boolean;draftKe
  const pause=(automatic=false)=>{const r=rec.current;if(!r||r.state!=="recording")return;elapsed.current=currentElapsed();setSeconds(elapsed.current);r.pause();if(timer.current!==null)window.clearInterval(timer.current);timer.current=null;if(silenceTimer.current!==null)window.clearInterval(silenceTimer.current);silenceTimer.current=null;silenceSince.current=null;persistChunks();setPaused(true);if(automatic)setError("Paused automatically after 10 seconds without microphone input. Press Continue when you are ready.");};
  const monitorSilence=()=>{if(silenceTimer.current!==null)window.clearInterval(silenceTimer.current);silenceSince.current=null;silenceTimer.current=window.setInterval(()=>{const node=analyser.current;if(!node||rec.current?.state!=="recording")return;const samples=new Uint8Array(node.fftSize);node.getByteTimeDomainData(samples);let sum=0;for(const sample of samples){const normalized=(sample-128)/128;sum+=normalized*normalized;}const rms=Math.sqrt(sum/samples.length);if(rms<0.012){if(silenceSince.current===null)silenceSince.current=Date.now();if(Date.now()-silenceSince.current>=10000)pause(true);}else silenceSince.current=null;},250);};
  const finish=(mode:"review"|"cancel")=>{const r=rec.current;if(r?.state==="recording"){elapsed.current=currentElapsed();setSeconds(elapsed.current);}finishMode.current=mode;if(r&&r.state!=="inactive")r.stop();clearTimers();setRecording(false);setPaused(false);};
- const start=async()=>{setError("");try{if(!navigator.mediaDevices?.getUserMedia||typeof MediaRecorder==="undefined")throw new Error("Voice recording is not supported on this device.");const media=await navigator.mediaDevices.getUserMedia({audio:true});stream.current=media;const mime=["audio/webm;codecs=opus","audio/webm","audio/mp4"].find(t=>MediaRecorder.isTypeSupported(t));const r=new MediaRecorder(media,{...(mime?{mimeType:mime}:{}),audioBitsPerSecond:24000});const ctx=new AudioContext();const source=ctx.createMediaStreamSource(media);const meter=ctx.createAnalyser();meter.fftSize=512;source.connect(meter);audioCtx.current=ctx;analyser.current=meter;chunks.current=[];finishMode.current="review";r.ondataavailable=e=>{if(e.data.size){chunks.current.push(e.data);persistChunks();}};r.onstop=()=>{const mode=finishMode.current;stream.current?.getTracks().forEach(t=>t.stop());stream.current=null;void audioCtx.current?.close();audioCtx.current=null;analyser.current=null;const blob=new Blob(chunks.current,{type:r.mimeType||"audio/webm"});rec.current=null;if(mode==="cancel"){void clearChatVoiceDraft(draftKey);return;}if(!blob.size)return;void saveChatVoiceDraft(draftKey,blob,Math.max(1,elapsed.current)).catch(()=>undefined);if(mode==="review"&&!unmounted.current){const reader=new FileReader();reader.onload=()=>onReady(String(reader.result),Math.max(1,elapsed.current));reader.readAsDataURL(blob);}};rec.current=r;started.current=Date.now();elapsed.current=0;setSeconds(0);r.start(1000);setRecording(true);setPaused(false);timer.current=window.setInterval(updateElapsed,250);monitorSilence();}catch(e){setError(e instanceof Error?e.message:"Microphone permission is unavailable.");}};
+ const start=async()=>{setError("");try{
+   if(!navigator.mediaDevices?.getUserMedia||typeof MediaRecorder==="undefined")throw new Error("Voice recording is not supported on this device.");
+   const media=await navigator.mediaDevices.getUserMedia({audio:true});stream.current=media;
+   const mime=["audio/webm;codecs=opus","audio/webm","audio/mp4"].find(t=>MediaRecorder.isTypeSupported(t));
+   const r=new MediaRecorder(media,{...(mime?{mimeType:mime}:{}),audioBitsPerSecond:24000});
+   const ctx=new AudioContext();const source=ctx.createMediaStreamSource(media);const meter=ctx.createAnalyser();meter.fftSize=512;source.connect(meter);audioCtx.current=ctx;analyser.current=meter;
+   chunks.current=[];finishMode.current="review";
+   r.ondataavailable=e=>{if(e.data.size){chunks.current.push(e.data);persistChunks();}};
+   r.onstop=()=>{
+     const mode=finishMode.current;stream.current?.getTracks().forEach(t=>t.stop());stream.current=null;
+     void audioCtx.current?.close();audioCtx.current=null;analyser.current=null;
+     const rawBlob=new Blob(chunks.current,{type:r.mimeType||"audio/webm"});rec.current=null;
+     if(mode==="cancel"){void clearChatVoiceDraft(draftKey);return;}
+     if(!rawBlob.size)return;
+     void (async()=>{
+       let finalBlob=rawBlob;
+       if(mode==="review"&&voiceEffect!=="normal"){
+         try{finalBlob=await applyLocalVoiceEffect(rawBlob,voiceEffect);}
+         catch{if(!unmounted.current)setError("The voice effect could not be applied; your original recording was kept.");}
+       }
+       await saveChatVoiceDraft(draftKey,finalBlob,Math.max(1,elapsed.current)).catch(()=>undefined);
+       if(mode==="review"&&!unmounted.current){const reader=new FileReader();reader.onload=()=>onReady(String(reader.result),Math.max(1,elapsed.current));reader.readAsDataURL(finalBlob);}
+     })();
+   };
+   rec.current=r;started.current=Date.now();elapsed.current=0;setSeconds(0);r.start(1000);setRecording(true);setPaused(false);timer.current=window.setInterval(updateElapsed,250);monitorSilence();
+ }catch(e){setError(e instanceof Error?e.message:"Microphone permission is unavailable.");}};
  const resume=()=>{const r=rec.current;if(!r||r.state!=="paused")return;started.current=Date.now();r.resume();setPaused(false);setError("");timer.current=window.setInterval(updateElapsed,250);monitorSilence();};
  useEffect(()=>{if(disabled)return;unmounted.current=false;void loadChatVoiceDraft(draftKey).then(draft=>{if(!draft||unmounted.current)return;const reader=new FileReader();reader.onload=()=>{if(!unmounted.current)onReady(String(reader.result),draft.seconds);};reader.readAsDataURL(draft.blob);}).catch(()=>setError("A saved local voice draft could not be restored."));return()=>{unmounted.current=true;clearTimers();const r=rec.current;if(r&&r.state!=="inactive"){if(r.state==="recording")elapsed.current=currentElapsed();finishMode.current="background";r.stop();}stream.current?.getTracks().forEach(t=>t.stop());void audioCtx.current?.close();};},[draftKey,disabled]);
- return <div className="min-w-0 flex-1">{recording?<div className="flex min-h-14 items-center gap-2 rounded-xl border-2 border-emerald-500 bg-card p-2"><button type="button" onClick={()=>paused?resume():pause(false)} aria-label={paused?"Continue recording":"Pause recording"} className="size-10 rounded-full bg-amber-100 font-bold">{paused?"▶":"Ⅱ"}</button><div className="min-w-0 flex-1"><div className="flex h-7 items-center gap-[3px] overflow-hidden">{Array.from({length:24},(_,i)=><span key={i} className="w-1 shrink-0 rounded-full bg-emerald-600" style={{height:paused?"4px":(7+((i*17+seconds*7)%19))+"px",opacity:paused?.45:1}}/>)}</div><p className="text-[11px] font-semibold tabular-nums">{paused?"Paused · ":"Recording · "}{Math.floor(seconds/60)}:{String(seconds%60).padStart(2,"0")}</p></div><button type="button" onClick={()=>finish("review")} aria-label="Stop and review" className="size-10 rounded-full bg-red-600 text-white">■</button><button type="button" onClick={()=>finish("cancel")} aria-label="Cancel recording" className="size-9 text-xl text-miss">×</button></div>:<button type="button" disabled={disabled} onClick={()=>void start()} aria-label="Record voice note" className="grid size-12 shrink-0 place-items-center rounded-full bg-amber-400 text-slate-950 shadow-md disabled:opacity-50"><Mic className="size-5"/></button>}{error?<p role="status" className="mt-1 text-[11px] text-miss">{error}</p>:null}</div>;
+ return <div className="min-w-0 flex-1">
+   {recording?<div className="flex min-h-14 items-center gap-2 rounded-xl border-2 border-emerald-500 bg-card p-2">
+     <button type="button" onClick={()=>paused?resume():pause(false)} aria-label={paused?"Continue recording":"Pause recording"} className="size-10 rounded-full bg-amber-100 font-bold">{paused?"▶":"Ⅱ"}</button>
+     <div className="min-w-0 flex-1"><div className="flex h-7 items-center gap-[3px] overflow-hidden">{Array.from({length:24},(_,i)=><span key={i} className="w-1 shrink-0 rounded-full bg-emerald-600" style={{height:paused?"4px":(7+((i*17+seconds*7)%19))+"px",opacity:paused?.45:1}}/>)}</div><p className="text-[11px] font-semibold tabular-nums">{paused?"Paused · ":"Recording · "}{Math.floor(seconds/60)}:{String(seconds%60).padStart(2,"0")}</p></div>
+     <button type="button" onClick={()=>finish("review")} aria-label="Stop and review" className="size-10 rounded-full bg-red-600 text-white">■</button>
+     <button type="button" onClick={()=>finish("cancel")} aria-label="Cancel recording" className="size-9 text-xl text-miss">×</button>
+   </div>:<div className="flex min-w-0 items-center gap-2">
+     <button type="button" disabled={disabled} onClick={()=>void start()} aria-label="Record voice note" className="grid size-12 shrink-0 place-items-center rounded-full bg-amber-400 text-slate-950 shadow-md disabled:opacity-50"><Mic className="size-5"/></button>
+     <select disabled={disabled} aria-label="Voice changer" title="Process the voice note on this device before sending." value={voiceEffect} onChange={event=>setVoiceEffect(event.target.value as typeof voiceEffect)} className="min-w-0 max-w-28 rounded-lg border border-line bg-card px-1.5 py-2 text-[10px] text-ink">
+       <option value="normal">Normal voice</option><option value="friendly">Friendly robot</option><option value="robot">Robot</option><option value="higher">Higher</option><option value="lower">Lower</option>
+     </select>
+   </div>}
+   {error?<p role="status" className="mt-1 text-[11px] text-miss">{error}</p>:null}
+ </div>;
 }
 
 function encodeVoiceBufferWav(buffer: AudioBuffer): Blob {
