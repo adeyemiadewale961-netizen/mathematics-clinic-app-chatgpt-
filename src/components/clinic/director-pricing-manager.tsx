@@ -6,6 +6,7 @@ import { supabase } from "@/lib/auth/supabase-client";
 type Currency = { currency_code: string; currency_name: string; minor_unit: number; enabled: boolean; provider_supported: boolean; provider_notes: string | null };
 type Service = { service_key: string; display_name: string; description: string; billing_unit: string; active: boolean };
 type Price = { id: string; service_key: string; currency_code: string; country_code: string | null; amount_minor: number; active: boolean; created_at: string };
+type LevelRequest = { id: string; teacher_user_id: string; teacher_name: string; current_level: number; requested_level: number; reason: string; created_at: string };
 type Audit = { id: number; action: string; service_key: string | null; currency_code: string | null; country_code: string | null; old_amount_minor: number | null; new_amount_minor: number | null; created_at: string };
 
 const formatAmount = (amount: number, currency: string, digits: number) => new Intl.NumberFormat(undefined, {
@@ -19,6 +20,7 @@ export function DirectorPricingManager() {
   const [tutorialsEnabled, setTutorialsEnabled] = useState(false);
   const [isGlobalDirector, setIsGlobalDirector] = useState(false);
   const [audit, setAudit] = useState<Audit[]>([]);
+  const [levelRequests, setLevelRequests] = useState<LevelRequest[]>([]);
   const [delegateUserId, setDelegateUserId] = useState("");
   const [delegateCountries, setDelegateCountries] = useState("NG");
   const [delegateGlobal, setDelegateGlobal] = useState(false);
@@ -46,8 +48,9 @@ export function DirectorPricingManager() {
     setTutorialsEnabled(Boolean(data.tutorials_enabled));
     setIsGlobalDirector(Boolean(data.is_global_director));
     if (data.is_global_director) {
-      const history = await invoke("audit");
+      const [history, levels] = await Promise.all([invoke("audit"), invoke("level_requests")]);
       setAudit(history.audit ?? []);
+      setLevelRequests(levels.requests ?? []);
     }
   }, [invoke]);
 
@@ -62,6 +65,16 @@ export function DirectorPricingManager() {
       setTutorialsEnabled(Boolean(result.enabled));
       setMessage(enabled ? "Teacher tutorials enabled." : "Teacher tutorials paused.");
     } catch (error) { setMessage(error instanceof Error ? error.message : "Tutorial setting could not be changed."); }
+    finally { setBusy(false); }
+  };
+
+  const reviewLevel = async (requestId: string, decision: "approve" | "decline") => {
+    setBusy(true); setMessage("");
+    try {
+      await invoke("review_level", { request_id: requestId, decision });
+      setMessage(decision === "approve" ? "Additional teaching level approved and teacher profile updated." : "Teaching-level request declined.");
+      await refresh();
+    } catch (error) { setMessage(error instanceof Error ? error.message : "Teaching-level request could not be reviewed."); }
     finally { setBusy(false); }
   };
 
@@ -106,6 +119,20 @@ export function DirectorPricingManager() {
       <div className="flex items-center gap-2 font-semibold text-clinic"><ShieldCheck size={15}/> Director-controlled pricing</div>
       Set each currency amount independently. A currency is not available for checkout merely because a price exists; payment-provider support must be verified and enabled separately.
     </div>
+    {isGlobalDirector ? <div className="mt-4 border-t border-line pt-3">
+      <p className="text-sm font-semibold">Teacher teaching-level requests</p>
+      <p className="mt-1 text-xs text-muted">Approval updates the teacher's one approved teaching level. They cannot teach the additional level until approval.</p>
+      {levelRequests.map((item) => <div key={item.id} className="mt-2 rounded-lg border border-line p-3">
+        <p className="text-sm font-semibold">{item.teacher_name}</p>
+        <p className="text-xs text-muted">Level {item.current_level} → Level {item.requested_level}</p>
+        <p className="mt-1 text-xs">{item.reason}</p>
+        <div className="mt-2 grid grid-cols-2 gap-2">
+          <Btn size="sm" disabled={busy} onClick={() => void reviewLevel(item.id,"approve")}>Approve</Btn>
+          <Btn size="sm" tone="paper" disabled={busy} onClick={() => void reviewLevel(item.id,"decline")}>Decline</Btn>
+        </div>
+      </div>)}
+      {!levelRequests.length ? <p className="mt-2 text-xs text-muted">No pending teaching-level requests.</p> : null}
+    </div> : null}
     {isGlobalDirector ? <div className="mt-4 border-t border-line pt-3">
       <p className="text-sm font-semibold">Delegate pricing permissions</p>
       <p className="mt-1 text-xs text-muted">Enter the authorised staff/other Director account UUID. Restrict the editor to country codes, or explicitly grant global pricing access.</p>
