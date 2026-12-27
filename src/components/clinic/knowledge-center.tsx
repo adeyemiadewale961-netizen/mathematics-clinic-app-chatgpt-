@@ -61,6 +61,7 @@ export function HomeKnowledgeTicker() {
     const channel=supabase.channel("mc-home-knowledge-"+me.role)
       .on("postgres_changes",{event:"*",schema:"public",table:"mc_clinic_formulas"},()=>void load())
       .on("postgres_changes",{event:"*",schema:"public",table:"mc_motivational_messages"},()=>void load())
+      .on("postgres_changes",{event:"*",schema:"public",table:"mc_adverts"},()=>void load())
       .subscribe();
     return()=>{live=false;void supabase?.removeChannel(channel);};
   },[me?.id,me?.role,me?.level]);
