@@ -223,7 +223,7 @@ Deno.serve(async (req: Request) => {
       .select("account_role,account_status,full_name").eq("clinic_id", identity.clinic_id).maybeSingle();
     if (accountError || !account || account.account_role !== "teacher" || account.account_status !== "active") return json({ error: "An active teacher account is required." }, 403);
     const { data: profile, error: profileError } = await admin.from("mc_teacher_profiles")
-      .select("reference_id,supporting_document_paths").eq("user_id", user.id).maybeSingle();
+      .select("reference_id,supporting_document_paths,application_checklist").eq("user_id", user.id).maybeSingle();
     if (profileError || !profile) return json({ error: "Save your teacher application profile before uploading documents." }, 409);
     try {
       const token = await driveToken(admin);
