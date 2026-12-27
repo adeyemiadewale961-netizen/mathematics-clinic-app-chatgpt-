@@ -38,6 +38,9 @@ export function DirectorPricingManager() {
   const [delegateUserId, setDelegateUserId] = useState("");
   const [delegateCountries, setDelegateCountries] = useState("NG");
   const [delegateGlobal, setDelegateGlobal] = useState(false);
+  const [currencyToEnable, setCurrencyToEnable] = useState("USD");
+  const [providerNotes, setProviderNotes] = useState("");
+  const [providerConfirmed, setProviderConfirmed] = useState(false);
   const [serviceKey, setServiceKey] = useState("teacher_tutorial_60m");
   const [currencyCode, setCurrencyCode] = useState("NGN");
   const [countryCode, setCountryCode] = useState("NG");
@@ -150,6 +153,20 @@ export function DirectorPricingManager() {
     finally { setBusy(false); }
   };
 
+  const enableCurrency = async () => {
+    if (!providerConfirmed || !providerNotes.trim()) { setMessage("Confirm provider support and record the verification details first."); return; }
+    setBusy(true); setMessage("");
+    try {
+      await invoke("set_currency_provider", {
+        currency_code: currencyToEnable, enabled: true, provider_supported: true, provider_notes: providerNotes,
+      });
+      setMessage(currencyToEnable + " enabled for checkout after your provider-support confirmation.");
+      setProviderNotes(""); setProviderConfirmed(false);
+      await refresh();
+    } catch (error) { setMessage(error instanceof Error ? error.message : "Currency could not be enabled."); }
+    finally { setBusy(false); }
+  };
+
   const grantEditor = async () => {
     const userId = delegateUserId.trim();
     const countries = delegateCountries.split(/[ ,;]+/).map((value) => value.trim().toUpperCase()).filter(Boolean);
@@ -191,6 +208,16 @@ export function DirectorPricingManager() {
       <div className="flex items-center gap-2 font-semibold text-clinic"><ShieldCheck size={15}/> Director-controlled pricing</div>
       Set each currency amount independently. A currency is not available for checkout merely because a price exists; payment-provider support must be verified and enabled separately.
     </div>
+    {isGlobalDirector ? <div className="mt-4 border-t border-line pt-3">
+      <p className="text-sm font-semibold">Payment-provider currency activation</p>
+      <p className="mt-1 text-xs text-muted">The catalogue includes ISO-recognised currencies. A price alone does not enable checkout. Only activate a currency after confirming that the connected provider account supports it. No FX conversion is used.</p>
+      <select className="mt-2 w-full rounded-lg border border-line bg-card p-2 text-sm" value={currencyToEnable} onChange={(event) => setCurrencyToEnable(event.target.value)}>
+        {currencies.map((item) => <option key={item.currency_code} value={item.currency_code}>{item.currency_code} — {item.currency_name}{item.enabled && item.provider_supported ? " (enabled)" : ""}</option>)}
+      </select>
+      <Field className="mt-2" value={providerNotes} onChange={(event) => setProviderNotes(event.target.value)} placeholder="Provider support evidence / verification note"/>
+      <label className="mt-2 flex items-start gap-2 text-xs text-muted"><input className="mt-0.5" type="checkbox" checked={providerConfirmed} onChange={(event) => setProviderConfirmed(event.target.checked)}/> I have verified that the connected payment-provider account supports this currency and its settlement requirements.</label>
+      <Btn className="mt-2 w-full" tone="paper" disabled={busy || !providerConfirmed || !providerNotes.trim() || currencies.find((item) => item.currency_code === currencyToEnable)?.enabled} onClick={() => void enableCurrency()}>Enable currency for checkout</Btn>
+    </div> : null}
     {isGlobalDirector ? <div className="mt-4 border-t border-line pt-3">
       <p className="text-sm font-semibold">Assign teacher demo work</p>
       <p className="mt-1 text-xs text-muted">Creates a private Google Drive demo folder for the selected approved teacher and records the dedicated YouTube destination.</p>
