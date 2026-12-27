@@ -104,6 +104,8 @@ export function LivePrivateTutorialScreen() {
         body: {
           action: "create_order",
           service_type: "live",
+          currency_code: currencyCode,
+          country_code: "NG",
           question_text: question.trim(),
           level: student.academic_level,
           preferred_slots: [slotOne, slotTwo],
