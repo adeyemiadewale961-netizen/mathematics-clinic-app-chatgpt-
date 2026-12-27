@@ -231,7 +231,7 @@ export function TeacherTutorialsScreen() {
           <p className="mt-1 text-xs text-muted">Teacher: {item.teacher_display_name} · MCT ID: {item.teacher_clinic_id} · Mathematics Clinic Teacher</p>
           <p className="mt-1 text-xs text-muted">{dateValue(item.starts_at)} · exactly 60 minutes</p>
           <div className="mt-2 rounded-lg bg-mist p-2 text-xs leading-5">{item.disclaimer_text}</div>
-          {isParent && item.join_fee_minor != null && item.join_fee_minor > 0 && !item.join_fee_paid ? <Btn className="mt-2 w-full" tone="paper" disabled={busy || !item.student_user_id} onClick={() => void payJoinFee(item.id,item.student_user_id!)}>Pay student access fee ({item.join_fee_currency ?? item.currency_code})</Btn> : null}
+          {isParent && item.join_fee_minor != null && item.join_fee_minor > 0 && !item.join_fee_paid ? <Btn className="mt-2 w-full" tone="paper" disabled={busy || !item.student_user_id} onClick={() => void payJoinFee(item.id,item.student_user_id!)}>Pay student access fee ({item.currency_code})</Btn> : null}
           {isParent ? (!accepted ? <Btn className="mt-2 w-full" disabled={busy || !item.student_user_id} onClick={() => {
             setBusy(true); setMessage("");
             void invoke("accept_parent_disclaimer", { session_id: item.id, student_user_id: item.student_user_id })
