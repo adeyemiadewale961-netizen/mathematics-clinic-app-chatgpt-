@@ -97,8 +97,8 @@ export function TeacherTutorialsScreen() {
   const addStudents = async () => {
     setBusy(true); setMessage("");
     try {
-      const ids = studentIds.split(/[\\n,;]+/).map((x) => x.trim().toUpperCase()).filter(Boolean);
-      const result = await invoke("add_students", { class_id: selectedClass, student_clinic_ids: ids });
+      const ids = studentIds.split(/[\\n,;]+/).map((x) => x.trim()).filter(Boolean);
+      const result = await invoke("add_students", { class_id: selectedClass, student_identifiers: ids });
       setMessage(result.invited_count + " student(s) invited successfully.");
       setStudentIds("");
       await refresh();
@@ -136,7 +136,7 @@ export function TeacherTutorialsScreen() {
         <p className="mt-2 text-xs text-muted">{(invitedByClass[item.id]??[]).length} invited student(s) · {item.currency==="NGN"?"₦"+(item.fee_kobo/100).toLocaleString("en-NG"):""}</p>
         {item.payment_status==="paid" && item.status==="scheduled" ? <Btn className="mt-2 w-full" tone="paper" onClick={() => setSelectedClass(item.id)}>Add or invite students</Btn> : item.payment_status==="awaiting_payment" ? <Btn className="mt-2 w-full" tone="paper" disabled={busy} onClick={() => void invoke("verify_payment",{class_id:item.id}).then(()=>refresh()).then(()=>setMessage("Payment checked.")).catch((error)=>setMessage(error.message))}>Verify payment</Btn> : null}
       </div>) : <p className="mt-2 text-sm text-muted">Your classes will appear here after scheduling.</p>}
-      {selectedClass ? <div className="mt-4 border-t border-line pt-3"><p className="font-semibold">Invite students to this class</p><p className="mt-1 text-xs text-muted">Enter student MCS Clinic IDs, separated by commas or new lines. Only active student accounts are accepted.</p><Area className="mt-2" rows={4} value={studentIds} onChange={(event) => setStudentIds(event.target.value)} placeholder={"MCS001, MCS002\\nMCS003"}/><Btn className="mt-2 w-full" disabled={busy || !studentIds.trim()} onClick={() => void addStudents()}>Invite students</Btn></div> : null}
+      {selectedClass ? <div className="mt-4 border-t border-line pt-3"><p className="font-semibold">Invite students to this class</p><p className="mt-1 text-xs text-muted">Enter student MCS Clinic IDs or registered phone numbers, separated by commas or new lines. Each entry must match exactly one active student account.</p><Area className="mt-2" rows={4} value={studentIds} onChange={(event) => setStudentIds(event.target.value)} placeholder={"MCS001, MCS002\\nMCS003"}/><Btn className="mt-2 w-full" disabled={busy || !studentIds.trim()} onClick={() => void addStudents()}>Invite students</Btn></div> : null}
     </Card> : null}
     {tab === "recordings" ? <Card>
       <div className="flex items-center gap-2"><Link2 className="size-4"/><p className="font-semibold">My tutorial recordings</p></div>
