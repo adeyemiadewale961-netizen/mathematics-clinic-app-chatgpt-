@@ -23,7 +23,8 @@ export function TeacherTutorialsScreen() {
   const me = useClinic((state) => state.me());
   const [tab, setTab] = useState<"schedule" | "classes" | "invited" | "guide">(me?.role === "student" || me?.role === "parent" ? "invited" : "schedule");
   const [teacher, setTeacher] = useState<{ clinicId: string; fullName: string; level: number } | null>(null);
-  const [enabled, setEnabled] = useState(false);\n  const [livekitReady, setLivekitReady] = useState(false);
+  const [enabled, setEnabled] = useState(false);
+  const [livekitReady, setLivekitReady] = useState(false);
   const [feeMinor, setFeeMinor] = useState<number | null>(null);
   const [sessions, setSessions] = useState<Session[]>([]);
   const [invites, setInvites] = useState<Invite[]>([]);
@@ -52,7 +53,8 @@ export function TeacherTutorialsScreen() {
     if (isTeacher) {
       const portal = await invoke("portal");
       setTeacher(portal.teacher);
-      setEnabled(Boolean(portal.enabled));\n      setLivekitReady(Boolean(portal.livekit_ready));
+      setEnabled(Boolean(portal.enabled));
+      setLivekitReady(Boolean(portal.livekit_ready));
       setFeeMinor(portal.fee_minor == null ? null : Number(portal.fee_minor));
     }
     const result = await invoke("list_sessions");
