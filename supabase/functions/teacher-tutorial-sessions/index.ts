@@ -1,0 +1,199 @@
+import { createClient } from "npm:@supabase/supabase-js@2";
+
+const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type", "Access-Control-Allow-Methods": "POST, OPTIONS" };
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { ...cors, "Content-Type": "application/json", "Cache-Control": "no-store" } });
+const clean = (value: unknown, max = 300) => String(value ?? "").replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, max);
+const b64url = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)).replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
+const encode = (value: unknown) => b64url(new TextEncoder().encode(JSON.stringify(value)));
+async function liveKitToken(key: string, secret: string, room: string, userId: string, name: string) {
+  const now = Math.floor(Date.now() / 1000);
+  const head = encode({ alg: "HS256", typ: "JWT" });
+  const payload = encode({
+    iss: key, sub: userId, name, nbf: now - 5, iat: now, exp: now + 600,
+    video: { roomJoin: true, room, canPublish: true, canSubscribe: true, canPublishData: true },
+  });
+  const unsigned = head + "." + payload;
+  const cryptoKey = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const signature = new Uint8Array(await crypto.subtle.sign("HMAC", cryptoKey, new TextEncoder().encode(unsigned)));
+  return unsigned + "." + b64url(signature);
+}
+
+Deno.serve(async (req: Request) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
+  if (req.method !== "POST") return json({ error: "POST required." }, 405);
+  const url = Deno.env.get("SUPABASE_URL") ?? "";
+  const anon = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
+  const service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+  const paystack = Deno.env.get("PAYSTACK_SECRET_KEY") ?? "";
+  if (!url || !anon || !service) return json({ error: "Tutorial service is not configured." }, 503);
+  const token = req.headers.get("Authorization")?.match(/^Bearer\s+(.+)$/i)?.[1];
+  if (!token) return json({ error: "Sign in first." }, 401);
+  const authClient = createClient(url, anon, { auth: { persistSession: false, autoRefreshToken: false } });
+  const { data: auth, error: authError } = await authClient.auth.getUser(token);
+  if (authError || !auth.user) return json({ error: "Your secure session has expired." }, 401);
+  const user = auth.user;
+  const admin = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } });
+  const teacherContext = async () => {
+    const { data: identity, error: identityError } = await admin.from("mc_clinic_auth_identities").select("clinic_id").eq("user_id", user.id).maybeSingle();
+    if (identityError) throw identityError;
+    if (!identity?.clinic_id) throw new Error("Your Clinic ID could not be verified.");
+    const { data: account, error: accountError } = await admin.from("mc_clinic_accounts").select("clinic_id,account_role,account_status,full_name").eq("clinic_id", identity.clinic_id).maybeSingle();
+    if (accountError) throw accountError;
+    if (!account || account.account_role !== "teacher" || account.account_status !== "active") throw new Error("An active teacher account is required.");
+    const { data: profile, error: profileError } = await admin.from("mc_teacher_profiles").select("status,approved_teaching_level").eq("user_id", user.id).maybeSingle();
+    if (profileError) throw profileError;
+    const level = Number(profile?.approved_teaching_level);
+    if (profile?.status !== "approved" || ![1,2,3].includes(level)) throw new Error("Only Director-approved teachers with one approved teaching level can schedule a class.");
+    return { clinicId: identity.clinic_id, fullName: String(account.full_name ?? "Mathematics Clinic Teacher"), level };
+  };
+  try {
+    const body = await req.json().catch(() => ({})) as Record<string, unknown>;
+    const action = clean(body.action, 40);
+
+    if (action === "portal") {
+      const teacher = await teacherContext();
+      const { data: settings, error } = await admin.from("mc_teacher_tutorial_live_settings").select("enabled,default_currency,disclaimer_version").eq("singleton", true).maybeSingle();
+      if (error) throw error;
+      const { data: price } = await admin.from("mc_service_prices").select("amount_minor,currency_code").eq("service_key", "teacher_tutorial_60m").eq("currency_code", "NGN").eq("country_code", "NG").eq("active", true).is("effective_until", null).maybeSingle();
+      return json({ ok: true, teacher, enabled: Boolean(settings?.enabled), fee_minor: price?.amount_minor ?? null, currency: price?.currency_code ?? "NGN" });
+    }
+
+    if (action === "create_session") {
+      const teacher = await teacherContext();
+      const { data: settings, error: settingsError } = await admin.from("mc_teacher_tutorial_live_settings").select("enabled").eq("singleton", true).maybeSingle();
+      if (settingsError) throw settingsError;
+      if (!settings?.enabled) return json({ error: "Teacher-organised live tutorials are paused by the Director." }, 409);
+      if (!paystack) return json({ error: "Paystack checkout is not configured. No session was created." }, 503);
+      if (!user.email) return json({ error: "Your account needs a verified email for the teacher platform-fee checkout." }, 409);
+      const title = clean(body.title, 120), topic = clean(body.topic, 180);
+      const level = Number(body.academic_level);
+      const startsAt = new Date(String(body.starts_at ?? ""));
+      if (title.length < 3 || topic.length < 2) return json({ error: "Enter a class title and topic." }, 400);
+      if (level !== teacher.level) return json({ error: "Your class must use your single Director-approved teaching level." }, 403);
+      if (!Number.isFinite(startsAt.getTime()) || startsAt.getTime() < Date.now() - 60_000) return json({ error: "Choose a valid start time. Classes may start immediately or at a future time." }, 400);
+      if (body.ownership_agreed !== true) return json({ error: "Accept the class recording and attribution agreement before payment." }, 400);
+      const { data: currency } = await admin.from("mc_currency_catalog").select("enabled,provider_supported").eq("currency_code", "NGN").maybeSingle();
+      if (!currency?.enabled || !currency.provider_supported) return json({ error: "Naira checkout is not enabled for this payment provider." }, 409);
+      const { data: price, error: priceError } = await admin.from("mc_service_prices").select("id,amount_minor").eq("service_key", "teacher_tutorial_60m").eq("currency_code", "NGN").eq("country_code", "NG").eq("active", true).is("effective_until", null).maybeSingle();
+      if (priceError || !price || !Number.isSafeInteger(Number(price.amount_minor)) || Number(price.amount_minor) < 1) return json({ error: "The Director has not configured a valid teacher tutorial price." }, 409);
+      const sessionId = crypto.randomUUID();
+      const reference = "MCTUT-" + crypto.randomUUID().replace(/-/g, "");
+      const room = "mctut-" + sessionId;
+      const endsAt = new Date(startsAt.getTime() + 60 * 60 * 1000).toISOString();
+      const attribution = teacher.fullName + " · " + teacher.clinicId + " · Mathematics Clinic Teacher";
+      const disclaimer = "This is a third-party lesson/tutorial. The official Mathematics Clinic lessons are the lessons produced by Mathematics Clinic and available inside the Mathematics Clinic app.";
+      const { error: insertError } = await admin.from("mc_teacher_tutorial_sessions").insert({
+        id: sessionId, teacher_user_id: user.id, teacher_clinic_id: teacher.clinicId, title, topic,
+        academic_level: level, starts_at: startsAt.toISOString(), ends_at: endsAt, duration_seconds: 3600,
+        price_id: price.id, amount_minor: price.amount_minor, currency_code: "NGN", payment_provider: "paystack",
+        payment_reference: reference, payment_status: "pending", session_status: "awaiting_payment",
+        livekit_room_name: room, teacher_display_name: teacher.fullName, attribution_label: attribution,
+        ownership_agreed_at: new Date().toISOString(), disclaimer_text: disclaimer,
+      });
+      if (insertError) throw insertError;
+      const checkout = await fetch("https://api.paystack.co/transaction/initialize", {
+        method: "POST", headers: { Authorization: "Bearer " + paystack, "Content-Type": "application/json" },
+        body: JSON.stringify({ email: user.email, amount: price.amount_minor, currency: "NGN", reference,
+          metadata: { service: "teacher_tutorial_60m", session_id: sessionId, teacher_clinic_id: teacher.clinicId } }),
+      });
+      const checkoutData = await checkout.json().catch(() => null);
+      if (!checkout.ok || checkoutData?.status !== true || !checkoutData?.data?.authorization_url) {
+        await admin.from("mc_teacher_tutorial_sessions").update({ payment_status: "failed", session_status: "cancelled" }).eq("id", sessionId);
+        return json({ error: "Paystack could not initialise checkout. No class access has been granted." }, 502);
+      }
+      return json({ ok: true, session_id: sessionId, reference, authorization_url: checkoutData.data.authorization_url, amount_minor: price.amount_minor, currency: "NGN", starts_at: startsAt.toISOString(), ends_at: endsAt });
+    }
+
+    if (action === "verify_payment") {
+      if (!paystack) return json({ error: "Paystack verification is not configured." }, 503);
+      const sessionId = clean(body.session_id, 64);
+      const { data: session, error } = await admin.from("mc_teacher_tutorial_sessions").select("id,teacher_user_id,payment_reference,amount_minor,currency_code,payment_status,session_status").eq("id", sessionId).maybeSingle();
+      if (error) throw error;
+      if (!session || session.teacher_user_id !== user.id) return json({ error: "Tutorial session not found." }, 404);
+      if (session.payment_status === "paid") return json({ ok: true, payment_status: "paid", session_status: session.session_status });
+      if (!session.payment_reference || session.payment_status !== "pending") return json({ error: "This session has no pending payment." }, 409);
+      const response = await fetch("https://api.paystack.co/transaction/verify/" + encodeURIComponent(session.payment_reference), { headers: { Authorization: "Bearer " + paystack } });
+      const verified = await response.json().catch(() => null);
+      if (!response.ok || verified?.status !== true || verified?.data?.status !== "success" ||
+          verified.data.reference !== session.payment_reference || verified.data.amount !== Number(session.amount_minor) ||
+          verified.data.currency !== session.currency_code) return json({ error: "Paystack has not confirmed the exact session payment. Access remains locked." }, 409);
+      const { error: updateError } = await admin.from("mc_teacher_tutorial_sessions").update({
+        payment_status: "paid", session_status: "scheduled", updated_at: new Date().toISOString(),
+      }).eq("id", session.id).eq("payment_status", "pending");
+      if (updateError) throw updateError;
+      return json({ ok: true, payment_status: "paid", session_status: "scheduled" });
+    }
+
+    if (action === "invite_students") {
+      const teacher = await teacherContext();
+      const sessionId = clean(body.session_id, 64);
+      const identifiers = Array.isArray(body.student_identifiers) ? [...new Set(body.student_identifiers.map((x) => clean(x, 40)).filter(Boolean))] : [];
+      if (!identifiers.length || identifiers.length > 100) return json({ error: "Enter 1–100 student MCS IDs." }, 400);
+      const { data: session, error: sessionError } = await admin.from("mc_teacher_tutorial_sessions").select("id,session_status,payment_status").eq("id", sessionId).eq("teacher_user_id", user.id).maybeSingle();
+      if (sessionError) throw sessionError;
+      if (!session || session.payment_status !== "paid" || !["scheduled","live"].includes(session.session_status)) return json({ error: "Only a paid and confirmed session can invite students." }, 409);
+      const ids = identifiers.map((x) => x.toUpperCase().replace(/\s+/g, ""));
+      if (ids.some((x) => !/^MCS[0-9]{2,8}$/.test(x))) return json({ error: "Use valid MCS student Clinic IDs only." }, 400);
+      const { data: accounts, error: accountError } = await admin.from("mc_clinic_accounts").select("clinic_id,account_role,account_status").in("clinic_id", ids);
+      if (accountError) throw accountError;
+      const valid = (accounts ?? []).filter((x) => x.account_role === "student" && x.account_status === "active");
+      if (valid.length !== ids.length) return json({ error: "One or more IDs are not active student accounts." }, 400);
+      const { data: identities, error: identityError } = await admin.from("mc_clinic_auth_identities").select("clinic_id,user_id").in("clinic_id", ids);
+      if (identityError) throw identityError;
+      const map = new Map((identities ?? []).map((x) => [x.clinic_id, x.user_id]));
+      if (ids.some((id) => !map.has(id))) return json({ error: "Every invited student must have a verified login." }, 409);
+      const rows = ids.map((id) => ({ session_id: sessionId, student_user_id: map.get(id), student_clinic_id: id }));
+      const { error: inviteError } = await admin.from("mc_teacher_tutorial_session_invites").upsert(rows, { onConflict: "session_id,student_user_id", ignoreDuplicates: true });
+      if (inviteError) throw inviteError;
+      return json({ ok: true, invited_count: rows.length });
+    }
+
+    if (action === "accept_disclaimer") {
+      const sessionId = clean(body.session_id, 64);
+      const { data: invite, error } = await admin.from("mc_teacher_tutorial_session_invites").select("id").eq("session_id", sessionId).eq("student_user_id", user.id).maybeSingle();
+      if (error) throw error;
+      if (!invite) return json({ error: "You are not invited to this tutorial." }, 403);
+      const { data: session, error: sessionError } = await admin.from("mc_teacher_tutorial_sessions").select("disclaimer_version,disclaimer_text").eq("id", sessionId).maybeSingle();
+      if (sessionError || !session) throw sessionError ?? new Error("Session not found.");
+      const { error: updateError } = await admin.from("mc_teacher_tutorial_session_invites").update({
+        disclaimer_accepted_at: new Date().toISOString(), disclaimer_version: "2026-12-27-v1", invite_status: "accepted",
+      }).eq("id", invite.id);
+      if (updateError) throw updateError;
+      await admin.from("mc_tutorial_join_events").insert({ session_id: sessionId, user_id: user.id, event_type: "disclaimer_accepted", event_details: { version: "2026-12-27-v1" } });
+      return json({ ok: true, disclaimer: session.disclaimer_text });
+    }
+
+    if (action === "join") {
+      const sessionId = clean(body.session_id, 64);
+      const { data: session, error } = await admin.from("mc_teacher_tutorial_sessions")
+        .select("id,teacher_user_id,starts_at,ends_at,payment_status,session_status,livekit_room_name,teacher_display_name,teacher_clinic_id,disclaimer_text")
+        .eq("id", sessionId).maybeSingle();
+      if (error) throw error;
+      if (!session || session.payment_status !== "paid" || !["scheduled","live"].includes(session.session_status)) return json({ error: "This paid tutorial is not available to join." }, 409);
+      const now = Date.now(), start = Date.parse(session.starts_at), end = Date.parse(session.ends_at ?? "");
+      if (!Number.isFinite(start) || !Number.isFinite(end) || now < start || now >= end) return json({ error: "The tutorial is available only during its scheduled 60-minute window." }, 409);
+      let displayName = "Student";
+      if (session.teacher_user_id === user.id) {
+        displayName = session.teacher_display_name + " · " + session.teacher_clinic_id;
+        await admin.from("mc_teacher_tutorial_sessions").update({ session_status: "live", live_started_at: session.live_started_at ?? new Date().toISOString() }).eq("id", session.id);
+      } else {
+        const { data: invite, error: inviteError } = await admin.from("mc_teacher_tutorial_session_invites")
+          .select("id,disclaimer_accepted_at,student_clinic_id").eq("session_id", session.id).eq("student_user_id", user.id).maybeSingle();
+        if (inviteError) throw inviteError;
+        if (!invite || !invite.disclaimer_accepted_at) return json({ error: "Accept the third-party tutorial disclaimer before joining." }, 403);
+        displayName = invite.student_clinic_id;
+      }
+      const key = Deno.env.get("LIVEKIT_API_KEY") ?? "";
+      const secret = Deno.env.get("LIVEKIT_API_SECRET") ?? "";
+      const livekitUrl = Deno.env.get("LIVEKIT_URL") ?? "";
+      if (!key || !secret || !livekitUrl) return json({ error: "Live classroom credentials are not configured yet. Your payment is safe, but joining is not enabled." }, 503);
+      const accessToken = await liveKitToken(key, secret, session.livekit_room_name, user.id, displayName);
+      await admin.from("mc_tutorial_join_events").insert({ session_id: session.id, user_id: user.id, event_type: "token_issued" });
+      return json({ ok: true, url: livekitUrl, token: accessToken, room: session.livekit_room_name, expires_in: 600, disclaimer: session.disclaimer_text });
+    }
+
+    return json({ error: "Unknown tutorial action." }, 400);
+  } catch (error) {
+    return json({ error: error instanceof Error ? error.message : "Tutorial request failed." }, 400);
+  }
+});
