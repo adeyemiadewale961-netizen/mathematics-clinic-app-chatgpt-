@@ -147,7 +147,7 @@ create table if not exists public.mc_teacher_tutorial_sessions (
   academic_level smallint not null check (academic_level between 1 and 3),
   starts_at timestamptz not null,
   duration_seconds integer not null default 3600 check (duration_seconds = 3600),
-  ends_at timestamptz generated always as (starts_at + interval '60 minutes') stored,
+  ends_at timestamptz not null,
   price_id uuid references public.mc_service_prices(id) on delete restrict,
   amount_minor bigint not null check (amount_minor >= 0),
   currency_code text not null references public.mc_currency_catalog(currency_code),
@@ -169,6 +169,21 @@ create table if not exists public.mc_teacher_tutorial_sessions (
   updated_at timestamptz not null default now(),
   constraint mc_tutorial_session_start_future check (starts_at > created_at - interval '1 minute')
 );
+create or replace function public.mc_set_tutorial_session_end()
+returns trigger language plpgsql set search_path = public as $
+begin
+  if new.duration_seconds <> 3600 then
+    raise exception 'Teacher tutorial sessions must be exactly 60 minutes';
+  end if;
+  new.ends_at := new.starts_at + interval '60 minutes';
+  return new;
+end;
+$;
+drop trigger if exists mc_tutorial_session_end_trigger on public.mc_teacher_tutorial_sessions;
+create trigger mc_tutorial_session_end_trigger
+before insert or update of starts_at,duration_seconds on public.mc_teacher_tutorial_sessions
+for each row execute function public.mc_set_tutorial_session_end();
+
 create index if not exists mc_teacher_tutorial_sessions_teacher_idx on public.mc_teacher_tutorial_sessions(teacher_user_id,starts_at desc);
 create index if not exists mc_teacher_tutorial_sessions_schedule_idx on public.mc_teacher_tutorial_sessions(session_status,starts_at);
 
