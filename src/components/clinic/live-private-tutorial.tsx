@@ -10,6 +10,7 @@ type Child = { user_id: string; full_name: string; academic_level: number | null
 export function LivePrivateTutorialScreen() {
   const me = useClinic((state) => state.me());
   const [question, setQuestion] = useState("");
+  const [lessonType, setLessonType] = useState<"online" | "home">("online");
   const [level, setLevel] = useState<1 | 2 | 3>(me?.level ?? 1);
   const [price, setPrice] = useState<Price | null>(null);
   const [children, setChildren] = useState<Child[]>([]);
@@ -53,6 +54,7 @@ export function LivePrivateTutorialScreen() {
   const amount = price ? `₦${(price.amount_kobo / 100).toLocaleString("en-NG")}` : "Price unavailable";
   const submit = async () => {
     if (!supabase || !question.trim()) return;
+    if (lessonType !== "online") { setMessage("Home lessons are temporarily unavailable. Please select an online lesson."); return; }
     if (!ordersOpen) { setMessage("Live Private Tutorial booking and checkout are not open yet. No booking or payment has been created."); return; }
     if (!consent) { setMessage("Confirm that you are an adult or have parent/guardian permission before continuing."); return; }
     if (me?.role === "parent" && !learnerId) { setMessage("Link a child account before booking on a child's behalf."); return; }
@@ -96,6 +98,7 @@ export function LivePrivateTutorialScreen() {
         <div className="flex items-center gap-2"><CalendarClock className="size-5 text-clinic"/><h3 className="font-semibold">Request a private session</h3></div>
         <p className="mt-1 text-xs text-muted">Describe the topic or question you need help with. A tutor will use it to prepare for your session.</p>
         <Area className="mt-3" rows={5} value={question} onChange={(event) => setQuestion(event.target.value)} placeholder="Enter the mathematics topic or question you want the tutor to teach…" aria-label="Live tutorial topic or question"/>
+        <label className="mt-3 block text-sm font-semibold">Lesson type<select className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-3" value={lessonType} onChange={(event) => setLessonType(event.target.value as "online" | "home")} aria-label="Choose lesson type"><option value="online">Online lesson · Available</option><option value="home" disabled>Home lesson · Temporarily unavailable</option></select><span className="mt-1 block text-xs font-normal text-muted">Home lessons are switched off for now. Online lessons are the only option currently available.</span></label>
         <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
           <label className="text-xs font-semibold">First preferred date and time<Field type="datetime-local" value={slotOne} onChange={(event) => setSlotOne(event.target.value)} aria-label="First preferred tutorial time"/></label>
           <label className="text-xs font-semibold">Second preferred date and time<Field type="datetime-local" value={slotTwo} onChange={(event) => setSlotTwo(event.target.value)} aria-label="Second preferred tutorial time"/></label>
