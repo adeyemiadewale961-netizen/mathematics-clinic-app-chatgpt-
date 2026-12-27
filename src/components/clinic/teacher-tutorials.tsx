@@ -9,6 +9,7 @@ type Session = {
   amount_minor?: number; currency_code?: string; payment_status: string; session_status: string;
   teacher_display_name?: string; attribution_label?: string; disclaimer_text?: string; student_user_id?: string; student_clinic_id?: string; parent_accepted?: boolean;
 };
+type CurrencyOption = { currency_code: string; currency_name: string; minor_unit: number; price_minor: number | null };
 type Invite = { id?: string; session_id: string; student_clinic_id?: string; invite_status: string; disclaimer_accepted_at?: string | null };
 
 const levelLabel = (level: number) => level === 1 ? "Primary School" : level === 2 ? "JSS 1–3" : "SS 1–3";
@@ -26,6 +27,8 @@ export function TeacherTutorialsScreen() {
   const [enabled, setEnabled] = useState(false);
   const [livekitReady, setLivekitReady] = useState(false);
   const [feeMinor, setFeeMinor] = useState<number | null>(null);
+  const [currencies, setCurrencies] = useState<CurrencyOption[]>([]);
+  const [currencyCode, setCurrencyCode] = useState("NGN");
   const [sessions, setSessions] = useState<Session[]>([]);
   const [invites, setInvites] = useState<Invite[]>([]);
   const [title, setTitle] = useState("");
@@ -55,12 +58,15 @@ export function TeacherTutorialsScreen() {
       setTeacher(portal.teacher);
       setEnabled(Boolean(portal.enabled));
       setLivekitReady(Boolean(portal.livekit_ready));
-      setFeeMinor(portal.fee_minor == null ? null : Number(portal.fee_minor));
+      const available = (portal.currencies ?? []) as CurrencyOption[];
+      setCurrencies(available);
+      const selected = available.find((item) => item.currency_code === currencyCode) ?? available.find((item) => item.currency_code === "NGN") ?? available[0];
+      if (selected) { setCurrencyCode(selected.currency_code); setFeeMinor(selected.price_minor == null ? null : Number(selected.price_minor)); } else setFeeMinor(null);
     }
     const result = await invoke("list_sessions");
     setSessions(result.sessions ?? []);
     setInvites(result.invites ?? []);
-  }, [invoke, isTeacher]);
+  }, [invoke, isTeacher, currencyCode]);
 
   useEffect(() => {
     if (!isTeacher && !isStudent && !isParent) return;
@@ -96,7 +102,7 @@ export function TeacherTutorialsScreen() {
     try {
       const result = await invoke("create_session", {
         title, topic, academic_level: teacher?.level,
-        starts_at: new Date(startsAt).toISOString(), ownership_agreed: ownershipAgreed,
+        starts_at: new Date(startsAt).toISOString(), ownership_agreed: ownershipAgreed, currency_code: currencyCode, country_code: "NG",
         return_url: window.location.origin + window.location.pathname,
       });
       window.location.assign(result.authorization_url);
@@ -138,7 +144,8 @@ export function TeacherTutorialsScreen() {
     finally { setBusy(false); }
   };
 
-  const feeText = feeMinor == null ? "Price not configured" : "₦" + (feeMinor / 100).toLocaleString("en-NG");
+  const selectedCurrency = currencies.find((item) => item.currency_code === currencyCode);
+  const feeText = feeMinor == null || !selectedCurrency ? "Price not configured" : new Intl.NumberFormat(undefined, { style: "currency", currency: currencyCode, minimumFractionDigits: selectedCurrency.minor_unit, maximumFractionDigits: selectedCurrency.minor_unit }).format(feeMinor / Math.pow(10, selectedCurrency.minor_unit));
 
   return <div className="space-y-3">
     <div className="flex items-center gap-2"><Video className="size-6 text-clinic"/><div><h2 className="font-display text-3xl text-navy">{isTeacher ? "My Tutorials" : isParent ? "Tutorial approvals" : "Live Invited Tutorials"}</h2><p className="text-xs text-muted">{isTeacher ? "Organise a paid 60-minute live class at a time you choose." : isParent ? "Review and acknowledge your linked child’s invited teacher tutorials." : "Teacher-led third-party tutorials you have been invited to attend."}</p></div></div>
@@ -153,6 +160,12 @@ export function TeacherTutorialsScreen() {
         <label className="mt-3 block text-sm font-semibold">Class title<Field className="mt-1" value={title} onChange={(event) => setTitle(event.target.value)} placeholder="e.g. Algebra revision live class"/></label>
         <label className="mt-3 block text-sm font-semibold">Topic<Field className="mt-1" value={topic} onChange={(event) => setTopic(event.target.value)} placeholder="Enter the topic you are approved and competent to teach"/></label>
         <label className="mt-3 block text-sm font-semibold">Start date and time<Field className="mt-1" type="datetime-local" value={startsAt} onChange={(event) => setStartsAt(event.target.value)}/></label>
+        {currencies.length > 1 ? <label className="mt-3 block text-sm font-semibold">Checkout currency
+          <select className="mt-1 w-full rounded-xl border border-line bg-card p-3 text-sm" value={currencyCode} onChange={(event) => {
+            const next = currencies.find((item) => item.currency_code === event.target.value);
+            setCurrencyCode(event.target.value); setFeeMinor(next?.price_minor == null ? null : Number(next.price_minor));
+          }}>{currencies.map((item) => <option key={item.currency_code} value={item.currency_code}>{item.currency_code} — {item.currency_name}</option>)}</select>
+        </label> : null}
         <div className="mt-3 rounded-xl border border-clinic/30 p-3"><div className="flex items-center justify-between"><span className="text-sm font-semibold">Teacher platform fee · 60 minutes</span><strong className="text-lg">{feeText}</strong></div><p className="mt-1 text-xs text-muted">Paid once by the teacher for this class, regardless of the number of invited students. Payment verification is automatic; no Director payment confirmation is required.</p></div>
         <label className="mt-3 flex items-start gap-2 text-xs text-muted"><input className="mt-0.5" type="checkbox" checked={ownershipAgreed} onChange={(event) => setOwnershipAgreed(event.target.checked)}/><span>I agree that class recordings must retain my full name, MCT Clinic ID and “Mathematics Clinic Teacher” attribution. I authorise Mathematics Clinic to access, review, store and manage the recording under its publishing and safeguarding rules.</span></label>
         <Btn className="mt-2 w-full" disabled={busy || !enabled || !teacher || title.trim().length<3 || topic.trim().length<2 || !startsAt || !ownershipAgreed || feeMinor==null} onClick={() => void createSession()}>Continue to secure Paystack checkout</Btn>
