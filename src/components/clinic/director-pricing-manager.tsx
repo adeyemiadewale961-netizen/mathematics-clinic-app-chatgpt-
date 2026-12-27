@@ -6,6 +6,7 @@ import { supabase } from "@/lib/auth/supabase-client";
 type Currency = { currency_code: string; currency_name: string; minor_unit: number; enabled: boolean; provider_supported: boolean; provider_notes: string | null };
 type Service = { service_key: string; display_name: string; description: string; billing_unit: string; active: boolean };
 type Price = { id: string; service_key: string; currency_code: string; country_code: string | null; amount_minor: number; active: boolean; created_at: string };
+type Audit = { id: number; action: string; service_key: string | null; currency_code: string | null; country_code: string | null; old_amount_minor: number | null; new_amount_minor: number | null; created_at: string };
 
 const formatAmount = (amount: number, currency: string, digits: number) => new Intl.NumberFormat(undefined, {
   style: "currency", currency, minimumFractionDigits: digits, maximumFractionDigits: digits,
@@ -14,7 +15,13 @@ const formatAmount = (amount: number, currency: string, digits: number) => new I
 export function DirectorPricingManager() {
   const [currencies, setCurrencies] = useState<Currency[]>([]);
   const [services, setServices] = useState<Service[]>([]);
-  const [prices, setPrices] = useState<Price[]>([]);\n  const [tutorialsEnabled, setTutorialsEnabled] = useState(false);
+  const [prices, setPrices] = useState<Price[]>([]);
+  const [tutorialsEnabled, setTutorialsEnabled] = useState(false);
+  const [isGlobalDirector, setIsGlobalDirector] = useState(false);
+  const [audit, setAudit] = useState<Audit[]>([]);
+  const [delegateUserId, setDelegateUserId] = useState("");
+  const [delegateCountries, setDelegateCountries] = useState("NG");
+  const [delegateGlobal, setDelegateGlobal] = useState(false);
   const [serviceKey, setServiceKey] = useState("teacher_tutorial_60m");
   const [currencyCode, setCurrencyCode] = useState("NGN");
   const [countryCode, setCountryCode] = useState("NG");
@@ -35,7 +42,13 @@ export function DirectorPricingManager() {
     const data = await invoke("catalog");
     setCurrencies(data.currencies ?? []);
     setServices(data.services ?? []);
-    setPrices(data.prices ?? []);\n    setTutorialsEnabled(Boolean(data.tutorials_enabled));
+    setPrices(data.prices ?? []);
+    setTutorialsEnabled(Boolean(data.tutorials_enabled));
+    setIsGlobalDirector(Boolean(data.is_global_director));
+    if (data.is_global_director) {
+      const history = await invoke("audit");
+      setAudit(history.audit ?? []);
+    }
   }, [invoke]);
 
   useEffect(() => { void refresh().catch((error) => setMessage(error.message)); }, [refresh]);
@@ -47,8 +60,21 @@ export function DirectorPricingManager() {
     try {
       const result = await invoke("set_tutorials_enabled", { enabled });
       setTutorialsEnabled(Boolean(result.enabled));
-      setMessage(enabled ? "Teacher-organised tutorials are enabled. Payments and LiveKit access still require the secure session service to be completed." : "Teacher-organised tutorials are paused.");
+      setMessage(enabled ? "Teacher tutorials enabled." : "Teacher tutorials paused.");
     } catch (error) { setMessage(error instanceof Error ? error.message : "Tutorial setting could not be changed."); }
+    finally { setBusy(false); }
+  };
+
+  const grantEditor = async () => {
+    const userId = delegateUserId.trim();
+    const countries = delegateCountries.split(/[ ,;]+/).map((value) => value.trim().toUpperCase()).filter(Boolean);
+    setBusy(true); setMessage("");
+    try {
+      await invoke("grant_editor", { user_id: userId, country_codes: countries, can_edit_global: delegateGlobal, enabled: true });
+      setMessage("Pricing permissions delegated and audited.");
+      setDelegateUserId(""); setDelegateGlobal(false);
+      await refresh();
+    } catch (error) { setMessage(error instanceof Error ? error.message : "Pricing delegation failed."); }
     finally { setBusy(false); }
   };
 
@@ -80,6 +106,14 @@ export function DirectorPricingManager() {
       <div className="flex items-center gap-2 font-semibold text-clinic"><ShieldCheck size={15}/> Director-controlled pricing</div>
       Set each currency amount independently. A currency is not available for checkout merely because a price exists; payment-provider support must be verified and enabled separately.
     </div>
+    {isGlobalDirector ? <div className="mt-4 border-t border-line pt-3">
+      <p className="text-sm font-semibold">Delegate pricing permissions</p>
+      <p className="mt-1 text-xs text-muted">Enter the authorised staff/other Director account UUID. Restrict the editor to country codes, or explicitly grant global pricing access.</p>
+      <Field className="mt-2" value={delegateUserId} onChange={(event) => setDelegateUserId(event.target.value)} placeholder="Staff account user UUID"/>
+      <Field className="mt-2" value={delegateCountries} onChange={(event) => setDelegateCountries(event.target.value)} placeholder="NG, GH, KE"/>
+      <label className="mt-2 flex items-center gap-2 text-xs"><input type="checkbox" checked={delegateGlobal} onChange={(event) => setDelegateGlobal(event.target.checked)}/> Allow global pricing edits</label>
+      <Btn className="mt-2 w-full" tone="paper" disabled={busy || !delegateUserId.trim()} onClick={() => void grantEditor()}>Grant pricing permissions</Btn>
+    </div> : null}
     <label className="mt-3 block text-sm font-semibold">Service
       <select className="mt-1 w-full rounded-xl border border-line bg-card p-3 text-sm" value={serviceKey} onChange={(event) => setServiceKey(event.target.value)}>
         {services.map((item) => <option key={item.service_key} value={item.service_key}>{item.display_name}</option>)}
@@ -104,6 +138,15 @@ export function DirectorPricingManager() {
       <div className="flex items-center justify-between"><p className="text-sm font-semibold">Current configured prices</p><button type="button" className="text-xs font-semibold text-clinic" onClick={() => void refresh().catch((error) => setMessage(error.message))}><RefreshCw size={13} className="inline"/> Refresh</button></div>
       {selectedPrices.length ? selectedPrices.map((item) => <div key={item.id} className="mt-2 flex items-center justify-between rounded-lg bg-mist p-2 text-sm"><span>{item.country_code ?? "Global"} · {item.currency_code}</span><strong>{formatAmount(item.amount_minor,item.currency_code,digits)}</strong></div>) : <p className="mt-2 text-xs text-muted">No active price for this service and currency yet.</p>}
     </div>
+    {isGlobalDirector ? <div className="mt-4 border-t border-line pt-3">
+      <p className="text-sm font-semibold">Recent pricing audit history</p>
+      {audit.slice(0,8).map((entry) => <div key={entry.id} className="mt-2 rounded-lg bg-mist p-2 text-xs">
+        <div className="flex items-center justify-between gap-2"><strong>{entry.action.replaceAll("_"," ")}</strong><span>{new Date(entry.created_at).toLocaleString()}</span></div>
+        <p className="mt-1 text-muted">{entry.service_key ?? "Clinic settings"} · {entry.country_code ?? "Global"} {entry.currency_code ?? ""}</p>
+        {entry.new_amount_minor != null ? <p className="mt-1 text-muted">Old: {entry.old_amount_minor ?? "—"} minor units · New: {entry.new_amount_minor} minor units</p> : null}
+      </div>)}
+      {!audit.length ? <p className="mt-2 text-xs text-muted">No pricing changes recorded yet.</p> : null}
+    </div> : null}
     {message ? <p role="status" className="mt-3 rounded-lg bg-mist p-2 text-xs">{message}</p> : null}
   </Card>;
 }
