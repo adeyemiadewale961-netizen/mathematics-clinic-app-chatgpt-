@@ -94,7 +94,7 @@ export function PhoneLiveStudio() {
   const recorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
   const channelRef = useRef<ReturnType<NonNullable<typeof supabase>["channel"]> | null>(null);
-  const liveChannelRef = useRef<ReturnType<NonNullable<typeof supabase>["channel"]> | null>(null);
+  const liveRoomRef = useRef<ReturnType<NonNullable<typeof supabase>["channel"]> | null>(null);
   const liveRoomRef = useRef<any>(null);
   const liveTracksRef = useRef<MediaStreamTrack[]>([]);
   const stateRef = useRef(state);
@@ -164,7 +164,7 @@ export function PhoneLiveStudio() {
   };
 
   const stopCamera = useCallback(() => {
-    if (liveChannelRef.current) void stopPhoneLive();
+    if (liveRoomRef.current) void stopPhoneLive();
     streamRef.current?.getTracks().forEach(track => track.stop());
     streamRef.current = null;
     if (videoRef.current) videoRef.current.srcObject = null;
@@ -404,7 +404,7 @@ export function PhoneLiveStudio() {
   }, [recording]);
 
   useEffect(() => () => {
-    if (liveChannelRef.current) void stopPhoneLive();
+    if (liveRoomRef.current) void stopPhoneLive();
     streamRef.current?.getTracks().forEach(t=>t.stop());
     canvasStreamRef.current?.getTracks().forEach(t=>t.stop());
     if (audioContextRef.current) void audioContextRef.current.close();
@@ -515,11 +515,11 @@ export function PhoneLiveStudio() {
     <canvas ref={canvasRef} width={1280} height={720} className="mt-3 w-full rounded-xl bg-black" />
     <audio ref={musicRef} loop preload="metadata" />
     <p role="status" className="mt-2 text-xs text-muted">{notice}</p>
-    {liveCode ? <div className="mt-2 rounded-xl border border-clinic bg-mist p-3"><p className="text-sm font-bold text-clinic">LIVE CLASSROOM · {liveViewers} viewer(s)</p><p className="mt-1 text-2xl font-black tracking-[0.2em]">{liveCode}</p><p className="mt-1 text-xs text-muted">{liveStatus}. Share this code only with signed-in Mathematics Clinic members. Direct phone-to-phone connection; audience size is limited by your upload speed.</p></div> : null}
+    {liveCode ? <div className="mt-2 rounded-xl border border-clinic bg-mist p-3"><p className="text-sm font-bold text-clinic">LIVE CLASSROOM · {liveViewers} viewer(s)</p><p className="mt-1 text-2xl font-black tracking-[0.2em]">{liveCode}</p><p className="mt-1 text-xs text-muted">{liveStatus}. Share this code only with signed-in Mathematics Clinic members. LiveKit cloud classroom. The free plan allows up to 100 total project connections, including the host, subject to monthly usage limits.</p></div> : null}
     <div className="mt-3 flex flex-wrap gap-2">
       {role==="host" ? <button className={button} disabled={busy} onClick={()=>state.cameraOn?stopCamera():void startCamera()}>{busy?"Opening camera…":state.cameraOn?"Stop camera":"Start camera & microphone"}</button> : <button className={button} onClick={()=>setRole("host")}>Leave remote mode</button>}
       {role==="host"&&state.cameraOn?<button className={button} onClick={()=>void switchCamera()}>Switch front/back</button>:null}
-      {role==="host"&&state.cameraOn?<button className={button+" bg-clinic text-white"} onClick={()=>liveChannelRef.current?void stopPhoneLive():void startPhoneLive()}>{liveChannelRef.current?"Stop phone live":"Start phone live"}</button>:null}
+      {role==="host"&&state.cameraOn?<button className={button+" bg-clinic text-white"} onClick={()=>liveRoomRef.current?void stopPhoneLive():void startPhoneLive()}>{liveRoomRef.current?"Stop phone live":"Start phone live"}</button>:null}
       {role==="host"&&slides.length>0?<button className={button} onClick={()=>setSlideOn(true)}>SHOW selected slide</button>:null}
       {role==="host"&&slideOn?<button className={button} onClick={()=>setSlideOn(false)}>RETURN TO CAMERA</button>:null}
       <button className={button} onClick={()=>updateState({micMuted:!state.micMuted})}>{state.micMuted?"Unmute microphone":"Mute microphone"}</button>
