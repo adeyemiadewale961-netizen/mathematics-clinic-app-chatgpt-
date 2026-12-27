@@ -225,17 +225,36 @@ Deno.serve(async (req: Request) => {
       const { data: session, error: sessionError } = await admin.from("mc_teacher_tutorial_sessions").select("id,session_status,payment_status").eq("id", sessionId).eq("teacher_user_id", user.id).maybeSingle();
       if (sessionError) throw sessionError;
       if (!session || session.payment_status !== "paid" || !["scheduled","live"].includes(session.session_status)) return json({ error: "Only a paid and confirmed session can invite students." }, 409);
-      const ids = identifiers.map((x) => x.toUpperCase().replace(/\s+/g, ""));
-      if (ids.some((x) => !/^MCS[0-9]{2,8}$/.test(x))) return json({ error: "Use valid MCS student Clinic IDs only." }, 400);
-      const { data: accounts, error: accountError } = await admin.from("mc_clinic_accounts").select("clinic_id,account_role,account_status").in("clinic_id", ids);
-      if (accountError) throw accountError;
-      const valid = (accounts ?? []).filter((x) => x.account_role === "student" && x.account_status === "active");
-      if (valid.length !== ids.length) return json({ error: "One or more IDs are not active student accounts." }, 400);
-      const { data: identities, error: identityError } = await admin.from("mc_clinic_auth_identities").select("clinic_id,user_id").in("clinic_id", ids);
+      const ids: string[] = [];
+      const unresolved: string[] = [];
+      for (const identifier of identifiers) {
+        const normalized = identifier.toUpperCase().replace(/\s+/g, "");
+        let matches: Array<{ clinic_id: string; account_role: string; account_status: string }> = [];
+        if (/^MCS[0-9]{2,8}$/.test(normalized)) {
+          const { data, error } = await admin.from("mc_clinic_accounts")
+            .select("clinic_id,account_role,account_status").eq("clinic_id", normalized);
+          if (error) throw error;
+          matches = data ?? [];
+        } else {
+          const digits = identifier.replace(/[^0-9]/g, "");
+          if (digits.length < 10 || digits.length > 15) { unresolved.push(identifier); continue; }
+          const { data, error } = await admin.from("mc_clinic_accounts")
+            .select("clinic_id,account_role,account_status").ilike("phone", "%" + digits.slice(-10));
+          if (error) throw error;
+          matches = data ?? [];
+        }
+        if (matches.length !== 1 || matches[0].account_role !== "student" || matches[0].account_status !== "active") {
+          unresolved.push(identifier); continue;
+        }
+        ids.push(matches[0].clinic_id);
+      }
+      if (unresolved.length) return json({ error: "Could not uniquely verify these active student accounts: " + unresolved.join(", ") }, 400);
+      const uniqueIds = [...new Set(ids)];
+      const { data: identities, error: identityError } = await admin.from("mc_clinic_auth_identities").select("clinic_id,user_id").in("clinic_id", uniqueIds);
       if (identityError) throw identityError;
       const map = new Map((identities ?? []).map((x) => [x.clinic_id, x.user_id]));
-      if (ids.some((id) => !map.has(id))) return json({ error: "Every invited student must have a verified login." }, 409);
-      const rows = ids.map((id) => ({ session_id: sessionId, student_user_id: map.get(id), student_clinic_id: id }));
+      if (uniqueIds.some((id) => !map.has(id))) return json({ error: "Every invited student must have a verified login." }, 409);
+      const rows = uniqueIds.map((id) => ({ session_id: sessionId, student_user_id: map.get(id), student_clinic_id: id }));
       const { error: inviteError } = await admin.from("mc_teacher_tutorial_session_invites").upsert(rows, { onConflict: "session_id,student_user_id", ignoreDuplicates: true });
       if (inviteError) throw inviteError;
       return json({ ok: true, invited_count: rows.length });
