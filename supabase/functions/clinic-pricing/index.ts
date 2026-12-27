@@ -94,6 +94,52 @@ Deno.serve(async (req: Request) => {
     return reply({ ok: true, currencies: currencies.data, services: services.data, prices: prices.data, tutorials_enabled: Boolean(tutorialSettings.data?.enabled), livekit_ready: livekitReady, can_edit_global: canEditGlobal, is_global_director: isDirector, editable_countries: isDirector || canEditGlobal ? ["*"] : delegated?.country_codes ?? [] });
   }
 
+  if (action === "pending_teacher_applications") {
+    if (!isDirector) return reply({ error: "Only the Global Director can review teacher applications." }, 403);
+    const { data, error } = await admin.from("mc_teacher_profiles")
+      .select("user_id,display_name,qualification,subjects,highest_degree,course_of_study,teacher_type,state_of_residence,years_experience,strength_topics,weak_topics,requested_teaching_level,reference_id,teaches_mathematics,solve_difficult_questions_opt_in,lapel_microphone_owned,cv_document_path,supporting_document_paths,application_submitted_at")
+      .eq("status", "pending").order("application_submitted_at", { ascending: true }).limit(100);
+    if (error) return reply({ error: "Pending teacher applications could not be loaded." }, 503);
+    const ids = (data ?? []).map((item) => item.user_id);
+    const { data: identities, error: identityError } = ids.length ? await admin.from("mc_clinic_auth_identities")
+      .select("user_id,clinic_id").in("user_id", ids) : { data: [], error: null };
+    if (identityError) return reply({ error: "Teacher Clinic IDs could not be loaded." }, 503);
+    const clinicIds = (identities ?? []).map((item) => item.clinic_id);
+    const { data: accounts, error: accountError } = clinicIds.length ? await admin.from("mc_clinic_accounts")
+      .select("clinic_id,full_name").in("clinic_id", clinicIds) : { data: [], error: null };
+    if (accountError) return reply({ error: "Teacher account names could not be loaded." }, 503);
+    return reply({ ok: true, applications: (data ?? []).map((item) => ({
+      ...item, clinic_id: identities?.find((identity) => identity.user_id === item.user_id)?.clinic_id ?? "",
+      full_name: accounts?.find((account) => account.clinic_id === identities?.find((identity) => identity.user_id === item.user_id)?.clinic_id)?.full_name ?? item.display_name,
+    })) });
+  }
+
+  if (action === "review_teacher_application") {
+    if (!isDirector) return reply({ error: "Only the Global Director can approve teacher applications." }, 403);
+    const teacherId = String(body.teacher_user_id ?? "");
+    const decision = body.decision === "approve" ? "approve" : body.decision === "reject" ? "reject" : "";
+    const level = Number(body.approved_level);
+    if (!/^[0-9a-f-]{36}$/i.test(teacherId) || !decision || (decision === "approve" && ![1,2,3].includes(level))) {
+      return reply({ error: "Choose a valid teacher application, decision and one approved teaching level." }, 400);
+    }
+    const { data: profile, error: profileError } = await admin.from("mc_teacher_profiles")
+      .select("status,requested_teaching_level,reference_id").eq("user_id", teacherId).maybeSingle();
+    if (profileError || !profile || profile.status !== "pending") return reply({ error: "This teacher application is no longer pending." }, 409);
+    const referenceId = profile.reference_id || "MCT-REF-" + crypto.randomUUID().replace(/-/g, "").slice(0,10).toUpperCase();
+    const { error } = await admin.from("mc_teacher_profiles").update({
+      status: decision === "approve" ? "approved" : "rejected",
+      approved_teaching_level: decision === "approve" ? level : null,
+      approved_by: actorId, approved_at: new Date().toISOString(), reference_id: referenceId,
+      updated_at: new Date().toISOString(),
+    }).eq("user_id", teacherId).eq("status", "pending");
+    if (error) return reply({ error: "Teacher application decision could not be saved." }, 503);
+    await admin.from("mc_pricing_audit_log").insert({
+      actor_user_id: actorId, action: "review_teacher_application", target_user_id: teacherId,
+      details: { decision, approved_level: decision === "approve" ? level : null, reference_id: referenceId },
+    });
+    return reply({ ok: true, decision, approved_level: decision === "approve" ? level : null, reference_id: referenceId });
+  }
+
   if (action === "unassigned_teacher_levels") {
     if (!isDirector) return reply({ error: "Only the Global Director can assign initial teaching levels." }, 403);
     const { data, error } = await admin.from("mc_teacher_profiles")
