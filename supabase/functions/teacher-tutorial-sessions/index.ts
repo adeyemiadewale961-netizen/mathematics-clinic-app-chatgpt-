@@ -55,7 +55,7 @@ Deno.serve(async (req: Request) => {
       const { data: settings, error } = await admin.from("mc_teacher_tutorial_live_settings").select("enabled,default_currency,disclaimer_version").eq("singleton", true).maybeSingle();
       if (error) throw error;
       const { data: price } = await admin.from("mc_service_prices").select("amount_minor,currency_code").eq("service_key", "teacher_tutorial_60m").eq("currency_code", "NGN").eq("country_code", "NG").eq("active", true).is("effective_until", null).maybeSingle();
-      return json({ ok: true, teacher, enabled: Boolean(settings?.enabled), fee_minor: price?.amount_minor ?? null, currency: price?.currency_code ?? "NGN" });
+      const livekitReady = Boolean(Deno.env.get("LIVEKIT_API_KEY") && Deno.env.get("LIVEKIT_API_SECRET") && Deno.env.get("LIVEKIT_URL") && Deno.env.get("LIVEKIT_WEB_CLIENT_READY") === "true");\n      return json({ ok: true, teacher, enabled: Boolean(settings?.enabled) && livekitReady, livekit_ready: livekitReady, fee_minor: price?.amount_minor ?? null, currency: price?.currency_code ?? "NGN" });
     }
 
     if (action === "list_sessions") {
@@ -138,7 +138,7 @@ Deno.serve(async (req: Request) => {
       const teacher = await teacherContext();
       const { data: settings, error: settingsError } = await admin.from("mc_teacher_tutorial_live_settings").select("enabled").eq("singleton", true).maybeSingle();
       if (settingsError) throw settingsError;
-      if (!settings?.enabled) return json({ error: "Teacher-organised live tutorials are paused by the Director." }, 409);
+      if (!settings?.enabled) return json({ error: "Teacher-organised live tutorials are paused by the Director." }, 409);\n      if (!Deno.env.get("LIVEKIT_API_KEY") || !Deno.env.get("LIVEKIT_API_SECRET") || !Deno.env.get("LIVEKIT_URL") || Deno.env.get("LIVEKIT_WEB_CLIENT_READY") !== "true") return json({ error: "Live classroom setup is not complete yet. No payment was initiated." }, 503);
       if (!paystack) return json({ error: "Paystack checkout is not configured. No session was created." }, 503);
       if (!user.email) return json({ error: "Your account needs a verified email for the teacher platform-fee checkout." }, 409);
       const title = clean(body.title, 120), topic = clean(body.topic, 180);
