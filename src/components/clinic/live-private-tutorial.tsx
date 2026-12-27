@@ -35,7 +35,8 @@ export function LivePrivateTutorialScreen() {
           me?.role === "parent" ? supabase.functions.invoke("assignment-orders", { body: { action: "list_linked_children" } }) : Promise.resolve({ data: { children: [] }, error: null }),
         ]);
         if (!active) return;
-        const priceList = (priceRows ?? []) as Price[];\n        setPrice(priceList.find((item) => item.country_code === "NG") ?? priceList.find((item) => item.country_code === null) ?? null);
+        const priceList = (priceRows ?? []) as Price[];
+        setPrice(priceList.find((item) => item.country_code === "NG") ?? priceList.find((item) => item.country_code === null) ?? null);
         setOrdersOpen(Boolean(status.data?.orders_open));
         if (linked.error) throw linked.error;
         const list = (linked.data?.children ?? []) as Child[];
