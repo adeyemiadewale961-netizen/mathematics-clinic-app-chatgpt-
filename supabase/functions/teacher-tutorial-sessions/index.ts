@@ -139,6 +139,21 @@ Deno.serve(async (req: Request) => {
         ownership_agreed_at: new Date().toISOString(), disclaimer_text: disclaimer,
       });
       if (insertError) throw insertError;
+      let callbackUrl: string | undefined;
+      if (body.return_url) {
+        try {
+          const candidate = new URL(String(body.return_url));
+          const origin = req.headers.get("origin");
+          if (!origin || candidate.origin !== new URL(origin).origin || (candidate.protocol !== "https:" && candidate.hostname !== "localhost")) {
+            throw new Error("Return URL must use the current Mathematics Clinic app origin.");
+          }
+          candidate.searchParams.set("tutorial_session", sessionId);
+          callbackUrl = candidate.toString();
+        } catch (error) {
+          await admin.from("mc_teacher_tutorial_sessions").delete().eq("id", sessionId).eq("payment_status", "pending");
+          return json({ error: error instanceof Error ? error.message : "Invalid payment return URL." }, 400);
+        }
+      }
       const checkout = await fetch("https://api.paystack.co/transaction/initialize", {
         method: "POST", headers: { Authorization: "Bearer " + paystack, "Content-Type": "application/json" },
         body: JSON.stringify({ email: user.email, amount: price.amount_minor, currency: "NGN", reference,
