@@ -5,6 +5,10 @@ create table if not exists public.mc_teacher_tutorial_settings (
   pricing_mode text not null default 'flat' check (pricing_mode in ('flat','tiered')),
   base_fee_kobo bigint not null default 100000 check (base_fee_kobo >= 0),
   future_pricing_rules jsonb not null default '{"mode":"flat","flat_fee_kobo":100000,"tiers":[]}'::jsonb,
+  youtube_playlist_id text,
+  share_external_enabled boolean not null default false,
+  share_teacher_association_enabled boolean not null default false,
+  share_student_awards_enabled boolean not null default false,
   updated_at timestamptz not null default now()
 );
 insert into public.mc_teacher_tutorial_settings(singleton,enabled,pricing_mode,base_fee_kobo,future_pricing_rules)
