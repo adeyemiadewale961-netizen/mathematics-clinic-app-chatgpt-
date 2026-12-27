@@ -94,7 +94,6 @@ export function PhoneLiveStudio() {
   const recorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
   const channelRef = useRef<ReturnType<NonNullable<typeof supabase>["channel"]> | null>(null);
-  const liveRoomRef = useRef<ReturnType<NonNullable<typeof supabase>["channel"]> | null>(null);
   const liveRoomRef = useRef<any>(null);
   const liveTracksRef = useRef<MediaStreamTrack[]>([]);
   const stateRef = useRef(state);
