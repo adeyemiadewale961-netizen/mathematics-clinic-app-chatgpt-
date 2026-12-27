@@ -149,9 +149,14 @@ export function LivePrivateTutorialScreen() {
         <Btn className="mt-2 w-full" tone="ghost" disabled={lookingUp || !learnerClinicId.trim()} onClick={() => void lookupStudent()}>{lookingUp ? "Verifying student…" : "Verify student"}</Btn>
         {student ? <div className="mt-2 rounded-xl border border-line bg-mist p-3"><p className="text-sm font-semibold">Student ID verified</p><p className="text-xs text-muted">{student.clinic_id} · {student.academic_level === 1 ? "Primary School" : student.academic_level === 2 ? "Junior Secondary" : "Senior Secondary"}</p></div> : null}
         <label className="mt-3 flex items-start gap-2 text-xs text-muted"><input className="mt-0.5" type="checkbox" checked={consent} onChange={(event) => setConsent(event.target.checked)}/><span>I confirm that I am the student's parent/guardian or have permission from the student's parent/guardian to request this lesson.</span></label>
+        {currencies.length > 1 ? <label className="mt-3 block text-sm font-semibold">Currency
+          <select className="mt-1 w-full rounded-xl border border-line bg-card p-3 text-sm" value={currencyCode} onChange={(event) => setCurrencyCode(event.target.value)}>
+            {currencies.map((item) => <option key={item.currency_code} value={item.currency_code}>{item.currency_code} — {item.currency_name}</option>)}
+          </select>
+        </label> : null}
         <div className="mt-3 rounded-xl border border-line bg-mist p-3">
           <p className="flex items-center gap-2 text-sm font-semibold"><Lock className="size-4"/> Booking and payment status</p>
-          <p className="mt-1 text-xs text-muted">{ordersOpen ? `Current listed fee: ${amount}. Checkout will be provided by the configured secure payment service.` : "Booking and payment are currently disabled while the secure checkout integration is prepared. No payment will be taken here."}</p>
+          <p className="mt-1 text-xs text-muted">`Configured price per 30-minute session: ${amount}.`</p>
           <p className="mt-2 text-xs text-muted">The checkout is kept behind the server payment endpoint so Paystack or another approved payment provider can be connected without changing the tutorial booking screen. A successful redirect alone is not proof of payment; the server must confirm the transaction.</p>
         </div>
         {busy ? <p className="mt-3 text-xs text-muted">Checking tutorial availability…</p> : null}
