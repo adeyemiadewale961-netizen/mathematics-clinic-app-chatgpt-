@@ -14,7 +14,7 @@ const formatAmount = (amount: number, currency: string, digits: number) => new I
 export function DirectorPricingManager() {
   const [currencies, setCurrencies] = useState<Currency[]>([]);
   const [services, setServices] = useState<Service[]>([]);
-  const [prices, setPrices] = useState<Price[]>([]);
+  const [prices, setPrices] = useState<Price[]>([]);\n  const [tutorialsEnabled, setTutorialsEnabled] = useState(false);
   const [serviceKey, setServiceKey] = useState("teacher_tutorial_60m");
   const [currencyCode, setCurrencyCode] = useState("NGN");
   const [countryCode, setCountryCode] = useState("NG");
@@ -35,13 +35,23 @@ export function DirectorPricingManager() {
     const data = await invoke("catalog");
     setCurrencies(data.currencies ?? []);
     setServices(data.services ?? []);
-    setPrices(data.prices ?? []);
+    setPrices(data.prices ?? []);\n    setTutorialsEnabled(Boolean(data.tutorials_enabled));
   }, [invoke]);
 
   useEffect(() => { void refresh().catch((error) => setMessage(error.message)); }, [refresh]);
 
   const activePrices = useMemo(() => prices.filter((item) => item.active), [prices]);
   const selectedPrices = activePrices.filter((item) => item.service_key === serviceKey && item.currency_code === currencyCode);
+  const toggleTutorials = async (enabled: boolean) => {
+    setBusy(true); setMessage("");
+    try {
+      const result = await invoke("set_tutorials_enabled", { enabled });
+      setTutorialsEnabled(Boolean(result.enabled));
+      setMessage(enabled ? "Teacher-organised tutorials are enabled. Payments and LiveKit access still require the secure session service to be completed." : "Teacher-organised tutorials are paused.");
+    } catch (error) { setMessage(error instanceof Error ? error.message : "Tutorial setting could not be changed."); }
+    finally { setBusy(false); }
+  };
+
   const save = async () => {
     const major = Number(amount);
     const minor = Math.round(major * Math.pow(10, digits));
@@ -62,6 +72,10 @@ export function DirectorPricingManager() {
 
   return <Card>
     <div className="flex items-center gap-2"><Coins className="size-5 text-clinic"/><div><p className="font-semibold">Central pricing and currencies</p><p className="text-xs text-muted">Independent prices by service, currency and country. No automatic FX conversion.</p></div></div>
+    <div className="mt-3 flex items-center justify-between gap-3 rounded-xl border border-line p-3">
+      <div><p className="text-sm font-semibold">Teacher-organised tutorials</p><p className="text-xs text-muted">Global Director can pause or enable new tutorial scheduling.</p></div>
+      <button type="button" disabled={busy} onClick={() => void toggleTutorials(!tutorialsEnabled)} className={`rounded-full px-3 py-2 text-xs font-bold ${tutorialsEnabled ? "bg-clinic text-white" : "bg-mist text-ink"}`}>{tutorialsEnabled ? "Enabled" : "Paused"}</button>
+    </div>
     <div className="mt-3 rounded-xl border border-clinic/25 bg-clinic/5 p-3 text-xs leading-5 text-muted">
       <div className="flex items-center gap-2 font-semibold text-clinic"><ShieldCheck size={15}/> Director-controlled pricing</div>
       Set each currency amount independently. A currency is not available for checkout merely because a price exists; payment-provider support must be verified and enabled separately.
