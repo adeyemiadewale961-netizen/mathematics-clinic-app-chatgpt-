@@ -178,8 +178,15 @@ Deno.serve(async (req: Request) => {
       return reply({ error: "Choose a valid teacher application, decision and one approved teaching level." }, 400);
     }
     const { data: profile, error: profileError } = await admin.from("mc_teacher_profiles")
-      .select("status,requested_teaching_level,reference_id").eq("user_id", teacherId).maybeSingle();
+      .select("status,requested_teaching_level,reference_id,cv_document_path").eq("user_id", teacherId).maybeSingle();
     if (profileError || !profile || profile.status !== "pending") return reply({ error: "This teacher application is no longer pending." }, 409);
+    if (decision === "approve") {
+      if (!profile.cv_document_path) return reply({ error: "The teacher must upload a CV before approval." }, 409);
+      const { data: acceptedCv, error: cvError } = await admin.from("mc_teacher_application_documents")
+        .select("id").eq("user_id", teacherId).eq("document_type", "cv").eq("review_status", "accepted").maybeSingle();
+      if (cvError) return reply({ error: "CV verification status could not be checked." }, 503);
+      if (!acceptedCv) return reply({ error: "A Director must accept the uploaded CV in the document verification queue before approving this teacher." }, 409);
+    }
     const referenceId = profile.reference_id || "MCT-REF-" + crypto.randomUUID().replace(/-/g, "").slice(0,10).toUpperCase();
     const { error } = await admin.from("mc_teacher_profiles").update({
       status: decision === "approve" ? "approved" : "rejected",
