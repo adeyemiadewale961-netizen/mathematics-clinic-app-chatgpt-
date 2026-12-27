@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { CalendarDays, CircleDollarSign, ClipboardList, Video, ShieldCheck, Users, Clock3 } from "lucide-react";
+import { CalendarDays, ClipboardList, Video, ShieldCheck, Users, Clock3 } from "lucide-react";
 import { Btn, Card, Field, Area } from "@/components/clinic/chrome";
 import { supabase } from "@/lib/auth/supabase-client";
 import { useClinic } from "@/lib/clinic/store";
