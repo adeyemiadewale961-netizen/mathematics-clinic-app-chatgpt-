@@ -5,11 +5,11 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 const clean = (value: unknown, max = 300) => String(value ?? "").replace(/[\u0000-\u001f\u007f]/g, "").trim().slice(0, max);
 const b64url = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)).replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
 const encode = (value: unknown) => b64url(new TextEncoder().encode(JSON.stringify(value)));
-async function liveKitToken(key: string, secret: string, room: string, userId: string, name: string) {
+async function liveKitToken(key: string, secret: string, room: string, userId: string, name: string, ttlSeconds: number) {
   const now = Math.floor(Date.now() / 1000);
   const head = encode({ alg: "HS256", typ: "JWT" });
   const payload = encode({
-    iss: key, sub: userId, name, nbf: now - 5, iat: now, exp: now + 600,
+    iss: key, sub: userId, name, nbf: now - 5, iat: now, exp: now + ttlSeconds,
     video: { roomJoin: true, room, canPublish: true, canSubscribe: true, canPublishData: true },
   });
   const unsigned = head + "." + payload;
@@ -221,7 +221,7 @@ Deno.serve(async (req: Request) => {
       const teacher = await teacherContext();
       const sessionId = clean(body.session_id, 64);
       const identifiers = Array.isArray(body.student_identifiers) ? [...new Set(body.student_identifiers.map((x) => clean(x, 40)).filter(Boolean))] : [];
-      if (!identifiers.length || identifiers.length > 100) return json({ error: "Enter 1–100 student MCS IDs." }, 400);
+      if (!identifiers.length || identifiers.length > 100) return json({ error: "Enter 1–100 student MCS IDs or registered phone numbers." }, 400);
       const { data: session, error: sessionError } = await admin.from("mc_teacher_tutorial_sessions").select("id,session_status,payment_status").eq("id", sessionId).eq("teacher_user_id", user.id).maybeSingle();
       if (sessionError) throw sessionError;
       if (!session || session.payment_status !== "paid" || !["scheduled","live"].includes(session.session_status)) return json({ error: "Only a paid and confirmed session can invite students." }, 409);
@@ -304,7 +304,7 @@ Deno.serve(async (req: Request) => {
     if (action === "join") {
       const sessionId = clean(body.session_id, 64);
       const { data: session, error } = await admin.from("mc_teacher_tutorial_sessions")
-        .select("id,teacher_user_id,starts_at,ends_at,payment_status,session_status,livekit_room_name,teacher_display_name,teacher_clinic_id,disclaimer_text")
+        .select("id,teacher_user_id,starts_at,ends_at,payment_status,session_status,live_started_at,livekit_room_name,teacher_display_name,teacher_clinic_id,disclaimer_text")
         .eq("id", sessionId).maybeSingle();
       if (error) throw error;
       if (!session || session.payment_status !== "paid" || !["scheduled","live"].includes(session.session_status)) return json({ error: "This paid tutorial is not available to join." }, 409);
@@ -338,9 +338,11 @@ Deno.serve(async (req: Request) => {
       const secret = Deno.env.get("LIVEKIT_API_SECRET") ?? "";
       const livekitUrl = Deno.env.get("LIVEKIT_URL") ?? "";
       if (!key || !secret || !livekitUrl) return json({ error: "Live classroom credentials are not configured yet. Your payment is safe, but joining is not enabled." }, 503);
-      const accessToken = await liveKitToken(key, secret, session.livekit_room_name, user.id, displayName);
+      const tokenTtl = Math.min(600, Math.floor((end - now) / 1000));
+      if (tokenTtl < 1) return json({ error: "The scheduled 60-minute tutorial has ended." }, 409);
+      const accessToken = await liveKitToken(key, secret, session.livekit_room_name, user.id, displayName, tokenTtl);
       await admin.from("mc_tutorial_join_events").insert({ session_id: session.id, user_id: user.id, event_type: "token_issued" });
-      return json({ ok: true, url: livekitUrl, token: accessToken, room: session.livekit_room_name, expires_in: 600, disclaimer: session.disclaimer_text });
+      return json({ ok: true, url: livekitUrl, token: accessToken, room: session.livekit_room_name, expires_in: tokenTtl, disclaimer: session.disclaimer_text });
     }
 
     return json({ error: "Unknown tutorial action." }, 400);
