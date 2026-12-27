@@ -85,7 +85,8 @@ Deno.serve(async (req: Request) => {
     const [currencies, services, prices, tutorialSettings] = await Promise.all([
       admin.from("mc_currency_catalog").select("currency_code,currency_name,minor_unit,enabled,provider_supported,provider_notes").order("currency_name"),
       admin.from("mc_pricing_services").select("service_key,display_name,description,billing_unit,active").order("display_name"),
-      admin.from("mc_service_prices").select("id,service_key,currency_code,country_code,amount_minor,active,effective_from,effective_until,created_at").order("created_at", { ascending: false }).limit(500),\n      admin.from("mc_teacher_tutorial_live_settings").select("enabled").eq("singleton", true).maybeSingle(),
+      admin.from("mc_service_prices").select("id,service_key,currency_code,country_code,amount_minor,active,effective_from,effective_until,created_at").order("created_at", { ascending: false }).limit(500),
+      admin.from("mc_teacher_tutorial_live_settings").select("enabled").eq("singleton", true).maybeSingle(),
     ]);
     if (currencies.error || services.error || prices.error || tutorialSettings.error) return reply({ error: "Pricing catalogue could not be loaded." }, 503);
     return reply({ ok: true, currencies: currencies.data, services: services.data, prices: prices.data, tutorials_enabled: Boolean(tutorialSettings.data?.enabled), can_edit_global: canEditGlobal, is_global_director: isDirector, editable_countries: isDirector || canEditGlobal ? ["*"] : delegated?.country_codes ?? [] });
