@@ -352,10 +352,25 @@ Deno.serve(async (req: Request) => {
       if (currencyError) throw currencyError;
       if (!currency?.enabled || !currency.provider_supported) return json({ error: "This currency is not enabled for student access checkout." }, 409);
       const { data: existing, error: existingError } = await admin.from("mc_teacher_tutorial_student_payments")
-        .select("id,payment_status,payment_reference").eq("session_id", sessionId).eq("student_user_id", studentUserId).maybeSingle();
+        .select("id,payment_status,payment_reference,amount_minor,currency_code").eq("session_id", sessionId).eq("student_user_id", studentUserId).maybeSingle();
       if (existingError) throw existingError;
       if (existing?.payment_status === "paid") return json({ ok: true, already_paid: true });
-      if (existing?.payment_status === "pending") return json({ error: "A student access payment is already pending. Complete or verify that payment first." }, 409);
+      if (existing?.payment_status === "pending") {
+        const pendingCheck = await fetch("https://api.paystack.co/transaction/verify/" + encodeURIComponent(existing.payment_reference), {
+          headers: { Authorization: "Bearer " + paystack },
+        });
+        const pendingResult = await pendingCheck.json().catch(() => null);
+        if (pendingCheck.ok && pendingResult?.status === true && pendingResult?.data?.status === "success" &&
+            pendingResult.data.reference === existing.payment_reference && pendingResult.data.amount === Number(existing.amount_minor) &&
+            pendingResult.data.currency === existing.currency_code) {
+          await admin.from("mc_teacher_tutorial_student_payments").update({ payment_status: "paid", verified_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq("id", existing.id);
+          return json({ ok: true, already_paid: true });
+        }
+        if (pendingResult?.data?.status !== "failed" && pendingResult?.data?.status !== "abandoned") {
+          return json({ error: "A student access payment is still pending. Complete that checkout before starting another." }, 409);
+        }
+        await admin.from("mc_teacher_tutorial_student_payments").update({ payment_status: "failed", updated_at: new Date().toISOString() }).eq("id", existing.id);
+      }
       const reference = "MCJOIN-" + crypto.randomUUID().replace(/-/g, "");
       const { error: insertError } = await admin.from("mc_teacher_tutorial_student_payments").upsert({
         session_id: sessionId, student_user_id: studentUserId, payer_user_id: user.id, payer_role: payerRole,
