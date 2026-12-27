@@ -4,7 +4,7 @@ import { Btn, Card, Field, Area } from "@/components/clinic/chrome";
 import { useClinic } from "@/lib/clinic/store";
 import { supabase } from "@/lib/auth/supabase-client";
 
-type Price = { service_type: "live"; amount_kobo: number; currency: string; enabled: boolean };
+type Price = { amount_minor: number; currency_code: string; active: boolean };
 type Child = { clinic_id: string; user_id: string; full_name: string; academic_level: number | null };
 type StudentPreview = { clinic_id: string; academic_level: number };
 
@@ -30,7 +30,7 @@ export function LivePrivateTutorialScreen() {
       if (!supabase) { if (active) setBusy(false); return; }
       try {
         const [{ data: priceRows }, status, linked] = await Promise.all([
-          supabase.from("mc_assignment_service_prices").select("service_type,amount_kobo,currency,enabled").eq("service_type", "live").limit(1),
+          supabase.from("mc_service_prices").select("amount_minor,currency_code,active").eq("service_key", "private_lesson_half_hour").eq("currency_code", "NGN").eq("country_code", "NG").eq("active", true).is("effective_until", null).limit(1),
           supabase.functions.invoke("assignment-orders", { body: { action: "portal_status" } }),
           me?.role === "parent" ? supabase.functions.invoke("assignment-orders", { body: { action: "list_linked_children" } }) : Promise.resolve({ data: { children: [] }, error: null }),
         ]);
@@ -56,7 +56,7 @@ export function LivePrivateTutorialScreen() {
     return () => { active = false; };
   }, [me?.id, me?.role]);
 
-  const amount = price ? `₦${(price.amount_kobo / 100).toLocaleString("en-NG")}` : "Price unavailable";
+  const amount = price ? `₦${(price.amount_minor / 100).toLocaleString("en-NG")}` : "Price unavailable";
   const lookupStudent = async () => {
     if (!supabase || !learnerClinicId.trim()) return;
     setLookingUp(true); setStudent(null); setMessage("");
@@ -139,7 +139,7 @@ export function LivePrivateTutorialScreen() {
           <p className="mt-2 text-xs text-muted">The checkout is kept behind the server payment endpoint so Paystack or another approved payment provider can be connected without changing the tutorial booking screen. A successful redirect alone is not proof of payment; the server must confirm the transaction.</p>
         </div>
         {busy ? <p className="mt-3 text-xs text-muted">Checking tutorial availability…</p> : null}
-        <Btn className="mt-3 w-full" disabled={busy || !ordersOpen || !price?.enabled || !question.trim() || !consent || !slotOne || !slotTwo || slotOne === slotTwo || !student} onClick={() => void submit()}>Request Online Private Lesson · {amount}</Btn>
+        <Btn className="mt-3 w-full" disabled={busy || !ordersOpen || !price?.active || !question.trim() || !consent || !slotOne || !slotTwo || slotOne === slotTwo || !student} onClick={() => void submit()}>Request Online Private Lesson · {amount}</Btn>
       </Card>
       {message ? <p role="status" className="rounded-xl bg-mist p-3 text-sm">{message}</p> : null}
     </div>
