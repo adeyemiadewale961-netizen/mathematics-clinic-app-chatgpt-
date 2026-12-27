@@ -6,6 +6,7 @@ import { supabase } from "@/lib/auth/supabase-client";
 type Currency = { currency_code: string; currency_name: string; minor_unit: number; enabled: boolean; provider_supported: boolean; provider_notes: string | null };
 type Service = { service_key: string; display_name: string; description: string; billing_unit: string; active: boolean };
 type Price = { id: string; service_key: string; currency_code: string; country_code: string | null; amount_minor: number; active: boolean; created_at: string };
+type UnassignedTeacher = { user_id: string; clinic_id: string; full_name: string; qualification: string; subjects: string[]; highest_degree: string; course_of_study: string };
 type LevelRequest = { id: string; teacher_user_id: string; teacher_name: string; current_level: number; requested_level: number; reason: string; created_at: string };
 type Audit = { id: number; action: string; service_key: string | null; currency_code: string | null; country_code: string | null; old_amount_minor: number | null; new_amount_minor: number | null; created_at: string };
 
@@ -22,6 +23,8 @@ export function DirectorPricingManager() {
   const [isGlobalDirector, setIsGlobalDirector] = useState(false);
   const [audit, setAudit] = useState<Audit[]>([]);
   const [levelRequests, setLevelRequests] = useState<LevelRequest[]>([]);
+  const [unassignedTeachers, setUnassignedTeachers] = useState<UnassignedTeacher[]>([]);
+  const [levelAssignments, setLevelAssignments] = useState<Record<string,string>>({});
   const [delegateUserId, setDelegateUserId] = useState("");
   const [delegateCountries, setDelegateCountries] = useState("NG");
   const [delegateGlobal, setDelegateGlobal] = useState(false);
@@ -50,9 +53,10 @@ export function DirectorPricingManager() {
     setLivekitReady(Boolean(data.livekit_ready));
     setIsGlobalDirector(Boolean(data.is_global_director));
     if (data.is_global_director) {
-      const [history, levels] = await Promise.all([invoke("audit"), invoke("level_requests")]);
+      const [history, levels, unassigned] = await Promise.all([invoke("audit"), invoke("level_requests"), invoke("unassigned_teacher_levels")]);
       setAudit(history.audit ?? []);
       setLevelRequests(levels.requests ?? []);
+      setUnassignedTeachers(unassigned.teachers ?? []);
     }
   }, [invoke]);
 
@@ -67,6 +71,18 @@ export function DirectorPricingManager() {
       setTutorialsEnabled(Boolean(result.enabled));
       setMessage(enabled ? "Teacher tutorials enabled." : "Teacher tutorials paused.");
     } catch (error) { setMessage(error instanceof Error ? error.message : "Tutorial setting could not be changed."); }
+    finally { setBusy(false); }
+  };
+
+  const assignInitialLevel = async (teacherUserId: string) => {
+    const level = Number(levelAssignments[teacherUserId]);
+    if (![1,2,3].includes(level)) { setMessage("Choose the teacher's one approved level first."); return; }
+    setBusy(true); setMessage("");
+    try {
+      await invoke("set_initial_teacher_level", { teacher_user_id: teacherUserId, level });
+      setMessage("Initial approved teaching level assigned.");
+      await refresh();
+    } catch (error) { setMessage(error instanceof Error ? error.message : "Teaching level could not be assigned."); }
     finally { setBusy(false); }
   };
 
@@ -121,6 +137,18 @@ export function DirectorPricingManager() {
       <div className="flex items-center gap-2 font-semibold text-clinic"><ShieldCheck size={15}/> Director-controlled pricing</div>
       Set each currency amount independently. A currency is not available for checkout merely because a price exists; payment-provider support must be verified and enabled separately.
     </div>
+    {isGlobalDirector ? <div className="mt-4 border-t border-line pt-3">
+      <p className="text-sm font-semibold">Approved teachers awaiting their first teaching level</p>
+      {unassignedTeachers.map((teacher) => <div key={teacher.user_id} className="mt-2 rounded-lg border border-line p-3">
+        <p className="text-sm font-semibold">{teacher.full_name} · {teacher.clinic_id}</p>
+        <p className="mt-1 text-xs text-muted">{teacher.highest_degree} · {teacher.course_of_study} · {(teacher.subjects ?? []).join(", ")}</p>
+        <select className="mt-2 w-full rounded-lg border border-line bg-card p-2 text-sm" value={levelAssignments[teacher.user_id] ?? ""} onChange={(event) => setLevelAssignments((current) => ({...current,[teacher.user_id]:event.target.value}))}>
+          <option value="">Select one approved level</option><option value="1">Primary School</option><option value="2">JSS 1–3</option><option value="3">SS 1–3</option>
+        </select>
+        <Btn className="mt-2 w-full" tone="paper" disabled={busy || !levelAssignments[teacher.user_id]} onClick={() => void assignInitialLevel(teacher.user_id)}>Assign approved level</Btn>
+      </div>)}
+      {!unassignedTeachers.length ? <p className="mt-2 text-xs text-muted">No approved teachers are waiting for a first level assignment.</p> : null}
+    </div> : null}
     {isGlobalDirector ? <div className="mt-4 border-t border-line pt-3">
       <p className="text-sm font-semibold">Teacher teaching-level requests</p>
       <p className="mt-1 text-xs text-muted">Approval updates the teacher's one approved teaching level. They cannot teach the additional level until approval.</p>
