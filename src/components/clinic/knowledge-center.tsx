@@ -6,6 +6,7 @@ import { supabase } from "@/lib/auth/supabase-client";
 import { broadcastClinicNotification } from "@/lib/clinic/workflows";
 
 type Formula = { id:string; section_number:number; section_title:string; topic:string; subtopic:string|null; title:string; expression:string; explanation:string|null; active:boolean; show_in_banner:boolean; is_most_important:boolean; sort_order:number };
+type Advert = { id:string; sponsor:string; message:string; audience:string; duration_days:number; priority:number; status:string; youtube_video_id:string|null; created_at:string };
 type BannerMessage = { id:string; message:string; message_type:"motivation"|"notification"; audience_roles:string[]; academic_levels:number[]; display_seconds:number; schedule_mode:"anytime"|"scheduled"; starts_at:string|null; ends_at:string|null; active:boolean; priority:number };
 type Fact = { id:string; title:string; body:string; explanation:string|null; audience_roles:string[]; academic_levels:number[]; active:boolean; starts_at:string|null; ends_at:string|null; priority:number };
 const SECTIONS = ["Introduction to Algebraic Expressions","Algebra","Trigonometry","Geometry and Mensuration","Statistics and Probability","Calculus — A-Level / Advanced Level","Additional Topics — WAEC Extension"];
@@ -23,6 +24,7 @@ export function HomeKnowledgeTicker() {
   const me = useClinic(s=>s.me());
   const [formulas,setFormulas] = useState<Formula[]>([]);
   const [messages,setMessages] = useState<BannerMessage[]>([]);
+  const [adverts,setAdverts] = useState<Advert[]>([]);
   const [index,setIndex] = useState(0);
   const [direction,setDirection] = useState(1);
   const swipeStart=useRef<number|null>(null);
@@ -32,9 +34,10 @@ export function HomeKnowledgeTicker() {
     let live=true;
     const load=async()=>{
       const now=new Date().toISOString();
-      const [formulaResult,m]=await Promise.all([
+      const [formulaResult,m,a]=await Promise.all([
         supabase!.functions.invoke("clinic-formula-library",{body:{action:"list"}}),
-        supabase!.from("mc_motivational_messages").select("*").eq("active",true).order("priority",{ascending:false}).order("created_at",{ascending:false}).limit(100)
+        supabase!.from("mc_motivational_messages").select("*").eq("active",true).order("priority",{ascending:false}).order("created_at",{ascending:false}).limit(100),
+        supabase!.from("mc_adverts").select("id,sponsor,message,audience,duration_days,priority,status,youtube_video_id,created_at").eq("status","published").order("priority",{ascending:false}).order("created_at",{ascending:false}).limit(50)
       ]);
       if(!live)return;
       if(!formulaResult.error&&formulaResult.data?.ok){
@@ -49,6 +52,10 @@ export function HomeKnowledgeTicker() {
         (x.schedule_mode!=="scheduled" || (!!x.starts_at && new Date(x.starts_at)<=new Date(now))) &&
         (!x.ends_at || new Date(x.ends_at)>new Date(now))
       ));
+      if(!a.error)setAdverts(((a.data??[]) as Advert[]).filter(x=>{
+        const audienceOk=me.role==="lead"||x.audience==="all"||x.audience===me.role||(x.audience==="students"&&me.role==="student")||(x.audience==="teachers"&&me.role==="teacher")||(x.audience==="parents"&&me.role==="parent");
+        return audienceOk&&new Date(x.created_at).getTime()+Math.max(1,x.duration_days)*86400000>Date.now();
+      }));
     };
     void load();
     const channel=supabase.channel("mc-home-knowledge-"+me.role)
@@ -60,26 +67,27 @@ export function HomeKnowledgeTicker() {
   const items=useMemo(()=>{
     const formulaItems=formulas.map(f=>({kind:"formula" as const,id:f.id,label:f.title,body:f.expression,detail:f.explanation||"",sub:f.topic+" · "+(f.subtopic||f.section_title),seconds:12}));
     const messageItems=[
+      ...adverts.map(ad=>({kind:"advert" as const,id:ad.id,label:ad.sponsor,body:ad.message,detail:ad.youtube_video_id?"Official video available":"",sub:"Clinic advert",seconds:12})),
       ...messages.map(m=>({kind:"message" as const,id:m.id,label:m.message_type==="notification"?"Clinic notice":"Motivation",body:m.message,detail:"",sub:"Mathematics Clinic",seconds:12})),
       ...BUILT_IN_MOTIVATION.map(m=>({kind:"message" as const,id:"built-in-"+m.id,label:"Motivation · "+m.label,body:m.body,detail:"",sub:"Keep learning. Keep growing.",seconds:8}))
     ];
-    const mixed:Array<{kind:"formula"|"message";id:string;label:string;body:string;detail:string;sub:string;seconds:number}>=[];
+    const mixed:Array<{kind:"formula"|"message"|"advert";id:string;label:string;body:string;detail:string;sub:string;seconds:number}>=[];
     for(let i=0;i<Math.max(formulaItems.length,messageItems.length);i++){
       if(i%2===0){if(messageItems[i])mixed.push(messageItems[i]);if(formulaItems[i])mixed.push(formulaItems[i]);}
       else{if(formulaItems[i])mixed.push(formulaItems[i]);if(messageItems[i])mixed.push(messageItems[i]);}
     }
     return mixed;
-  },[formulas,messages]);
+  },[formulas,messages,adverts]);
   useEffect(()=>{if(items.length<2)return;const timer=window.setTimeout(()=>{setDirection(1);setIndex(n=>(n+1)%items.length);},12000);return()=>window.clearTimeout(timer);},[items,index]);
   if(!items.length)return <div className="overflow-hidden rounded-xl border border-line bg-mist px-3 py-2 text-center text-sm font-semibold text-navy">Let inspiration find expression. Keep learning, keep growing.</div>;
   const item=items[index%items.length];
   const frameColor=(value:string)=>/trigonometry/i.test(value)?"#7c3aed":/geometry|mensuration/i.test(value)?"#0891b2":/statistics|probability/i.test(value)?"#16a34a":/calculus|advanced/i.test(value)?"#ea580c":/algebra/i.test(value)?"#2563eb":"#c026d3";
-  const frame=item.kind==="formula"?frameColor(item.sub):"#64748b";
+  const frame=item.kind==="formula"?frameColor(item.sub):item.kind==="advert"?"#0f766e":"#64748b";
   const move=(step:number)=>{setDirection(step);setIndex(n=>(n+step+items.length)%items.length);};
   return <><style>{`@keyframes mc-banner-enter-next{from{opacity:0;transform:translateX(28px)}to{opacity:1;transform:translateX(0)}}@keyframes mc-banner-enter-prev{from{opacity:0;transform:translateX(-28px)}to{opacity:1;transform:translateX(0)}}.mc-banner-next{animation:mc-banner-enter-next .28s ease-out}.mc-banner-prev{animation:mc-banner-enter-prev .28s ease-out}`}</style><button type="button" style={{borderColor:frame,borderWidth:5,boxShadow:"0 0 0 3px #ffffff, 0 0 0 7px #f59e0b, 0 12px 28px rgba(15,23,42,.24)"}} className="mx-auto flex min-h-[220px] w-full max-w-full flex-col justify-center overflow-hidden rounded-2xl bg-mist p-3 text-left touch-pan-y select-none shadow-xl" onPointerDown={e=>{swipeStart.current=e.clientX;suppressClick.current=false;}} onPointerUp={e=>{if(swipeStart.current===null)return;const delta=e.clientX-swipeStart.current;swipeStart.current=null;if(Math.abs(delta)>40){suppressClick.current=true;move(delta<0?1:-1);}}} onPointerCancel={()=>{swipeStart.current=null;}} aria-label="Swipe left for the next message or right for the previous message">
     <div key={item.kind+item.id} className={direction>0?"mc-banner-next":"mc-banner-prev"}>
-      <div className="flex items-center gap-2"><span className="shrink-0 rounded-full bg-clinic/10 px-2 py-1 text-[10px] font-extrabold uppercase text-clinic">{item.kind==="formula"?"Formula":"Clinic message"}</span><span className="min-w-0 flex-1 truncate text-xs font-bold text-navy">{item.sub}</span><span className="shrink-0 text-[10px] text-muted">{items.length>1?"Swipe to browse":"Mathematics Clinic"}</span></div>
-      <p className="mt-1 text-sm font-black leading-snug text-slate-950 [text-shadow:0_0_0.35px_currentColor]">{item.label}</p><p className="mt-1 whitespace-normal break-words text-sm font-black leading-snug text-slate-950 [text-shadow:0_0_0.45px_currentColor]">{item.body}</p>{item.kind==="formula"&&item.detail?<p className="mt-1 whitespace-pre-wrap text-xs font-semibold leading-snug text-slate-700">{item.detail}</p>:null}
+      <div className="flex items-center gap-2"><span className="shrink-0 rounded-full bg-clinic/10 px-2 py-1 text-[10px] font-extrabold uppercase text-clinic">{item.kind==="formula"?"Formula":item.kind==="advert"?"Advert":"Clinic message"}</span><span className="min-w-0 flex-1 truncate text-xs font-bold text-navy">{item.sub}</span><span className="shrink-0 text-[10px] text-muted">{items.length>1?"Swipe to browse":"Mathematics Clinic"}</span></div>
+      <p className="mt-1 text-sm font-black leading-snug text-slate-950 [text-shadow:0_0_0.35px_currentColor]">{item.label}</p><p className="mt-1 whitespace-normal break-words text-sm font-black leading-snug text-slate-950 [text-shadow:0_0_0.45px_currentColor]">{item.body}</p>{item.detail?<p className="mt-1 whitespace-pre-wrap text-xs font-semibold leading-snug text-slate-700">{item.detail}</p>:null}
       <div className="mt-1 flex items-center justify-between gap-2"><p className="min-w-0 truncate text-[10px] font-semibold text-muted">{item.label}</p><div className="flex shrink-0 items-center gap-1" aria-label={`Message ${index+1} of ${items.length}`}>{items.map((entry,i)=><span key={entry.kind+entry.id} className={`h-1.5 rounded-full ${i===index?"w-4 bg-clinic":"w-1.5 bg-clinic/30"}`}/>)}</div></div>
     </div>
   </button></>;
