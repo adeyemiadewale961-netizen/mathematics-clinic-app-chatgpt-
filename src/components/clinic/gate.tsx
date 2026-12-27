@@ -552,7 +552,7 @@ export function Gate({ forcePasswordRecovery = false, onPasswordRecoveryComplete
               </label>
               <label className="mt-4 flex items-start gap-2 text-sm">
                 <input type="checkbox" className="mt-1 size-4" checked={form.solveDifficultQuestionsOptIn === true} onChange={(event)=>setForm({...form,solveDifficultQuestionsOptIn:event.target.checked})}/>
-                <span><strong>Register under Solve Difficult Questions to Earn</strong><span className="mt-1 block text-xs font-normal text-muted">I would like to be considered to solve students' difficult mathematics questions and earn when eligible assignments are released. This is optional and subject to approval and the solver rules.</span></span>
+                <span><strong>Solve to Earn</strong><span className="mt-1 block text-xs font-normal text-muted">I want to be considered for paid question solving, submitted assignments, private home lessons and private online lessons. Each service is subject to qualification checks and Director approval.</span></span>
               </label>
             </Card>
           </> : null}
