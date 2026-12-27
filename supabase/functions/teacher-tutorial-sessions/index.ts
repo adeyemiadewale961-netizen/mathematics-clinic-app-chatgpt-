@@ -135,14 +135,14 @@ Deno.serve(async (req: Request) => {
           .select("session_id,student_user_id,payment_status").in("session_id", ids) : { data: [], error: null };
         if (paymentsError) throw paymentsError;
         const fees = await joinFeeMap((sessions ?? []) as Array<{id:string;currency_code:string;country_code:string}>);
-        return json({ ok: true, role: "parent", sessions: (sessions ?? []).map((session) => {
-          const invite = (invites ?? []).find((x) => x.session_id === session.id);
-          return { ...session, student_user_id: invite?.student_user_id, student_clinic_id: invite?.student_clinic_id,
-            parent_accepted: invite ? consentSet.has(session.id + ":" + invite.student_user_id) : false,
+        return json({ ok: true, role: "parent", sessions: (sessions ?? []).flatMap((session) =>
+          (invites ?? []).filter((invite) => invite.session_id === session.id).map((invite) => ({
+            ...session, student_user_id: invite.student_user_id, student_clinic_id: invite.student_clinic_id,
+            parent_accepted: consentSet.has(session.id + ":" + invite.student_user_id),
             join_fee_minor: fees.get(session.id) ?? null,
-            join_fee_paid: invite ? (payments ?? []).some((payment) => payment.session_id === session.id &&
-              payment.student_user_id === invite.student_user_id && payment.payment_status === "paid") : false };
-        }), invites: invites ?? [] });
+            join_fee_paid: (payments ?? []).some((payment) => payment.session_id === session.id &&
+              payment.student_user_id === invite.student_user_id && payment.payment_status === "paid"),
+          }))), invites: invites ?? [] });
       }
       if (account?.account_role !== "student") return json({ ok: true, role: account?.account_role ?? "unknown", sessions: [], invites: [] });
       const { data: invites, error: inviteError } = await admin.from("mc_teacher_tutorial_session_invites")
@@ -155,12 +155,12 @@ Deno.serve(async (req: Request) => {
         .in("id", ids).eq("payment_status", "paid") : { data: [], error: null };
       if (sessionsError) throw sessionsError;
       const fees = await joinFeeMap((sessions ?? []) as Array<{id:string;currency_code:string;country_code:string}>);
-      const { data: payment, error: paymentError } = ids.length ? await admin.from("mc_teacher_tutorial_student_payments")
-        .select("session_id,payment_status").eq("student_user_id", user.id).in("session_id", ids).maybeSingle() : { data: null, error: null };
+      const { data: studentPayments, error: paymentError } = ids.length ? await admin.from("mc_teacher_tutorial_student_payments")
+        .select("session_id,payment_status").eq("student_user_id", user.id).in("session_id", ids) : { data: [], error: null };
       if (paymentError) throw paymentError;
       return json({ ok: true, role: "student", sessions: (sessions ?? []).map((session) => ({
         ...session, join_fee_minor: fees.get(session.id) ?? null,
-        join_fee_paid: payment?.session_id === session.id && payment.payment_status === "paid",
+        join_fee_paid: (studentPayments ?? []).some((payment) => payment.session_id === session.id && payment.payment_status === "paid"),
       })), invites: invites ?? [] });
     }
 
