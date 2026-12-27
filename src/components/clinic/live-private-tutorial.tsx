@@ -5,16 +5,18 @@ import { useClinic } from "@/lib/clinic/store";
 import { supabase } from "@/lib/auth/supabase-client";
 
 type Price = { service_type: "live"; amount_kobo: number; currency: string; enabled: boolean };
-type Child = { user_id: string; full_name: string; academic_level: number | null };
+type Child = { clinic_id: string; user_id: string; full_name: string; academic_level: number | null };
+type StudentPreview = { clinic_id: string; full_name: string; academic_level: number };
 
 export function LivePrivateTutorialScreen() {
   const me = useClinic((state) => state.me());
   const [question, setQuestion] = useState("");
   const [lessonType, setLessonType] = useState<"online" | "home">("online");
-  const [level, setLevel] = useState<1 | 2 | 3>(me?.level ?? 1);
+  const [student, setStudent] = useState<StudentPreview | null>(null);
+  const [lookingUp, setLookingUp] = useState(false);
   const [price, setPrice] = useState<Price | null>(null);
   const [children, setChildren] = useState<Child[]>([]);
-  const [learnerId, setLearnerId] = useState("");
+  const [learnerClinicId, setLearnerClinicId] = useState("");
   const [consent, setConsent] = useState(false);
   const [slotOne, setSlotOne] = useState("");
   const [slotTwo, setSlotTwo] = useState("");
@@ -39,8 +41,11 @@ export function LivePrivateTutorialScreen() {
         const list = (linked.data?.children ?? []) as Child[];
         setChildren(list);
         if (list.length) {
-          setLearnerId(list[0]!.user_id);
-          setLevel((list[0]!.academic_level ?? me?.level ?? 1) as 1 | 2 | 3);
+          const first = list[0]!;
+          setLearnerClinicId(first.clinic_id);
+          if (first.academic_level && [1, 2, 3].includes(first.academic_level)) {
+            setStudent({ clinic_id: first.clinic_id, full_name: first.full_name, academic_level: first.academic_level });
+          }
         }
       } catch (error) {
         if (active) setMessage(error instanceof Error ? error.message : "Live tutorial information could not be loaded.");
@@ -52,12 +57,32 @@ export function LivePrivateTutorialScreen() {
   }, [me?.id, me?.role]);
 
   const amount = price ? `₦${(price.amount_kobo / 100).toLocaleString("en-NG")}` : "Price unavailable";
+  const lookupStudent = async () => {
+    if (!supabase || !learnerClinicId.trim()) return;
+    setLookingUp(true); setStudent(null); setMessage("");
+    try {
+      const { data, error } = await supabase.functions.invoke("assignment-orders", {
+        body: { action: "lookup_student", learner_clinic_id: learnerClinicId.trim() },
+      });
+      if (error) throw error;
+      if (data?.error) throw new Error(data.error);
+      const found = data?.student as StudentPreview | undefined;
+      if (!found || !found.academic_level || ![1, 2, 3].includes(found.academic_level)) {
+        throw new Error("This student account needs a valid academic level before a lesson can be requested. Please contact Mathematics Clinic.");
+      }
+      setStudent(found);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "The student could not be verified.");
+    } finally {
+      setLookingUp(false);
+    }
+  };
+
   const submit = async () => {
-    if (!supabase || !question.trim()) return;
+    if (!supabase || !question.trim() || !student) return;
     if (lessonType !== "online") { setMessage("Home lessons are temporarily unavailable. Please select an online lesson."); return; }
     if (!ordersOpen) { setMessage("Live Private Tutorial booking and checkout are not open yet. No booking or payment has been created."); return; }
     if (!consent) { setMessage("Confirm that you are an adult or have parent/guardian permission before continuing."); return; }
-    if (me?.role === "parent" && !learnerId) { setMessage("Link a child account before booking on a child's behalf."); return; }
     if (!slotOne || !slotTwo || slotOne === slotTwo) { setMessage("Choose two different preferred time slots."); return; }
     setBusy(true); setMessage("");
     try {
@@ -66,11 +91,11 @@ export function LivePrivateTutorialScreen() {
           action: "create_order",
           service_type: "live",
           question_text: question.trim(),
-          level,
+          level: student.academic_level,
           preferred_slots: [slotOne, slotTwo],
           submitter_attested: true,
-          learner_user_id: me?.role === "parent" ? learnerId : undefined,
-          minor_consent_confirmed: me?.role === "parent",
+          learner_clinic_id: student.clinic_id,
+          minor_consent_confirmed: true,
         },
       });
       if (error) throw error;
@@ -87,12 +112,12 @@ export function LivePrivateTutorialScreen() {
     }
   };
 
-  if (!me) return null;
+  if (!me || !["parent", "teacher"].includes(me.role)) return null;
   return (
     <div className="space-y-3">
       <div className="flex items-start gap-3">
         <div className="grid size-12 shrink-0 place-items-center rounded-2xl bg-clinic/10 text-clinic"><GraduationCap className="size-7" /></div>
-        <div><h2 className="font-display text-3xl text-navy">Live Private Tutorial</h2><p className="mt-1 text-sm text-muted">Book one-to-one mathematics teaching with an approved tutor. Choose two preferred times so the tutor can confirm a suitable session.</p></div>
+        <div><h2 className="font-display text-3xl text-navy">Book an Online Private Lesson</h2><p className="mt-1 text-sm text-muted">{me.role === "teacher" ? "Sponsor an online lesson for any registered student using their Clinic ID." : "Book an online lesson for your child or sponsor a lesson for another registered student using their Clinic ID."} Choose two preferred times so the Clinic can arrange the session.</p></div>
       </div>
       <Card>
         <div className="flex items-center gap-2"><CalendarClock className="size-5 text-clinic"/><h3 className="font-semibold">Request a private session</h3></div>
@@ -103,16 +128,18 @@ export function LivePrivateTutorialScreen() {
           <label className="text-xs font-semibold">First preferred date and time<Field type="datetime-local" value={slotOne} onChange={(event) => setSlotOne(event.target.value)} aria-label="First preferred tutorial time"/></label>
           <label className="text-xs font-semibold">Second preferred date and time<Field type="datetime-local" value={slotTwo} onChange={(event) => setSlotTwo(event.target.value)} aria-label="Second preferred tutorial time"/></label>
         </div>
-        <label className="mt-3 block text-sm font-semibold">Academic level<select className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-3" value={level} onChange={(event) => setLevel(Number(event.target.value) as 1|2|3)}><option value={1}>Level 1 · Primary</option><option value={2}>Level 2 · Junior Secondary</option><option value={3}>Level 3 · Senior Secondary</option></select></label>
-        {me.role === "parent" ? <label className="mt-3 block text-sm font-semibold">Child<select className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-3" value={learnerId} onChange={(event) => setLearnerId(event.target.value)}><option value="">Choose linked child</option>{children.map((child) => <option key={child.user_id} value={child.user_id}>{child.full_name}</option>)}</select></label> : null}
-        <label className="mt-3 flex items-start gap-2 text-xs text-muted"><input className="mt-0.5" type="checkbox" checked={consent} onChange={(event) => setConsent(event.target.checked)}/><span>I confirm that I am an adult or have parent/guardian permission to request this private tutorial.</span></label>
+        {me.role === "parent" && children.length ? <label className="mt-3 block text-sm font-semibold">Or choose one of your linked children<select className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-3" value={learnerClinicId} onChange={(event) => { setLearnerClinicId(event.target.value); const selected = children.find((child) => child.clinic_id === event.target.value); setStudent(selected && selected.academic_level ? { clinic_id: selected.clinic_id, full_name: selected.full_name, academic_level: selected.academic_level } : null); }}><option value="">Choose linked child</option>{children.map((child) => <option key={child.clinic_id} value={child.clinic_id}>{child.full_name} · {child.clinic_id}</option>)}</select></label> : null}
+        <label className="mt-3 block text-sm font-semibold">Student Clinic ID<Field className="mt-1" value={learnerClinicId} onChange={(event) => { setLearnerClinicId(event.target.value.toUpperCase()); setStudent(null); }} placeholder="Enter the student's MCS number" aria-label="Student Clinic ID"/></label>
+        <Btn className="mt-2 w-full" tone="ghost" disabled={lookingUp || !learnerClinicId.trim()} onClick={() => void lookupStudent()}>{lookingUp ? "Verifying student…" : "Verify student"}</Btn>
+        {student ? <div className="mt-2 rounded-xl border border-line bg-mist p-3"><p className="text-sm font-semibold">{student.full_name}</p><p className="text-xs text-muted">{student.clinic_id} · {student.academic_level === 1 ? "Primary School" : student.academic_level === 2 ? "Junior Secondary" : "Senior Secondary"}</p></div> : null}
+        <label className="mt-3 flex items-start gap-2 text-xs text-muted"><input className="mt-0.5" type="checkbox" checked={consent} onChange={(event) => setConsent(event.target.checked)}/><span>I confirm that I am the student's parent/guardian or have permission from the student's parent/guardian to request this lesson.</span></label>
         <div className="mt-3 rounded-xl border border-line bg-mist p-3">
           <p className="flex items-center gap-2 text-sm font-semibold"><Lock className="size-4"/> Booking and payment status</p>
           <p className="mt-1 text-xs text-muted">{ordersOpen ? `Current listed fee: ${amount}. Checkout will be provided by the configured secure payment service.` : "Booking and payment are currently disabled while the secure checkout integration is prepared. No payment will be taken here."}</p>
           <p className="mt-2 text-xs text-muted">The checkout is kept behind the server payment endpoint so Paystack or another approved payment provider can be connected without changing the tutorial booking screen. A successful redirect alone is not proof of payment; the server must confirm the transaction.</p>
         </div>
         {busy ? <p className="mt-3 text-xs text-muted">Checking tutorial availability…</p> : null}
-        <Btn className="mt-3 w-full" disabled={busy || !ordersOpen || !price?.enabled || !question.trim() || !consent || !slotOne || !slotTwo || slotOne === slotTwo || (me.role === "parent" && !learnerId)} onClick={() => void submit()}>Request Live Private Tutorial · {amount}</Btn>
+        <Btn className="mt-3 w-full" disabled={busy || !ordersOpen || !price?.enabled || !question.trim() || !consent || !slotOne || !slotTwo || slotOne === slotTwo || !student} onClick={() => void submit()}>Request Online Private Lesson · {amount}</Btn>
       </Card>
       {message ? <p role="status" className="rounded-xl bg-mist p-3 text-sm">{message}</p> : null}
     </div>
