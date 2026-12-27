@@ -4,7 +4,7 @@ import { Btn, Card, Field, Area } from "@/components/clinic/chrome";
 import { useClinic } from "@/lib/clinic/store";
 import { supabase } from "@/lib/auth/supabase-client";
 
-type Price = { amount_minor: number; currency_code: string; active: boolean };
+type Price = { amount_minor: number; currency_code: string; country_code: string | null; active: boolean };
 type Child = { clinic_id: string; user_id: string; full_name: string; academic_level: number | null };
 type StudentPreview = { clinic_id: string; academic_level: number };
 
@@ -30,12 +30,12 @@ export function LivePrivateTutorialScreen() {
       if (!supabase) { if (active) setBusy(false); return; }
       try {
         const [{ data: priceRows }, status, linked] = await Promise.all([
-          supabase.from("mc_service_prices").select("amount_minor,currency_code,active").eq("service_key", "private_lesson_half_hour").eq("currency_code", "NGN").eq("country_code", "NG").eq("active", true).is("effective_until", null).limit(1),
+          supabase.from("mc_service_prices").select("amount_minor,currency_code,country_code,active").eq("service_key", "private_lesson_half_hour").eq("currency_code", "NGN").eq("active", true).is("effective_until", null),
           supabase.functions.invoke("assignment-orders", { body: { action: "portal_status" } }),
           me?.role === "parent" ? supabase.functions.invoke("assignment-orders", { body: { action: "list_linked_children" } }) : Promise.resolve({ data: { children: [] }, error: null }),
         ]);
         if (!active) return;
-        setPrice(((priceRows ?? [])[0] ?? null) as Price | null);
+        const priceList = (priceRows ?? []) as Price[];\n        setPrice(priceList.find((item) => item.country_code === "NG") ?? priceList.find((item) => item.country_code === null) ?? null);
         setOrdersOpen(Boolean(status.data?.orders_open));
         if (linked.error) throw linked.error;
         const list = (linked.data?.children ?? []) as Child[];
