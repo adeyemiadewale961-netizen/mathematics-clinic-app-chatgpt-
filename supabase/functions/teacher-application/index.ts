@@ -28,6 +28,17 @@ Deno.serve(async (req: Request) => {
     if (accountError || !account || account.account_role !== "teacher" || account.account_status !== "active") {
       return json({ error: "An active teacher Clinic account is required." }, 403);
     }
+    if (body.action === "get_my_application") {
+      const { data: profile, error: profileError } = await admin.from("mc_teacher_profiles")
+        .select("display_name,qualification,subjects,biography,highest_degree,course_of_study,teacher_type,state_of_residence,years_experience,strength_topics,weak_topics,requested_teaching_level,approved_teaching_level,reference_id,teaches_mathematics,solve_difficult_questions_opt_in,lapel_microphone_owned,status,cv_document_path,supporting_document_paths,application_submitted_at")
+        .eq("user_id", user.id).maybeSingle();
+      if (profileError) throw profileError;
+      const { data: documents, error: documentsError } = await admin.from("mc_teacher_application_documents")
+        .select("id,document_type,original_filename,review_status,uploaded_at,review_note")
+        .eq("user_id", user.id).order("uploaded_at", { ascending: false }).limit(30);
+      if (documentsError) throw documentsError;
+      return json({ ok: true, profile: profile ?? null, documents: documents ?? [] });
+    }
     const state = clean(body.state_of_residence, 100);
     const years = Number(body.years_experience);
     const subjects = list(body.subjects, 15);
