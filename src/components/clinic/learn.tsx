@@ -218,6 +218,7 @@ function HomeDashboard() {
     { id: "nav.lessons", feature: "nav.lessons", label: "Lessons", icon: BookOpen, tab: "lessons" },
     { id: "nav.competitions", feature: "nav.competitions", label: "Competition", icon: Trophy, tab: "competitions" },
     { id: "nav.difficult", feature: "nav.difficult", label: "Submit Difficult Assignment", icon: ClipboardList, screen: { name: "difficult-assignment" } },
+    { id: "home.live-private-tutorial", feature: "nav.home", label: "Live Private Tutorial", icon: GraduationCap, screen: { name: "live-private-tutorial" } },
     { id: "nav.assignments", feature: "nav.assignments", label: "Tasks", icon: ClipboardList, tab: "assignments" },
     { id: "nav.progress", feature: "nav.progress", label: "Progress Report", icon: BarChart3, tab: "progress" },
     { id: "nav.leaderboard", feature: "nav.leaderboard", label: "Leaderboard", icon: Medal, tab: "leaderboard" },
