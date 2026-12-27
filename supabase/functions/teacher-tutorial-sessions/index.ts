@@ -58,6 +58,54 @@ Deno.serve(async (req: Request) => {
       return json({ ok: true, teacher, enabled: Boolean(settings?.enabled), fee_minor: price?.amount_minor ?? null, currency: price?.currency_code ?? "NGN" });
     }
 
+    if (action === "list_sessions") {
+      const { data: identity, error: identityError } = await admin.from("mc_clinic_auth_identities").select("clinic_id").eq("user_id", user.id).maybeSingle();
+      if (identityError || !identity?.clinic_id) return json({ error: "Your Clinic identity could not be verified." }, 403);
+      const { data: account, error: accountError } = await admin.from("mc_clinic_accounts").select("account_role").eq("clinic_id", identity.clinic_id).maybeSingle();
+      if (accountError) throw accountError;
+      if (account?.account_role === "teacher") {
+        const teacher = await teacherContext();
+        const { data: sessions, error } = await admin.from("mc_teacher_tutorial_sessions")
+          .select("id,title,topic,academic_level,starts_at,ends_at,amount_minor,currency_code,payment_status,session_status,teacher_display_name,attribution_label,recording_status")
+          .eq("teacher_user_id", user.id).order("starts_at", { ascending: false }).limit(100);
+        if (error) throw error;
+        const ids = (sessions ?? []).map((x) => x.id);
+        const { data: invites, error: inviteError } = ids.length ? await admin.from("mc_teacher_tutorial_session_invites")
+          .select("session_id,student_clinic_id,invite_status").in("session_id", ids) : { data: [], error: null };
+        if (inviteError) throw inviteError;
+        return json({ ok: true, role: "teacher", teacher, sessions: sessions ?? [], invites: invites ?? [] });
+      }
+      if (account?.account_role !== "student") return json({ ok: true, role: account?.account_role ?? "unknown", sessions: [], invites: [] });
+      const { data: invites, error: inviteError } = await admin.from("mc_teacher_tutorial_session_invites")
+        .select("id,session_id,invite_status,disclaimer_accepted_at,student_clinic_id")
+        .eq("student_user_id", user.id).order("created_at", { ascending: false }).limit(100);
+      if (inviteError) throw inviteError;
+      const ids = (invites ?? []).map((x) => x.session_id);
+      const { data: sessions, error: sessionsError } = ids.length ? await admin.from("mc_teacher_tutorial_sessions")
+        .select("id,title,topic,academic_level,starts_at,ends_at,payment_status,session_status,teacher_display_name,attribution_label,disclaimer_text")
+        .in("id", ids).eq("payment_status", "paid") : { data: [], error: null };
+      if (sessionsError) throw sessionsError;
+      return json({ ok: true, role: "student", sessions: sessions ?? [], invites: invites ?? [] });
+    }
+
+    if (action === "request_level") {
+      const teacher = await teacherContext();
+      const requestedLevel = Number(body.requested_level);
+      const reason = clean(body.reason, 2000);
+      if (![1,2,3].includes(requestedLevel) || requestedLevel === teacher.level || reason.length < 10) {
+        return json({ error: "Choose another teaching level and provide a reason of at least 10 characters." }, 400);
+      }
+      const { data: existing, error: existingError } = await admin.from("mc_teacher_level_requests")
+        .select("id").eq("teacher_user_id", user.id).eq("status", "pending").maybeSingle();
+      if (existingError) throw existingError;
+      if (existing) return json({ error: "You already have a pending level request. Customer Care will review it." }, 409);
+      const { data: request, error } = await admin.from("mc_teacher_level_requests").insert({
+        teacher_user_id: user.id, current_level: teacher.level, requested_level: requestedLevel, reason,
+      }).select("id,status").single();
+      if (error) throw error;
+      return json({ ok: true, request });
+    }
+
     if (action === "create_session") {
       const teacher = await teacherContext();
       const { data: settings, error: settingsError } = await admin.from("mc_teacher_tutorial_live_settings").select("enabled").eq("singleton", true).maybeSingle();
