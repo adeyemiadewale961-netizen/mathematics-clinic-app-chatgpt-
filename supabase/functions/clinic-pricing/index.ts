@@ -327,16 +327,18 @@ Deno.serve(async (req: Request) => {
     if (!code.test(currencyCode)) return reply({ error: "Invalid currency code." }, 400);
     const enabled = body.enabled === true;
     const supported = body.provider_supported === true;
-    const providerNotes = String(body.provider_notes ?? "").trim().slice(0, 500);\n    if (enabled && (!supported || providerNotes.length < 10)) return reply({ error: "A currency cannot be enabled until provider support is confirmed and the verification evidence is recorded." }, 409);
+    const providerNotes = String(body.provider_notes ?? "").trim().slice(0, 500);
+    if (enabled && (!supported || providerNotes.length < 10)) return reply({ error: "A currency cannot be enabled until provider support is confirmed and the verification evidence is recorded." }, 409);
     const { data: previous } = await admin.from("mc_currency_catalog").select("enabled,provider_supported").eq("currency_code", currencyCode).maybeSingle();
     const { error } = await admin.from("mc_currency_catalog").update({
       enabled, provider_supported: supported, provider_notes: providerNotes, updated_at: new Date().toISOString(),
     }).eq("currency_code", currencyCode);
     if (error) return reply({ error: "Currency settings could not be updated." }, 503);
-    await admin.from("mc_pricing_audit_log").insert({
+    const { error: auditError } = await admin.from("mc_pricing_audit_log").insert({
       actor_user_id: actorId, action: "set_currency_provider", currency_code: currencyCode,
-      details: { before: previous, after: { enabled, provider_supported: supported } },
+      details: { before: previous, after: { enabled, provider_supported: supported, provider_notes: providerNotes } },
     });
+    if (auditError) return reply({ error: "Currency changed but its audit record failed. Contact support before further changes." }, 503);
     return reply({ ok: true });
   }
 
