@@ -156,7 +156,7 @@ Deno.serve(async (req: Request) => {
       }
       const checkout = await fetch("https://api.paystack.co/transaction/initialize", {
         method: "POST", headers: { Authorization: "Bearer " + paystack, "Content-Type": "application/json" },
-        body: JSON.stringify({ email: user.email, amount: price.amount_minor, currency: "NGN", reference,
+        body: JSON.stringify({ email: user.email, amount: price.amount_minor, currency: "NGN", reference, ...(callbackUrl ? { callback_url: callbackUrl } : {}),
           metadata: { service: "teacher_tutorial_60m", session_id: sessionId, teacher_clinic_id: teacher.clinicId } }),
       });
       const checkoutData = await checkout.json().catch(() => null);
