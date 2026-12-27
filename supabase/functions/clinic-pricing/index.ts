@@ -43,6 +43,44 @@ Deno.serve(async (req: Request) => {
   try { body = await req.json(); } catch { return reply({ error: "Invalid request body." }, 400); }
   const action = String(body.action ?? "");
 
+  if (action === "set_tutorials_enabled") {
+    if (!isDirector) return reply({ error: "Only the Global Director can enable or pause teacher-organised tutorials." }, 403);
+    const enabled = body.enabled === true;
+    const { data: before } = await admin.from("mc_teacher_tutorial_live_settings").select("enabled").eq("singleton", true).maybeSingle();
+    const { error } = await admin.from("mc_teacher_tutorial_live_settings").upsert({
+      singleton: true, enabled, updated_by: actorId, updated_at: new Date().toISOString(),
+    }, { onConflict: "singleton" });
+    if (error) return reply({ error: "Teacher tutorial settings could not be updated." }, 503);
+    const { error: auditError } = await admin.from("mc_pricing_audit_log").insert({
+      actor_user_id: actorId, action: "set_tutorials_enabled",
+      details: { before: Boolean(before?.enabled), after: enabled },
+    });
+    if (auditError) return reply({ error: "Setting changed but the audit record failed. Contact support." }, 503);
+    return reply({ ok: true, enabled });
+  }
+
+  if (action === "resolve_price") {
+    const serviceKeyValue = String(body.service_key ?? "");
+    const currencyCode = String(body.currency_code ?? "").toUpperCase();
+    const countryCode = body.country_code == null ? null : String(body.country_code).toUpperCase();
+    if (!serviceKey.test(serviceKeyValue) || !code.test(currencyCode) || (countryCode && !country.test(countryCode))) {
+      return reply({ error: "Invalid service, currency or country." }, 400);
+    }
+    const { data: currencyRow, error: currencyError } = await admin.from("mc_currency_catalog")
+      .select("currency_code,minor_unit,enabled,provider_supported").eq("currency_code", currencyCode).maybeSingle();
+    if (currencyError) return reply({ error: "Currency availability could not be checked." }, 503);
+    if (!currencyRow?.enabled || !currencyRow.provider_supported) return reply({ error: "This currency is not enabled for checkout with the configured payment provider." }, 409);
+    const { data: priceRows, error: priceError } = await admin.from("mc_service_prices")
+      .select("id,service_key,currency_code,country_code,amount_minor,effective_from,effective_until")
+      .eq("service_key", serviceKeyValue).eq("currency_code", currencyCode).eq("active", true)
+      .lte("effective_from", new Date().toISOString()).is("effective_until", null);
+    if (priceError) return reply({ error: "Service price could not be loaded." }, 503);
+    const selected = (priceRows ?? []).find((p) => p.country_code === countryCode) ??
+      (priceRows ?? []).find((p) => p.country_code === null);
+    if (!selected) return reply({ error: "No price has been configured for this service and currency." }, 404);
+    return reply({ ok: true, price: selected, minor_unit: currencyRow.minor_unit, currency_code: currencyCode });
+  }
+
   if (action === "catalog") {
     const [currencies, services, prices] = await Promise.all([
       admin.from("mc_currency_catalog").select("currency_code,currency_name,minor_unit,enabled,provider_supported,provider_notes").order("currency_name"),
