@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { FileText, GraduationCap, RefreshCw, Save, UploadCloud } from "lucide-react";
+import { FileText, GraduationCap, RefreshCw, UploadCloud } from "lucide-react";
 import { Btn, Card, Field, Area } from "@/components/clinic/chrome";
 import { supabase } from "@/lib/auth/supabase-client";
 import { useClinic } from "@/lib/clinic/store";
@@ -135,7 +135,6 @@ export function TeacherApplicationScreen() {
         <label className="flex items-center gap-2"><input type="checkbox" checked={solveToEarn} onChange={(event) => setSolveToEarn(event.target.checked)}/> I opt in to Solve to Earn question-solving opportunities.</label>
         <label className="flex items-center gap-2"><input type="checkbox" checked={lapelMic} onChange={(event) => setLapelMic(event.target.checked)}/> I own a lapel microphone (subject to verification).</label>
       </div>
-      <Btn className="mt-4 w-full" disabled={busy || !stateOfResidence.trim() || !subjects.trim() || !qualification.trim() || !highestDegree.trim() || !courseOfStudy.trim() || biography.trim().length<20}><Save size={15}/>Save teacher application</Btn>
       <Btn className="mt-2 w-full" tone="paper" disabled={busy || !stateOfResidence.trim() || !subjects.trim() || !qualification.trim() || !highestDegree.trim() || !courseOfStudy.trim() || biography.trim().length<20} onClick={() => void save()}>Submit profile for Director review</Btn>
     </Card>
     <Card>
