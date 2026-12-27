@@ -295,7 +295,8 @@ function HomeDashboard() {
               return {
                 id: tile.id,
                 label: tile.label,
-                visible: (tile.id !== "home.live-private-tutorial" || me.role === "parent" || me.role === "lead")\n                  && (tile.feature !== "nav.sponsor" || me.role !== "student")
+                visible: (tile.id !== "home.live-private-tutorial" || me.role === "parent" || me.role === "lead")
+                  && (tile.feature !== "nav.sponsor" || me.role !== "student")
                   && (tile.feature !== "nav.parents" || me.role === "parent" || me.role === "student" || me.role === "lead")
                   && (tile.feature !== "nav.mentees" || me.role === "teacher" || me.role === "lead"),
                 content: (
