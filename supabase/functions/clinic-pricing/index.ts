@@ -1,0 +1,136 @@
+import { createClient } from "npm:@supabase/supabase-js@2";
+
+const cors = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), {
+  status, headers: { ...cors, "Content-Type": "application/json", "Cache-Control": "no-store" },
+});
+const code = /^[A-Z]{3}$/;
+const country = /^[A-Z]{2}$/;
+const serviceKey = /^[a-z0-9_]{2,80}$/;
+
+Deno.serve(async (req: Request) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
+  if (req.method !== "POST") return reply({ error: "POST required." }, 405);
+  const url = Deno.env.get("SUPABASE_URL") ?? "";
+  const anon = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
+  const service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+  if (!url || !anon || !service) return reply({ error: "Pricing service is not configured." }, 503);
+  const token = req.headers.get("Authorization")?.match(/^Bearer\\s+(.+)$/i)?.[1];
+  if (!token) return reply({ error: "Sign in first." }, 401);
+  const authClient = createClient(url, anon, { auth: { persistSession: false, autoRefreshToken: false } });
+  const { data: auth, error: authError } = await authClient.auth.getUser(token);
+  if (authError || !auth.user) return reply({ error: "Your secure session has expired." }, 401);
+  const actorId = auth.user.id;
+  const admin = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } });
+  const { data: identity, error: identityError } = await admin.from("mc_clinic_auth_identities")
+    .select("clinic_id").eq("user_id", actorId).maybeSingle();
+  if (identityError) return reply({ error: "Clinic identity could not be checked." }, 503);
+  const { data: directorGrant, error: directorError } = await admin.from("user_roles")
+    .select("id").eq("user_id", actorId).eq("role", "director").is("branch_id", null).maybeSingle();
+  if (directorError) return reply({ error: "Director permission could not be checked." }, 503);
+  const isDirector = Boolean(directorGrant && identity?.clinic_id === "MCA01");
+  const { data: delegated, error: delegatedError } = await admin.from("mc_pricing_editor_grants")
+    .select("can_edit_global,country_codes,enabled").eq("user_id", actorId).eq("enabled", true).maybeSingle();
+  if (delegatedError) return reply({ error: "Pricing delegation could not be checked." }, 503);
+  const canEditGlobal = isDirector || Boolean(delegated?.can_edit_global);
+  const canEditCountry = (cc: string | null) => isDirector || canEditGlobal || Boolean(cc && delegated?.country_codes?.includes(cc));
+
+  let body: Record<string, unknown>;
+  try { body = await req.json(); } catch { return reply({ error: "Invalid request body." }, 400); }
+  const action = String(body.action ?? "");
+
+  if (action === "catalog") {
+    const [currencies, services, prices] = await Promise.all([
+      admin.from("mc_currency_catalog").select("currency_code,currency_name,minor_unit,enabled,provider_supported,provider_notes").order("currency_name"),
+      admin.from("mc_pricing_services").select("service_key,display_name,description,billing_unit,active").order("display_name"),
+      admin.from("mc_service_prices").select("id,service_key,currency_code,country_code,amount_minor,active,effective_from,effective_until,created_at").order("created_at", { ascending: false }).limit(500),
+    ]);
+    if (currencies.error || services.error || prices.error) return reply({ error: "Pricing catalogue could not be loaded." }, 503);
+    return reply({ ok: true, currencies: currencies.data, services: services.data, prices: prices.data, can_edit_global: canEditGlobal, editable_countries: isDirector || canEditGlobal ? ["*"] : delegated?.country_codes ?? [] });
+  }
+
+  if (!isDirector && action === "grant_editor") return reply({ error: "Only the Global Director can delegate pricing permissions." }, 403);
+  if (action === "grant_editor") {
+    const target = String(body.user_id ?? "");
+    if (!/^[0-9a-f-]{36}$/i.test(target) || target === actorId) return reply({ error: "Choose a valid other Director or staff account." }, 400);
+    const canGlobal = body.can_edit_global === true;
+    const countries = Array.isArray(body.country_codes) ? [...new Set(body.country_codes.map((x) => String(x).toUpperCase()))] : [];
+    if (countries.some((x) => !country.test(x))) return reply({ error: "Country permissions must use two-letter country codes." }, 400);
+    const { data: roleRows, error: roleError } = await admin.from("user_roles").select("role").eq("user_id", target);
+    if (roleError) return reply({ error: "The target account's role could not be checked." }, 503);
+    if (!(roleRows ?? []).some((r) => ["director", "admin", "lead"].includes(r.role))) return reply({ error: "Pricing access can only be delegated to authorised clinic staff or another Director." }, 403);
+    const { error } = await admin.from("mc_pricing_editor_grants").upsert({
+      user_id: target, can_edit_global: canGlobal, country_codes: countries, enabled: body.enabled !== false,
+      granted_by: actorId, updated_at: new Date().toISOString(),
+    }, { onConflict: "user_id" });
+    if (error) return reply({ error: "Pricing permission could not be saved." }, 503);
+    const { error: auditError } = await admin.from("mc_pricing_audit_log").insert({
+      actor_user_id: actorId, action: "grant_editor", target_user_id: target,
+      details: { can_edit_global: canGlobal, country_codes: countries, enabled: body.enabled !== false },
+    });
+    if (auditError) return reply({ error: "Permission saved, but its audit record failed. Contact support before further edits." }, 503);
+    return reply({ ok: true });
+  }
+
+  if (action === "set_currency_provider") {
+    if (!isDirector) return reply({ error: "Only the Global Director can change payment-provider currency availability." }, 403);
+    const currencyCode = String(body.currency_code ?? "").toUpperCase();
+    if (!code.test(currencyCode)) return reply({ error: "Invalid currency code." }, 400);
+    const enabled = body.enabled === true;
+    const supported = body.provider_supported === true;
+    if (enabled && !supported) return reply({ error: "A currency cannot be enabled for checkout until provider support is confirmed." }, 409);
+    const { data: previous } = await admin.from("mc_currency_catalog").select("enabled,provider_supported").eq("currency_code", currencyCode).maybeSingle();
+    const { error } = await admin.from("mc_currency_catalog").update({
+      enabled, provider_supported: supported, provider_notes: String(body.provider_notes ?? "").slice(0, 500), updated_at: new Date().toISOString(),
+    }).eq("currency_code", currencyCode);
+    if (error) return reply({ error: "Currency settings could not be updated." }, 503);
+    await admin.from("mc_pricing_audit_log").insert({
+      actor_user_id: actorId, action: "set_currency_provider", currency_code: currencyCode,
+      details: { before: previous, after: { enabled, provider_supported: supported } },
+    });
+    return reply({ ok: true });
+  }
+
+  if (action === "set_price") {
+    const serviceKeyValue = String(body.service_key ?? "");
+    const currencyCode = String(body.currency_code ?? "").toUpperCase();
+    const countryCode = body.country_code == null || body.country_code === "" ? null : String(body.country_code).toUpperCase();
+    const amount = Number(body.amount_minor);
+    if (!serviceKey.test(serviceKeyValue) || !code.test(currencyCode) || (countryCode && !country.test(countryCode)) || !Number.isSafeInteger(amount) || amount < 0 || amount > 9000000000000000) {
+      return reply({ error: "Enter a valid service, currency, optional country and amount in minor currency units." }, 400);
+    }
+    if (!canEditCountry(countryCode)) return reply({ error: "You do not have permission to edit prices for this country." }, 403);
+    const [serviceRow, currencyRow] = await Promise.all([
+      admin.from("mc_pricing_services").select("service_key").eq("service_key", serviceKeyValue).maybeSingle(),
+      admin.from("mc_currency_catalog").select("currency_code").eq("currency_code", currencyCode).maybeSingle(),
+    ]);
+    if (serviceRow.error || currencyRow.error) return reply({ error: "Pricing records could not be validated." }, 503);
+    if (!serviceRow.data || !currencyRow.data) return reply({ error: "Unknown service or currency." }, 404);
+    const { data: staged, error: insertError } = await admin.from("mc_service_prices").insert({
+      service_key: serviceKeyValue, currency_code: currencyCode, country_code: countryCode,
+      amount_minor: amount, active: false, created_by: actorId,
+    }).select("id").single();
+    if (insertError || !staged) return reply({ error: "The new price could not be staged." }, 503);
+    let oldQuery = admin.from("mc_service_prices").update({ active: false, effective_until: new Date().toISOString() })
+      .eq("service_key", serviceKeyValue).eq("currency_code", currencyCode).eq("active", true).is("effective_until", null);
+    oldQuery = countryCode ? oldQuery.eq("country_code", countryCode) : oldQuery.is("country_code", null);
+    const { error: retireError } = await oldQuery;
+    if (retireError) {
+      await admin.from("mc_service_prices").delete().eq("id", staged.id);
+      return reply({ error: "The previous price could not be safely retired. No new price was activated." }, 503);
+    }
+    const { error: activateError } = await admin.from("mc_service_prices").update({ active: true }).eq("id", staged.id);
+    if (activateError) return reply({ error: "The price was staged but could not be activated. Contact support before checkout." }, 503);
+    const { error: auditError } = await admin.from("mc_pricing_audit_log").insert({
+      actor_user_id: actorId, action: "set_price", service_key: serviceKeyValue, currency_code: currencyCode,
+      country_code: countryCode, new_amount_minor: amount, details: { price_id: staged.id },
+    });
+    if (auditError) return reply({ error: "Price activated, but the audit record failed. Contact support before further edits." }, 503);
+    return reply({ ok: true, price_id: staged.id });
+  }
+  return reply({ error: "Unknown pricing action." }, 400);
+});
