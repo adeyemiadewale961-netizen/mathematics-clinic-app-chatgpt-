@@ -10,7 +10,7 @@ type Profile = {
   strength_topics?: string[]; weak_topics?: string[]; requested_teaching_level?: number;
   approved_teaching_level?: number | null; reference_id?: string; teaches_mathematics?: boolean;
   solve_difficult_questions_opt_in?: boolean; lapel_microphone_owned?: boolean; status?: string;
-  cv_document_path?: string | null; supporting_document_paths?: string[];
+  cv_document_path?: string | null; supporting_document_paths?: string[]; demo_assignment_status?: string; demo_drive_folder_id?: string | null; demo_youtube_destination?: string | null; demo_assigned_at?: string | null;
 };
 type Document = { id: string; document_type: string; original_filename: string; review_status: string; uploaded_at: string };
 
@@ -116,6 +116,12 @@ export function TeacherApplicationScreen() {
   return <div className="space-y-3">
     <div className="flex items-center gap-2"><GraduationCap className="size-6 text-clinic"/><div><h2 className="font-display text-2xl text-navy">Teacher application and verification</h2><p className="text-xs text-muted">Complete your teaching profile for Director review.</p></div></div>
     {profile ? <Card><div className="flex items-center justify-between gap-2"><div><p className="text-sm font-semibold">Application status: {profile.status ?? "pending"}</p><p className="text-xs text-muted">Reference: {profile.reference_id ?? "Pending"}</p></div><span className="rounded-full bg-mist px-3 py-1 text-xs font-semibold">Approved level: {levelLabel(profile.approved_teaching_level)}</span></div></Card> : null}
+    {profile?.demo_assignment_status === "assigned" ? <Card>
+      <p className="font-semibold">Director demo assignment</p>
+      <p className="mt-1 text-xs text-muted">Your private demo folder and publishing destination have been assigned.</p>
+      {profile.demo_drive_folder_id ? <a className="mt-2 inline-block text-sm font-semibold text-clinic underline" href={`https://drive.google.com/drive/folders/${profile.demo_drive_folder_id}`} target="_blank" rel="noreferrer">Open your private demo folder</a> : null}
+      {profile.demo_youtube_destination ? <p className="mt-2 text-xs">YouTube destination: <a className="font-semibold text-clinic underline" href={profile.demo_youtube_destination} target="_blank" rel="noreferrer">{profile.demo_youtube_destination}</a></p> : null}
+    </Card> : null}
     <Card>
       <p className="font-semibold">Personal and professional details</p>
       <label className="mt-3 block text-sm font-semibold">State of residence<Field className="mt-1" value={stateOfResidence} onChange={(event) => setStateOfResidence(event.target.value)} placeholder="e.g. Rivers State"/></label>
