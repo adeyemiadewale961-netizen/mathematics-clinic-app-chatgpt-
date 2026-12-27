@@ -54,9 +54,19 @@ Deno.serve(async (req: Request) => {
       const teacher = await teacherContext();
       const { data: settings, error } = await admin.from("mc_teacher_tutorial_live_settings").select("enabled,default_currency,disclaimer_version").eq("singleton", true).maybeSingle();
       if (error) throw error;
-      const { data: price } = await admin.from("mc_service_prices").select("amount_minor,currency_code").eq("service_key", "teacher_tutorial_60m").eq("currency_code", "NGN").eq("country_code", "NG").eq("active", true).is("effective_until", null).maybeSingle();
+      const { data: currencies, error: currencyError } = await admin.from("mc_currency_catalog")
+        .select("currency_code,currency_name,minor_unit").eq("enabled", true).eq("provider_supported", true).order("currency_name");
+      if (currencyError) throw currencyError;
+      const codes = (currencies ?? []).map((item) => item.currency_code);
+      const { data: prices, error: priceError } = codes.length ? await admin.from("mc_service_prices")
+        .select("amount_minor,currency_code,country_code").eq("service_key", "teacher_tutorial_60m")
+        .in("currency_code", codes).eq("active", true).is("effective_until", null) : { data: [], error: null };
+      if (priceError) throw priceError;
       const livekitReady = Boolean(Deno.env.get("LIVEKIT_API_KEY") && Deno.env.get("LIVEKIT_API_SECRET") && Deno.env.get("LIVEKIT_URL") && Deno.env.get("LIVEKIT_WEB_CLIENT_READY") === "true");
-      return json({ ok: true, teacher, enabled: Boolean(settings?.enabled) && livekitReady, livekit_ready: livekitReady, fee_minor: price?.amount_minor ?? null, currency: price?.currency_code ?? "NGN" });
+      const priceRows = (prices ?? []).filter((item) => item.country_code === "NG" || item.country_code === null);
+      return json({ ok: true, teacher, enabled: Boolean(settings?.enabled) && livekitReady, livekit_ready: livekitReady,
+        currencies: (currencies ?? []).map((item) => ({ ...item, price_minor: priceRows.find((price) => price.currency_code === item.currency_code && price.country_code === "NG")?.amount_minor ??
+          priceRows.find((price) => price.currency_code === item.currency_code && price.country_code === null)?.amount_minor ?? null })) });
     }
 
     if (action === "list_sessions") {
@@ -150,10 +160,16 @@ Deno.serve(async (req: Request) => {
       if (level !== teacher.level) return json({ error: "Your class must use your single Director-approved teaching level." }, 403);
       if (!Number.isFinite(startsAt.getTime()) || startsAt.getTime() < Date.now() - 60_000) return json({ error: "Choose a valid start time. Classes may start immediately or at a future time." }, 400);
       if (body.ownership_agreed !== true) return json({ error: "Accept the class recording and attribution agreement before payment." }, 400);
-      const { data: currency } = await admin.from("mc_currency_catalog").select("enabled,provider_supported").eq("currency_code", "NGN").maybeSingle();
-      if (!currency?.enabled || !currency.provider_supported) return json({ error: "Naira checkout is not enabled for this payment provider." }, 409);
-      const { data: price, error: priceError } = await admin.from("mc_service_prices").select("id,amount_minor").eq("service_key", "teacher_tutorial_60m").eq("currency_code", "NGN").eq("country_code", "NG").eq("active", true).is("effective_until", null).maybeSingle();
-      if (priceError || !price || !Number.isSafeInteger(Number(price.amount_minor)) || Number(price.amount_minor) < 1) return json({ error: "The Director has not configured a valid teacher tutorial price." }, 409);
+      const currencyCode = clean(body.currency_code || "NGN", 3).toUpperCase();
+      const countryCode = clean(body.country_code || "NG", 2).toUpperCase();
+      if (!/^[A-Z]{3}$/.test(currencyCode) || !/^[A-Z]{2}$/.test(countryCode)) return json({ error: "Choose a valid country and currency." }, 400);
+      const { data: currency } = await admin.from("mc_currency_catalog").select("enabled,provider_supported").eq("currency_code", currencyCode).maybeSingle();
+      if (!currency?.enabled || !currency.provider_supported) return json({ error: "This currency is not enabled for checkout with the configured payment provider." }, 409);
+      const { data: priceRows, error: priceError } = await admin.from("mc_service_prices").select("id,amount_minor,currency_code,country_code")
+        .eq("service_key", "teacher_tutorial_60m").eq("currency_code", currencyCode).eq("active", true).is("effective_until", null);
+      if (priceError) return json({ error: "The tutorial price could not be checked." }, 503);
+      const price = (priceRows ?? []).find((item) => item.country_code === countryCode) ?? (priceRows ?? []).find((item) => item.country_code === null);
+      if (!price || !Number.isSafeInteger(Number(price.amount_minor)) || Number(price.amount_minor) < 1) return json({ error: "The Director has not configured a valid price for this service, country and currency." }, 409);
       const sessionId = crypto.randomUUID();
       const reference = "MCTUT-" + crypto.randomUUID().replace(/-/g, "");
       const room = "mctut-" + sessionId;
@@ -163,7 +179,7 @@ Deno.serve(async (req: Request) => {
       const { error: insertError } = await admin.from("mc_teacher_tutorial_sessions").insert({
         id: sessionId, teacher_user_id: user.id, teacher_clinic_id: teacher.clinicId, title, topic,
         academic_level: level, starts_at: startsAt.toISOString(), ends_at: endsAt, duration_seconds: 3600,
-        price_id: price.id, amount_minor: price.amount_minor, currency_code: "NGN", payment_provider: "paystack",
+        price_id: price.id, amount_minor: price.amount_minor, currency_code: currencyCode, payment_provider: "paystack",
         payment_reference: reference, payment_status: "pending", session_status: "awaiting_payment",
         livekit_room_name: room, teacher_display_name: teacher.fullName, attribution_label: attribution,
         ownership_agreed_at: new Date().toISOString(), disclaimer_text: disclaimer,
@@ -186,7 +202,7 @@ Deno.serve(async (req: Request) => {
       }
       const checkout = await fetch("https://api.paystack.co/transaction/initialize", {
         method: "POST", headers: { Authorization: "Bearer " + paystack, "Content-Type": "application/json" },
-        body: JSON.stringify({ email: user.email, amount: price.amount_minor, currency: "NGN", reference, ...(callbackUrl ? { callback_url: callbackUrl } : {}),
+        body: JSON.stringify({ email: user.email, amount: price.amount_minor, currency: currencyCode, reference, ...(callbackUrl ? { callback_url: callbackUrl } : {}),
           metadata: { service: "teacher_tutorial_60m", session_id: sessionId, teacher_clinic_id: teacher.clinicId } }),
       });
       const checkoutData = await checkout.json().catch(() => null);
@@ -194,7 +210,7 @@ Deno.serve(async (req: Request) => {
         await admin.from("mc_teacher_tutorial_sessions").update({ payment_status: "failed", session_status: "cancelled" }).eq("id", sessionId);
         return json({ error: "Paystack could not initialise checkout. No class access has been granted." }, 502);
       }
-      return json({ ok: true, session_id: sessionId, reference, authorization_url: checkoutData.data.authorization_url, amount_minor: price.amount_minor, currency: "NGN", starts_at: startsAt.toISOString(), ends_at: endsAt });
+      return json({ ok: true, session_id: sessionId, reference, authorization_url: checkoutData.data.authorization_url, amount_minor: price.amount_minor, currency: currencyCode, starts_at: startsAt.toISOString(), ends_at: endsAt });
     }
 
     if (action === "verify_payment") {
