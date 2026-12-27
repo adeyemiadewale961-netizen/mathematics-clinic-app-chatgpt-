@@ -357,11 +357,11 @@ Deno.serve(async (req: Request) => {
       if (existing?.payment_status === "paid") return json({ ok: true, already_paid: true });
       if (existing?.payment_status === "pending") return json({ error: "A student access payment is already pending. Complete or verify that payment first." }, 409);
       const reference = "MCJOIN-" + crypto.randomUUID().replace(/-/g, "");
-      const { error: insertError } = await admin.from("mc_teacher_tutorial_student_payments").insert({
+      const { error: insertError } = await admin.from("mc_teacher_tutorial_student_payments").upsert({
         session_id: sessionId, student_user_id: studentUserId, payer_user_id: user.id, payer_role: payerRole,
         amount_minor: Number(price.amount_minor), currency_code: session.currency_code, payment_reference: reference,
-        payment_status: "pending",
-      });
+        payment_status: "pending", verified_at: null, updated_at: new Date().toISOString(),
+      }, { onConflict: "session_id,student_user_id" });
       if (insertError) throw insertError;
       let callbackUrl: string | undefined;
       if (body.return_url) {
