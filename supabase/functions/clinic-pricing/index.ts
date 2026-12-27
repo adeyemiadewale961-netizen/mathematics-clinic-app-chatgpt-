@@ -93,6 +93,63 @@ Deno.serve(async (req: Request) => {
     return reply({ ok: true, currencies: currencies.data, services: services.data, prices: prices.data, tutorials_enabled: Boolean(tutorialSettings.data?.enabled), can_edit_global: canEditGlobal, is_global_director: isDirector, editable_countries: isDirector || canEditGlobal ? ["*"] : delegated?.country_codes ?? [] });
   }
 
+  if (action === "level_requests") {
+    if (!isDirector) return reply({ error: "Only the Global Director can review teaching-level requests." }, 403);
+    const { data, error } = await admin.from("mc_teacher_level_requests")
+      .select("id,teacher_user_id,current_level,requested_level,reason,status,created_at")
+      .eq("status", "pending").order("created_at", { ascending: true }).limit(100);
+    if (error) return reply({ error: "Teacher level requests could not be loaded." }, 503);
+    const ids = (data ?? []).map((item) => item.teacher_user_id);
+    const { data: identities, error: identityError } = ids.length ? await admin.from("mc_clinic_auth_identities")
+      .select("user_id,clinic_id").in("user_id", ids) : { data: [], error: null };
+    if (identityError) return reply({ error: "Teacher identities could not be loaded." }, 503);
+    const clinicIds = (identities ?? []).map((item) => item.clinic_id);
+    const { data: accounts, error: accountError } = clinicIds.length ? await admin.from("mc_clinic_accounts")
+      .select("clinic_id,full_name").in("clinic_id", clinicIds) : { data: [], error: null };
+    if (accountError) return reply({ error: "Teacher names could not be loaded." }, 503);
+    const nameByUser = new Map((identities ?? []).map((item) => [item.user_id, accounts?.find((account) => account.clinic_id === item.clinic_id)?.full_name ?? "Teacher"]));
+    return reply({ ok: true, requests: (data ?? []).map((item) => ({ ...item, teacher_name: nameByUser.get(item.teacher_user_id) ?? "Teacher" })) });
+  }
+
+  if (action === "review_level") {
+    if (!isDirector) return reply({ error: "Only the Global Director can approve an additional teaching level." }, 403);
+    const requestId = String(body.request_id ?? "");
+    const decision = body.decision === "approve" ? "approved" : body.decision === "decline" ? "declined" : "";
+    if (!/^[0-9a-f-]{36}$/i.test(requestId) || !decision) return reply({ error: "Choose a valid request and decision." }, 400);
+    const { data: request, error: requestError } = await admin.from("mc_teacher_level_requests")
+      .select("id,teacher_user_id,current_level,requested_level,status").eq("id", requestId).maybeSingle();
+    if (requestError) return reply({ error: "Teaching-level request could not be checked." }, 503);
+    if (!request || request.status !== "pending") return reply({ error: "This request has already been reviewed." }, 409);
+    if (decision === "approved") {
+      const { data: profile, error: profileReadError } = await admin.from("mc_teacher_profiles")
+        .select("approved_teaching_level").eq("user_id", request.teacher_user_id).maybeSingle();
+      if (profileReadError || !profile) return reply({ error: "Teacher profile could not be checked." }, 503);
+      const { error: profileUpdateError } = await admin.from("mc_teacher_profiles")
+        .update({ approved_teaching_level: request.requested_level, updated_at: new Date().toISOString() })
+        .eq("user_id", request.teacher_user_id);
+      if (profileUpdateError) return reply({ error: "Approved teaching level could not be updated." }, 503);
+      const { error: requestUpdateError } = await admin.from("mc_teacher_level_requests").update({
+        status: decision, reviewed_by: actorId, reviewed_at: new Date().toISOString(),
+        review_note: String(body.review_note ?? "").slice(0, 1000), updated_at: new Date().toISOString(),
+      }).eq("id", requestId).eq("status", "pending");
+      if (requestUpdateError) {
+        await admin.from("mc_teacher_profiles").update({ approved_teaching_level: profile.approved_teaching_level }).eq("user_id", request.teacher_user_id);
+        return reply({ error: "Request approval could not be recorded. The previous teaching level was restored." }, 503);
+      }
+    } else {
+      const { error } = await admin.from("mc_teacher_level_requests").update({
+        status: decision, reviewed_by: actorId, reviewed_at: new Date().toISOString(),
+        review_note: String(body.review_note ?? "").slice(0, 1000), updated_at: new Date().toISOString(),
+      }).eq("id", requestId).eq("status", "pending");
+      if (error) return reply({ error: "Request decision could not be saved." }, 503);
+    }
+    await admin.from("mc_pricing_audit_log").insert({
+      actor_user_id: actorId, action: "review_teacher_level_request", target_user_id: request.teacher_user_id,
+      details: { request_id: requestId, decision, previous_level: request.current_level, requested_level: request.requested_level },
+    });
+    return reply({ ok: true, decision });
+  }
+
   if (action === "audit") {
     if (!isDirector && !delegated) return reply({ error: "Pricing audit access is restricted to authorised pricing editors." }, 403);
     const { data, error } = await admin.from("mc_pricing_audit_log").select("id,actor_user_id,action,service_key,currency_code,country_code,old_amount_minor,new_amount_minor,target_user_id,details,created_at").order("created_at", { ascending: false }).limit(100);
