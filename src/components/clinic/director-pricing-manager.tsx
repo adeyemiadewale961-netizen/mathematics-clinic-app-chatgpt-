@@ -6,6 +6,7 @@ import { supabase } from "@/lib/auth/supabase-client";
 type Currency = { currency_code: string; currency_name: string; minor_unit: number; enabled: boolean; provider_supported: boolean; provider_notes: string | null };
 type Service = { service_key: string; display_name: string; description: string; billing_unit: string; active: boolean };
 type Price = { id: string; service_key: string; currency_code: string; country_code: string | null; amount_minor: number; active: boolean; created_at: string };
+type TeacherDocument = { id: string; user_id: string; document_type: string; storage_path: string; original_filename: string; review_status: string; full_name: string; clinic_id: string };
 type PendingTeacherApplication = { user_id: string; clinic_id: string; full_name: string; qualification: string; subjects: string[]; highest_degree: string; course_of_study: string; teacher_type: string; state_of_residence: string; years_experience: number; strength_topics: string[]; weak_topics: string[]; requested_teaching_level: number; reference_id: string; cv_document_path: string | null; supporting_document_paths: string[] };
 type UnassignedTeacher = { user_id: string; clinic_id: string; full_name: string; qualification: string; subjects: string[]; highest_degree: string; course_of_study: string };
 type LevelRequest = { id: string; teacher_user_id: string; teacher_name: string; current_level: number; requested_level: number; reason: string; created_at: string };
@@ -26,6 +27,7 @@ export function DirectorPricingManager() {
   const [levelRequests, setLevelRequests] = useState<LevelRequest[]>([]);
   const [unassignedTeachers, setUnassignedTeachers] = useState<UnassignedTeacher[]>([]);
   const [pendingApplications, setPendingApplications] = useState<PendingTeacherApplication[]>([]);
+  const [teacherDocuments, setTeacherDocuments] = useState<TeacherDocument[]>([]);
   const [applicationLevels, setApplicationLevels] = useState<Record<string,string>>({});
   const [levelAssignments, setLevelAssignments] = useState<Record<string,string>>({});
   const [delegateUserId, setDelegateUserId] = useState("");
@@ -56,11 +58,12 @@ export function DirectorPricingManager() {
     setLivekitReady(Boolean(data.livekit_ready));
     setIsGlobalDirector(Boolean(data.is_global_director));
     if (data.is_global_director) {
-      const [history, levels, unassigned, applications] = await Promise.all([invoke("audit"), invoke("level_requests"), invoke("unassigned_teacher_levels"), invoke("pending_teacher_applications")]);
+      const [history, levels, unassigned, applications, docs] = await Promise.all([invoke("audit"), invoke("level_requests"), invoke("unassigned_teacher_levels"), invoke("pending_teacher_applications"), invoke("teacher_documents")]);
       setAudit(history.audit ?? []);
       setLevelRequests(levels.requests ?? []);
       setUnassignedTeachers(unassigned.teachers ?? []);
       setPendingApplications(applications.applications ?? []);
+      setTeacherDocuments(docs.documents ?? []);
     }
   }, [invoke]);
 
@@ -75,6 +78,16 @@ export function DirectorPricingManager() {
       setTutorialsEnabled(Boolean(result.enabled));
       setMessage(enabled ? "Teacher tutorials enabled." : "Teacher tutorials paused.");
     } catch (error) { setMessage(error instanceof Error ? error.message : "Tutorial setting could not be changed."); }
+    finally { setBusy(false); }
+  };
+
+  const reviewDocument = async (documentId: string, decision: "accept" | "reject") => {
+    setBusy(true); setMessage("");
+    try {
+      await invoke("review_teacher_document", { document_id: documentId, decision });
+      setMessage(decision === "accept" ? "Teacher document accepted." : "Teacher document rejected.");
+      await refresh();
+    } catch (error) { setMessage(error instanceof Error ? error.message : "Document review failed."); }
     finally { setBusy(false); }
   };
 
@@ -154,6 +167,19 @@ export function DirectorPricingManager() {
       <div className="flex items-center gap-2 font-semibold text-clinic"><ShieldCheck size={15}/> Director-controlled pricing</div>
       Set each currency amount independently. A currency is not available for checkout merely because a price exists; payment-provider support must be verified and enabled separately.
     </div>
+    {isGlobalDirector ? <div className="mt-4 border-t border-line pt-3">
+      <p className="text-sm font-semibold">Teacher CV and document verification</p>
+      {teacherDocuments.map((document) => <div key={document.id} className="mt-2 rounded-lg border border-line p-3">
+        <p className="text-sm font-semibold">{document.full_name} · {document.clinic_id}</p>
+        <p className="mt-1 text-xs text-muted">{document.document_type.toUpperCase()} · {document.original_filename}</p>
+        <a className="mt-1 inline-block text-xs font-semibold text-clinic underline" href={`https://drive.google.com/file/d/${document.storage_path}/view`} target="_blank" rel="noreferrer">Open private Drive document</a>
+        <div className="mt-2 grid grid-cols-2 gap-2">
+          <Btn disabled={busy} onClick={() => void reviewDocument(document.id,"accept")}>Accept</Btn>
+          <Btn tone="paper" disabled={busy} onClick={() => void reviewDocument(document.id,"reject")}>Reject</Btn>
+        </div>
+      </div>)}
+      {!teacherDocuments.length ? <p className="mt-2 text-xs text-muted">No teacher documents are waiting for verification.</p> : null}
+    </div> : null}
     {isGlobalDirector ? <div className="mt-4 border-t border-line pt-3">
       <p className="text-sm font-semibold">Pending teacher applications</p>
       <p className="mt-1 text-xs text-muted">Review qualifications, requested level and uploaded documents. Approval assigns exactly one teaching level.</p>
