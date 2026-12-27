@@ -128,6 +128,7 @@ export function PhoneLiveStudio() {
       const { url, token } = await requestLiveKitToken(roomName, "host");
       const sdk = await loadLiveKitClient();
       const room = new sdk.Room({ adaptiveStream: true, dynacast: true });
+      liveRoomRef.current = room;
       room.on(sdk.RoomEvent.ParticipantConnected, () => setLiveViewers(room.remoteParticipants.size));
       room.on(sdk.RoomEvent.ParticipantDisconnected, () => setLiveViewers(room.remoteParticipants.size));
       room.on(sdk.RoomEvent.Disconnected, () => {
@@ -146,7 +147,6 @@ export function PhoneLiveStudio() {
       liveTracksRef.current = [videoTrack, audioTrack];
       await room.localParticipant.publishTrack(videoTrack, { source: sdk.Track.Source.Camera });
       await room.localParticipant.publishTrack(audioTrack, { source: sdk.Track.Source.Microphone });
-      liveRoomRef.current = room;
       setLiveCode(code);
       setLiveViewers(room.remoteParticipants.size);
       setLiveStatus("LIVE · students are listen-only");
@@ -663,7 +663,7 @@ export function PhoneLiveViewer() {
     <h3 className="font-semibold">Join live classroom</h3>
     <p className="mt-1 text-xs text-muted">Signed-in students, teachers and parents can join with the teacher's code. Students are listen-only by default; the app does not grant them permission to publish microphone audio.</p>
     <div className="mt-3 flex gap-2">
-      <input className={field + " mt-0"} value={code} onChange={event => setCode(event.target.value.replace(/\\D/g, "").slice(0, 8))} inputMode="numeric" placeholder="8-digit live code" aria-label="Live classroom code" />
+      <input className={field + " mt-0"} value={code} onChange={event => setCode(event.target.value.replace(/\D/g, "").slice(0, 8))} inputMode="numeric" placeholder="8-digit live code" aria-label="Live classroom code" />
       {!joined ? <button className={button} disabled={joining || code.length !== 8} onClick={() => void join()}>{joining ? "Joining…" : "Join live"}</button> : <button className={button} onClick={() => void leave()}>Leave</button>}
     </div>
     <p role="status" className="mt-2 text-xs text-muted">{status}</p>
