@@ -149,6 +149,11 @@ Deno.serve(async (req: Request) => {
     ]);
     if (serviceRow.error || currencyRow.error) return reply({ error: "Pricing records could not be validated." }, 503);
     if (!serviceRow.data || !currencyRow.data) return reply({ error: "Unknown service or currency." }, 404);
+    let previousQuery = admin.from("mc_service_prices").select("amount_minor,id")
+      .eq("service_key", serviceKeyValue).eq("currency_code", currencyCode).eq("active", true).is("effective_until", null);
+    previousQuery = countryCode ? previousQuery.eq("country_code", countryCode) : previousQuery.is("country_code", null);
+    const { data: previousPrice, error: previousError } = await previousQuery.maybeSingle();
+    if (previousError) return reply({ error: "The previous price could not be checked safely." }, 503);
     const { data: staged, error: insertError } = await admin.from("mc_service_prices").insert({
       service_key: serviceKeyValue, currency_code: currencyCode, country_code: countryCode,
       amount_minor: amount, active: false, created_by: actorId,
@@ -166,7 +171,7 @@ Deno.serve(async (req: Request) => {
     if (activateError) return reply({ error: "The price was staged but could not be activated. Contact support before checkout." }, 503);
     const { error: auditError } = await admin.from("mc_pricing_audit_log").insert({
       actor_user_id: actorId, action: "set_price", service_key: serviceKeyValue, currency_code: currencyCode,
-      country_code: countryCode, new_amount_minor: amount, details: { price_id: staged.id },
+      country_code: countryCode, old_amount_minor: previousPrice?.amount_minor ?? null, new_amount_minor: amount, details: { price_id: staged.id, previous_price_id: previousPrice?.id ?? null },
     });
     if (auditError) return reply({ error: "Price activated, but the audit record failed. Contact support before further edits." }, 503);
     return reply({ ok: true, price_id: staged.id });
