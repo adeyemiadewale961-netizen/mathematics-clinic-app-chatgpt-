@@ -167,7 +167,7 @@ export function TeacherTutorialsScreen() {
         {item.payment_status==="paid" ? <Btn className="mt-2 w-full" tone="paper" onClick={() => setSelectedSession(item.id)}>Invite students</Btn> : null}
         <p className="mt-2 text-[11px] text-muted">{item.attribution_label ?? "Mathematics Clinic Teacher"} · {dateValue(item.starts_at)}–{dateValue(item.ends_at ?? item.starts_at)}</p>
       </div>) : <p className="mt-2 text-sm text-muted">Your paid and pending tutorial sessions will appear here.</p>}
-      {selectedSession ? <div className="mt-4 border-t border-line pt-3"><p className="font-semibold">Invite students by MCS ID</p><Area className="mt-2" rows={3} value={studentIds} onChange={(event) => setStudentIds(event.target.value)} placeholder={"MCS001, MCS002\nMCS003"}/><Btn className="mt-2 w-full" disabled={busy || !studentIds.trim()} onClick={() => void inviteStudents()}><Users size={15}/>Send invitations</Btn></div> : null}
+      {selectedSession ? <div className="mt-4 border-t border-line pt-3"><p className="font-semibold">Invite students by MCS ID or registered phone</p><Area className="mt-2" rows={3} value={studentIds} onChange={(event) => setStudentIds(event.target.value)} placeholder={"MCS001, MCS002 or +2348012345678\nMCS003"}/><Btn className="mt-2 w-full" disabled={busy || !studentIds.trim()} onClick={() => void inviteStudents()}><Users size={15}/>Send invitations</Btn></div> : null}
     </Card> : null}
 
     {(isStudent || isParent) && tab === "invited" ? <Card>
