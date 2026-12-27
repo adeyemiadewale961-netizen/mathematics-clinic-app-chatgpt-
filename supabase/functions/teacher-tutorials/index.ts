@@ -18,7 +18,7 @@ Deno.serve(async (req: Request) => {
   const service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
   const paystack = Deno.env.get("PAYSTACK_SECRET_KEY") ?? "";
   if (!url || !anon || !service) return json({ error: "Tutorial service is not configured." }, 503);
-  const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer\\s+/i, "");
+  const token = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
   if (!token) return json({ error: "Sign in required." }, 401);
   const userClient = createClient(url, anon, { global: { headers: { Authorization: "Bearer " + token } }, auth: { persistSession: false, autoRefreshToken: false } });
   const { data: { user }, error: authError } = await userClient.auth.getUser(token);
@@ -84,7 +84,7 @@ Deno.serve(async (req: Request) => {
         .update({ paystack_reference: reference }).eq("id", record.id).eq("teacher_user_id", user.id);
       if (referenceError) throw referenceError;
       const base = Deno.env.get("APP_BASE_URL") ?? "";
-      const callback = base ? base.replace(/\\/$/, "") + "/?teacher_tutorial_payment=1&class_id=" + encodeURIComponent(record.id) : undefined;
+      const callback = base ? base.replace(/\/$/, "") + "/?teacher_tutorial_payment=1&class_id=" + encodeURIComponent(record.id) : undefined;
       const response = await fetch("https://api.paystack.co/transaction/initialize", {
         method: "POST",
         headers: { Authorization: "Bearer " + paystack, "Content-Type": "application/json" },
@@ -132,7 +132,7 @@ Deno.serve(async (req: Request) => {
       const validIds: string[] = [];
       const unresolved: string[] = [];
       for (const identifier of identifiers) {
-        const clinicId = identifier.toUpperCase().replace(/\\s+/g, "");
+        const clinicId = identifier.toUpperCase().replace(/\s+/g, "");
         let matches: Array<{ clinic_id: string; account_role: string; account_status: string }> = [];
         if (/^MCS[0-9]{2,8}$/.test(clinicId)) {
           const { data, error } = await admin.from("mc_clinic_accounts").select("clinic_id,account_role,account_status").eq("clinic_id", clinicId);
