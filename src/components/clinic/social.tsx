@@ -14,8 +14,8 @@ import { createClinicInvite, listClinicInvites, listClinicNotifications, markCli
 import { ASSOCS, canAccessAssociation } from "@/lib/clinic/seed";
 import { useClinic } from "@/lib/clinic/store";
 
-// Voice-note recording, upload and playback remain locked until Cloudflare R2 secure delivery is verified.
-const CLINIC_R2_VOICE_NOTES_ENABLED = false;
+// Voice notes are stored privately in Google Drive and delivered through the authenticated clinic-drive-media function.
+const CLINIC_DRIVE_VOICE_NOTES_ENABLED = true;
 
 export function ChatHome() {
   const me = useClinic((state) => state.me());
@@ -235,25 +235,29 @@ function encodeVoiceBufferWav(buffer: AudioBuffer): Blob {
   return new Blob([output], { type: "audio/wav" });
 }
 
-async function applyLocalVoiceEffect(blob: Blob, effect: "higher" | "lower" | "robot"): Promise<Blob> {
+async function applyLocalVoiceEffect(blob: Blob, effect: "higher" | "lower" | "robot" | "friendly"): Promise<Blob> {
   const decoder = new AudioContext();
   let decoded: AudioBuffer;
   try { decoded = await decoder.decodeAudioData(await blob.arrayBuffer()); }
   finally { await decoder.close().catch(() => undefined); }
-  const rate = effect === "higher" ? 1.16 : effect === "lower" ? 0.88 : 1;
+  const rate = effect === "higher" ? 1.16 : effect === "lower" ? 0.88 : effect === "friendly" ? 1.06 : 1;
   const sampleRate = 22050;
   const frames = Math.max(1, Math.ceil(decoded.duration / rate * sampleRate));
   const offline = new OfflineAudioContext(1, frames, sampleRate);
   const source = offline.createBufferSource();
   source.buffer = decoded;
   source.playbackRate.value = rate;
-  if (effect === "robot") {
+  if (effect === "robot" || effect === "friendly") {
     const shaper = offline.createWaveShaper();
     const curve = new Float32Array(256);
-    for (let i = 0; i < curve.length; i++) curve[i] = Math.tanh(((i / 127.5) - 1) * 3);
+    const intensity = effect === "friendly" ? 1.25 : 3;
+    for (let i = 0; i < curve.length; i++) curve[i] = Math.tanh(((i / 127.5) - 1) * intensity);
     shaper.curve = curve;
     shaper.oversample = "4x";
-    source.connect(shaper); shaper.connect(offline.destination);
+    if (effect === "friendly") {
+      const filter = offline.createBiquadFilter(); filter.type = "lowpass"; filter.frequency.value = 4200;
+      source.connect(shaper); shaper.connect(filter); filter.connect(offline.destination);
+    } else { source.connect(shaper); shaper.connect(offline.destination); }
   } else source.connect(offline.destination);
   source.start(0);
   return encodeVoiceBufferWav(await offline.startRendering());
@@ -261,7 +265,7 @@ async function applyLocalVoiceEffect(blob: Blob, effect: "higher" | "lower" | "r
 
 export function VoiceNote({ disabled, onSave, compact = false, voiceChanger = false }: { disabled: boolean; onSave: (voice: string, durationSeconds?: number) => void; compact?: boolean; voiceChanger?: boolean }) {
   const [on, setOn] = useState(false);
-  const [voiceEffect, setVoiceEffect] = useState<"normal" | "higher" | "lower" | "robot">("normal");
+  const [voiceEffect, setVoiceEffect] = useState<"normal" | "higher" | "lower" | "robot" | "friendly">("normal");
   const rec = useRef<MediaRecorder | null>(null);
   const chunks = useRef<Blob[]>([]);
   const pressTimer = useRef<number | null>(null);
@@ -312,11 +316,11 @@ export function VoiceNote({ disabled, onSave, compact = false, voiceChanger = fa
     if (rec.current?.state === "recording") rec.current.stop();
   }, []);
 
-  if (!CLINIC_R2_VOICE_NOTES_ENABLED || disabled) return <p className="text-xs text-muted">Voice notes are temporarily unavailable while secure storage is being configured.</p>;
+  if (!CLINIC_DRIVE_VOICE_NOTES_ENABLED || disabled) return <p className="text-xs text-muted">Voice notes are temporarily unavailable while secure storage is being configured.</p>;
   return (
     <div className="flex items-center gap-1">
       {voiceChanger ? <select aria-label="Local voice effect" title="Processed on this device before sending; no internet is needed." value={voiceEffect} onChange={(event) => setVoiceEffect(event.target.value as typeof voiceEffect)} className="max-w-24 rounded-lg border border-line bg-card px-1 py-2 text-[10px] text-ink">
-        <option value="normal">Original</option><option value="higher">Higher</option><option value="lower">Lower</option><option value="robot">Robot</option>
+        <option value="normal">Original</option><option value="higher">Higher</option><option value="lower">Lower</option><option value="robot">Robot</option><option value="friendly">Friendly robot</option>
       </select> : null}
       <Btn
         type="button"
@@ -816,7 +820,7 @@ export function CounselorScreen() {
             <div key={item.id} className="mt-3 rounded-xl border border-line p-3">
               <div className="flex flex-wrap items-center justify-between gap-2"><p className="text-xs text-muted">{item.user_id} · {new Date(item.created_at).toLocaleString()}</p><button type="button" onClick={() => void deleteClinicCareRequest(item.id).then(refreshCounselingRequests).catch((e) => setError(e.message || "Customer Care message could not be deleted."))} className="text-xs font-semibold text-miss">Delete message</button></div>
               <p className="mt-1 text-sm whitespace-pre-wrap">{item.message || item.topic}</p>{!careStaff ? <p className="mt-1 text-right text-[10px] text-muted">{item.staff_read_at ? <><CheckCheck className="mr-1 inline size-3 text-sky-600"/>Seen by Customer Care</> : <><Check className="mr-1 inline size-3"/>Sent</>}</p> : null}
-              {CLINIC_R2_VOICE_NOTES_ENABLED && item.voice_path ? <div className="mt-2">{item.voice_url ? <><audio controls preload="none" src={item.voice_url} className="max-w-full"/><VoiceDownloadLink url={item.voice_url}/></> : <Btn tone="ghost" onClick={() => void loadCounselingVoice(item.id,item.voice_path!,"voice_url")}>Load voice note</Btn>}<VoiceBackupControls voicePath={item.voice_path}/></div> : null}
+              {CLINIC_DRIVE_VOICE_NOTES_ENABLED && item.voice_path ? <div className="mt-2">{item.voice_url ? <><audio controls preload="none" src={item.voice_url} className="max-w-full"/><VoiceDownloadLink url={item.voice_url}/></> : <Btn tone="ghost" onClick={() => void loadCounselingVoice(item.id,item.voice_path!,"voice_url")}>Load voice note</Btn>}<VoiceBackupControls voicePath={item.voice_path}/></div> : null}
               {item.staff_response ? <p className="mt-2 rounded-lg bg-mist p-2 text-sm">Previous response: {item.staff_response}</p> : null}
               {item.staff_voice_path ? <div className="mt-2">{item.staff_voice_url ? <><audio controls preload="none" src={item.staff_voice_url} className="max-w-full"/><VoiceDownloadLink url={item.staff_voice_url}/></> : <Btn tone="ghost" onClick={() => void loadCounselingVoice(item.id,item.staff_voice_path!,"staff_voice_url")}>Load voice reply</Btn>}<VoiceBackupControls voicePath={item.staff_voice_path}/></div> : null}
               <textarea className="mt-2 w-full rounded-xl border border-line bg-card p-3 text-sm" rows={2} maxLength={2000} value={replyDrafts[item.id] ?? ""} onChange={(e) => setReplyDrafts((current) => ({ ...current, [item.id]: e.target.value }))} placeholder="Write a response to the student" />
@@ -2683,7 +2687,7 @@ export function AssocScreen({ id }: { id: string }) {
                 {message.pinned_for_me ? <p className="mb-1 text-[10px] font-bold">PINNED FOR YOU</p> : null}
                 {message.tag ? <p className="mb-1 inline-flex rounded bg-black/10 px-2 py-0.5 text-[10px] font-bold">{message.tag}</p> : null}
                 {message.body ? <p className="whitespace-pre-wrap break-words text-sm">{message.body}</p> : null}
-                {CLINIC_R2_VOICE_NOTES_ENABLED && message.voice_path ? <div className="mt-2">{message.voice_url ? <><audio controls preload="none" src={message.voice_url} className="min-h-12 w-full min-w-[230px] max-w-full rounded-lg" /><VoiceDownloadLink url={message.voice_url}/></> : <Btn tone="ghost" onClick={() => void loadChatVoice(message)}>Load voice note</Btn>}<VoiceBackupControls voicePath={message.voice_path}/></div> : null}
+                {CLINIC_DRIVE_VOICE_NOTES_ENABLED && message.voice_path ? <div className="mt-2">{message.voice_url ? <><audio controls preload="none" src={message.voice_url} className="min-h-12 w-full min-w-[230px] max-w-full rounded-lg" /><VoiceDownloadLink url={message.voice_url}/></> : <Btn tone="ghost" onClick={() => void loadChatVoice(message)}>Load voice note</Btn>}<VoiceBackupControls voicePath={message.voice_path}/></div> : null}
                 <p className={`mt-0.5 text-right text-[10px] leading-none ${anonymous ? "opacity-70" : mine ? "text-white/90" : "text-muted"}`}>{new Date(message.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}{message.starred ? " · ★" : ""}{mine ? (isStaffDirect ? (receiptRows.some(r=>r.message_id===message.id && r.readers.length>0) ? <CheckCheck className="ml-1 inline size-3 text-sky-300"/> : <Check className="ml-1 inline size-3 opacity-70"/>) : <Check className="ml-1 inline size-3 opacity-70"/>) : null}</p>
               </div>
             </div>
@@ -2692,10 +2696,10 @@ export function AssocScreen({ id }: { id: string }) {
         <div ref={listEnd} />
       </div>
       {error ? <p role="alert" className="mb-2 flex items-center gap-1 text-xs text-miss">{sendFailed ? <XCircle className="size-4 shrink-0"/> : null}{error}{sendFailed ? " · Tap Send to retry." : ""}</p> : null}
-      {CLINIC_R2_VOICE_NOTES_ENABLED && voiceClip ? <div className="mb-2 flex items-center gap-2 rounded-xl bg-mist px-3 py-2 text-xs"><audio controls preload="metadata" src={voiceClip.data} className="min-w-0 flex-1"/><span>{voiceClip.seconds}s</span><button type="button" onClick={() => setVoiceClip(null)} aria-label="Cancel voice note" className="text-xl font-bold text-miss">×</button></div> : null}
+      {CLINIC_DRIVE_VOICE_NOTES_ENABLED && voiceClip ? <div className="mb-2 flex items-center gap-2 rounded-xl bg-mist px-3 py-2 text-xs"><audio controls preload="metadata" src={voiceClip.data} className="min-w-0 flex-1"/><span>{voiceClip.seconds}s</span><button type="button" onClick={() => setVoiceClip(null)} aria-label="Cancel voice note" className="text-xl font-bold text-miss">×</button></div> : null}
       {!canCompose ? <p className="shrink-0 rounded-xl border border-amber-300 bg-amber-50 p-2 text-xs font-semibold text-amber-950">{!studentChatOpen ? "Math Room messaging is open daily from "+String(roomSettings?.student_chat_start??"17:00").slice(0,5)+" to "+String(roomSettings?.student_chat_end??"18:00").slice(0,5)+" Nigeria time." : "Messaging has been paused by the administrator."}</p> : null}
       <div className="sticky bottom-0 flex items-end gap-2 border-t border-line bg-paper pt-3">
-        {CLINIC_R2_VOICE_NOTES_ENABLED && voiceClip ? <div className="min-w-0 flex-1 rounded-xl border border-line bg-card p-2 text-xs font-semibold"><p>Voice note ready · {voiceClip.seconds}s</p><audio controls preload="metadata" src={voiceClip.data} className="mt-2 w-full"/></div> : <textarea disabled={!canCompose} value={text} onChange={(event) => setText(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void sendMessage(); } }} placeholder="Write your message…" aria-label="Message" rows={2} className="min-h-14 max-h-36 min-w-0 flex-1 resize-y rounded-xl border-2 border-line bg-card px-3 py-3 text-base text-ink outline-none focus:border-clinic focus:ring-2 focus:ring-clinic/20" />}
+        {CLINIC_DRIVE_VOICE_NOTES_ENABLED && voiceClip ? <div className="min-w-0 flex-1 rounded-xl border border-line bg-card p-2 text-xs font-semibold"><p>Voice note ready · {voiceClip.seconds}s</p><audio controls preload="metadata" src={voiceClip.data} className="mt-2 w-full"/></div> : <textarea disabled={!canCompose} value={text} onChange={(event) => setText(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void sendMessage(); } }} placeholder="Write your message…" aria-label="Message" rows={2} className="min-h-14 max-h-36 min-w-0 flex-1 resize-y rounded-xl border-2 border-line bg-card px-3 py-3 text-base text-ink outline-none focus:border-clinic focus:ring-2 focus:ring-clinic/20" />}
         {roomSettings?.speech_to_text_enabled!==false ? <div className="flex flex-col items-center border-b-2 border-clinic pb-1"><SpeechToTextButton onTranscript={(words) => setText((current) => current ? current + " " + words : words)} /></div> : null}
         {!text.trim()&&!voiceClip ? <ChatVoiceRecorder disabled={true} draftKey={conversationId+":"+userId} onReady={(data,seconds)=>setVoiceClip({data,seconds})}/> : <Btn className="size-12 shrink-0 px-0 !bg-amber-400 !text-slate-950 shadow-md ring-2 ring-amber-200 hover:!bg-amber-300" disabled={!canCompose||sending||(!text.trim()&&!voiceClip)} onClick={()=>void sendMessage()} aria-label={sendFailed?"Retry sending message":"Send message"}>{sending?<RefreshCw className="size-5 animate-spin"/>:<Send className="size-5"/>}</Btn>}
       </div>
