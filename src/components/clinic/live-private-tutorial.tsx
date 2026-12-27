@@ -156,7 +156,7 @@ export function LivePrivateTutorialScreen() {
         </label> : null}
         <div className="mt-3 rounded-xl border border-line bg-mist p-3">
           <p className="flex items-center gap-2 text-sm font-semibold"><Lock className="size-4"/> Booking and payment status</p>
-          <p className="mt-1 text-xs text-muted">`Configured price per 30-minute session: ${amount}.`</p>
+          <p className="mt-1 text-xs text-muted">Configured price per 30-minute session: {amount}.</p>
           <p className="mt-2 text-xs text-muted">The checkout is kept behind the server payment endpoint so Paystack or another approved payment provider can be connected without changing the tutorial booking screen. A successful redirect alone is not proof of payment; the server must confirm the transaction.</p>
         </div>
         {busy ? <p className="mt-3 text-xs text-muted">Checking tutorial availability…</p> : null}
