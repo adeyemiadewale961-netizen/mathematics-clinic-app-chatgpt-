@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { BookOpen, ClipboardList, GraduationCap, Home, Users, Eye, LockKeyhole, Bell, CalendarDays, Trophy, Video, Heart, BarChart3 } from "lucide-react";
+import { BookOpen, ClipboardList, GraduationCap, Home, Users, Eye, LockKeyhole, Bell, CalendarDays, CalendarClock, ChartNoAxesColumnIncreasing, Trophy, Video, Heart, BarChart3 } from "lucide-react";
 import { getMyClinicStaffAccess } from "@/lib/clinic/backend-auth";
 
 type PreviewRole = "director" | "student" | "parent" | "teacher";
