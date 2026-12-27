@@ -93,6 +93,13 @@ Deno.serve(async (req: Request) => {
     return reply({ ok: true, currencies: currencies.data, services: services.data, prices: prices.data, tutorials_enabled: Boolean(tutorialSettings.data?.enabled), can_edit_global: canEditGlobal, is_global_director: isDirector, editable_countries: isDirector || canEditGlobal ? ["*"] : delegated?.country_codes ?? [] });
   }
 
+  if (action === "audit") {
+    if (!isDirector && !delegated) return reply({ error: "Pricing audit access is restricted to authorised pricing editors." }, 403);
+    const { data, error } = await admin.from("mc_pricing_audit_log").select("id,actor_user_id,action,service_key,currency_code,country_code,old_amount_minor,new_amount_minor,target_user_id,details,created_at").order("created_at", { ascending: false }).limit(100);
+    if (error) return reply({ error: "Pricing audit history could not be loaded." }, 503);
+    return reply({ ok: true, audit: data ?? [] });
+  }
+
   if (!isDirector && action === "grant_editor") return reply({ error: "Only the Global Director can delegate pricing permissions." }, 403);
   if (action === "grant_editor") {
     const target = String(body.user_id ?? "");
