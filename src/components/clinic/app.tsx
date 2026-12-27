@@ -43,6 +43,7 @@ import { FormulaScreen, KnowledgeAdminScreen } from "@/components/clinic/knowled
 import { TeacherHub } from "@/components/clinic/teacher-hub";
 import { PrayerTimeScreen } from "@/components/clinic/prayer-time";
 import { ClinicLoadingScreen } from "@/components/clinic/splash";
+import { DirectorRolePreview } from "@/components/clinic/director-role-preview";
 
 type ResearchVideoLock = { key: string; videoId: string; topic: string; question: string };
 
@@ -279,7 +280,7 @@ function ClinicApp({ passwordRecovery, onPasswordRecoveryComplete }: { passwordR
   if (!hub) return <Away />;
   return (
     <Shell>
-      <Screens />
+      <DirectorRolePreview><Screens /></DirectorRolePreview>
       {recallTarget && recallSeconds > 0 ? <div className="fixed inset-x-0 top-3 z-[90] flex justify-center px-3 pointer-events-none">
         <section className="pointer-events-auto w-full max-w-sm rounded-2xl border border-clinic bg-card p-4 text-center shadow-2xl" role="dialog" aria-modal="false" aria-label="Continue previous activity">
           <p className="text-xs font-bold uppercase tracking-wide text-clinic">Previous activity</p>
