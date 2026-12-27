@@ -125,9 +125,25 @@ export function FormulaScreen() {
   const [selected,setSelected]=useState("");
   const [category,setCategory]=useState<"general"|"important"|"pinned">("general");
   const [pinned,setPinned]=useState<string[]>([]);
-  const [loading,setLoading]=useState(true);
+  const [loading,setLoading]=useState(true);\n  const [loadError,setLoadError]=useState("");
   useEffect(()=>{try{const saved=localStorage.getItem("mc-formula-pins:"+String(me?.id??"guest"));if(saved)setPinned(JSON.parse(saved) as string[]);}catch{/* Ignore unavailable storage. */}},[me?.id]);
-  useEffect(()=>{if(!supabase){setLoading(false);return;}let live=true;void supabase.from("mc_clinic_formulas").select("*").eq("active",true).order("section_number").order("sort_order").then(({data})=>{if(!live)return;setItems((data??[]) as Formula[]);setLoading(false);try{const target=localStorage.getItem("mc-formula-target")||"";if(target){setSelected(target);localStorage.removeItem("mc-formula-target");}}catch{/* Ignore unavailable storage. */}});return()=>{live=false;}},[]);
+  const loadFormulas=useCallback(async()=>{
+    if(!supabase){setLoadError("Secure Formula Library connection is unavailable.");setLoading(false);return;}
+    setLoading(true);setLoadError("");
+    try{
+      const {data,error}=await supabase.functions.invoke("clinic-formula-library",{body:{action:"list"}});
+      if(error||!data?.ok){
+        const fallback=await supabase.from("mc_clinic_formulas").select("*").eq("active",true).order("section_number").order("sort_order");
+        if(fallback.error)throw new Error(data?.error||fallback.error.message||"Formula Library could not be loaded.");
+        setItems((fallback.data??[]) as Formula[]);
+      }else{
+        setItems((data.formulas??[]) as Formula[]);
+      }
+      try{const target=localStorage.getItem("mc-formula-target")||"";if(target){setSelected(target);localStorage.removeItem("mc-formula-target");}}catch{/* Ignore unavailable storage. */}
+    }catch(error){setItems([]);setLoadError(error instanceof Error?error.message:"Formula Library could not be loaded. Please retry.");}
+    finally{setLoading(false);}
+  },[]);
+  useEffect(()=>{void loadFormulas();},[loadFormulas]);
   const filtered=items.filter(x=>(x.id+" "+x.title+" "+x.topic+" "+(x.subtopic||"")+" "+x.expression).toLowerCase().includes(search.trim().toLowerCase())).filter(x=>category==="important"?x.is_most_important:category==="pinned"?pinned.includes(x.id):true);
 
   const active=items.find(x=>x.id===selected);
@@ -142,7 +158,7 @@ export function FormulaScreen() {
       {active.is_most_important?<p className="mt-3 inline-flex rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-900">Most important formula</p>:null}
       <div className="mx-auto my-5 flex aspect-square w-full max-w-sm flex-col items-center justify-center rounded-2xl border-[5px] bg-mist p-5 text-center shadow-md" style={{borderColor:/trigonometry/i.test(active.topic)?"#7c3aed":/geometry|mensuration/i.test(active.topic)?"#0891b2":/statistics|probability/i.test(active.topic)?"#16a34a":/calculus|advanced/i.test(active.topic)?"#ea580c":/algebra/i.test(active.topic)?"#2563eb":"#c026d3"}}><p className="mb-3 text-xs font-extrabold uppercase tracking-wider text-navy">{active.title}</p><p className="font-serif text-2xl font-semibold leading-relaxed tracking-wide text-ink" aria-label={"Mathematical formula: "+active.expression}>{active.expression}</p></div>
       {active.explanation?<div className="space-y-2"><h4 className="text-sm font-bold text-navy">How to understand it</h4><p className="whitespace-pre-wrap text-sm leading-7 text-ink">{active.explanation}</p></div>:null}<Btn className="mt-4 w-full" tone="ghost" onClick={()=>setSelected("")}>Return to formulas</Btn></Card>:null}
-    {loading?<Card>Loading formulas…</Card>:null}
+    {loading?<Card>Loading formulas…</Card>:null}{loadError&&!loading?<Card><p className="text-sm font-semibold text-red-700">Formula Library unavailable</p><p className="mt-1 text-xs text-muted">{loadError}</p><Btn className="mt-2 w-full" tone="paper" onClick={()=>void loadFormulas()}>Retry loading formulas</Btn></Card>:null}
     {!active&&<div className="space-y-1">{filtered.map(f=><button key={f.id} className="flex min-h-12 w-full items-center gap-2 rounded-xl border border-line bg-card p-3 text-left" onClick={()=>setSelected(f.id)}><span className="min-w-0 flex-1"><span className="block text-sm font-bold text-navy">{f.title}</span><span className="mt-0.5 block text-xs text-muted">{f.topic}{f.subtopic?" · "+f.subtopic:""}</span></span>{f.is_most_important?<span className="shrink-0 text-[10px] font-bold text-amber-700">Important</span>:null}<span className="text-clinic">›</span></button>)}</div>}
     {!loading&&!filtered.length?<Card>{category==="pinned"?"You have not pinned any formulas yet. Open a formula and tap Pin formula.":category==="important"?"No formulas have been marked Most important yet.":"No formulas match your search."}</Card>:null}
   </div>;
