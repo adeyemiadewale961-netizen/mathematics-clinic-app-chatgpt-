@@ -36,6 +36,7 @@ import { ShareWhatYouLearned } from "@/components/clinic/share-what-you-learned"
 import { StaffTasksScreen } from "@/components/clinic/staff-tasks";
 import { TTTAlarmWatcher, TTTScreen } from "@/components/clinic/ttt";
 import { DifficultAssignmentScreen } from "@/components/clinic/difficult-assignment";
+import { LivePrivateTutorialScreen } from "@/components/clinic/live-private-tutorial";
 import { FamilyHub } from "@/components/clinic/family-hub";
 import { FormulaScreen, KnowledgeAdminScreen } from "@/components/clinic/knowledge-center";
 import { TeacherHub } from "@/components/clinic/teacher-hub";
@@ -356,6 +357,8 @@ function Screens() {
       return <HomeScreen />;
     case "difficult-assignment":
       return <DifficultAssignmentScreen />;
+    case "live-private-tutorial":
+      return <LivePrivateTutorialScreen />;
     case "practice":
       return <PracticeSetup />;
     case "session":
