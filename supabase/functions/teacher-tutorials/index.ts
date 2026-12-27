@@ -123,18 +123,34 @@ Deno.serve(async (req: Request) => {
     if (action === "add_students") {
       await teacherContext();
       const classId = text(body.class_id, 64);
-      const ids = Array.isArray(body.student_clinic_ids) ? [...new Set(body.student_clinic_ids.map((x) => text(x, 24).toUpperCase().replace(/\\s+/g, "")))] : [];
-      if (!ids.length || ids.length > 100) return json({ error: "Enter between 1 and 100 student Clinic IDs." }, 400);
+      const identifiers = Array.isArray(body.student_identifiers) ? [...new Set(body.student_identifiers.map((x) => text(x, 40)).filter(Boolean))] : [];
+      if (!identifiers.length || identifiers.length > 100) return json({ error: "Enter between 1 and 100 student Clinic IDs or registered phone numbers." }, 400);
       const { data: tutorial, error: tutorialError } = await admin.from("mc_teacher_tutorial_classes")
         .select("id,status,payment_status").eq("id", classId).eq("teacher_user_id", user.id).maybeSingle();
       if (tutorialError) throw tutorialError;
       if (!tutorial || tutorial.payment_status !== "paid" || tutorial.status !== "scheduled") return json({ error: "Pay and confirm the class before inviting students." }, 409);
-      const { data: accounts, error: accountsError } = await admin.from("mc_clinic_accounts")
-        .select("clinic_id,account_role,account_status").in("clinic_id", ids);
-      if (accountsError) throw accountsError;
-      const valid = (accounts ?? []).filter((x: { clinic_id: string; account_role: string; account_status: string }) => x.account_role === "student" && x.account_status === "active");
-      const validIds = valid.map((x: { clinic_id: string }) => x.clinic_id);
-      if (validIds.length !== ids.length) return json({ error: "One or more IDs are not active student accounts: " + ids.filter((x) => !validIds.includes(x)).join(", ") }, 400);
+      const validIds: string[] = [];
+      const unresolved: string[] = [];
+      for (const identifier of identifiers) {
+        const clinicId = identifier.toUpperCase().replace(/\\s+/g, "");
+        let matches: Array<{ clinic_id: string; account_role: string; account_status: string }> = [];
+        if (/^MCS[0-9]{2,8}$/.test(clinicId)) {
+          const { data, error } = await admin.from("mc_clinic_accounts").select("clinic_id,account_role,account_status").eq("clinic_id", clinicId);
+          if (error) throw error;
+          matches = data ?? [];
+        } else {
+          const digits = identifier.replace(/[^0-9]/g, "");
+          if (digits.length < 10 || digits.length > 15) { unresolved.push(identifier); continue; }
+          const { data, error } = await admin.from("mc_clinic_accounts").select("clinic_id,account_role,account_status").ilike("phone", "%" + digits.slice(-10));
+          if (error) throw error;
+          matches = data ?? [];
+        }
+        if (matches.length !== 1 || matches[0].account_role !== "student" || matches[0].account_status !== "active") {
+          unresolved.push(identifier); continue;
+        }
+        validIds.push(matches[0].clinic_id);
+      }
+      if (unresolved.length) return json({ error: "Could not uniquely verify these as active student accounts. Check the MCS IDs or registered phone numbers: " + unresolved.join(", ") }, 400);
       const { data: identities, error: identitiesError } = await admin.from("mc_clinic_auth_identities").select("clinic_id,user_id").in("clinic_id", validIds);
       if (identitiesError) throw identitiesError;
       const userByClinic = new Map((identities ?? []).map((x: { clinic_id: string; user_id: string }) => [x.clinic_id, x.user_id]));
