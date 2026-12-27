@@ -125,7 +125,8 @@ export function FormulaScreen() {
   const [selected,setSelected]=useState("");
   const [category,setCategory]=useState<"general"|"important"|"pinned">("general");
   const [pinned,setPinned]=useState<string[]>([]);
-  const [loading,setLoading]=useState(true);\n  const [loadError,setLoadError]=useState("");
+  const [loading,setLoading]=useState(true);
+  const [loadError,setLoadError]=useState("");
   useEffect(()=>{try{const saved=localStorage.getItem("mc-formula-pins:"+String(me?.id??"guest"));if(saved)setPinned(JSON.parse(saved) as string[]);}catch{/* Ignore unavailable storage. */}},[me?.id]);
   const loadFormulas=useCallback(async()=>{
     if(!supabase){setLoadError("Secure Formula Library connection is unavailable.");setLoading(false);return;}
