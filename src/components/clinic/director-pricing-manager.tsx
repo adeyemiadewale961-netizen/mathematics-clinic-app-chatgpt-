@@ -127,8 +127,8 @@ export function DirectorPricingManager() {
         <p className="text-xs text-muted">Level {item.current_level} → Level {item.requested_level}</p>
         <p className="mt-1 text-xs">{item.reason}</p>
         <div className="mt-2 grid grid-cols-2 gap-2">
-          <Btn size="sm" disabled={busy} onClick={() => void reviewLevel(item.id,"approve")}>Approve</Btn>
-          <Btn size="sm" tone="paper" disabled={busy} onClick={() => void reviewLevel(item.id,"decline")}>Decline</Btn>
+          <Btn disabled={busy} onClick={() => void reviewLevel(item.id,"approve")}>Approve</Btn>
+          <Btn tone="paper" disabled={busy} onClick={() => void reviewLevel(item.id,"decline")}>Decline</Btn>
         </div>
       </div>)}
       {!levelRequests.length ? <p className="mt-2 text-xs text-muted">No pending teaching-level requests.</p> : null}
