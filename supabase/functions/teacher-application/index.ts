@@ -69,7 +69,7 @@ Deno.serve(async (req: Request) => {
       solve_difficult_questions_opt_in: body.solve_difficult_questions_opt_in === true,
       lapel_microphone_owned: body.lapel_microphone_owned === true,
       email_contact: clean(body.email_contact, 200) || user.email || null,
-      status: existing?.status ?? "pending",
+      status: existing?.status === "approved" ? "approved" : "pending",
       approved_teaching_level: existing?.approved_teaching_level ?? null,
       approved_by: existing?.approved_by ?? null,
       approved_at: existing?.approved_at ?? null,
