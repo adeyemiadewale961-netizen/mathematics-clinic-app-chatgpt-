@@ -21,7 +21,7 @@ const localDateTime = () => {
 
 export function TeacherTutorialsScreen() {
   const me = useClinic((state) => state.me());
-  const [tab, setTab] = useState<"schedule" | "classes" | "invited" | "guide">("schedule");
+  const [tab, setTab] = useState<"schedule" | "classes" | "invited" | "guide">(me?.role === "student" ? "invited" : "schedule");
   const [teacher, setTeacher] = useState<{ clinicId: string; fullName: string; level: number } | null>(null);
   const [enabled, setEnabled] = useState(false);
   const [feeMinor, setFeeMinor] = useState<number | null>(null);
@@ -152,7 +152,6 @@ export function TeacherTutorialsScreen() {
         <label className="mt-3 block text-sm font-semibold">Start date and time<Field className="mt-1" type="datetime-local" value={startsAt} onChange={(event) => setStartsAt(event.target.value)}/></label>
         <div className="mt-3 rounded-xl border border-clinic/30 p-3"><div className="flex items-center justify-between"><span className="text-sm font-semibold">Teacher platform fee · 60 minutes</span><strong className="text-lg">{feeText}</strong></div><p className="mt-1 text-xs text-muted">Paid once by the teacher for this class, regardless of the number of invited students. Payment verification is automatic; no Director payment confirmation is required.</p></div>
         <label className="mt-3 flex items-start gap-2 text-xs text-muted"><input className="mt-0.5" type="checkbox" checked={ownershipAgreed} onChange={(event) => setOwnershipAgreed(event.target.checked)}/><span>I agree that class recordings must retain my full name, MCT Clinic ID and “Mathematics Clinic Teacher” attribution. I authorise Mathematics Clinic to access, review, store and manage the recording under its publishing and safeguarding rules.</span></label>
-        <Btn className="mt-3 w-full" disabled={busy || !enabled || !teacher || title.trim().length<3 || topic.trim().length<2 || !startsAt || !ownershipAgreed || feeMinor==null}><CircleDollarSign className="size-4"/>Pay {feeText} and schedule 60-minute class</Btn>
         <Btn className="mt-2 w-full" disabled={busy || !enabled || !teacher || title.trim().length<3 || topic.trim().length<2 || !startsAt || !ownershipAgreed || feeMinor==null} onClick={() => void createSession()}>Continue to secure Paystack checkout</Btn>
       </>}
     </Card> : null}
