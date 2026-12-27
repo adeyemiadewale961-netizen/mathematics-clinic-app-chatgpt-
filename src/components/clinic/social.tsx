@@ -6,6 +6,7 @@ import { P2PRoom, type PeerInfo } from "@/lib/multiplayer/p2p";
 import { careRoomId } from "@/lib/multiplayer/care-room";
 import { compactId, digestPin } from "@/lib/clinic/cloud";
 import { supabase } from "@/lib/auth/supabase-client";
+import { TeacherApplicationScreen } from "@/components/clinic/teacher-application";
 import { loadClinicLiveBroadcast, watchClinicLiveBroadcast, type ClinicLiveAudience, type ClinicLiveBroadcast } from "@/lib/clinic/live-broadcast";
 import { getParentLinkedChildren, getClinicDirectory, type ClinicDirectoryContact, listParentCoinRequests, respondToParentCoinRequest, postponeParentCoinRequest, type ParentLinkedChild, type ParentCoinRequest, changeMyClinicPin, updateMyClinicProfile, updateMyClinicPhone } from "@/lib/auth/clinic-auth";
 import { loadPublishedClinicAdverts, playClinicAdvertVideo, uploadClinicDriveMedia, uploadClinicProfilePhoto, uploadClinicChatVoice, loadClinicChatVoice, deleteClinicChatVoice, deleteClinicCareRequest, connectMyPersonalGoogleDrive, getMyPersonalDriveStatus, backupMyClinicVoiceToPersonalDrive, deleteMyClinicBackendVoiceCopy, type ClinicPublishedAdvert } from "@/lib/clinic/backend-auth";
@@ -2708,8 +2709,10 @@ export function TeacherScreen() {
   const push = useClinic((s) => s.push);
   return (
     <div className="space-y-3">
-      <p className="text-xs font-semibold tracking-wide text-clinic uppercase">Under development</p>
+      <p className="text-xs font-semibold tracking-wide text-clinic uppercase">Teacher workspace</p>
       <h2 className="font-display text-3xl text-navy">Teacher studio</h2>
+      <Btn className="w-full" onClick={() => push({ name: "teacher-tutorials" })}>Open My Tutorials</Btn>
+      <TeacherApplicationScreen />
       <Card>
         <h3 className="font-semibold">Peer interaction</h3>
         <p className="text-sm text-muted">The level floors are the peer hub for now.</p>
