@@ -250,9 +250,10 @@ Deno.serve(async (req: Request) => {
       });
       if (documentError) return json({ error: "The file reached Google Drive but its secure application record failed. The Drive file was retained; contact Customer Care before retrying." }, 503);
       const supporting = Array.isArray(profile.supporting_document_paths) ? profile.supporting_document_paths : [];
+      const checklist = profile.application_checklist && typeof profile.application_checklist === "object" ? profile.application_checklist : {};
       const update = documentType === "cv"
-        ? await admin.from("mc_teacher_profiles").update({ cv_document_path: saved.id, updated_at: new Date().toISOString() }).eq("user_id", user.id)
-        : await admin.from("mc_teacher_profiles").update({ supporting_document_paths: [...supporting, saved.id], updated_at: new Date().toISOString() }).eq("user_id", user.id);
+        ? await admin.from("mc_teacher_profiles").update({ cv_document_path: saved.id, application_checklist: { ...checklist, cv_uploaded: true }, updated_at: new Date().toISOString() }).eq("user_id", user.id)
+        : await admin.from("mc_teacher_profiles").update({ supporting_document_paths: [...supporting, saved.id], application_checklist: { ...checklist, documents_uploaded: true }, updated_at: new Date().toISOString() }).eq("user_id", user.id);
       if (update.error) return json({ error: "The document was uploaded but the profile link failed. The file remains in Drive for recovery." }, 503);
       return json({ ok: true, document_type: documentType, file_id: saved.id, file_name: saved.name ?? fileName });
     } catch (error) {
