@@ -94,6 +94,46 @@ Deno.serve(async (req: Request) => {
     return reply({ ok: true, currencies: currencies.data, services: services.data, prices: prices.data, tutorials_enabled: Boolean(tutorialSettings.data?.enabled), livekit_ready: livekitReady, can_edit_global: canEditGlobal, is_global_director: isDirector, editable_countries: isDirector || canEditGlobal ? ["*"] : delegated?.country_codes ?? [] });
   }
 
+  if (action === "teacher_documents") {
+    if (!isDirector) return reply({ error: "Only the Global Director can review teacher documents." }, 403);
+    const { data, error } = await admin.from("mc_teacher_application_documents")
+      .select("id,user_id,document_type,storage_path,original_filename,review_status,review_note,uploaded_at")
+      .eq("review_status", "pending").order("uploaded_at", { ascending: true }).limit(100);
+    if (error) return reply({ error: "Teacher documents could not be loaded." }, 503);
+    const ids = [...new Set((data ?? []).map((item) => item.user_id))];
+    const { data: identities, error: identityError } = ids.length ? await admin.from("mc_clinic_auth_identities")
+      .select("user_id,clinic_id").in("user_id", ids) : { data: [], error: null };
+    if (identityError) return reply({ error: "Teacher identities could not be loaded." }, 503);
+    const clinicIds = (identities ?? []).map((item) => item.clinic_id);
+    const { data: accounts, error: accountError } = clinicIds.length ? await admin.from("mc_clinic_accounts")
+      .select("clinic_id,full_name").in("clinic_id", clinicIds) : { data: [], error: null };
+    if (accountError) return reply({ error: "Teacher names could not be loaded." }, 503);
+    return reply({ ok: true, documents: (data ?? []).map((item) => ({
+      ...item, clinic_id: identities?.find((identity) => identity.user_id === item.user_id)?.clinic_id ?? "",
+      full_name: accounts?.find((account) => account.clinic_id === identities?.find((identity) => identity.user_id === item.user_id)?.clinic_id)?.full_name ?? "Teacher",
+    })) });
+  }
+
+  if (action === "review_teacher_document") {
+    if (!isDirector) return reply({ error: "Only the Global Director can review teacher documents." }, 403);
+    const documentId = String(body.document_id ?? "");
+    const decision = body.decision === "accept" ? "accepted" : body.decision === "reject" ? "rejected" : "";
+    if (!/^[0-9a-f-]{36}$/i.test(documentId) || !decision) return reply({ error: "Choose a valid teacher document and review decision." }, 400);
+    const { data: document, error: documentError } = await admin.from("mc_teacher_application_documents")
+      .select("id,user_id,document_type,review_status").eq("id", documentId).maybeSingle();
+    if (documentError || !document || document.review_status !== "pending") return reply({ error: "This teacher document is no longer pending review." }, 409);
+    const { error } = await admin.from("mc_teacher_application_documents").update({
+      review_status: decision, reviewed_by: actorId, reviewed_at: new Date().toISOString(),
+      review_note: String(body.review_note ?? "").slice(0, 1000),
+    }).eq("id", documentId).eq("review_status", "pending");
+    if (error) return reply({ error: "Teacher document review could not be saved." }, 503);
+    await admin.from("mc_pricing_audit_log").insert({
+      actor_user_id: actorId, action: "review_teacher_document", target_user_id: document.user_id,
+      details: { document_id: documentId, document_type: document.document_type, decision },
+    });
+    return reply({ ok: true, decision });
+  }
+
   if (action === "pending_teacher_applications") {
     if (!isDirector) return reply({ error: "Only the Global Director can review teacher applications." }, 403);
     const { data, error } = await admin.from("mc_teacher_profiles")
