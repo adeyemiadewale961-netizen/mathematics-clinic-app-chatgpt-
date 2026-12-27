@@ -6,6 +6,7 @@ import { supabase } from "@/lib/auth/supabase-client";
 type Currency = { currency_code: string; currency_name: string; minor_unit: number; enabled: boolean; provider_supported: boolean; provider_notes: string | null };
 type Service = { service_key: string; display_name: string; description: string; billing_unit: string; active: boolean };
 type Price = { id: string; service_key: string; currency_code: string; country_code: string | null; amount_minor: number; active: boolean; created_at: string };
+type DemoTeacher = { user_id: string; clinic_id: string; display_name: string; reference_id: string; demo_assignment_status: string; approved_teaching_level: number };
 type TeacherDocument = { id: string; user_id: string; document_type: string; storage_path: string; original_filename: string; review_status: string; full_name: string; clinic_id: string };
 type PendingTeacherApplication = { user_id: string; clinic_id: string; full_name: string; qualification: string; subjects: string[]; highest_degree: string; course_of_study: string; teacher_type: string; state_of_residence: string; years_experience: number; strength_topics: string[]; weak_topics: string[]; requested_teaching_level: number; reference_id: string; cv_document_path: string | null; supporting_document_paths: string[] };
 type UnassignedTeacher = { user_id: string; clinic_id: string; full_name: string; qualification: string; subjects: string[]; highest_degree: string; course_of_study: string };
@@ -28,6 +29,10 @@ export function DirectorPricingManager() {
   const [unassignedTeachers, setUnassignedTeachers] = useState<UnassignedTeacher[]>([]);
   const [pendingApplications, setPendingApplications] = useState<PendingTeacherApplication[]>([]);
   const [teacherDocuments, setTeacherDocuments] = useState<TeacherDocument[]>([]);
+  const [demoTeachers, setDemoTeachers] = useState<DemoTeacher[]>([]);
+  const [demoTeacherId, setDemoTeacherId] = useState("");
+  const [demoYoutube, setDemoYoutube] = useState("");
+  const [demoFolderUrl, setDemoFolderUrl] = useState("");
   const [applicationLevels, setApplicationLevels] = useState<Record<string,string>>({});
   const [levelAssignments, setLevelAssignments] = useState<Record<string,string>>({});
   const [delegateUserId, setDelegateUserId] = useState("");
@@ -58,12 +63,13 @@ export function DirectorPricingManager() {
     setLivekitReady(Boolean(data.livekit_ready));
     setIsGlobalDirector(Boolean(data.is_global_director));
     if (data.is_global_director) {
-      const [history, levels, unassigned, applications, docs] = await Promise.all([invoke("audit"), invoke("level_requests"), invoke("unassigned_teacher_levels"), invoke("pending_teacher_applications"), invoke("teacher_documents")]);
+      const [history, levels, unassigned, applications, docs, demos] = await Promise.all([invoke("audit"), invoke("level_requests"), invoke("unassigned_teacher_levels"), invoke("pending_teacher_applications"), invoke("teacher_documents"), invoke("approved_teachers_for_demo")]);
       setAudit(history.audit ?? []);
       setLevelRequests(levels.requests ?? []);
       setUnassignedTeachers(unassigned.teachers ?? []);
       setPendingApplications(applications.applications ?? []);
       setTeacherDocuments(docs.documents ?? []);
+      setDemoTeachers(demos.teachers ?? []);
     }
   }, [invoke]);
 
@@ -78,6 +84,24 @@ export function DirectorPricingManager() {
       setTutorialsEnabled(Boolean(result.enabled));
       setMessage(enabled ? "Teacher tutorials enabled." : "Teacher tutorials paused.");
     } catch (error) { setMessage(error instanceof Error ? error.message : "Tutorial setting could not be changed."); }
+    finally { setBusy(false); }
+  };
+
+  const assignDemo = async () => {
+    if (!supabase || !demoTeacherId || !demoYoutube.trim()) return;
+    setBusy(true); setMessage(""); setDemoFolderUrl("");
+    try {
+      const form = new FormData();
+      form.append("action", "assign_teacher_demo");
+      form.append("teacher_user_id", demoTeacherId);
+      form.append("youtube_destination", demoYoutube.trim());
+      const { data, error } = await supabase.functions.invoke("clinic-drive-media", { body: form });
+      if (error || !data?.ok) throw new Error(data?.error || "Demo assignment could not be created.");
+      setDemoFolderUrl(data.demo_drive_folder_url);
+      setMessage("Demo assignment created for " + data.teacher_clinic_id + ". The private Drive folder is ready.");
+      setDemoYoutube("");
+      await refresh();
+    } catch (error) { setMessage(error instanceof Error ? error.message : "Demo assignment failed."); }
     finally { setBusy(false); }
   };
 
@@ -167,6 +191,17 @@ export function DirectorPricingManager() {
       <div className="flex items-center gap-2 font-semibold text-clinic"><ShieldCheck size={15}/> Director-controlled pricing</div>
       Set each currency amount independently. A currency is not available for checkout merely because a price exists; payment-provider support must be verified and enabled separately.
     </div>
+    {isGlobalDirector ? <div className="mt-4 border-t border-line pt-3">
+      <p className="text-sm font-semibold">Assign teacher demo work</p>
+      <p className="mt-1 text-xs text-muted">Creates a private Google Drive demo folder for the selected approved teacher and records the dedicated YouTube destination.</p>
+      <select className="mt-2 w-full rounded-lg border border-line bg-card p-2 text-sm" value={demoTeacherId} onChange={(event) => setDemoTeacherId(event.target.value)}>
+        <option value="">Select approved teacher</option>
+        {demoTeachers.map((teacher) => <option key={teacher.user_id} value={teacher.user_id}>{teacher.display_name} · {teacher.clinic_id} · {teacher.reference_id} · {teacher.demo_assignment_status}</option>)}
+      </select>
+      <Field className="mt-2" value={demoYoutube} onChange={(event) => setDemoYoutube(event.target.value)} placeholder="https://www.youtube.com/@TeacherDemoChannel"/>
+      <Btn className="mt-2 w-full" disabled={busy || !demoTeacherId || !demoYoutube.trim()} onClick={() => void assignDemo()}>Create demo folder and assign destination</Btn>
+      {demoFolderUrl ? <a className="mt-2 inline-block text-xs font-semibold text-clinic underline" href={demoFolderUrl} target="_blank" rel="noreferrer">Open created Google Drive demo folder</a> : null}
+    </div> : null}
     {isGlobalDirector ? <div className="mt-4 border-t border-line pt-3">
       <p className="text-sm font-semibold">Teacher CV and document verification</p>
       {teacherDocuments.map((document) => <div key={document.id} className="mt-2 rounded-lg border border-line p-3">
