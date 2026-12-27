@@ -94,6 +94,45 @@ Deno.serve(async (req: Request) => {
     return reply({ ok: true, currencies: currencies.data, services: services.data, prices: prices.data, tutorials_enabled: Boolean(tutorialSettings.data?.enabled), livekit_ready: livekitReady, can_edit_global: canEditGlobal, is_global_director: isDirector, editable_countries: isDirector || canEditGlobal ? ["*"] : delegated?.country_codes ?? [] });
   }
 
+  if (action === "unassigned_teacher_levels") {
+    if (!isDirector) return reply({ error: "Only the Global Director can assign initial teaching levels." }, 403);
+    const { data, error } = await admin.from("mc_teacher_profiles")
+      .select("user_id,display_name,qualification,subjects,highest_degree,course_of_study")
+      .eq("status", "approved").is("approved_teaching_level", null).order("created_at", { ascending: true }).limit(100);
+    if (error) return reply({ error: "Approved teachers awaiting level assignment could not be loaded." }, 503);
+    const ids = (data ?? []).map((item) => item.user_id);
+    const { data: identities, error: identityError } = ids.length ? await admin.from("mc_clinic_auth_identities")
+      .select("user_id,clinic_id").in("user_id", ids) : { data: [], error: null };
+    if (identityError) return reply({ error: "Teacher Clinic IDs could not be loaded." }, 503);
+    const clinicIds = (identities ?? []).map((item) => item.clinic_id);
+    const { data: accounts, error: accountError } = clinicIds.length ? await admin.from("mc_clinic_accounts")
+      .select("clinic_id,full_name").in("clinic_id", clinicIds) : { data: [], error: null };
+    if (accountError) return reply({ error: "Teacher account names could not be loaded." }, 503);
+    return reply({ ok: true, teachers: (data ?? []).map((item) => ({
+      ...item, clinic_id: identities?.find((identity) => identity.user_id === item.user_id)?.clinic_id ?? "",
+      full_name: accounts?.find((account) => account.clinic_id === identities?.find((identity) => identity.user_id === item.user_id)?.clinic_id)?.full_name ?? item.display_name,
+    })) });
+  }
+
+  if (action === "set_initial_teacher_level") {
+    if (!isDirector) return reply({ error: "Only the Global Director can assign an initial teaching level." }, 403);
+    const teacherId = String(body.teacher_user_id ?? "");
+    const level = Number(body.level);
+    if (!/^[0-9a-f-]{36}$/i.test(teacherId) || ![1,2,3].includes(level)) return reply({ error: "Choose a valid approved teacher and teaching level." }, 400);
+    const { data: profile, error: profileError } = await admin.from("mc_teacher_profiles")
+      .select("status,approved_teaching_level").eq("user_id", teacherId).maybeSingle();
+    if (profileError || !profile || profile.status !== "approved" || profile.approved_teaching_level != null) return reply({ error: "This teacher is not eligible for initial level assignment." }, 409);
+    const { error } = await admin.from("mc_teacher_profiles").update({
+      approved_teaching_level: level, updated_at: new Date().toISOString(),
+    }).eq("user_id", teacherId).is("approved_teaching_level", null);
+    if (error) return reply({ error: "Initial teaching level could not be saved." }, 503);
+    await admin.from("mc_pricing_audit_log").insert({
+      actor_user_id: actorId, action: "set_initial_teacher_level", target_user_id: teacherId,
+      details: { approved_teaching_level: level },
+    });
+    return reply({ ok: true, approved_teaching_level: level });
+  }
+
   if (action === "level_requests") {
     if (!isDirector) return reply({ error: "Only the Global Director can review teaching-level requests." }, 403);
     const { data, error } = await admin.from("mc_teacher_level_requests")
