@@ -32,12 +32,17 @@ export function HomeKnowledgeTicker() {
     let live=true;
     const load=async()=>{
       const now=new Date().toISOString();
-      const [f,m]=await Promise.all([
-        supabase!.from("mc_clinic_formulas").select("*").eq("active",true).eq("show_in_banner",true).order("sort_order"),
+      const [formulaResult,m]=await Promise.all([
+        supabase!.functions.invoke("clinic-formula-library",{body:{action:"list"}}),
         supabase!.from("mc_motivational_messages").select("*").eq("active",true).order("priority",{ascending:false}).order("created_at",{ascending:false}).limit(100)
       ]);
       if(!live)return;
-      if(!f.error)setFormulas((f.data??[]) as Formula[]);
+      if(!formulaResult.error&&formulaResult.data?.ok){
+        setFormulas(((formulaResult.data.formulas??[]) as Formula[]).filter(item=>item.show_in_banner));
+      }else{
+        const fallback=await supabase!.from("mc_clinic_formulas").select("*").eq("active",true).eq("show_in_banner",true).order("sort_order");
+        if(!fallback.error)setFormulas((fallback.data??[]) as Formula[]);
+      }
       if(!m.error)setMessages(((m.data??[]) as BannerMessage[]).filter(x=>
         (x.audience_roles??ROLES).includes(me.role) &&
         (me.role!=="student" || (x.academic_levels??[1,2,3]).includes(Number(me.level))) &&
