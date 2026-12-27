@@ -101,7 +101,7 @@ Deno.serve(async (req: Request) => {
         if (inviteError) throw inviteError;
         const ids = [...new Set((invites ?? []).map((x) => x.session_id))];
         const { data: sessions, error: sessionsError } = ids.length ? await admin.from("mc_teacher_tutorial_sessions")
-          .select("id,title,topic,academic_level,starts_at,ends_at,payment_status,session_status,teacher_display_name,attribution_label,disclaimer_text")
+          .select("id,title,topic,academic_level,starts_at,ends_at,payment_status,session_status,teacher_display_name,teacher_clinic_id,attribution_label,disclaimer_text")
           .in("id", ids).eq("payment_status", "paid") : { data: [], error: null };
         if (sessionsError) throw sessionsError;
         const { data: consents, error: consentError } = ids.length ? await admin.from("mc_teacher_tutorial_parent_consents")
