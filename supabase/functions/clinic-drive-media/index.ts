@@ -169,6 +169,57 @@ Deno.serve(async (req: Request) => {
     }
   }
 
+  if (action === "upload_teacher_application_document") {
+    const file = form.get("file");
+    const documentType = String(form.get("document_type") ?? "supporting");
+    if (!(file instanceof File)) return json({ error: "Choose a CV or supporting document." }, 400);
+    const allowed = ["application/pdf","application/msword","application/vnd.openxmlformats-officedocument.wordprocessingml.document","image/jpeg","image/png"];
+    if (!allowed.includes(file.type) || file.size < 1 || file.size > 15 * 1024 * 1024) return json({ error: "Choose a PDF, DOC, DOCX, JPEG or PNG file up to 15 MB." }, 413);
+    if (!["cv","supporting"].includes(documentType)) return json({ error: "Choose CV or supporting document." }, 400);
+    const { data: identity, error: identityError } = await admin.from("mc_clinic_auth_identities")
+      .select("clinic_id").eq("user_id", user.id).maybeSingle();
+    if (identityError || !identity?.clinic_id) return json({ error: "Your verified Clinic identity could not be found." }, 403);
+    const { data: account, error: accountError } = await admin.from("mc_clinic_accounts")
+      .select("account_role,account_status,full_name").eq("clinic_id", identity.clinic_id).maybeSingle();
+    if (accountError || !account || account.account_role !== "teacher" || account.account_status !== "active") return json({ error: "An active teacher account is required." }, 403);
+    const { data: profile, error: profileError } = await admin.from("mc_teacher_profiles")
+      .select("reference_id,supporting_document_paths").eq("user_id", user.id).maybeSingle();
+    if (profileError || !profile) return json({ error: "Save your teacher application profile before uploading documents." }, 409);
+    try {
+      const token = await driveToken(admin);
+      let folder = await ensureDriveFolder(token, "Mathematics Clinic");
+      folder = await ensureDriveFolder(token, "Teacher Applications", folder);
+      folder = await ensureDriveFolder(token, identity.clinic_id, folder);
+      folder = await ensureDriveFolder(token, documentType === "cv" ? "CV" : "Supporting Documents", folder);
+      const extension = file.name.includes(".") ? file.name.split(".").pop()!.toLowerCase().replace(/[^a-z0-9]/g,"") : "file";
+      const fileName = (profile.reference_id || identity.clinic_id) + "-" + documentType.toUpperCase() + "-" + Date.now() + "." + extension;
+      const multipart = new FormData();
+      multipart.append("metadata", new Blob([JSON.stringify({
+        name: fileName, mimeType: file.type, parents: [folder],
+        description: "Private Mathematics Clinic teacher application document. Access restricted to authorised Director review.",
+      })], { type: "application/json" }));
+      multipart.append("file", file, fileName);
+      const uploaded = await fetch("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,mimeType,size", {
+        method: "POST", headers: { Authorization: "Bearer " + token }, body: multipart,
+      });
+      const saved = await uploaded.json().catch(() => ({})) as { id?: string; name?: string };
+      if (!uploaded.ok || !saved.id) return json({ error: "Google Drive could not save this teacher document." }, 502);
+      const { error: documentError } = await admin.from("mc_teacher_application_documents").insert({
+        user_id: user.id, document_type: documentType, storage_path: saved.id,
+        original_filename: file.name, review_status: "pending",
+      });
+      if (documentError) return json({ error: "The file reached Google Drive but its secure application record failed. The Drive file was retained; contact Customer Care before retrying." }, 503);
+      const supporting = Array.isArray(profile.supporting_document_paths) ? profile.supporting_document_paths : [];
+      const update = documentType === "cv"
+        ? await admin.from("mc_teacher_profiles").update({ cv_document_path: saved.id, updated_at: new Date().toISOString() }).eq("user_id", user.id)
+        : await admin.from("mc_teacher_profiles").update({ supporting_document_paths: [...supporting, saved.id], updated_at: new Date().toISOString() }).eq("user_id", user.id);
+      if (update.error) return json({ error: "The document was uploaded but the profile link failed. The file remains in Drive for recovery." }, 503);
+      return json({ ok: true, document_type: documentType, file_id: saved.id, file_name: saved.name ?? fileName });
+    } catch (error) {
+      return json({ error: error instanceof Error ? error.message : "Teacher document upload failed." }, 503);
+    }
+  }
+
   if (action === "get_profile_photo") {
     const { data: identity, error: identityError } = await admin.from("mc_clinic_auth_identities")
       .select("clinic_id").eq("user_id", user.id).maybeSingle();
