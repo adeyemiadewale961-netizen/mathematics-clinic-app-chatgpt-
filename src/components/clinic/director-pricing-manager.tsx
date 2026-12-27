@@ -18,6 +18,7 @@ export function DirectorPricingManager() {
   const [services, setServices] = useState<Service[]>([]);
   const [prices, setPrices] = useState<Price[]>([]);
   const [tutorialsEnabled, setTutorialsEnabled] = useState(false);
+  const [livekitReady, setLivekitReady] = useState(false);
   const [isGlobalDirector, setIsGlobalDirector] = useState(false);
   const [audit, setAudit] = useState<Audit[]>([]);
   const [levelRequests, setLevelRequests] = useState<LevelRequest[]>([]);
@@ -46,6 +47,7 @@ export function DirectorPricingManager() {
     setServices(data.services ?? []);
     setPrices(data.prices ?? []);
     setTutorialsEnabled(Boolean(data.tutorials_enabled));
+    setLivekitReady(Boolean(data.livekit_ready));
     setIsGlobalDirector(Boolean(data.is_global_director));
     if (data.is_global_director) {
       const [history, levels] = await Promise.all([invoke("audit"), invoke("level_requests")]);
@@ -112,8 +114,8 @@ export function DirectorPricingManager() {
   return <Card>
     <div className="flex items-center gap-2"><Coins className="size-5 text-clinic"/><div><p className="font-semibold">Central pricing and currencies</p><p className="text-xs text-muted">Independent prices by service, currency and country. No automatic FX conversion.</p></div></div>
     <div className="mt-3 flex items-center justify-between gap-3 rounded-xl border border-line p-3">
-      <div><p className="text-sm font-semibold">Teacher-organised tutorials</p><p className="text-xs text-muted">Global Director can pause or enable new tutorial scheduling.</p></div>
-      <button type="button" disabled={busy} onClick={() => void toggleTutorials(!tutorialsEnabled)} className={`rounded-full px-3 py-2 text-xs font-bold ${tutorialsEnabled ? "bg-clinic text-white" : "bg-mist text-ink"}`}>{tutorialsEnabled ? "Enabled" : "Paused"}</button>
+      <div><p className="text-sm font-semibold">Teacher-organised tutorials</p><p className="text-xs text-muted">{livekitReady ? "Global Director can pause or enable new tutorial scheduling." : "Activation is locked until LiveKit server credentials and the browser classroom client are configured and tested."}</p></div>
+      <button type="button" disabled={busy || (!livekitReady && !tutorialsEnabled)} onClick={() => void toggleTutorials(!tutorialsEnabled)} className={`rounded-full px-3 py-2 text-xs font-bold ${tutorialsEnabled ? "bg-clinic text-white" : "bg-mist text-ink"}`}>{tutorialsEnabled ? "Enabled" : "Paused"}</button>
     </div>
     <div className="mt-3 rounded-xl border border-clinic/25 bg-clinic/5 p-3 text-xs leading-5 text-muted">
       <div className="flex items-center gap-2 font-semibold text-clinic"><ShieldCheck size={15}/> Director-controlled pricing</div>
