@@ -6,7 +6,7 @@ import { supabase } from "@/lib/auth/supabase-client";
 
 type Price = { service_type: "live"; amount_kobo: number; currency: string; enabled: boolean };
 type Child = { clinic_id: string; user_id: string; full_name: string; academic_level: number | null };
-type StudentPreview = { clinic_id: string; full_name: string; academic_level: number };
+type StudentPreview = { clinic_id: string; academic_level: number };
 
 export function LivePrivateTutorialScreen() {
   const me = useClinic((state) => state.me());
@@ -44,7 +44,7 @@ export function LivePrivateTutorialScreen() {
           const first = list[0]!;
           setLearnerClinicId(first.clinic_id);
           if (first.academic_level && [1, 2, 3].includes(first.academic_level)) {
-            setStudent({ clinic_id: first.clinic_id, full_name: first.full_name, academic_level: first.academic_level });
+            setStudent({ clinic_id: first.clinic_id, academic_level: first.academic_level });
           }
         }
       } catch (error) {
@@ -128,10 +128,10 @@ export function LivePrivateTutorialScreen() {
           <label className="text-xs font-semibold">First preferred date and time<Field type="datetime-local" value={slotOne} onChange={(event) => setSlotOne(event.target.value)} aria-label="First preferred tutorial time"/></label>
           <label className="text-xs font-semibold">Second preferred date and time<Field type="datetime-local" value={slotTwo} onChange={(event) => setSlotTwo(event.target.value)} aria-label="Second preferred tutorial time"/></label>
         </div>
-        {me.role === "parent" && children.length ? <label className="mt-3 block text-sm font-semibold">Or choose one of your linked children<select className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-3" value={learnerClinicId} onChange={(event) => { setLearnerClinicId(event.target.value); const selected = children.find((child) => child.clinic_id === event.target.value); setStudent(selected && selected.academic_level ? { clinic_id: selected.clinic_id, full_name: selected.full_name, academic_level: selected.academic_level } : null); }}><option value="">Choose linked child</option>{children.map((child) => <option key={child.clinic_id} value={child.clinic_id}>{child.full_name} · {child.clinic_id}</option>)}</select></label> : null}
+        {me.role === "parent" && children.length ? <label className="mt-3 block text-sm font-semibold">Or choose one of your linked children<select className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-3" value={learnerClinicId} onChange={(event) => { setLearnerClinicId(event.target.value); const selected = children.find((child) => child.clinic_id === event.target.value); setStudent(selected && selected.academic_level ? { clinic_id: selected.clinic_id, academic_level: selected.academic_level } : null); }}><option value="">Choose linked child</option>{children.map((child) => <option key={child.clinic_id} value={child.clinic_id}>{child.full_name} · {child.clinic_id}</option>)}</select></label> : null}
         <label className="mt-3 block text-sm font-semibold">Student Clinic ID<Field className="mt-1" value={learnerClinicId} onChange={(event) => { setLearnerClinicId(event.target.value.toUpperCase()); setStudent(null); }} placeholder="Enter the student's MCS number" aria-label="Student Clinic ID"/></label>
         <Btn className="mt-2 w-full" tone="ghost" disabled={lookingUp || !learnerClinicId.trim()} onClick={() => void lookupStudent()}>{lookingUp ? "Verifying student…" : "Verify student"}</Btn>
-        {student ? <div className="mt-2 rounded-xl border border-line bg-mist p-3"><p className="text-sm font-semibold">{student.full_name}</p><p className="text-xs text-muted">{student.clinic_id} · {student.academic_level === 1 ? "Primary School" : student.academic_level === 2 ? "Junior Secondary" : "Senior Secondary"}</p></div> : null}
+        {student ? <div className="mt-2 rounded-xl border border-line bg-mist p-3"><p className="text-sm font-semibold">Student ID verified</p><p className="text-xs text-muted">{student.clinic_id} · {student.academic_level === 1 ? "Primary School" : student.academic_level === 2 ? "Junior Secondary" : "Senior Secondary"}</p></div> : null}
         <label className="mt-3 flex items-start gap-2 text-xs text-muted"><input className="mt-0.5" type="checkbox" checked={consent} onChange={(event) => setConsent(event.target.checked)}/><span>I confirm that I am the student's parent/guardian or have permission from the student's parent/guardian to request this lesson.</span></label>
         <div className="mt-3 rounded-xl border border-line bg-mist p-3">
           <p className="flex items-center gap-2 text-sm font-semibold"><Lock className="size-4"/> Booking and payment status</p>
