@@ -113,3 +113,7 @@ verify_jwt = true
 # YouTube Live account linking and RTMP key management are Director/Admin-only.
 [functions.clinic-youtube-live]
 verify_jwt = true
+
+# Live classroom tokens are issued only to authenticated Mathematics Clinic members.
+[functions.clinic-livekit]
+verify_jwt = true

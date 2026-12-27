@@ -13,6 +13,19 @@ const initialState: StudioState = { cameraOn: false, micMuted: false, volume: 10
 const button = "min-h-10 rounded-xl border border-line bg-card px-3 py-2 text-sm font-semibold";
 const field = "mt-1 min-h-10 w-full rounded-xl border border-line bg-card px-3 py-2 text-sm";
 
+const LIVEKIT_CLIENT_MODULE_URL = "https://esm.sh/livekit-client@2.15.6";
+async function loadLiveKitClient(): Promise<any> {
+  return await import(/* @vite-ignore */ LIVEKIT_CLIENT_MODULE_URL);
+}
+async function requestLiveKitToken(room: string, role: "host" | "viewer"): Promise<{ url: string; token: string }> {
+  if (!supabase) throw new Error("Mathematics Clinic sign-in is unavailable.");
+  const { data, error } = await supabase.functions.invoke("clinic-livekit", { body: { room, role } });
+  if (error) throw new Error(error.message || "Could not obtain a secure live-room token.");
+  if (!data?.url || !data?.token) throw new Error(data?.error || "LiveKit is not configured yet. The Director must add the LiveKit server credentials.");
+  return { url: String(data.url), token: String(data.token) };
+}
+
+
 
 export function PhoneLiveStudio() {
   const [state, setState] = useState(initialState);
@@ -81,11 +94,8 @@ export function PhoneLiveStudio() {
   const recorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
   const channelRef = useRef<ReturnType<NonNullable<typeof supabase>["channel"]> | null>(null);
-  const liveChannelRef = useRef<ReturnType<NonNullable<typeof supabase>["channel"]> | null>(null);
-  const livePeersRef = useRef<Map<string, RTCPeerConnection>>(new Map());
-  const liveStreamRef = useRef<MediaStream | null>(null);
-  const liveHostIdRef = useRef("");
-  const pendingHostIceRef = useRef<Map<string, RTCIceCandidateInit[]>>(new Map());
+  const liveRoomRef = useRef<any>(null);
+  const liveTracksRef = useRef<MediaStreamTrack[]>([]);
   const stateRef = useRef(state);
   const overlayRef = useRef({ logoPosition, ticker, tickerOn, adOn, adKind, musicOn, programmeMode, silenceSeconds, logoMotionOn, brandTextOn, topicText, brandMotionOn, tickerMotionOn, motionSpeed, motionStyle, silenceCardOn, silenceMessage, silenceSubtext });
   useEffect(() => { stateRef.current = state; }, [state]);
@@ -93,18 +103,11 @@ export function PhoneLiveStudio() {
   useEffect(() => { overlayRef.current = { logoPosition, ticker, tickerOn, adOn, adKind, musicOn, programmeMode, silenceSeconds, logoMotionOn, brandTextOn, topicText, brandMotionOn, tickerMotionOn, motionSpeed, motionStyle, silenceCardOn, silenceMessage, silenceSubtext }; }, [logoPosition, ticker, tickerOn, adOn, adKind, musicOn, programmeMode, silenceSeconds, logoMotionOn, brandTextOn, topicText, brandMotionOn, tickerMotionOn, motionSpeed, motionStyle, silenceCardOn, silenceMessage, silenceSubtext]);
 
   const stopPhoneLive = useCallback(async () => {
-    const channel = liveChannelRef.current;
-    if (channel) {
-      await channel.send({ type: "broadcast", event: "signal", payload: { type: "ended", to: "all" } }).catch(() => undefined);
-      if (supabase) await supabase.removeChannel(channel);
-    }
-    liveChannelRef.current = null;
-    livePeersRef.current.forEach(peer => peer.close());
-    livePeersRef.current.clear();
-    pendingHostIceRef.current.clear();
-    liveStreamRef.current?.getTracks().forEach(track => track.stop());
-    liveStreamRef.current = null;
-    liveHostIdRef.current = "";
+    const room = liveRoomRef.current;
+    liveRoomRef.current = null;
+    if (room) await room.disconnect().catch(() => undefined);
+    liveTracksRef.current.forEach(track => track.stop());
+    liveTracksRef.current = [];
     setLiveCode("");
     setLiveViewers(0);
     setLiveStatus("Not broadcasting");
@@ -115,62 +118,52 @@ export function PhoneLiveStudio() {
       setNotice("Start the phone camera and microphone before starting a live room.");
       return;
     }
-    if (!supabase) { setNotice("Supabase Realtime is not connected."); return; }
-    if (liveChannelRef.current) return;
-    const code = String(Math.floor(10000000 + Math.random() * 90000000));
-    const hostId = "host-" + Math.random().toString(36).slice(2, 10);
-    const videoStream = canvasRef.current.captureStream(24);
-    const audioTracks = audioDestinationRef.current.stream.getAudioTracks().map(track => track.clone());
-    liveStreamRef.current = new MediaStream([...videoStream.getVideoTracks(), ...audioTracks]);
-    liveHostIdRef.current = hostId;
-    const channel = supabase.channel("mc-phone-live-" + code, { config: { private: true, broadcast: { self: false } } });
-    const send = (payload: Record<string, unknown>) => void channel.send({ type: "broadcast", event: "signal", payload });
-    const createPeer = async (viewerId: string) => {
-      if (livePeersRef.current.has(viewerId)) return;
-      if (livePeersRef.current.size >= 4) { send({ type: "limit", to: viewerId, from: hostId }); return; }
-      const peer = new RTCPeerConnection({ iceServers: [{ urls: "stun:stun.l.google.com:19302" }] });
-      livePeersRef.current.set(viewerId, peer);
-      liveStreamRef.current?.getTracks().forEach(track => peer.addTrack(track, liveStreamRef.current!));
-      peer.onicecandidate = event => { if (event.candidate) send({ type: "ice", to: viewerId, from: hostId, candidate: event.candidate.toJSON() }); };
-      peer.onconnectionstatechange = () => {
-        if (peer.connectionState === "connected") setLiveStatus("Live · " + livePeersRef.current.size + " viewer(s) connected");
-        if (peer.connectionState === "failed" || peer.connectionState === "closed") {
-          peer.close(); livePeersRef.current.delete(viewerId); setLiveViewers(livePeersRef.current.size);
-          setLiveStatus("Room open · " + livePeersRef.current.size + " viewer(s) connected");
+    if (!supabase) { setNotice("Mathematics Clinic sign-in is not connected."); return; }
+    if (liveRoomRef.current) return;
+    setLiveStatus("Connecting to LiveKit…");
+    try {
+      const code = String(Math.floor(10000000 + Math.random() * 90000000));
+      const roomName = "mc-live-" + code;
+      const { url, token } = await requestLiveKitToken(roomName, "host");
+      const sdk = await loadLiveKitClient();
+      const room = new sdk.Room({ adaptiveStream: true, dynacast: true });
+      liveRoomRef.current = room;
+      room.on(sdk.RoomEvent.ParticipantConnected, () => setLiveViewers(room.remoteParticipants.size));
+      room.on(sdk.RoomEvent.ParticipantDisconnected, () => setLiveViewers(room.remoteParticipants.size));
+      room.on(sdk.RoomEvent.Disconnected, () => {
+        if (liveRoomRef.current === room) {
+          liveRoomRef.current = null;
+          setLiveCode("");
+          setLiveViewers(0);
+          setLiveStatus("Live connection ended");
         }
-      };
-      const offer = await peer.createOffer();
-      await peer.setLocalDescription(offer);
-      send({ type: "offer", to: viewerId, from: hostId, sdp: peer.localDescription });
-      setLiveViewers(livePeersRef.current.size);
-    };
-    channel.on("broadcast", { event: "signal" }, async ({ payload }) => {
-      const message = payload as { type?: string; to?: string; from?: string; viewerId?: string; sdp?: RTCSessionDescriptionInit; candidate?: RTCIceCandidateInit };
-      if (message.type === "join" && typeof message.viewerId === "string") { await createPeer(message.viewerId); return; }
-      if (message.to !== hostId || typeof message.from !== "string") return;
-      const peer = livePeersRef.current.get(message.from);
-      if (!peer) return;
-      if (message.type === "answer" && message.sdp) {
-        await peer.setRemoteDescription(message.sdp);
-        const queued = pendingHostIceRef.current.get(message.from) ?? [];
-        for (const candidate of queued) await peer.addIceCandidate(candidate).catch(() => undefined);
-        pendingHostIceRef.current.delete(message.from);
-      } else if (message.type === "ice" && message.candidate) {
-        if (peer.remoteDescription) await peer.addIceCandidate(message.candidate).catch(() => undefined);
-        else pendingHostIceRef.current.set(message.from, [...(pendingHostIceRef.current.get(message.from) ?? []), message.candidate]);
-      } else if (message.type === "leave") {
-        peer.close(); livePeersRef.current.delete(message.from); setLiveViewers(livePeersRef.current.size);
+      });
+      await room.connect(url, token);
+      const canvasStream = canvasRef.current.captureStream(24);
+      const videoTrack = canvasStream.getVideoTracks()[0];
+      const audioTrack = audioDestinationRef.current.stream.getAudioTracks()[0]?.clone();
+      if (!videoTrack || !audioTrack) throw new Error("The finished programme video and microphone audio are not ready.");
+      liveTracksRef.current = [videoTrack, audioTrack];
+      await room.localParticipant.publishTrack(videoTrack, { source: sdk.Track.Source.Camera });
+      await room.localParticipant.publishTrack(audioTrack, { source: sdk.Track.Source.Microphone });
+      setLiveCode(code);
+      setLiveViewers(room.remoteParticipants.size);
+      setLiveStatus("LIVE · students are listen-only");
+      setNotice("LiveKit classroom is open. Share the 8-digit code with signed-in Mathematics Clinic members.");
+    } catch (error) {
+      liveTracksRef.current.forEach(track => track.stop());
+      liveTracksRef.current = [];
+      setLiveStatus("Connection error");
+      setNotice(error instanceof Error ? error.message : "Could not start the LiveKit classroom.");
+      if (liveRoomRef.current) {
+        await liveRoomRef.current.disconnect().catch(() => undefined);
+        liveRoomRef.current = null;
       }
-    });
-    channel.subscribe(status => {
-      if (status === "SUBSCRIBED") { setLiveCode(code); setLiveStatus("Room open · waiting for viewers"); setNotice("Phone live room is open. Share the 8-digit code with signed-in Mathematics Clinic members."); }
-      else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") { setLiveStatus("Connection error"); setNotice("The phone live room could not connect to Supabase Realtime."); }
-    });
-    liveChannelRef.current = channel;
+    }
   };
 
   const stopCamera = useCallback(() => {
-    if (liveChannelRef.current) void stopPhoneLive();
+    if (liveRoomRef.current) void stopPhoneLive();
     streamRef.current?.getTracks().forEach(track => track.stop());
     streamRef.current = null;
     if (videoRef.current) videoRef.current.srcObject = null;
@@ -410,7 +403,7 @@ export function PhoneLiveStudio() {
   }, [recording]);
 
   useEffect(() => () => {
-    if (liveChannelRef.current) void stopPhoneLive();
+    if (liveRoomRef.current) void stopPhoneLive();
     streamRef.current?.getTracks().forEach(t=>t.stop());
     canvasStreamRef.current?.getTracks().forEach(t=>t.stop());
     if (audioContextRef.current) void audioContextRef.current.close();
@@ -521,11 +514,11 @@ export function PhoneLiveStudio() {
     <canvas ref={canvasRef} width={1280} height={720} className="mt-3 w-full rounded-xl bg-black" />
     <audio ref={musicRef} loop preload="metadata" />
     <p role="status" className="mt-2 text-xs text-muted">{notice}</p>
-    {liveCode ? <div className="mt-2 rounded-xl border border-clinic bg-mist p-3"><p className="text-sm font-bold text-clinic">PHONE LIVE ROOM · {liveViewers}/4 viewers</p><p className="mt-1 text-2xl font-black tracking-[0.2em]">{liveCode}</p><p className="mt-1 text-xs text-muted">{liveStatus}. Share this code only with signed-in Mathematics Clinic members. Direct phone-to-phone connection; audience size is limited by your upload speed.</p></div> : null}
+    {liveCode ? <div className="mt-2 rounded-xl border border-clinic bg-mist p-3"><p className="text-sm font-bold text-clinic">LIVE CLASSROOM · {liveViewers} viewer(s)</p><p className="mt-1 text-2xl font-black tracking-[0.2em]">{liveCode}</p><p className="mt-1 text-xs text-muted">{liveStatus}. Share this code only with signed-in Mathematics Clinic members. LiveKit cloud classroom. The free plan allows up to 100 total project connections, including the host, subject to monthly usage limits.</p></div> : null}
     <div className="mt-3 flex flex-wrap gap-2">
       {role==="host" ? <button className={button} disabled={busy} onClick={()=>state.cameraOn?stopCamera():void startCamera()}>{busy?"Opening camera…":state.cameraOn?"Stop camera":"Start camera & microphone"}</button> : <button className={button} onClick={()=>setRole("host")}>Leave remote mode</button>}
       {role==="host"&&state.cameraOn?<button className={button} onClick={()=>void switchCamera()}>Switch front/back</button>:null}
-      {role==="host"&&state.cameraOn?<button className={button+" bg-clinic text-white"} onClick={()=>liveChannelRef.current?void stopPhoneLive():void startPhoneLive()}>{liveChannelRef.current?"Stop phone live":"Start phone live"}</button>:null}
+      {role==="host"&&state.cameraOn?<button className={button+" bg-clinic text-white"} onClick={()=>liveRoomRef.current?void stopPhoneLive():void startPhoneLive()}>{liveRoomRef.current?"Stop phone live":"Start phone live"}</button>:null}
       {role==="host"&&slides.length>0?<button className={button} onClick={()=>setSlideOn(true)}>SHOW selected slide</button>:null}
       {role==="host"&&slideOn?<button className={button} onClick={()=>setSlideOn(false)}>RETURN TO CAMERA</button>:null}
       <button className={button} onClick={()=>updateState({micMuted:!state.micMuted})}>{state.micMuted?"Unmute microphone":"Mute microphone"}</button>
@@ -583,7 +576,7 @@ export function PhoneLiveStudio() {
       {role==="host"?<div className="mt-2 flex gap-2"><input className={field+" mt-0"} value={remoteCode} onChange={e=>setRemoteCode(e.target.value.replace(/\D/g,"").slice(0,6))} placeholder="Six-digit code"/><button className={button} onClick={()=>void joinRemote()}>Join</button></div>:<div className="mt-2 flex flex-wrap gap-2"><button className={button} onClick={()=>remoteControl("mic",!state.micMuted)}>Toggle mic</button><button className={button} onClick={()=>remoteControl("break",!state.onBreak)}>Toggle break</button><button className={button} onClick={()=>remoteControl("slides",{show:true})}>SHOW current slide</button><button className={button} onClick={()=>remoteControl("slides",{show:false})}>RETURN TO CAMERA</button><button className={button} onClick={()=>remoteControl("watermark",{logoMotionOn:!logoMotionOn})}>Toggle logo movement</button><button className={button} onClick={()=>remoteControl("watermark",{brandTextOn:!brandTextOn})}>Toggle brand/topic</button><button className={button} onClick={()=>remoteControl("watermark",{tickerOn:!tickerOn})}>Toggle ticker</button></div>}
     </div>
     <div className="mt-3 rounded-xl bg-mist p-3 text-xs text-muted">
-      <strong className="text-ink">Connection status:</strong> The mixer splits microphone audio into six overlapping frequency bands (sub, low, low-mid, mid, high-mid and high), each with independent EQ gain and compressor controls. These affect the local preview/recording audio path. Camera capture requests the browser/device default supported resolution; the canvas follows the camera track dimensions when reported. The logo, Mathematics Clinic name and topic are composited into the recorded programme image. Broadcast mode supports selectable bounce, diagonal or orbit movement, adjustable speed, and separate visibility/movement controls for logo, brand/topic and ticker. Lesson mode keeps branding still while speech is detected and activates movement after the silence delay. This phone studio currently composes and records locally. It does not yet send a live programme to YouTube or stream to viewers. Background image remains a graphic overlay, not AI/green-screen subject separation.
+      <strong className="text-ink">Connection status:</strong> The mixer splits microphone audio into six overlapping frequency bands (sub, low, low-mid, mid, high-mid and high), each with independent EQ gain and compressor controls. These affect the local preview/recording audio path. Camera capture requests the browser/device default supported resolution; the canvas follows the camera track dimensions when reported. The logo, Mathematics Clinic name and topic are composited into the recorded programme image. Broadcast mode supports selectable bounce, diagonal or orbit movement, adjustable speed, and separate visibility/movement controls for logo, brand/topic and ticker. Lesson mode keeps branding still while speech is detected and activates movement after the silence delay. The phone studio composes the programme locally, publishes it through LiveKit, and keeps local recording available. Students join listen-only: their access tokens do not grant microphone publishing, so they cannot unmute themselves. The LiveKit free plan is capped at 100 simultaneous project connections and monthly usage allowances. Direct YouTube output is not included. Background image remains a graphic overlay, not AI/green-screen subject separation.
     </div>
   </Card>;
 }
@@ -591,107 +584,90 @@ export function PhoneLiveStudio() {
 
 export function PhoneLiveViewer() {
   const [code, setCode] = useState("");
-  const [status, setStatus] = useState("Enter the phone live room code.");
+  const [status, setStatus] = useState("Enter the live classroom code.");
   const [joining, setJoining] = useState(false);
   const [joined, setJoined] = useState(false);
   const videoRef = useRef<HTMLVideoElement>(null);
-  const channelRef = useRef<ReturnType<NonNullable<typeof supabase>["channel"]> | null>(null);
-  const peerRef = useRef<RTCPeerConnection | null>(null);
-  const viewerIdRef = useRef("");
-  const hostIdRef = useRef("");
-  const pendingIceRef = useRef<RTCIceCandidateInit[]>([]);
+  const audioMountRef = useRef<HTMLDivElement>(null);
+  const roomRef = useRef<any>(null);
+  const remoteTracksRef = useRef<any[]>([]);
 
   const leave = async () => {
-    const channel = channelRef.current;
-    if (channel && viewerIdRef.current) {
-      await channel.send({ type: "broadcast", event: "signal", payload: { type: "leave", from: viewerIdRef.current, to: hostIdRef.current } }).catch(() => undefined);
-      if (supabase) await supabase.removeChannel(channel);
-    }
-    channelRef.current = null;
-    peerRef.current?.close();
-    peerRef.current = null;
-    pendingIceRef.current = [];
+    const room = roomRef.current;
+    roomRef.current = null;
+    if (room) await room.disconnect().catch(() => undefined);
+    remoteTracksRef.current.forEach(track => {
+      try { track.detach(); } catch { /* track may already be detached */ }
+    });
+    remoteTracksRef.current = [];
     if (videoRef.current) videoRef.current.srcObject = null;
-    viewerIdRef.current = "";
-    hostIdRef.current = "";
+    if (audioMountRef.current) audioMountRef.current.replaceChildren();
     setJoined(false);
     setJoining(false);
-    setStatus("Disconnected from phone live.");
+    setStatus("Disconnected from the live classroom.");
   };
 
   const join = async () => {
-    if (!supabase || !/^\d{8}$/.test(code.trim())) { setStatus("Enter the 8-digit code shown by the Director."); return; }
+    if (!supabase || !/^\\d{8}$/.test(code.trim())) { setStatus("Enter the 8-digit code shown by the teacher."); return; }
     setJoining(true); setStatus("Checking your Mathematics Clinic sign-in…");
     try {
       const { data, error } = await supabase.auth.getSession();
-      if (error || !data.session?.user) throw new Error("Sign in to Mathematics Clinic before joining the live room.");
-      if (channelRef.current) await leave();
-      const viewerId = "viewer-" + Math.random().toString(36).slice(2, 12);
-      viewerIdRef.current = viewerId;
-      const channel = supabase.channel("mc-phone-live-" + code.trim(), { config: { private: true, broadcast: { self: false } } });
-      const send = (payload: Record<string, unknown>) => void channel.send({ type: "broadcast", event: "signal", payload });
-      channel.on("broadcast", { event: "signal" }, async ({ payload }) => {
-        const message = payload as { type?: string; to?: string; from?: string; sdp?: RTCSessionDescriptionInit; candidate?: RTCIceCandidateInit };
-        if (message.to !== viewerId && message.to !== "all") return;
-        if (message.type === "limit") { setStatus("This phone live room has reached its four-viewer limit. Please try again later."); return; }
-        if (message.type === "ended") { setStatus("The Director has ended this phone live session."); await leave(); return; }
-        if (message.type === "offer" && message.sdp && message.from) {
-          hostIdRef.current = message.from;
-          peerRef.current?.close();
-          const peer = new RTCPeerConnection({ iceServers: [{ urls: "stun:stun.l.google.com:19302" }] });
-          peerRef.current = peer;
-          peer.ontrack = event => {
-            if (videoRef.current) {
-              videoRef.current.srcObject = event.streams[0] ?? new MediaStream([event.track]);
-              void videoRef.current.play().catch(() => setStatus("Live connected. Tap Play to hear and view the programme."));
-            }
-            setStatus("LIVE · connected to the Director's phone.");
-          };
-          peer.onicecandidate = event => { if (event.candidate) send({ type: "ice", to: hostIdRef.current, from: viewerId, candidate: event.candidate.toJSON() }); };
-          peer.onconnectionstatechange = () => {
-            if (peer.connectionState === "failed") setStatus("Connection failed on this network. Try a different network or use the OBS YouTube option.");
-          };
-          await peer.setRemoteDescription(message.sdp);
-          for (const candidate of pendingIceRef.current) await peer.addIceCandidate(candidate).catch(() => undefined);
-          pendingIceRef.current = [];
-          const answer = await peer.createAnswer();
-          await peer.setLocalDescription(answer);
-          send({ type: "answer", to: hostIdRef.current, from: viewerId, sdp: peer.localDescription });
-        } else if (message.type === "ice" && message.candidate) {
-          if (peerRef.current?.remoteDescription) await peerRef.current.addIceCandidate(message.candidate).catch(() => undefined);
-          else pendingIceRef.current.push(message.candidate);
+      if (error || !data.session?.user) throw new Error("Sign in to Mathematics Clinic before joining the live classroom.");
+      if (roomRef.current) await leave();
+      const roomName = "mc-live-" + code.trim();
+      const { url, token } = await requestLiveKitToken(roomName, "viewer");
+      const sdk = await loadLiveKitClient();
+      const room = new sdk.Room({ adaptiveStream: true, dynacast: true });
+      room.on(sdk.RoomEvent.TrackSubscribed, (track: any) => {
+        remoteTracksRef.current.push(track);
+        if (track.kind === sdk.Track.Kind.Video && videoRef.current) {
+          track.attach(videoRef.current);
+          void videoRef.current.play().catch(() => setStatus("Connected. Tap Play to view the lesson."));
+        } else if (track.kind === sdk.Track.Kind.Audio && audioMountRef.current) {
+          const audio = track.attach();
+          audio.autoplay = true;
+          audioMountRef.current.appendChild(audio);
+        }
+        setStatus("LIVE · connected in listen-only mode. Your microphone is disabled by the teacher.");
+      });
+      room.on(sdk.RoomEvent.TrackUnsubscribed, (track: any) => {
+        track.detach();
+        remoteTracksRef.current = remoteTracksRef.current.filter(item => item !== track);
+      });
+      room.on(sdk.RoomEvent.Disconnected, () => {
+        if (roomRef.current === room) {
+          roomRef.current = null;
+          setJoined(false);
+          setStatus("The live classroom has ended.");
         }
       });
-      channel.subscribe(state => {
-        if (state === "SUBSCRIBED") {
-          setJoined(true); setJoining(false); setStatus("Waiting for the Director's phone to connect…");
-          send({ type: "join", viewerId });
-        } else if (state === "CHANNEL_ERROR" || state === "TIMED_OUT") {
-          setJoining(false); setStatus("Could not reach this live room. Check the code and your connection.");
-        }
-      });
-      channelRef.current = channel;
+      await room.connect(url, token);
+      roomRef.current = room;
+      setJoined(true);
+      setJoining(false);
+      setStatus("Connected. Waiting for the teacher's programme. Your microphone is locked off.");
     } catch (error) {
       setJoining(false);
-      setStatus(error instanceof Error ? error.message : "Could not join the phone live room.");
+      setStatus(error instanceof Error ? error.message : "Could not join the LiveKit classroom.");
     }
   };
 
   useEffect(() => () => {
-    const channel = channelRef.current;
-    if (channel && supabase) void supabase.removeChannel(channel);
-    peerRef.current?.close();
+    const room = roomRef.current;
+    roomRef.current = null;
+    if (room) void room.disconnect();
   }, []);
 
   return <Card>
-    <h3 className="font-semibold">Join phone live lesson</h3>
-    <p className="mt-1 text-xs text-muted">Available to signed-in students, teachers and parents with the Director's room code. This direct connection supports up to four viewers and depends on the host phone's upload speed and network compatibility.</p>
+    <h3 className="font-semibold">Join live classroom</h3>
+    <p className="mt-1 text-xs text-muted">Signed-in students, teachers and parents can join with the teacher's code. Students are listen-only by default; the app does not grant them permission to publish microphone audio.</p>
     <div className="mt-3 flex gap-2">
-      <input className={field + " mt-0"} value={code} onChange={event => setCode(event.target.value.replace(/\D/g, "").slice(0, 8))} inputMode="numeric" placeholder="8-digit live code" aria-label="Phone live room code" />
+      <input className={field + " mt-0"} value={code} onChange={event => setCode(event.target.value.replace(/\D/g, "").slice(0, 8))} inputMode="numeric" placeholder="8-digit live code" aria-label="Live classroom code" />
       {!joined ? <button className={button} disabled={joining || code.length !== 8} onClick={() => void join()}>{joining ? "Joining…" : "Join live"}</button> : <button className={button} onClick={() => void leave()}>Leave</button>}
     </div>
     <p role="status" className="mt-2 text-xs text-muted">{status}</p>
     <video ref={videoRef} autoPlay playsInline controls className="mt-3 aspect-video w-full rounded-xl bg-black" />
-    <p className="mt-2 text-[11px] text-muted">This free direct connection does not use a media subscription or relay server. Some mobile networks block direct peer connections; if that happens, use the existing OBS-to-YouTube option.</p>
+    <div ref={audioMountRef} className="hidden" />
+    <p className="mt-2 text-[11px] text-muted">The free LiveKit Build plan supports up to 100 total simultaneous connections across the project, including the host, with a shared monthly allowance. More capacity requires a different plan or a separately operated media service.</p>
   </Card>;
 }
