@@ -97,7 +97,7 @@ export function TeacherTutorialsScreen() {
   const addStudents = async () => {
     setBusy(true); setMessage("");
     try {
-      const ids = studentIds.split(/[\\n,;]+/).map((x) => x.trim()).filter(Boolean);
+      const ids = studentIds.split(/[\n,;]+/).map((x) => x.trim()).filter(Boolean);
       const result = await invoke("add_students", { class_id: selectedClass, student_identifiers: ids });
       setMessage(result.invited_count + " student(s) invited successfully.");
       setStudentIds("");
