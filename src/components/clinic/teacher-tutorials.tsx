@@ -7,7 +7,7 @@ import { useClinic } from "@/lib/clinic/store";
 type Session = {
   id: string; title: string; topic: string; academic_level: number; starts_at: string; ends_at: string | null;
   amount_minor?: number; currency_code?: string; payment_status: string; session_status: string;
-  teacher_display_name?: string; attribution_label?: string; disclaimer_text?: string; student_user_id?: string; student_clinic_id?: string; parent_accepted?: boolean;
+  teacher_display_name?: string; teacher_clinic_id?: string; attribution_label?: string; disclaimer_text?: string; student_user_id?: string; student_clinic_id?: string; parent_accepted?: boolean;
 };
 type CurrencyOption = { currency_code: string; currency_name: string; minor_unit: number; price_minor: number | null };
 type Invite = { id?: string; session_id: string; student_clinic_id?: string; invite_status: string; disclaimer_accepted_at?: string | null };
@@ -190,7 +190,7 @@ export function TeacherTutorialsScreen() {
         const accepted = Boolean(invite?.disclaimer_accepted_at);
         return <div key={item.id} className="mt-3 rounded-xl border border-line p-3">
           <p className="font-semibold">{item.title}</p><p className="text-xs text-muted">{item.topic} · {levelLabel(item.academic_level)}</p>
-          <p className="mt-1 text-xs text-muted">Teacher: {item.teacher_display_name} · Mathematics Clinic Teacher</p>
+          <p className="mt-1 text-xs text-muted">Teacher: {item.teacher_display_name} · MCT ID: {item.teacher_clinic_id} · Mathematics Clinic Teacher</p>
           <p className="mt-1 text-xs text-muted">{dateValue(item.starts_at)} · exactly 60 minutes</p>
           <div className="mt-2 rounded-lg bg-mist p-2 text-xs leading-5">{item.disclaimer_text}</div>
           {isParent ? (!accepted ? <Btn className="mt-2 w-full" disabled={busy || !item.student_user_id} onClick={() => {
