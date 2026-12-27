@@ -252,7 +252,7 @@ export function DirectorPricingManager() {
         <p className="mt-1 text-xs">Subjects: {(item.subjects ?? []).join(", ")}</p>
         <p className="mt-1 text-xs">Strong: {(item.strength_topics ?? []).join(", ") || "Not supplied"}</p>
         <p className="mt-1 text-xs">Needs support: {(item.weak_topics ?? []).join(", ") || "Not supplied"}</p>
-        <p className="mt-1 text-xs">CV: {item.cv_document_path ? "Uploaded" : "Not uploaded"} · Supporting documents: {(item.supporting_document_paths ?? []).length}</p>
+        <p className="mt-1 text-xs">CV: {item.cv_document_path ? "Uploaded — accept it in the document verification queue before approval" : "Not uploaded"} · Supporting documents: {(item.supporting_document_paths ?? []).length}</p>
         <p className="mt-1 text-xs text-muted">Requested level: {item.requested_teaching_level} · Reference: {item.reference_id}</p>
         <select className="mt-2 w-full rounded-lg border border-line bg-card p-2 text-sm" value={applicationLevels[item.user_id] ?? String(item.requested_teaching_level)} onChange={(event) => setApplicationLevels((current) => ({...current,[item.user_id]:event.target.value}))}>
           <option value="1">Approve: Primary School</option><option value="2">Approve: JSS 1–3</option><option value="3">Approve: SS 1–3</option>
