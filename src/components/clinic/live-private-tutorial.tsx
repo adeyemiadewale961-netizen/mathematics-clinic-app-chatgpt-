@@ -112,7 +112,7 @@ export function LivePrivateTutorialScreen() {
     }
   };
 
-  if (!me || !["parent", "teacher"].includes(me.role)) return null;
+  if (!me || (me.role !== "parent" && me.role !== "teacher")) return null;
   return (
     <div className="space-y-3">
       <div className="flex items-start gap-3">
