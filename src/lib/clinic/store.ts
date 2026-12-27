@@ -1838,6 +1838,8 @@ export function screenTitle(screen: Screen) {
       return "Submit Difficult Assignment";
     case "live-private-tutorial":
       return "Live Private Tutorial";
+    case "teacher-tutorials":
+      return "My Tutorials";
     case "practice":
       return "Practice";
     case "session":
