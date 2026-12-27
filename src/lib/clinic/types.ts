@@ -93,6 +93,7 @@ export type Screen =
   | { name: "formula" }
   | { name: "knowledge-admin" }
   | { name: "difficult-assignment" }
+  | { name: "live-private-tutorial" }
   | { name: "practice" }
   | { name: "session" }
   | { name: "review"; sessionId: string }
