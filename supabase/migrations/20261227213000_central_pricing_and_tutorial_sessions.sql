@@ -100,10 +100,7 @@ create table if not exists public.mc_pricing_editor_grants (
   granted_by uuid not null references auth.users(id) on delete restrict,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
-  constraint mc_pricing_editor_country_codes check (
-    array_position(country_codes,null) is null and
-    (select bool_and(code ~ '^[A-Z]{2}$') from unnest(country_codes) as code)
-  )
+  constraint mc_pricing_editor_country_codes check (array_position(country_codes,null) is null)
 );
 
 create table if not exists public.mc_pricing_audit_log (
