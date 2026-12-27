@@ -75,6 +75,34 @@ Deno.serve(async (req: Request) => {
         if (inviteError) throw inviteError;
         return json({ ok: true, role: "teacher", teacher, sessions: sessions ?? [], invites: invites ?? [] });
       }
+      if (account?.account_role === "parent") {
+        const { data: links, error: linksError } = await admin.from("mc_parent_child_links")
+          .select("child_clinic_id").eq("parent_clinic_id", identity.clinic_id);
+        if (linksError) throw linksError;
+        const childIds = [...new Set((links ?? []).map((x) => x.child_clinic_id))];
+        const { data: childIdentities, error: childIdentityError } = childIds.length ? await admin.from("mc_clinic_auth_identities")
+          .select("clinic_id,user_id").in("clinic_id", childIds) : { data: [], error: null };
+        if (childIdentityError) throw childIdentityError;
+        const childUsers = (childIdentities ?? []).map((x) => x.user_id);
+        const { data: invites, error: inviteError } = childUsers.length ? await admin.from("mc_teacher_tutorial_session_invites")
+          .select("id,session_id,student_user_id,student_clinic_id,invite_status,disclaimer_accepted_at")
+          .in("student_user_id", childUsers).order("created_at", { ascending: false }).limit(100) : { data: [], error: null };
+        if (inviteError) throw inviteError;
+        const ids = [...new Set((invites ?? []).map((x) => x.session_id))];
+        const { data: sessions, error: sessionsError } = ids.length ? await admin.from("mc_teacher_tutorial_sessions")
+          .select("id,title,topic,academic_level,starts_at,ends_at,payment_status,session_status,teacher_display_name,attribution_label,disclaimer_text")
+          .in("id", ids).eq("payment_status", "paid") : { data: [], error: null };
+        if (sessionsError) throw sessionsError;
+        const { data: consents, error: consentError } = ids.length ? await admin.from("mc_teacher_tutorial_parent_consents")
+          .select("session_id,student_user_id,parent_user_id").eq("parent_user_id", user.id).in("session_id", ids) : { data: [], error: null };
+        if (consentError) throw consentError;
+        const consentSet = new Set((consents ?? []).map((x) => x.session_id + ":" + x.student_user_id));
+        return json({ ok: true, role: "parent", sessions: (sessions ?? []).map((session) => {
+          const invite = (invites ?? []).find((x) => x.session_id === session.id);
+          return { ...session, student_user_id: invite?.student_user_id, student_clinic_id: invite?.student_clinic_id,
+            parent_accepted: invite ? consentSet.has(session.id + ":" + invite.student_user_id) : false };
+        }), invites: invites ?? [] });
+      }
       if (account?.account_role !== "student") return json({ ok: true, role: account?.account_role ?? "unknown", sessions: [], invites: [] });
       const { data: invites, error: inviteError } = await admin.from("mc_teacher_tutorial_session_invites")
         .select("id,session_id,invite_status,disclaimer_accepted_at,student_clinic_id")
@@ -211,6 +239,32 @@ Deno.serve(async (req: Request) => {
       return json({ ok: true, invited_count: rows.length });
     }
 
+    if (action === "accept_parent_disclaimer") {
+      const sessionId = clean(body.session_id, 64);
+      const studentUserId = clean(body.student_user_id, 64);
+      const { data: parentIdentity, error: parentIdentityError } = await admin.from("mc_clinic_auth_identities")
+        .select("clinic_id").eq("user_id", user.id).maybeSingle();
+      if (parentIdentityError || !parentIdentity?.clinic_id) return json({ error: "Parent identity could not be verified." }, 403);
+      const { data: parentAccount, error: parentAccountError } = await admin.from("mc_clinic_accounts")
+        .select("account_role").eq("clinic_id", parentIdentity.clinic_id).maybeSingle();
+      if (parentAccountError || parentAccount?.account_role !== "parent") return json({ error: "A verified parent account is required." }, 403);
+      const { data: childIdentity, error: childIdentityError } = await admin.from("mc_clinic_auth_identities")
+        .select("clinic_id").eq("user_id", studentUserId).maybeSingle();
+      if (childIdentityError || !childIdentity?.clinic_id) return json({ error: "Linked child account could not be verified." }, 403);
+      const { data: link, error: linkError } = await admin.from("mc_parent_child_links").select("child_clinic_id")
+        .eq("parent_clinic_id", parentIdentity.clinic_id).eq("child_clinic_id", childIdentity.clinic_id).maybeSingle();
+      if (linkError || !link) return json({ error: "You are not linked as this student's parent." }, 403);
+      const { data: invite, error: inviteError } = await admin.from("mc_teacher_tutorial_session_invites")
+        .select("id").eq("session_id", sessionId).eq("student_user_id", studentUserId).maybeSingle();
+      if (inviteError || !invite) return json({ error: "This child has not been invited to the tutorial." }, 404);
+      const { error: consentError } = await admin.from("mc_teacher_tutorial_parent_consents").upsert({
+        session_id: sessionId, student_user_id: studentUserId, parent_user_id: user.id, disclaimer_version: "2026-12-27-v1",
+        accepted_at: new Date().toISOString(),
+      }, { onConflict: "session_id,student_user_id,parent_user_id" });
+      if (consentError) throw consentError;
+      return json({ ok: true, accepted: true });
+    }
+
     if (action === "accept_disclaimer") {
       const sessionId = clean(body.session_id, 64);
       const { data: invite, error } = await admin.from("mc_teacher_tutorial_session_invites").select("id").eq("session_id", sessionId).eq("student_user_id", user.id).maybeSingle();
@@ -244,6 +298,19 @@ Deno.serve(async (req: Request) => {
           .select("id,disclaimer_accepted_at,student_clinic_id").eq("session_id", session.id).eq("student_user_id", user.id).maybeSingle();
         if (inviteError) throw inviteError;
         if (!invite || !invite.disclaimer_accepted_at) return json({ error: "Accept the third-party tutorial disclaimer before joining." }, 403);
+        const { data: parentLinks, error: parentLinksError } = await admin.from("mc_parent_child_links")
+          .select("parent_clinic_id").eq("child_clinic_id", invite.student_clinic_id);
+        if (parentLinksError) throw parentLinksError;
+        if ((parentLinks ?? []).length) {
+          const { data: parentIdentities, error: parentIdentityError } = await admin.from("mc_clinic_auth_identities")
+            .select("user_id").in("clinic_id", parentLinks.map((x) => x.parent_clinic_id));
+          if (parentIdentityError) throw parentIdentityError;
+          const parentUserIds = (parentIdentities ?? []).map((x) => x.user_id);
+          const { data: parentConsents, error: parentConsentError } = parentUserIds.length ? await admin.from("mc_teacher_tutorial_parent_consents")
+            .select("parent_user_id").eq("session_id", session.id).eq("student_user_id", user.id).in("parent_user_id", parentUserIds) : { data: [], error: null };
+          if (parentConsentError) throw parentConsentError;
+          if (!(parentConsents ?? []).length) return json({ error: "Your linked parent or guardian must acknowledge this third-party tutorial before you can join." }, 403);
+        }
         displayName = invite.student_clinic_id;
       }
       const key = Deno.env.get("LIVEKIT_API_KEY") ?? "";
