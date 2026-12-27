@@ -4,7 +4,8 @@ import { Btn, Card, Field, Area } from "@/components/clinic/chrome";
 import { useClinic } from "@/lib/clinic/store";
 import { supabase } from "@/lib/auth/supabase-client";
 
-type Price = { amount_minor: number; currency_code: string; country_code: string | null; active: boolean };
+type Price = { amount_minor: number; currency_code: string; country_code: string | null; active: boolean; minor_unit: number };
+type CurrencyOption = { currency_code: string; currency_name: string; minor_unit: number };
 type Child = { clinic_id: string; user_id: string; full_name: string; academic_level: number | null };
 type StudentPreview = { clinic_id: string; academic_level: number };
 
@@ -14,7 +15,9 @@ export function LivePrivateTutorialScreen() {
   const [lessonType, setLessonType] = useState<"online" | "home">("online");
   const [student, setStudent] = useState<StudentPreview | null>(null);
   const [lookingUp, setLookingUp] = useState(false);
-  const [price, setPrice] = useState<Price | null>(null);
+  const [prices, setPrices] = useState<Price[]>([]);
+  const [currencies, setCurrencies] = useState<CurrencyOption[]>([]);
+  const [currencyCode, setCurrencyCode] = useState("NGN");
   const [children, setChildren] = useState<Child[]>([]);
   const [learnerClinicId, setLearnerClinicId] = useState("");
   const [consent, setConsent] = useState(false);
@@ -29,14 +32,23 @@ export function LivePrivateTutorialScreen() {
     void (async () => {
       if (!supabase) { if (active) setBusy(false); return; }
       try {
-        const [{ data: priceRows }, status, linked] = await Promise.all([
-          supabase.from("mc_service_prices").select("amount_minor,currency_code,country_code,active").eq("service_key", "private_lesson_half_hour").eq("currency_code", "NGN").eq("active", true).is("effective_until", null),
+        const [{ data: currencyRows }, status, linked] = await Promise.all([
+          supabase.from("mc_currency_catalog").select("currency_code,currency_name,minor_unit").eq("enabled", true).eq("provider_supported", true).order("currency_name"),
           supabase.functions.invoke("assignment-orders", { body: { action: "portal_status" } }),
           me?.role === "parent" ? supabase.functions.invoke("assignment-orders", { body: { action: "list_linked_children" } }) : Promise.resolve({ data: { children: [] }, error: null }),
         ]);
         if (!active) return;
-        const priceList = (priceRows ?? []) as Price[];
-        setPrice(priceList.find((item) => item.country_code === "NG") ?? priceList.find((item) => item.country_code === null) ?? null);
+        const currencyList = (currencyRows ?? []) as CurrencyOption[];
+        setCurrencies(currencyList);
+        const codes = currencyList.map((item) => item.currency_code);
+        const { data: priceRows, error: priceError } = codes.length ? await supabase.from("mc_service_prices")
+          .select("amount_minor,currency_code,country_code,active").eq("service_key", "private_lesson_half_hour")
+          .in("currency_code", codes).eq("active", true).is("effective_until", null) : { data: [], error: null };
+        if (priceError) throw priceError;
+        const priceList = (priceRows ?? []).map((item) => ({ ...item, minor_unit: currencyList.find((currency) => currency.currency_code === item.currency_code)?.minor_unit ?? 2 })) as Price[];
+        setPrices(priceList);
+        const preferredCurrency = currencyList.find((item) => item.currency_code === "NGN") ?? currencyList[0];
+        if (preferredCurrency) setCurrencyCode(preferredCurrency.currency_code);
         setOrdersOpen(Boolean(status.data?.orders_open));
         if (linked.error) throw linked.error;
         const list = (linked.data?.children ?? []) as Child[];
@@ -57,7 +69,8 @@ export function LivePrivateTutorialScreen() {
     return () => { active = false; };
   }, [me?.id, me?.role]);
 
-  const amount = price ? `₦${(price.amount_minor / 100).toLocaleString("en-NG")}` : "Price unavailable";
+  const price = prices.find((item) => item.currency_code === currencyCode && item.country_code === "NG") ?? prices.find((item) => item.currency_code === currencyCode && item.country_code === null) ?? null;
+  const amount = price ? new Intl.NumberFormat(undefined, { style: "currency", currency: price.currency_code, minimumFractionDigits: price.minor_unit, maximumFractionDigits: price.minor_unit }).format(price.amount_minor / Math.pow(10, price.minor_unit)) : "Price unavailable";
   const lookupStudent = async () => {
     if (!supabase || !learnerClinicId.trim()) return;
     setLookingUp(true); setStudent(null); setMessage("");
