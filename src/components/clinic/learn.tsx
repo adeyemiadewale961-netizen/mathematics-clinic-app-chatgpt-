@@ -270,8 +270,8 @@ function HomeDashboard() {
       {me.role === "teacher" && shown("role.teacher") ? (
         <Card>
           <p className="text-xs font-semibold tracking-wide text-clinic uppercase">Teacher preview</p>
-          <h2 className="font-display text-2xl text-navy">The studio is still being furnished</h2>
-          <p className="mt-1 text-sm text-muted">Peer hubs, treatment forums, training, jobs, and the assignment queue are open as a preview.</p>
+          <h2 className="font-display text-2xl text-navy">Teacher workspace</h2>
+          <p className="mt-1 text-sm text-muted">Complete your teaching profile, upload your CV and supporting documents, check Director approval, and open your tutorial tools.</p>
           <Btn className="mt-3" onClick={() => push({ name: "teacher" })}>
             Open studio
           </Btn>
