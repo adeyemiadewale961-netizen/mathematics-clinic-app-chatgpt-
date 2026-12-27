@@ -25,7 +25,7 @@ Deno.serve(async (request: Request) => {
     return json({ error: "LiveKit is not connected yet. The Global Director must configure LIVEKIT_URL, LIVEKIT_API_KEY and LIVEKIT_API_SECRET as Supabase Edge Function secrets." }, 503);
   }
 
-  const bearer = request.headers.get("Authorization")?.match(/^Bearer\\s+(.+)$/i)?.[1];
+  const bearer = request.headers.get("Authorization")?.match(/^Bearer\s+(.+)$/i)?.[1];
   if (!bearer) return json({ error: "Sign in to Mathematics Clinic first." }, 401);
   const auth = createClient(url, anon, { auth: { persistSession: false, autoRefreshToken: false } });
   const { data: authData, error: authError } = await auth.auth.getUser(bearer);
@@ -35,7 +35,7 @@ Deno.serve(async (request: Request) => {
   try { body = await request.json(); } catch { return json({ error: "Invalid request." }, 400); }
   const room = String(body.room || "");
   const role = String(body.role || "");
-  if (!/^mc-live-\\d{8}$/.test(room)) return json({ error: "Invalid live classroom code." }, 400);
+  if (!/^mc-live-\d{8}$/.test(room)) return json({ error: "Invalid live classroom code." }, 400);
   if (role !== "host" && role !== "viewer") return json({ error: "Invalid classroom role." }, 400);
 
   const admin = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } });
