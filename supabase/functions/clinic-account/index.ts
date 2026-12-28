@@ -103,6 +103,18 @@ Deno.serve(async (request: Request) => {
     return json({ error: "Use your registered phone and PIN, or a Google account linked to this Clinic account." }, 403);
   }
 
+  let profilePhotoUrl: string | null = account.profile_photo_url ?? null;
+  // Director portrait is retained in the private Supabase profile-photo bucket.
+  // Prefer a short-lived signed URL for that backend object over the Google avatar.
+  const storedPhotoPath = typeof account.profile_photo_drive_id === "string" &&
+    account.profile_photo_drive_id.includes("/") && account.profile_photo_drive_id.endsWith("/MCA01.jpg")
+      ? account.profile_photo_drive_id
+      : null;
+  if (storedPhotoPath) {
+    const { data: signedPhoto } = await admin.storage.from("clinic-profile-photos").createSignedUrl(storedPhotoPath, 3600);
+    if (signedPhoto?.signedUrl) profilePhotoUrl = signedPhoto.signedUrl;
+  }
+
   return json({
     status: "active",
     account: {
@@ -118,7 +130,7 @@ Deno.serve(async (request: Request) => {
       academic_track: account.academic_track,
       state: account.state,
       country: account.country,
-      profile_photo_url: account.profile_photo_url,
+      profile_photo_url: profilePhotoUrl,
       profile_photo_drive_id: account.profile_photo_drive_id,
     },
     role_grants: (roleGrants ?? []).map((grant) => ({
