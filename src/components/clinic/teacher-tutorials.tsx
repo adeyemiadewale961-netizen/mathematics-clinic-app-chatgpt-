@@ -186,9 +186,11 @@ export function TeacherTutorialsScreen() {
               const videoId = parsed.searchParams.get("v");
               if (videoId) embed = "https://www.youtube.com/embed/" + encodeURIComponent(videoId);
             } else if (parsed.hostname.includes("youtu.be")) {
-              embed = "https://www.youtube.com/embed/" + encodeURIComponent(parsed.pathname.replace(/^\\//,""));
+              embed = "https://www.youtube.com/embed/" + encodeURIComponent(parsed.pathname.split("/").filter(Boolean)[0] ?? "");
             } else {
-              const driveId = parsed.pathname.match(/\\/file\\/d\\/([^/]+)/)?.[1];
+              const segments = parsed.pathname.split("/").filter(Boolean);
+              const fileIndex = segments.indexOf("file");
+              const driveId = fileIndex >= 0 && segments[fileIndex + 1] === "d" ? segments[fileIndex + 2] : undefined;
               if (driveId) embed = "https://drive.google.com/file/d/" + encodeURIComponent(driveId) + "/preview";
             }
           } catch { /* The server-provided recording URL remains the fallback. */ }
