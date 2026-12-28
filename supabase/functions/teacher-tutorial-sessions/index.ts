@@ -10,12 +10,12 @@ const inviteHash = async (value: string) => {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
   return Array.from(new Uint8Array(digest)).map((byte) => byte.toString(16).padStart(2, "0")).join("");
 };
-async function liveKitToken(key: string, secret: string, room: string, userId: string, name: string, ttlSeconds: number) {
+async function liveKitToken(key: string, secret: string, room: string, userId: string, name: string, ttlSeconds: number, roomAdmin = false) {
   const now = Math.floor(Date.now() / 1000);
   const head = encode({ alg: "HS256", typ: "JWT" });
   const payload = encode({
     iss: key, sub: userId, name, nbf: now - 5, iat: now, exp: now + ttlSeconds,
-    video: { roomJoin: true, room, canPublish: true, canSubscribe: true, canPublishData: true },
+    video: { roomJoin: true, room, canPublish: true, canSubscribe: true, canPublishData: true, ...(roomAdmin ? { roomAdmin: true } : {}) },
   });
   const unsigned = head + "." + payload;
   const cryptoKey = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
@@ -69,6 +69,87 @@ Deno.serve(async (req: Request) => {
     const body = await req.json().catch(() => ({})) as Record<string, unknown>;
     const action = clean(body.action, 40);
 
+    if (action === "tutorial_comments") {
+      const sessionId = clean(body.session_id, 64);
+      const op = clean(body.op, 24);
+      if (!/^[0-9a-f-]{36}$/i.test(sessionId)) return json({ error: "A valid tutorial session is required." }, 400);
+      const { data: session, error: sessionError } = await admin.from("mc_teacher_tutorial_sessions")
+        .select("id,teacher_user_id,teacher_display_name,session_status,payment_status,comments_mode")
+        .eq("id", sessionId).maybeSingle();
+      if (sessionError) throw sessionError;
+      if (!session || session.payment_status !== "paid") return json({ error: "This tutorial is unavailable." }, 404);
+      const isTeacher = session.teacher_user_id === user.id;
+      const { data: staffRows, error: staffError } = await admin.from("user_roles")
+        .select("role,branch_id").eq("user_id", user.id)
+        .in("role", ["director","admin","lead","lead_admin"]).is("branch_id", null);
+      if (staffError) throw staffError;
+      const isStaff = (staffRows ?? []).length > 0;
+      let isStudent = false;
+      if (!isTeacher && !isStaff) {
+        const { data: identity, error: identityError } = await admin.from("mc_clinic_auth_identities")
+          .select("clinic_id").eq("user_id", user.id).maybeSingle();
+        if (identityError) throw identityError;
+        const { data: account, error: accountError } = identity?.clinic_id
+          ? await admin.from("mc_clinic_accounts").select("account_role,account_status")
+              .eq("clinic_id", identity.clinic_id).maybeSingle()
+          : { data: null, error: null };
+        if (accountError) throw accountError;
+        if (account?.account_role === "student" && account.account_status === "active") {
+          const { data: invite, error: inviteError } = await admin.from("mc_teacher_tutorial_session_invites")
+            .select("id,disclaimer_accepted_at").eq("session_id", sessionId).eq("student_user_id", user.id).maybeSingle();
+          if (inviteError) throw inviteError;
+          const { data: payment, error: paymentError } = await admin.from("mc_teacher_tutorial_student_payments")
+            .select("payment_status").eq("session_id", sessionId).eq("student_user_id", user.id).maybeSingle();
+          if (paymentError) throw paymentError;
+          isStudent = Boolean(invite?.disclaimer_accepted_at && payment?.payment_status === "paid");
+        }
+      }
+      if (!isTeacher && !isStaff && !isStudent) return json({ error: "Only the class teacher and students with accepted, paid access can use tutorial comments." }, 403);
+      if (op === "settings") {
+        if (!isTeacher && !isStaff) return json({ error: "Only the class teacher or authorised administrator can change comment settings." }, 403);
+        const mode = clean(body.mode, 20);
+        if (!["open","read_only","hidden"].includes(mode)) return json({ error: "Choose Open, Read-only or Hidden." }, 400);
+        const { error: updateError } = await admin.from("mc_teacher_tutorial_sessions")
+          .update({ comments_mode: mode, updated_at: new Date().toISOString() }).eq("id", sessionId);
+        if (updateError) throw updateError;
+        return json({ ok: true, comments_mode: mode });
+      }
+      if (op === "list") {
+        const mode = String(session.comments_mode ?? "hidden");
+        const { data: comments, error: commentsError } = mode === "hidden" && !isTeacher && !isStaff
+          ? { data: [], error: null }
+          : await admin.from("mc_teacher_tutorial_comments")
+              .select("id,author_user_id,author_display_name,body,created_at")
+              .eq("session_id", sessionId).order("created_at", { ascending: true }).limit(150);
+        if (commentsError) throw commentsError;
+        return json({ ok: true, comments_mode: mode, comments: comments ?? [], can_manage: isTeacher || isStaff });
+      }
+      if (op === "post") {
+        if (String(session.comments_mode ?? "hidden") !== "open") return json({ error: "The teacher has not opened comments for this tutorial." }, 423);
+        const message = clean(body.message, 1200);
+        if (!message) return json({ error: "Write a comment first." }, 400);
+        const { data: identity } = await admin.from("mc_clinic_auth_identities").select("clinic_id").eq("user_id", user.id).maybeSingle();
+        const { data: account } = identity?.clinic_id
+          ? await admin.from("mc_clinic_accounts").select("full_name,account_role").eq("clinic_id", identity.clinic_id).maybeSingle()
+          : { data: null };
+        const displayName = isTeacher ? String(session.teacher_display_name ?? "Teacher") : String(account?.full_name ?? "Student");
+        const { data: saved, error: insertError } = await admin.from("mc_teacher_tutorial_comments").insert({
+          session_id: sessionId, author_user_id: user.id, author_display_name: displayName, body: message,
+        }).select("id,author_user_id,author_display_name,body,created_at").single();
+        if (insertError) throw insertError;
+        return json({ ok: true, comment: saved }, 201);
+      }
+      if (op === "delete") {
+        if (!isTeacher && !isStaff) return json({ error: "Only the teacher or authorised administrator can remove comments." }, 403);
+        const commentId = clean(body.comment_id, 64);
+        const { error: deleteError } = await admin.from("mc_teacher_tutorial_comments").delete()
+          .eq("id", commentId).eq("session_id", sessionId);
+        if (deleteError) throw deleteError;
+        return json({ ok: true });
+      }
+      return json({ error: "Unknown tutorial comment operation." }, 400);
+    }
+
     if (action === "portal") {
       const teacher = await teacherContext();
       const { data: settings, error } = await admin.from("mc_teacher_tutorial_live_settings").select("enabled,default_currency,disclaimer_version").eq("singleton", true).maybeSingle();
@@ -81,7 +162,7 @@ Deno.serve(async (req: Request) => {
         .select("amount_minor,currency_code,country_code").eq("service_key", "teacher_tutorial_60m")
         .in("currency_code", codes).eq("active", true).is("effective_until", null) : { data: [], error: null };
       if (priceError) throw priceError;
-      const livekitReady = Boolean(Deno.env.get("LIVEKIT_API_KEY") && Deno.env.get("LIVEKIT_API_SECRET") && Deno.env.get("LIVEKIT_URL") && Deno.env.get("LIVEKIT_WEB_CLIENT_READY") === "true");
+      const livekitReady = Boolean(Deno.env.get("LIVEKIT_API_KEY") && Deno.env.get("LIVEKIT_API_SECRET") && Deno.env.get("LIVEKIT_URL"));
       const priceRows = (prices ?? []).filter((item) => item.country_code === "NG" || item.country_code === null);
       return json({ ok: true, teacher, enabled: Boolean(settings?.enabled) && livekitReady, livekit_ready: livekitReady,
         currencies: (currencies ?? []).map((item) => ({ ...item, price_minor: priceRows.find((price) => price.currency_code === item.currency_code && price.country_code === "NG")?.amount_minor ??
@@ -258,7 +339,7 @@ Deno.serve(async (req: Request) => {
       const { data: settings, error: settingsError } = await admin.from("mc_teacher_tutorial_live_settings").select("enabled").eq("singleton", true).maybeSingle();
       if (settingsError) throw settingsError;
       if (!settings?.enabled) return json({ error: "Teacher-organised live tutorials are paused by the Director." }, 409);
-      if (!Deno.env.get("LIVEKIT_API_KEY") || !Deno.env.get("LIVEKIT_API_SECRET") || !Deno.env.get("LIVEKIT_URL") || Deno.env.get("LIVEKIT_WEB_CLIENT_READY") !== "true") return json({ error: "Live classroom setup is not complete yet. No payment was initiated." }, 503);
+      if (!Deno.env.get("LIVEKIT_API_KEY") || !Deno.env.get("LIVEKIT_API_SECRET") || !Deno.env.get("LIVEKIT_URL")) return json({ error: "Live classroom credentials are missing. No payment was initiated." }, 503);
       if (!paystack) return json({ error: "Paystack checkout is not configured. No session was created." }, 503);
       if (!user.email) return json({ error: "Your account needs a verified email for the teacher platform-fee checkout." }, 409);
       const title = clean(body.title, 120), topic = clean(body.topic, 180);
@@ -627,9 +708,9 @@ Deno.serve(async (req: Request) => {
       if (!key || !secret || !livekitUrl) return json({ error: "Live classroom credentials are not configured yet. Your payment is safe, but joining is not enabled." }, 503);
       const tokenTtl = Math.min(3600, Math.floor((end - now) / 1000));
       if (tokenTtl < 1) return json({ error: "The scheduled 60-minute tutorial has ended." }, 409);
-      const accessToken = await liveKitToken(key, secret, session.livekit_room_name, user.id, displayName, tokenTtl);
+      const accessToken = await liveKitToken(key, secret, session.livekit_room_name, user.id, displayName, tokenTtl, session.teacher_user_id === user.id);
       await admin.from("mc_tutorial_join_events").insert({ session_id: session.id, user_id: user.id, event_type: "token_issued" });
-      return json({ ok: true, url: livekitUrl, token: accessToken, room: session.livekit_room_name, expires_in: tokenTtl, disclaimer: session.disclaimer_text });
+      return json({ ok: true, url: livekitUrl, token: accessToken, room: session.livekit_room_name, expires_in: tokenTtl, disclaimer: session.disclaimer_text, teacher_user_id: session.teacher_user_id });
     }
 
     return json({ error: "Unknown tutorial action." }, 400);
