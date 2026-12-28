@@ -84,6 +84,8 @@ export function PhoneLiveStudio({ isDirector = false, teacherMode = false }: { i
   const pendingPairIceRef = useRef<RTCIceCandidateInit[]>([]);
   const pairExpiryRef = useRef(0);
   const audioMixRef = useRef({ musicVolume, autoDuckOn, duckAmount, duckThreshold });
+  const lastMusicGainTargetRef = useRef(musicVolume/100);
+  const lastChromaFrameAtRef = useRef(0);
   const streamRef = useRef<MediaStream | null>(null);
   const canvasStreamRef = useRef<MediaStream | null>(null);
   const audioContextRef = useRef<AudioContext | null>(null);
@@ -307,7 +309,8 @@ export function PhoneLiveStudio({ isDirector = false, teacherMode = false }: { i
             const vw = video.videoWidth || 16, vh = video.videoHeight || 9;
             const scale = Math.max(w / vw, h / vh), dw = vw * scale, dh = vh * scale;
             const overlay = overlayRef.current;
-            if (overlay.chromaOn && backgroundRef.current && keyCanvasRef.current) {
+            if (overlay.chromaOn && backgroundRef.current && keyCanvasRef.current && performance.now()-lastChromaFrameAtRef.current>33) {
+              lastChromaFrameAtRef.current=performance.now();
               const bg = backgroundRef.current;
               const bgScale = Math.max(w / bg.width, h / bg.height), bgW = bg.width * bgScale, bgH = bg.height * bgScale;
               ctx.drawImage(bg, (w-bgW)/2, (h-bgH)/2, bgW, bgH);
@@ -346,7 +349,7 @@ export function PhoneLiveStudio({ isDirector = false, teacherMode = false }: { i
             const mix = audioMixRef.current;
             const speaking = !stateRef.current.micMuted && rms > mix.duckThreshold;
             const duckedMusic = (mix.musicVolume/100) * (mix.autoDuckOn && speaking ? 1-mix.duckAmount/100 : 1);
-            if (musicGainRef.current && audioContextRef.current) musicGainRef.current.gain.setTargetAtTime(duckedMusic, audioContextRef.current.currentTime, speaking ? 0.035 : 0.28);
+            if (musicGainRef.current && audioContextRef.current && Math.abs(duckedMusic-lastMusicGainTargetRef.current)>0.012) { musicGainRef.current.gain.setTargetAtTime(duckedMusic, audioContextRef.current.currentTime, speaking ? 0.035 : 0.28); lastMusicGainTargetRef.current=duckedMusic; }
             if (rms > 0.025) { speechActiveRef.current = true; lastSpeechAtRef.current = performance.now(); }
             else if (performance.now()-lastSpeechAtRef.current > o.silenceSeconds*1000) speechActiveRef.current = false;
           } else { speechActiveRef.current = false; }
@@ -453,7 +456,7 @@ export function PhoneLiveStudio({ isDirector = false, teacherMode = false }: { i
       musicSourceRef.current = source;
       musicGainRef.current = gain;
     }
-    if (musicGainRef.current && audioContextRef.current) musicGainRef.current.gain.setTargetAtTime(musicVolume/100, audioContextRef.current.currentTime, 0.12);
+    if (musicGainRef.current && audioContextRef.current) { musicGainRef.current.gain.setTargetAtTime(musicVolume/100, audioContextRef.current.currentTime, 0.12); lastMusicGainTargetRef.current=musicVolume/100; }
     if (monitorGainRef.current) monitorGainRef.current.gain.setTargetAtTime(monitorOn ? 1 : 0, audioContextRef.current?.currentTime ?? 0, 0.08);
   }, [musicVolume, musicUrl, state.cameraOn, monitorOn]);
 
@@ -557,6 +560,7 @@ export function PhoneLiveStudio({ isDirector = false, teacherMode = false }: { i
 
   const createPair = async () => {
     if(!supabase){setNotice("Realtime control is unavailable.");return;}
+    if(!isDirector && !teacherMode){setNotice("Only approved teachers and the Global Director can create studio remotes.");return;}
     const {data:sessionData}=await supabase.auth.getSession();
     if(!sessionData.session?.user){setNotice("Sign in to Mathematics Clinic before creating a remote-control session.");return;}
     if(!audioDestinationRef.current){setNotice("Start the camera and microphone before creating the second-phone remote.");return;}
@@ -610,6 +614,7 @@ export function PhoneLiveStudio({ isDirector = false, teacherMode = false }: { i
   };
   const joinRemote = async () => {
     if(!supabase||!/^\d{8}$/.test(remoteCode)){setNotice("Enter the eight-digit code from the host phone.");return;}
+    if(!isDirector && !teacherMode){setNotice("Only approved teachers and the Global Director can use studio remote control.");return;}
     const {data:sessionData}=await supabase.auth.getSession();
     if(!sessionData.session?.user){setNotice("Sign in to Mathematics Clinic on the second phone first.");return;}
     if(channelRef.current)await supabase.removeChannel(channelRef.current);
@@ -713,7 +718,7 @@ export function PhoneLiveStudio({ isDirector = false, teacherMode = false }: { i
     </div> : null}
     <div className="mt-4 rounded-xl border border-line p-3">
       <p className="text-sm font-semibold">Second-phone remote</p>
-      {role==="host"?<><button className={button+" mt-2"} onClick={()=>void createPair()}>Create remote code</button>{pairCode?<p className="mt-2 font-mono text-xl font-bold tracking-widest">{pairCode}</p>:null}<p className="mt-1 text-xs text-muted">Enter this one-time eight-digit code on the second phone within five minutes. Both phones must be signed in and connected to Wi-Fi or mobile data. The second phone receives the mixed programme audio.</p></>:<><p className="text-xs text-muted">Connected as remote. Listen to the programme mix below; use headphones to avoid feedback.</p><audio ref={remoteAudioRef} autoPlay controls muted={remoteMonitorMuted} className="mt-2 w-full"/><button className={button+" mt-2"} onClick={()=>setRemoteMonitorMuted(v=>!v)}>{remoteMonitorMuted?"Unmute programme monitor":"Mute programme monitor"}</button></>}
+      {role==="host"?<><button className={button+" mt-2"} onClick={()=>void createPair()}>Create remote code</button>{pairCode?<div className="mt-2 flex flex-wrap items-center gap-2"><p className="font-mono text-xl font-bold tracking-widest">{pairCode}</p><button className={button} onClick={()=>void navigator.clipboard?.writeText(pairCode).then(()=>setNotice("Remote code copied. It expires five minutes after creation."))}>Copy code</button></div>:null}<p className="mt-1 text-xs text-muted">Enter this one-time eight-digit code on the second phone within five minutes. Both phones must be signed in and connected to Wi-Fi or mobile data. The second phone receives the mixed programme audio.</p></>:<><p className="text-xs text-muted">Connected as remote. Listen to the programme mix below; use headphones to avoid feedback.</p><audio ref={remoteAudioRef} autoPlay controls muted={remoteMonitorMuted} className="mt-2 w-full"/><button className={button+" mt-2"} onClick={()=>setRemoteMonitorMuted(v=>!v)}>{remoteMonitorMuted?"Unmute programme monitor":"Mute programme monitor"}</button></>}
       {role==="host"?<div className="mt-2 flex gap-2"><input className={field+" mt-0"} value={remoteCode} onChange={e=>setRemoteCode(e.target.value.replace(/\D/g,"").slice(0,8))} placeholder="Eight-digit code"/><button className={button} onClick={()=>void joinRemote()}>Join</button></div>:<div className="mt-2 flex flex-wrap gap-2"><button className={button} onClick={()=>{updateState({micMuted:!state.micMuted});remoteControl("mic",!state.micMuted);}}>{state.micMuted?"Unmute studio mic":"Mute studio mic"}</button><button className={button} onClick={()=>{updateState({onBreak:!state.onBreak});remoteControl("break",!state.onBreak);}}>{state.onBreak?"Return from break":"Start break screen"}</button><button className={button} onClick={()=>remoteControl("slides",{show:true})}>SHOW current slide</button><button className={button} onClick={()=>remoteControl("slides",{show:false})}>RETURN TO CAMERA</button><button className={button} onClick={()=>remoteControl("watermark",{logoMotionOn:!logoMotionOn})}>Toggle logo movement</button><button className={button} onClick={()=>remoteControl("watermark",{brandTextOn:!brandTextOn})}>Toggle brand/topic</button><button className={button} onClick={()=>remoteControl("watermark",{tickerOn:!tickerOn})}>Toggle ticker</button>
         <label className="w-full text-xs font-semibold">Voice level · {state.volume}%<input className="mt-1 w-full" type="range" min="0" max="150" value={state.volume} onChange={e=>{updateState({volume:Number(e.target.value)});remoteControl("mix",{voiceVolume:Number(e.target.value)});}}/></label>
         <label className="w-full text-xs font-semibold">Music level · {musicVolume}%<input className="mt-1 w-full" type="range" min="0" max="100" value={musicVolume} onChange={e=>{setMusicVolume(Number(e.target.value));remoteControl("mix",{musicVolume:Number(e.target.value)});}}/></label>
