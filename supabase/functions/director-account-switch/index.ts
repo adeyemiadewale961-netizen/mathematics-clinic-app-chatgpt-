@@ -58,6 +58,24 @@ Deno.serve(async (req: Request) => {
     if (claimError || !claimed) return json({ error: "This Director return link has already been used. Please sign in with your Director Clinic ID and PIN." }, 409);
     return json({ ok: true, hashed_token: link.properties.hashed_token });
   }
+  if (action === "resume_target") {
+    if (!grant) return json({ error: "Only the Global Director can reopen a previously selected member account." }, 403);
+    const clinicId = String(body.clinic_id ?? "").trim().toUpperCase().replace(/\\s+/g, "");
+    if (!/^[A-Z]{2,5}0*\\d{1,12}$/.test(clinicId)) return json({ error: "Choose a valid previously opened Clinic ID." }, 400);
+    const { data: history, error: historyError } = await admin.from("mc_director_account_switch_audit")
+      .select("id,target_role").eq("director_user_id", auth.user.id).eq("target_clinic_id", clinicId)
+      .eq("action", "switch_token_issued").order("created_at", { ascending: false }).limit(1).maybeSingle();
+    if (historyError) return json({ error: "Your account history could not be verified." }, 503);
+    if (!history) return json({ error: "This account is not in your Director testing history. Open it by Clinic ID first." }, 404);
+    const { data: identity, error: identityError } = await admin.from("mc_clinic_auth_identities")
+      .select("user_id").eq("clinic_id", clinicId).maybeSingle();
+    if (identityError || !identity) return json({ error: "This member no longer has a linked secure sign-in." }, 404);
+    const { data: member, error: memberError } = await admin.auth.admin.getUserById(identity.user_id);
+    if (memberError || !member.user?.email) return json({ error: "This member's secure sign-in identity could not be reopened." }, 409);
+    const { data: link, error: linkError } = await admin.auth.admin.generateLink({ type: "magiclink", email: member.user.email });
+    if (linkError || !link.properties?.hashed_token) return json({ error: "A secure member sign-in could not be prepared." }, 503);
+    return json({ ok: true, hashed_token: link.properties.hashed_token, account_role: history.target_role, clinic_id: clinicId });
+  }
   if (action === "audit") {
     const { data: audit, error: auditError } = await admin.from("mc_director_account_switch_audit")
       .select("id,target_clinic_id,target_role,action,created_at")
