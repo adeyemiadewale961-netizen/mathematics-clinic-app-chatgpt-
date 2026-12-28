@@ -1,6 +1,8 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { BookOpen, ClipboardList, GraduationCap, Home, Users, Eye, LockKeyhole, Bell, CalendarDays, CalendarClock, ChartNoAxesColumnIncreasing, Trophy, Video, Heart, BarChart3 } from "lucide-react";
-import { getMyClinicStaffAccess } from "@/lib/clinic/backend-auth";
+import { getMyClinicStaffAccess, loadSignedInClinicPerson } from "@/lib/clinic/backend-auth";
+import { supabase } from "@/lib/auth/supabase-client";
+import { useClinic } from "@/lib/clinic/store";
 import { DirectorPricingManager } from "@/components/clinic/director-pricing-manager";
 
 type PreviewRole = "director" | "student" | "parent" | "teacher";
@@ -51,6 +53,11 @@ export function DirectorRolePreview({ children }: { children: ReactNode }) {
   const [allowed, setAllowed] = useState(false);
   const [checked, setChecked] = useState(false);
   const [active, setActive] = useState<PreviewRole>("director");
+  const [clinicId, setClinicId] = useState("");
+  const [switching, setSwitching] = useState(false);
+  const [switchError, setSwitchError] = useState("");
+  const [actingAs, setActingAs] = useState<{ clinicId: string; fullName: string; role: PreviewRole } | null>(null);
+  const directorSession = useRef<{ access_token: string; refresh_token: string } | null>(null);
 
   useEffect(() => {
     let live = true;
@@ -60,6 +67,61 @@ export function DirectorRolePreview({ children }: { children: ReactNode }) {
       .finally(() => { if (live) setChecked(true); });
     return () => { live = false; };
   }, []);
+
+  const applyPerson = (person: Awaited<ReturnType<typeof loadSignedInClinicPerson>>) => {
+    useClinic.setState((state) => ({
+      people: [...state.people.filter((item) => item.id !== person.id), person],
+      sessionUserId: person.id,
+      hubOpen: true,
+      locked: false,
+      activeTab: "home",
+      stacks: { ...state.stacks, home: [{ name: "home" }] },
+      recallTarget: null,
+      paperTab: null,
+      lessonHold: null,
+    }));
+  };
+
+  const switchAccount = async () => {
+    if (!supabase || !clinicId.trim()) return;
+    setSwitching(true); setSwitchError("");
+    try {
+      if (!directorSession.current) {
+        const { data, error } = await supabase.auth.getSession();
+        if (error || !data.session) throw new Error("The Global Director session could not be preserved.");
+        directorSession.current = { access_token: data.session.access_token, refresh_token: data.session.refresh_token };
+      }
+      const { data, error } = await supabase.functions.invoke("director-account-switch", {
+        body: { action: "switch", clinic_id: clinicId.trim().toUpperCase() },
+      });
+      if (error || !data?.ok || !data.hashed_token) throw new Error(data?.error || "Account switching could not be completed.");
+      const verified = await supabase.auth.verifyOtp({ token_hash: data.hashed_token, type: "magiclink" });
+      if (verified.error) throw new Error("The temporary account session could not be verified. Please try again.");
+      const person = await loadSignedInClinicPerson();
+      const role = person.role === "student" || person.role === "parent" || person.role === "teacher" ? person.role : "director";
+      applyPerson(person);
+      setActingAs({ clinicId: person.id, fullName: person.fullName, role });
+      setActive(role);
+      setClinicId("");
+    } catch (error) {
+      setSwitchError(error instanceof Error ? error.message : "Account switching failed.");
+    } finally { setSwitching(false); }
+  };
+
+  const returnToDirector = async () => {
+    if (!supabase || !directorSession.current) return;
+    setSwitching(true); setSwitchError("");
+    try {
+      const { error } = await supabase.auth.setSession(directorSession.current);
+      if (error) throw new Error("The saved Director session could not be restored. Please sign in again.");
+      const person = await loadSignedInClinicPerson();
+      applyPerson(person);
+      setActingAs(null);
+      setActive("director");
+    } catch (error) {
+      setSwitchError(error instanceof Error ? error.message : "Could not return to the Director account.");
+    } finally { setSwitching(false); }
+  };
 
   if (!checked || !allowed) return <>{children}</>;
 
@@ -76,10 +138,19 @@ export function DirectorRolePreview({ children }: { children: ReactNode }) {
         <div className="mb-2 flex items-center justify-between gap-2">
           <div>
             <p className="text-sm font-bold text-navy">Account experience</p>
-            <p className="text-xs text-muted">One Mathematics Clinic app · four role views</p>
+            <p className="text-xs text-muted">{actingAs ? "Signed in as " + actingAs.fullName + " · " + actingAs.clinicId : "Global Director · switch into a real account"}</p>
           </div>
-          <span className="rounded-full bg-clinic/10 px-2 py-1 text-[10px] font-bold text-clinic">DIRECTOR ACCESS</span>
+          <span className="rounded-full bg-clinic/10 px-2 py-1 text-[10px] font-bold text-clinic">{actingAs ? "ACCOUNT SESSION" : "DIRECTOR ACCESS"}</span>
         </div>
+        {actingAs ? <div className="mb-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-clinic/30 bg-clinic/5 p-2">
+          <p className="text-xs font-semibold text-navy">Testing {actingAs.role} account: {actingAs.fullName}</p>
+          <button type="button" disabled={switching} onClick={() => void returnToDirector()} className="rounded-lg bg-clinic px-3 py-2 text-xs font-bold text-white">Return to Director</button>
+        </div> : null}
+        {!actingAs ? <div className="mb-2 flex gap-2">
+          <input aria-label="Account Clinic ID" value={clinicId} onChange={(event) => setClinicId(event.target.value)} placeholder="Enter any account's Clinic ID" className="min-w-0 flex-1 rounded-xl border border-line bg-mist px-3 py-2 text-sm" />
+          <button type="button" disabled={switching || !clinicId.trim()} onClick={() => void switchAccount()} className="rounded-xl bg-clinic px-3 py-2 text-xs font-bold text-white disabled:opacity-50">{switching ? "Opening…" : "Switch account"}</button>
+        </div> : null}
+        {switchError ? <p role="alert" className="mb-2 rounded-lg bg-red-500/10 p-2 text-xs text-red-700">{switchError}</p> : null}
         <div className="flex gap-1.5 overflow-x-auto overscroll-x-contain pb-1 snap-x snap-mandatory" role="tablist" aria-label="Account experience preview" style={{ WebkitOverflowScrolling: "touch" }}>
           {tabs.map((tab) => {
             const Icon = tab.icon;
