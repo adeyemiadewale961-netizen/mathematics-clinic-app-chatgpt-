@@ -10,7 +10,7 @@ type Profile = {
   strength_topics?: string[]; weak_topics?: string[]; requested_teaching_level?: number;
   approved_teaching_level?: number | null; reference_id?: string; teaches_mathematics?: boolean;
   solve_difficult_questions_opt_in?: boolean; lapel_microphone_owned?: boolean; status?: string;
-  cv_document_path?: string | null; supporting_document_paths?: string[]; demo_assignment_status?: string; demo_drive_folder_id?: string | null; demo_youtube_destination?: string | null; demo_assigned_at?: string | null;
+  cv_document_path?: string | null; supporting_document_paths?: string[]; demo_assignment_status?: string; demo_drive_folder_id?: string | null; demo_youtube_destination?: string | null; demo_assigned_at?: string | null; application_checklist?: { gear_checklist?: Record<string, boolean> };
 };
 type Document = { id: string; document_type: string; original_filename: string; review_status: string; uploaded_at: string };
 
@@ -34,7 +34,7 @@ export function TeacherApplicationScreen() {
   const [emailContact, setEmailContact] = useState("");
   const [teachesMathematics, setTeachesMathematics] = useState(true);
   const [solveToEarn, setSolveToEarn] = useState(false);
-  const [lapelMic, setLapelMic] = useState(false);
+  const [lapelMic, setLapelMic] = useState(false);\n  const [gearChecklist, setGearChecklist] = useState({ smartphone_or_computer: false, stable_internet: false, camera: false, headset_or_earphones: false, quiet_teaching_space: false });
   const [cvFile, setCvFile] = useState<File | null>(null);
   const [supportingFile, setSupportingFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
@@ -66,7 +66,7 @@ export function TeacherApplicationScreen() {
     setWeakTopics((value.weak_topics ?? []).join(", "));
     setTeachesMathematics(Boolean(value.teaches_mathematics));
     setSolveToEarn(Boolean(value.solve_difficult_questions_opt_in));
-    setLapelMic(Boolean(value.lapel_microphone_owned));
+    setLapelMic(Boolean(value.lapel_microphone_owned));\n    setGearChecklist({ smartphone_or_computer: Boolean(value.application_checklist?.gear_checklist?.smartphone_or_computer), stable_internet: Boolean(value.application_checklist?.gear_checklist?.stable_internet), camera: Boolean(value.application_checklist?.gear_checklist?.camera), headset_or_earphones: Boolean(value.application_checklist?.gear_checklist?.headset_or_earphones), quiet_teaching_space: Boolean(value.application_checklist?.gear_checklist?.quiet_teaching_space) });
   }, [invoke]);
 
   useEffect(() => {
@@ -84,7 +84,7 @@ export function TeacherApplicationScreen() {
         teacher_type: teacherType, biography, strength_topics: splitList(strengthTopics),
         weak_topics: splitList(weakTopics), email_contact: emailContact,
         teaches_mathematics: teachesMathematics, solve_difficult_questions_opt_in: solveToEarn,
-        lapel_microphone_owned: lapelMic,
+        lapel_microphone_owned: lapelMic, gear_checklist: gearChecklist,
       });
       setMessage("Application profile saved. Reference: " + result.reference_id + ". Your requested level is not approved until the Director reviews it.");
       await refresh();
@@ -140,6 +140,11 @@ export function TeacherApplicationScreen() {
         <label className="flex items-center gap-2"><input type="checkbox" checked={teachesMathematics} onChange={(event) => setTeachesMathematics(event.target.checked)}/> I teach Mathematics.</label>
         <label className="flex items-center gap-2"><input type="checkbox" checked={solveToEarn} onChange={(event) => setSolveToEarn(event.target.checked)}/> I opt in to Solve to Earn question-solving opportunities.</label>
         <label className="flex items-center gap-2"><input type="checkbox" checked={lapelMic} onChange={(event) => setLapelMic(event.target.checked)}/> I own a lapel microphone (subject to verification).</label>
+      </div>
+      <div className="mt-3 rounded-xl border border-line p-3">
+        <p className="text-sm font-semibold">Online teaching equipment and environment</p>
+        <p className="mt-1 text-[11px] text-muted">Tick what you currently have. This helps the Director assess readiness; it does not replace a practical demonstration.</p>
+        {([{key:"smartphone_or_computer",label:"A smartphone, tablet or computer for teaching"},{key:"stable_internet",label:"Stable internet connection"},{key:"camera",label:"Working camera for live lessons"},{key:"headset_or_earphones",label:"Headset or earphones for clear audio"},{key:"quiet_teaching_space",label:"A quiet teaching space"}] as const).map(item=><label key={item.key} className="mt-2 flex items-start gap-2 text-xs"><input className="mt-0.5" type="checkbox" checked={gearChecklist[item.key]} onChange={event=>setGearChecklist(current=>({...current,[item.key]:event.target.checked}))}/>{item.label}</label>)}
       </div>
       <Btn className="mt-2 w-full" tone="paper" disabled={busy || !stateOfResidence.trim() || !subjects.trim() || !qualification.trim() || !highestDegree.trim() || !courseOfStudy.trim() || biography.trim().length<20} onClick={() => void save()}>Submit profile for Director review</Btn>
     </Card>
