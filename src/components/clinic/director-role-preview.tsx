@@ -105,10 +105,19 @@ export function DirectorRolePreview({ children }: { children: ReactNode }) {
         }
         if (live) {
           // A temporary staff-access lookup failure must never remove the
-          // Director's return control while a member session is active.
+          // Director's return control while a member session is active. Check
+          // the server recovery record as well as the local token.
           const savedDirector = Boolean(directorSession.current || sessionStorage.getItem("mc-director-return-session-v1"));
-          if (savedDirector) setAllowed(true);
-          else setAllowed(false);
+          let serverCanRestore = false;
+          if (!savedDirector) {
+            try {
+              const { data: restoreStatus } = await supabase!.functions.invoke("director-account-switch", {
+                body: { action: "restore_status" },
+              });
+              serverCanRestore = Boolean(restoreStatus?.ok && restoreStatus?.can_restore);
+            } catch { /* Keep the local return path available if recovery status is offline. */ }
+          }
+          setAllowed(Boolean(savedDirector || serverCanRestore));
           setChecked(true);
         }
       } finally {
@@ -271,7 +280,7 @@ export function DirectorRolePreview({ children }: { children: ReactNode }) {
     setSwitching(true); setSwitchError("");
     try {
       memberMode.current = false;
-      let restoredSession: Awaited<ReturnType<typeof supabase.auth.setSession>>["data"]["session"] = null;
+      let restoredSession: { access_token: string; refresh_token: string } | null = null;
       if (directorSession.current) {
         const localRestore = await supabase.auth.setSession(directorSession.current);
         if (!localRestore.error && localRestore.data.session) restoredSession = localRestore.data.session;
