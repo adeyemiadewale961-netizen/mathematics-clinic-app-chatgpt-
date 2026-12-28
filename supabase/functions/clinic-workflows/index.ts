@@ -285,7 +285,29 @@ Deno.serve(async (req: Request) => {
       .eq("created_by", userId).eq("competition_tier", "local")
       .order("created_at", { ascending: false }).limit(10);
     if (hostedError) return fail("Your Local Competition rooms could not be loaded.", 503);
-    return reply({ ok: true, invitations: result, hosted_competitions: hostedCompetitions ?? [] });
+    const { data: myAttempts, error: myAttemptsError } = await db.from("mc_local_competition_attempts")
+      .select("competition_id").eq("user_id", userId).limit(200);
+    if (myAttemptsError) return fail("Your previous Local Competition history could not be loaded.", 503);
+    const playedCompetitionIds = [...new Set((myAttempts ?? []).map((row: Record<string, unknown>) => String(row.competition_id)))];
+    const { data: opponentAttempts, error: opponentsError } = playedCompetitionIds.length
+      ? await db.from("mc_local_competition_attempts").select("user_id").in("competition_id", playedCompetitionIds).neq("user_id", userId).limit(1000)
+      : { data: [], error: null };
+    if (opponentsError) return fail("Your previous competitors could not be loaded.", 503);
+    const opponentIds = [...new Set((opponentAttempts ?? []).map((row: Record<string, unknown>) => String(row.user_id)))];
+    const { data: opponentLinks, error: opponentLinksError } = opponentIds.length
+      ? await db.from("mc_clinic_identity_links").select("user_id,clinic_id").in("user_id", opponentIds)
+      : { data: [], error: null };
+    if (opponentLinksError) return fail("Your previous competitors could not be identified.", 503);
+    const opponentClinicIds = (opponentLinks ?? []).map((row: Record<string, unknown>) => String(row.clinic_id));
+    const { data: opponentAccounts, error: opponentAccountsError } = opponentClinicIds.length
+      ? await db.from("mc_clinic_accounts").select("clinic_id,full_name").in("clinic_id", opponentClinicIds)
+      : { data: [], error: null };
+    if (opponentAccountsError) return fail("Your previous competitors' profiles could not be loaded.", 503);
+    const opponentNames = new Map((opponentAccounts ?? []).map((row: Record<string, unknown>) => [String(row.clinic_id), String(row.full_name ?? "Clinic competitor")]));
+    const recentOpponents = (opponentLinks ?? []).map((row: Record<string, unknown>) => ({
+      user_id: String(row.user_id), clinic_id: String(row.clinic_id), full_name: opponentNames.get(String(row.clinic_id)) ?? "Clinic competitor",
+    }));
+    return reply({ ok: true, invitations: result, hosted_competitions: hostedCompetitions ?? [], recent_opponents: recentOpponents });
   }
 
   if (action === "local_competition_invite_respond") {
