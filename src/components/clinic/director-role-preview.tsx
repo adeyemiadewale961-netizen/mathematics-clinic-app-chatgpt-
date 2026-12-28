@@ -8,6 +8,40 @@ import { useClinic } from "@/lib/clinic/store";
 type PreviewRole = "director" | "student" | "parent" | "teacher";
 type SwitchAudit = { id: number; target_clinic_id: string; target_role: string; action: string; created_at: string; full_name?: string; account_status?: string };
 
+function DirectorReturnButton({ onReturn, disabled }: { onReturn: () => void; disabled: boolean }) {
+  const [position, setPosition] = useState<{ left: number; top: number } | null>(null);
+  const drag = useRef<{ pointerId: number; dx: number; dy: number; moved: boolean } | null>(null);
+  return <>
+    <style>{`@keyframes mc-director-return-pulse { 0%, 48% { background:#c62828; box-shadow:0 0 0 0 rgba(198,40,40,.55); } 49%,100% { background:#8f1010; box-shadow:0 0 0 7px rgba(198,40,40,.08); } }`}</style>
+    <button type="button" disabled={disabled} aria-label="Return directly to Global Director account" title="Return to Global Director"
+      onPointerDown={(event) => {
+        const rect = event.currentTarget.getBoundingClientRect();
+        drag.current = { pointerId: event.pointerId, dx: event.clientX - rect.left, dy: event.clientY - rect.top, moved: false };
+        event.currentTarget.setPointerCapture(event.pointerId);
+      }}
+      onPointerMove={(event) => {
+        const current = drag.current;
+        if (!current || current.pointerId !== event.pointerId) return;
+        const dx = event.clientX - current.dx, dy = event.clientY - current.dy;
+        if (Math.abs(dx - (position?.left ?? event.currentTarget.getBoundingClientRect().left)) > 4 || Math.abs(dy - (position?.top ?? event.currentTarget.getBoundingClientRect().top)) > 4) current.moved = true;
+        if (current.moved) setPosition({ left: Math.max(0, Math.min(window.innerWidth - 58, dx)), top: Math.max(8, Math.min(window.innerHeight - 70, dy)) });
+      }}
+      onPointerUp={(event) => {
+        const current = drag.current;
+        if (current?.pointerId === event.pointerId) {
+          const moved = current.moved;
+          drag.current = null;
+          if (!moved) onReturn();
+        }
+      }}
+      onPointerCancel={() => { drag.current = null; }}
+      style={{ position:"fixed", left:position?.left, top:position?.top, right:position ? "auto" : 16, bottom:position ? "auto" : "calc(env(safe-area-inset-bottom) + 84px)", zIndex:95, touchAction:"none", animation:"mc-director-return-pulse .85s steps(1,end) infinite" }}
+      className="flex size-14 items-center justify-center rounded-full border-2 border-white text-white shadow-2xl disabled:opacity-60">
+      <Home size={25} strokeWidth={3} />
+    </button>
+  </>;
+}
+
 export function DirectorRolePreview({ children }: { children: ReactNode }) {
   const [allowed, setAllowed] = useState(false);
   const [checked, setChecked] = useState(false);
@@ -221,6 +255,11 @@ export function DirectorRolePreview({ children }: { children: ReactNode }) {
         void returnToDirector().then(() => useClinic.setState({ activeTab: tab }));
       } else { setDirectorTab(tab); useClinic.setState({ activeTab: tab }); }
     };
+    const onDirectorBack = (event: Event) => {
+      if (!actingAs) return;
+      event.preventDefault();
+      void returnToDirector();
+    };
     const onMemberSwipe = (event: Event) => {
       const direction = (event as CustomEvent<{ direction: number }>).detail?.direction;
       if (!direction || !actingAs || actingAs.role === "director") return;
@@ -244,10 +283,12 @@ export function DirectorRolePreview({ children }: { children: ReactNode }) {
         });
       } else if (active === "student" || active === "parent" || active === "teacher") void reopenMember(active, tab);
     };
+    window.addEventListener("mc-director-back-request", onDirectorBack);
     window.addEventListener("mc-director-nav-select", onDirectorTab);
     window.addEventListener("mc-member-nav-select", onMemberTab);
     window.addEventListener("mc-member-swipe", onMemberSwipe);
     return () => {
+      window.removeEventListener("mc-director-back-request", onDirectorBack);
       window.removeEventListener("mc-director-nav-select", onDirectorTab);
       window.removeEventListener("mc-member-nav-select", onMemberTab);
       window.removeEventListener("mc-member-swipe", onMemberSwipe);
@@ -373,9 +414,9 @@ export function DirectorRolePreview({ children }: { children: ReactNode }) {
       ) : null}
       {actingAs ? <div className="fixed inset-x-0 bottom-0 z-[70] pb-[env(safe-area-inset-bottom)]">
         {renderNav("member", memberTab)}
-        {renderNav("director", directorTab)}
       </div> : null}
-      {actingAs ? <div className="h-28" aria-hidden="true" /> : null}
+      {actingAs ? <div className="h-16" aria-hidden="true" /> : null}
+      {actingAs ? <DirectorReturnButton onReturn={() => void returnToDirector()} disabled={switching} /> : null}
     </div>
   );
 }
