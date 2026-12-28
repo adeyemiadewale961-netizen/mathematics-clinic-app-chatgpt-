@@ -42,9 +42,10 @@ Deno.serve(async (req: Request) => {
     const { data: identity, error: identityError } = await admin.from("mc_clinic_auth_identities").select("clinic_id").eq("user_id", user.id).maybeSingle();
     if (identityError) throw identityError;
     if (!identity?.clinic_id) throw new Error("Your Clinic ID could not be verified.");
-    const { data: account, error: accountError } = await admin.from("mc_clinic_accounts").select("clinic_id,account_role,account_status,full_name").eq("clinic_id", identity.clinic_id).maybeSingle();
+    const { data: account, error: accountError } = await admin.from("mc_clinic_accounts").select("clinic_id,account_role,account_status,full_name,profile_photo_drive_id").eq("clinic_id", identity.clinic_id).maybeSingle();
     if (accountError) throw accountError;
     if (!account || account.account_role !== "teacher" || account.account_status !== "active") throw new Error("An active teacher account is required.");
+    if (!account.profile_photo_drive_id) throw new Error("A Mathematics Clinic profile photo is compulsory for every teacher. Upload your face photo in Profile before applying or scheduling tutorials.");
     const { data: profile, error: profileError } = await admin.from("mc_teacher_profiles").select("status,approved_teaching_level").eq("user_id", user.id).maybeSingle();
     if (profileError) throw profileError;
     const level = Number(profile?.approved_teaching_level);
