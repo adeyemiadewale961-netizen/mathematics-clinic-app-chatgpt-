@@ -358,6 +358,9 @@ export function DirectorRolePreview({ children }: { children: ReactNode }) {
     window.dispatchEvent(new CustomEvent("mc-director-dual-navigation", { detail: { enabled: Boolean(actingAs), actingAs: Boolean(actingAs), role: actingAs?.role ?? "director" } }));
   }, [actingAs, memberTab, directorTab]);
 
+  // Keep the shared audit feed strictly separated by the selected account role.
+  const roleAudit = active === "director" ? [] : switchAudit.filter((entry) => entry.target_role === active);
+
   const navIcons: Record<TabId, typeof Home> = {
     home: Home, more: LayoutGrid, formula: BookOpen, lessons: BookOpen, difficult: ClipboardCheck, competitions: Trophy,
     assignments: ClipboardCheck, chat: MessageCircle, counselor: HeartHandshake,
@@ -446,16 +449,16 @@ export function DirectorRolePreview({ children }: { children: ReactNode }) {
             <button type="submit" disabled={switching || !clinicId.trim()} className="min-h-12 w-full rounded-xl bg-clinic px-4 py-3 text-sm font-bold text-white disabled:opacity-50 sm:w-auto">{switching ? "Opening…" : "Open " + active}</button>
           </form>
           {switchError ? <p role="alert" className="rounded-lg bg-red-500/10 p-2 text-xs text-red-700">{switchError}</p> : null}
-          <details className="rounded-xl border border-line bg-card px-3 py-2" open={switchAudit.length > 0}>
-            <summary className="cursor-pointer text-sm font-bold text-navy">Previously opened accounts ({switchAudit.length})</summary>
+          <details className="rounded-xl border border-line bg-card px-3 py-2" open={roleAudit.length > 0}>
+            <summary className="cursor-pointer text-sm font-bold text-navy">Previously opened {active} accounts ({roleAudit.length})</summary>
             <div className="mt-2 max-h-64 space-y-2 overflow-y-auto">
-              {switchAudit.length ? switchAudit.map((entry) => <button key={entry.target_clinic_id} type="button" disabled={switching} onClick={() => { const role = entry.target_role === "student" || entry.target_role === "parent" || entry.target_role === "teacher" ? entry.target_role : active; setActive(role); setClinicId(entry.target_clinic_id); setSwitchError(""); void switchAccount(entry.target_clinic_id, role); }} className="flex w-full items-center justify-between gap-2 rounded-lg border border-line bg-mist p-3 text-left disabled:opacity-50">
+              {roleAudit.length ? roleAudit.map((entry) => <button key={entry.target_clinic_id} type="button" disabled={switching} onClick={() => { const role = entry.target_role === "student" || entry.target_role === "parent" || entry.target_role === "teacher" ? entry.target_role : active; setActive(role); setClinicId(entry.target_clinic_id); setSwitchError(""); void switchAccount(entry.target_clinic_id, role); }} className="flex w-full items-center justify-between gap-2 rounded-lg border border-line bg-mist p-3 text-left disabled:opacity-50">
                 <span className="min-w-0">
                   <span className="block break-words text-sm font-bold text-navy">{entry.target_clinic_id} — {entry.full_name || "Name unavailable"}</span>
                   <span className="mt-0.5 block text-xs capitalize text-muted">{entry.target_role}{entry.account_status === "active" ? "" : " · " + (entry.account_status || "status unknown")}</span>
                 </span>
                 <span className="shrink-0 text-xs font-semibold text-clinic">Select</span>
-              </button>) : <p className="py-2 text-xs text-muted">Accounts you successfully open will be saved here for quick access.</p>}
+              </button>) : <p className="py-2 text-xs text-muted">No previously opened {active} accounts. Only {active} Clinic IDs will appear in this tab.</p>}
             </div>
           </details>
         </div> : null}
