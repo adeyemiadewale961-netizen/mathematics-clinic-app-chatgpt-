@@ -466,7 +466,7 @@ export function LiveTutorialClassroom({ sessionId, title, isTeacher, onLeave }: 
       <p className="mt-2 text-xs font-semibold text-muted">{status}</p>
       {isTeacher ? <p className="mt-2 rounded-lg bg-slate-100 p-2 text-xs font-bold text-slate-900">{recordingStatus}</p> : null}
       <div className="mt-3 flex justify-end"><Btn tone="paper" disabled={!connected} onClick={() => { const stage=stageRef.current; if(!stage)return; if(document.fullscreenElement===stage) void document.exitFullscreen(); else void stage.requestFullscreen().catch(()=>setError("Full-screen mode is unavailable in this browser.")); }}>Full-screen video</Btn></div>
-      <div ref={stageRef} className="grid min-h-56 grid-cols-1 gap-2 bg-slate-950 p-2 sm:grid-cols-2" aria-label="Live classroom video tiles">
+      <div ref={stageRef} className="grid min-h-56 grid-cols-1 gap-2 bg-slate-950 p-2 sm:grid-cols-2 fullscreen:fixed fullscreen:inset-0 fullscreen:z-[9999] fullscreen:h-screen fullscreen:w-screen fullscreen:!grid-cols-2" aria-label="Live classroom video tiles">
         {!connected ? <div className="flex min-h-52 items-center justify-center gap-2 text-sm font-semibold text-white"><LoaderCircle className="size-5 animate-spin"/>Connecting…</div> : null}
       </div>
       {error ? <p role="alert" className="mt-2 rounded-lg bg-red-50 p-2 text-xs font-semibold text-red-800">{error}</p> : null}
