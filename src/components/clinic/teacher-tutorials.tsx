@@ -112,8 +112,9 @@ export function TeacherTutorialsScreen() {
           return;
         }
         setTab("invited");
-        if (result.completed && result.recording_pending) {
-          setMessage("This class has finished. Its recording is being prepared. Please check this teacher’s other lessons while you wait.");
+        if (result.completed && result.video_missing) {
+          setMessage("The video for this class does not exist. It may have been deleted.");
+        }
         } else if (result.upcoming) {
           setPublicClassUpcoming(true);
           setMessage("This class with " + result.teacher_display_name + " begins at " + dateValue(result.starts_at) + ". You can browse other lessons before it starts.");
@@ -285,7 +286,7 @@ export function TeacherTutorialsScreen() {
         <p className="mt-2 text-xs text-muted">{item.access_mode === "public" ? "Public shareable class" : (invitesBySession[item.id]??[]).length + " invited student(s)"} · {formatMinor(item.amount_minor,item.currency_code ?? "NGN")}</p>
         {item.access_mode === "public" && item.public_link_slug ? <div className="mt-2 rounded-lg border border-clinic/30 p-3">
           <p className="text-xs font-semibold">Reusable public class link</p>
-          <p className="mt-1 break-all text-xs text-clinic">{window.location.origin + window.location.pathname + "?tutorial_public=" + encodeURIComponent(item.public_link_slug) + "&teacher=" + encodeURIComponent(item.teacher_display_name ?? "Teacher") + "&at=" + encodeURIComponent(item.starts_at)}</p>
+          <p className="mt-1 break-all text-xs text-clinic">{window.location.origin + window.location.pathname + "?tutorial_public=" + encodeURIComponent(item.public_link_slug) + "&teacher=" + encodeURIComponent(item.teacher_display_name ?? "Teacher") + "&title=" + encodeURIComponent(item.title) + "&topic=" + encodeURIComponent(item.topic) + "&at=" + encodeURIComponent(item.starts_at)}</p>
           <button type="button" className="mt-2 text-xs font-semibold text-clinic underline" onClick={() => void navigator.clipboard?.writeText(window.location.origin + window.location.pathname + "?tutorial_public=" + encodeURIComponent(item.public_link_slug!) + "&teacher=" + encodeURIComponent(item.teacher_display_name ?? "Teacher") + "&at=" + encodeURIComponent(item.starts_at))}>Copy public link to share</button>
         </div> : null}
         {(invitesBySession[item.id]??[]).map((invite) => <div key={invite.student_user_id ?? invite.student_clinic_id} className="mt-2 flex items-center justify-between gap-2 rounded-lg bg-mist p-2 text-xs">
