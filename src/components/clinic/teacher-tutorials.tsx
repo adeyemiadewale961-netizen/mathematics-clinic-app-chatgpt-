@@ -123,7 +123,6 @@ export function TeacherTutorialsScreen() {
         setTab("invited");
         if (result.completed && result.video_missing) {
           setMessage("The video for this class does not exist. It may have been deleted.");
-        }
         } else if (result.upcoming) {
           setPublicClassUpcoming(true);
           setMessage("This class with " + result.teacher_display_name + " begins at " + dateValue(result.starts_at) + ". You can browse other lessons before it starts.");
