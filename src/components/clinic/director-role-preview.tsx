@@ -241,21 +241,21 @@ export function DirectorRolePreview({ children }: { children: ReactNode }) {
                 type="button"
                 role="tab"
                 aria-selected={selected}
-                onClick={() => {
-                  if (tab.id === "director") { if (actingAs) void returnToDirector(); else { setActive("director"); setClinicId(""); } }
+                onClick={async () => {
+                  if (tab.id === "director") { if (actingAs) await returnToDirector(); else { setActive("director"); setClinicId(""); } }
                   else if (actingAs && tab.id !== actingAs.role) {
                     const currentRole = actingAs.role;
-                    if (supabase && currentRole !== "director") void supabase.auth.getSession().then(({ data }) => {
+                    if (supabase && currentRole !== "director") {
+                      const { data } = await supabase.auth.getSession();
                       if (data.session) memberSessions.current[currentRole] = { session: { access_token: data.session.access_token, refresh_token: data.session.refresh_token }, snapshot: useClinic.getState() };
-                    });
-                    void returnToDirector().then(() => {
-                      if (tab.id === "student" || tab.id === "parent" || tab.id === "teacher") {
-                        if (savedMembers[tab.id]) void reopenMember(tab.id);
-                        else { setActive(tab.id); setClinicId(""); }
-                      }
-                    });
+                    }
+                    await returnToDirector();
+                    if (tab.id === "student" || tab.id === "parent" || tab.id === "teacher") {
+                      if (savedMembers[tab.id]) await reopenMember(tab.id);
+                      else { setActive(tab.id); setClinicId(""); }
+                    }
                   } else if (actingAs && tab.id === actingAs.role) return;
-                  else if ((tab.id === "student" || tab.id === "parent" || tab.id === "teacher") && savedMembers[tab.id]) void reopenMember(tab.id);
+                  else if ((tab.id === "student" || tab.id === "parent" || tab.id === "teacher") && savedMembers[tab.id]) await reopenMember(tab.id);
                   else { setActive(tab.id); setClinicId(""); setSwitchError(""); }
                 }}
                 className={`flex min-h-14 min-w-[76px] shrink-0 snap-start flex-col items-center justify-center gap-1 rounded-xl px-2 py-2 text-xs font-bold transition ${selected ? "bg-clinic text-white shadow" : "border border-line bg-mist text-ink"}`}
