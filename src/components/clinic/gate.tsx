@@ -5,7 +5,7 @@ import { Btn, Field, Card, ThemeSwitch, primeAudio } from "@/components/clinic/c
 import { compactId } from "@/lib/clinic/cloud";
 import { loadClinicAdverts, loadClinicAssignments, loadClinicVideoClips } from "@/lib/clinic/backend-auth";
 import { useClinic, type RegisterInput } from "@/lib/clinic/store";
-import { registerClinicWithPhonePin, signInClinicWithPhonePin, beginClinicGoogleSignIn, verifyClinicPinAndEnroll, loadVerifiedClinicAccount, loadVerifiedClinicWallet, restoreClinicSession, startClinicPinRecovery, verifyClinicPinRecoveryOtp, resetClinicPinAfterEmailOtp, requestClinicPinRecoveryAdminHelp } from "@/lib/auth/clinic-auth";
+import { registerClinicWithPhonePin, registerClinicWithGoogle, signInClinicWithPhonePin, beginClinicGoogleSignIn, verifyClinicPinAndEnroll, loadVerifiedClinicAccount, loadVerifiedClinicWallet, restoreClinicSession, startClinicPinRecovery, verifyClinicPinRecoveryOtp, resetClinicPinAfterEmailOtp, requestClinicPinRecoveryAdminHelp } from "@/lib/auth/clinic-auth";
 import type { Person, Role } from "@/lib/clinic/types";
 import { LEVELS, type Level } from "@/lib/clinic/types";
 import { supabase } from "@/lib/auth/supabase-client";
@@ -157,6 +157,8 @@ export function Gate({ forcePasswordRecovery = false, onPasswordRecoveryComplete
   const [googleClinicId, setGoogleClinicId] = useState("");
   const [googlePin, setGooglePin] = useState("");
   const [googleLinkRequired, setGoogleLinkRequired] = useState(false);
+  const [googleSignupRequired, setGoogleSignupRequired] = useState(false);
+  const [googleEmail, setGoogleEmail] = useState("");
   const [googleSignInEnabled, setGoogleSignInEnabled] = useState(false);
 
   useEffect(() => {
@@ -195,15 +197,33 @@ export function Gate({ forcePasswordRecovery = false, onPasswordRecoveryComplete
   useEffect(() => {
     if (!supabase) return;
     let active = true;
+    let handled = false;
     const handleGoogleSession = async () => {
+      if (handled) return;
+      handled = true;
+      const { data: sessionData } = await supabase.auth.getSession();
+      if (!active) return;
+      setGoogleEmail(sessionData.session?.user?.email ?? "");
+      let signupRequested = false;
+      try {
+        signupRequested = localStorage.getItem("mc-google-signup-pending") === "1";
+        localStorage.removeItem("mc-google-signup-pending");
+      } catch { /* Sign-in can still proceed without local storage. */ }
       const verified = await loadVerifiedClinicAccount();
       if (!active) return;
       if (verified.ok && verified.result.status === "active") {
         const message = await activateVerifiedAccount();
         if (active && message) setError(message);
       } else if (verified.ok && verified.result.status === "not_linked") {
-        setGoogleLinkRequired(true);
-        setError("Google is signed in. Enter your existing Clinic ID and PIN once to link this Google account to your existing Clinic account.");
+        if (signupRequested) {
+          setGoogleSignupRequired(true);
+          setGoogleLinkRequired(false);
+          setMode("register");
+          setError("Your Google account is verified. Complete your Clinic profile below. Your phone number is optional.");
+        } else {
+          setGoogleLinkRequired(true);
+          setError("Google is signed in. Enter your existing Clinic ID and PIN once to link this Google account to your existing Clinic account. This is a Clinic PIN, not your Gmail password.");
+        }
       } else if (!verified.ok) {
         setError(verified.error);
       }
@@ -339,6 +359,7 @@ export function Gate({ forcePasswordRecovery = false, onPasswordRecoveryComplete
                 <SecretField className="mt-1" value={googlePin} onChange={(event) => setGooglePin(event.target.value.replace(/\D/g, "").slice(0, 4))} inputMode="numeric" maxLength={4} aria-label="4-digit Clinic PIN" />
               </label>
               <Btn type="submit" className="w-full" disabled={busy || !googleClinicId.trim() || googlePin.length !== 4}>{busy ? "Linking…" : "Link my existing account"}</Btn>
+              <Btn type="button" tone="ghost" className="w-full" disabled={busy} onClick={() => { setGoogleLinkRequired(false); setGoogleSignupRequired(true); setMode("register"); setError("Create a new Clinic account with this Google identity. Phone number is optional."); }}>I am new — create a Clinic account</Btn>
             </form>
           ) : null}
 
@@ -389,7 +410,7 @@ export function Gate({ forcePasswordRecovery = false, onPasswordRecoveryComplete
             primeAudio();
             setError("");
             if (!form.fullName.trim()) { setError("Enter your full name."); return; }
-            if (form.phone.replace(/\D/g, "").length < 8 || form.phone.replace(/\D/g, "").length > 15) { setError("Enter a valid phone number."); return; }
+            if ((!googleSignupRequired && form.phone.replace(/\D/g, "").length < 8) || (form.phone && (form.phone.replace(/\D/g, "").length < 8 || form.phone.replace(/\D/g, "").length > 15))) { setError("Enter a valid phone number or leave it blank when using Google."); return; }
             if (!form.country) { setError("Select your country."); return; }
             if (!form.gender) { setError("Select your gender."); return; }
             if (!form.birthYear || !form.birthMonth || !form.birthDay) { setError("Enter your complete date of birth."); return; }
@@ -406,22 +427,18 @@ export function Gate({ forcePasswordRecovery = false, onPasswordRecoveryComplete
             if (form.role === "student" && form.level === 3 && !form.academicTrack) { setError("Choose Science, Commercial or Arts for a Level 3 student."); return; }
             if (form.role === "student" && ![1,2,3].includes(form.level)) { setError("Choose your academic level."); return; }
             if (isMinor && (!guardianConsent || guardianName.trim().length < 2 || guardianRelationship.trim().length < 2 || guardianPhone.replace(/\D/g,"").length < 8)) { setError("A parent or legal guardian must complete the consent details for a minor."); return; }
-            if (form.pin !== confirmPin) {
-              setError("The two PIN entries do not match. Please enter the same PIN twice.");
-              return;
+            if (!googleSignupRequired) {
+              if (form.pin !== confirmPin) { setError("The two PIN entries do not match. Please enter the same PIN twice."); return; }
+              if (!/^\d{4}$/.test(form.pin)) { setError("Your PIN must contain exactly 4 digits."); return; }
+              if (form.phone.replace(/\D/g, "").length < 8 || form.phone.replace(/\D/g, "").length > 15) { setError("Enter a valid phone number. Email registration is not available."); return; }
             }
-            if (!/^\d{4}$/.test(form.pin)) {
-              setError("Your PIN must contain exactly 4 digits.");
-              return;
-            }
-            if (form.phone.replace(/\D/g, "").length < 8 || form.phone.replace(/\D/g, "").length > 15) { setError("Enter a valid phone number. Email registration is not available."); return; }
             if (!form.fullName.trim()) { setError("Enter your full name."); return; }
             const dob = new Date(Date.UTC(form.birthYear ?? 0, (form.birthMonth ?? 0) - 1, form.birthDay ?? 0));
             if (!form.birthYear || !form.birthMonth || !form.birthDay || dob.getUTCFullYear() !== form.birthYear || dob.getUTCMonth() + 1 !== form.birthMonth || dob.getUTCDate() !== form.birthDay || form.birthYear > 2026) { setError("Enter a valid date of birth (day, month and year)."); return; }
             if (form.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) { setError("Enter a valid email address or leave it blank."); return; }
             setBusy(true);
             try {
-              const result = await registerClinicWithPhonePin({
+              const registrationDetails = {
                 phone: form.phone,
                 pin: form.pin,
                 role: form.role,
@@ -457,7 +474,10 @@ export function Gate({ forcePasswordRecovery = false, onPasswordRecoveryComplete
                 guardian_name: isMinor ? guardianName : "",
                 guardian_relationship: isMinor ? guardianRelationship : "",
                 guardian_phone: isMinor ? guardianPhone : "",
-              });
+              };
+              const result = googleSignupRequired
+                ? await registerClinicWithGoogle(registrationDetails)
+                : await registerClinicWithPhonePin({ ...registrationDetails, pin: form.pin });
               if (!result.ok) { setError(result.error); return; }
               if (result.requires_sign_in) {
                 setClinicId(form.phone);
@@ -468,6 +488,10 @@ export function Gate({ forcePasswordRecovery = false, onPasswordRecoveryComplete
               }
               setCreatedClinicId(result.clinic_id ?? "");
               setCreatedClinicPhoto(form.photo);
+              if (googleSignupRequired) {
+                const message = await activateVerifiedAccount(form.photo);
+                if (message) setError(message);
+              }
             } catch {
               setError("We could not complete your registration. Please try again.");
             } finally {
@@ -475,9 +499,11 @@ export function Gate({ forcePasswordRecovery = false, onPasswordRecoveryComplete
             }
           }}
         >
+          {googleSignInEnabled && !googleSignupRequired ? <button type="button" className="flex min-h-12 w-full items-center justify-center gap-3 rounded-xl border border-line bg-card px-4 py-3 text-sm font-bold" disabled={busy || !supabase} onClick={async () => { primeAudio(); setBusy(true); setError(""); const result = await beginClinicGoogleSignIn("signup"); if (!result.ok) { setBusy(false); setError(result.error); } }}> <span aria-hidden="true" className="font-black text-lg">G</span> Sign up with Google</button> : null}
+          {googleSignupRequired ? <div className="rounded-xl border border-clinic/30 bg-card px-3 py-3"><p className="text-xs font-semibold uppercase tracking-wide text-clinic">Verified Google account</p><p className="mt-1 break-all text-sm font-semibold">{googleEmail || "Google account selected"}</p><p className="mt-1 text-xs text-muted">No Gmail password or Clinic PIN is needed for this new Google-based account.</p></div> : null}
           <label className="block text-sm font-semibold">Role<select className="mt-1 min-h-11 w-full rounded-2xl border border-line bg-card px-3 text-sm" value={form.role} onChange={(event) => { const role = event.target.value as RegisterInput["role"]; setForm({ ...form, role, salutation: role === "student" ? "" : form.salutation }); }}>{/* role is deliberately the first registration choice */}<option value="student">Student</option><option value="parent">Parent</option><option value="teacher">Teacher</option></select></label>
           <Field placeholder="Full name" value={form.fullName} onChange={(event) => setForm({ ...form, fullName: event.target.value })} aria-label="Full name" />
-          <Field type="tel" required placeholder="Registered phone number (required)" value={form.phone} onChange={(event) => setForm({ ...form, phone: event.target.value })} aria-label="Phone number" />
+          <Field type="tel" required={!googleSignupRequired} placeholder={googleSignupRequired ? "Phone number (optional)" : "Registered phone number (required)"} value={form.phone} onChange={(event) => setForm({ ...form, phone: event.target.value })} aria-label="Phone number" />
           <label className="block text-sm font-semibold">Country<select className="mt-1 min-h-11 w-full rounded-2xl border border-line bg-card px-3 text-sm" value={form.country ?? "Nigeria"} onChange={(event) => setForm({ ...form, country: event.target.value, state: "" })} aria-label="Country" required><option value="">Select your country</option>{Object.keys(COUNTRY_STATE_DATA).sort((a,b)=>a.localeCompare(b)).map((country) => <option key={country} value={country}>{country}</option>)}</select></label>
           <label className="block text-sm font-semibold">State / Province / Region<input list="mc-state-options" className="mt-1 min-h-11 w-full rounded-2xl border border-line bg-card px-3 text-sm" placeholder="Type to search your state or region" value={form.state ?? ""} onChange={(event) => setForm({ ...form, state: event.target.value })} aria-label="State, province or region" /><datalist id="mc-state-options">{(COUNTRY_STATE_LOOKUP[form.country ?? ""] ?? []).map((state: string)=><option key={state} value={state}/>)}</datalist></label>
           <div className="grid grid-cols-3 gap-2"><label className="block text-sm font-semibold">Day<Field className="mt-1" type="number" min="1" max="31" value={form.birthDay ?? ""} required onChange={(event) => { const raw=event.target.value; const day=raw===""?undefined:Number(raw); setForm({ ...form, birthDay: day, age: form.birthYear&&form.birthMonth&&day ? calculateAgeFromBirthDate(form.birthYear,form.birthMonth,day) : 0 }); }} /></label><label className="block text-sm font-semibold">Month<select className="mt-1 min-h-11 w-full rounded-2xl border border-line bg-card px-3 text-sm" value={form.birthMonth ?? ""} required aria-label="Month of birth" onChange={(event) => { const month=event.target.value===""?undefined:Number(event.target.value); setForm({ ...form, birthMonth: month, age: form.birthYear&&month&&form.birthDay ? calculateAgeFromBirthDate(form.birthYear,month,form.birthDay) : 0 }); }}><option value="">Select month</option>{Array.from({length:12},(_,i)=><option key={i+1} value={i+1}>{new Date(2000,i,1).toLocaleString("en",{month:"long"})}</option>)}</select></label><label className="block text-sm font-semibold">Year<Field className="mt-1" type="number" min="1900" max="2026" value={form.birthYear ?? ""} required onChange={(event) => { const raw=event.target.value; const year=raw===""?undefined:Number(raw); setForm({ ...form, birthYear: year, age: year&&form.birthMonth&&form.birthDay ? calculateAgeFromBirthDate(year,form.birthMonth,form.birthDay) : 0 }); }} /></label></div><p className="text-xs text-muted">Enter your date of birth. {hasCompleteBirthDate ? `Calculated age: ${calculateAgeFromBirthDate(form.birthYear!,form.birthMonth!,form.birthDay!)} years.` : "Your age will be calculated automatically."}</p>
@@ -591,14 +617,16 @@ export function Gate({ forcePasswordRecovery = false, onPasswordRecoveryComplete
             </Card>
           ) : null}
           <RegistrationAgreement checked={policyAccepted} onChange={setPolicyAccepted}/>
-          <label className="block text-sm font-semibold">
-            Create 4-digit PIN
-            <SecretField className="mt-1" placeholder="Enter PIN" value={form.pin} onChange={(event) => setForm({ ...form, pin: event.target.value.replace(/\D/g, "").slice(0, 4) })} inputMode="numeric" maxLength={4} aria-label="Create 4-digit PIN" />
-          </label>
-          <label className="block text-sm font-semibold">
-            Confirm 4-digit PIN
-            <SecretField className="mt-1" placeholder="Enter the same PIN again" value={confirmPin} onChange={(event) => setConfirmPin(event.target.value.replace(/\D/g, "").slice(0, 4))} inputMode="numeric" maxLength={4} aria-label="Confirm 4-digit PIN" />
-          </label>
+          {!googleSignupRequired ? <>
+            <label className="block text-sm font-semibold">
+              Create 4-digit PIN
+              <SecretField className="mt-1" placeholder="Enter PIN" value={form.pin} onChange={(event) => setForm({ ...form, pin: event.target.value.replace(/\D/g, "").slice(0, 4) })} inputMode="numeric" maxLength={4} aria-label="Create 4-digit PIN" />
+            </label>
+            <label className="block text-sm font-semibold">
+              Confirm 4-digit PIN
+              <SecretField className="mt-1" placeholder="Enter the same PIN again" value={confirmPin} onChange={(event) => setConfirmPin(event.target.value.replace(/\D/g, "").slice(0, 4))} inputMode="numeric" maxLength={4} aria-label="Confirm 4-digit PIN" />
+            </label>
+          </> : null}
           <label className="block text-sm font-semibold">
             Profile portrait (optional)
             <input
@@ -623,7 +651,7 @@ export function Gate({ forcePasswordRecovery = false, onPasswordRecoveryComplete
 
       {createdClinicId ? <Card>
         <h2 className="text-lg font-bold">Your Clinic Number has been created</h2>
-        <p className="mt-2 text-sm text-muted">Keep this number safe. Use it together with your registered phone number and four-digit PIN when contacting the Clinic.</p>
+        <p className="mt-2 text-sm text-muted">{googleSignupRequired ? "Keep this Clinic number safe. You can sign in with the same Google account you selected. Your phone number is optional." : "Keep this number safe. Use it together with your registered phone number and four-digit PIN when contacting the Clinic."}</p>
         <p className="my-3 rounded-xl bg-mist px-4 py-3 text-center text-2xl font-bold tracking-widest text-clinic">{createdClinicId}</p>
         <Btn type="button" className="w-full" disabled={busy} onClick={async () => { setBusy(true); const message = await activateVerifiedAccount(createdClinicPhoto); setBusy(false); setError(message ?? ""); }}>{busy ? "Opening your account…" : "Continue to Mathematics Clinic"}</Btn>
       </Card> : null}
