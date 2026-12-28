@@ -707,7 +707,7 @@ export function PhoneLiveStudio({ isDirector = false, teacherMode = false }: { i
     <video ref={videoRef} autoPlay muted playsInline className="hidden" />
     <video ref={secondaryVideoRef} autoPlay muted playsInline className="hidden" />
     <div className="relative mt-3 overflow-hidden rounded-xl bg-black">
-      <canvas ref={canvasRef} width={1280} height={720} className="block w-full bg-black" />
+      <canvas ref={canvasRef} width={1280} height={720} className="block w-full bg-black fullscreen:h-screen fullscreen:w-screen fullscreen:object-contain" />
       <button type="button" className="absolute bottom-2 right-2 rounded-lg bg-black/75 px-3 py-2 text-xs font-bold text-white" onClick={() => void toggleVideoFullscreen(canvasRef.current)}>Full screen</button>
     </div>
     <label className="mt-3 block text-xs font-semibold">Video orientation<select className={field} value={outputOrientation} onChange={event => { const next=event.target.value as "landscape"|"portrait"; setOutputOrientation(next); if(canvasRef.current){canvasRef.current.width=next==="landscape"?1280:720;canvasRef.current.height=next==="landscape"?720:1280;} setNotice(next==="landscape"?"Landscape 16:9 output selected.":"Portrait 9:16 output selected."); }}><option value="landscape">Landscape · 16:9 (default)</option><option value="portrait">Portrait · 9:16</option></select></label>
