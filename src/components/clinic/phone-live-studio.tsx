@@ -248,9 +248,9 @@ export function PhoneLiveStudio({ isDirector = false, teacherMode = false }: { i
       speechActiveRef.current = false;
       if (videoRef.current) { videoRef.current.srcObject = stream; await videoRef.current.play(); }
       const actualVideo = stream.getVideoTracks()[0]?.getSettings();
-      if (canvasRef.current && actualVideo?.width && actualVideo?.height) {
-        canvasRef.current.width = actualVideo.width;
-        canvasRef.current.height = actualVideo.height;
+      if (canvasRef.current) {
+        canvasRef.current.width = outputOrientation === "landscape" ? 1280 : 720;
+        canvasRef.current.height = outputOrientation === "landscape" ? 720 : 1280;
       }
       const ctx = new AudioContext();
       const destination = ctx.createMediaStreamDestination();
@@ -297,7 +297,7 @@ export function PhoneLiveStudio({ isDirector = false, teacherMode = false }: { i
     } catch (e) {
       setNotice(e instanceof Error ? e.message : "Camera or microphone permission was not granted.");
     } finally { setBusy(false); }
-  }, [musicUrl, musicVolume, monitorOn]);
+  }, [musicUrl, musicVolume, monitorOn, outputOrientation]);
 
   useEffect(() => {
     let frame = 0;
