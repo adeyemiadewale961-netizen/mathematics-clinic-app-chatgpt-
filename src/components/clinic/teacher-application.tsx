@@ -34,7 +34,8 @@ export function TeacherApplicationScreen() {
   const [emailContact, setEmailContact] = useState("");
   const [teachesMathematics, setTeachesMathematics] = useState(true);
   const [solveToEarn, setSolveToEarn] = useState(false);
-  const [lapelMic, setLapelMic] = useState(false);\n  const [gearChecklist, setGearChecklist] = useState({ smartphone_or_computer: false, stable_internet: false, camera: false, headset_or_earphones: false, quiet_teaching_space: false });
+  const [lapelMic, setLapelMic] = useState(false);
+  const [gearChecklist, setGearChecklist] = useState({ smartphone_or_computer: false, stable_internet: false, camera: false, headset_or_earphones: false, quiet_teaching_space: false });
   const [cvFile, setCvFile] = useState<File | null>(null);
   const [supportingFile, setSupportingFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
@@ -66,7 +67,8 @@ export function TeacherApplicationScreen() {
     setWeakTopics((value.weak_topics ?? []).join(", "));
     setTeachesMathematics(Boolean(value.teaches_mathematics));
     setSolveToEarn(Boolean(value.solve_difficult_questions_opt_in));
-    setLapelMic(Boolean(value.lapel_microphone_owned));\n    setGearChecklist({ smartphone_or_computer: Boolean(value.application_checklist?.gear_checklist?.smartphone_or_computer), stable_internet: Boolean(value.application_checklist?.gear_checklist?.stable_internet), camera: Boolean(value.application_checklist?.gear_checklist?.camera), headset_or_earphones: Boolean(value.application_checklist?.gear_checklist?.headset_or_earphones), quiet_teaching_space: Boolean(value.application_checklist?.gear_checklist?.quiet_teaching_space) });
+    setLapelMic(Boolean(value.lapel_microphone_owned));
+    setGearChecklist({ smartphone_or_computer: Boolean(value.application_checklist?.gear_checklist?.smartphone_or_computer), stable_internet: Boolean(value.application_checklist?.gear_checklist?.stable_internet), camera: Boolean(value.application_checklist?.gear_checklist?.camera), headset_or_earphones: Boolean(value.application_checklist?.gear_checklist?.headset_or_earphones), quiet_teaching_space: Boolean(value.application_checklist?.gear_checklist?.quiet_teaching_space) });
   }, [invoke]);
 
   useEffect(() => {
