@@ -82,7 +82,22 @@ export function ClinicRoot() {
       // Never leave the launch screen hanging if Supabase Auth or account
       // verification is slow/unreachable. A cached verified session can still
       // open immediately; otherwise show the sign-in gate after this deadline.
-      const restore = (async () => { await restoreVerifiedClinicSession(); })().catch(() => undefined);
+      const restore = (async () => {
+        try {
+          const savedDirector = sessionStorage.getItem("mc-director-return-session-v1");
+          if (savedDirector && supabase) {
+            const parsed = JSON.parse(savedDirector) as { access_token?: string; refresh_token?: string };
+            if (typeof parsed.access_token === "string" && typeof parsed.refresh_token === "string") {
+              const restored = await supabase.auth.setSession({ access_token: parsed.access_token, refresh_token: parsed.refresh_token });
+              if (!restored.error) sessionStorage.removeItem("mc-director-return-session-v1");
+            } else sessionStorage.removeItem("mc-director-return-session-v1");
+          }
+        } catch {
+          // If the temporary Director restore record is malformed, discard it and let normal session recovery run.
+          sessionStorage.removeItem("mc-director-return-session-v1");
+        }
+        await restoreVerifiedClinicSession();
+      })().catch(() => undefined);
       await Promise.race([
         restore,
         new Promise<void>((resolve) => window.setTimeout(resolve, 8000)),
