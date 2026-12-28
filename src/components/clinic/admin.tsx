@@ -1055,6 +1055,105 @@ export function CounsellingLibraryManager() {
   </Card>;
 }
 
+
+function DirectorAccountRegistration() {
+  const [open, setOpen] = useState(false);
+  const [role, setRole] = useState<"student"|"teacher"|"parent">("student");
+  const [fullName, setFullName] = useState("");
+  const [phone, setPhone] = useState("");
+  const [pin, setPin] = useState("");
+  const [gender, setGender] = useState<"Male"|"Female">("Male");
+  const [salutation, setSalutation] = useState("Mr");
+  const [birthDate, setBirthDate] = useState("");
+  const [country, setCountry] = useState("Nigeria");
+  const [stateName, setStateName] = useState("");
+  const [level, setLevel] = useState("1");
+  const [teacherDegree, setTeacherDegree] = useState("NCE");
+  const [teacherType, setTeacherType] = useState("subject_teacher");
+  const [course, setCourse] = useState("Mathematics");
+  const [teachesMath, setTeachesMath] = useState(true);
+  const [scienceTeacher, setScienceTeacher] = useState(false);
+  const [marital, setMarital] = useState("Married");
+  const [children, setChildren] = useState("0");
+  const [qualification, setQualification] = useState("Secondary school graduate");
+  const [accepted, setAccepted] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+  const submit = async (event: React.FormEvent) => {
+    event.preventDefault(); setError(""); setMessage("");
+    if (!fullName.trim() || phone.replace(/\D/g,"").length < 8 || !/^\d{4}$/.test(pin) || !birthDate || !accepted) {
+      setError("Complete the name, phone, four-digit PIN, date of birth and policy confirmation."); return;
+    }
+    const [year, month, day] = birthDate.split("-").map(Number);
+    const now = new Date(); let age = now.getUTCFullYear()-year;
+    if (now.getUTCMonth()+1<month || (now.getUTCMonth()+1===month && now.getUTCDate()<day)) age--;
+    if (age < 5 || age > 99) { setError("The date of birth must give an age between 5 and 99."); return; }
+    if (role === "teacher" && course.trim().length < 2) { setError("Enter the teacher's course of study."); return; }
+    setBusy(true);
+    try {
+      if (!supabase) throw new Error("Secure Clinic connection is unavailable.");
+      const { data, error: invokeError } = await supabase.functions.invoke("clinic-phone-register", { body: {
+        director_create: true, role, full_name: fullName.trim(), phone: phone.replace(/\D/g,""), pin,
+        gender, salutation: role === "student" ? "" : salutation, age,
+        birth_year: year, birth_month: month, birth_day: day,
+        academic_level: role === "student" ? Number(level) : null, academic_track: null,
+        marital_status: role === "parent" ? marital : null,
+        number_of_children: role === "parent" ? Number(children) : null,
+        parent_qualification: role === "parent" ? qualification : null,
+        occupation: null, is_single_parent: null, wants_to_link_children: role === "parent" ? false : null,
+        requested_child_clinic_id: null,
+        teacher_highest_degree: role === "teacher" ? teacherDegree : undefined,
+        teacher_type: role === "teacher" ? teacherType : undefined,
+        teacher_course_of_study: role === "teacher" ? course.trim() : undefined,
+        teacher_teaches_mathematics: role === "teacher" ? teachesMath : undefined,
+        teacher_is_science_teacher: role === "teacher" ? scienceTeacher : undefined,
+        solve_difficult_questions_opt_in: false,
+        state: stateName, country,
+        terms_version: "2026-12-09-v2", privacy_version: "2026-12-09-v2", payment_policy_version: "2026-12-09-v2",
+        guardian_consent: false, guardian_name: "", guardian_relationship: "", guardian_phone: "",
+      }});
+      if (invokeError || data?.ok !== true) throw new Error(data?.error || invokeError?.message || "Account creation failed.");
+      setMessage(role[0].toUpperCase()+role.slice(1)+" account created successfully. Clinic ID: "+data.clinic_id+". The Director remains signed in.");
+      setFullName(""); setPhone(""); setPin(""); setBirthDate(""); setAccepted(false);
+    } catch (e) { setError(e instanceof Error ? e.message : "Account creation failed."); }
+    finally { setBusy(false); }
+  };
+  return <Card>
+    <h3 className="font-semibold">Create a Student, Teacher or Parent account</h3>
+    <p className="mt-1 text-sm text-muted">Register someone directly from the Director Home page. Their phone number and four-digit PIN become their sign-in credentials. Your Director session stays active.</p>
+    <Btn className="mt-3 w-full" onClick={() => setOpen(v => !v)}>{open ? "Close registration" : "Open account registration"}</Btn>
+    {open ? <form onSubmit={submit} className="mt-4 space-y-3">
+      <label className="block text-sm font-semibold">Account type<select className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-3" value={role} onChange={e=>setRole(e.target.value as typeof role)}><option value="student">Student</option><option value="teacher">Teacher</option><option value="parent">Parent</option></select></label>
+      <label className="block text-sm font-semibold">Full name<Field className="mt-1" value={fullName} onChange={e=>setFullName(e.target.value)} placeholder="Full name"/></label>
+      <label className="block text-sm font-semibold">Phone number<Field className="mt-1" type="tel" value={phone} onChange={e=>setPhone(e.target.value)} placeholder="Registered phone number"/></label>
+      <label className="block text-sm font-semibold">Set four-digit login PIN<Field className="mt-1" type="password" inputMode="numeric" maxLength={4} value={pin} onChange={e=>setPin(e.target.value.replace(/\D/g,"").slice(0,4))} placeholder="4 digits"/></label>
+      <label className="block text-sm font-semibold">Date of birth<Field className="mt-1" type="date" value={birthDate} onChange={e=>setBirthDate(e.target.value)}/></label>
+      <label className="block text-sm font-semibold">Gender<select className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-3" value={gender} onChange={e=>setGender(e.target.value as "Male"|"Female")}><option>Male</option><option>Female</option></select></label>
+      {role !== "student" ? <label className="block text-sm font-semibold">Title<select className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-3" value={salutation} onChange={e=>setSalutation(e.target.value)}><option>Mr</option><option>Miss</option><option>Mrs</option></select></label> : null}
+      {role === "student" ? <label className="block text-sm font-semibold">Academic level<select className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-3" value={level} onChange={e=>setLevel(e.target.value)}><option value="1">Level 1</option><option value="2">Level 2</option></select></label> : null}
+      {role === "parent" ? <>
+        <label className="block text-sm font-semibold">Marital status<select className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-3" value={marital} onChange={e=>setMarital(e.target.value)}><option>Married</option><option>Divorced</option></select></label>
+        <label className="block text-sm font-semibold">Number of children<Field className="mt-1" type="number" min="0" max="30" value={children} onChange={e=>setChildren(e.target.value)}/></label>
+        <label className="block text-sm font-semibold">Highest academic qualification<select className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-3" value={qualification} onChange={e=>setQualification(e.target.value)}><option>Primary school graduate</option><option>Secondary school graduate</option><option>First degree (Bachelor's degree)</option><option>Second degree (Master's degree)</option><option>Third degree (Doctorate/PhD)</option></select></label>
+      </> : null}
+      {role === "teacher" ? <>
+        <label className="block text-sm font-semibold">Highest teaching qualification<select className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-3" value={teacherDegree} onChange={e=>setTeacherDegree(e.target.value)}>{["NCE","ND","HND","Bachelor's degree","PGDE","Master's degree","Doctorate/PhD","Other"].map(x=><option key={x}>{x}</option>)}</select></label>
+        <label className="block text-sm font-semibold">Teacher type<select className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-3" value={teacherType} onChange={e=>setTeacherType(e.target.value)}><option value="subject_teacher">Subject teacher</option><option value="class_teacher">Class teacher</option></select></label>
+        <label className="block text-sm font-semibold">Course of study<Field className="mt-1" value={course} onChange={e=>setCourse(e.target.value)}/></label>
+        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={teachesMath} onChange={e=>setTeachesMath(e.target.checked)}/> Teaches Mathematics</label>
+        <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={scienceTeacher} onChange={e=>setScienceTeacher(e.target.checked)}/> Science teacher</label>
+      </> : null}
+      <label className="block text-sm font-semibold">State / Region<Field className="mt-1" value={stateName} onChange={e=>setStateName(e.target.value)} placeholder="State"/></label>
+      <label className="block text-sm font-semibold">Country<Field className="mt-1" value={country} onChange={e=>setCountry(e.target.value)} /></label>
+      <label className="flex items-start gap-2 text-xs text-muted"><input type="checkbox" checked={accepted} onChange={e=>setAccepted(e.target.checked)}/> I confirm that the person (and parent/guardian where applicable) has reviewed and accepted the current Terms, Privacy and Payments policies.</label>
+      {error ? <p role="alert" className="text-sm text-miss">{error}</p> : null}
+      {message ? <p role="status" className="rounded-xl bg-mist p-3 text-sm font-semibold text-clinic">{message}</p> : null}
+      <Btn type="submit" className="w-full" disabled={busy}>{busy ? "Creating account…" : "Create account"}</Btn>
+    </form> : null}
+  </Card>;
+}
+
 export function AdminScreen() {
   const me = useClinic((s) => s.me());
   const hidden = useClinic((s) => s.hidden);
@@ -1140,6 +1239,7 @@ export function AdminScreen() {
         <>
           <h2 className="font-display text-3xl text-navy">Lead desk</h2>
           {directorAccess ? <div className="mb-4"><SupabaseUsageMonitor /></div> : null}
+          {directorAccess ? <div className="mb-4"><DirectorAccountRegistration /></div> : null}
           {directorAccess ? <Card><h3 className="font-semibold">Director Management Centre</h3><p className="mt-1 text-sm text-muted">The Director has a separate protected management area for global administration, security, finance and audit history.</p><Btn className="mt-3 w-full" onClick={() => push({ name: "dmc" })}>Open Director Management Centre</Btn></Card> : null}
           <p className="text-sm text-muted">Manage which features are available and review clinic content.</p>
           <div className="flex flex-col gap-2" aria-label="Lead desk departments">
