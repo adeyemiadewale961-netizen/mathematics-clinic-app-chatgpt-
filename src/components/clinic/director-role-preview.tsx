@@ -47,6 +47,7 @@ export function DirectorRolePreview({ children }: { children: ReactNode }) {
         const { data: directorAuth, error: directorError } = await supabase!.auth.getSession();
         if (!live || directorError || !directorAuth.session) return;
         directorSession.current = { access_token: directorAuth.session.access_token, refresh_token: directorAuth.session.refresh_token };
+        sessionStorage.setItem("mc-director-return-session-v1", JSON.stringify(directorSession.current));
         const current = useClinic.getState();
         let directorNav: Partial<Pick<typeof current,"activeTab"|"stacks"|"paperTab"|"lessonHold">> = {};
         try { const navRaw = sessionStorage.getItem("mc-director-nav-snapshot-v1"); if (navRaw) directorNav = JSON.parse(navRaw); } catch { sessionStorage.removeItem("mc-director-nav-snapshot-v1"); }
@@ -61,6 +62,7 @@ export function DirectorRolePreview({ children }: { children: ReactNode }) {
         useClinic.setState({ ...snapshot, people: [...snapshot.people.filter((item) => item.id !== person.id), person], sessionUserId: person.id, hubOpen: true, locked: false });
         memberSnapshot.current = useClinic.getState();
         memberSessions.current[memberRole] = { session: { access_token: restored.data.session.access_token, refresh_token: restored.data.session.refresh_token }, snapshot: useClinic.getState() };
+        sessionStorage.setItem("mc-active-preview-session-v1", JSON.stringify({ role: memberRole, clinicId: person.id, access_token: restored.data.session.access_token, refresh_token: restored.data.session.refresh_token }));
         setSavedMembers((items) => ({ ...items, [saved.role as "student"|"parent"|"teacher"]: { clinicId: person.id, fullName: person.fullName, role: saved.role as PreviewRole } }));
         setActingAs({ clinicId: person.id, fullName: person.fullName, role: saved.role });
         setActive(saved.role); setDirectorTab(directorNav.activeTab ?? "home");
