@@ -440,7 +440,6 @@ export function Gate({ forcePasswordRecovery = false, onPasswordRecoveryComplete
             try {
               const registrationDetails = {
                 phone: form.phone,
-                pin: form.pin,
                 role: form.role,
                 full_name: form.fullName,
                 email: "",
