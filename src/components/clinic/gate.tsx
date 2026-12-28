@@ -358,8 +358,8 @@ export function Gate({ forcePasswordRecovery = false, onPasswordRecoveryComplete
               window.setTimeout(() => setLoginFeedback(null), 1000);
               return;
             }
-            setLoginFeedback("success");
             playCorrect();
+            setLoginFeedback(null);
             const message = await activateVerifiedAccount();
             setBusy(false);
             setLoginFeedback(null);
