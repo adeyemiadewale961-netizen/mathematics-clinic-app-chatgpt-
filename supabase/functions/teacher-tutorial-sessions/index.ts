@@ -535,11 +535,17 @@ Deno.serve(async (req: Request) => {
         const { data: parentIdentities, error: parentsError } = await admin.from("mc_clinic_auth_identities")
           .select("user_id").in("clinic_id", (parentLinks ?? []).map((x) => x.parent_clinic_id));
         if (parentsError) throw parentsError;
-        const recipients = [...new Set((parentIdentities ?? []).map((x) => x.user_id))];
+        const { data: teacherLinks, error: teacherLinksError } = await admin.from("mc_teacher_student_links")
+          .select("teacher_clinic_id").eq("student_clinic_id", identity.clinic_id).eq("status", "active");
+        if (teacherLinksError) throw teacherLinksError;
+        const { data: teacherIdentities, error: teacherIdentityError } = await admin.from("mc_clinic_auth_identities")
+          .select("user_id").in("clinic_id", (teacherLinks ?? []).map((x) => x.teacher_clinic_id));
+        if (teacherIdentityError) throw teacherIdentityError;
+        const recipients = [...new Set([...(parentIdentities ?? []).map((x) => x.user_id), ...(teacherIdentities ?? []).map((x) => x.user_id)])];
         if (recipients.length) {
           const bodyText = account.full_name + " needs " + price + " purchased coins to join " + session.title +
             " with " + session.teacher_display_name + " on " + new Date(session.starts_at).toLocaleString("en-NG") +
-            ". Please open Tutorials and buy coins for " + identity.clinic_id + ".";
+            ". Please open Tutorials and buy coins for " + identity.clinic_id + ". A linked parent or teacher can fund the wallet." ;
           const { error: notifyError } = await admin.from("mc_notifications").upsert(recipients.map((parentId) => ({
             user_id: parentId, category: "teacher", is_important: true, title: "Tutorial needs purchased coins",
             body: bodyText, payload: { type: "tutorial_coin_funding", session_id: sessionId, student_user_id: user.id,
