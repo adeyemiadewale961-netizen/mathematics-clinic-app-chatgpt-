@@ -78,9 +78,10 @@ export function LiveTutorialClassroom({ sessionId, title, isTeacher, onLeave }: 
     };
 
     const connect = async () => {
+      const client = supabase;
       try {
-        if (!supabase) throw new Error("The secure Mathematics Clinic connection is unavailable.");
-        const { data, error: tokenError } = await supabase.functions.invoke("teacher-tutorial-sessions", {
+        if (!client) throw new Error("The secure Mathematics Clinic connection is unavailable.");
+        const { data, error: tokenError } = await client.functions.invoke("teacher-tutorial-sessions", {
           body: { action: "join", session_id: sessionId },
         });
         if (tokenError || data?.ok !== true || !data?.url || !data?.token) throw new Error(data?.error || "The classroom access token could not be issued.");
@@ -142,7 +143,7 @@ export function LiveTutorialClassroom({ sessionId, title, isTeacher, onLeave }: 
             form.append("session_id", sessionId);
             const mimeType = MediaRecorder.isTypeSupported("video/webm;codecs=vp8,opus") ? "video/webm" : "video/webm";
             form.append("mime_type", mimeType);
-            const { data: upload, error: uploadError } = await supabase.functions.invoke("clinic-drive-media", { body: form });
+            const { data: upload, error: uploadError } = await client.functions.invoke("clinic-drive-media", { body: form });
             if (uploadError || upload?.ok !== true || !upload?.upload_id) throw new Error(upload?.error || "Google Drive recording could not be prepared.");
             const uploadId = String(upload.upload_id);
             const chunkSize = Number(upload.chunk_size) || 8 * 1024 * 1024;
