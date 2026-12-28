@@ -291,7 +291,7 @@ export function LocalCompetitionDesk() {
 }
 
 function LocalCompetitionPaper({ competitionId, onClose }: { competitionId: string; onClose: () => void }) {
-  const [paper, setPaper] = useState<{attempt:{id:string;started_at:string;deadline_at:string|null;total:number;score:number;responses:Record<string,string>};questions:Array<Record<string,unknown>>}|null>(null);
+  const [paper, setPaper] = useState<{attempt:{id:string;started_at:string;deadline_at:string|null;status?:string;total:number;score:number;responses:Record<string,string>};questions:Array<Record<string,unknown>>}|null>(null);
   const [cursor, setCursor] = useState(0);
   const [picked, setPicked] = useState<"A"|"B"|"C"|"D"|"E"|null>(null);
   const [result, setResult] = useState<{correct:boolean;score:number;completed:boolean}|null>(null);
@@ -300,7 +300,7 @@ function LocalCompetitionPaper({ competitionId, onClose }: { competitionId: stri
   useEffect(() => {
     let active = true;
     void startLocalCompetitionPaper(competitionId).then((value) => {
-      if (active) { setPaper(value); sessionStorage.setItem("mc-local-competition-attempt-id", value.attempt.id); sessionStorage.setItem("mc-local-competition-active", "1"); window.dispatchEvent(new CustomEvent("mc-competition-focus-lock", { detail: { active: true } })); const nextIndex = value.questions.findIndex((question) => !Object.prototype.hasOwnProperty.call(value.attempt.responses ?? {}, String(question.id))); setCursor(nextIndex < 0 ? value.questions.length : nextIndex); }
+      if (active) { setPaper(value); sessionStorage.setItem("mc-local-competition-attempt-id", value.attempt.id); sessionStorage.setItem("mc-local-competition-active", "1"); window.dispatchEvent(new CustomEvent("mc-competition-focus-lock", { detail: { active: true } })); const nextIndex = value.questions.findIndex((question) => !Object.prototype.hasOwnProperty.call(value.attempt.responses ?? {}, String(question.id))); setCursor(nextIndex < 0 ? value.questions.length : nextIndex); if (value.attempt.status === "completed" || value.attempt.status === "expired") setResult({ correct: false, score: Number(value.attempt.score ?? 0), completed: true }); }
     }).catch((cause) => {
       if (active) setError(cause instanceof Error ? cause.message : "The competition paper could not be opened.");
     });
@@ -342,7 +342,7 @@ function LocalCompetitionPaper({ competitionId, onClose }: { competitionId: stri
   };
   if (!paper) return <Card><Btn tone="ghost" onClick={onClose}>Back</Btn><p className="mt-3 text-sm text-muted">{error || "Opening your competition paper…"}</p></Card>;
   if (!question || result?.completed) return <Card>
-    <h3 className="font-semibold">Local Competition completed</h3>
+    <h3 className="font-semibold">{paper.attempt.status === "expired" ? "Local Competition time expired" : "Local Competition completed"}</h3>
     <p className="mt-2 text-sm">Final score: {result?.score ?? paper.attempt.score} / {paper.questions.length}</p>
     <p className="mt-1 text-xs text-muted">Your answers were checked and saved by the Mathematics Clinic server.</p>
     <Btn className="mt-3" onClick={onClose}>Return to invitations</Btn>
