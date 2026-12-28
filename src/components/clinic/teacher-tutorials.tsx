@@ -417,7 +417,7 @@ export function TeacherTutorialsScreen() {
         </label> : null}
         <div className="mt-3 rounded-xl border border-clinic/30 p-3"><div className="flex items-center justify-between"><span className="text-sm font-semibold">Teacher platform fee · 60 minutes</span><strong className="text-lg">{feeText}</strong></div><p className="mt-1 text-xs text-muted">Paid once by the teacher for this class, regardless of the number of invited students. Payment verification is automatic; no Director payment confirmation is required.</p></div>
         <label className="mt-3 flex items-start gap-2 text-xs text-muted"><input className="mt-0.5" type="checkbox" checked={ownershipAgreed} onChange={(event) => setOwnershipAgreed(event.target.checked)}/><span>I agree that class recordings must retain my full name, MCT Clinic ID and “Mathematics Clinic Teacher” attribution. I authorise Mathematics Clinic to access, review, store and manage the recording under its publishing and safeguarding rules.</span></label>
-        <Btn className="mt-2 w-full" disabled={busy || !enabled || !teacher || title.trim().length<3 || topic.trim().length<2 || !startsAt || !Number.isSafeInteger(Number(coinPrice)) || Number(coinPrice)<0 || !ownershipAgreed || feeMinor==null} onClick={() => void createSession()}>Continue to secure Paystack checkout</Btn>
+        <Btn className="mt-2 w-full" disabled={busy || !enabled || !teacher || title.trim().length<3 || topic.trim().length<2 || !startsAt || !coinPrice.trim() || !Number.isSafeInteger(Number(coinPrice)) || Number(coinPrice)<0 || !ownershipAgreed || feeMinor==null} onClick={() => void createSession()}>Continue to secure Paystack checkout</Btn>
       </>}
     </Card> : null}
 
