@@ -20,6 +20,7 @@ type Tab="overview"|"people"|"branches"|"staff"|"permissions"|"settings"|"financ
 type DirectoryAccount={clinic_id:string;role:"student"|"teacher"|"parent";full_name:string;photo_url:string|null;state:string|null;country:string|null};
 type AdminPermission={permission_key:string;department_key:string;display_name:string;description:string;sensitive:boolean;active:boolean};
 type AdminPermissionGrant={id:number;user_id:string;permission_key:string;granted_at:string;grant_note:string|null};
+const initials=(name:string)=>name.trim().split(/\s+/).filter(Boolean).slice(0,2).map(part=>part[0]?.toUpperCase()||"").join("")||"MC";
 const labels:Record<string,string>={international_registration_enabled:"International registration",competition_rewards_enabled:"Show competition rewards",motivation_strip_enabled:"Motivation messages",home_advert_strip_enabled:"Home advert strip",group_meetings_enabled:"Group meetings",voice_changer_enabled:"Voice changer",support_payments_enabled:"Support payments",student_adverts_enabled:"Student adverts",parent_teacher_adverts_enabled:"Parent/teacher adverts",student_advert_submission_enabled:"Student advert submissions"};
 
 type FeaturePlanItem={feature_key:string;display_name:string;category:string;access_tier:"free"|"pro"};
@@ -215,7 +216,7 @@ export function DirectorControlPanel(){
     {directoryLoading?<p className="mt-3 text-sm text-muted">Loading profiles…</p>:null}
     {!directoryLoading&&directory.filter(p=>p.role===directoryRole).length===0?<p className="mt-3 text-sm text-muted">No active {directoryRole} profiles found.</p>:null}
     <div className="mt-3 space-y-2">{directory.filter(p=>p.role===directoryRole).map(person=><div key={person.clinic_id} className="flex items-center gap-3 rounded-xl border border-line p-3">
-     <div className="flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-full border border-line bg-mist">{person.photo_url?<img src={person.photo_url} alt={person.full_name+" profile"} className="size-full object-cover" loading="lazy"/>:<span className="text-sm font-black text-clinic">MT</span>}</div>
+     <div className="flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-full border border-line bg-mist">{person.photo_url?<img src={person.photo_url} alt={person.full_name+" profile"} className="size-full object-cover" loading="lazy"/>:<span className="text-sm font-black text-clinic">{initials(person.full_name)}</span>}</div>
      <div className="min-w-0"><p className="truncate text-sm font-semibold">{person.full_name}</p><p className="text-xs text-muted">{person.clinic_id} · {person.role}</p><p className="text-[11px] text-muted">{[person.state,person.country].filter(Boolean).join(", ")||"Location not supplied"}</p></div>
     </div>)}</div>
    </Card>
