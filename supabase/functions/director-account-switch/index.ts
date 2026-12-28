@@ -22,6 +22,33 @@ Deno.serve(async (req: Request) => {
   if (!grant) return json({ error: "Only the Global Director can switch into another account." }, 403);
   const body = await req.json().catch(() => ({})) as Record<string, unknown>;
   const action = String(body.action ?? "");
+  if (action === "restore") {
+    // A refresh destroys the browser-only saved Director session. Allow the
+    // exact account previously opened by a Director to request a one-time return.
+    const { data: prior, error: priorError } = await admin.from("mc_director_account_switch_audit")
+      .select("id,director_user_id,target_user_id,created_at")
+      .eq("target_user_id", auth.user.id)
+      .eq("action", "switch_token_issued")
+      .gte("created_at", new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString())
+      .order("created_at", { ascending: false }).limit(1).maybeSingle();
+    if (priorError) return json({ error: "The Director return session could not be checked." }, 503);
+    if (!prior) return json({ error: "There is no active Director testing session to return to. Please sign in with your Director Clinic ID and PIN." }, 404);
+    const { data: director, error: directorError } = await admin.auth.admin.getUserById(prior.director_user_id);
+    if (directorError || !director.user?.email) return json({ error: "The original Director account could not be restored. Please sign in with the Director Clinic ID and PIN." }, 409);
+    const { data: directorGrant, error: directorGrantError } = await admin.from("user_roles").select("role")
+      .eq("user_id", prior.director_user_id).eq("role", "director").is("branch_id", null).maybeSingle();
+    if (directorGrantError || !directorGrant) return json({ error: "The original account no longer has Global Director permission." }, 403);
+    const { data: link, error: linkError } = await admin.auth.admin.generateLink({
+      type: "magiclink", email: director.user.email,
+    });
+    if (linkError || !link.properties?.hashed_token) return json({ error: "A secure Director return link could not be created. Please sign in with your Director Clinic ID and PIN." }, 503);
+    const { data: claimed, error: claimError } = await admin.from("mc_director_account_switch_audit")
+      .update({ action: "director_restore_token_issued" })
+      .eq("id", prior.id).eq("action", "switch_token_issued")
+      .select("id").maybeSingle();
+    if (claimError || !claimed) return json({ error: "This Director return link has already been used. Please sign in with your Director Clinic ID and PIN." }, 409);
+    return json({ ok: true, hashed_token: link.properties.hashed_token });
+  }
   if (action === "audit") {
     const { data: audit, error: auditError } = await admin.from("mc_director_account_switch_audit")
       .select("id,target_clinic_id,target_role,action,created_at")
