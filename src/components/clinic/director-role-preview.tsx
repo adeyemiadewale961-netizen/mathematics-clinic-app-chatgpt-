@@ -94,7 +94,7 @@ export function DirectorRolePreview({ children }: { children: ReactNode }) {
   };
 
   const switchAccount = async () => {
-    if (!supabase || !clinicId.trim()) return;
+    if (!supabase || !clinicId.trim() || active === "director") return;
     setSwitching(true); setSwitchError("");
     try {
       if (!directorSession.current) {
@@ -106,6 +106,7 @@ export function DirectorRolePreview({ children }: { children: ReactNode }) {
         body: { action: "switch", clinic_id: clinicId.trim().toUpperCase() },
       });
       if (error || !data?.ok || !data.hashed_token) throw new Error(data?.error || "Account switching could not be completed.");
+      if (data.account_role !== active) throw new Error("That Clinic ID belongs to a " + String(data.account_role || "different") + " account. Select the matching tab and enter its Clinic ID.");
       const verified = await supabase.auth.verifyOtp({ token_hash: data.hashed_token, type: "magiclink" });
       if (verified.error) throw new Error("The temporary account session could not be verified. Please try again.");
       const person = await loadSignedInClinicPerson();
@@ -127,6 +128,7 @@ export function DirectorRolePreview({ children }: { children: ReactNode }) {
       if (error) throw new Error("The saved Director session could not be restored. Please sign in again.");
       const person = await loadSignedInClinicPerson();
       applyPerson(person);
+      directorSession.current = null;
       setActingAs(null);
       setActive("director");
     } catch (error) {
@@ -157,9 +159,13 @@ export function DirectorRolePreview({ children }: { children: ReactNode }) {
           <p className="text-xs font-semibold text-navy">Testing {actingAs.role} account: {actingAs.fullName}</p>
           <button type="button" disabled={switching} onClick={() => void returnToDirector()} className="rounded-lg bg-clinic px-3 py-2 text-xs font-bold text-white">Return to Director</button>
         </div> : null}
-        {!actingAs ? <div className="mb-2 flex gap-2">
-          <input aria-label="Account Clinic ID" value={clinicId} onChange={(event) => setClinicId(event.target.value)} placeholder="Enter any account's Clinic ID" className="min-w-0 flex-1 rounded-xl border border-line bg-mist px-3 py-2 text-sm" />
-          <button type="button" disabled={switching || !clinicId.trim()} onClick={() => void switchAccount()} className="rounded-xl bg-clinic px-3 py-2 text-xs font-bold text-white disabled:opacity-50">{switching ? "Opening…" : "Switch account"}</button>
+        {!actingAs && active !== "director" ? <div className="mb-2 space-y-2 rounded-xl border border-clinic/20 bg-mist p-3">
+          <p className="text-xs font-semibold text-navy">Open a real {active} account</p>
+          <p className="text-[11px] leading-5 text-muted">Select the {active} tab, enter that person's Clinic ID, and open their actual Mathematics Clinic account. Their own profile, lessons, dashboard, records and role permissions will load.</p>
+          <div className="flex gap-2">
+            <input aria-label={active + " Clinic ID"} value={clinicId} onChange={(event) => setClinicId(event.target.value)} placeholder={"Enter " + active + " Clinic ID"} autoCapitalize="characters" className="min-w-0 flex-1 rounded-xl border border-line bg-card px-3 py-2 text-sm" />
+            <button type="button" disabled={switching || !clinicId.trim()} onClick={() => void switchAccount()} className="rounded-xl bg-clinic px-3 py-2 text-xs font-bold text-white disabled:opacity-50">{switching ? "Opening…" : "Open " + active}</button>
+          </div>
         </div> : null}
         {switchError ? <p role="alert" className="mb-2 rounded-lg bg-red-500/10 p-2 text-xs text-red-700">{switchError}</p> : null}
         {!actingAs ? <details className="mb-2 rounded-xl border border-line bg-mist px-3 py-2">
@@ -181,7 +187,7 @@ export function DirectorRolePreview({ children }: { children: ReactNode }) {
                 type="button"
                 role="tab"
                 aria-selected={selected}
-                onClick={() => { if (actingAs) { if (tab.id === "director") void returnToDirector(); else setActive(actingAs.role); } else setActive(tab.id); }}
+                onClick={() => { if (actingAs) { if (tab.id === "director") void returnToDirector(); else setActive(actingAs.role); } else { setActive(tab.id); setClinicId(""); setSwitchError(""); } }}
                 className={`flex min-h-14 min-w-[76px] shrink-0 snap-start flex-col items-center justify-center gap-1 rounded-xl px-2 py-2 text-xs font-bold transition ${selected ? "bg-clinic text-white shadow" : "border border-line bg-mist text-ink"}`}
               >
                 <Icon size={17} />
