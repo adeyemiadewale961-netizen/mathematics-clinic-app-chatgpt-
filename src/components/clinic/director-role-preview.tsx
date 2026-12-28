@@ -36,6 +36,38 @@ export function DirectorRolePreview({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
+    if (!allowed || actingAs || !supabase) return;
+    let live = true;
+    const raw = sessionStorage.getItem("mc-active-preview-session-v1");
+    if (!raw) return;
+    void (async () => {
+      try {
+        const saved = JSON.parse(raw) as { role?: PreviewRole; clinicId?: string; access_token?: string; refresh_token?: string };
+        if (!saved.role || !["student","parent","teacher"].includes(saved.role) || !saved.clinicId || !saved.access_token || !saved.refresh_token) { sessionStorage.removeItem("mc-active-preview-session-v1"); return; }
+        const { data: directorAuth, error: directorError } = await supabase!.auth.getSession();
+        if (!live || directorError || !directorAuth.session) return;
+        directorSession.current = { access_token: directorAuth.session.access_token, refresh_token: directorAuth.session.refresh_token };
+        const current = useClinic.getState();
+        let directorNav: Partial<Pick<typeof current,"activeTab"|"stacks"|"paperTab"|"lessonHold">> = {};
+        try { const navRaw = sessionStorage.getItem("mc-director-nav-snapshot-v1"); if (navRaw) directorNav = JSON.parse(navRaw); } catch { sessionStorage.removeItem("mc-director-nav-snapshot-v1"); }
+        directorSnapshot.current = { ...current, ...directorNav };
+        const restored = await supabase!.auth.setSession({ access_token: saved.access_token, refresh_token: saved.refresh_token });
+        if (!live || restored.error || !restored.data.session) return;
+        const person = await loadSignedInClinicPerson();
+        if (!live || person.id !== saved.clinicId || person.role !== saved.role) throw new Error("Saved account verification failed.");
+        const snapshot = useClinic.getState();
+        useClinic.setState({ ...snapshot, people: [...snapshot.people.filter((item) => item.id !== person.id), person], sessionUserId: person.id, hubOpen: true, locked: false });
+        memberMode.current = true;
+        memberSessions.current[saved.role] = { session: { access_token: restored.data.session.access_token, refresh_token: restored.data.session.refresh_token }, snapshot: useClinic.getState() };
+        setSavedMembers((items) => ({ ...items, [saved.role as "student"|"parent"|"teacher"]: { clinicId: person.id, fullName: person.fullName, role: saved.role as PreviewRole } }));
+        setActingAs({ clinicId: person.id, fullName: person.fullName, role: saved.role });
+        setActive(saved.role); setDirectorTab(directorNav.activeTab ?? "home");
+      } catch { if (live) setSwitchError("The saved member page could not be restored. The Director account remains available."); }
+    })();
+    return () => { live = false; };
+  }, [allowed]);
+
+  useEffect(() => {
     const unsubscribe = useClinic.subscribe((state) => {
       if (memberMode.current) memberSnapshot.current = state;
       else if (savedMembers) {
@@ -79,6 +111,7 @@ export function DirectorRolePreview({ children }: { children: ReactNode }) {
         if (error || !data.session) throw new Error("The Global Director session could not be preserved.");
         directorSession.current = { access_token: data.session.access_token, refresh_token: data.session.refresh_token };
         directorSnapshot.current = useClinic.getState();
+        sessionStorage.setItem("mc-director-nav-snapshot-v1", JSON.stringify({ activeTab: directorSnapshot.current.activeTab, stacks: directorSnapshot.current.stacks, paperTab: directorSnapshot.current.paperTab, lessonHold: directorSnapshot.current.lessonHold }));
       }
       if (directorSession.current) sessionStorage.setItem("mc-director-return-session-v1", JSON.stringify(directorSession.current));
       const { data, error } = await supabase.functions.invoke("director-account-switch", {
@@ -95,7 +128,10 @@ export function DirectorRolePreview({ children }: { children: ReactNode }) {
       applyPerson(person);
       setActingAs({ clinicId: person.id, fullName: person.fullName, role });
       const { data: memberAuth } = await supabase.auth.getSession();
-      if (memberAuth.session && role !== "director") memberSessions.current[role] = { session: { access_token: memberAuth.session.access_token, refresh_token: memberAuth.session.refresh_token }, snapshot: useClinic.getState() };
+      if (memberAuth.session && role !== "director") {
+        memberSessions.current[role] = { session: { access_token: memberAuth.session.access_token, refresh_token: memberAuth.session.refresh_token }, snapshot: useClinic.getState() };
+        sessionStorage.setItem("mc-active-preview-session-v1", JSON.stringify({ role, clinicId: person.id, access_token: memberAuth.session.access_token, refresh_token: memberAuth.session.refresh_token }));
+      }
       setSavedMembers((current) => ({ ...current, [role]: { clinicId: person.id, fullName: person.fullName, role } }));
       setActive(role);
       setClinicId("");
@@ -126,6 +162,8 @@ export function DirectorRolePreview({ children }: { children: ReactNode }) {
       if (error) { memberMode.current = true; throw new Error("The saved Director session could not be restored. Please sign in again."); }
       if (data.session) directorSession.current = { access_token: data.session.access_token, refresh_token: data.session.refresh_token };
       sessionStorage.removeItem("mc-director-return-session-v1");
+      sessionStorage.removeItem("mc-active-preview-session-v1");
+      sessionStorage.removeItem("mc-director-nav-snapshot-v1");
       if (directorSnapshot.current) useClinic.setState(directorSnapshot.current);
       setActingAs(null);
       setActive("director");
@@ -145,6 +183,7 @@ export function DirectorRolePreview({ children }: { children: ReactNode }) {
       const { data, error } = await supabase.auth.setSession(cached.session);
       if (error || !data.session) throw new Error("The saved " + role + " session could not be restored. Open the account again using its Clinic ID.");
       cached.session = { access_token: data.session.access_token, refresh_token: data.session.refresh_token };
+      sessionStorage.setItem("mc-active-preview-session-v1", JSON.stringify({ role, clinicId: personInfo.clinicId, access_token: data.session.access_token, refresh_token: data.session.refresh_token }));
       memberMode.current = true;
       const person = await loadSignedInClinicPerson();
       useClinic.setState({ ...cached.snapshot, people: [...cached.snapshot.people.filter((item) => item.id !== person.id), person], sessionUserId: person.id, activeTab: tab });
