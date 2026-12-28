@@ -22,6 +22,13 @@ Deno.serve(async (req: Request) => {
   if (!grant) return json({ error: "Only the Global Director can switch into another account." }, 403);
   const body = await req.json().catch(() => ({})) as Record<string, unknown>;
   const action = String(body.action ?? "");
+  if (action === "audit") {
+    const { data: audit, error: auditError } = await admin.from("mc_director_account_switch_audit")
+      .select("id,target_clinic_id,target_role,action,created_at")
+      .eq("director_user_id", auth.user.id).order("created_at", { ascending: false }).limit(50);
+    if (auditError) return json({ error: "Account-switch history could not be loaded." }, 503);
+    return json({ ok: true, audit: audit ?? [] });
+  }
   const clinicId = String(body.clinic_id ?? "").trim().toUpperCase().replace(/\s+/g, "");
   if (action !== "switch" || !/^[A-Z]{2,5}0*\d{1,12}$/.test(clinicId)) return json({ error: "Enter a valid Mathematics Clinic ID." }, 400);
   const { data: account, error: accountError } = await admin.from("mc_clinic_accounts")
