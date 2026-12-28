@@ -10,7 +10,7 @@ type Session = {
   teacher_display_name?: string; teacher_clinic_id?: string; attribution_label?: string; disclaimer_text?: string; student_user_id?: string; student_clinic_id?: string; parent_accepted?: boolean; join_fee_minor?: number | null; join_fee_paid?: boolean;
 };
 type CurrencyOption = { currency_code: string; currency_name: string; minor_unit: number; price_minor: number | null };
-type Invite = { id?: string; session_id: string; student_user_id?: string; student_clinic_id?: string; invite_status: string; disclaimer_accepted_at?: string | null; join_fee_paid?: boolean };
+type Invite = { id?: string; session_id: string; student_user_id?: string; student_clinic_id?: string; invite_status: string; disclaimer_accepted_at?: string | null; join_fee_paid?: boolean };\ntype InviteLink = { student_clinic_id: string; url: string; expires_at: string };
 
 const levelLabel = (level: number) => level === 1 ? "Primary School" : level === 2 ? "JSS 1–3" : "SS 1–3";
 const dateValue = (value: string) => new Date(value).toLocaleString("en-NG", { dateStyle: "medium", timeStyle: "short" });
@@ -30,7 +30,7 @@ export function TeacherTutorialsScreen() {
   const [currencies, setCurrencies] = useState<CurrencyOption[]>([]);
   const [currencyCode, setCurrencyCode] = useState("NGN");
   const [sessions, setSessions] = useState<Session[]>([]);
-  const [invites, setInvites] = useState<Invite[]>([]);
+  const [invites, setInvites] = useState<Invite[]>([]);\n  const [inviteLinks, setInviteLinks] = useState<InviteLink[]>([]);
   const [title, setTitle] = useState("");
   const [topic, setTopic] = useState("");
   const [startsAt, setStartsAt] = useState(localDateTime());
@@ -72,6 +72,27 @@ export function TeacherTutorialsScreen() {
     if (!isTeacher && !isStudent && !isParent) return;
     void refresh().catch((error) => setMessage(error instanceof Error ? error.message : "Tutorials could not load."));
   }, [me?.id, isTeacher, isStudent, isParent, refresh]);
+
+  useEffect(() => {
+    if (!isStudent) return;
+    const params = new URLSearchParams(window.location.search);
+    const inviteToken = params.get("tutorial_invite");
+    if (!inviteToken) return;
+    setBusy(true);
+    void invoke("redeem_invite_link", { invite_token: inviteToken })
+      .then((result) => {
+        setTab("invited");
+        setMessage("Invitation opened for " + result.title + ". Review and accept the tutorial notice below before joining.");
+        return refresh();
+      })
+      .catch((error) => setMessage(error instanceof Error ? error.message : "Tutorial invitation could not be opened."))
+      .finally(() => {
+        setBusy(false);
+        params.delete("tutorial_invite");
+        const query = params.toString();
+        window.history.replaceState({}, "", window.location.pathname + (query ? "?" + query : "") + window.location.hash);
+      });
+  }, [isStudent, me?.id, invoke, refresh]);
 
   useEffect(() => {
     if (!isTeacher) return;
@@ -134,7 +155,13 @@ export function TeacherTutorialsScreen() {
     try {
       const ids = studentIds.split(/[\n,;]+/).map((x) => x.trim()).filter(Boolean);
       const result = await invoke("invite_students", { session_id: selectedSession, student_identifiers: ids });
-      setMessage(result.invited_count + " student(s) invited. Their account must accept the tutorial disclaimer before joining.");
+      const links = (result.invite_links ?? []).map((item: { student_clinic_id: string; token: string; expires_at: string }) => ({
+        student_clinic_id: item.student_clinic_id,
+        url: window.location.origin + window.location.pathname + "?tutorial_invite=" + encodeURIComponent(item.token),
+        expires_at: item.expires_at,
+      }));
+      setInviteLinks(links);
+      setMessage(result.invited_count + " student(s) invited. Each link is private to its assigned student account and expires after the class window.");
       setStudentIds("");
       await refresh();
     } catch (error) { setMessage(error instanceof Error ? error.message : "Students could not be invited."); }
@@ -220,6 +247,7 @@ export function TeacherTutorialsScreen() {
         <p className="mt-2 text-[11px] text-muted">{item.attribution_label ?? "Mathematics Clinic Teacher"} · {dateValue(item.starts_at)}–{dateValue(item.ends_at ?? item.starts_at)}</p>
       </div>) : <p className="mt-2 text-sm text-muted">Your paid and pending tutorial sessions will appear here.</p>}
       {selectedSession ? <div className="mt-4 border-t border-line pt-3"><p className="font-semibold">Invite students by MCS ID or registered phone</p><Area className="mt-2" rows={3} value={studentIds} onChange={(event) => setStudentIds(event.target.value)} placeholder={"MCS001, MCS002 or +2348012345678\nMCS003"}/><Btn className="mt-2 w-full" disabled={busy || !studentIds.trim()} onClick={() => void inviteStudents()}><Users size={15}/>Send invitations</Btn></div> : null}
+      {inviteLinks.length ? <div className="mt-3 rounded-xl border border-clinic/30 p-3"><p className="text-sm font-semibold">Private student invitation links</p><p className="mt-1 text-xs text-muted">Each link works only for the named student’s signed-in account. Share each link privately with that student. Links expire 24 hours after the scheduled class ends.</p>{inviteLinks.map((link) => <div key={link.student_clinic_id} className="mt-2 rounded-lg bg-mist p-2"><p className="text-xs font-semibold">{link.student_clinic_id}</p><a className="mt-1 block break-all text-xs text-clinic underline" href={link.url}>{link.url}</a><button type="button" className="mt-1 text-xs font-semibold text-clinic underline" onClick={() => void navigator.clipboard?.writeText(link.url)}>Copy invitation link</button></div>)}</div> : null}
     </Card> : null}
 
     {(isStudent || isParent) && tab === "invited" ? <Card>
