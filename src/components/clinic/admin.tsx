@@ -1089,6 +1089,7 @@ function DirectorAccountRegistration() {
     const now = new Date(); let age = now.getUTCFullYear()-year;
     if (now.getUTCMonth()+1<month || (now.getUTCMonth()+1===month && now.getUTCDate()<day)) age--;
     if (age < 5 || age > 99) { setError("The date of birth must give an age between 5 and 99."); return; }
+    if (age < 18) { setError("For a person under 18, use the regular sign-up process so the required parent or legal guardian consent can be recorded."); return; }
     if (role === "teacher" && course.trim().length < 2) { setError("Enter the teacher's course of study."); return; }
     setBusy(true);
     try {
