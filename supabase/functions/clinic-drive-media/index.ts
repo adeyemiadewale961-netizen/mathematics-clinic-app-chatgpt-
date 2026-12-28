@@ -399,16 +399,25 @@ Deno.serve(async (req: Request) => {
     const { data: identity, error: identityError } = await admin.from("mc_clinic_auth_identities")
       .select("clinic_id").eq("user_id", user.id).maybeSingle();
     if (identityError || !identity?.clinic_id) return json({ error: "Your verified Clinic account could not be found." }, 403);
+    const requestedClinicId = String(form.get("clinic_id") ?? "").trim();
+    const targetClinicId = requestedClinicId || identity.clinic_id;
+    if (requestedClinicId && requestedClinicId !== identity.clinic_id) {
+      const globalDirector = (roles ?? []).some((role: {role:string;branch_id?:string|null}) => role.role === "director" && role.branch_id == null);
+      if (!globalDirector) return json({ error: "Only the Global Director can view another member's profile picture." }, 403);
+    }
     const { data: account, error: accountError } = await admin.from("mc_clinic_accounts")
-      .select("account_status,profile_photo_drive_id").eq("clinic_id", identity.clinic_id).maybeSingle();
-    if (accountError || !account || account.account_status !== "active") return json({ error: "Your active Clinic account could not be verified." }, 403);
+      .select("account_role,account_status,profile_photo_drive_id").eq("clinic_id", targetClinicId).maybeSingle();
+    if (accountError || !account || account.account_status !== "active") return json({ error: "The active Clinic profile could not be verified." }, 403);
+    if (requestedClinicId && !["student","parent","teacher"].includes(String(account.account_role))) {
+      return json({ error: "The Director photo viewer is limited to student, parent and teacher profiles." }, 403);
+    }
     if (!account.profile_photo_drive_id) return json({ error: "No profile picture has been saved." }, 404);
     try {
       const token = await driveToken(admin);
-      const imageResponse = await fetch(`https://www.googleapis.com/drive/v3/files/${account.profile_photo_drive_id}?alt=media`, {
+      const imageResponse = await fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(account.profile_photo_drive_id)}?alt=media`, {
         headers: { Authorization: `Bearer ${token}` },
       });
-      if (!imageResponse.ok || !imageResponse.body) return json({ error: "Your profile picture could not be retrieved from Google Drive." }, 502);
+      if (!imageResponse.ok || !imageResponse.body) return json({ error: "The profile picture could not be retrieved from Google Drive." }, 502);
       return new Response(imageResponse.body, {
         headers: {
           ...corsHeaders, "Content-Type": imageResponse.headers.get("Content-Type") ?? "image/jpeg",
