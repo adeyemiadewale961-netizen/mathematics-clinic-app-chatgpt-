@@ -1158,7 +1158,7 @@ export function AdminScreen() {
         <p className="mt-2 text-xs text-muted">Connect the authorised App 1 account: oneapp366@gmail.com.</p>
         <Btn className="mt-3 w-full" onClick={() => window.location.assign("https://mqykebttvxfwrtcyfpdf.supabase.co/functions/v1/google-drive-oauth")}>Connect Google Drive</Btn>
       </Card></div> : null}
-      {directorAccess ? <div hidden={!deskSectionOpen || deskSection !== "live"} className="space-y-4"><LiveBroadcastControl /><PhoneLiveStudio /></div> : null}
+      {directorAccess ? <div hidden={!deskSectionOpen || deskSection !== "live"} className="space-y-4"><LiveBroadcastControl /><PhoneLiveStudio isDirector /></div> : null}
       {directorAccess || ["lead","admin","lead_admin"].includes(me.role) ? <div hidden={!deskSectionOpen || deskSection !== "advice"}><StudentAdviceAdmin /></div> : null}
       <div hidden={!deskSectionOpen || deskSection !== "media"}>{lead ? <DriveMediaReview /> : null}</div>
 
