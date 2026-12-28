@@ -198,7 +198,7 @@ Deno.serve(async (request: Request) => {
   try {
     const identifierLimit = await consumeRateLimit(
       admin,
-      googleCreate ? "google_registration_user" : "phone_registration_identifier",
+      "phone_registration_identifier",
       googleCreate ? String(googleActor?.id || "") : phone,
       3,
       3600,
