@@ -15,7 +15,7 @@ import { ASSOCS, canAccessAssociation } from "@/lib/clinic/seed";
 import { useClinic } from "@/lib/clinic/store";
 
 // Voice notes are stored privately in Google Drive and delivered through the authenticated clinic-drive-media function.
-const CLINIC_DRIVE_VOICE_NOTES_ENABLED = true;
+const CLINIC_DRIVE_VOICE_NOTES_ENABLED = false;
 
 export function ChatHome() {
   const me = useClinic((state) => state.me());
@@ -304,7 +304,7 @@ async function applyLocalVoiceEffect(blob: Blob, effect: "higher" | "lower" | "r
 
 export function VoiceNote(props: { disabled: boolean; onSave: (voice: string, durationSeconds?: number) => void; compact?: boolean; voiceChanger?: boolean }) {
   const id = useId();
-  return <ChatVoiceRecorder disabled={props.disabled} draftKey={"clinic-voice-note:" + id} onReady={props.onSave}/>;
+  return <ChatVoiceRecorder disabled={props.disabled || !CLINIC_DRIVE_VOICE_NOTES_ENABLED} draftKey={"clinic-voice-note:" + id} onReady={props.onSave}/>;
 }
 
 function RemoteCallAudio({ stream }: { stream: MediaStream }) {
@@ -2643,7 +2643,7 @@ export function AssocScreen({ id }: { id: string }) {
       <div className="sticky bottom-0 flex items-end gap-2 border-t border-line bg-paper pt-3">
         {CLINIC_DRIVE_VOICE_NOTES_ENABLED && voiceClip ? <div className="min-w-0 flex-1 rounded-xl border border-line bg-card p-2 text-xs font-semibold"><p>Voice note ready · {voiceClip.seconds}s</p><audio controls preload="metadata" src={voiceClip.data} className="mt-2 w-full"/></div> : <textarea disabled={!canCompose} value={text} onChange={(event) => setText(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void sendMessage(); } }} placeholder="Write your message…" aria-label="Message" rows={2} className="min-h-14 max-h-36 min-w-0 flex-1 resize-y rounded-xl border-2 border-line bg-card px-3 py-3 text-base text-ink outline-none focus:border-clinic focus:ring-2 focus:ring-clinic/20" />}
         {roomSettings?.speech_to_text_enabled!==false ? <div className="flex flex-col items-center border-b-2 border-clinic pb-1"><SpeechToTextButton onTranscript={(words) => setText((current) => current ? current + " " + words : words)} /></div> : null}
-        {!text.trim()&&!voiceClip ? <ChatVoiceRecorder disabled={!canCompose} draftKey={conversationId+":"+userId} onReady={(data,seconds)=>setVoiceClip({data,seconds})}/> : <Btn className="size-12 shrink-0 px-0 !bg-amber-400 !text-slate-950 shadow-md ring-2 ring-amber-200 hover:!bg-amber-300" disabled={!canCompose||sending||(!text.trim()&&!voiceClip)} onClick={()=>void sendMessage()} aria-label={sendFailed?"Retry sending message":"Send message"}>{sending?<RefreshCw className="size-5 animate-spin"/>:<Send className="size-5"/>}</Btn>}
+        {!text.trim()&&!voiceClip ? <ChatVoiceRecorder disabled={!canCompose || !CLINIC_DRIVE_VOICE_NOTES_ENABLED} draftKey={conversationId+":"+userId} onReady={(data,seconds)=>setVoiceClip({data,seconds})}/> : <Btn className="size-12 shrink-0 px-0 !bg-amber-400 !text-slate-950 shadow-md ring-2 ring-amber-200 hover:!bg-amber-300" disabled={!canCompose||sending||(!text.trim()&&!voiceClip)} onClick={()=>void sendMessage()} aria-label={sendFailed?"Retry sending message":"Send message"}>{sending?<RefreshCw className="size-5 animate-spin"/>:<Send className="size-5"/>}</Btn>}
       </div>
       {roomSettings?.file_upload_enabled ? <p className="mt-1 rounded-lg border border-emerald-400 bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-900">File uploads are enabled by the admin.</p> : <p className="mt-1 rounded-lg border border-amber-400 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-950">File upload is locked by the admin.</p>}
       </>}
