@@ -14,6 +14,7 @@ type CurrencyOption = { currency_code: string; currency_name: string; minor_unit
 type Invite = { id?: string; session_id: string; student_user_id?: string; student_clinic_id?: string; invite_status: string; disclaimer_accepted_at?: string | null; join_fee_paid?: boolean };
 type InviteLink = { student_clinic_id: string; url: string; expires_at: string };
 type CoinPackage = { id: "small" | "large"; price_minor: number; coins: number; currency: string };
+type LinkedStudent = { clinic_id: string; full_name: string; academic_level: number | null };
 
 const levelLabel = (level: number) => level === 1 ? "Primary School" : level === 2 ? "JSS 1–3" : "SS 1–3";
 const dateValue = (value: string) => new Date(value).toLocaleString("en-NG", { dateStyle: "medium", timeStyle: "short" });
@@ -36,6 +37,8 @@ export function TeacherTutorialsScreen() {
   const [publicSessions, setPublicSessions] = useState<Session[]>([]);
   const [purchasedBalance, setPurchasedBalance] = useState(0);
   const [coinPackages, setCoinPackages] = useState<CoinPackage[]>([]);
+  const [linkedStudents, setLinkedStudents] = useState<LinkedStudent[]>([]);
+  const [fundingStudentId, setFundingStudentId] = useState("");
   const [coinPrice, setCoinPrice] = useState("0");
   const [activeClass, setActiveClass] = useState<{id:string;title:string;isTeacher:boolean}|null>(null);
   const [invites, setInvites] = useState<Invite[]>([]);
@@ -120,11 +123,17 @@ export function TeacherTutorialsScreen() {
   }, [isTeacher, invokePromotion]);
 
   useEffect(() => {
-    if (!isStudent && !isParent) return;
+    if (!isStudent && !isParent && !isTeacher) return;
     let active = true;
-    void invokeCoinTopup("catalog").then((result) => { if (active) setCoinPackages((result.packages ?? []) as CoinPackage[]); }).catch(() => undefined);
+    void invokeCoinTopup("catalog").then((result) => {
+      if (!active) return;
+      setCoinPackages((result.packages ?? []) as CoinPackage[]);
+      const students=(result.linked_students ?? []) as LinkedStudent[];
+      setLinkedStudents(students);
+      setFundingStudentId((current) => current || students[0]?.clinic_id || "");
+    }).catch(() => undefined);
     return () => { active = false; };
-  }, [isStudent, isParent, invokeCoinTopup]);
+  }, [isStudent, isParent, isTeacher, invokeCoinTopup]);
 
   useEffect(() => {
     if (!isStudent && !isParent) return;
@@ -471,6 +480,15 @@ export function TeacherTutorialsScreen() {
           <p className="mt-1 text-[10px] text-muted">This is a teacher-led third-party tutorial, not an official Mathematics Clinic lesson.</p>
         </div>;
       }) : <p className="mt-2 text-sm text-muted">No teacher tutorial invitations yet.</p>}
+    </Card> : null}
+
+    {isTeacher && linkedStudents.length ? <Card>
+      <p className="font-semibold">Fund a linked student's purchased-coin wallet</p>
+      <p className="mt-1 text-xs text-muted">If a linked student needs coins for a tutorial, you can buy a package directly into that student's wallet. Earned competition coins are never used for tutorials.</p>
+      <select className="mt-3 min-h-11 w-full rounded-xl border border-line bg-card px-3 text-sm text-ink" value={fundingStudentId} onChange={(event) => setFundingStudentId(event.target.value)}>
+        {linkedStudents.map((student) => <option key={student.clinic_id} value={student.clinic_id}>{student.full_name} · {student.clinic_id}</option>)}
+      </select>
+      <div className="mt-2 flex flex-wrap gap-2">{coinPackages.map((pack) => <Btn key={pack.id} tone="paper" disabled={busy || !fundingStudentId} onClick={() => void buyCoins(pack.id,fundingStudentId)}><Coins className="size-4"/>Buy {pack.coins} · {formatMinor(pack.price_minor,pack.currency)}</Btn>)}</div>
     </Card> : null}
 
     {isStudent && publicSessions.length ? <Card>
