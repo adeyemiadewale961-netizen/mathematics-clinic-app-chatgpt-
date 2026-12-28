@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { createPortal } from "react-dom";
 
 type Pt = { x: number; y: number };
 
@@ -155,9 +156,11 @@ export function ClinicLoadingScreen({
   label?: string;
 }) {
   const dark = theme === "soft";
-  return (
+  if (typeof document === "undefined") return null;
+  return createPortal(
     <div
-      className="fixed inset-0 z-[100] flex min-h-dvh flex-col items-center justify-center bg-paper px-6 text-center"
+      className="fixed inset-0 z-[2147483647] flex h-[100dvh] min-h-screen w-screen flex-col items-center justify-center overflow-hidden px-6 text-center"
+      style={{ backgroundColor: dark ? "#0e1626" : "#ffffff", color: dark ? "#ffffff" : "#0c2461", position: "fixed", inset: 0, width: "100vw", height: "100dvh", minHeight: "100vh", isolation: "isolate" }}
       role="status"
       aria-live="polite"
       aria-busy="true"
@@ -171,6 +174,7 @@ export function ClinicLoadingScreen({
       </h1>
       <p className="mt-3 text-sm text-muted">{label}</p>
       <span className="mc-loading-pulse mt-5 h-1 w-12 rounded-full bg-current opacity-70" aria-hidden="true" />
-    </div>
+    </div>,
+    document.body,
   );
 }
