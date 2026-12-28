@@ -313,6 +313,11 @@ Deno.serve(async (req: Request) => {
     if (existingError) return fail("Your competition attempt could not be checked.", 503);
     if (existing?.status === "disqualified") return fail("This attempt was disqualified by the competition administrator. Contact the competition administrator.", 409);
     let attempt = existing;
+    if (attempt?.status === "in_progress" && attempt.deadline_at && Date.parse(String(attempt.deadline_at)) <= Date.now()) {
+      const expiredAt = new Date().toISOString();
+      await db.from("mc_local_competition_attempts").update({ status: "expired", completed_at: expiredAt }).eq("id", attempt.id).eq("status", "in_progress");
+      attempt = { ...attempt, status: "expired", completed_at: expiredAt };
+    }
     if (!attempt) {
       const settings = competition.settings && typeof competition.settings === "object" ? competition.settings as Record<string, unknown> : {};
       let sharedStart = stage.started_at as string | null;
