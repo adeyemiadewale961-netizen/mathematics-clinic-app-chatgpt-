@@ -244,6 +244,12 @@ export function Shell({ children }: { children: ReactNode }) {
   const [confirmSignOut, setConfirmSignOut] = useState(false);
   const [tabFocused, setTabFocused] = useState(false);
   const [tabsPickerOpen, setTabsPickerOpen] = useState(false);
+  const [directorDualNavigation, setDirectorDualNavigation] = useState(false);
+  useEffect(() => {
+    const update = (event: Event) => setDirectorDualNavigation(Boolean((event as CustomEvent<{ enabled?: boolean }>).detail?.enabled));
+    window.addEventListener("mc-director-dual-navigation", update);
+    return () => window.removeEventListener("mc-director-dual-navigation", update);
+  }, []);
   const [competitionFocusLock, setCompetitionFocusLock] = useState(() => sessionStorage.getItem("mc-local-competition-active") === "1");
   const [knownAccounts, setKnownAccounts] = useState<Array<{ id: string; fullName: string; photo: string; role?: string }>>([]);
   const [charge, setCharge] = useState<ChargeRequest | null>(null);
@@ -815,7 +821,7 @@ export function Shell({ children }: { children: ReactNode }) {
             </div>
           ) : null}
 
-          {!competitionFocusLock && (atRoot || tabsPickerOpen) ? (
+          {!competitionFocusLock && !directorDualNavigation && (atRoot || tabsPickerOpen) ? (
             <nav ref={taskbarRef} aria-label="Main sections" className="sticky bottom-0 z-20 mt-auto flex shrink-0 gap-1 overflow-x-auto overscroll-x-contain touch-pan-x border-t border-line bg-card px-2 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
             {tabs.map((tab) => {
               const Icon = ICONS[tab.id];
