@@ -182,7 +182,7 @@ export const inviteFriendToLocalCompetition = (competition_id: string, contact: 
 export const acceptLocalCompetitionLinkInvite = (competition_id: string) =>
   invokeClinicWorkflow<{ invite: Record<string, unknown>; competition: { id: string; title: string } }>("local_competition_invite_accept_link", { competition_id });
 export const listLocalCompetitionInvitations = () =>
-  invokeClinicWorkflow<{ invitations: Array<Record<string, unknown>>; hosted_competitions: Array<Record<string, unknown>> }>("local_competition_invites_list");
+  invokeClinicWorkflow<{ invitations: Array<Record<string, unknown>>; hosted_competitions: Array<Record<string, unknown>>; recent_opponents: Array<{user_id:string;clinic_id:string;full_name:string}> }>("local_competition_invites_list");
 export const respondToLocalCompetitionInvitation = (invite_id: string, response: "accepted" | "declined") =>
   invokeClinicWorkflow<{ invite: Record<string, unknown> }>("local_competition_invite_respond", { invite_id, response });
 export const startLocalCompetitionPaper = (competition_id: string) =>
