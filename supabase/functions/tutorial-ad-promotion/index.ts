@@ -39,6 +39,13 @@ Deno.serve(async(req:Request)=>{
    const {data:existing,error:existingError}=await admin.from("mc_teacher_tutorial_ad_campaigns").select("id,campaign_status").eq("session_id",sessionId).eq("campaign_status","active").maybeSingle();
    if(existingError)throw existingError;
    if(existing)return reply({error:"This tutorial already has an active paid promotion."},409);
+   const {data:pending,error:pendingError}=await admin.from("mc_teacher_tutorial_ad_campaigns")
+    .select("id,created_at").eq("session_id",sessionId).eq("campaign_status","pending").maybeSingle();
+   if(pendingError)throw pendingError;
+   if(pending){
+    if(Date.now()-Date.parse(pending.created_at)<30*60*1000)return reply({error:"A ₦500 promotion checkout is already pending for this class. Complete that checkout or wait 30 minutes before starting another."},409);
+    await admin.from("mc_teacher_tutorial_ad_campaigns").update({payment_status:"failed",campaign_status:"cancelled",updated_at:new Date().toISOString()}).eq("id",pending.id);
+   }
    const reference="MCTAD-"+crypto.randomUUID().replace(/-/g,"");
    const {error:insertError}=await admin.from("mc_teacher_tutorial_ad_campaigns").insert({
     session_id:sessionId,teacher_user_id:user.id,payment_reference:reference,amount_minor:50000,currency_code:"NGN",
