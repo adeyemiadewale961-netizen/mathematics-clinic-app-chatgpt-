@@ -206,7 +206,7 @@ export function LocalCompetitionDesk() {
     } catch (cause) {
       const reason = cause instanceof Error ? cause.message : "Friend invitation could not be sent.";
       if (/no active student account was found|not ready to receive invitations/i.test(reason)) {
-        const inviter = String(me?.full_name ?? me?.name ?? "Your Mathematics Clinic friend");
+        const inviter = String(me?.full_name ?? "Your Mathematics Clinic friend");
         const link = new URL(window.location.pathname, window.location.origin);
         link.searchParams.set("local_competition_invite", competitionId);
         const smsBody = inviter + " invited you to a private Mathematics Clinic Local Competition. Install/open Mathematics Clinic and accept the challenge here: " + link.toString();
