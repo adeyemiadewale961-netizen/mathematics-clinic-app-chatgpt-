@@ -157,3 +157,9 @@ body {
   from { transform: scaleX(.45); opacity: .35; }
   to { transform: scaleX(1); opacity: .9; }
 }
+
+
+/* Knowledge ticker follows the selected light/dark theme without changing its layout. */
+html[data-theme="soft"] .mc-knowledge-banner { background: #000 !important; }
+html[data-theme="soft"] .mc-knowledge-banner .mc-knowledge-copy,
+html[data-theme="soft"] .mc-knowledge-banner .mc-knowledge-detail { color: #fff !important; }
