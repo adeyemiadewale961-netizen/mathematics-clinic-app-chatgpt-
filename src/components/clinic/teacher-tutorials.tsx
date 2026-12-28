@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { CalendarDays, ClipboardList, Video, ShieldCheck, Users, Clock3 } from "lucide-react";
+import { CalendarDays, ClipboardList, Video, ShieldCheck, Users, Clock3, Coins, Share2 } from "lucide-react";
+import { LiveTutorialClassroom } from "@/components/clinic/live-tutorial-classroom";
 import { Btn, Card, Field, Area } from "@/components/clinic/chrome";
 import { supabase } from "@/lib/auth/supabase-client";
 import { useClinic } from "@/lib/clinic/store";
@@ -7,11 +8,12 @@ import { useClinic } from "@/lib/clinic/store";
 type Session = {
   id: string; title: string; topic: string; academic_level: number; starts_at: string; ends_at: string | null;
   amount_minor?: number; currency_code?: string; payment_status: string; session_status: string;
-  teacher_display_name?: string; teacher_clinic_id?: string; attribution_label?: string; disclaimer_text?: string; student_user_id?: string; student_clinic_id?: string; parent_accepted?: boolean; join_fee_minor?: number | null; join_fee_paid?: boolean; access_mode?: "public" | "private"; public_link_slug?: string | null; recording_youtube_video_id?: string | null; recording_drive_file_id?: string | null;
+  teacher_display_name?: string; teacher_clinic_id?: string; attribution_label?: string; disclaimer_text?: string; student_user_id?: string; student_clinic_id?: string; parent_accepted?: boolean; join_fee_minor?: number | null; join_fee_paid?: boolean; coin_price?: number; student_purchased_balance?: number; access_mode?: "public" | "private"; public_link_slug?: string | null; recording_youtube_video_id?: string | null; recording_drive_file_id?: string | null;
 };
 type CurrencyOption = { currency_code: string; currency_name: string; minor_unit: number; price_minor: number | null };
 type Invite = { id?: string; session_id: string; student_user_id?: string; student_clinic_id?: string; invite_status: string; disclaimer_accepted_at?: string | null; join_fee_paid?: boolean };
 type InviteLink = { student_clinic_id: string; url: string; expires_at: string };
+type CoinPackage = { id: "small" | "large"; price_minor: number; coins: number; currency: string };
 
 const levelLabel = (level: number) => level === 1 ? "Primary School" : level === 2 ? "JSS 1–3" : "SS 1–3";
 const dateValue = (value: string) => new Date(value).toLocaleString("en-NG", { dateStyle: "medium", timeStyle: "short" });
@@ -31,6 +33,11 @@ export function TeacherTutorialsScreen() {
   const [currencies, setCurrencies] = useState<CurrencyOption[]>([]);
   const [currencyCode, setCurrencyCode] = useState("NGN");
   const [sessions, setSessions] = useState<Session[]>([]);
+  const [publicSessions, setPublicSessions] = useState<Session[]>([]);
+  const [purchasedBalance, setPurchasedBalance] = useState(0);
+  const [coinPackages, setCoinPackages] = useState<CoinPackage[]>([]);
+  const [coinPrice, setCoinPrice] = useState("0");
+  const [activeClass, setActiveClass] = useState<{id:string;title:string;isTeacher:boolean}|null>(null);
   const [invites, setInvites] = useState<Invite[]>([]);
   const [inviteLinks, setInviteLinks] = useState<InviteLink[]>([]);
   const [title, setTitle] = useState("");
@@ -59,6 +66,13 @@ export function TeacherTutorialsScreen() {
     return data;
   }, []);
 
+  const invokeCoinTopup = useCallback(async (action: string, extra: Record<string, unknown> = {}) => {
+    if (!supabase) throw new Error("Secure Mathematics Clinic connection is unavailable.");
+    const { data, error } = await supabase.functions.invoke("coin-topup", { body: { action, ...extra } });
+    if (error || !data?.ok) throw new Error(data?.error || "Coin purchase could not be completed.");
+    return data;
+  }, []);
+
   const refresh = useCallback(async () => {
     if (isTeacher) {
       const portal = await invoke("portal");
@@ -72,13 +86,37 @@ export function TeacherTutorialsScreen() {
     }
     const result = await invoke("list_sessions");
     setSessions(result.sessions ?? []);
+    setPublicSessions(result.public_sessions ?? []);
+    if (isStudent) setPurchasedBalance(Number(result.purchased_balance ?? 0));
     setInvites(result.invites ?? []);
-  }, [invoke, isTeacher, currencyCode]);
+  }, [invoke, isTeacher, isStudent, currencyCode]);
 
   useEffect(() => {
     if (!isTeacher && !isStudent && !isParent) return;
     void refresh().catch((error) => setMessage(error instanceof Error ? error.message : "Tutorials could not load."));
   }, [me?.id, isTeacher, isStudent, isParent, refresh]);
+
+  useEffect(() => {
+    if (!isStudent && !isParent) return;
+    let active = true;
+    void invokeCoinTopup("catalog").then((result) => { if (active) setCoinPackages((result.packages ?? []) as CoinPackage[]); }).catch(() => undefined);
+    return () => { active = false; };
+  }, [isStudent, isParent, invokeCoinTopup]);
+
+  useEffect(() => {
+    if (!isStudent && !isParent) return;
+    const params = new URLSearchParams(window.location.search);
+    const reference = params.get("coin_topup");
+    if (!reference) return;
+    setBusy(true);
+    void invokeCoinTopup("verify", { reference })
+      .then((result) => { setMessage(result.coins_credited + " purchased coins have been added to the selected student wallet."); return refresh(); })
+      .catch((error) => setMessage(error instanceof Error ? error.message : "Coin payment verification failed."))
+      .finally(() => {
+        setBusy(false); params.delete("coin_topup"); const query = params.toString();
+        window.history.replaceState({}, "", window.location.pathname + (query ? "?" + query : "") + window.location.hash);
+      });
+  }, [isStudent, isParent, invokeCoinTopup, refresh]);
 
   useEffect(() => {
     if (!isStudent) return;
@@ -185,7 +223,7 @@ export function TeacherTutorialsScreen() {
     setBusy(true); setMessage("");
     try {
       const result = await invoke("create_session", {
-        title, topic, academic_level: teacher?.level,
+        title, topic, academic_level: teacher?.level, coin_price: Number(coinPrice),
         starts_at: new Date(startsAt).toISOString(), ownership_agreed: ownershipAgreed, access_mode: accessMode, currency_code: currencyCode, country_code: "NG",
         return_url: window.location.origin + window.location.pathname,
       });
@@ -241,6 +279,42 @@ export function TeacherTutorialsScreen() {
     finally { setBusy(false); }
   };
 
+  const acceptTutorial = async (sessionId: string) => {
+    setBusy(true); setMessage("");
+    try { const result = await invoke("accept_tutorial", { session_id: sessionId }); setMessage(result.message ?? "Tutorial accepted and purchased coins deducted."); await refresh(); }
+    catch (error) { setMessage(error instanceof Error ? error.message : "Tutorial acceptance could not be completed."); await refresh().catch(() => undefined); }
+    finally { setBusy(false); }
+  };
+  const declineTutorial = async (sessionId: string) => {
+    setBusy(true); setMessage("");
+    try { await invoke("decline_tutorial", { session_id: sessionId }); setMessage("You declined this tutorial invitation."); await refresh(); }
+    catch (error) { setMessage(error instanceof Error ? error.message : "Invitation could not be declined."); }
+    finally { setBusy(false); }
+  };
+  const buyCoins = async (packageId: "small" | "large", targetClinicId?: string) => {
+    setBusy(true); setMessage("");
+    try {
+      const result = await invokeCoinTopup("initialize", { package_id: packageId, ...(targetClinicId ? { target_clinic_id: targetClinicId } : {}), return_url: window.location.origin + window.location.pathname });
+      window.location.assign(result.authorization_url);
+    } catch (error) { setMessage(error instanceof Error ? error.message : "Coin checkout could not start."); setBusy(false); }
+  };
+  const joinClass = (item: Session) => setActiveClass({ id: item.id, title: item.title, isTeacher });
+  const publicUrl = (item: Session) => window.location.origin + window.location.pathname + "?tutorial_public=" + encodeURIComponent(item.public_link_slug ?? "") +
+    "&teacher=" + encodeURIComponent(item.teacher_display_name ?? "Mathematics Clinic Teacher") + "&title=" + encodeURIComponent(item.title) +
+    "&topic=" + encodeURIComponent(item.topic) + "&at=" + encodeURIComponent(item.starts_at);
+  const sharePublicClass = async (item: Session) => {
+    const url = publicUrl(item);
+    try { if (navigator.share) await navigator.share({ title: item.title, text: "Teacher tutorial by " + item.teacher_display_name + " · " + item.topic, url });
+      else { await navigator.clipboard.writeText(url); setMessage("Public class link copied. Paste it into WhatsApp or another app."); } }
+    catch { try { await navigator.clipboard.writeText(url); setMessage("Public class link copied."); } catch { setMessage(url); } }
+  };
+  const openPublicClass = async (item: Session) => {
+    setBusy(true); setMessage("");
+    try { const result = await invoke("redeem_public_link", { public_link_slug: item.public_link_slug }); setTab("invited"); setMessage("Opened " + result.title + ". Review the teacher notice and coin price below."); await refresh(); }
+    catch (error) { setMessage(error instanceof Error ? error.message : "Public tutorial could not be opened."); }
+    finally { setBusy(false); }
+  };
+
   const requestLevel = async () => {
     setBusy(true); setMessage("");
     try {
@@ -268,6 +342,8 @@ export function TeacherTutorialsScreen() {
         <label className="mt-3 block text-sm font-semibold">Class title<Field className="mt-1" value={title} onChange={(event) => setTitle(event.target.value)} placeholder="e.g. Algebra revision live class"/></label>
         <label className="mt-3 block text-sm font-semibold">Topic<Field className="mt-1" value={topic} onChange={(event) => setTopic(event.target.value)} placeholder="Enter the topic you are approved and competent to teach"/></label>
         <label className="mt-3 block text-sm font-semibold">Start date and time<Field className="mt-1" type="datetime-local" value={startsAt} onChange={(event) => setStartsAt(event.target.value)}/></label>
+        <label className="mt-3 block text-sm font-semibold">Student tutorial price (purchased coins)<Field className="mt-1" type="number" min="0" max="100000" step="1" value={coinPrice} onChange={(event) => setCoinPrice(event.target.value)} placeholder="Enter the number of coins"/></label>
+        <p className="mt-1 text-xs text-muted">Students see this coin price before accepting. Only purchased coins can pay for tutorials; earned competition coins cannot be used here. Enter 0 for a free class.</p>
         <label className="mt-3 block text-sm font-semibold">Class access
           <select className="mt-1 w-full rounded-xl border border-line bg-card p-3 text-sm" value={accessMode} onChange={(event) => setAccessMode(event.target.value === "private" ? "private" : "public")}>
             <option value="public">Public · anyone can share and join with their own account and payment</option>
@@ -283,7 +359,7 @@ export function TeacherTutorialsScreen() {
         </label> : null}
         <div className="mt-3 rounded-xl border border-clinic/30 p-3"><div className="flex items-center justify-between"><span className="text-sm font-semibold">Teacher platform fee · 60 minutes</span><strong className="text-lg">{feeText}</strong></div><p className="mt-1 text-xs text-muted">Paid once by the teacher for this class, regardless of the number of invited students. Payment verification is automatic; no Director payment confirmation is required.</p></div>
         <label className="mt-3 flex items-start gap-2 text-xs text-muted"><input className="mt-0.5" type="checkbox" checked={ownershipAgreed} onChange={(event) => setOwnershipAgreed(event.target.checked)}/><span>I agree that class recordings must retain my full name, MCT Clinic ID and “Mathematics Clinic Teacher” attribution. I authorise Mathematics Clinic to access, review, store and manage the recording under its publishing and safeguarding rules.</span></label>
-        <Btn className="mt-2 w-full" disabled={busy || !enabled || !teacher || title.trim().length<3 || topic.trim().length<2 || !startsAt || !ownershipAgreed || feeMinor==null} onClick={() => void createSession()}>Continue to secure Paystack checkout</Btn>
+        <Btn className="mt-2 w-full" disabled={busy || !enabled || !teacher || title.trim().length<3 || topic.trim().length<2 || !startsAt || !Number.isSafeInteger(Number(coinPrice)) || Number(coinPrice)<0 || !ownershipAgreed || feeMinor==null} onClick={() => void createSession()}>Continue to secure Paystack checkout</Btn>
       </>}
     </Card> : null}
 
@@ -295,13 +371,15 @@ export function TeacherTutorialsScreen() {
         {item.access_mode === "public" && item.public_link_slug ? <div className="mt-2 rounded-lg border border-clinic/30 p-3">
           <p className="text-xs font-semibold">Reusable public class link</p>
           <p className="mt-1 break-all text-xs text-clinic">{window.location.origin + window.location.pathname + "?tutorial_public=" + encodeURIComponent(item.public_link_slug) + "&teacher=" + encodeURIComponent(item.teacher_display_name ?? "Teacher") + "&title=" + encodeURIComponent(item.title) + "&topic=" + encodeURIComponent(item.topic) + "&at=" + encodeURIComponent(item.starts_at)}</p>
-          <button type="button" className="mt-2 text-xs font-semibold text-clinic underline" onClick={() => void navigator.clipboard?.writeText(window.location.origin + window.location.pathname + "?tutorial_public=" + encodeURIComponent(item.public_link_slug!) + "&teacher=" + encodeURIComponent(item.teacher_display_name ?? "Teacher") + "&at=" + encodeURIComponent(item.starts_at))}>Copy public link to share</button>
+          <div className="mt-2 flex flex-wrap gap-3"><button type="button" className="text-xs font-semibold text-clinic underline" onClick={() => void sharePublicClass(item)}><Share2 className="mr-1 inline size-3"/>Share class link</button><button type="button" className="text-xs font-semibold text-clinic underline" onClick={() => void navigator.clipboard?.writeText(publicUrl(item))}>Copy public link</button></div>
         </div> : null}
         {(invitesBySession[item.id]??[]).map((invite) => <div key={invite.student_user_id ?? invite.student_clinic_id} className="mt-2 flex items-center justify-between gap-2 rounded-lg bg-mist p-2 text-xs">
           <span>{invite.student_clinic_id} · {invite.invite_status}</span>
           {item.join_fee_minor != null && item.join_fee_minor > 0 && !invite.join_fee_paid && invite.student_user_id ? <button type="button" disabled={busy} className="font-semibold text-clinic underline" onClick={() => void payJoinFee(item.id,invite.student_user_id!)}>Pay student access fee</button> : <span className="text-muted">{item.join_fee_minor === 0 ? "Free access" : invite.join_fee_paid ? "Fee paid" : ""}</span>}
         </div>)}
         {item.payment_status==="paid" && item.access_mode !== "public" ? <Btn className="mt-2 w-full" tone="paper" onClick={() => setSelectedSession(item.id)}>Invite students privately</Btn> : null}
+        <p className="mt-2 text-xs font-extrabold text-slate-900">Student access: {Number(item.coin_price ?? 0) === 0 ? "Free" : Number(item.coin_price) + " purchased coins"}</p>
+        {item.payment_status==="paid" && ["scheduled","live"].includes(item.session_status) ? <Btn className="mt-2 w-full" onClick={() => joinClass(item)}><Video className="size-4"/>Open live classroom</Btn> : null}
         <p className="mt-2 text-[11px] text-muted">{item.attribution_label ?? "Mathematics Clinic Teacher"} · {dateValue(item.starts_at)}–{dateValue(item.ends_at ?? item.starts_at)}</p>
       </div>) : <p className="mt-2 text-sm text-muted">Your paid and pending tutorial sessions will appear here.</p>}
       {selectedSession ? <div className="mt-4 border-t border-line pt-3"><p className="font-semibold">Invite students by MCS ID or registered phone</p><Area className="mt-2" rows={3} value={studentIds} onChange={(event) => setStudentIds(event.target.value)} placeholder={"MCS001, MCS002 or +2348012345678\nMCS003"}/><Btn className="mt-2 w-full" disabled={busy || !studentIds.trim()} onClick={() => void inviteStudents()}><Users size={15}/>Send invitations</Btn></div> : null}
@@ -312,13 +390,19 @@ export function TeacherTutorialsScreen() {
       <p className="font-semibold">{isParent ? "Linked children’s invited tutorials" : "Invited live tutorials"}</p>
       {sessions.length ? sessions.map((item) => {
         const invite = invites.find((entry) => entry.session_id === item.id);
-        const accepted = Boolean(invite?.disclaimer_accepted_at);
+        const accepted = isParent ? Boolean(item.parent_accepted) : Boolean(invite?.disclaimer_accepted_at);
         return <div key={item.id} className="mt-3 rounded-xl border border-line p-3">
           <p className="font-semibold">{item.title}</p><p className="text-xs text-muted">{item.topic} · {levelLabel(item.academic_level)}</p>
           <p className="mt-1 text-xs text-muted">Teacher: {item.teacher_display_name} · MCT ID: {item.teacher_clinic_id} · Mathematics Clinic Teacher</p>
           <p className="mt-1 text-xs text-muted">{dateValue(item.starts_at)} · exactly 60 minutes</p>
           <div className="mt-2 rounded-lg bg-mist p-2 text-xs leading-5">{item.disclaimer_text}</div>
-          {isParent && item.join_fee_minor != null && item.join_fee_minor > 0 && !item.join_fee_paid ? <Btn className="mt-2 w-full" tone="paper" disabled={busy || !item.student_user_id} onClick={() => void payJoinFee(item.id,item.student_user_id!)}>Pay student access fee ({item.currency_code})</Btn> : null}
+          {isParent ? <div className="mt-2 rounded-xl border border-clinic/20 bg-mist p-3">
+            <p className="text-sm font-extrabold text-slate-950">Student access: {Number(item.coin_price ?? 0) === 0 ? "Free" : Number(item.coin_price) + " purchased coins"}</p>
+            <p className="mt-1 text-xs font-semibold text-slate-700">Child's purchased balance: {Number(item.student_purchased_balance ?? 0)} coins.</p>
+            {Number(item.coin_price ?? 0) > Number(item.student_purchased_balance ?? 0) ? <div className="mt-2 flex flex-wrap gap-2">
+              {coinPackages.map((pack) => <Btn key={pack.id} tone="paper" disabled={busy || !item.student_clinic_id} onClick={() => void buyCoins(pack.id,item.student_clinic_id)}><Coins className="size-4"/>Buy {pack.coins} · {formatMinor(pack.price_minor,pack.currency)}</Btn>)}
+            </div> : <p className="mt-1 text-xs font-bold text-emerald-700">The child has enough purchased coins for this tutorial.</p>}
+          </div> : null}
           {isParent ? (!accepted ? <Btn className="mt-2 w-full" disabled={busy || !item.student_user_id} onClick={() => {
             setBusy(true); setMessage("");
             void invoke("accept_parent_disclaimer", { session_id: item.id, student_user_id: item.student_user_id })
@@ -326,12 +410,30 @@ export function TeacherTutorialsScreen() {
               .catch((error) => setMessage(error instanceof Error ? error.message : "Parent acknowledgment failed."))
               .finally(() => setBusy(false));
           }}><ShieldCheck size={15}/>I acknowledge for {item.student_clinic_id ?? "my child"}</Btn> : <p className="mt-2 text-xs font-semibold text-clinic">Parent/guardian acknowledgment recorded.</p>)
-          : (!accepted ? <Btn className="mt-2 w-full" disabled={busy} onClick={() => void acceptDisclaimer(item.id)}><ShieldCheck size={15}/>I understand and accept</Btn> : <p className="mt-2 text-xs font-semibold text-clinic">Disclaimer accepted. Joining is restricted to the scheduled session window.</p>)}
-          {isStudent && item.join_fee_minor != null && item.join_fee_minor > 0 && !item.join_fee_paid ? <Btn className="mt-2 w-full" tone="paper" disabled={busy} onClick={() => void payJoinFee(item.id, me!.id)}>Pay your class access fee ({item.currency_code})</Btn> : null}
+          : <div className="mt-2 space-y-2">
+            <p className="text-xs font-extrabold text-slate-950">Class price: {Number(item.coin_price ?? 0) === 0 ? "Free" : Number(item.coin_price) + " purchased coins"} · Your purchased balance: {purchasedBalance} coins</p>
+            {!item.join_fee_paid ? <Btn className="w-full" disabled={busy} onClick={() => void acceptTutorial(item.id)}><Coins className="size-4"/>Accept & pay with purchased coins</Btn> : <p className="text-xs font-bold text-emerald-700">Access accepted and paid. Earned competition coins remain untouched.</p>}
+            {Number(item.coin_price ?? 0) > purchasedBalance ? <div className="rounded-xl border border-line p-2"><p className="text-xs font-semibold text-slate-800">Need more purchased coins?</p><div className="mt-2 flex flex-wrap gap-2">{coinPackages.map((pack) => <Btn key={pack.id} tone="paper" disabled={busy} onClick={() => void buyCoins(pack.id)}><Coins className="size-4"/>Buy {pack.coins} · {formatMinor(pack.price_minor,pack.currency)}</Btn>)}</div></div> : null}
+            {item.join_fee_paid && ["scheduled","live"].includes(item.session_status) ? <Btn className="w-full" onClick={() => joinClass(item)}><Video className="size-4"/>Join live classroom</Btn> : null}
+            <Btn tone="ghost" className="w-full" disabled={busy} onClick={() => void declineTutorial(item.id)}>Decline tutorial</Btn>
+          </div>}
           <p className="mt-1 text-[10px] text-muted">This is a teacher-led third-party tutorial, not an official Mathematics Clinic lesson.</p>
         </div>;
       }) : <p className="mt-2 text-sm text-muted">No teacher tutorial invitations yet.</p>}
     </Card> : null}
+
+    {isStudent && publicSessions.length ? <Card>
+      <p className="font-semibold">Public teacher tutorials for your level</p>
+      <p className="mt-1 text-xs text-muted">Open a public class, review its teacher and coin price, then decide whether to accept. You can also share the link.</p>
+      {publicSessions.map((item) => <div key={item.id} className="mt-3 rounded-xl border border-line p-3">
+        <p className="font-extrabold text-slate-950">{item.title}</p><p className="text-xs font-semibold text-slate-700">{item.topic} · {levelLabel(item.academic_level)}</p>
+        <p className="mt-1 text-xs text-muted">Teacher: {item.teacher_display_name} · {item.teacher_clinic_id} · {dateValue(item.starts_at)}</p>
+        <p className="mt-1 text-sm font-extrabold text-slate-950">{Number(item.coin_price ?? 0) === 0 ? "Free" : Number(item.coin_price) + " purchased coins"}</p>
+        <div className="mt-2 flex flex-wrap gap-2"><Btn tone="paper" disabled={busy} onClick={() => void openPublicClass(item)}>View & accept class</Btn><Btn tone="ghost" disabled={busy} onClick={() => void sharePublicClass(item)}><Share2 className="size-4"/>Share link</Btn></div>
+      </div>)}
+    </Card> : null}
+
+    {activeClass ? <LiveTutorialClassroom sessionId={activeClass.id} title={activeClass.title} isTeacher={activeClass.isTeacher} onLeave={() => { setActiveClass(null); void refresh(); }}/> : null}
 
     {isTeacher && tab === "guide" ? <Card>
       <p className="font-semibold">Teaching level extension request</p><p className="mt-1 text-xs text-muted">You may teach only your one approved level. Submit a request through Customer Care if you want approval for another level.</p>
@@ -348,6 +450,6 @@ export function TeacherTutorialsScreen() {
     {message ? <p role="status" className="rounded-xl bg-mist p-3 text-sm">{message}</p> : null}
     {publicClassUpcoming ? <Btn tone="paper" className="w-full" onClick={() => { setAppTab("lessons"); setPublicClassUpcoming(false); }}>Explore other Mathematics Clinic lessons</Btn> : null}
     <Btn tone="ghost" disabled={busy} onClick={() => void refresh().catch((error) => setMessage(error.message))}><ClipboardList className="size-4"/>Refresh tutorials</Btn>
-    <p className="text-[11px] text-muted"><Clock3 className="mr-1 inline size-3"/>Session duration and payment are enforced by the server. Live video joining remains locked until LiveKit account credentials and the browser media client are configured and verified.</p>
+    <p className="text-[11px] text-muted"><Clock3 className="mr-1 inline size-3"/>Session timing and purchased-coin access are enforced by the server. Live video uses the secure LiveKit token service; the classroom client connects when LiveKit credentials are configured.</p>
   </div>;
 }
