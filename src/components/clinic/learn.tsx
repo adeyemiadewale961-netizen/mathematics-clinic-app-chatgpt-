@@ -510,6 +510,7 @@ export function PracticeSetup() {
   const [level, setLevel] = useState<Level>(me?.level ?? 1);
   const practiceTabKey = "mc-practice-open-tab:" + (me?.id ?? "guest");
   const [activeTab, setActiveTab] = useState<"now"|"topic"|"formulas"|"local">(() => {
+    if (new URLSearchParams(window.location.search).has("local_competition_invite")) return "local";
     try { const saved = localStorage.getItem("mc-practice-open-tab:" + (me?.id ?? "guest")) || localStorage.getItem("mc-practice-open-tab"); if (saved === "now" || saved === "topic" || saved === "formulas" || saved === "local") return saved; } catch { /* Keep the default tab. */ }
     return "now";
   });
