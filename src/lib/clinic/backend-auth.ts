@@ -52,7 +52,21 @@ export async function loadSignedInClinicPerson(photoFallback = ""): Promise<Pers
     throw new Error("Your account role is not recognised. Contact the administrator.");
   }
 
-  const profilePhoto = account.profile_photo_drive_id ? await loadClinicDriveProfilePhoto() : photoFallback;
+  let profilePhoto = photoFallback;
+  let profilePhotoNote = account.profile_photo_drive_id
+    ? "Profile picture is stored in Google Drive but could not be loaded right now."
+    : "No remote profile picture is available yet.";
+  if (account.profile_photo_drive_id) {
+    try {
+      profilePhoto = await loadClinicDriveProfilePhoto();
+      profilePhotoNote = profilePhoto
+        ? "Profile picture loaded from Google Drive."
+        : "Profile picture is temporarily unavailable; the account itself is available.";
+    } catch {
+      // A Google Drive photo failure must never prevent the Director from opening the real account.
+      profilePhoto = photoFallback;
+    }
+  }
   const [walletResult, pointsResult] = await Promise.all([
     supabase.from("mc_coin_wallets").select("balance").eq("user_id", user.id).maybeSingle(),
     supabase.from("mc_points_accounts").select("balance").eq("user_id", user.id).maybeSingle(),
@@ -76,7 +90,7 @@ export async function loadSignedInClinicPerson(photoFallback = ""): Promise<Pers
     pinHash: "",
     photo: profilePhoto,
     photoStage: account.profile_photo_drive_id ? "drive" : "cache",
-    photoNote: account.profile_photo_drive_id ? "Profile picture stored in your connected Google Drive." : "No remote profile picture is available yet.",
+    photoNote: profilePhotoNote,
     points: points?.balance ?? 0,
     coins: wallet?.balance ?? 0,
     graduatedYear: null,
