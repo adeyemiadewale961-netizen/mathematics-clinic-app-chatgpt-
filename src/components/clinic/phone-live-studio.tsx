@@ -76,6 +76,7 @@ export function PhoneLiveStudio() {
   const remoteAudioRef = useRef<HTMLAudioElement>(null);
   const keyCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const monitorGainRef = useRef<GainNode | null>(null);
+  const pairPeerRef = useRef<RTCPeerConnection | null>(null);
   const pairExpiryRef = useRef(0);
   const audioMixRef = useRef({ musicVolume, autoDuckOn, duckAmount, duckThreshold });
   const streamRef = useRef<MediaStream | null>(null);
@@ -453,6 +454,7 @@ export function PhoneLiveStudio() {
     if (liveChannelRef.current) void stopPhoneLive();
     streamRef.current?.getTracks().forEach(t=>t.stop());
     canvasStreamRef.current?.getTracks().forEach(t=>t.stop());
+    pairPeerRef.current?.close();
     if (audioContextRef.current) void audioContextRef.current.close();
     if (channelRef.current && supabase) void supabase.removeChannel(channelRef.current);
     if (recordingUrl) URL.revokeObjectURL(recordingUrl);
@@ -525,14 +527,29 @@ export function PhoneLiveStudio() {
 
   const createPair = async () => {
     if(!supabase){setNotice("Realtime control is unavailable.");return;}
+    const {data:sessionData}=await supabase.auth.getSession();
+    if(!sessionData.session?.user){setNotice("Sign in to Mathematics Clinic before creating a remote-control session.");return;}
     const random = new Uint32Array(1); crypto.getRandomValues(random);
     const code=String(10000000+(random[0]%90000000));setPairCode(code); pairExpiryRef.current=Date.now()+5*60*1000;
     if(channelRef.current)await supabase.removeChannel(channelRef.current);
     const ch=supabase.channel("mc-phone-studio-"+code,{config:{broadcast:{self:false}}});
-    ch.on("broadcast",{event:"studio-hello"},({payload})=>{
+    ch.on("broadcast",{event:"studio-hello"},async ({payload})=>{
       if(Date.now()>pairExpiryRef.current){setNotice("That remote code has expired. Create a new code.");return;}
       const hello=payload as {remoteId?:string};
-      if(hello.remoteId)setNotice("Second phone connected. Its audio monitor can hear the programme mix.");
+      if(!hello.remoteId || !audioDestinationRef.current){setNotice("Start the camera and microphone before connecting the second phone audio monitor.");return;}
+      pairPeerRef.current?.close();
+      const peer=new RTCPeerConnection({iceServers:[{urls:"stun:stun.l.google.com:19302"}]}); pairPeerRef.current=peer;
+      audioDestinationRef.current.stream.getAudioTracks().forEach(track=>peer.addTrack(track,audioDestinationRef.current!.stream));
+      peer.onicecandidate=event=>{if(event.candidate)void ch.send({type:"broadcast",event:"studio-signal",payload:{to:hello.remoteId,from:"host",candidate:event.candidate.toJSON()}});};
+      const offer=await peer.createOffer(); await peer.setLocalDescription(offer);
+      await ch.send({type:"broadcast",event:"studio-signal",payload:{to:hello.remoteId,from:"host",sdp:peer.localDescription}});
+      setNotice("Second phone connected. It is receiving the same mixed programme audio.");
+    });
+    ch.on("broadcast",{event:"studio-signal"},async ({payload})=>{
+      const message=payload as {to?:string;from?:string;sdp?:RTCSessionDescriptionInit;candidate?:RTCIceCandidateInit};
+      if(message.to!=="host"||!pairPeerRef.current)return;
+      if(message.sdp)await pairPeerRef.current.setRemoteDescription(message.sdp);
+      if(message.candidate)await pairPeerRef.current.addIceCandidate(message.candidate).catch(()=>undefined);
     });
     ch.on("broadcast",{event:"studio-control"},({payload})=>{
       const {action,value}=payload as {action:StudioAction;value:unknown};
@@ -551,9 +568,26 @@ export function PhoneLiveStudio() {
   };
   const joinRemote = async () => {
     if(!supabase||!/^\d{8}$/.test(remoteCode)){setNotice("Enter the eight-digit code from the host phone.");return;}
+    const {data:sessionData}=await supabase.auth.getSession();
+    if(!sessionData.session?.user){setNotice("Sign in to Mathematics Clinic on the second phone first.");return;}
     if(channelRef.current)await supabase.removeChannel(channelRef.current);
     const ch=supabase.channel("mc-phone-studio-"+remoteCode,{config:{broadcast:{self:false}}});
-    ch.subscribe(status=>{if(status==="SUBSCRIBED"){setRole("remote");setNotice("Remote connected. Use the controls on this phone."); void ch.send({type:"broadcast",event:"studio-hello",payload:{remoteId:"remote-"+crypto.randomUUID()}});}});
+    const remoteId="remote-"+crypto.randomUUID();
+    ch.on("broadcast",{event:"studio-signal"},async ({payload})=>{
+      const message=payload as {to?:string;from?:string;sdp?:RTCSessionDescriptionInit;candidate?:RTCIceCandidateInit};
+      if(message.to!==remoteId)return;
+      if(message.sdp && message.from==="host"){
+        pairPeerRef.current?.close();
+        const peer=new RTCPeerConnection({iceServers:[{urls:"stun:stun.l.google.com:19302"}]}); pairPeerRef.current=peer;
+        peer.ontrack=event=>{if(remoteAudioRef.current){remoteAudioRef.current.srcObject=event.streams[0]??new MediaStream([event.track]);void remoteAudioRef.current.play().catch(()=>setNotice("Tap Play programme audio to monitor the mix."));}};
+        peer.onicecandidate=event=>{if(event.candidate)void ch.send({type:"broadcast",event:"studio-signal",payload:{to:"host",from:remoteId,candidate:event.candidate.toJSON()}});};
+        await peer.setRemoteDescription(message.sdp);
+        const answer=await peer.createAnswer(); await peer.setLocalDescription(answer);
+        await ch.send({type:"broadcast",event:"studio-signal",payload:{to:"host",from:remoteId,sdp:peer.localDescription}});
+      }
+      if(message.candidate && pairPeerRef.current)await pairPeerRef.current.addIceCandidate(message.candidate).catch(()=>undefined);
+    });
+    ch.subscribe(status=>{if(status==="SUBSCRIBED"){setRole("remote");setNotice("Remote connected. Use the controls on this phone."); void ch.send({type:"broadcast",event:"studio-hello",payload:{remoteId}});}});
     channelRef.current=ch;
   };
   const remoteControl = (action:StudioAction,value:unknown) => {
@@ -627,8 +661,8 @@ export function PhoneLiveStudio() {
     </div>
     <div className="mt-4 rounded-xl border border-line p-3">
       <p className="text-sm font-semibold">Second-phone remote</p>
-      {role==="host"?<><button className={button+" mt-2"} onClick={()=>void createPair()}>Create remote code</button>{pairCode?<p className="mt-2 font-mono text-xl font-bold tracking-widest">{pairCode}</p>:null}<p className="mt-1 text-xs text-muted">Enter this code on the second phone. Keep it private; this is a temporary prototype pairing method, not production-grade access control.</p></>:<p className="text-xs text-muted">Connected as remote.</p>}
-      {role==="host"?<div className="mt-2 flex gap-2"><input className={field+" mt-0"} value={remoteCode} onChange={e=>setRemoteCode(e.target.value.replace(/\D/g,"").slice(0,6))} placeholder="Six-digit code"/><button className={button} onClick={()=>void joinRemote()}>Join</button></div>:<div className="mt-2 flex flex-wrap gap-2"><button className={button} onClick={()=>remoteControl("mic",!state.micMuted)}>Toggle mic</button><button className={button} onClick={()=>remoteControl("break",!state.onBreak)}>Toggle break</button><button className={button} onClick={()=>remoteControl("slides",{show:true})}>SHOW current slide</button><button className={button} onClick={()=>remoteControl("slides",{show:false})}>RETURN TO CAMERA</button><button className={button} onClick={()=>remoteControl("watermark",{logoMotionOn:!logoMotionOn})}>Toggle logo movement</button><button className={button} onClick={()=>remoteControl("watermark",{brandTextOn:!brandTextOn})}>Toggle brand/topic</button><button className={button} onClick={()=>remoteControl("watermark",{tickerOn:!tickerOn})}>Toggle ticker</button></div>}
+      {role==="host"?<><button className={button+" mt-2"} onClick={()=>void createPair()}>Create remote code</button>{pairCode?<p className="mt-2 font-mono text-xl font-bold tracking-widest">{pairCode}</p>:null}<p className="mt-1 text-xs text-muted">Enter this one-time eight-digit code on the second phone within five minutes. Both phones must be signed in and connected to Wi-Fi or mobile data. The second phone receives the mixed programme audio.</p></>:<p className="text-xs text-muted">Connected as remote.</p>}
+      {role==="host"?<div className="mt-2 flex gap-2"><input className={field+" mt-0"} value={remoteCode} onChange={e=>setRemoteCode(e.target.value.replace(/\D/g,"").slice(0,8))} placeholder="Eight-digit code"/><button className={button} onClick={()=>void joinRemote()}>Join</button></div>:<div className="mt-2 flex flex-wrap gap-2"><button className={button} onClick={()=>remoteControl("mic",!state.micMuted)}>Toggle mic</button><button className={button} onClick={()=>remoteControl("break",!state.onBreak)}>Toggle break</button><button className={button} onClick={()=>remoteControl("slides",{show:true})}>SHOW current slide</button><button className={button} onClick={()=>remoteControl("slides",{show:false})}>RETURN TO CAMERA</button><button className={button} onClick={()=>remoteControl("watermark",{logoMotionOn:!logoMotionOn})}>Toggle logo movement</button><button className={button} onClick={()=>remoteControl("watermark",{brandTextOn:!brandTextOn})}>Toggle brand/topic</button><button className={button} onClick={()=>remoteControl("watermark",{tickerOn:!tickerOn})}>Toggle ticker</button></div>}
     </div>
     <div className="mt-3 rounded-xl bg-mist p-3 text-xs text-muted">
       <strong className="text-ink">Connection status:</strong> The mixer splits microphone audio into six overlapping frequency bands (sub, low, low-mid, mid, high-mid and high), each with independent EQ gain and compressor controls. These affect the local preview/recording audio path. Camera capture requests the browser/device default supported resolution; the canvas follows the camera track dimensions when reported. The logo, Mathematics Clinic name and topic are composited into the recorded programme image. Broadcast mode supports selectable bounce, diagonal or orbit movement, adjustable speed, and separate visibility/movement controls for logo, brand/topic and ticker. Lesson mode keeps branding still while speech is detected and activates movement after the silence delay. This phone studio currently composes and records locally. It does not yet send a live programme to YouTube or stream to viewers. Background image remains a graphic overlay, not AI/green-screen subject separation.
