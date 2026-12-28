@@ -189,7 +189,14 @@ Deno.serve(async (req: Request) => {
         : session.recording_drive_file_id ? "https://drive.google.com/file/d/" + encodeURIComponent(session.recording_drive_file_id) + "/view" : null;
       const now = Date.now(), start = new Date(session.starts_at).getTime(), end = new Date(session.ends_at).getTime();
       if (session.session_status === "completed" || now >= end) {
-        if (recordingUrl && session.recording_status !== "failed") return json({ ok: true, completed: true, recording_url: recordingUrl, title: session.title, topic: session.topic });
+        let videoAvailable = Boolean(recordingUrl && session.recording_status !== "failed");
+        if (videoAvailable && session.recording_youtube_video_id) {
+          try {
+            const check = await fetch("https://www.youtube.com/oembed?url=" + encodeURIComponent(recordingUrl!) + "&format=json", { signal: AbortSignal.timeout(7000) });
+            videoAvailable = check.ok;
+          } catch { videoAvailable = false; }
+        }
+        if (videoAvailable) return json({ ok: true, completed: true, recording_url: recordingUrl, title: session.title, topic: session.topic });
         return json({ ok: true, completed: true, video_missing: true, title: session.title, topic: session.topic, teacher_display_name: session.teacher_display_name });
       }
       const { error: inviteError } = await admin.from("mc_teacher_tutorial_session_invites").upsert({
