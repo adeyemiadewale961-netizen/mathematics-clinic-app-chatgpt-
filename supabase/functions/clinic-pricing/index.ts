@@ -78,7 +78,7 @@ Deno.serve(async (req: Request) => {
     const rates = fx.rates;
     const rateAsOf = new Date(Number(fx.time_last_update_unix) * 1000).toISOString().slice(0,10);
     const [baseRows, currencies] = await Promise.all([
-      admin.from("mc_service_prices").select("service_key,amount_minor,country_code").eq("currency_code","NGN").eq("active",true).is("effective_until",null).in("country_code", ["NG", null]),
+      admin.from("mc_service_prices").select("service_key,amount_minor,country_code").eq("currency_code","NGN").eq("active",true).is("effective_until",null),
       admin.from("mc_currency_catalog").select("currency_code,minor_unit").neq("currency_code","NGN")
     ]);
     if (baseRows.error || currencies.error) return reply({ error:"Base prices or currency catalogue could not be loaded." },503);
@@ -90,6 +90,7 @@ Deno.serve(async (req: Request) => {
     };
     const baseByService = new Map<string, { service_key: string; amount_minor: number; country_code: string | null }>();
     for (const row of baseRows.data ?? []) {
+      if (row.country_code !== null && row.country_code !== "NG") continue;
       const current = baseByService.get(row.service_key);
       if (!current || row.country_code === "NG") baseByService.set(row.service_key, row);
     }
