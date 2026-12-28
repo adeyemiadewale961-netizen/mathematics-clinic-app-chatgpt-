@@ -103,8 +103,10 @@ Deno.serve(async(req:Request)=>{
       payload:{type:"teacher_tutorial_ad",campaign_id:campaign.id,session_id:session.id,public_link_slug:session.public_link_slug,
         teacher_display_name:session.teacher_display_name,title:session.title,topic:session.topic,starts_at:session.starts_at,coin_price:session.coin_price},
       scheduled_for:new Date().toISOString(),idempotency_key:"tutorial-ad:"+campaign.id+":"+userId}));
-    const {error:noticeError}=await admin.from("mc_notifications").upsert(rows,{onConflict:"idempotency_key",ignoreDuplicates:true});
-    if(noticeError)throw noticeError;
+    for(let index=0;index<rows.length;index+=500){
+      const {error:noticeError}=await admin.from("mc_notifications").upsert(rows.slice(index,index+500),{onConflict:"idempotency_key",ignoreDuplicates:true});
+      if(noticeError)throw noticeError;
+    }
     try { await fetch(url+"/functions/v1/onesignal-dispatch",{method:"POST",headers:{apikey:service,Authorization:"Bearer "+service}}); } catch { /* In-app notifications remain available if push delivery is offline. */ }
    }
    return reply({ok:true,activated:true,already_active,recipient_count:recipients.length,amount_minor:50000,currency:"NGN"});
