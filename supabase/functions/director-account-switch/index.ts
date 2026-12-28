@@ -16,12 +16,13 @@ Deno.serve(async (req: Request) => {
   const { data: auth, error: authError } = await authClient.auth.getUser(token);
   if (authError || !auth.user) return json({ error: "Your Director session has expired." }, 401);
   const admin = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } });
+  const body = await req.json().catch(() => ({})) as Record<string, unknown>;
+  const action = String(body.action ?? "");
+  const isReturnAction = action === "restore" || action === "restore_status";
   const { data: grant, error: grantError } = await admin.from("user_roles").select("role,branch_id")
     .eq("user_id", auth.user.id).eq("role", "director").is("branch_id", null).maybeSingle();
   if (grantError) return json({ error: "Director permission could not be verified." }, 503);
-  if (!grant) return json({ error: "Only the Global Director can switch into another account." }, 403);
-  const body = await req.json().catch(() => ({})) as Record<string, unknown>;
-  const action = String(body.action ?? "");
+  if (!grant && !isReturnAction) return json({ error: "Only the Global Director can switch into another account." }, 403);
   if (action === "restore_status") {
     const { data: prior, error: priorError } = await admin.from("mc_director_account_switch_audit")
       .select("id").eq("target_user_id", auth.user.id).eq("action", "switch_token_issued")
