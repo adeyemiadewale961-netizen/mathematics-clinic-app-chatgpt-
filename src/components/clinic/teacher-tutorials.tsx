@@ -55,7 +55,7 @@ export function TeacherTutorialsScreen() {
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const [publicClassUpcoming, setPublicClassUpcoming] = useState(false);
-  const [publicClassInfo, setPublicClassInfo] = useState<{title:string;topic:string;teacher:string;startsAt?:string}|null>(null);
+  const [publicClassInfo, setPublicClassInfo] = useState<{title:string;topic:string;teacher:string;startsAt?:string;coinPrice?:number}|null>(null);
   const [publicTeacherPhoto, setPublicTeacherPhoto] = useState("");
   const [recordingEmbedUrl, setRecordingEmbedUrl] = useState("");
   const setAppTab = useClinic((state) => state.setTab);
@@ -179,7 +179,7 @@ export function TeacherTutorialsScreen() {
     setBusy(true);
     void invoke("redeem_public_link", { public_link_slug: publicSlug })
       .then((result) => {
-        setPublicClassInfo({ title: result.title ?? params.get("title") ?? "Teacher tutorial", topic: result.topic ?? params.get("topic") ?? "", teacher: result.teacher_display_name ?? params.get("teacher") ?? "Mathematics Clinic Teacher", startsAt: result.starts_at ?? params.get("at") ?? undefined });
+        setPublicClassInfo({ title: result.title ?? params.get("title") ?? "Teacher tutorial", topic: result.topic ?? params.get("topic") ?? "", teacher: result.teacher_display_name ?? params.get("teacher") ?? "Mathematics Clinic Teacher", startsAt: result.starts_at ?? params.get("at") ?? undefined, coinPrice: Number(result.coin_price ?? 0) });
         if (supabase) void supabase.functions.invoke("clinic-drive-media", { body: { action: "get_public_teacher_photo", public_link_slug: publicSlug } })
           .then(({ data, error }) => {
             if (error || !(data instanceof Blob)) return;
@@ -518,7 +518,7 @@ export function TeacherTutorialsScreen() {
     </Card> : null}
     {publicClassInfo ? <div className="flex items-center gap-3 rounded-xl border border-clinic/30 bg-card p-3">
       {publicTeacherPhoto ? <img src={publicTeacherPhoto} alt={publicClassInfo.teacher + " profile picture"} className="size-14 shrink-0 rounded-full object-cover"/> : <div className="flex size-14 shrink-0 items-center justify-center rounded-full bg-mist text-lg font-bold text-clinic">{publicClassInfo.teacher.slice(0,1).toUpperCase()}</div>}
-      <div className="min-w-0"><p className="text-sm font-bold">{publicClassInfo.teacher}</p><p className="text-xs text-muted">{publicClassInfo.title}</p><p className="text-xs text-muted">{publicClassInfo.topic}{publicClassInfo.startsAt ? " · " + dateValue(publicClassInfo.startsAt) : ""}</p></div>
+      <div className="min-w-0"><p className="text-sm font-bold">{publicClassInfo.teacher}</p><p className="text-xs text-muted">{publicClassInfo.title}</p><p className="text-xs text-muted">{publicClassInfo.topic}{publicClassInfo.startsAt ? " · " + dateValue(publicClassInfo.startsAt) : ""}</p><p className="text-xs font-extrabold text-slate-950">{Number(publicClassInfo.coinPrice ?? 0) === 0 ? "Free access" : Number(publicClassInfo.coinPrice) + " purchased coins to join"}</p></div>
     </div> : null}
     {message ? <p role="status" className="rounded-xl bg-mist p-3 text-sm">{message}</p> : null}
     {publicClassUpcoming ? <Btn tone="paper" className="w-full" onClick={() => { setAppTab("lessons"); setPublicClassUpcoming(false); }}>Explore other Mathematics Clinic lessons</Btn> : null}
