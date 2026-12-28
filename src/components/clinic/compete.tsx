@@ -350,6 +350,7 @@ function LocalCompetitionPaper({ competitionId, onClose }: { competitionId: stri
     setBusy(true);setError("");setPicked(choice);
     try {
       const checked = await answerLocalCompetitionQuestion(paper.attempt.id,String(question.id),choice);
+      setPaper((current) => current ? { ...current, attempt: { ...current.attempt, score: checked.score, responses: { ...current.attempt.responses, [String(question.id)]: choice }, status: checked.completed ? "completed" : current.attempt.status } } : current);
       setResult({correct:checked.is_correct,score:checked.score,completed:checked.completed});
     } catch (cause) {
       setPicked(null);
