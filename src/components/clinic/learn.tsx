@@ -517,9 +517,9 @@ export function PracticeSetup() {
   if (!me) return null;
   const tabs = [
     {id:"now" as const,label:"Practice Now"},
-    {id:"topic" as const,label:"Select Topic Practice"},
-    {id:"formulas" as const,label:"Formula Practice Questions"},
-    {id:"local" as const,label:"Practice with a Friend"},
+    {id:"formulas" as const,label:"Formulas"},
+    {id:"topic" as const,label:"Choose a Topic"},
+    {id:"local" as const,label:"Local Competition"},
   ];
   return (
     <Killed on={kill} label="Practice is paused">
