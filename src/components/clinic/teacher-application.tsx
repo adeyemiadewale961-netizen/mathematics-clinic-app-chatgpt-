@@ -116,6 +116,12 @@ export function TeacherApplicationScreen() {
   const levelLabel = (value?: number | null) => value === 1 ? "Primary School" : value === 2 ? "JSS 1–3" : value === 3 ? "SS 1–3" : "Not assigned";
 
   return <div className="space-y-3">
+    <Card>
+      <div className="flex items-center gap-2"><GraduationCap className="size-5 text-clinic"/><p className="font-semibold">Teacher identity and public profile photo</p></div>
+      <p className="mt-2 text-sm font-semibold text-slate-900">A clear face photo is compulsory for every teacher.</p>
+      <p className="mt-1 text-xs leading-5 text-muted">Your Mathematics Clinic profile picture and real name will appear on your public tutorial links. Applications and tutorial scheduling are blocked until your photo has been uploaded in Profile.</p>
+    </Card>
+
     <div className="flex items-center gap-2"><GraduationCap className="size-6 text-clinic"/><div><h2 className="font-display text-2xl text-navy">Teacher application and verification</h2><p className="text-xs text-muted">Complete your teaching profile for Director review.</p></div></div>
     {profile ? <Card><div className="flex items-center justify-between gap-2"><div><p className="text-sm font-semibold">Application status: {profile.status ?? "pending"}</p><p className="text-xs text-muted">Reference: {profile.reference_id ?? "Pending"}</p></div><span className="rounded-full bg-mist px-3 py-1 text-xs font-semibold">Approved level: {levelLabel(profile.approved_teaching_level)}</span></div></Card> : null}
     {profile?.demo_assignment_status === "assigned" ? <Card>
