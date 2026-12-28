@@ -17,6 +17,7 @@ export function DirectorRolePreview({ children }: { children: ReactNode }) {
   const [switchError, setSwitchError] = useState("");
   const [switchAudit, setSwitchAudit] = useState<SwitchAudit[]>([]);
   const [actingAs, setActingAs] = useState<{ clinicId: string; fullName: string; role: PreviewRole } | null>(null);
+  const [savedMember, setSavedMember] = useState<{ clinicId: string; fullName: string; role: PreviewRole } | null>(null);
   const directorSession = useRef<{ access_token: string; refresh_token: string } | null>(null);
   const directorSnapshot = useRef<ReturnType<typeof useClinic.getState> | null>(null);
   const memberSnapshot = useRef<ReturnType<typeof useClinic.getState> | null>(null);
@@ -78,6 +79,7 @@ export function DirectorRolePreview({ children }: { children: ReactNode }) {
       const role = person.role === "student" || person.role === "parent" || person.role === "teacher" ? person.role : "director";
       applyPerson(person);
       setActingAs({ clinicId: person.id, fullName: person.fullName, role });
+      setSavedMember({ clinicId: person.id, fullName: person.fullName, role });
       setActive(role);
       setClinicId("");
       setDirectorTab(directorSnapshot.current?.activeTab ?? "home");
@@ -100,10 +102,10 @@ export function DirectorRolePreview({ children }: { children: ReactNode }) {
     if (!supabase || !directorSession.current) return;
     setSwitching(true); setSwitchError("");
     try {
-      const { error } = await supabase.auth.setSession(directorSession.current);
+      const { data, error } = await supabase.auth.setSession(directorSession.current);
       if (error) throw new Error("The saved Director session could not be restored. Please sign in again.");
+      if (data.session) directorSession.current = { access_token: data.session.access_token, refresh_token: data.session.refresh_token };
       if (directorSnapshot.current) useClinic.setState(directorSnapshot.current);
-      directorSession.current = null;
       setActingAs(null);
       setActive("director");
     } catch (error) {
@@ -112,12 +114,13 @@ export function DirectorRolePreview({ children }: { children: ReactNode }) {
   };
 
   const reopenMember = async (tab: TabId = "home") => {
-    if (!supabase || !actingAs || !directorSession.current) return;
+    if (!supabase || !savedMember || !directorSession.current) return;
     setSwitching(true); setSwitchError("");
     try {
-      const { error: restored } = await supabase.auth.setSession(directorSession.current);
+      const { data: directorAuth, error: restored } = await supabase.auth.setSession(directorSession.current);
       if (restored) throw new Error("The Director session could not be restored to reopen the selected member.");
-      const { data, error } = await supabase.functions.invoke("director-account-switch", { body: { action: "resume_target", clinic_id: actingAs.clinicId } });
+      if (directorAuth.session) directorSession.current = { access_token: directorAuth.session.access_token, refresh_token: directorAuth.session.refresh_token };
+      const { data, error } = await supabase.functions.invoke("director-account-switch", { body: { action: "resume_target", clinic_id: savedMember.clinicId } });
       if (error || !data?.ok || !data.hashed_token) throw new Error(data?.error || "The saved member account could not be reopened.");
       const verified = await supabase.auth.verifyOtp({ token_hash: data.hashed_token, type: "magiclink" });
       if (verified.error) throw new Error("The member's secure session could not be verified.");
@@ -125,7 +128,8 @@ export function DirectorRolePreview({ children }: { children: ReactNode }) {
       if (memberSnapshot.current) useClinic.setState(memberSnapshot.current);
       else applyPerson(person);
       useClinic.setState({ sessionUserId: person.id, activeTab: tab });
-      setActive(actingAs.role);
+      setActingAs(savedMember);
+      setActive(savedMember.role);
     } catch (error) {
       setSwitchError(error instanceof Error ? error.message : "Could not reopen the member account.");
       if (directorSession.current) await supabase.auth.setSession(directorSession.current);
