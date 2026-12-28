@@ -41,20 +41,9 @@ export async function activateVerifiedAccount(photo = "", options: { preserveNav
     : account.role === "teacher" || account.role === "parent"
       ? account.role
       : "student";
-  const id = account.clinic_id.replace(/\s+/g, "").toUpperCase();
-  const [wallet, assignmentsResult, advertsResult, videosResult] = await Promise.all([
-    loadVerifiedClinicWallet(id),
-    loadClinicAssignments().catch(() => null),
-    loadClinicAdverts().catch(() => null),
-    loadClinicVideoClips(id).catch(() => null),
-  ]);
-  if (!wallet.ok) return wallet.error;
-  const assignments: Awaited<ReturnType<typeof loadClinicAssignments>> = assignmentsResult ?? [];
-  const adverts: Awaited<ReturnType<typeof loadClinicAdverts>> = advertsResult ?? [];
-  const videos: Awaited<ReturnType<typeof loadClinicVideoClips>> = videosResult ?? [];
-  const assignmentsWarning = assignmentsResult === null || advertsResult === null || videosResult === null
-    ? "Your account is active, but some shared records could not be refreshed. Check your connection."
-    : "";
+  const id = account.clinic_id.replace(/\\s+/g, "").toUpperCase();
+  const state = useClinic.getState();
+  const cachedPerson = state.people.find((item) => compactId(item.id) === id);
   const person: Person = {
     id,
     role,
@@ -68,31 +57,56 @@ export async function activateVerifiedAccount(photo = "", options: { preserveNav
     level: ([1, 2, 3].includes(Number(account.academic_level)) ? Number(account.academic_level) : 1) as Person["level"],
     academicTrack: account.academic_track ?? null,
     pinHash: "",
-    photo: photo || account.profile_photo_url || "",
-    photoStage: account.profile_photo_url ? "assigned" : "cache",
-    photoNote: account.profile_photo_url ? "Secure profile image" : "",
-    points: wallet.points,
-    coins: wallet.coins,
+    photo: photo || account.profile_photo_url || cachedPerson?.photo || "",
+    photoStage: account.profile_photo_url ? "assigned" : cachedPerson?.photoStage ?? "cache",
+    photoNote: account.profile_photo_url ? "Secure profile image" : cachedPerson?.photoNote ?? "",
+    points: cachedPerson?.points ?? 0,
+    coins: cachedPerson?.coins ?? 0,
     graduatedYear: null,
     wardId: null,
-    createdAt: Date.now(),
+    createdAt: cachedPerson?.createdAt ?? Date.now(),
     state: account.state ?? "",
     country: account.country ?? "Nigeria",
   };
-  const state = useClinic.getState();
   useClinic.setState({
     people: [...state.people.filter((item) => compactId(item.id) !== id), person],
-    ledger: wallet.ledger,
-    assignments,
-    adverts,
-    videos,
-    syncMessage: assignmentsWarning || state.syncMessage,
     sessionUserId: id,
     hubOpen: true,
     locked: false,
     rememberedId: id,
     activeTab: options.preserveNavigation ? state.activeTab : "home",
   });
+
+  // Open the verified account first. Wallet history and shared catalogues are
+  // refreshed in the background so several nonessential requests do not hold
+  // the learner on the sign-in screen.
+  void Promise.all([
+    loadVerifiedClinicWallet(id).catch(() => null),
+    loadClinicAssignments().catch(() => null),
+    loadClinicAdverts().catch(() => null),
+    loadClinicVideoClips(id).catch(() => null),
+  ]).then(([wallet, assignmentsResult, advertsResult, videosResult]) => {
+    const current = useClinic.getState();
+    if (current.sessionUserId !== id) return;
+    const assignments = assignmentsResult ?? [];
+    const adverts = advertsResult ?? [];
+    const videos = videosResult ?? [];
+    const assignmentsWarning = !wallet?.ok || assignmentsResult === null || advertsResult === null || videosResult === null
+      ? "Your account is open, but some account records could not be refreshed. Check your connection."
+      : "";
+    useClinic.setState({
+      ...(wallet?.ok ? {
+        people: current.people.map((item) => compactId(item.id) === id
+          ? { ...item, points: wallet.points, coins: wallet.coins }
+          : item),
+        ledger: wallet.ledger,
+      } : {}),
+      ...(assignmentsResult !== null ? { assignments } : {}),
+      ...(advertsResult !== null ? { adverts } : {}),
+      ...(videosResult !== null ? { videos } : {}),
+      syncMessage: assignmentsWarning || current.syncMessage,
+    });
+  }).catch(() => undefined);
   return null;
 }
 
@@ -346,12 +360,10 @@ export function Gate({ forcePasswordRecovery = false, onPasswordRecoveryComplete
             }
             setLoginFeedback("success");
             playCorrect();
-            window.setTimeout(async () => {
-              const message = await activateVerifiedAccount();
-              setBusy(false);
-              setLoginFeedback(null);
-              setError(message ?? "");
-            }, 650);
+            const message = await activateVerifiedAccount();
+            setBusy(false);
+            setLoginFeedback(null);
+            setError(message ?? "");
           }}>
             <p className="text-center text-xs text-muted">Sign in with your phone number or Clinic ID and 4-digit PIN.</p>
             <label className="block text-sm font-semibold">Phone number <span className="font-normal text-muted">(optional if you enter your Clinic ID)</span>
