@@ -508,7 +508,12 @@ export function PracticeSetup() {
   const start = useClinic((s) => s.startSession);
   const push = useClinic((s) => s.push);
   const [level, setLevel] = useState<Level>(me?.level ?? 1);
-  const [activeTab, setActiveTab] = useState<"now"|"topic"|"formulas"|"local">(() => { try { const target=localStorage.getItem("mc-practice-open-tab"); if(target==="topic"){localStorage.removeItem("mc-practice-open-tab");return "topic";} } catch {/* Use the default tab. */} return "now"; });
+  const practiceTabKey = "mc-practice-open-tab:" + (me?.id ?? "guest");
+  const [activeTab, setActiveTab] = useState<"now"|"topic"|"formulas"|"local">(() => {
+    try { const saved = localStorage.getItem("mc-practice-open-tab:" + (me?.id ?? "guest")) || localStorage.getItem("mc-practice-open-tab"); if (saved === "now" || saved === "topic" || saved === "formulas" || saved === "local") return saved; } catch { /* Keep the default tab. */ }
+    return "now";
+  });
+  useEffect(() => { try { localStorage.setItem(practiceTabKey, activeTab); localStorage.removeItem("mc-practice-open-tab"); } catch { /* Keep current selection in memory. */ } }, [practiceTabKey, activeTab]);
   if (!me) return null;
   const tabs = [
     {id:"now" as const,label:"Practice Now"},
