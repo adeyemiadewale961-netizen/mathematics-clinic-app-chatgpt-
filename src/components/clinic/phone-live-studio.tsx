@@ -3,7 +3,7 @@ import { Card } from "@/components/clinic/chrome";
 import { supabase } from "@/lib/auth/supabase-client";
 
 type LogoPosition = "top-left" | "top-center" | "top-right" | "bottom-left" | "bottom-center" | "bottom-right";
-type StudioAction = "mic" | "volume" | "break" | "background" | "equalizer" | "watermark" | "slides";
+type StudioAction = "mic" | "volume" | "break" | "background" | "equalizer" | "watermark" | "slides" | "mix" | "chroma";
 type BandName = "sub" | "low" | "lowMid" | "mid" | "highMid" | "high";
 const BAND_NAMES: BandName[] = ["sub", "low", "lowMid", "mid", "highMid", "high"];
 const BAND_CUTOFFS = [120, 250, 500, 1500, 5000];
@@ -41,6 +41,14 @@ export function PhoneLiveStudio() {
   const [musicUrl, setMusicUrl] = useState("");
   const [musicOn, setMusicOn] = useState(false);
   const [musicVolume, setMusicVolume] = useState(18);
+  const [autoDuckOn, setAutoDuckOn] = useState(true);
+  const [duckAmount, setDuckAmount] = useState(65);
+  const [duckThreshold, setDuckThreshold] = useState(0.025);
+  const [monitorOn, setMonitorOn] = useState(false);
+  const [chromaOn, setChromaOn] = useState(false);
+  const [chromaColor, setChromaColor] = useState<"green"|"blue">("green");
+  const [chromaTolerance, setChromaTolerance] = useState(65);
+  const [chromaSoftness, setChromaSoftness] = useState(45);
   const [recording, setRecording] = useState(false);
   const [recordSeconds, setRecordSeconds] = useState(0);
   const [recordingUrl, setRecordingUrl] = useState("");
@@ -65,6 +73,11 @@ export function PhoneLiveStudio() {
   const slideImageRef = useRef<HTMLImageElement | null>(null);
   const slideOnRef = useRef(false);
   const musicRef = useRef<HTMLAudioElement>(null);
+  const remoteAudioRef = useRef<HTMLAudioElement>(null);
+  const keyCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const monitorGainRef = useRef<GainNode | null>(null);
+  const pairExpiryRef = useRef(0);
+  const audioMixRef = useRef({ musicVolume, autoDuckOn, duckAmount, duckThreshold });
   const streamRef = useRef<MediaStream | null>(null);
   const canvasStreamRef = useRef<MediaStream | null>(null);
   const audioContextRef = useRef<AudioContext | null>(null);
@@ -89,8 +102,9 @@ export function PhoneLiveStudio() {
   const stateRef = useRef(state);
   const overlayRef = useRef({ logoPosition, ticker, tickerOn, adOn, adKind, musicOn, programmeMode, silenceSeconds, logoMotionOn, brandTextOn, topicText, brandMotionOn, tickerMotionOn, motionSpeed, motionStyle, silenceCardOn, silenceMessage, silenceSubtext });
   useEffect(() => { stateRef.current = state; }, [state]);
+  useEffect(() => { audioMixRef.current = { musicVolume, autoDuckOn, duckAmount, duckThreshold }; }, [musicVolume, autoDuckOn, duckAmount, duckThreshold]);
   useEffect(() => { slideOnRef.current = slideOn; }, [slideOn]);
-  useEffect(() => { overlayRef.current = { logoPosition, ticker, tickerOn, adOn, adKind, musicOn, programmeMode, silenceSeconds, logoMotionOn, brandTextOn, topicText, brandMotionOn, tickerMotionOn, motionSpeed, motionStyle, silenceCardOn, silenceMessage, silenceSubtext }; }, [logoPosition, ticker, tickerOn, adOn, adKind, musicOn, programmeMode, silenceSeconds, logoMotionOn, brandTextOn, topicText, brandMotionOn, tickerMotionOn, motionSpeed, motionStyle, silenceCardOn, silenceMessage, silenceSubtext]);
+  useEffect(() => { overlayRef.current = { logoPosition, ticker, tickerOn, adOn, adKind, musicOn, programmeMode, silenceSeconds, logoMotionOn, brandTextOn, topicText, brandMotionOn, tickerMotionOn, motionSpeed, motionStyle, silenceCardOn, silenceMessage, silenceSubtext, chromaOn, chromaColor, chromaTolerance, chromaSoftness }; }, [logoPosition, ticker, tickerOn, adOn, adKind, musicOn, programmeMode, silenceSeconds, logoMotionOn, brandTextOn, topicText, brandMotionOn, tickerMotionOn, motionSpeed, motionStyle, silenceCardOn, silenceMessage, silenceSubtext, chromaOn, chromaColor, chromaTolerance, chromaSoftness]);
 
   const stopPhoneLive = useCallback(async () => {
     const channel = liveChannelRef.current;
@@ -198,6 +212,7 @@ export function PhoneLiveStudio() {
       const destination = ctx.createMediaStreamDestination();
       const micSource = ctx.createMediaStreamSource(stream);
       const analyser = ctx.createAnalyser(); analyser.fftSize = 2048; micSource.connect(analyser); micAnalyserRef.current = analyser;
+      const keyCanvas = document.createElement("canvas"); keyCanvas.width = 640; keyCanvas.height = 360; keyCanvasRef.current = keyCanvas;
       const compressors = BAND_NAMES.map(() => ctx.createDynamicsCompressor());
       const bandFilters = BAND_NAMES.map((_, bandIndex) => {
         const filters: BiquadFilterNode[] = [];
@@ -222,12 +237,14 @@ export function PhoneLiveStudio() {
       compressors.forEach(comp => { comp.threshold.value = -24; comp.ratio.value = 2; comp.attack.value = 0.01; comp.release.value = 0.18; });
       const bandGains = BAND_NAMES.map(() => ctx.createGain());
       const micGain = ctx.createGain(); micGain.gain.value = 1;
+      const monitorGain = ctx.createGain(); monitorGain.gain.value = monitorOn ? 1 : 0;
+      monitorGain.connect(ctx.destination); monitorGainRef.current = monitorGain;
       bandFilters.forEach((filters, index) => {
         let node: AudioNode = micSource;
         filters.forEach(filter => { node.connect(filter); node = filter; });
         node.connect(compressors[index]).connect(bandGains[index]).connect(micGain);
       });
-      micGain.connect(destination);
+      micGain.connect(destination); micGain.connect(monitorGain);
       audioContextRef.current = ctx; audioDestinationRef.current = destination; micGainRef.current = micGain;
       bandFiltersRef.current = bandFilters;
       bandCompressorsRef.current = compressors; bandGainsRef.current = bandGains;
@@ -258,7 +275,24 @@ export function PhoneLiveStudio() {
           if (video && video.readyState >= 2 && stateRef.current.cameraOn) {
             const vw = video.videoWidth || 16, vh = video.videoHeight || 9;
             const scale = Math.max(w / vw, h / vh), dw = vw * scale, dh = vh * scale;
-            ctx.drawImage(video, (w-dw)/2, (h-dh)/2, dw, dh);
+            const overlay = overlayRef.current;
+            if (overlay.chromaOn && backgroundRef.current && keyCanvasRef.current) {
+              const bg = backgroundRef.current;
+              const bgScale = Math.max(w / bg.width, h / bg.height), bgW = bg.width * bgScale, bgH = bg.height * bgScale;
+              ctx.drawImage(bg, (w-bgW)/2, (h-bgH)/2, bgW, bgH);
+              const keyCanvas = keyCanvasRef.current, keyCtx = keyCanvas.getContext("2d", { willReadFrequently: true });
+              if (keyCtx) {
+                keyCtx.drawImage(video, 0, 0, keyCanvas.width, keyCanvas.height);
+                const pixels = keyCtx.getImageData(0, 0, keyCanvas.width, keyCanvas.height);
+                const data = pixels.data, tolerance = overlay.chromaTolerance, softness = Math.max(1, overlay.chromaSoftness), green = overlay.chromaColor === "green";
+                for (let i=0;i<data.length;i+=4) {
+                  const r=data[i], g=data[i+1], b=data[i+2];
+                  const dominant = green ? g-Math.max(r,b) : b-Math.max(r,g);
+                  if (dominant > tolerance) data[i+3] = Math.max(0, Math.min(255, 255-((dominant-tolerance)/softness)*255));
+                }
+                keyCtx.putImageData(pixels,0,0); ctx.drawImage(keyCanvas,0,0,w,h);
+              }
+            } else ctx.drawImage(video, (w-dw)/2, (h-dh)/2, dw, dh);
           } else {
             ctx.fillStyle = "#fff"; ctx.textAlign = "center"; ctx.font = "26px Arial"; ctx.fillText("PHONE CAMERA PREVIEW", w/2, h/2);
           }
@@ -278,6 +312,10 @@ export function PhoneLiveStudio() {
             analyser.getByteTimeDomainData(audioSamples);
             let energy = 0; for (let i=0;i<audioSamples.length;i++) { const v=(audioSamples[i]-128)/128; energy += v*v; }
             const rms = Math.sqrt(energy/audioSamples.length);
+            const mix = audioMixRef.current;
+            const speaking = !stateRef.current.micMuted && rms > mix.duckThreshold;
+            const duckedMusic = (mix.musicVolume/100) * (mix.autoDuckOn && speaking ? 1-mix.duckAmount/100 : 1);
+            if (musicGainRef.current && audioContextRef.current) musicGainRef.current.gain.setTargetAtTime(duckedMusic, audioContextRef.current.currentTime, speaking ? 0.035 : 0.28);
             if (rms > 0.025) { speechActiveRef.current = true; lastSpeechAtRef.current = performance.now(); }
             else if (performance.now()-lastSpeechAtRef.current > o.silenceSeconds*1000) speechActiveRef.current = false;
           } else { speechActiveRef.current = false; }
@@ -380,11 +418,13 @@ export function PhoneLiveStudio() {
       const source = audioContextRef.current.createMediaElementSource(musicRef.current);
       const gain = audioContextRef.current.createGain();
       source.connect(gain).connect(audioDestinationRef.current);
+      if (monitorGainRef.current) gain.connect(monitorGainRef.current);
       musicSourceRef.current = source;
       musicGainRef.current = gain;
     }
-    if (musicGainRef.current) musicGainRef.current.gain.value = musicVolume/100;
-  }, [musicVolume, musicUrl, state.cameraOn]);
+    if (musicGainRef.current && audioContextRef.current) musicGainRef.current.gain.setTargetAtTime(musicVolume/100, audioContextRef.current.currentTime, 0.12);
+    if (monitorGainRef.current) monitorGainRef.current.gain.setTargetAtTime(monitorOn ? 1 : 0, audioContextRef.current?.currentTime ?? 0, 0.08);
+  }, [musicVolume, musicUrl, state.cameraOn, monitorOn]);
 
   useEffect(() => {
     if (micGainRef.current) micGainRef.current.gain.value = state.micMuted ? 0 : state.volume / 100;
@@ -485,9 +525,15 @@ export function PhoneLiveStudio() {
 
   const createPair = async () => {
     if(!supabase){setNotice("Realtime control is unavailable.");return;}
-    const code=String(Math.floor(100000+Math.random()*900000));setPairCode(code);
+    const random = new Uint32Array(1); crypto.getRandomValues(random);
+    const code=String(10000000+(random[0]%90000000));setPairCode(code); pairExpiryRef.current=Date.now()+5*60*1000;
     if(channelRef.current)await supabase.removeChannel(channelRef.current);
     const ch=supabase.channel("mc-phone-studio-"+code,{config:{broadcast:{self:false}}});
+    ch.on("broadcast",{event:"studio-hello"},({payload})=>{
+      if(Date.now()>pairExpiryRef.current){setNotice("That remote code has expired. Create a new code.");return;}
+      const hello=payload as {remoteId?:string};
+      if(hello.remoteId)setNotice("Second phone connected. Its audio monitor can hear the programme mix.");
+    });
     ch.on("broadcast",{event:"studio-control"},({payload})=>{
       const {action,value}=payload as {action:StudioAction;value:unknown};
       if(action==="mic")updateState({micMuted:Boolean(value)});
@@ -495,6 +541,8 @@ export function PhoneLiveStudio() {
       if(action==="break")updateState({onBreak:Boolean(value)});
       if(action==="background")updateState({background:String(value)});
       if(action==="equalizer")updateState({eq:value as StudioState["eq"]});
+      if(action==="mix" && value && typeof value==="object") { const v=value as Record<string,unknown>; if(typeof v.musicVolume==="number")setMusicVolume(Math.max(0,Math.min(100,v.musicVolume))); if(typeof v.voiceVolume==="number")updateState({volume:Math.max(0,Math.min(150,v.voiceVolume))}); if(typeof v.autoDuckOn==="boolean")setAutoDuckOn(v.autoDuckOn); if(typeof v.duckAmount==="number")setDuckAmount(Math.max(0,Math.min(90,v.duckAmount))); if(typeof v.monitorOn==="boolean")setMonitorOn(v.monitorOn); if(typeof v.musicOn==="boolean")setMusicOn(v.musicOn); }
+      if(action==="chroma" && value && typeof value==="object") { const v=value as Record<string,unknown>; if(typeof v.enabled==="boolean")setChromaOn(v.enabled); if(v.color==="green"||v.color==="blue")setChromaColor(v.color); if(typeof v.tolerance==="number")setChromaTolerance(Math.max(10,Math.min(180,v.tolerance))); if(typeof v.softness==="number")setChromaSoftness(Math.max(1,Math.min(100,v.softness))); }
       if(action==="slides" && value && typeof value==="object") { const v=value as Record<string,unknown>; if(typeof v.show==="boolean")setSlideOn(v.show); if(typeof v.index==="number")setSelectedSlideIndex(Math.max(0,Math.min(slides.length-1,v.index))); }
       if(action==="watermark" && value && typeof value==="object") { const v=value as Record<string,unknown>; if(typeof v.logoMotionOn==="boolean")setLogoMotionOn(v.logoMotionOn); if(typeof v.brandTextOn==="boolean")setBrandTextOn(v.brandTextOn); if(typeof v.brandMotionOn==="boolean")setBrandMotionOn(v.brandMotionOn); if(typeof v.tickerOn==="boolean")setTickerOn(v.tickerOn); if(typeof v.tickerMotionOn==="boolean")setTickerMotionOn(v.tickerMotionOn); if(typeof v.motionSpeed==="number")setMotionSpeed(v.motionSpeed); }
     });
@@ -502,10 +550,10 @@ export function PhoneLiveStudio() {
     channelRef.current=ch;
   };
   const joinRemote = async () => {
-    if(!supabase||!/^\d{6}$/.test(remoteCode)){setNotice("Enter the six-digit code from the host phone.");return;}
+    if(!supabase||!/^\d{8}$/.test(remoteCode)){setNotice("Enter the eight-digit code from the host phone.");return;}
     if(channelRef.current)await supabase.removeChannel(channelRef.current);
     const ch=supabase.channel("mc-phone-studio-"+remoteCode,{config:{broadcast:{self:false}}});
-    ch.subscribe(status=>{if(status==="SUBSCRIBED"){setRole("remote");setNotice("Remote connected. Use the controls on this phone.");}});
+    ch.subscribe(status=>{if(status==="SUBSCRIBED"){setRole("remote");setNotice("Remote connected. Use the controls on this phone."); void ch.send({type:"broadcast",event:"studio-hello",payload:{remoteId:"remote-"+crypto.randomUUID()}});}});
     channelRef.current=ch;
   };
   const remoteControl = (action:StudioAction,value:unknown) => {
