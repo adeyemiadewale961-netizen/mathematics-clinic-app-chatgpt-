@@ -584,6 +584,10 @@ Deno.serve(async (req: Request) => {
         .eq("id", sessionId).maybeSingle();
       if (error) throw error;
       if (!session || session.payment_status !== "paid" || !["scheduled","live"].includes(session.session_status)) return json({ error: "This paid tutorial is not available to join." }, 409);
+      const { data: requiredTeacherProfile, error: requiredTeacherError } = await admin.from("mc_clinic_accounts")
+        .select("account_role,account_status,profile_photo_drive_id").eq("clinic_id", session.teacher_clinic_id).maybeSingle();
+      if (requiredTeacherError || requiredTeacherProfile?.account_role !== "teacher" || requiredTeacherProfile.account_status !== "active" || !requiredTeacherProfile.profile_photo_drive_id)
+        return json({ error: "This teacher cannot start or continue a class without an active account and a profile photo." }, 403);
       const now = Date.now(), start = Date.parse(session.starts_at), end = Date.parse(session.ends_at ?? "");
       if (!Number.isFinite(start) || !Number.isFinite(end) || now < start || now >= end) return json({ error: "The tutorial is available only during its scheduled 60-minute window." }, 409);
       let displayName = "Student";
