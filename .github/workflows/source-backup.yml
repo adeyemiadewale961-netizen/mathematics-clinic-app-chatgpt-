@@ -27,6 +27,7 @@ jobs:
                "**/.env" "**/.env.*" \
                "dist/*" "build/*" \
                ".next/*" "coverage/*"
+          zip -u Mathematics-Clinic-Editable-Source.zip .env.supabase.example
           unzip -l Mathematics-Clinic-Editable-Source.zip | head -80
       - name: Upload editable source ZIP
         uses: actions/upload-artifact@v4
