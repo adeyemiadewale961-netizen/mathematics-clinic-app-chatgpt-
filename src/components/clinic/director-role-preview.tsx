@@ -13,7 +13,7 @@ function DirectorReturnButton({ onReturn, disabled }: { onReturn: () => void; di
   const drag = useRef<{ pointerId: number; dx: number; dy: number; moved: boolean } | null>(null);
   return <>
     <style>{`@keyframes mc-director-return-pulse { 0%, 48% { background:#c62828; box-shadow:0 0 0 0 rgba(198,40,40,.55); } 49%,100% { background:#8f1010; box-shadow:0 0 0 7px rgba(198,40,40,.08); } }`}</style>
-    <button type="button" disabled={disabled} aria-label="Return directly to Global Director account" title="Return to Global Director"
+    <button type="button" disabled={disabled} aria-label="Return"
       onPointerDown={(event) => {
         const rect = event.currentTarget.getBoundingClientRect();
         drag.current = { pointerId: event.pointerId, dx: event.clientX - rect.left, dy: event.clientY - rect.top, moved: false };
@@ -81,7 +81,11 @@ export function DirectorRolePreview({ children }: { children: ReactNode }) {
         }
         const access = await getMyClinicStaffAccess();
         if (live) {
-          setAllowed(access.isDirector);
+          // Once Director access is verified, keep the shortcut mounted while
+          // the Director temporarily views another account.
+          const savedDirector = Boolean(directorSession.current || sessionStorage.getItem("mc-director-return-session-v1"));
+          if (access.isDirector || savedDirector) setAllowed(true);
+          else setAllowed(false);
           setChecked(true);
         }
       } catch {
@@ -245,7 +249,14 @@ export function DirectorRolePreview({ children }: { children: ReactNode }) {
   };
 
   const returnToDirector = async () => {
-    if (!supabase || !directorSession.current) return;
+    if (!supabase) return;
+    if (!directorSession.current) {
+      try {
+        const raw = sessionStorage.getItem("mc-director-return-session-v1");
+        if (raw) directorSession.current = JSON.parse(raw) as { access_token: string; refresh_token: string };
+      } catch { sessionStorage.removeItem("mc-director-return-session-v1"); }
+    }
+    if (!directorSession.current) return;
     setSwitching(true); setSwitchError("");
     try {
       memberMode.current = false;
@@ -460,7 +471,7 @@ export function DirectorRolePreview({ children }: { children: ReactNode }) {
         {renderNav("member", memberTab)}
       </div> : null}
       {actingAs ? <div className="h-16" aria-hidden="true" /> : null}
-      {actingAs ? <DirectorReturnButton onReturn={() => void returnToDirector()} disabled={switching} /> : null}
+      <DirectorReturnButton onReturn={() => void returnToDirector()} disabled={switching} />
     </div>
   );
 }
