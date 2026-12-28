@@ -8,6 +8,7 @@ const social = readFileSync("src/components/clinic/social.tsx", "utf8");
 const driveFunction = readFileSync("supabase/functions/clinic-drive-media/index.ts", "utf8");
 const profileFunction = readFileSync("supabase/functions/clinic-profile-update/index.ts", "utf8");
 const accountFunction = readFileSync("supabase/functions/clinic-account/index.ts", "utf8");
+const directorFunction = readFileSync("supabase/functions/director-control/index.ts", "utf8");
 const driveMigration = readFileSync("supabase/migrations/20261210222000_profile_pictures_google_drive_only.sql", "utf8");
 
 test("Drive media client actions require a signed-in Supabase session", () => {
@@ -29,7 +30,7 @@ test("admin review desk lists, previews, and records decisions", () => {
   assert.match(admin, /Reject/);
 });
 
-test("advert media and profile pictures are stored in Google Drive only", () => {
+test("advert and member profile photos use Google Drive; the Director keeps the approved private backend portrait", () => {
   assert.match(social, /uploadClinicDriveMedia\(mediaFile,\s*"advert_video",\s*advertId\)/);
   assert.match(social, /makeCroppedProfilePhoto\(profileImageFile/);
   assert.match(social, /uploadClinicProfilePhoto\(croppedFile\)/);
@@ -40,8 +41,12 @@ test("advert media and profile pictures are stored in Google Drive only", () => 
   assert.match(driveFunction, /get_profile_photo/);
   assert.match(driveFunction, /profile_photo_drive_id/);
   assert.doesNotMatch(profileFunction, /clinic-profile-photos|createSignedUrl|storage\.from/);
-  assert.doesNotMatch(accountFunction, /clinic-profile-photos|createSignedUrl|storage\.from/);
-  assert.match(accountFunction, /profile_photo_drive_id/);
+  assert.match(accountFunction, /profile_photo_drive_id\.endsWith\("\/MCA01\.jpg"\)/);
+  assert.match(accountFunction, /storage\.from\("clinic-profile-photos"\)\.createSignedUrl/);
+  assert.doesNotMatch(directorFunction, /clinic-profile-photos|createSignedUrl|storage\.from/);
+  assert.match(directorFunction, /has_profile_photo/);
+  assert.match(driveFunction, /requestedClinicId/);
+  assert.match(driveFunction, /globalDirector/);
   assert.match(driveMigration, /profile_photo_drive_id/);
   assert.match(driveMigration, /drop column if exists profile_photo_path/);
 });
