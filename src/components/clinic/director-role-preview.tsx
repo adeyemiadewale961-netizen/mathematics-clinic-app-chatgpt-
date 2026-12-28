@@ -62,11 +62,55 @@ export function DirectorRolePreview({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let live = true;
-    void getMyClinicStaffAccess()
-      .then((access) => { if (live) setAllowed(access.isDirector); })
-      .catch(() => { if (live) setAllowed(false); })
-      .finally(() => { if (live) setChecked(true); });
-    return () => { live = false; };
+    let attempts = 0;
+    let checking = false;
+    let timer: number | undefined;
+    const checkAccess = async () => {
+      if (!live || checking) return;
+      checking = true;
+      try {
+        // ClinicRoot may render a cached account before Supabase has restored
+        // its session. Do not permanently hide Director tools during that gap.
+        const { data } = await supabase!.auth.getSession();
+        if (!data.session?.user) {
+          checking = false;
+          attempts += 1;
+          if (attempts < 40 && live) timer = window.setTimeout(checkAccess, 300);
+          else if (live) setChecked(true);
+          return;
+        }
+        const access = await getMyClinicStaffAccess();
+        if (live) {
+          setAllowed(access.isDirector);
+          setChecked(true);
+        }
+      } catch {
+        attempts += 1;
+        if (live && attempts < 3) {
+          checking = false;
+          timer = window.setTimeout(checkAccess, 700);
+          return;
+        }
+        if (live) {
+          setAllowed(false);
+          setChecked(true);
+        }
+      } finally {
+        checking = false;
+      }
+    };
+    const subscription = supabase?.auth.onAuthStateChange((_event, session) => {
+      if (session?.user && live) {
+        if (timer) window.clearTimeout(timer);
+        timer = window.setTimeout(() => void checkAccess(), 0);
+      }
+    }).data.subscription;
+    void checkAccess();
+    return () => {
+      live = false;
+      if (timer) window.clearTimeout(timer);
+      subscription?.unsubscribe();
+    };
   }, []);
 
   useEffect(() => {
