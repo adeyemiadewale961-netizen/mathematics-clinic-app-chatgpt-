@@ -348,6 +348,25 @@ Deno.serve(async (req: Request) => {
     return json({ok:true,completed:true,drive_file_id:saved.id,file_name:saved.name??upload.file_name,web_view_link:saved.webViewLink??null,size_bytes:fileSize});
   }
 
+  if (action === "check_public_tutorial_recording") {
+    const slug=String(form.get("public_link_slug")??"").trim();
+    if(!/^[A-Za-z0-9_-]{20,80}$/.test(slug))return json({error:"Invalid public tutorial link."},400);
+    const {data:session,error:sessionError}=await admin.from("mc_teacher_tutorial_sessions")
+      .select("id,recording_drive_file_id,recording_status,session_status,payment_status,access_mode")
+      .eq("public_link_slug",slug).eq("access_mode","public").maybeSingle();
+    if(sessionError)throw sessionError;
+    if(!session||session.payment_status!=="paid"||!session.recording_drive_file_id||!["stored","published"].includes(session.recording_status))
+      return json({ok:true,available:false});
+    const token=await driveToken(admin);
+    const check=await fetch("https://www.googleapis.com/drive/v3/files/"+encodeURIComponent(session.recording_drive_file_id)+"?fields=id,trashed,mimeType",{
+      headers:{Authorization:"Bearer "+token}
+    });
+    if(check.status===404)return json({ok:true,available:false});
+    if(!check.ok)return json({error:"Google Drive recording availability could not be verified."},503);
+    const file=await check.json().catch(()=>null);
+    return json({ok:true,available:Boolean(file?.id&&file?.trashed!==true&&String(file?.mimeType??"").startsWith("video/"))});
+  }
+
   if (action === "get_public_teacher_photo") {
     const slug = String(body.public_link_slug ?? "").trim();
     if (!/^[A-Za-z0-9_-]{20,80}$/.test(slug)) return json({ error: "This public class link is invalid." }, 400);
