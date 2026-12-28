@@ -1121,70 +1121,10 @@ const GENERAL_APP_ANNOUNCEMENT = [
 
 export function GuideScreen() {
   const [opened, setOpened] = useState<string | null>(null);
-  const [announcementPlaying, setAnnouncementPlaying] = useState(false);
-  const [announcementPaused, setAnnouncementPaused] = useState(false);
-  const speechIndex = useRef(0);
-  const speechQueue = useRef<string[]>([]);
-  const speechUtterance = useRef<SpeechSynthesisUtterance | null>(null);
   const me = useClinic((s) => s.me());
   const push = useClinic((s) => s.push);
   const setTab = useClinic((s) => s.setTab);
   const admin = me?.role === "lead" || Boolean(me?.subAdmin);
-
-  const stopAnnouncement = () => {
-    if ("speechSynthesis" in window) window.speechSynthesis.cancel();
-    speechQueue.current = [];
-    speechIndex.current = 0;
-    speechUtterance.current = null;
-    setAnnouncementPlaying(false);
-    setAnnouncementPaused(false);
-  };
-
-  const speakNextPart = () => {
-    if (!("speechSynthesis" in window)) return;
-    const part = speechQueue.current[speechIndex.current];
-    if (!part) {
-      setAnnouncementPlaying(false);
-      setAnnouncementPaused(false);
-      speechUtterance.current = null;
-      return;
-    }
-    const utterance = new SpeechSynthesisUtterance(part);
-    utterance.lang = "en-NG";
-    const voices = window.speechSynthesis.getVoices();
-    const voice = voices.find((item) => item.lang.toLowerCase() === "en-ng")
-      || voices.find((item) => item.lang.toLowerCase().startsWith("en"));
-    if (voice) utterance.voice = voice;
-    utterance.rate = 0.94;
-    utterance.pitch = 0.96;
-    utterance.onend = () => {
-      if (speechUtterance.current !== utterance) return;
-      speechIndex.current += 1;
-      speakNextPart();
-    };
-    utterance.onerror = () => {
-      if (speechUtterance.current !== utterance) return;
-      setAnnouncementPlaying(false);
-      setAnnouncementPaused(false);
-      speechUtterance.current = null;
-    };
-    speechUtterance.current = utterance;
-    window.speechSynthesis.speak(utterance);
-  };
-
-  const playAnnouncement = () => {
-    if (!("speechSynthesis" in window) || typeof SpeechSynthesisUtterance === "undefined") return;
-    window.speechSynthesis.cancel();
-    speechQueue.current = GENERAL_APP_ANNOUNCEMENT;
-    speechIndex.current = 0;
-    setAnnouncementPlaying(true);
-    setAnnouncementPaused(false);
-    speakNextPart();
-  };
-
-  useEffect(() => () => {
-    if ("speechSynthesis" in window) window.speechSynthesis.cancel();
-  }, []);
 
   const steps = [
     { title: "Getting started", body: "Open the app, sign in or register using the method enabled for your account, and complete your profile.", action: "Profile", run: () => push({ name: "profile" }) },
@@ -1202,22 +1142,7 @@ export function GuideScreen() {
       <p className="text-sm text-muted">Learn what Mathematics Clinic offers, then explore the practical guides for using each section.</p>
       <Card>
         <h3 className="font-semibold">What Mathematics Clinic is all about</h3>
-        <p className="mt-1 text-sm text-muted">Read the full introduction below, or listen to it using your device's built-in text-to-speech voice.</p>
-        <div className="mt-3 flex flex-wrap gap-2">
-          <Btn onClick={playAnnouncement} disabled={announcementPlaying}>Read the announcement aloud</Btn>
-          <Btn tone="ghost" onClick={() => {
-            if (!("speechSynthesis" in window)) return;
-            window.speechSynthesis.pause();
-            setAnnouncementPaused(true);
-          }} disabled={!announcementPlaying || announcementPaused}>Pause</Btn>
-          <Btn tone="ghost" onClick={() => {
-            if (!("speechSynthesis" in window)) return;
-            window.speechSynthesis.resume();
-            setAnnouncementPaused(false);
-          }} disabled={!announcementPlaying || !announcementPaused}>Resume</Btn>
-          <Btn tone="paper" onClick={stopAnnouncement} disabled={!announcementPlaying}>Stop</Btn>
-        </div>
-        {!("speechSynthesis" in window) ? <p className="mt-2 text-xs text-miss">Text-to-speech is not supported by this browser. The full announcement remains available to read below.</p> : <p className="mt-2 text-xs text-muted" role="status">{announcementPlaying ? announcementPaused ? "Announcement paused." : "Reading the announcement aloud. Keep this page open while it plays." : "Ready to read aloud."} The voice available depends on your phone and browser language settings.</p>}
+        <p className="mt-1 text-sm text-muted">Read the full introduction below.</p>
         <div className="mt-3 rounded-xl border border-line bg-mist p-3">
           <p className="whitespace-pre-line text-sm leading-6 text-ink">{GENERAL_APP_ANNOUNCEMENT.join("\n\n")}</p>
         </div>
