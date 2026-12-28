@@ -1129,7 +1129,7 @@ export function GuideScreen() {
   const me = useClinic((s) => s.me());
   const push = useClinic((s) => s.push);
   const setTab = useClinic((s) => s.setTab);
-  const admin = me?.role === "director" || me?.role === "lead" || Boolean(me?.subAdmin);
+  const admin = me?.role === "lead" || Boolean(me?.subAdmin);
 
   const stopAnnouncement = () => {
     if ("speechSynthesis" in window) window.speechSynthesis.cancel();
