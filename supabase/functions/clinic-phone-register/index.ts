@@ -87,6 +87,8 @@ Deno.serve(async (request: Request) => {
   const googleCreate = body.google_create === true;
   let googleActor: { id: string; email?: string | null; email_confirmed_at?: string | null; app_metadata?: Record<string, unknown>; identities?: Array<{ provider?: string }> } | null = null;
   if (googleCreate) {
+    const { data: googleEnabled, error: googleSettingError } = await admin.rpc("mc_google_signin_enabled");
+    if (googleSettingError || googleEnabled !== true) return json({ error: "Google sign-in is currently unavailable. Please use phone number and Clinic PIN sign-in." }, 403);
     const authorization = request.headers.get("Authorization") || "";
     const token = authorization.startsWith("Bearer ") ? authorization.slice(7) : authorization;
     if (!token) return json({ error: "Choose your Google account before creating a Clinic account." }, 401);
