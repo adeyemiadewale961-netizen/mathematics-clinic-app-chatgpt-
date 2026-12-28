@@ -70,6 +70,7 @@ export function PhoneLiveStudio({ isDirector = false, teacherMode = false }: { i
   const [outputOrientation, setOutputOrientation] = useState<"landscape" | "portrait">("landscape");
   const [dualCameraOn, setDualCameraOn] = useState(false);
   const [dualCameraSupported, setDualCameraSupported] = useState<boolean | null>(null);
+  const dualCameraOnRef = useRef(false);
   const videoRef = useRef<HTMLVideoElement>(null);
   const secondaryVideoRef = useRef<HTMLVideoElement>(null);
   const secondaryStreamRef = useRef<MediaStream | null>(null);
@@ -115,6 +116,7 @@ export function PhoneLiveStudio({ isDirector = false, teacherMode = false }: { i
   const stateRef = useRef(state);
   const overlayRef = useRef({ logoPosition, ticker, tickerOn, adOn, adKind, musicOn, programmeMode, silenceSeconds, logoMotionOn, brandTextOn, topicText, brandMotionOn, tickerMotionOn, motionSpeed, motionStyle, silenceCardOn, silenceMessage, silenceSubtext, chromaOn, chromaColor, chromaTolerance, chromaSoftness });
   useEffect(() => { stateRef.current = state; }, [state]);
+  useEffect(() => { dualCameraOnRef.current = dualCameraOn; }, [dualCameraOn]);
   useEffect(() => {
     let active = true;
     const load = async () => {
@@ -337,7 +339,7 @@ export function PhoneLiveStudio({ isDirector = false, teacherMode = false }: { i
               }
             } else ctx.drawImage(video, (w-dw)/2, (h-dh)/2, dw, dh);
             const secondary = secondaryVideoRef.current;
-            if (dualCameraOn && secondary && secondary.readyState >= 2) {
+            if (dualCameraOnRef.current && secondary && secondary.readyState >= 2) {
               const pipW = w * 0.29, pipH = h * 0.29, margin = Math.max(18, w * 0.018);
               const pipX = w - pipW - margin, pipY = h - pipH - margin;
               ctx.save(); ctx.fillStyle = "#ffffff"; ctx.fillRect(pipX - 5, pipY - 5, pipW + 10, pipH + 10);
