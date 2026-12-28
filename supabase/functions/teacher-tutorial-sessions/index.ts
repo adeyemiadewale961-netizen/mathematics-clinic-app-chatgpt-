@@ -522,7 +522,7 @@ Deno.serve(async (req: Request) => {
       const secret = Deno.env.get("LIVEKIT_API_SECRET") ?? "";
       const livekitUrl = Deno.env.get("LIVEKIT_URL") ?? "";
       if (!key || !secret || !livekitUrl) return json({ error: "Live classroom credentials are not configured yet. Your payment is safe, but joining is not enabled." }, 503);
-      const tokenTtl = Math.min(600, Math.floor((end - now) / 1000));
+      const tokenTtl = Math.min(3600, Math.floor((end - now) / 1000));
       if (tokenTtl < 1) return json({ error: "The scheduled 60-minute tutorial has ended." }, 409);
       const accessToken = await liveKitToken(key, secret, session.livekit_room_name, user.id, displayName, tokenTtl);
       await admin.from("mc_tutorial_join_events").insert({ session_id: session.id, user_id: user.id, event_type: "token_issued" });
