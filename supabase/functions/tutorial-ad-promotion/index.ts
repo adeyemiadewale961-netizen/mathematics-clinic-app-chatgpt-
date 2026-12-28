@@ -73,19 +73,23 @@ Deno.serve(async(req:Request)=>{
    const {data:campaign,error:campaignError}=await admin.from("mc_teacher_tutorial_ad_campaigns").select("id,session_id,teacher_user_id,payment_reference,amount_minor,currency_code,payment_status,campaign_status").eq("payment_reference",reference).maybeSingle();
    if(campaignError)throw campaignError;
    if(!campaign||campaign.teacher_user_id!==user.id)return reply({error:"This promotion does not belong to your teacher account."},403);
-   if(campaign.campaign_status==="active")return reply({ok:true,already_active:true});
-   if(campaign.payment_status!=="pending")return reply({error:"This promotion payment is no longer pending."},409);
-   const response=await fetch("https://api.paystack.co/transaction/verify/"+encodeURIComponent(reference),{headers:{Authorization:"Bearer "+paystack}});
-   const verified=await response.json().catch(()=>null);
-   if(!response.ok||verified?.status!==true||verified?.data?.status!=="success"||verified.data.reference!==reference||
-      verified.data.amount!==50000||verified.data.currency!=="NGN")return reply({error:"Paystack has not confirmed the exact ₦500 promotion payment."},409);
+   const alreadyActive=campaign.campaign_status==="active";
+   if(!alreadyActive&&campaign.payment_status!=="pending")return reply({error:"This promotion payment is no longer pending."},409);
+   if(!alreadyActive){
+    const response=await fetch("https://api.paystack.co/transaction/verify/"+encodeURIComponent(reference),{headers:{Authorization:"Bearer "+paystack}});
+    const verified=await response.json().catch(()=>null);
+    if(!response.ok||verified?.status!==true||verified?.data?.status!=="success"||verified.data.reference!==reference||
+       verified.data.amount!==50000||verified.data.currency!=="NGN")return reply({error:"Paystack has not confirmed the exact ₦500 promotion payment."},409);
+   }
    const {data:session,error:sessionError}=await admin.from("mc_teacher_tutorial_sessions").select("id,title,topic,academic_level,starts_at,ends_at,coin_price,teacher_display_name,teacher_clinic_id,public_link_slug,payment_status,session_status").eq("id",campaign.session_id).maybeSingle();
    if(sessionError)throw sessionError;
    if(!session||session.payment_status!=="paid"||!["scheduled","live"].includes(session.session_status))return reply({error:"The tutorial is no longer available for promotion."},409);
-   const {error:updateError}=await admin.from("mc_teacher_tutorial_ad_campaigns").update({
-    payment_status:"paid",campaign_status:"active",verified_at:new Date().toISOString(),updated_at:new Date().toISOString()
-   }).eq("id",campaign.id).eq("payment_status","pending");
-   if(updateError)throw updateError;
+   if(!alreadyActive){
+    const {error:updateError}=await admin.from("mc_teacher_tutorial_ad_campaigns").update({
+     payment_status:"paid",campaign_status:"active",verified_at:new Date().toISOString(),updated_at:new Date().toISOString()
+    }).eq("id",campaign.id).eq("payment_status","pending");
+    if(updateError)throw updateError;
+   }
    const {data:students,error:studentsError}=await admin.from("mc_clinic_accounts")
     .select("clinic_id").eq("account_role","student").eq("account_status","active").eq("academic_level",session.academic_level).limit(2000);
    if(studentsError)throw studentsError;
@@ -98,8 +102,8 @@ Deno.serve(async(req:Request)=>{
     const rows=recipients.map((userId)=>({user_id:userId,category:"teacher",is_important:true,title:"Teacher tutorial available",body:message,
       payload:{type:"teacher_tutorial_ad",campaign_id:campaign.id,session_id:session.id,public_link_slug:session.public_link_slug,
         teacher_display_name:session.teacher_display_name,title:session.title,topic:session.topic,starts_at:session.starts_at,coin_price:session.coin_price},
-      scheduled_for:new Date().toISOString()}));
-    const {error:noticeError}=await admin.from("mc_notifications").insert(rows);
+      scheduled_for:new Date().toISOString(),idempotency_key:"tutorial-ad:"+campaign.id+":"+userId}));
+    const {error:noticeError}=await admin.from("mc_notifications").upsert(rows,{onConflict:"idempotency_key",ignoreDuplicates:true});
     if(noticeError)throw noticeError;
    }
    return reply({ok:true,activated:true,recipient_count:recipients.length,amount_minor:50000,currency:"NGN"});
