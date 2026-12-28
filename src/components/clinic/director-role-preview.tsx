@@ -181,7 +181,7 @@ export function DirectorRolePreview({ children }: { children: ReactNode }) {
         <div role="tabpanel" aria-label="Director account">
           {children}
         </div>
-      ) : null}}
+      ) : null}
     </div>
   );
 }
