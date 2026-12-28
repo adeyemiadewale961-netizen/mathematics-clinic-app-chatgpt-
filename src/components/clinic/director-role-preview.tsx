@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { BookOpen, GraduationCap, Home, Users, LockKeyhole } from "lucide-react";
+import { BookOpen, GraduationCap, Home, Users } from "lucide-react";
 import { getMyClinicStaffAccess, loadSignedInClinicPerson } from "@/lib/clinic/backend-auth";
 import { supabase } from "@/lib/auth/supabase-client";
 import { useClinic } from "@/lib/clinic/store";
@@ -181,18 +181,7 @@ export function DirectorRolePreview({ children }: { children: ReactNode }) {
         <div role="tabpanel" aria-label="Director account">
           {children}
         </div>
-      ) : (
-        <section role="tabpanel" aria-label={"Open real " + active + " account"} className="space-y-3 rounded-2xl border border-line bg-card p-4">
-          <div className="flex items-start gap-3">
-            <div className="rounded-xl bg-clinic/10 p-2 text-clinic"><LockKeyhole size={20} /></div>
-            <div>
-              <h2 className="text-lg font-bold text-navy">Ready to open the real {active} account</h2>
-              <p className="mt-1 text-sm leading-6 text-muted">Enter the Clinic ID in the box above and tap Open {active}. The member's actual profile, dashboard, lessons, records and permissions will load after secure sign-in.</p>
-            </div>
-          </div>
-          <p className="rounded-xl border border-clinic/20 bg-clinic/5 p-3 text-xs leading-5 text-muted">This waiting screen is not a preview and does not contain another person's records. It will be replaced by the real account when the Clinic ID is accepted.</p>
-        </section>
-      )}
+      ) : null}}
     </div>
   );
 }
