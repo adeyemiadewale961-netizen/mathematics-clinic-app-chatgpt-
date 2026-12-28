@@ -185,10 +185,15 @@ export function LiveTutorialClassroom({ sessionId, title, isTeacher, onLeave }: 
               formData.append("action", "upload_tutorial_recording_chunk");
               formData.append("upload_id", uploadId);
               formData.append("session_id", sessionId);
-              formData.append("offset", String(uploadedBytes));
+              const chunkOffset = uploadedBytes;
+              formData.append("offset", String(chunkOffset));
               formData.append("total", total);
               formData.append("file", new Blob([bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer], { type: mimeType }), "class-recording.webm");
               const { data: chunkResult, error: chunkError } = await supabase.functions.invoke("clinic-drive-media", { body: formData });
+              if (chunkError && Number(chunkResult?.next_offset) === chunkOffset + bytes.length) {
+                uploadedBytes = chunkOffset + bytes.length;
+                return;
+              }
               if (chunkError || chunkResult?.ok !== true) throw new Error(chunkResult?.error || "A recording chunk could not be saved to Google Drive.");
               if (chunkResult.completed) {
                 uploadedBytes = Number(total);
@@ -203,7 +208,12 @@ export function LiveTutorialClassroom({ sessionId, title, isTeacher, onLeave }: 
                 merged.set(pending); merged.set(next, pending.length); pending = merged;
                 while (pending.length > chunkSize) {
                   const chunk = pending.slice(0, chunkSize); pending = pending.slice(chunkSize);
-                  await sendChunk(chunk, "*");
+                  try { await sendChunk(chunk, "*"); }
+                  catch (cause) {
+                    const restored = new Uint8Array(chunk.length + pending.length);
+                    restored.set(chunk); restored.set(pending, chunk.length); pending = restored;
+                    throw cause;
+                  }
                   setRecordingStatus("Recording and saving to Google Drive… " + Math.round(uploadedBytes / (1024*1024)) + " MB uploaded");
                 }
               }).catch((cause) => { uploadFailure = cause instanceof Error ? cause : new Error("Recording upload failed."); setRecordingStatus("Recording upload interrupted."); setError(uploadFailure.message); });
@@ -219,7 +229,16 @@ export function LiveTutorialClassroom({ sessionId, title, isTeacher, onLeave }: 
                   recorder.stop();
                 });
                 await uploadChain;
-                if (uploadFailure) throw uploadFailure;
+                uploadFailure = null;
+                while (pending.length > chunkSize) {
+                  const chunk = pending.slice(0, chunkSize); pending = pending.slice(chunkSize);
+                  try { await sendChunk(chunk, "*"); }
+                  catch (cause) {
+                    const restored = new Uint8Array(chunk.length + pending.length);
+                    restored.set(chunk); restored.set(pending, chunk.length); pending = restored;
+                    throw cause;
+                  }
+                }
                 if (pending.length) {
                   const total = String(uploadedBytes + pending.length);
                   await sendChunk(pending, total);
