@@ -5,7 +5,7 @@ import { supabase } from "@/lib/auth/supabase-client";
 import { useClinic } from "@/lib/clinic/store";
 
 type PreviewRole = "director" | "student" | "parent" | "teacher";
-type SwitchAudit = { id: number; target_clinic_id: string; target_role: string; action: string; created_at: string };
+type SwitchAudit = { id: number; target_clinic_id: string; target_role: string; action: string; created_at: string; full_name?: string; account_status?: string };
 
 export function DirectorRolePreview({ children }: { children: ReactNode }) {
   const [allowed, setAllowed] = useState(false);
@@ -127,24 +127,7 @@ export function DirectorRolePreview({ children }: { children: ReactNode }) {
           <p className="text-xs font-semibold text-navy">Testing {actingAs.role} account: {actingAs.fullName}</p>
           <button type="button" disabled={switching} onClick={() => void returnToDirector()} className="rounded-lg bg-clinic px-3 py-2 text-xs font-bold text-white">Return to Director</button>
         </div> : null}
-        {!actingAs && active !== "director" ? <div className="mb-2 space-y-2 rounded-xl border border-clinic/20 bg-mist p-3">
-          <p className="text-xs font-semibold text-navy">Open a real {active} account</p>
-          <p className="text-[11px] leading-5 text-muted">Select the {active} tab, enter that person's Clinic ID, and open their actual Mathematics Clinic account. Their own profile, lessons, dashboard, records and role permissions will load.</p>
-          <div className="flex gap-2">
-            <input aria-label={active + " Clinic ID"} value={clinicId} onChange={(event) => setClinicId(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && clinicId.trim() && !switching) { event.preventDefault(); void switchAccount(); } }} placeholder={"Enter " + active + " Clinic ID"} autoCapitalize="characters" autoCorrect="off" enterKeyHint="go" className="min-w-0 flex-1 rounded-xl border border-line bg-card px-3 py-2 text-sm" />
-            <button type="button" disabled={switching || !clinicId.trim()} onClick={() => void switchAccount()} className="rounded-xl bg-clinic px-3 py-2 text-xs font-bold text-white disabled:opacity-50">{switching ? "Opening…" : "Open " + active}</button>
-          </div>
-        </div> : null}
         {switchError ? <p role="alert" className="mb-2 rounded-lg bg-red-500/10 p-2 text-xs text-red-700">{switchError}</p> : null}
-        {!actingAs ? <details className="mb-2 rounded-xl border border-line bg-mist px-3 py-2">
-          <summary className="cursor-pointer text-xs font-bold text-navy">Recent account-switch history ({switchAudit.length})</summary>
-          <div className="mt-2 space-y-2">
-            {switchAudit.length ? switchAudit.slice(0, 10).map((entry) => <div key={entry.id} className="flex items-center justify-between gap-3 border-t border-line pt-2 text-xs">
-              <span className="font-semibold text-navy">{entry.target_clinic_id} · {entry.target_role}</span>
-              <time className="shrink-0 text-muted">{new Date(entry.created_at).toLocaleString()}</time>
-            </div>) : <p className="pt-2 text-xs text-muted">No account switches have been recorded yet.</p>}
-          </div>
-        </details> : null}
         <div className="flex gap-1.5 overflow-x-auto overscroll-x-contain pb-1 snap-x snap-mandatory" role="tablist" aria-label="Account experience preview" style={{ WebkitOverflowScrolling: "touch" }}>
           {tabs.map((tab) => {
             const Icon = tab.icon;
@@ -164,6 +147,30 @@ export function DirectorRolePreview({ children }: { children: ReactNode }) {
             );
           })}
         </div>
+        {!actingAs && active !== "director" ? <div className="mt-3 space-y-3 rounded-xl border border-clinic/30 bg-mist p-3" role="tabpanel" aria-label={"Open " + active + " account"}>
+          <div>
+            <p className="text-sm font-bold text-navy">Open a real {active} account</p>
+            <p className="mt-1 text-xs leading-5 text-muted">Enter the Clinic ID below, or choose someone from your saved account history.</p>
+          </div>
+          <form className="flex flex-col gap-2 sm:flex-row" onSubmit={(event) => { event.preventDefault(); if (clinicId.trim() && !switching) void switchAccount(); }}>
+            <input aria-label={active + " Clinic ID"} value={clinicId} onChange={(event) => setClinicId(event.target.value)} placeholder={"Enter " + active + " Clinic ID"} autoCapitalize="characters" autoCorrect="off" enterKeyHint="go" className="min-h-12 w-full min-w-0 flex-1 rounded-xl border border-line bg-card px-3 py-3 text-base" />
+            <button type="submit" disabled={switching || !clinicId.trim()} className="min-h-12 w-full rounded-xl bg-clinic px-4 py-3 text-sm font-bold text-white disabled:opacity-50 sm:w-auto">{switching ? "Opening…" : "Open " + active}</button>
+          </form>
+          {switchError ? <p role="alert" className="rounded-lg bg-red-500/10 p-2 text-xs text-red-700">{switchError}</p> : null}
+          <details className="rounded-xl border border-line bg-card px-3 py-2" open={switchAudit.length > 0}>
+            <summary className="cursor-pointer text-sm font-bold text-navy">Previously opened accounts ({switchAudit.length})</summary>
+            <div className="mt-2 max-h-64 space-y-2 overflow-y-auto">
+              {switchAudit.length ? switchAudit.map((entry) => <button key={entry.target_clinic_id} type="button" onClick={() => { setActive(entry.target_role === "student" || entry.target_role === "parent" || entry.target_role === "teacher" ? entry.target_role : active); setClinicId(entry.target_clinic_id); setSwitchError(""); }} className="flex w-full items-center justify-between gap-2 rounded-lg border border-line bg-mist p-3 text-left">
+                <span className="min-w-0">
+                  <span className="block break-words text-sm font-bold text-navy">{entry.target_clinic_id} — {entry.full_name || "Name unavailable"}</span>
+                  <span className="mt-0.5 block text-xs capitalize text-muted">{entry.target_role}{entry.account_status === "active" ? "" : " · " + (entry.account_status || "status unknown")}</span>
+                </span>
+                <span className="shrink-0 text-xs font-semibold text-clinic">Select</span>
+              </button>) : <p className="py-2 text-xs text-muted">Accounts you successfully open will be saved here for quick access.</p>}
+            </div>
+          </details>
+        </div> : null}
+
       </section>
 
       {actingAs ? (
