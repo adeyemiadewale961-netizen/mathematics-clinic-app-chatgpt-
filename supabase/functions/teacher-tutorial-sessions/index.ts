@@ -231,8 +231,8 @@ Deno.serve(async (req: Request) => {
       }, { onConflict: "session_id,student_user_id", ignoreDuplicates: true });
       if (inviteError) throw inviteError;
       return json({ ok: true, completed: false, upcoming: now < start, title: session.title, topic: session.topic,
-        starts_at: session.starts_at, ends_at: session.ends_at, teacher_display_name: session.teacher_display_name,
-        teacher_clinic_id: session.teacher_clinic_id, access_mode: session.access_mode });
+        starts_at: session.starts_at, ends_at: session.ends_at, coin_price: session.coin_price,
+        teacher_display_name: session.teacher_display_name, teacher_clinic_id: session.teacher_clinic_id, access_mode: session.access_mode });
     }
 
     if (action === "request_level") {
