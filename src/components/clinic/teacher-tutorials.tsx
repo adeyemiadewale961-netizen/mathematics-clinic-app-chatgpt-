@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { CalendarDays, ClipboardList, Video, ShieldCheck, Users, Clock3, Coins, Share2 } from "lucide-react";
 import { LiveTutorialClassroom } from "@/components/clinic/live-tutorial-classroom";
+import { PhoneLiveStudio } from "@/components/clinic/phone-live-studio";
 import { Btn, Card, Field, Area } from "@/components/clinic/chrome";
 import { supabase } from "@/lib/auth/supabase-client";
 import { useClinic } from "@/lib/clinic/store";
@@ -26,7 +27,7 @@ const localDateTime = () => {
 
 export function TeacherTutorialsScreen() {
   const me = useClinic((state) => state.me());
-  const [tab, setTab] = useState<"schedule" | "classes" | "invited" | "guide">(me?.role === "student" || me?.role === "parent" ? "invited" : "schedule");
+  const [tab, setTab] = useState<"schedule" | "classes" | "studio" | "invited" | "guide">(me?.role === "student" || me?.role === "parent" ? "invited" : "schedule");
   const [teacher, setTeacher] = useState<{ clinicId: string; fullName: string; level: number } | null>(null);
   const [enabled, setEnabled] = useState(false);
   const [livekitReady, setLivekitReady] = useState(false);
@@ -399,9 +400,11 @@ export function TeacherTutorialsScreen() {
 
   return <div className="space-y-3">
     <div className="flex items-center gap-2"><Video className="size-6 text-clinic"/><div><h2 className="font-display text-3xl text-navy">{isTeacher ? "My Tutorials" : isParent ? "Tutorial approvals" : "Live Invited Tutorials"}</h2><p className="text-xs text-muted">{isTeacher ? "Organise a paid 60-minute live class at a time you choose." : isParent ? "Review and acknowledge your linked child’s invited teacher tutorials." : "Teacher-led third-party tutorials you have been invited to attend."}</p></div></div>
-    <div className="grid grid-cols-3 gap-1 rounded-xl bg-mist p-1">
-      {(isTeacher ? ["schedule","classes","guide"] as const : ["invited","guide"] as const).map((key) => <button key={key} type="button" onClick={() => setTab(key)} className={`rounded-lg px-1 py-2 text-xs font-semibold ${tab===key?"bg-card text-clinic shadow-sm":"text-muted"}`}>{key==="schedule"?"Schedule":key==="classes"?"My Classes":key==="invited"?"Invitations":"Guide"}</button>)}
+    <div className={`grid ${isTeacher?"grid-cols-4":"grid-cols-3"} gap-1 rounded-xl bg-mist p-1`}>
+      {(isTeacher ? ["schedule","classes","studio","guide"] as const : ["invited","guide"] as const).map((key) => <button key={key} type="button" onClick={() => setTab(key)} className={`rounded-lg px-1 py-2 text-xs font-semibold ${tab===key?"bg-card text-clinic shadow-sm":"text-muted"}`}>{key==="schedule"?"Schedule":key==="classes"?"My Classes":key==="studio"?"Studio":key==="invited"?"Invitations":"Guide"}</button>)}
     </div>
+
+    {isTeacher && tab === "studio" ? <PhoneLiveStudio teacherMode /> : null}
 
     {isTeacher && tab === "schedule" ? <Card>
       <p className="font-semibold">Schedule a 60-minute live tutorial</p>
