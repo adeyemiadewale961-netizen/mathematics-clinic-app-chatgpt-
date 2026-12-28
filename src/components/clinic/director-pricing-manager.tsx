@@ -5,7 +5,7 @@ import { supabase } from "@/lib/auth/supabase-client";
 
 type Currency = { currency_code: string; currency_name: string; minor_unit: number; enabled: boolean; provider_supported: boolean; provider_notes: string | null };
 type Service = { service_key: string; display_name: string; description: string; billing_unit: string; active: boolean };
-type Price = { id: string; service_key: string; currency_code: string; country_code: string | null; amount_minor: number; active: boolean; created_at: string };
+type Price = { id: string; service_key: string; currency_code: string; country_code: string | null; amount_minor: number; active: boolean; created_at: string };\ntype PriceSuggestion = { id: string; service_key: string; currency_code: string; country_code: string | null; suggested_amount_minor: number; base_amount_minor: number; rate_per_ngn: number; rate_as_of: string; rounding_method: string; status: string };
 type DemoTeacher = { user_id: string; clinic_id: string; display_name: string; reference_id: string; demo_assignment_status: string; approved_teaching_level: number };
 type TeacherDocument = { id: string; user_id: string; document_type: string; storage_path: string; original_filename: string; review_status: string; full_name: string; clinic_id: string };
 type PendingTeacherApplication = { user_id: string; clinic_id: string; full_name: string; qualification: string; subjects: string[]; highest_degree: string; course_of_study: string; teacher_type: string; state_of_residence: string; years_experience: number; strength_topics: string[]; weak_topics: string[]; requested_teaching_level: number; reference_id: string; cv_document_path: string | null; supporting_document_paths: string[]; application_checklist?: { gear_checklist?: Record<string, boolean> } };
@@ -20,7 +20,7 @@ const formatAmount = (amount: number, currency: string, digits: number) => new I
 export function DirectorPricingManager() {
   const [currencies, setCurrencies] = useState<Currency[]>([]);
   const [services, setServices] = useState<Service[]>([]);
-  const [prices, setPrices] = useState<Price[]>([]);
+  const [prices, setPrices] = useState<Price[]>([]);\n  const [suggestions, setSuggestions] = useState<PriceSuggestion[]>([]);
   const [tutorialsEnabled, setTutorialsEnabled] = useState(false);
   const [livekitReady, setLivekitReady] = useState(false);
   const [isGlobalDirector, setIsGlobalDirector] = useState(false);
@@ -180,6 +180,41 @@ export function DirectorPricingManager() {
     finally { setBusy(false); }
   };
 
+  const generateSuggestions = async () => {
+    setBusy(true); setMessage("");
+    try {
+      const result = await invoke("generate_price_suggestions");
+      setSuggestions(result.suggestions ?? []);
+      setMessage("Generated " + Number(result.generated ?? 0) + " draft international price suggestions. They are not active until you apply them.");
+    } catch (error) { setMessage(error instanceof Error ? error.message : "International price suggestions could not be generated."); }
+    finally { setBusy(false); }
+  };
+
+  const applySuggestion = async (item: PriceSuggestion) => {
+    const targetCurrency = currencies.find((entry) => entry.currency_code === item.currency_code);
+    if (!targetCurrency) return;
+    setBusy(true); setMessage("");
+    try {
+      await invoke("set_price", {
+        service_key:item.service_key,currency_code:item.currency_code,country_code:null,
+        amount_minor:Number(item.suggested_amount_minor),suggestion_id:item.id,
+      });
+      setSuggestions((current) => current.filter((entry) => entry.id !== item.id));
+      setMessage("Suggested " + item.currency_code + " price applied. It is saved independently and can be edited at any time.");
+      await refresh();
+    } catch (error) { setMessage(error instanceof Error ? error.message : "Suggested price could not be applied."); }
+    finally { setBusy(false); }
+  };
+
+  const dismissSuggestion = async (item: PriceSuggestion) => {
+    setBusy(true); setMessage("");
+    try {
+      await invoke("dismiss_price_suggestion", { suggestion_id:item.id });
+      setSuggestions((current) => current.filter((entry) => entry.id !== item.id));
+    } catch (error) { setMessage(error instanceof Error ? error.message : "Suggestion could not be dismissed."); }
+    finally { setBusy(false); }
+  };
+
   const save = async () => {
     const major = Number(amount);
     const minor = Math.round(major * Math.pow(10, digits));
@@ -208,6 +243,24 @@ export function DirectorPricingManager() {
       <div className="flex items-center gap-2 font-semibold text-clinic"><ShieldCheck size={15}/> Director-controlled pricing</div>
       Set each currency amount independently. A currency is not available for checkout merely because a price exists; payment-provider support must be verified and enabled separately.
     </div>
+    {isGlobalDirector ? <div className="mt-4 border-t border-line pt-3">
+      <p className="text-sm font-semibold">AI-assisted international price suggestions</p>
+      <p className="mt-1 text-xs leading-5 text-muted">Uses the Nigerian active service prices as a baseline, applies published indicative NGN reference rates, then rounds to practical local price points. Every result is a draft for your review—not an automatic live FX conversion. Applying a suggestion saves that currency price independently.</p>
+      <Btn className="mt-2 w-full" tone="paper" disabled={busy} onClick={() => void generateSuggestions()}><RefreshCw size={15}/>Generate / refresh suggested prices</Btn>
+      <p className="mt-1 text-[10px] text-muted">Reference rates dated 25 Dec 2026 · ExchangeRates.org · mid-market reference only.</p>
+      {suggestions.filter((item) => item.service_key === serviceKey).length ? <div className="mt-3 space-y-2">
+        <p className="text-xs font-semibold">Drafts for {services.find((item) => item.service_key === serviceKey)?.display_name ?? serviceKey}</p>
+        {suggestions.filter((item) => item.service_key === serviceKey).map((item) => {
+          const target = currencies.find((entry) => entry.currency_code === item.currency_code);
+          const base = currencies.find((entry) => entry.currency_code === "NGN");
+          return <div key={item.id} className="rounded-lg border border-line p-3">
+            <div className="flex items-center justify-between gap-2"><p className="text-sm font-semibold">{item.currency_code} · {target?.currency_name ?? item.currency_code}</p><p className="text-sm font-bold">{formatAmount(Number(item.suggested_amount_minor),item.currency_code,target?.minor_unit ?? 2)}</p></div>
+            <p className="mt-1 text-[11px] text-muted">Based on {formatAmount(Number(item.base_amount_minor),"NGN",base?.minor_unit ?? 2)} · rate {Number(item.rate_per_ngn).toPrecision(5)} per ₦1</p>
+            <div className="mt-2 grid grid-cols-2 gap-2"><Btn disabled={busy} onClick={() => void applySuggestion(item)}><Save size={14}/>Apply price</Btn><Btn tone="paper" disabled={busy} onClick={() => void dismissSuggestion(item)}>Dismiss</Btn></div>
+          </div>;
+        })}
+      </div> : <p className="mt-2 text-xs text-muted">{suggestions.length ? "Choose a service above to review its suggested prices." : "Generate draft prices to see suggestions for this service."}</p>}
+    </div> : null}
     {isGlobalDirector ? <div className="mt-4 border-t border-line pt-3">
       <p className="text-sm font-semibold">Payment-provider currency activation</p>
       <p className="mt-1 text-xs text-muted">The catalogue includes ISO-recognised currencies. A price alone does not enable checkout. Only activate a currency after confirming that the connected provider account supports it. No FX conversion is used.</p>
