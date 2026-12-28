@@ -81,11 +81,19 @@ export function DirectorRolePreview({ children }: { children: ReactNode }) {
         }
         const access = await getMyClinicStaffAccess();
         if (live) {
-          // Once Director access is verified, keep the shortcut mounted while
-          // the Director temporarily views another account.
+          // Keep the Director shortcut available even when the current auth
+          // session is a member account. The server-side restore record is the
+          // durable fallback if a browser refresh or token rotation invalidates
+          // the locally saved Director refresh token.
           const savedDirector = Boolean(directorSession.current || sessionStorage.getItem("mc-director-return-session-v1"));
-          if (access.isDirector || savedDirector) setAllowed(true);
-          else setAllowed(false);
+          let serverCanRestore = false;
+          if (!access.isDirector && !savedDirector) {
+            const { data: restoreStatus } = await supabase!.functions.invoke("director-account-switch", {
+              body: { action: "restore_status" },
+            });
+            serverCanRestore = Boolean(restoreStatus?.ok && restoreStatus?.can_restore);
+          }
+          setAllowed(Boolean(access.isDirector || savedDirector || serverCanRestore));
           setChecked(true);
         }
       } catch {
@@ -253,26 +261,46 @@ export function DirectorRolePreview({ children }: { children: ReactNode }) {
   };
 
   const returnToDirector = async () => {
-    if (!supabase) return;
+    if (!supabase || switching) return;
     if (!directorSession.current) {
       try {
         const raw = sessionStorage.getItem("mc-director-return-session-v1");
         if (raw) directorSession.current = JSON.parse(raw) as { access_token: string; refresh_token: string };
       } catch { sessionStorage.removeItem("mc-director-return-session-v1"); }
     }
-    if (!directorSession.current) return;
     setSwitching(true); setSwitchError("");
     try {
       memberMode.current = false;
-      const { data, error } = await supabase.auth.setSession(directorSession.current);
-      if (error) { memberMode.current = true; throw new Error("The saved Director session could not be restored. Please sign in again."); }
-      if (data.session) directorSession.current = { access_token: data.session.access_token, refresh_token: data.session.refresh_token };
+      let restoredSession: Awaited<ReturnType<typeof supabase.auth.setSession>>["data"]["session"] = null;
+      if (directorSession.current) {
+        const localRestore = await supabase.auth.setSession(directorSession.current);
+        if (!localRestore.error && localRestore.data.session) restoredSession = localRestore.data.session;
+      }
+      // The server keeps a protected Director-return record as a second path.
+      // Use it when the locally cached refresh token has expired or was rotated.
+      if (!restoredSession) {
+        const { data, error } = await supabase.functions.invoke("director-account-switch", {
+          body: { action: "restore" },
+        });
+        if (error || !data?.ok || !data.hashed_token) {
+          memberMode.current = true;
+          throw new Error(data?.error || "The Director return session could not be restored. Please sign in again.");
+        }
+        const verified = await supabase.auth.verifyOtp({ token_hash: data.hashed_token, type: "magiclink" });
+        if (verified.error || !verified.data.session) {
+          memberMode.current = true;
+          throw new Error("The secure Director return link could not be verified. Please sign in again.");
+        }
+        restoredSession = verified.data.session;
+      }
+      directorSession.current = { access_token: restoredSession.access_token, refresh_token: restoredSession.refresh_token };
       sessionStorage.removeItem("mc-director-return-session-v1");
       sessionStorage.removeItem("mc-active-preview-session-v1");
       if (directorSnapshot.current) useClinic.setState(directorSnapshot.current);
       setActingAs(null);
       setActive("director");
     } catch (error) {
+      memberMode.current = true;
       setSwitchError(error instanceof Error ? error.message : "Could not return to the Director account.");
     } finally { setSwitching(false); }
   };
@@ -404,7 +432,7 @@ export function DirectorRolePreview({ children }: { children: ReactNode }) {
           <button type="button" disabled={switching} onClick={() => void returnToDirector()} className="rounded-lg bg-clinic px-3 py-2 text-xs font-bold text-white">Return to Director</button>
         </div> : null}
         {switchError ? <p role="alert" className="mb-2 rounded-lg bg-red-500/10 p-2 text-xs text-red-700">{switchError}</p> : null}
-        <div className="flex gap-1.5 overflow-x-auto overscroll-x-contain pb-1 snap-x snap-mandatory" role="tablist" aria-label="Account experience preview" style={{ WebkitOverflowScrolling: "touch" }}>
+        {!actingAs ? <div className="flex gap-1.5 overflow-x-auto overscroll-x-contain pb-1 snap-x snap-mandatory" role="tablist" aria-label="Account experience preview" style={{ WebkitOverflowScrolling: "touch" }}>
           {tabs.map((tab) => {
             const Icon = tab.icon;
             const selected = active === tab.id;
@@ -438,7 +466,7 @@ export function DirectorRolePreview({ children }: { children: ReactNode }) {
               </button>
             );
           })}
-        </div>
+        </div> : actingAs ? <div className="mb-2 inline-flex items-center rounded-full bg-clinic/10 px-3 py-2 text-xs font-bold capitalize text-clinic" aria-label={actingAs.role + " account tab"}>{actingAs.role} account</div> : null}
         {!actingAs && active !== "director" ? <div className="mt-3 space-y-3 rounded-xl border border-clinic/30 bg-mist p-3" role="tabpanel" aria-label={"Open " + active + " account"}>
           <div>
             <p className="text-sm font-bold text-navy">Open a real {active} account</p>
