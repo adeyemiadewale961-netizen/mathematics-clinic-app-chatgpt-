@@ -218,35 +218,15 @@ export function DirectorRolePreview({ children }: { children: ReactNode }) {
           {children}
         </div>
       ) : (
-        <section role="tabpanel" className="space-y-3 rounded-2xl border border-line bg-card p-4">
+        <section role="tabpanel" aria-label={"Open real " + active + " account"} className="space-y-3 rounded-2xl border border-line bg-card p-4">
           <div className="flex items-start gap-3">
-            <div className="rounded-xl bg-clinic/10 p-2 text-clinic"><Eye size={20} /></div>
+            <div className="rounded-xl bg-clinic/10 p-2 text-clinic"><LockKeyhole size={20} /></div>
             <div>
-              <h2 className="text-lg font-bold text-navy">{ROLE_CONTENT[active].title}</h2>
-              <p className="mt-1 text-xs leading-5 text-muted">{ROLE_CONTENT[active].subtitle}</p>
+              <h2 className="text-lg font-bold text-navy">Ready to open the real {active} account</h2>
+              <p className="mt-1 text-sm leading-6 text-muted">Enter the Clinic ID in the box above and tap Open {active}. The member's actual profile, dashboard, lessons, records and permissions will load after secure sign-in.</p>
             </div>
           </div>
-          <div className="flex items-center gap-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs font-semibold text-amber-800">
-            <LockKeyhole size={15} />
-            Read-only preview. No account switching, payments, messages or changes are enabled.
-          </div>
-          <div className="grid gap-2 sm:grid-cols-2">
-            {ROLE_CONTENT[active].items.map((item) => {
-              const Icon = item.icon;
-              return (
-                <article key={item.title} className="flex gap-3 rounded-xl border border-line bg-mist p-3">
-                  <div className="mt-0.5 text-clinic"><Icon size={18} /></div>
-                  <div className="min-w-0">
-                    <h3 className="text-sm font-bold text-navy">{item.title}</h3>
-                    <p className="mt-1 text-xs leading-5 text-muted">{item.detail}</p>
-                  </div>
-                </article>
-              );
-            })}
-          </div>
-          <p className="text-[11px] leading-5 text-muted">
-            This first preview build shows the role-specific navigation and feature areas using safe descriptive content. It does not impersonate a real user or expose live student, parent or teacher records.
-          </p>
+          <p className="rounded-xl border border-clinic/20 bg-clinic/5 p-3 text-xs leading-5 text-muted">This waiting screen is not a preview and does not contain another person's records. It will be replaced by the real account when the Clinic ID is accepted.</p>
         </section>
       )}
     </div>
