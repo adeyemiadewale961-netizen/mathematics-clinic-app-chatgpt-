@@ -624,6 +624,7 @@ export function PhoneLiveStudio({ isDirector = false, teacherMode = false }: { i
         peer.ontrack=event=>{if(remoteAudioRef.current){remoteAudioRef.current.srcObject=event.streams[0]??new MediaStream([event.track]);void remoteAudioRef.current.play().catch(()=>setNotice("Tap Play programme audio to monitor the mix."));}};
         peer.onicecandidate=event=>{if(event.candidate)void ch.send({type:"broadcast",event:"studio-signal",payload:{to:"host",from:remoteId,candidate:event.candidate.toJSON()}});};
         await peer.setRemoteDescription(message.sdp);
+        for(const candidate of pendingPairIceRef.current)await peer.addIceCandidate(candidate).catch(()=>undefined); pendingPairIceRef.current=[];
         const answer=await peer.createAnswer(); await peer.setLocalDescription(answer);
         await ch.send({type:"broadcast",event:"studio-signal",payload:{to:"host",from:remoteId,sdp:peer.localDescription}});
       }
