@@ -632,6 +632,7 @@ export function Shell({ children }: { children: ReactNode }) {
                   )}
                 </button>
                 <span className="min-w-0 whitespace-nowrap text-base font-extrabold tracking-tight">Mathematics Clinic</span>
+                <div className="ml-auto shrink-0"><ThemeSwitch /></div>
               </div>
               <div className="flex items-center justify-end gap-2">
                 <button type="button" className="inline-flex size-9 items-center justify-center rounded-full border border-white/30 bg-white/10 text-white" aria-label="Search Mathematics Clinic" title="Search" onClick={() => setGlobalSearchOpen(true)}><Search className="size-5" /></button>
@@ -642,7 +643,6 @@ export function Shell({ children }: { children: ReactNode }) {
                 <button type="button" className="size-9 overflow-hidden rounded-full border border-white/40 bg-white/10" aria-label="Switch account" title="Switch account" onClick={() => setSwitcher(true)}>
                   <img src={me?.photo || logo} alt="" className="size-9 object-cover" />
                 </button>
-                <ThemeSwitch />
               </div>
             </div>
             <div className="mt-2 flex items-center gap-2">
