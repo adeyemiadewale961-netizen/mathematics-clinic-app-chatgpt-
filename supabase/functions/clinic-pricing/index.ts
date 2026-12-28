@@ -60,6 +60,86 @@ Deno.serve(async (req: Request) => {
     return reply({ ok: true, enabled });
   }
 
+  if (action === "generate_price_suggestions") {
+    if (!isDirector) return reply({ error: "Only the Global Director can generate suggested international prices." }, 403);
+    // 1 NGN in target currency; ExchangeRates.org reference table, 25 Dec 2026.
+    const rates: Record<string, number> = {
+      AED:0.00263129,AFN:0.0479802,ALL:0.060068,AMD:0.255751,ANG:0.00128251,AOA:0.664424,ARS:1.16782,
+      AUD:0.00109944,AWG:0.00128251,AZN:0.00121716,BAM:0.00130923,BBD:0.00143297,BDT:0.0895356,
+      BGN:0.00130923,BHD:0.000269398,BIF:2.15908,BMD:0.000716484,BND:0.000930784,BOB:0.00836373,
+      BRL:0.00404706,BSD:0.000716484,BTN:0.0666005,BWP:0.0104783,BYN:0.00215182,BZD:0.00143297,
+      CAD:0.00102815,CDF:1.64022,CHF:0.000618469,CLP:0.726096,CNH:0.00478776,CNY:0.00479235,
+      COP:2.45297,CRC:0.31742,CUP:0.0171956,CVE:0.0738104,CZK:0.0163997,DJF:0.127334,
+      DKK:0.00500851,DOP:0.0435019,DZD:0.100338,EGP:0.0386074,ERN:0.0107473,ETB:0.115538,
+      EUR:0.000669411,FJD:0.00166174,FKP:0.000560505,FOK:0.00500844,GBP:0.000560505,GEL:0.00185276,
+      GGP:0.000560505,GHS:0.0086365,GIP:0.000560505,GMD:0.0535969,GNF:6.40038,GTQ:0.00547852,
+      GYD:0.150129,HKD:0.00561587,HNL:0.0192152,HRK:0.00504355,HTG:0.0940196,HUF:0.244967,
+      IDR:13.2039,ILS:0.00236476,IMP:0.000560505,INR:0.0666005,IQD:1.08463,IRR:1441.13,
+      ISK:0.0909651,JEP:0.000560505,JMD:0.113346,JOD:0.000507987,JPY:0.116024,KES:0.0931117,
+      KGS:0.062658,KHR:2.92177,KID:0.00109944,KMF:0.329319,KRW:0.956285,KWD:0.000223185,
+      KYD:0.000597046,KZT:0.328681,LAK:16.0796,LBP:64.1253,LKR:0.238705,LRD:0.11531,
+      LSL:0.0127073,LYD:0.0046896,MAD:0.00737104,MDL:0.0133929,MGA:3.31286,MKD:0.0410853,
+      MMK:1.50191,MNT:2.58823,MOP:0.00578432,MRU:0.0294173,MUR:0.0339641,MVR:0.0110551,
+      MWK:1.24718,MXN:0.0142446,MYR:0.00297971,MZN:0.0457391,NAD:0.0127073,NIO:0.02634,
+      NOK:0.00712794,NPR:0.106561,NZD:0.00132901,OMR:0.000275488,PAB:0.000716484,PEN:0.00249809,
+      PGK:0.00323951,PHP:0.0459362,PKR:0.198134,PLN:0.00296223,PYG:4.4309,QAR:0.002608,
+      RON:0.00358285,RSD:0.078887,RUB:0.0590366,RWF:1.062,SAR:0.00268681,SBD:0.00588076,
+      SCR:0.0104147,SDG:0.36664,SEK:0.00751979,SGD:0.000930784,SHP:0.000560505,SLE:0.0168076,
+      SLL:16.8076,SOS:0.409261,SRD:0.0267585,SSP:4.41773,STN:0.0164001,SYP:0.0871488,
+      SZL:0.0127073,THB:0.024288,TJS:0.00663292,TMT:0.00250748,TND:0.00222597,TOP:0.00174507,
+      TRY:0.0369817,TTD:0.00484852,TVD:0.00109944,TWD:0.0236669,TZS:2.00556,UAH:0.0322233,
+      UGX:3.0644,USD:0.000716484,UYU:0.0296475,UZS:8.63177,VES:0.680103,VND:18.6199,
+      VUV:0.087956,WST:0.00203395,XAF:0.439091,XCD:0.00193451,XCG:0.00128251,XDR:0.000539656,
+      XOF:0.439091,XPF:0.0798797,YER:0.169224,ZAR:0.0127073,ZMW:0.0162221,ZWG:0.0188839,ZWL:0.0188839
+    };
+    const [baseRows, currencies] = await Promise.all([
+      admin.from("mc_service_prices").select("service_key,amount_minor").eq("currency_code","NGN").eq("active",true).is("effective_until",null),
+      admin.from("mc_currency_catalog").select("currency_code,minor_unit").neq("currency_code","NGN")
+    ]);
+    if (baseRows.error || currencies.error) return reply({ error:"Base prices or currency catalogue could not be loaded." },503);
+    const pending: Array<Record<string, unknown>> = [];
+    const roundNice = (value:number) => {
+      if (value <= 0) return 0;
+      const step = value < 1 ? 1 : value < 10 ? 1 : value < 100 ? 5 : value < 1000 ? 10 : value < 10000 ? 100 : 1000;
+      return Math.ceil(value / step) * step;
+    };
+    for (const base of baseRows.data ?? []) for (const currency of currencies.data ?? []) {
+      const rate = rates[currency.currency_code];
+      if (!rate) continue;
+      const digits = Number(currency.minor_unit ?? 2);
+      const baseMajor = Number(base.amount_minor) / 100;
+      const suggestedMajor = roundNice(baseMajor * rate);
+      pending.push({
+        service_key:base.service_key,currency_code:currency.currency_code,country_code:null,
+        suggested_amount_minor:Math.round(suggestedMajor * Math.pow(10,digits)),
+        base_amount_minor:Number(base.amount_minor),base_currency_code:"NGN",rate_per_ngn:rate,
+        rate_source:"ExchangeRates.org NGN reference table",rate_as_of:"2026-12-25",
+        rounding_method:"Indicative mid-market conversion rounded upward to a simple local price",status:"pending"
+      });
+    }
+    if (!pending.length) return reply({ ok:true,generated:0,suggestions:[] });
+    const { error: clearError } = await admin.from("mc_service_price_suggestions").delete().eq("status","pending");
+    if (clearError) return reply({ error:"Previous pending suggestions could not be refreshed." },503);
+    const { error: insertError } = await admin.from("mc_service_price_suggestions").insert(pending);
+    if (insertError) return reply({ error:"Suggested prices could not be saved: " + insertError.message },503);
+    const { data:suggestions,error } = await admin.from("mc_service_price_suggestions")
+      .select("id,service_key,currency_code,country_code,suggested_amount_minor,base_amount_minor,rate_per_ngn,rate_as_of,rounding_method,status")
+      .eq("status","pending").order("service_key").order("currency_code").limit(1000);
+    if (error) return reply({ error:"Suggestions were saved but could not be loaded." },503);
+    return reply({ ok:true,generated:pending.length,suggestions:suggestions ?? [],rate_source:"ExchangeRates.org",rate_as_of:"2026-12-25" });
+  }
+
+  if (action === "dismiss_price_suggestion") {
+    if (!isDirector) return reply({ error:"Only the Global Director can dismiss suggested prices." },403);
+    const id = String(body.suggestion_id ?? "");
+    if (!/^[0-9a-f-]{36}$/i.test(id)) return reply({ error:"Invalid price suggestion." },400);
+    const { error } = await admin.from("mc_service_price_suggestions").update({
+      status:"dismissed",reviewed_at:new Date().toISOString(),reviewed_by:actorId
+    }).eq("id",id).eq("status","pending");
+    if (error) return reply({ error:"Suggestion could not be dismissed." },503);
+    return reply({ ok:true });
+  }
+
   if (action === "resolve_price") {
     const serviceKeyValue = String(body.service_key ?? "");
     const currencyCode = String(body.currency_code ?? "").toUpperCase();
@@ -389,6 +469,10 @@ Deno.serve(async (req: Request) => {
       country_code: countryCode, old_amount_minor: previousPrice?.amount_minor ?? null, new_amount_minor: amount, details: { price_id: staged.id, previous_price_id: previousPrice?.id ?? null },
     });
     if (auditError) return reply({ error: "Price activated, but the audit record failed. Contact support before further edits." }, 503);
+    if (body.suggestion_id && /^[0-9a-f-]{36}$/i.test(String(body.suggestion_id))) {
+      await admin.from("mc_service_price_suggestions").update({ status:"applied",reviewed_at:new Date().toISOString(),reviewed_by:actorId })
+        .eq("id",String(body.suggestion_id)).eq("status","pending");
+    }
     return reply({ ok: true, price_id: staged.id });
   }
   return reply({ error: "Unknown pricing action." }, 400);
