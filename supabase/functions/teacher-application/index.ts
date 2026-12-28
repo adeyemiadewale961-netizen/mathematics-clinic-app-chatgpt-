@@ -24,9 +24,12 @@ Deno.serve(async (req: Request) => {
       .select("clinic_id").eq("user_id", user.id).maybeSingle();
     if (identityError || !identity?.clinic_id) return json({ error: "Your verified Clinic identity could not be found." }, 403);
     const { data: account, error: accountError } = await admin.from("mc_clinic_accounts")
-      .select("clinic_id,account_role,account_status,full_name").eq("clinic_id", identity.clinic_id).maybeSingle();
+      .select("clinic_id,account_role,account_status,full_name,profile_photo_drive_id").eq("clinic_id", identity.clinic_id).maybeSingle();
     if (accountError || !account || account.account_role !== "teacher" || account.account_status !== "active") {
       return json({ error: "An active teacher Clinic account is required." }, 403);
+    }
+    if (!account.profile_photo_drive_id) {
+      return json({ error: "A clear Mathematics Clinic profile photo is compulsory for teachers. Upload your photo in Profile before submitting your teacher application." }, 409);
     }
     if (body.action === "get_my_application") {
       const { data: profile, error: profileError } = await admin.from("mc_teacher_profiles")
