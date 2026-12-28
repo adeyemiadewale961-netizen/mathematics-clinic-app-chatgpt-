@@ -18,7 +18,7 @@ import {
   listClinicInvites, listCompetitions, listTeacherAssignments, registerForCompetition, reenterStateCompetition,
   reviewAssignmentSubmission, submitTeacherAssignment, createLocalCompetition,
   inviteFriendToLocalCompetition, listLocalCompetitionInvitations, respondToLocalCompetitionInvitation,
-  startLocalCompetitionPaper, answerLocalCompetitionQuestion, recordLocalCompetitionFocusEvent,
+  startLocalCompetitionPaper, answerLocalCompetitionQuestion, recordLocalCompetitionFocusEvent, listLocalCompetitionResults,
 } from "@/lib/clinic/workflows";
 import {
   loadClinicVideoClips, moderateClinicVideoClip, requestClinicVideoUpload,
@@ -110,7 +110,9 @@ export function LocalCompetitionDesk() {
   const [durationMinutes, setDurationMinutes] = useState("10");
   const [topicOptions, setTopicOptions] = useState<Array<{value:string;label:string}>>([]);
   const [availableLevels, setAvailableLevels] = useState<number[]>([]);
-  const [availableDifficultyCounts, setAvailableDifficultyCounts] = useState<Record<string,number>>({});
+  const [approvedQuestionRows, setApprovedQuestionRows] = useState<Array<{level:number;additional_levels?:number[];difficulty:string|null;topic:string;subtopic:string|null;additional_topics:string[]|null}>>([]);
+  const [resultsByCompetition, setResultsByCompetition] = useState<Record<string,Array<Record<string,unknown>>>>({});
+  const [loadingResults, setLoadingResults] = useState<string|null>(null);
   const [selectedTopicIds, setSelectedTopicIds] = useState<string[]>([]);
   const [contacts, setContacts] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
@@ -129,9 +131,17 @@ export function LocalCompetitionDesk() {
   useEffect(() => {
     let active = true;
     if (!supabase) return;
-    void supabase.from("mc_question_bank").select("level,difficulty").eq("status","approved").then(({data,error}) => { if (!active) return; if (!error) { const rows = (data ?? []) as Array<{level:number;difficulty:string|null}>; setAvailableLevels([...new Set(rows.map((row)=>Number(row.level)))].sort()); const counts:Record<string,number>={easy:0,medium:0,hard:0,mixed:rows.length}; for (const row of rows) if (row.difficulty && row.difficulty in counts) counts[row.difficulty]++; setAvailableDifficultyCounts(counts); } });
-    void supabase.from("mc_question_bank").select("topic,subtopic,additional_topics").eq("status","approved").order("topic").limit(1000)
-      .then(({data,error}) => { if (!active) return; if (error) { setMessage("Question Bank topics could not be loaded: " + error.message); return; } const options = new Map<string,string>(); for (const row of (data ?? []) as Array<{topic:string;subtopic:string|null;additional_topics:string[]|null}>) { if (row.topic) options.set("topic:"+row.topic,row.topic); if (row.subtopic) options.set("subtopic:"+row.subtopic,"↳ "+row.topic+" — "+row.subtopic); for (const extra of row.additional_topics ?? []) options.set("subtopic:"+extra,"↳ "+row.topic+" — "+extra); } setTopicOptions([...options].map(([value,label])=>({value,label}))); });
+    void supabase.from("mc_question_bank").select("level,additional_levels,difficulty,topic,subtopic,additional_topics").eq("status","approved").order("topic").limit(1000)
+      .then(({data,error}) => {
+        if (!active) return;
+        if (error) { setMessage("Approved Question Bank records could not be loaded: " + error.message); return; }
+        const rows = (data ?? []) as Array<{level:number;additional_levels?:number[];difficulty:string|null;topic:string;subtopic:string|null;additional_topics:string[]|null}>;
+        setApprovedQuestionRows(rows);
+        setAvailableLevels([...new Set(rows.flatMap((row) => [Number(row.level), ...(row.additional_levels ?? []).map(Number)]).filter((value) => [1,2,3].includes(value)))].sort());
+        const options = new Map<string,string>();
+        for (const row of rows) { if (row.topic) options.set("topic:"+row.topic,row.topic); if (row.subtopic) options.set("subtopic:"+row.subtopic,"↳ "+row.topic+" — "+row.subtopic); for (const extra of row.additional_topics ?? []) options.set("subtopic:"+extra,"↳ "+row.topic+" — "+extra); }
+        setTopicOptions([...options].map(([value,label])=>({value,label})));
+      });
     return () => { active = false; };
   }, []);
   const createRoom = async () => {
@@ -161,6 +171,12 @@ export function LocalCompetitionDesk() {
       setMessage(cause instanceof Error ? cause.message : "Friend invitation could not be sent.");
     } finally { setBusy(false); }
   };
+  const loadResults = async (competitionId: string) => {
+    setLoadingResults(competitionId); setMessage("");
+    try { const result = await listLocalCompetitionResults(competitionId); setResultsByCompetition((current) => ({ ...current, [competitionId]: result.leaderboard })); }
+    catch (cause) { setMessage(cause instanceof Error ? cause.message : "Competition results could not be loaded."); }
+    finally { setLoadingResults(null); }
+  };
   const respond = async (inviteId: string, response: "accepted" | "declined") => {
     setBusy(true); setMessage("");
     try {
@@ -174,7 +190,11 @@ export function LocalCompetitionDesk() {
   const incoming = invitations.filter((item) => item.direction === "incoming" && item.status === "pending");
   const joined = invitations.filter((item) => item.direction === "incoming" && item.status === "accepted");
   const outgoing = invitations.filter((item) => item.direction === "outgoing");
-  const availableForDifficulty = difficulty === "mixed" ? (availableDifficultyCounts.mixed ?? 0) : (availableDifficultyCounts[difficulty] ?? 0);
+  const selectedNames = selectedTopicIds.map((value) => value.startsWith("topic:") ? value.slice(6) : value.startsWith("subtopic:") ? value.slice(9) : value).map((value) => value.trim().toLocaleUpperCase());
+  const levelQuestionRows = approvedQuestionRows.filter((row) => Number(row.level) === Number(academicLevel) || (row.additional_levels ?? []).map(Number).includes(Number(academicLevel)));
+  const selectedTopicRows = selectedNames.length ? levelQuestionRows.filter((row) => [row.topic,row.subtopic,...(row.additional_topics ?? [])].filter(Boolean).some((value) => selectedNames.includes(String(value).trim().toLocaleUpperCase()))) : levelQuestionRows;
+  const availableDifficultyCounts = { easy:selectedTopicRows.filter((row)=>row.difficulty==="easy").length, medium:selectedTopicRows.filter((row)=>row.difficulty==="medium").length, hard:selectedTopicRows.filter((row)=>row.difficulty==="hard").length, mixed:selectedTopicRows.length };
+  const availableForDifficulty = availableDifficultyCounts[difficulty] ?? 0;
   if (activeCompetitionId) return <LocalCompetitionPaper competitionId={activeCompetitionId} onClose={() => { setActiveCompetitionId(null); sessionStorage.removeItem("mc-local-competition-active-id"); window.dispatchEvent(new CustomEvent("mc-competition-focus-lock", { detail: { active: false } })); void refresh(); }} />;
   return (
     <Card>
@@ -183,7 +203,7 @@ export function LocalCompetitionDesk() {
         <span className="rounded-full bg-clinic/10 px-2 py-1 text-xs font-semibold text-clinic">Anytime</span>
       </div>
       <p className="mt-1 text-sm text-muted">Create a private challenge whenever you want—even at night or midnight. Invite more than one friend using a Mathematics Clinic ID or phone number.</p>
-      <p className="rounded-lg border border-line p-2 text-xs text-muted">Question Bank readiness: approved questions currently exist only for Level 3. The other 727 Level 3 records are awaiting review; Level 1 and Level 2 questions have not yet been added. Easy difficulty is selected by default.</p>
+      <p className="rounded-lg border border-line p-2 text-xs text-muted">Live Question Bank availability: {selectedTopicIds.length ? "selected topics" : "all approved topics"} have {selectedTopicRows.length} approved questions for Level {academicLevel}. Counts update when you change the level, topics or difficulty. The server verifies that every selected question has an approved answer key before opening the room.</p>
       <Field value={title} onChange={(event) => setTitle(event.target.value)} placeholder="Competition name" aria-label="Local Competition name" />
       <label className="mt-2 block text-xs font-semibold text-muted">Academic level</label>
       <select className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-3 text-sm" value={academicLevel} onChange={(event) => setAcademicLevel(event.target.value)} aria-label="Competition academic level">
@@ -209,14 +229,14 @@ export function LocalCompetitionDesk() {
       <select className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-3 text-sm" value={questionCount} onChange={(event) => setQuestionCount(event.target.value)} aria-label="Question count">
         {[20,40,60,80,100,120,140,160,180,200].map((count) => <option key={count} value={String(count)} disabled={count > availableForDifficulty}>{count} questions · {Math.ceil(count / 20) * 10} coins if charges are enabled{count > availableForDifficulty ? " · insufficient approved questions" : ""}</option>)}
       </select>
-      <p className="text-xs text-muted">Approved questions by difficulty: Easy {availableDifficultyCounts.easy ?? 0} · Medium {availableDifficultyCounts.medium ?? 0} · Hard {availableDifficultyCounts.hard ?? 0}. Your selected topics may contain fewer.</p>
+      <p className="text-xs text-muted">Approved questions matching this level and topic selection: Easy {availableDifficultyCounts.easy} · Medium {availableDifficultyCounts.medium} · Hard {availableDifficultyCounts.hard} · Mixed {availableDifficultyCounts.mixed}.</p>
       {mode === "countdown" ? <>
         <label className="mt-2 block text-xs font-semibold text-muted">Countdown duration</label>
         <select className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-3 text-sm" value={durationMinutes} onChange={(event) => setDurationMinutes(event.target.value)} aria-label="Countdown duration">
           {[5,10,15,20,30,45,60,90,120].map((minutes) => <option key={minutes} value={String(minutes)}>{minutes} minutes</option>)}
         </select>
       </> : null}
-      <p className="mt-2 text-xs text-muted">The host pays {Math.ceil(Number(questionCount) / 20) * 10} coins to open the challenge. Each extra set of 20 questions adds 10 coins.</p>
+      <p className="mt-2 text-xs text-muted">The host pays {Math.ceil(Number(questionCount) / 20) * 10} coins to open the challenge. Each extra set of 20 questions adds 10 coins. Normal mode has no countdown; Countdown uses the selected time limit.</p>
       <Btn className="mt-2" disabled={busy || !availableLevels.includes(Number(academicLevel)) || availableForDifficulty < Number(questionCount)} onClick={() => void createRoom()}>Create Local Competition</Btn>
       {rooms.map((room) => {
         const id = String(room.id);
@@ -226,6 +246,8 @@ export function LocalCompetitionDesk() {
             <p className="font-semibold text-sm">{String(room.title ?? "Local Competition")}</p>
             <p className="mt-1 text-xs text-muted">Private friend challenge · {String(room.status)}</p>
             <Btn className="mt-2 w-full" disabled={busy} onClick={() => { sessionStorage.setItem("mc-local-competition-active-id", id); setActiveCompetitionId(id); }}>Start / resume competition paper</Btn>
+            <Btn className="mt-2 w-full" tone="ghost" disabled={loadingResults===id} onClick={() => void loadResults(id)}>{loadingResults===id ? "Loading leaderboard…" : "View participants and leaderboard"}</Btn>
+            {resultsByCompetition[id] ? <div className="mt-2 rounded-lg border border-line p-2"><p className="text-xs font-bold">Competition leaderboard</p>{resultsByCompetition[id].length ? resultsByCompetition[id].map((row,index)=><div key={String(row.user_id)} className="flex items-center justify-between gap-2 border-b border-line py-2 text-xs last:border-0"><span>{index+1}. {String(row.full_name)} · {String(row.clinic_id)}</span><strong>{String(row.score)} points</strong></div>) : <p className="mt-1 text-xs text-muted">No accepted participants yet.</p>}</div> : null}
             <Field value={contacts[id] ?? ""} onChange={(event) => setContacts((current) => ({ ...current, [id]: event.target.value }))} placeholder="Friend's phone number or Clinic ID" aria-label="Friend phone number or Clinic ID" />
             <Btn className="mt-2" disabled={busy || !(contacts[id] ?? "").trim()} onClick={() => void invite(id)}>Invite friend</Btn>
             {roomInvites.map((item) => {
@@ -242,6 +264,8 @@ export function LocalCompetitionDesk() {
           return <div key={String(item.id)} className="mt-2 rounded-xl border border-line p-3">
             <p className="text-sm font-semibold">{String(competition?.title ?? "Local Competition")}</p>
             <Btn className="mt-2 w-full" disabled={busy} onClick={() => { sessionStorage.setItem("mc-local-competition-active-id", String(item.competition_id)); setActiveCompetitionId(String(item.competition_id)); }}>Open competition paper</Btn>
+            <Btn className="mt-2 w-full" tone="ghost" disabled={loadingResults===String(item.competition_id)} onClick={() => void loadResults(String(item.competition_id))}>View leaderboard</Btn>
+            {resultsByCompetition[String(item.competition_id)] ? resultsByCompetition[String(item.competition_id)].map((row,index)=><p key={String(row.user_id)} className="mt-1 text-xs text-muted">{index+1}. {String(row.full_name)} · {String(row.score)} points</p>) : null}
           </div>;
         })}
       </div> : null}
@@ -324,7 +348,7 @@ function LocalCompetitionPaper({ competitionId, onClose }: { competitionId: stri
     <Btn className="mt-3" onClick={onClose}>Return to invitations</Btn>
   </Card>;
   return <Card>
-    <div className="mb-3 rounded-xl border border-clinic bg-clinic/10 p-3"><p className="text-sm font-bold">Competition mode is active</p><p className="mt-1 text-xs">Please do not minimize this screen or switch apps. Leaving Mathematics Clinic will be recorded and this attempt will be disqualified.</p></div><div className="flex items-center justify-between gap-2"><span className="text-xs font-semibold text-muted">Question {cursor+1} of {paper.questions.length}</span></div>
+    <div className="mb-3 rounded-xl border border-clinic bg-clinic/10 p-3"><p className="text-sm font-bold">Competition mode is active</p><p className="mt-1 text-xs">Keep the competition screen open while answering. App exits and returns are recorded for review; refreshing the page restores your saved attempt.</p></div><div className="flex items-center justify-between gap-2"><span className="text-xs font-semibold text-muted">Question {cursor+1} of {paper.questions.length}</span></div>
     {paper.attempt.deadline_at ? <p className="mt-2 text-xs text-muted">Countdown ends at {new Date(paper.attempt.deadline_at).toLocaleTimeString("en-NG",{hour:"numeric",minute:"2-digit"})}.</p> : <p className="mt-2 text-xs text-muted">Normal mode · No countdown</p>}
     <p className="mt-3 text-xs font-semibold text-clinic">{[question.exam_type,question.exam_year,question.source_question_number ? "No. "+question.source_question_number : "",question.source_part].filter(Boolean).join(" · ") || String(question.topic ?? "")}</p>
     <p className="mt-2 text-lg font-semibold">{String(question.prompt ?? "")}</p>
