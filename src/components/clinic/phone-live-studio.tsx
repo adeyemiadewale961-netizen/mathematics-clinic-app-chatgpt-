@@ -327,7 +327,7 @@ export function PhoneLiveStudio({ isDirector = false, teacherMode = false }: { i
           } else {
             ctx.fillStyle = "#fff"; ctx.textAlign = "center"; ctx.font = "26px Arial"; ctx.fillText("PHONE CAMERA PREVIEW", w/2, h/2);
           }
-          if (backgroundRef.current && stateRef.current.background !== "none") {
+          if (backgroundRef.current && stateRef.current.background !== "none" && !overlayRef.current.chromaOn) {
             ctx.save(); ctx.globalAlpha = .24; ctx.drawImage(backgroundRef.current, 0, 0, w, h); ctx.restore();
           }
           if (slideOnRef.current && slideImageRef.current) {
