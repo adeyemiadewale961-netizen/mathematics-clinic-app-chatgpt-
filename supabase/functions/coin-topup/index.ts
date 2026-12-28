@@ -41,9 +41,18 @@ Deno.serve(async(req:Request)=>{
     const {data:payerIdentity,error:payerIdentityError}=await admin.from("mc_clinic_auth_identities").select("clinic_id").eq("user_id",user.id).maybeSingle();
     if(payerIdentityError||!payerIdentity?.clinic_id)return reply({error:"Your payer identity could not be verified."},403);
     const {data:payerAccount,error:payerAccountError}=await admin.from("mc_clinic_accounts").select("account_role,account_status").eq("clinic_id",payerIdentity.clinic_id).maybeSingle();
-    if(payerAccountError||payerAccount?.account_role!=="parent"||payerAccount.account_status!=="active")return reply({error:"Only an active linked parent account can buy coins for a child."},403);
-    const {data:link,error:linkError}=await admin.from("mc_parent_child_links").select("child_clinic_id").eq("parent_clinic_id",payerIdentity.clinic_id).eq("child_clinic_id",targetClinicId).maybeSingle();
-    if(linkError||!link)return reply({error:"You can only buy coins for a child linked to your parent account."},403);
+    if(payerAccountError||!payerAccount||payerAccount.account_status!=="active")return reply({error:"Your active payer account could not be verified."},403);
+    let linked=false;
+    if(payerAccount.account_role==="parent"){
+      const {data:link,error:linkError}=await admin.from("mc_parent_child_links").select("child_clinic_id")
+        .eq("parent_clinic_id",payerIdentity.clinic_id).eq("child_clinic_id",targetClinicId).maybeSingle();
+      if(linkError)throw linkError; linked=Boolean(link);
+    }else if(payerAccount.account_role==="teacher"){
+      const {data:link,error:linkError}=await admin.from("mc_teacher_student_links").select("id")
+        .eq("teacher_clinic_id",payerIdentity.clinic_id).eq("student_clinic_id",targetClinicId).eq("status","active").maybeSingle();
+      if(linkError)throw linkError; linked=Boolean(link);
+    }
+    if(!linked)return reply({error:"You can only buy coins for a student linked to your active parent or teacher account."},403);
     const {data:targetIdentity,error:targetError}=await admin.from("mc_clinic_auth_identities").select("user_id").eq("clinic_id",targetClinicId).maybeSingle();
     if(targetError||!targetIdentity?.user_id)return reply({error:"The selected child account could not be verified."},404);
     targetUserId=targetIdentity.user_id;
