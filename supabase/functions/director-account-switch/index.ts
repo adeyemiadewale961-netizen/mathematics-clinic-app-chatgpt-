@@ -22,6 +22,14 @@ Deno.serve(async (req: Request) => {
   if (!grant) return json({ error: "Only the Global Director can switch into another account." }, 403);
   const body = await req.json().catch(() => ({})) as Record<string, unknown>;
   const action = String(body.action ?? "");
+  if (action === "restore_status") {
+    const { data: prior, error: priorError } = await admin.from("mc_director_account_switch_audit")
+      .select("id").eq("target_user_id", auth.user.id).eq("action", "switch_token_issued")
+      .gte("created_at", new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString())
+      .order("created_at", { ascending: false }).limit(1).maybeSingle();
+    if (priorError) return json({ error: "The Director return session could not be checked." }, 503);
+    return json({ ok: true, can_restore: Boolean(prior) });
+  }
   if (action === "restore") {
     // A refresh destroys the browser-only saved Director session. Allow the
     // exact account previously opened by a Director to request a one-time return.
