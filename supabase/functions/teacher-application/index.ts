@@ -30,7 +30,7 @@ Deno.serve(async (req: Request) => {
     }
     if (body.action === "get_my_application") {
       const { data: profile, error: profileError } = await admin.from("mc_teacher_profiles")
-        .select("display_name,qualification,subjects,biography,highest_degree,course_of_study,teacher_type,state_of_residence,years_experience,strength_topics,weak_topics,requested_teaching_level,approved_teaching_level,reference_id,teaches_mathematics,solve_difficult_questions_opt_in,lapel_microphone_owned,status,cv_document_path,supporting_document_paths,application_submitted_at,demo_assignment_status,demo_drive_folder_id,demo_youtube_destination,demo_assigned_at")
+        .select("display_name,qualification,subjects,biography,highest_degree,course_of_study,teacher_type,state_of_residence,years_experience,strength_topics,weak_topics,requested_teaching_level,approved_teaching_level,reference_id,teaches_mathematics,solve_difficult_questions_opt_in,lapel_microphone_owned,status,cv_document_path,supporting_document_paths,application_submitted_at,demo_assignment_status,demo_drive_folder_id,demo_youtube_destination,demo_assigned_at,application_checklist")
         .eq("user_id", user.id).maybeSingle();
       if (profileError) throw profileError;
       const { data: documents, error: documentsError } = await admin.from("mc_teacher_application_documents")
@@ -80,6 +80,13 @@ Deno.serve(async (req: Request) => {
         subjects_captured: true, requested_level_captured: true, strengths_captured: strengths.length > 0,
         weak_topics_captured: weaknesses.length > 0, qualification_captured: true,
         cv_uploaded: Boolean(existing?.cv_document_path), documents_uploaded: Boolean(existing?.supporting_document_paths?.length),
+        gear_checklist: {
+          smartphone_or_computer: (body.gear_checklist as Record<string, unknown> | undefined)?.smartphone_or_computer === true,
+          stable_internet: (body.gear_checklist as Record<string, unknown> | undefined)?.stable_internet === true,
+          camera: (body.gear_checklist as Record<string, unknown> | undefined)?.camera === true,
+          headset_or_earphones: (body.gear_checklist as Record<string, unknown> | undefined)?.headset_or_earphones === true,
+          quiet_teaching_space: (body.gear_checklist as Record<string, unknown> | undefined)?.quiet_teaching_space === true,
+        },
       },
       application_submitted_at: new Date().toISOString(), updated_at: new Date().toISOString(),
     };
