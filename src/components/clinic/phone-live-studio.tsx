@@ -247,7 +247,6 @@ export function PhoneLiveStudio({ isDirector = false, teacherMode = false }: { i
       lastSpeechAtRef.current = performance.now();
       speechActiveRef.current = false;
       if (videoRef.current) { videoRef.current.srcObject = stream; await videoRef.current.play(); }
-      const actualVideo = stream.getVideoTracks()[0]?.getSettings();
       if (canvasRef.current) {
         canvasRef.current.width = outputOrientation === "landscape" ? 1280 : 720;
         canvasRef.current.height = outputOrientation === "landscape" ? 720 : 1280;
