@@ -69,6 +69,8 @@ export type PhonePinRegistration = {
   guardian_phone?: string;
 };
 
+export type GoogleClinicRegistration = Omit<PhonePinRegistration, "pin">;
+
 /**
  * Exchanges a one-time token returned only after the server has created or
  * verified a phone+PIN account. The PIN itself is never used as an Auth password.
@@ -141,6 +143,24 @@ export async function registerClinicWithPhonePin(
   }
   const session = await establishPhonePinSession(data.access_token, data.refresh_token);
   return session.ok ? { ok: true, clinic_id: data.clinic_id } : session;
+}
+
+/** Creates a new Clinic account under the already-verified Google identity. Phone is optional. */
+export async function registerClinicWithGoogle(input: GoogleClinicRegistration): Promise<ClinicAuthResult> {
+  if (!supabase) return { ok: false, error: "Secure sign-in is not configured." };
+  const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+  if (sessionError || !sessionData.session) return { ok: false, error: "Choose your Google account before continuing." };
+  const { data, error } = await supabase.functions.invoke("clinic-phone-register", {
+    body: {
+      ...input,
+      email: "",
+      google_create: true,
+    },
+  });
+  if (error || data?.ok !== true || typeof data?.clinic_id !== "string") {
+    return { ok: false, error: typeof data?.error === "string" ? data.error : "Google registration could not be completed. Please check your details and try again." };
+  }
+  return { ok: true, clinic_id: data.clinic_id };
 }
 
 /** Verifies a phone+PIN on the server and exchanges a one-time token for a session. */
@@ -268,20 +288,30 @@ export async function cancelParentCoinRequest(requestId: string) {
  * Starts Google OAuth only. A Google session alone does not grant Clinic access;
  * the user must still pass verifyClinicPinAndEnroll before loading the account.
  */
-export async function beginClinicGoogleSignIn(): Promise<ClinicAuthResult> {
+export async function beginClinicGoogleSignIn(purpose: "signin" | "signup" = "signin"): Promise<ClinicAuthResult> {
   if (!supabase) return { ok: false, error: "Secure sign-in is not configured." };
+
+  try {
+    if (purpose === "signup") localStorage.setItem("mc-google-signup-pending", "1");
+    else localStorage.removeItem("mc-google-signup-pending");
+  } catch { /* The default sign-in path still remains secure if storage is unavailable. */ }
 
   const redirectTo =
     import.meta.env.VITE_SUPABASE_AUTH_REDIRECT_URL?.trim() ||
     new URL(import.meta.env.BASE_URL, window.location.href).toString();
   const { error } = await supabase.auth.signInWithOAuth({
     provider: "google",
-    options: { redirectTo },
+    options: {
+      redirectTo,
+      queryParams: { prompt: "select_account" },
+    },
   });
-  if (error) return { ok: false, error: "Google sign-in could not be started. Please try again." };
+  if (error) {
+    try { localStorage.removeItem("mc-google-signup-pending"); } catch { /* no-op */ }
+    return { ok: false, error: "Google sign-in could not be started. Please try again." };
+  }
   return { ok: true };
 }
-
 /** Verifies the four-digit PIN on the server and enrolls this authenticated device. */
 export async function verifyClinicPinAndEnroll(
   clinicId: string,
