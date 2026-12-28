@@ -217,7 +217,11 @@ export function LiveTutorialClassroom({ sessionId, title, isTeacher, onLeave }: 
             };
             recorder.onerror = () => { setError("The browser reported a recording error."); };
             recorder.start(5000);
-            setRecordingStatus("Recording the teacher and student classroom and saving it to Google Drive…");
+            const warnBeforeClose = (event: BeforeUnloadEvent) => {
+              if (recorder.state !== "inactive") { event.preventDefault(); event.returnValue = ""; }
+            };
+            window.addEventListener("beforeunload", warnBeforeClose);
+            setRecordingStatus("Recording the teacher and student classroom and saving it to Google Drive. Keep this screen open until it is saved.");
             finishRecordingRef.current = () => {
               if (recordingFinish) return recordingFinish;
               recordingFinish = (async () => {
@@ -242,6 +246,7 @@ export function LiveTutorialClassroom({ sessionId, title, isTeacher, onLeave }: 
                   pending = new Uint8Array(0);
                 } else if (uploadedBytes === 0) throw new Error("The classroom ended before any recording data was captured.");
                 cancelAnimationFrame(canvasFrame);
+                window.removeEventListener("beforeunload", warnBeforeClose);
                 canvasStream.getTracks().forEach((track) => track.stop());
                 setRecordingStatus("Recording saved securely in the Mathematics Clinic Google Drive.");
               })().catch((cause) => {
