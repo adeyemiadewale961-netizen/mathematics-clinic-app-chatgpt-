@@ -161,7 +161,7 @@ export function DirectorRolePreview({ children }: { children: ReactNode }) {
                 type="button"
                 role="tab"
                 aria-selected={selected}
-                onClick={() => { if (tab.id === "director" && actingAs) { void returnToDirector(); } else setActive(tab.id); }}
+                onClick={() => { if (actingAs) { if (tab.id === "director") void returnToDirector(); else setActive(actingAs.role); } else setActive(tab.id); }}
                 className={`flex min-h-14 min-w-[76px] shrink-0 snap-start flex-col items-center justify-center gap-1 rounded-xl px-2 py-2 text-xs font-bold transition ${selected ? "bg-clinic text-white shadow" : "border border-line bg-mist text-ink"}`}
               >
                 <Icon size={17} />
@@ -172,16 +172,14 @@ export function DirectorRolePreview({ children }: { children: ReactNode }) {
         </div>
       </section>
 
-      {active === "director" && !actingAs ? (
+      {actingAs ? (
+        <div role="tabpanel" aria-label={actingAs.role + " account"}>
+          {children}
+        </div>
+      ) : active === "director" ? (
         <div role="tabpanel" aria-label="Director account">
           {children}
         </div>
-      ) : actingAs ? (
-        <section role="tabpanel" className="rounded-2xl border border-clinic/30 bg-card p-4">
-          <p className="text-sm font-bold text-navy">You are using the real {actingAs.role} account.</p>
-          <p className="mt-1 text-xs text-muted">The normal Mathematics Clinic screens and navigation below are now running under {actingAs.fullName}’s authenticated account.</p>
-          <button type="button" disabled={switching} onClick={() => void returnToDirector()} className="mt-3 rounded-xl bg-clinic px-4 py-2 text-sm font-bold text-white">Return to Global Director</button>
-        </section>
       ) : (
         <section role="tabpanel" className="space-y-3 rounded-2xl border border-line bg-card p-4">
           <div className="flex items-start gap-3">
