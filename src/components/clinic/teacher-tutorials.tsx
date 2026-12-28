@@ -73,6 +73,13 @@ export function TeacherTutorialsScreen() {
     return data;
   }, []);
 
+  const invokePromotion = useCallback(async (action: string, extra: Record<string, unknown> = {}) => {
+    if (!supabase) throw new Error("Secure Mathematics Clinic connection is unavailable.");
+    const { data, error } = await supabase.functions.invoke("tutorial-ad-promotion", { body: { action, ...extra } });
+    if (error || !data?.ok) throw new Error(data?.error || "Tutorial promotion could not be completed.");
+    return data;
+  }, []);
+
   const refresh = useCallback(async () => {
     if (isTeacher) {
       const portal = await invoke("portal");
@@ -95,6 +102,21 @@ export function TeacherTutorialsScreen() {
     if (!isTeacher && !isStudent && !isParent) return;
     void refresh().catch((error) => setMessage(error instanceof Error ? error.message : "Tutorials could not load."));
   }, [me?.id, isTeacher, isStudent, isParent, refresh]);
+
+  useEffect(() => {
+    if (!isTeacher) return;
+    const params = new URLSearchParams(window.location.search);
+    const reference = params.get("tutorial_ad");
+    if (!reference) return;
+    setBusy(true);
+    void invokePromotion("verify", { reference })
+      .then((result) => setMessage(result.activated ? "Your ₦500 tutorial promotion is now active. Matching students will receive an in-app pop-up." : "Your promotion is already active."))
+      .catch((error) => setMessage(error instanceof Error ? error.message : "Promotion payment verification failed."))
+      .finally(() => {
+        setBusy(false); params.delete("tutorial_ad"); const query=params.toString();
+        window.history.replaceState({}, "", window.location.pathname + (query ? "?" + query : "") + window.location.hash);
+      });
+  }, [isTeacher, invokePromotion]);
 
   useEffect(() => {
     if (!isStudent && !isParent) return;
@@ -279,6 +301,14 @@ export function TeacherTutorialsScreen() {
     finally { setBusy(false); }
   };
 
+  const promoteClass = async (sessionId: string) => {
+    setBusy(true); setMessage("");
+    try {
+      const result = await invokePromotion("initialize", { session_id: sessionId, return_url: window.location.origin + window.location.pathname });
+      window.location.assign(result.authorization_url);
+    } catch (error) { setMessage(error instanceof Error ? error.message : "Promotion checkout could not start."); setBusy(false); }
+  };
+
   const acceptTutorial = async (sessionId: string) => {
     setBusy(true); setMessage("");
     try { const result = await invoke("accept_tutorial", { session_id: sessionId }); setMessage(result.message ?? "Tutorial accepted and purchased coins deducted."); await refresh(); }
@@ -372,6 +402,8 @@ export function TeacherTutorialsScreen() {
           <p className="text-xs font-semibold">Reusable public class link</p>
           <p className="mt-1 break-all text-xs text-clinic">{window.location.origin + window.location.pathname + "?tutorial_public=" + encodeURIComponent(item.public_link_slug) + "&teacher=" + encodeURIComponent(item.teacher_display_name ?? "Teacher") + "&title=" + encodeURIComponent(item.title) + "&topic=" + encodeURIComponent(item.topic) + "&at=" + encodeURIComponent(item.starts_at)}</p>
           <div className="mt-2 flex flex-wrap gap-3"><button type="button" className="text-xs font-semibold text-clinic underline" onClick={() => void sharePublicClass(item)}><Share2 className="mr-1 inline size-3"/>Share class link</button><button type="button" className="text-xs font-semibold text-clinic underline" onClick={() => void navigator.clipboard?.writeText(publicUrl(item))}>Copy public link</button></div>
+          <Btn className="mt-3 w-full" tone="paper" disabled={busy || item.session_status==="completed"} onClick={() => void promoteClass(item.id)}><Coins className="size-4"/>Promote to matching students · ₦500</Btn>
+          <p className="mt-1 text-[11px] text-muted">One paid promotion sends a student pop-up and an in-app notification to active students in this class level. Promotion is optional and separate from your class fee.</p>
         </div> : null}
         {(invitesBySession[item.id]??[]).map((invite) => <div key={invite.student_user_id ?? invite.student_clinic_id} className="mt-2 flex items-center justify-between gap-2 rounded-lg bg-mist p-2 text-xs">
           <span>{invite.student_clinic_id} · {invite.invite_status}</span>
