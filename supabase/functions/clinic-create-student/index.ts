@@ -30,7 +30,7 @@ Deno.serve(async(req:Request)=>{
  const gender=b.gender,year=Number(b.birth_year),month=Number(b.birth_month),day=Number(b.birth_day),level=Number(b.academic_level);
  const country=typeof b.country==="string"?b.country.trim():"",state=typeof b.state==="string"?b.state.trim():"";
  const track=b.academic_track===""||b.academic_track==null?null:b.academic_track;
- const dob=new Date(Date.UTC(year,month-1,day)),now=new Date();let age=now.getUTCFullYear()-year;if(now.getUTCMonth()+1<month||(now.getUTCMonth()+1===month&&now.getUTCDate()<day))age--;
+ const dob=new Date(Date.UTC(year,month-1,day)),now=new Date();let age=now.getUTCFullYear()-year;if(now.getUTCMonth()+1<month||(now.getUTCMonth()+1===month&&now.getUTCDate()<day))age--;const registryAge=2026-year;
  const validDob=Number.isInteger(year)&&Number.isInteger(month)&&Number.isInteger(day)&&year>=1900&&year<=now.getUTCFullYear()&&month>=1&&month<=12&&day>=1&&day<=31&&dob.getUTCFullYear()===year&&dob.getUTCMonth()+1===month&&dob.getUTCDate()===day;
  if(fullName.length<2||fullName.length>160||phone.length<8||phone.length>15||!/^\d{4}$/.test(pin)||!["Male","Female"].includes(String(gender))||!validDob||age<5||age>99||![1,2,3].includes(level)||country.length<2||country.length>100||(level===3&&!["Science","Commercial","Arts"].includes(String(track)))||(level!==3&&track!==null))return json({error:"Complete the student's name, phone, four-digit PIN, date of birth, gender, country and academic level correctly."},400);
  if(b.terms_accepted!==true)return json({error:"The student Terms, Privacy and Payments policies must be accepted before account creation."},400);
@@ -49,7 +49,7 @@ Deno.serve(async(req:Request)=>{
  const rollback=async()=>{await admin.auth.admin.deleteUser(created.user.id);};
  try{
   const hash=await bcrypt.hash(pin,12);
-  const {data:account,error:accountError}=await admin.rpc("mc_register_phone_pin_account_with_track",{p_user_id:created.user.id,p_role:"student",p_full_name:fullName,p_phone:phone,p_email:null,p_gender:gender,p_salutation:null,p_age:age,p_birth_year:year,p_birth_day:day,p_birth_month:month,p_academic_level:level,p_academic_track:track,p_state:state||null,p_country:country,p_pin_hash:hash});
+  const {data:account,error:accountError}=await admin.rpc("mc_register_phone_pin_account_with_track",{p_user_id:created.user.id,p_role:"student",p_full_name:fullName,p_phone:phone,p_email:null,p_gender:gender,p_salutation:null,p_age:registryAge,p_birth_year:year,p_birth_day:day,p_birth_month:month,p_academic_level:level,p_academic_track:track,p_state:state||null,p_country:country,p_pin_hash:hash});
   if(accountError||account?.ok!==true||typeof account.clinic_id!=="string")throw new Error("Student account record could not be saved.");
   clinicId=account.clinic_id;
   const {error:passwordError}=await admin.auth.admin.updateUserById(created.user.id,{password:await authPassword(clinicId)});
