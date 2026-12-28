@@ -37,7 +37,10 @@ export function DirectorRolePreview({ children }: { children: ReactNode }) {
   useEffect(() => {
     const unsubscribe = useClinic.subscribe((state) => {
       if (memberMode.current) memberSnapshot.current = state;
-      else if (savedMember) directorSnapshot.current = state;
+      else if (savedMember) {
+        directorSnapshot.current = state;
+        if (state.activeTab !== directorTab) setDirectorTab(state.activeTab);
+      }
     });
     return unsubscribe;
   }, [savedMember]);
@@ -100,6 +103,7 @@ export function DirectorRolePreview({ children }: { children: ReactNode }) {
       // loading fails, restore the saved Director session so the next attempt works.
       if (targetSessionEstablished && directorSession.current) {
         const restored = await supabase.auth.setSession(directorSession.current);
+        memberMode.current = false;
         if (restored.error) {
           message += " Your Director session could not be restored automatically; please sign in again.";
         }
@@ -232,7 +236,7 @@ export function DirectorRolePreview({ children }: { children: ReactNode }) {
                 type="button"
                 role="tab"
                 aria-selected={selected}
-                onClick={() => { if (actingAs) { if (tab.id === "director") void returnToDirector(); else setActive(actingAs.role); } else { setActive(tab.id); setClinicId(""); setSwitchError(""); } }}
+                onClick={() => { if (actingAs) { if (tab.id === "director") void returnToDirector(); else setActive(actingAs.role); } else if (savedMember && tab.id === savedMember.role) { void reopenMember("home"); } else { setActive(tab.id); setClinicId(""); setSwitchError(""); } }}
                 className={`flex min-h-14 min-w-[76px] shrink-0 snap-start flex-col items-center justify-center gap-1 rounded-xl px-2 py-2 text-xs font-bold transition ${selected ? "bg-clinic text-white shadow" : "border border-line bg-mist text-ink"}`}
               >
                 <Icon size={17} />
