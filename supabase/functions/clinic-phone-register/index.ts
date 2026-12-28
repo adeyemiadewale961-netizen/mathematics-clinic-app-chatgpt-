@@ -77,7 +77,7 @@ Deno.serve(async (request: Request) => {
   const directorCreate = body.director_create === true;
   if (directorCreate) {
     const authorization = request.headers.get("Authorization") || "";
-    const token = authorization.replace(/^Bearer\\s+/i, "");
+    const token = authorization.replace(/^Bearer\s+/i, "");
     if (!token) return json({ error: "Director sign-in is required to create accounts." }, 401);
     const { data: actor, error: actorError } = await admin.auth.getUser(token);
     if (actorError || !actor.user) return json({ error: "Your Director session has expired. Sign in again." }, 401);
