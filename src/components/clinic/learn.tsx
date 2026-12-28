@@ -36,6 +36,7 @@ import { TeacherHub } from "@/components/clinic/teacher-hub";
 import { loadClinicLiveBroadcast, saveClinicLiveBroadcast, watchClinicLiveBroadcast, clinicYoutubeVideoId, type ClinicLiveAudience, type ClinicLiveBroadcast } from "@/lib/clinic/live-broadcast";
 import { listClinicNotifications } from "@/lib/clinic/workflows";
 import { PhoneLiveViewer } from "@/components/clinic/phone-live-studio";
+import { compactId } from "@/lib/clinic/cloud";
 
 
 export function LiveScreen() {
@@ -239,9 +240,15 @@ function HomeDashboard() {
 
   return (
     <div className="space-y-2.5">
-      <div className="flex items-center justify-between px-1" aria-label={roleLabel}>
-        <p className="text-xs font-extrabold uppercase tracking-wide text-clinic">{roleLabel}</p>
-        <p className="text-[10px] font-semibold text-muted">Mathematics Clinic</p>
+      <div className="flex items-center justify-between gap-3 rounded-2xl border border-clinic/25 bg-card px-4 py-3" aria-label={roleLabel + " Clinic account number"}>
+        <div className="min-w-0">
+          <p className="text-[10px] font-extrabold uppercase tracking-wide text-muted">Clinic account number</p>
+          <p className="mt-1 truncate text-xl font-black tracking-wider text-clinic">{compactId(me.id)}</p>
+        </div>
+        <div className="flex shrink-0 flex-col items-end gap-1">
+          <span className="rounded-full bg-mist px-3 py-1 text-[10px] font-extrabold uppercase tracking-wide text-ink">{roleLabel}</span>
+          <button type="button" className="text-[11px] font-semibold text-muted underline underline-offset-2" onClick={() => { void navigator.clipboard?.writeText(compactId(me.id)); }}>Copy number</button>
+        </div>
       </div>
       {recallTarget ? (
         <div className="rounded-2xl border border-clinic/40 bg-card px-4 py-3" onTouchStart={(event) => { recallTouchStart.current = event.touches[0]?.clientX ?? null; }} onTouchEnd={(event) => { const start = recallTouchStart.current; const end = event.changedTouches[0]?.clientX; if (start !== null && end !== undefined && Math.abs(end - start) > 65) dismissRecall(); recallTouchStart.current = null; }}>
