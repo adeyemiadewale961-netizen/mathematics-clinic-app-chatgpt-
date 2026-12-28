@@ -27,6 +27,7 @@ export function LiveTutorialClassroom({ sessionId, title, isTeacher, onLeave }: 
     let audioDestination: MediaStreamAudioDestinationNode | null = null;
     const audioTrackIds = new Set<string>();
     let canvasFrame = 0;
+    let recordingFinish: Promise<void> | null = null;
 
     const attach = (track: any, participant: any) => {
       if (!stageRef.current || !sdk) return;
@@ -210,21 +211,28 @@ export function LiveTutorialClassroom({ sessionId, title, isTeacher, onLeave }: 
             recorder.onerror = () => { setError("The browser reported a recording error."); };
             recorder.start(5000);
             setRecordingStatus("Recording the teacher and student classroom and saving it to Google Drive…");
-            finishRecordingRef.current = async () => {
-              if (recorder.state !== "inactive") await new Promise<void>((resolve) => {
-                recorder.addEventListener("stop", () => resolve(), { once: true });
-                recorder.stop();
+            finishRecordingRef.current = () => {
+              if (recordingFinish) return recordingFinish;
+              recordingFinish = (async () => {
+                if (recorder.state !== "inactive") await new Promise<void>((resolve) => {
+                  recorder.addEventListener("stop", () => resolve(), { once: true });
+                  recorder.stop();
+                });
+                await uploadChain;
+                if (uploadFailure) throw uploadFailure;
+                if (pending.length) {
+                  const total = String(uploadedBytes + pending.length);
+                  await sendChunk(pending, total);
+                  pending = new Uint8Array(0);
+                } else if (uploadedBytes === 0) throw new Error("The classroom ended before any recording data was captured.");
+                cancelAnimationFrame(canvasFrame);
+                canvasStream.getTracks().forEach((track) => track.stop());
+                setRecordingStatus("Recording saved securely in the Mathematics Clinic Google Drive.");
+              })().catch((cause) => {
+                recordingFinish = null;
+                throw cause;
               });
-              await uploadChain;
-              if (uploadFailure) throw uploadFailure;
-              if (pending.length) {
-                const total = String(uploadedBytes + pending.length);
-                await sendChunk(pending, total);
-                pending = new Uint8Array(0);
-              } else if (uploadedBytes === 0) throw new Error("The classroom ended before any recording data was captured.");
-              cancelAnimationFrame(canvasFrame);
-              canvasStream.getTracks().forEach((track) => track.stop());
-              setRecordingStatus("Recording saved securely in the Mathematics Clinic Google Drive.");
+              return recordingFinish;
             };
             setStatus("You are live. Your class is being recorded automatically.");
           } catch (recordError) {
