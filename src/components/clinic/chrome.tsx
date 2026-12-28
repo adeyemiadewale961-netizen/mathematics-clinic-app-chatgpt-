@@ -616,7 +616,7 @@ export function Shell({ children }: { children: ReactNode }) {
         }
       >
         <div className="mx-auto flex min-h-dvh max-w-3xl flex-col bg-paper">
-          <style>{`@keyframes mc-progress-blink { 0%, 49% { background-color: #2563eb; color: #ffffff; } 50%, 100% { background-color: transparent; color: inherit; } } .mc-progress-blink { animation: mc-progress-blink 1s steps(1,end) infinite; } @keyframes mc-notification-blink { 0%, 49% { color: #ffffff; background-color: #c62828; box-shadow: 0 0 0 3px rgba(255,255,255,.22); } 50%, 100% { color: #ffffff; background-color: rgba(255,255,255,.12); box-shadow: none; } } .mc-notification-blink { animation: mc-notification-blink .9s steps(1,end) infinite; }`}</style>
+          <style>{`@keyframes mc-progress-blink { 0%, 49% { background-color: #2563eb; color: #ffffff; } 50%, 100% { background-color: transparent; color: inherit; } } .mc-progress-blink { animation: mc-progress-blink 1s steps(1,end) infinite; }`}</style>
           {!competitionFocusLock ? <header className="sticky top-0 z-20 border-b border-line bg-bar px-3 pt-2 pb-2 text-white">
             <div className="flex flex-col gap-2">
               <div className="flex min-w-0 items-center gap-2">
@@ -635,7 +635,7 @@ export function Shell({ children }: { children: ReactNode }) {
               </div>
               <div className="flex items-center justify-end gap-2">
                 <button type="button" className="inline-flex size-9 items-center justify-center rounded-full border border-white/30 bg-white/10 text-white" aria-label="Search Mathematics Clinic" title="Search" onClick={() => setGlobalSearchOpen(true)}><Search className="size-5" /></button>
-                <button type="button" className={`relative inline-flex size-9 items-center justify-center rounded-full border ${activeTab === "notifications" ? "border-white bg-white text-red-700 shadow-sm" : unreadNotificationCount > 0 ? "border-white/30 text-white mc-notification-blink" : "border-white/30 bg-white/10 text-white"}`} aria-label={unreadNotificationCount > 0 ? `Notifications, ${unreadNotificationCount} unread` : "Notifications"} title="Notifications" onClick={() => push({ name: "notifications" })}>
+                <button type="button" className={`relative inline-flex size-9 items-center justify-center rounded-full border ${activeTab === "notifications" ? "border-white bg-white text-red-700 shadow-sm" : unreadNotificationCount > 0 ? "border-red-400 bg-red-600 text-white" : "border-white/30 bg-white/10 text-white"}`} aria-label={unreadNotificationCount > 0 ? `Notifications, ${unreadNotificationCount} unread` : "Notifications"} title="Notifications" onClick={() => push({ name: "notifications" })}>
                   <Bell className="size-5" />
                   {unreadNotificationCount > 0 ? <span className="absolute -right-1 -top-1 min-w-4 rounded-full bg-white px-1 text-center text-[9px] font-black leading-4 text-red-700">{unreadNotificationCount > 99 ? "99+" : unreadNotificationCount}</span> : null}
                 </button>
@@ -849,7 +849,7 @@ export function Shell({ children }: { children: ReactNode }) {
                 <button
                   key={tab.id}
                   data-tab-id={tab.id}
-                  className={`mc-taskbar-item flex min-h-11 min-w-[72px] shrink-0 flex-col items-center justify-center rounded-2xl px-2 text-xs font-bold ${tab.id === "notifications" && unreadNotificationCount > 0 ? "mc-notification-blink" : tab.id === "chat" && unreadChatCount > 0 ? "mc-notification-blink" : tab.id === "progress" && progressReminder ? "mc-progress-blink" : on ? (theme === "soft" ? "bg-clinic text-[#07111f] ring-2 ring-white/70 shadow-md" : "bg-navy text-paper shadow-md") : (theme === "soft" ? "bg-transparent text-ink/70" : "bg-transparent text-ink")}`}
+                  className={`mc-taskbar-item flex min-h-11 min-w-[72px] shrink-0 flex-col items-center justify-center rounded-2xl px-2 text-xs font-bold ${tab.id === "progress" && progressReminder ? "mc-progress-blink" : on ? (theme === "soft" ? "bg-clinic text-[#07111f] ring-2 ring-white/70 shadow-md" : "bg-navy text-paper shadow-md") : tab.id === "notifications" && unreadNotificationCount > 0 || tab.id === "chat" && unreadChatCount > 0 ? "bg-red-50 text-red-700" : (theme === "soft" ? "bg-transparent text-ink/70" : "bg-transparent text-ink")}`}
                   onClick={() => { setTab(tab.id); setTabFocused(false); setTabsPickerOpen(false); }}
                   aria-label={tab.label}
                 >
