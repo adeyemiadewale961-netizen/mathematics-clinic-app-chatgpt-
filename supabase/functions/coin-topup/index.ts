@@ -73,6 +73,10 @@ Deno.serve(async(req:Request)=>{
     if(!linked)return reply({error:"You can only buy coins for a student linked to your active parent or teacher account."},403);
     const {data:targetIdentity,error:targetError}=await admin.from("mc_clinic_auth_identities").select("user_id").eq("clinic_id",targetClinicId).maybeSingle();
     if(targetError||!targetIdentity?.user_id)return reply({error:"The selected child account could not be verified."},404);
+    const {data:targetAccount,error:targetAccountError}=await admin.from("mc_clinic_accounts")
+      .select("account_role,account_status").eq("clinic_id",targetClinicId).maybeSingle();
+    if(targetAccountError||targetAccount?.account_role!=="student"||targetAccount.account_status!=="active")
+      return reply({error:"Only an active student account can receive a coin top-up."},409);
     targetUserId=targetIdentity.user_id;
    }
    const requestId=crypto.randomUUID();
