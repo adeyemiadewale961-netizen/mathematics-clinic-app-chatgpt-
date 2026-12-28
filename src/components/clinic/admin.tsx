@@ -153,7 +153,7 @@ function LiveBroadcastControl() {
   };
   return <Card>
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <h3 className="font-semibold">OBS direct stream · YouTube Live</h3>
+      <h3 className="font-semibold">OBS or phone encoder · YouTube Live</h3>
       <span className={`rounded-full px-2 py-1 text-[10px] font-bold ${isLive?"bg-red-100 text-red-700 dark:bg-red-950 dark:text-red-200":"bg-mist text-muted"}`}>{isLive?"LIVE":"NOT LIVE"}</span>
     </div>
     <p className="mt-1 text-xs text-muted">OBS sends video directly to YouTube over the internet. No finished video file is saved to this phone. Stream keys are encrypted in the backend and shown only to the Global Director.</p>
@@ -193,7 +193,7 @@ function LiveBroadcastControl() {
       <p className="font-bold">{selectedSession.title}</p><p className="text-xs text-muted">{selectedSession.status.toUpperCase()} · {new Date(selectedSession.scheduled_at).toLocaleString("en-NG",{timeZone:"Africa/Lagos"})}</p>
       {ingestionAddress?<div><label className="text-xs font-semibold">RTMP server address</label><div className="flex gap-2"><Field value={ingestionAddress} readOnly aria-label="RTMP server address"/><Btn tone="ghost" onClick={()=>void copy(ingestionAddress,"RTMP address")}>Copy</Btn></div></div>:null}
       {streamKey?<div><label className="text-xs font-semibold">Private stream key · Director only</label><div className="flex gap-2"><Field value={streamKey} readOnly aria-label="Private YouTube stream key"/><Btn tone="ghost" onClick={()=>void copy(streamKey,"Stream key")}>Copy</Btn></div></div>:<Btn tone="ghost" disabled={saving} onClick={()=>void revealKey(selectedSession)}>Reveal stream key</Btn>}
-      <p className="text-[11px] text-muted">In OBS open Settings → Stream, choose Service: Custom, paste this RTMP server into Server and the private key into Stream Key, then Apply. Start Streaming in OBS first; return here and press Start broadcast. Visibility is selected above in Mathematics Clinic, not in OBS.</p>
+      <div className="rounded-lg bg-mist p-3 text-[11px] leading-5 text-muted"><strong className="text-ink">Using OBS on a laptop:</strong> Open Settings → Stream, choose Service: Custom, paste the RTMP address into Server and the private key into Stream Key. Start Streaming in OBS first, then return here and press Start broadcast.<br/><br/><strong className="text-ink">Using a phone:</strong> Open an RTMP-compatible mobile streaming/encoder app, choose Custom RTMP, paste this server address and private stream key, and start the camera stream. Return to Mathematics Clinic and press Start broadcast after YouTube detects the incoming stream. Keep the key private. This uses the phone's encoder app; it is not the same as the in-app phone studio recorder.</div>
       <div className="flex flex-wrap gap-2">
         <Btn disabled={saving||selectedSession.status==="live"} onClick={()=>void transition("live")}>Start broadcast</Btn>
         <Btn tone="miss" disabled={saving||selectedSession.status!=="live"} onClick={()=>void transition("complete")}>End broadcast</Btn>
