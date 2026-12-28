@@ -11,7 +11,9 @@ const source = await readFile(
 test("Google OAuth does not by itself grant Clinic account access", () => {
   assert.match(source, /signInWithOAuth\(\{[\s\S]*provider: "google"/);
   assert.match(source, /VITE_SUPABASE_AUTH_REDIRECT_URL/);
-  assert.match(source, /the user must still pass verifyClinicPinAndEnroll/);
+  assert.match(source, /prompt: "select_account"/);
+  assert.match(source, /registerClinicWithGoogle/);
+  assert.match(source, /verifyClinicPinAndEnroll/);
   assert.doesNotMatch(source, /sessionUserId|enterDesk\(/);
 });
 
