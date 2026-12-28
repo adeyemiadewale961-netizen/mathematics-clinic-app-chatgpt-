@@ -331,6 +331,12 @@ Deno.serve(async (req: Request) => {
     const saved=await uploaded.json().catch(()=>null) as {id?:string;name?:string;mimeType?:string;size?:string;webViewLink?:string}|null;
     if(!saved?.id)return json({error:"Google Drive did not confirm the final recording file."},502);
     const fileSize=Number(saved.size??(total==="*"?end+1:Number(total)));
+    const token=await driveToken(admin);
+    const permission=await fetch("https://www.googleapis.com/drive/v3/files/"+encodeURIComponent(saved.id)+"/permissions",{
+      method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},
+      body:JSON.stringify({type:"anyone",role:"reader"})
+    });
+    if(!permission.ok)return json({error:"The recording reached Google Drive, but public class-link viewing permission could not be enabled. The file has been kept safely."},502);
     const {error:completeError}=await admin.from("mc_teacher_tutorial_recording_uploads").update({
       uploaded_bytes:fileSize,file_size_bytes:fileSize,drive_file_id:saved.id,status:"stored",updated_at:new Date().toISOString()
     }).eq("id",uploadId).eq("status","uploading");
