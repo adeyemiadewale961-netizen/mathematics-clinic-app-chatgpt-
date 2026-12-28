@@ -98,7 +98,7 @@ Deno.serve(async(req:Request)=>{
    if(folder.id!==null||folder.metadata!==null)continue;
    const {data:files}=await storage.list(folder.name,{limit:1000});
    for(const file of files??[]){
-    const match=file.name.match(/^(MCA\\d+|MCS\\d+|MCT\\d+)\\.(?:jpg|jpeg|png|webp)$/i);
+    const match=file.name.match(/^(MCA\d+|MCS\d+|MCT\d+)\.(?:jpg|jpeg|png|webp)$/i);
     if(match)photoPaths.set(match[1].toUpperCase(),folder.name+"/"+file.name);
    }
   }
