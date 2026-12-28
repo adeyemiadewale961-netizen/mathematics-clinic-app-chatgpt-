@@ -430,6 +430,20 @@ export function Shell({ children }: { children: ReactNode }) {
   }, [me?.id, me?.fullName, me?.photo]);
 
   useEffect(() => {
+    const onCreated = (event: Event) => {
+      const account = (event as CustomEvent<{id?:string;fullName?:string;photo?:string;role?:string}>).detail;
+      if (!account?.id || !account.fullName) return;
+      setKnownAccounts((current) => {
+        const next = [{ id: account.id!, fullName: account.fullName!, photo: account.photo || "", role: account.role || "student" }, ...current.filter((item) => item.id !== account.id)];
+        try { localStorage.setItem("mc-remembered-accounts-v1", JSON.stringify(next)); } catch { /* Keep the in-memory switch option for this session. */ }
+        return next;
+      });
+    };
+    window.addEventListener("mc-account-created", onCreated);
+    return () => window.removeEventListener("mc-account-created", onCreated);
+  }, []);
+
+  useEffect(() => {
     document.documentElement.dataset.theme = theme;
     document.documentElement.dataset.size = textSize;
   }, [theme, textSize]);
