@@ -323,7 +323,8 @@ export function LiveTutorialClassroom({ sessionId, title, isTeacher, onLeave }: 
     setBusy(true); setError("");
     try {
       const packet = new TextEncoder().encode(JSON.stringify({ target, enabled }));
-      const sdk = await import(/* @vite-ignore */ "https://esm.sh/livekit-client@2.26.3?bundle");
+      const sdkUrl = "https://esm.sh/livekit-client@2.26.3?bundle";
+      const sdk = await import(/* @vite-ignore */ sdkUrl);
       await room.localParticipant.publishData(packet, sdk.DataPacket_Kind.RELIABLE, {
         topic: "clinic-mic-control",
         ...(target === "*" ? {} : { destinationIdentities: [target] }),
@@ -334,7 +335,9 @@ export function LiveTutorialClassroom({ sessionId, title, isTeacher, onLeave }: 
   };
 
   const refreshComments = async () => {
-    const { data, error: invokeError } = await supabase.functions.invoke("teacher-tutorial-sessions", {
+    const client = supabase;
+    if (!client) { setCommentError("Mathematics Clinic is not connected."); return; }
+    const { data, error: invokeError } = await client.functions.invoke("teacher-tutorial-sessions", {
       body: { action: "tutorial_comments", op: "list", session_id: sessionId },
     });
     if (invokeError || data?.ok !== true) { setCommentError(data?.error || invokeError?.message || "Comments could not be loaded."); return; }
@@ -345,8 +348,10 @@ export function LiveTutorialClassroom({ sessionId, title, isTeacher, onLeave }: 
 
   useEffect(() => {
     let active = true;
+    const client = supabase;
+    if (!client) { setCommentError("Mathematics Clinic is not connected."); return () => { active = false; }; }
     const load = async () => {
-      const { data, error: invokeError } = await supabase.functions.invoke("teacher-tutorial-sessions", {
+      const { data, error: invokeError } = await client.functions.invoke("teacher-tutorial-sessions", {
         body: { action: "tutorial_comments", op: "list", session_id: sessionId },
       });
       if (!active) return;
@@ -361,9 +366,11 @@ export function LiveTutorialClassroom({ sessionId, title, isTeacher, onLeave }: 
   }, [sessionId]);
 
   const changeCommentMode = async (mode: "open"|"read_only"|"hidden") => {
+    const client = supabase;
+    if (!client) { setCommentError("Mathematics Clinic is not connected."); return; }
     setCommentBusy(true); setCommentError("");
     try {
-      const { data, error: invokeError } = await supabase.functions.invoke("teacher-tutorial-sessions", {
+      const { data, error: invokeError } = await client.functions.invoke("teacher-tutorial-sessions", {
         body: { action: "tutorial_comments", op: "settings", session_id: sessionId, mode },
       });
       if (invokeError || data?.ok !== true) throw new Error(data?.error || invokeError?.message || "Comment settings could not be saved.");
@@ -373,10 +380,11 @@ export function LiveTutorialClassroom({ sessionId, title, isTeacher, onLeave }: 
   };
 
   const postComment = async () => {
-    if (!commentDraft.trim()) return;
+    const client = supabase;
+    if (!client || !commentDraft.trim()) return;
     setCommentBusy(true); setCommentError("");
     try {
-      const { data, error: invokeError } = await supabase.functions.invoke("teacher-tutorial-sessions", {
+      const { data, error: invokeError } = await client.functions.invoke("teacher-tutorial-sessions", {
         body: { action: "tutorial_comments", op: "post", session_id: sessionId, message: commentDraft.trim() },
       });
       if (invokeError || data?.ok !== true) throw new Error(data?.error || invokeError?.message || "Comment could not be posted.");
@@ -386,9 +394,11 @@ export function LiveTutorialClassroom({ sessionId, title, isTeacher, onLeave }: 
   };
 
   const deleteComment = async (commentId: string) => {
+    const client = supabase;
+    if (!client) { setCommentError("Mathematics Clinic is not connected."); return; }
     setCommentBusy(true);
     try {
-      const { data, error: invokeError } = await supabase.functions.invoke("teacher-tutorial-sessions", {
+      const { data, error: invokeError } = await client.functions.invoke("teacher-tutorial-sessions", {
         body: { action: "tutorial_comments", op: "delete", session_id: sessionId, comment_id: commentId },
       });
       if (invokeError || data?.ok !== true) throw new Error(data?.error || invokeError?.message || "Comment could not be removed.");
