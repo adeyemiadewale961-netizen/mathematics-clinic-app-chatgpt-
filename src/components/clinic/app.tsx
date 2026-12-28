@@ -135,6 +135,15 @@ function ClinicApp({ passwordRecovery, onPasswordRecoveryComplete }: { passwordR
     })();
     return () => { active = false; };
   }, [userId]);
+  useEffect(() => {
+    if (!userId) return;
+    const params = new URLSearchParams(window.location.search);
+    if (!params.has("tutorial_invite")) return;
+    const state = useClinic.getState();
+    const stack = state.stacks[state.activeTab] ?? [];
+    const current = stack[stack.length - 1];
+    if (current?.name !== "teacher-tutorials") push({ name: "teacher-tutorials" });
+  }, [userId, push]);
   const hub = useClinic((s) => s.hubOpen);
   const locked = useClinic((s) => s.locked);
   const push = useClinic((s) => s.push);
