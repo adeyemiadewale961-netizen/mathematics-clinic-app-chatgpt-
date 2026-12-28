@@ -17,7 +17,8 @@ export function DirectorRolePreview({ children }: { children: ReactNode }) {
   const [switchError, setSwitchError] = useState("");
   const [switchAudit, setSwitchAudit] = useState<SwitchAudit[]>([]);
   const [actingAs, setActingAs] = useState<{ clinicId: string; fullName: string; role: PreviewRole } | null>(null);
-  const [savedMember, setSavedMember] = useState<{ clinicId: string; fullName: string; role: PreviewRole } | null>(null);
+  const [savedMembers, setSavedMembers] = useState<Partial<Record<"student" | "parent" | "teacher", { clinicId: string; fullName: string; role: PreviewRole }>>>({});
+  const memberSessions = useRef<Partial<Record<"student" | "parent" | "teacher", { session: { access_token: string; refresh_token: string }; snapshot: ReturnType<typeof useClinic.getState> }>>>({});
   const directorSession = useRef<{ access_token: string; refresh_token: string } | null>(null);
   const directorSnapshot = useRef<ReturnType<typeof useClinic.getState> | null>(null);
   const memberSnapshot = useRef<ReturnType<typeof useClinic.getState> | null>(null);
@@ -43,7 +44,7 @@ export function DirectorRolePreview({ children }: { children: ReactNode }) {
       }
     });
     return unsubscribe;
-  }, [savedMember]);
+  }, [savedMembers]);
 
   useEffect(() => {
     if (!allowed || actingAs || !supabase) return;
@@ -92,7 +93,9 @@ export function DirectorRolePreview({ children }: { children: ReactNode }) {
       const role = person.role === "student" || person.role === "parent" || person.role === "teacher" ? person.role : "director";
       applyPerson(person);
       setActingAs({ clinicId: person.id, fullName: person.fullName, role });
-      setSavedMember({ clinicId: person.id, fullName: person.fullName, role });
+      const { data: memberAuth } = await supabase.auth.getSession();
+      if (memberAuth.session) memberSessions.current[role] = { session: { access_token: memberAuth.session.access_token, refresh_token: memberAuth.session.refresh_token }, snapshot: useClinic.getState() };
+      setSavedMembers((current) => ({ ...current, [role]: { clinicId: person.id, fullName: person.fullName, role } }));
       setActive(role);
       setClinicId("");
       setDirectorTab(directorSnapshot.current?.activeTab ?? "home");
@@ -128,28 +131,27 @@ export function DirectorRolePreview({ children }: { children: ReactNode }) {
     } finally { setSwitching(false); }
   };
 
-  const reopenMember = async (tab: TabId = "home") => {
-    if (!supabase || !savedMember || !directorSession.current) return;
+  const reopenMember = async (role: "student" | "parent" | "teacher", tab: TabId = "home") => {
+    if (!supabase || !directorSession.current) return;
+    const cached = memberSessions.current[role];
+    const personInfo = savedMembers[role];
+    if (!cached || !personInfo) { setActive(role); setClinicId(""); return; }
     setSwitching(true); setSwitchError("");
     try {
-      memberMode.current = false;
-      const { data: directorAuth, error: restored } = await supabase.auth.setSession(directorSession.current);
-      if (restored) throw new Error("The Director session could not be restored to reopen the selected member.");
-      if (directorAuth.session) directorSession.current = { access_token: directorAuth.session.access_token, refresh_token: directorAuth.session.refresh_token };
-      const { data, error } = await supabase.functions.invoke("director-account-switch", { body: { action: "resume_target", clinic_id: savedMember.clinicId } });
-      if (error || !data?.ok || !data.hashed_token) throw new Error(data?.error || "The saved member account could not be reopened.");
-      const verified = await supabase.auth.verifyOtp({ token_hash: data.hashed_token, type: "magiclink" });
-      if (verified.error) throw new Error("The member's secure session could not be verified.");
+      const { data, error } = await supabase.auth.setSession(cached.session);
+      if (error || !data.session) throw new Error("The saved " + role + " session could not be restored. Open the account again using its Clinic ID.");
+      cached.session = { access_token: data.session.access_token, refresh_token: data.session.refresh_token };
       memberMode.current = true;
       const person = await loadSignedInClinicPerson();
-      if (memberSnapshot.current) useClinic.setState(memberSnapshot.current);
-      else applyPerson(person);
-      useClinic.setState({ sessionUserId: person.id, activeTab: tab });
-      setActingAs(savedMember);
-      setActive(savedMember.role);
+      useClinic.setState({ ...cached.snapshot, people: [...cached.snapshot.people.filter((item) => item.id !== person.id), person], sessionUserId: person.id, activeTab: tab });
+      memberSnapshot.current = useClinic.getState();
+      setActingAs({ clinicId: person.id, fullName: person.fullName, role });
+      setActive(role);
     } catch (error) {
       setSwitchError(error instanceof Error ? error.message : "Could not reopen the member account.");
-      if (directorSession.current) { await supabase.auth.setSession(directorSession.current); memberMode.current = false; }
+      await supabase.auth.setSession(directorSession.current);
+      memberMode.current = false; setActingAs(null); setActive("director");
+      if (directorSnapshot.current) useClinic.setState(directorSnapshot.current);
     } finally { setSwitching(false); }
   };
 
@@ -169,7 +171,10 @@ export function DirectorRolePreview({ children }: { children: ReactNode }) {
       if (actingAs) {
         useClinic.setState({ activeTab: tab });
         memberSnapshot.current = useClinic.getState();
-      } else void reopenMember(tab);
+        if (supabase && actingAs.role !== "director") void supabase.auth.getSession().then(({ data }) => {
+          if (data.session) memberSessions.current[actingAs.role] = { session: { access_token: data.session.access_token, refresh_token: data.session.refresh_token }, snapshot: useClinic.getState() };
+        });
+      } else if (active === "student" || active === "parent" || active === "teacher") void reopenMember(active, tab);
     };
     window.addEventListener("mc-director-nav-select", onDirectorTab);
     window.addEventListener("mc-member-nav-select", onMemberTab);
@@ -236,7 +241,23 @@ export function DirectorRolePreview({ children }: { children: ReactNode }) {
                 type="button"
                 role="tab"
                 aria-selected={selected}
-                onClick={() => { if (actingAs) { if (tab.id === "director") void returnToDirector(); else setActive(actingAs.role); } else if (savedMember && tab.id === savedMember.role) { void reopenMember("home"); } else { setActive(tab.id); setClinicId(""); setSwitchError(""); } }}
+                onClick={() => {
+                  if (tab.id === "director") { if (actingAs) void returnToDirector(); else { setActive("director"); setClinicId(""); } }
+                  else if (actingAs && tab.id !== actingAs.role) {
+                    const currentRole = actingAs.role;
+                    if (supabase && currentRole !== "director") void supabase.auth.getSession().then(({ data }) => {
+                      if (data.session) memberSessions.current[currentRole] = { session: { access_token: data.session.access_token, refresh_token: data.session.refresh_token }, snapshot: useClinic.getState() };
+                    });
+                    void returnToDirector().then(() => {
+                      if (tab.id === "student" || tab.id === "parent" || tab.id === "teacher") {
+                        if (savedMembers[tab.id]) void reopenMember(tab.id);
+                        else { setActive(tab.id); setClinicId(""); }
+                      }
+                    });
+                  } else if (actingAs && tab.id === actingAs.role) return;
+                  else if ((tab.id === "student" || tab.id === "parent" || tab.id === "teacher") && savedMembers[tab.id]) void reopenMember(tab.id);
+                  else { setActive(tab.id); setClinicId(""); setSwitchError(""); }
+                }}
                 className={`flex min-h-14 min-w-[76px] shrink-0 snap-start flex-col items-center justify-center gap-1 rounded-xl px-2 py-2 text-xs font-bold transition ${selected ? "bg-clinic text-white shadow" : "border border-line bg-mist text-ink"}`}
               >
                 <Icon size={17} />
@@ -280,11 +301,11 @@ export function DirectorRolePreview({ children }: { children: ReactNode }) {
           {children}
         </div>
       ) : null}
-      {memberSnapshot.current ? <div className="fixed inset-x-0 bottom-0 z-[70] pb-[env(safe-area-inset-bottom)]">
-        {renderNav("member", actingAs ? memberTab : memberSnapshot.current.activeTab)}
-        {renderNav("director", actingAs ? directorTab : directorTab)}
+      {actingAs ? <div className="fixed inset-x-0 bottom-0 z-[70] pb-[env(safe-area-inset-bottom)]">
+        {renderNav("member", memberTab)}
+        {renderNav("director", directorTab)}
       </div> : null}
-      {memberSnapshot.current ? <div className="h-28" aria-hidden="true" /> : null}
+      {actingAs ? <div className="h-28" aria-hidden="true" /> : null}
     </div>
   );
 }
