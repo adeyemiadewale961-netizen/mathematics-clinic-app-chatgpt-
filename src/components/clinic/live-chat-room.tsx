@@ -79,7 +79,7 @@ export function LiveChatRoom({ conversationId, title, onLeave }: Props) {
       }catch(cause){if(!cancelled){setError(cause instanceof Error?cause.message:"Could not join the live video room.");setStatus("Live video connection failed.");}}
     };
     void connect();
-    return()=>{cancelled=true;roomRef.current=null;try{room?.removeAllListeners?.();void room?.disconnect?.();}catch{}for(const node of elements.current.values())node.remove();elements.current.clear();};
+    return()=>{cancelled=true;roomRef.current=null;try{room?.removeAllListeners?.();void room?.disconnect?.();}catch{/* Room cleanup must not prevent DOM cleanup. */}for(const node of elements.current.values())node.remove();elements.current.clear();};
   },[conversationId]);
 
   const toggleCamera=async()=>{
