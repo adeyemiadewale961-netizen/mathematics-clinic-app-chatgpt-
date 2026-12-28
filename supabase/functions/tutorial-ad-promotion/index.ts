@@ -105,7 +105,7 @@ Deno.serve(async(req:Request)=>{
       scheduled_for:new Date().toISOString(),idempotency_key:"tutorial-ad:"+campaign.id+":"+userId}));
     const {error:noticeError}=await admin.from("mc_notifications").upsert(rows,{onConflict:"idempotency_key",ignoreDuplicates:true});
     if(noticeError)throw noticeError;
-    try { await fetch(url+"/functions/v1/onesignal-dispatch",{method:"POST",headers:{apikey:service}}); } catch { /* In-app notifications remain available if push delivery is offline. */ }
+    try { await fetch(url+"/functions/v1/onesignal-dispatch",{method:"POST",headers:{apikey:service,Authorization:"Bearer "+service}}); } catch { /* In-app notifications remain available if push delivery is offline. */ }
    }
    return reply({ok:true,activated:true,already_active,recipient_count:recipients.length,amount_minor:50000,currency:"NGN"});
   }
