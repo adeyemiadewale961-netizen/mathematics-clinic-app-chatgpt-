@@ -6,6 +6,7 @@ import { useClinic } from "@/lib/clinic/store";
 import { DirectorPricingManager } from "@/components/clinic/director-pricing-manager";
 
 type PreviewRole = "director" | "student" | "parent" | "teacher";
+type SwitchAudit = { id: number; target_clinic_id: string; target_role: string; action: string; created_at: string };
 
 const ROLE_CONTENT: Record<Exclude<PreviewRole, "director">, {
   title: string;
@@ -56,6 +57,7 @@ export function DirectorRolePreview({ children }: { children: ReactNode }) {
   const [clinicId, setClinicId] = useState("");
   const [switching, setSwitching] = useState(false);
   const [switchError, setSwitchError] = useState("");
+  const [switchAudit, setSwitchAudit] = useState<SwitchAudit[]>([]);
   const [actingAs, setActingAs] = useState<{ clinicId: string; fullName: string; role: PreviewRole } | null>(null);
   const directorSession = useRef<{ access_token: string; refresh_token: string } | null>(null);
 
@@ -67,6 +69,15 @@ export function DirectorRolePreview({ children }: { children: ReactNode }) {
       .finally(() => { if (live) setChecked(true); });
     return () => { live = false; };
   }, []);
+
+  useEffect(() => {
+    if (!allowed || actingAs || !supabase) return;
+    let active = true;
+    void supabase.functions.invoke("director-account-switch", { body: { action: "audit" } })
+      .then(({ data, error }) => { if (active && !error && data?.ok) setSwitchAudit((data.audit ?? []) as SwitchAudit[]); })
+      .catch(() => undefined);
+    return () => { active = false; };
+  }, [allowed, actingAs]);
 
   const applyPerson = (person: Awaited<ReturnType<typeof loadSignedInClinicPerson>>) => {
     useClinic.setState((state) => ({
@@ -151,6 +162,15 @@ export function DirectorRolePreview({ children }: { children: ReactNode }) {
           <button type="button" disabled={switching || !clinicId.trim()} onClick={() => void switchAccount()} className="rounded-xl bg-clinic px-3 py-2 text-xs font-bold text-white disabled:opacity-50">{switching ? "Opening…" : "Switch account"}</button>
         </div> : null}
         {switchError ? <p role="alert" className="mb-2 rounded-lg bg-red-500/10 p-2 text-xs text-red-700">{switchError}</p> : null}
+        {!actingAs ? <details className="mb-2 rounded-xl border border-line bg-mist px-3 py-2">
+          <summary className="cursor-pointer text-xs font-bold text-navy">Recent account-switch history ({switchAudit.length})</summary>
+          <div className="mt-2 space-y-2">
+            {switchAudit.length ? switchAudit.slice(0, 10).map((entry) => <div key={entry.id} className="flex items-center justify-between gap-3 border-t border-line pt-2 text-xs">
+              <span className="font-semibold text-navy">{entry.target_clinic_id} · {entry.target_role}</span>
+              <time className="shrink-0 text-muted">{new Date(entry.created_at).toLocaleString()}</time>
+            </div>) : <p className="pt-2 text-xs text-muted">No account switches have been recorded yet.</p>}
+          </div>
+        </details> : null}
         <div className="flex gap-1.5 overflow-x-auto overscroll-x-contain pb-1 snap-x snap-mandatory" role="tablist" aria-label="Account experience preview" style={{ WebkitOverflowScrolling: "touch" }}>
           {tabs.map((tab) => {
             const Icon = tab.icon;
