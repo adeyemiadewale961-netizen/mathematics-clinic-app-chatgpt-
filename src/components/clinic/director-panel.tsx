@@ -41,14 +41,6 @@ function DirectorFeaturePlan(){
   finally{setBusy(false);}
  },[invoke]);
  useEffect(()=>{void refresh();},[refresh]);
- useEffect(()=>{
-  if(tab!=="people")return;
-  let active=true;setDirectoryLoading(true);
-  void invoke("accounts_directory").then(d=>{if(active)setDirectory(Array.isArray(d.accounts)?d.accounts:[]);})
-   .catch(e=>{if(active)setError(e instanceof Error?e.message:"People profiles could not be loaded.");})
-   .finally(()=>{if(active)setDirectoryLoading(false);});
-  return()=>{active=false;};
- },[tab,invoke]);
  const saveTier=async(key:string,tier:"free"|"pro")=>{
   setBusy(true);setError("");setNotice("");
   try{await invoke("set_feature_tier",{feature_key:key,access_tier:tier});setNotice("Feature tier saved and recorded in the Director audit.");}
@@ -202,6 +194,14 @@ export function DirectorControlPanel(){
  const invoke=useCallback(async(action:string,extra:Record<string,unknown>={})=>{if(!supabase)throw new Error("Secure Director service unavailable.");const {data,error}=await supabase.functions.invoke("director-control",{body:{action,...extra}});if(error)throw new Error(error.message);if(data?.error)throw new Error(data.error);return data;},[]);
  const refresh=useCallback(async()=>{setLoading(true);setError("");try{const d=await invoke("overview");setBranches(d.branches||[]);setStaff(d.staff||[]);setSettings(d.settings||{});setAudit(d.audit||[]);const coin=d.finance?.coin_settings||{},practice=d.finance?.practice_settings||{},coinControls=d.finance?.coin_controls||{};setCoinChargingEnabled(Boolean(coinControls.charges_enabled));setLessonRewardsEnabled(Boolean(coinControls.lesson_watch_rewards_enabled));setLessonRewardRate(String(coinControls.lesson_watch_coins_per_hour??0));setCompetitions(d.competitions||[]);setFinanceDraft({points_required_per_conversion:String(coin.points_required_per_conversion??1000),coins_per_conversion:String(coin.coins_per_conversion??50),practice_enabled:Boolean(practice.enabled),practice_coin_cost:String(practice.coin_cost??4),practice_question_count:String(practice.question_count??10),practice_daily_limit:practice.daily_limit==null?"":String(practice.daily_limit)});}catch(e){setError(e instanceof Error?e.message:"Unable to load Director records.");}finally{setLoading(false);}},[invoke]);
  useEffect(()=>{void refresh();},[refresh]);
+ useEffect(()=>{
+  if(tab!=="people")return;
+  let active=true;setDirectoryLoading(true);
+  void invoke("accounts_directory").then(d=>{if(active)setDirectory(Array.isArray(d.accounts)?d.accounts:[]);})
+   .catch(e=>{if(active)setError(e instanceof Error?e.message:"People profiles could not be loaded.");})
+   .finally(()=>{if(active)setDirectoryLoading(false);});
+  return()=>{active=false;};
+ },[tab,invoke]);
  useEffect(()=>{if(tab!=="permissions"||loading)return;let cancelled=false;void invoke("admin_permissions").then(d=>{if(!cancelled){setPermissionCatalog(d.permissions||[]);setPermissionGrants(d.grants||[]);}}).catch(e=>{if(!cancelled)setError(e instanceof Error?e.message:"Unable to load department permissions.");});return()=>{cancelled=true;};},[tab,loading,invoke]);
  const run=async(work:()=>Promise<unknown>,message:string)=>{setSaving(true);setError("");setNotice("");try{await work();setNotice(message);await refresh();}catch(e){setError(e instanceof Error?e.message:"Operation failed.");}finally{setSaving(false);}};
  const tabs: [Tab,string][] = ([["people","Students, parents & teachers"],["branches","Branches"],["staff","Staff & roles"],["permissions","Department permissions"],["settings","App controls"],["finance","Finance"],["pro","Free / Pro plan"],["payroll","Payroll"],["competitions","Competitions"],["lessons","Lessons"],["questionBank","Question Bank"],["featureAccess","Relationships & feature access"],["audit","Audit history"],["security","Security & recovery"],["ai","Director AI"],["story","Story Studio"],["multiplication","Multiplication table"],["holiday","Holiday"]] as [Tab,string][]).sort((a,b)=>a[1].localeCompare(b[1]));
