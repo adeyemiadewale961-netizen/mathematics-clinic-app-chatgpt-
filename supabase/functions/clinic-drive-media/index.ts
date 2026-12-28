@@ -261,6 +261,34 @@ Deno.serve(async (req: Request) => {
     }
   }
 
+  if (action === "get_public_teacher_photo") {
+    const slug = String(body.public_link_slug ?? "").trim();
+    if (!/^[A-Za-z0-9_-]{20,80}$/.test(slug)) return json({ error: "This public class link is invalid." }, 400);
+    const { data: session, error: sessionError } = await admin.from("mc_teacher_tutorial_sessions")
+      .select("teacher_clinic_id,access_mode,payment_status").eq("public_link_slug", slug).maybeSingle();
+    if (sessionError || !session || session.access_mode !== "public" || session.payment_status !== "paid") {
+      return json({ error: "Public class teacher profile is unavailable." }, 404);
+    }
+    const { data: teacher, error: teacherError } = await admin.from("mc_clinic_accounts")
+      .select("profile_photo_drive_id,account_role,account_status").eq("clinic_id", session.teacher_clinic_id).maybeSingle();
+    if (teacherError || !teacher || teacher.account_role !== "teacher" || teacher.account_status !== "active" || !teacher.profile_photo_drive_id) {
+      return json({ error: "This teacher has not uploaded a profile picture." }, 404);
+    }
+    try {
+      const token = await driveToken(admin);
+      const imageResponse = await fetch("https://www.googleapis.com/drive/v3/files/" + encodeURIComponent(teacher.profile_photo_drive_id) + "?alt=media", {
+        headers: { Authorization: "Bearer " + token },
+      });
+      if (!imageResponse.ok || !imageResponse.body) return json({ error: "The teacher profile picture could not be retrieved." }, 404);
+      return new Response(imageResponse.body, {
+        headers: { ...corsHeaders, "Content-Type": imageResponse.headers.get("Content-Type") ?? "image/jpeg",
+          "Cache-Control": "public, max-age=300", "X-Content-Type-Options": "nosniff" },
+      });
+    } catch (error) {
+      return json({ error: error instanceof Error ? error.message : "Teacher profile picture retrieval failed." }, 503);
+    }
+  }
+
   if (action === "get_profile_photo") {
     const { data: identity, error: identityError } = await admin.from("mc_clinic_auth_identities")
       .select("clinic_id").eq("user_id", user.id).maybeSingle();
