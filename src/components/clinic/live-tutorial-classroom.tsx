@@ -36,6 +36,8 @@ export function LiveTutorialClassroom({ sessionId, title, isTeacher, onLeave }: 
     const audioTrackIds = new Set<string>();
     let canvasFrame = 0;
     let recordingFinish: Promise<void> | null = null;
+    let safetyFrameTimer: number | null = null;
+    let safetyAudioRecorder: MediaRecorder | null = null;
 
     const attach = (track: any, participant: any) => {
       if (!stageRef.current || !sdk) return;
@@ -144,6 +146,56 @@ export function LiveTutorialClassroom({ sessionId, title, isTeacher, onLeave }: 
         if (cancelled) { await room.disconnect(); return; }
         setConnected(true);
         refreshPeople();
+        if (isTeacher && audioDestination && typeof MediaRecorder !== "undefined") {
+          try {
+            const audioMime = ["audio/webm;codecs=opus", "audio/webm", "audio/ogg"].find((type) => MediaRecorder.isTypeSupported(type));
+            if (audioMime) {
+              safetyAudioRecorder = new MediaRecorder(audioDestination.stream, { mimeType: audioMime, audioBitsPerSecond: 32000 });
+              safetyAudioRecorder.ondataavailable = async (event) => {
+                if (!event.data.size || cancelled) return;
+                try {
+                  const bytes = new Uint8Array(await event.data.arrayBuffer());
+                  let binary = "";
+                  for (let offset = 0; offset < bytes.length; offset += 0x8000) binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
+                  const { data: moderation, error: moderationError } = await client.functions.invoke("tutorial-safety-monitor", {
+                    body: { action: "analyze_segment", session_id: sessionId, audio_base64: btoa(binary), audio_mime_type: audioMime.split(";")[0], segment_duration_ms: 12000 },
+                  });
+                  if (moderationError || moderation?.ok !== true) console.warn("Tutorial audio safety review will retry on the next segment.");
+                } catch { /* Safety review retries with the next short audio segment. */ }
+              };
+              safetyAudioRecorder.start(12000);
+            }
+          } catch { /* Video monitoring remains active if audio capture is unsupported. */ }
+          safetyFrameTimer = window.setInterval(() => {
+            if (cancelled || document.visibilityState === "hidden") return;
+            const videos = Array.from(stageRef.current?.querySelectorAll("video") ?? []).filter((video) => video.readyState >= 2 && video.videoWidth > 0);
+            if (!videos.length) return;
+            const canvas = document.createElement("canvas");
+            canvas.width = 640; canvas.height = 360;
+            const context = canvas.getContext("2d");
+            if (!context) return;
+            context.fillStyle = "#07111f"; context.fillRect(0, 0, canvas.width, canvas.height);
+            const video = videos[0];
+            const scale = Math.max(canvas.width / video.videoWidth, canvas.height / video.videoHeight);
+            const width = video.videoWidth * scale, height = video.videoHeight * scale;
+            context.drawImage(video, (canvas.width - width) / 2, (canvas.height - height) / 2, width, height);
+            canvas.toBlob(async (blob) => {
+              if (!blob || cancelled) return;
+              try {
+                const dataUrl = await new Promise<string>((resolve, reject) => {
+                  const reader = new FileReader();
+                  reader.onload = () => resolve(String(reader.result ?? ""));
+                  reader.onerror = () => reject(new Error("Frame encoding failed."));
+                  reader.readAsDataURL(blob);
+                });
+                const { data: moderation, error: moderationError } = await client.functions.invoke("tutorial-safety-monitor", {
+                  body: { action: "analyze_segment", session_id: sessionId, image_base64: dataUrl.split(",")[1] ?? "", image_mime_type: "image/jpeg" },
+                });
+                if (moderationError || moderation?.ok !== true) console.warn("Tutorial video safety review will retry on the next frame.");
+              } catch { /* Safety review retries with the next frame. */ }
+            }, "image/jpeg", 0.55);
+          }, 15000);
+        }
         setStatus("Connected. Allow camera and microphone access to begin teaching.");
         try { await room.localParticipant.setCameraEnabled(true); setCameraOn(true); }
         catch (mediaError) { setError(mediaError instanceof Error ? mediaError.message : "Camera permission was not granted."); }
@@ -297,6 +349,8 @@ export function LiveTutorialClassroom({ sessionId, title, isTeacher, onLeave }: 
     void connect();
     return () => {
       cancelled = true;
+      if (safetyFrameTimer !== null) window.clearInterval(safetyFrameTimer);
+      if (safetyAudioRecorder && safetyAudioRecorder.state !== "inactive") { try { safetyAudioRecorder.stop(); } catch { /* Already stopped. */ } }
       roomRef.current = null;
       if (isTeacher && recorderRef.current?.state !== "inactive") void finishRecordingRef.current().catch(() => undefined);
       try { room?.removeAllListeners?.(); void room?.disconnect?.(); } catch { /* Release local media on teardown. */ }
@@ -425,6 +479,10 @@ export function LiveTutorialClassroom({ sessionId, title, isTeacher, onLeave }: 
   };
 
   return <div className="space-y-3">
+    <div className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs text-amber-950">
+      <p className="font-bold">AI safety monitoring is active during this lesson</p>
+      <p className="mt-1">Short video frames and classroom audio segments are checked for nudity, sexual content, sexual language, threats and harassment. Potential concerns are time-stamped and sent to Mathematics Clinic administrators for human review. Raw monitoring segments are not saved as evidence by this monitor.</p>
+    </div>
     <Card className="border-clinic/40">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2"><Users className="size-4 text-clinic"/><span className="text-sm font-extrabold text-navy">Speaking permissions</span></div>
