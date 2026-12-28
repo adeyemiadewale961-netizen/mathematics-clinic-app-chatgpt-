@@ -95,7 +95,7 @@ Deno.serve(async (req: Request) => {
       if (account?.account_role === "teacher") {
         const teacher = await teacherContext();
         const { data: sessions, error } = await admin.from("mc_teacher_tutorial_sessions")
-          .select("id,title,topic,academic_level,starts_at,ends_at,amount_minor,currency_code,country_code,payment_status,session_status,teacher_display_name,teacher_clinic_id,attribution_label,recording_status")
+          .select("id,title,topic,academic_level,starts_at,ends_at,amount_minor,currency_code,country_code,payment_status,session_status,teacher_display_name,teacher_clinic_id,attribution_label,recording_status,access_mode,public_link_slug,recording_youtube_video_id,recording_drive_file_id")
           .eq("teacher_user_id", user.id).order("starts_at", { ascending: false }).limit(100);
         if (error) throw error;
         const ids = (sessions ?? []).map((x) => x.id);
@@ -169,6 +169,38 @@ Deno.serve(async (req: Request) => {
       })), invites: invites ?? [] });
     }
 
+    if (action === "redeem_public_link") {
+      const slug = clean(body.public_link_slug, 80);
+      if (!/^[A-Za-z0-9_-]{20,80}$/.test(slug)) return json({ error: "This class link is not valid." }, 400);
+      const { data: identity, error: identityError } = await admin.from("mc_clinic_auth_identities")
+        .select("clinic_id").eq("user_id", user.id).maybeSingle();
+      if (identityError || !identity?.clinic_id) return json({ error: "Your Mathematics Clinic identity could not be verified." }, 403);
+      const { data: account, error: accountError } = await admin.from("mc_clinic_accounts")
+        .select("account_role,account_status").eq("clinic_id", identity.clinic_id).maybeSingle();
+      if (accountError) throw accountError;
+      if (account?.account_role !== "student" || account.account_status !== "active") return json({ error: "Sign in with an active student account to join this public class." }, 403);
+      const { data: session, error: sessionError } = await admin.from("mc_teacher_tutorial_sessions")
+        .select("id,title,topic,academic_level,starts_at,ends_at,payment_status,session_status,teacher_display_name,teacher_clinic_id,attribution_label,disclaimer_text,currency_code,country_code,access_mode,recording_status,recording_youtube_video_id,recording_drive_file_id")
+        .eq("public_link_slug", slug).eq("access_mode", "public").maybeSingle();
+      if (sessionError) throw sessionError;
+      if (!session || session.payment_status !== "paid" || session.session_status === "cancelled") return json({ error: "This class is not available." }, 404);
+      const recordingUrl = session.recording_youtube_video_id
+        ? "https://www.youtube.com/watch?v=" + encodeURIComponent(session.recording_youtube_video_id)
+        : session.recording_drive_file_id ? "https://drive.google.com/file/d/" + encodeURIComponent(session.recording_drive_file_id) + "/view" : null;
+      const now = Date.now(), start = new Date(session.starts_at).getTime(), end = new Date(session.ends_at).getTime();
+      if (session.session_status === "completed" || now >= end) {
+        if (recordingUrl && session.recording_status !== "failed") return json({ ok: true, completed: true, recording_url: recordingUrl, title: session.title });
+        return json({ ok: true, completed: true, recording_pending: true, title: session.title, teacher_display_name: session.teacher_display_name });
+      }
+      const { error: inviteError } = await admin.from("mc_teacher_tutorial_session_invites").upsert({
+        session_id: session.id, student_user_id: user.id, student_clinic_id: identity.clinic_id, invite_status: "invited",
+      }, { onConflict: "session_id,student_user_id", ignoreDuplicates: true });
+      if (inviteError) throw inviteError;
+      return json({ ok: true, completed: false, upcoming: now < start, title: session.title, topic: session.topic,
+        starts_at: session.starts_at, ends_at: session.ends_at, teacher_display_name: session.teacher_display_name,
+        teacher_clinic_id: session.teacher_clinic_id, access_mode: session.access_mode });
+    }
+
     if (action === "request_level") {
       const teacher = await teacherContext();
       const requestedLevel = Number(body.requested_level);
@@ -212,6 +244,8 @@ Deno.serve(async (req: Request) => {
       if (priceError) return json({ error: "The tutorial price could not be checked." }, 503);
       const price = (priceRows ?? []).find((item) => item.country_code === countryCode) ?? (priceRows ?? []).find((item) => item.country_code === null);
       if (!price || !Number.isSafeInteger(Number(price.amount_minor)) || Number(price.amount_minor) < 1) return json({ error: "The Director has not configured a valid price for this service, country and currency." }, 409);
+      const accessMode = body.access_mode === "private" ? "private" : "public";
+      const publicLinkSlug = accessMode === "public" ? b64url(crypto.getRandomValues(new Uint8Array(18))) : null;
       const sessionId = crypto.randomUUID();
       const reference = "MCTUT-" + crypto.randomUUID().replace(/-/g, "");
       const room = "mctut-" + sessionId;
@@ -224,6 +258,7 @@ Deno.serve(async (req: Request) => {
         price_id: price.id, amount_minor: price.amount_minor, currency_code: currencyCode, payment_provider: "paystack",
         payment_reference: reference, payment_status: "pending", session_status: "awaiting_payment", country_code: countryCode,
         livekit_room_name: room, teacher_display_name: teacher.fullName, attribution_label: attribution,
+        access_mode: accessMode, public_link_slug: publicLinkSlug,
         ownership_agreed_at: new Date().toISOString(), disclaimer_text: disclaimer,
       });
       if (insertError) throw insertError;
@@ -252,7 +287,7 @@ Deno.serve(async (req: Request) => {
         await admin.from("mc_teacher_tutorial_sessions").update({ payment_status: "failed", session_status: "cancelled" }).eq("id", sessionId);
         return json({ error: "Paystack could not initialise checkout. No class access has been granted." }, 502);
       }
-      return json({ ok: true, session_id: sessionId, reference, authorization_url: checkoutData.data.authorization_url, amount_minor: price.amount_minor, currency: currencyCode, starts_at: startsAt.toISOString(), ends_at: endsAt });
+      return json({ ok: true, session_id: sessionId, reference, access_mode: accessMode, public_link_slug: publicLinkSlug, authorization_url: checkoutData.data.authorization_url, amount_minor: price.amount_minor, currency: currencyCode, starts_at: startsAt.toISOString(), ends_at: endsAt });
     }
 
     if (action === "verify_payment") {
@@ -343,12 +378,14 @@ Deno.serve(async (req: Request) => {
         .select("id").eq("session_id", sessionId).eq("student_user_id", studentUserId).maybeSingle();
       if (inviteError || !invite) return json({ error: "This student is not invited to this tutorial." }, 403);
       let payerRole = "";
-      if (user.id === session.teacher_user_id) {
+      if (user.id === studentUserId) {
+        payerRole = "student";
+      } else if (user.id === session.teacher_user_id) {
         payerRole = "teacher";
       } else {
         const { data: parentIdentity, error: parentIdentityError } = await admin.from("mc_clinic_auth_identities")
           .select("clinic_id").eq("user_id", user.id).maybeSingle();
-        if (parentIdentityError || !parentIdentity?.clinic_id) return json({ error: "Only the invited student's parent/guardian or the class teacher can pay this fee." }, 403);
+        if (parentIdentityError || !parentIdentity?.clinic_id) return json({ error: "Only this student, their linked parent/guardian or the class teacher can pay this fee." }, 403);
         const { data: childIdentity, error: childIdentityError } = await admin.from("mc_clinic_auth_identities")
           .select("clinic_id").eq("user_id", studentUserId).maybeSingle();
         if (childIdentityError || !childIdentity?.clinic_id) return json({ error: "Student identity could not be verified." }, 403);
