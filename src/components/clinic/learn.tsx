@@ -844,12 +844,42 @@ export function CoinDesk() {
   const ledger = useClinic((s) => s.ledger);
   const redeem = useClinic((s) => s.redeemPoints);
   const [payNote, setPayNote] = useState("");
-  const [balance, setBalance] = useState<{ total: number; purchased: number; bonus: number } | null>(null);
+  const [balance, setBalance] = useState<{ total: number; purchased: number; earned: number; bonus: number } | null>(null);
+  const [coinPackages, setCoinPackages] = useState<Array<{id:"small"|"large";coins:number;price_minor:number;currency:string}>>([]);
+  const [coinBusy, setCoinBusy] = useState(false);
   useEffect(() => {
     let active = true;
-    if (me) void loadMyCoinBalanceBreakdown().then((value) => { if (active) setBalance(value); }).then(() => undefined, () => undefined);
+    if (me) {
+      void loadMyCoinBalanceBreakdown().then((value) => { if (active) setBalance(value); }).then(() => undefined, () => undefined);
+      if (supabase) void supabase.functions.invoke("coin-topup",{body:{action:"catalog"}})
+        .then(({data,error})=>{if(active&&!error&&data?.ok)setCoinPackages(data.packages??[]);}).catch(()=>undefined);
+    }
     return () => { active = false; };
   }, [me?.id]);
+  useEffect(() => {
+    if (!me || !supabase) return;
+    const params=new URLSearchParams(window.location.search);
+    const reference=params.get("coin_topup");
+    if(!reference)return;
+    setCoinBusy(true);
+    void supabase.functions.invoke("coin-topup",{body:{action:"verify",reference}})
+      .then(async({data,error})=>{
+        if(error||!data?.ok)throw new Error(data?.error||"Coin payment verification failed.");
+        setPayNote(data.coins_credited+" purchased coins have been added to the wallet.");
+        const latest=await loadMyCoinBalanceBreakdown();setBalance(latest);
+      })
+      .catch((cause)=>setPayNote(cause instanceof Error?cause.message:"Coin payment verification failed."))
+      .finally(()=>{setCoinBusy(false);params.delete("coin_topup");const query=params.toString();window.history.replaceState({},"",window.location.pathname+(query?"?"+query:"")+window.location.hash);});
+  },[me?.id]);
+  const buyCoinPackage = async(packageId:"small"|"large")=>{
+    if(!supabase)return;
+    setCoinBusy(true);setPayNote("Opening secure Paystack checkout…");
+    try{
+      const {data,error}=await supabase.functions.invoke("coin-topup",{body:{action:"initialize",package_id:packageId,return_url:window.location.origin+window.location.pathname}});
+      if(error||!data?.ok||!data?.authorization_url)throw new Error(data?.error||"Coin checkout could not start.");
+      window.location.assign(data.authorization_url);
+    }catch(cause){setPayNote(cause instanceof Error?cause.message:"Coin checkout could not start.");setCoinBusy(false);}
+  };
   if (!me) return null;
   return (
     <div className="space-y-3">
@@ -857,23 +887,22 @@ export function CoinDesk() {
         <p className="text-xs text-clinic">Coin desk</p>
         <p className="font-display text-4xl text-navy tabular-nums">{balance?.total ?? me.coins}</p>
         <div className="mt-2 grid grid-cols-3 gap-2 text-sm">
-          <div className="rounded-xl bg-mist p-2"><p className="font-bold tabular-nums">{Math.max(0, (balance?.total ?? me.coins) - (balance?.purchased ?? 0) - (balance?.bonus ?? 0))}</p><p className="text-xs text-muted">Earned</p></div>
+          <div className="rounded-xl bg-mist p-2"><p className="font-bold tabular-nums">{balance?.earned ?? 0}</p><p className="text-xs text-muted">Earned</p></div>
           <div className="rounded-xl bg-mist p-2"><p className="font-bold tabular-nums">{balance?.bonus ?? 0}</p><p className="text-xs text-muted">Gifted bonus</p></div>
-          <div className="rounded-xl bg-mist p-2"><p className="font-bold tabular-nums">{balance?.purchased ?? 0}</p><p className="text-xs text-muted">Legacy purchases</p></div>
+          <div className="rounded-xl bg-mist p-2"><p className="font-bold tabular-nums">{balance?.purchased ?? 0}</p><p className="text-xs text-muted">Purchased</p></div>
         </div>
-        <p className="text-sm text-muted">Coins are earned through approved learning activities and rewards. They are not sold for cash. Eligible earned coins may be used for competition participation under the competition rules. Payments for paid services are made separately.</p>
-        <div className="mt-3 flex flex-wrap gap-2">
-          <Btn
-            tone="ghost"
-            onClick={async () => {
-              setPayNote("Converting points securely...");
-              const message = await redeem();
-              if (message) setPayNote(message);
-              else setPayNote("Points converted successfully.");
-            }}
-          >
-            Convert 1,000 points
-          </Btn>
+        <p className="text-sm text-muted">Purchased coins pay for teacher tutorials and other paid services when enabled. Earned coins and gifted bonuses are reserved for competition participation and cannot be used to pay for tutorials.</p>
+        <div className="mt-3 space-y-2">
+          <p className="text-sm font-extrabold text-slate-950">Buy purchased coins</p>
+          <div className="flex flex-wrap gap-2">{coinPackages.map((pack)=><Btn key={pack.id} tone="paper" disabled={coinBusy} onClick={()=>void buyCoinPackage(pack.id)}><Coins className="size-4"/>Buy {pack.coins} · {new Intl.NumberFormat("en-NG",{style:"currency",currency:pack.currency}).format(pack.price_minor/100)}</Btn>)}</div>
+          <p className="text-[11px] text-muted">Paystack checkout can offer card, bank transfer and USSD where available. You may also buy coins for a linked child from the Tutorials page.</p>
+          <Btn tone="ghost" disabled={coinBusy} onClick={async () => {
+            setPayNote("Converting points securely...");
+            const message = await redeem();
+            if (message) setPayNote(message);
+            else setPayNote("Points converted successfully.");
+            const latest=await loadMyCoinBalanceBreakdown();setBalance(latest);
+          }}>Convert 1,000 points</Btn>
         </div>
         <p className="mt-3 text-sm text-muted">Coins are added after your payment is confirmed.</p>
         {payNote ? <p className="mt-3 text-sm font-semibold">{payNote}</p> : null}
