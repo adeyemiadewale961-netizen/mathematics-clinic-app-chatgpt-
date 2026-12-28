@@ -14,7 +14,7 @@ const button = "min-h-10 rounded-xl border border-line bg-card px-3 py-2 text-sm
 const field = "mt-1 min-h-10 w-full rounded-xl border border-line bg-card px-3 py-2 text-sm";
 
 
-export function PhoneLiveStudio() {
+export function PhoneLiveStudio({ isDirector = false, teacherMode = false }: { isDirector?: boolean; teacherMode?: boolean }) {
   const [state, setState] = useState(initialState);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("Ready. Start the phone camera when you are ready.");
@@ -50,6 +50,8 @@ export function PhoneLiveStudio() {
   const [chromaTolerance, setChromaTolerance] = useState(65);
   const [chromaSoftness, setChromaSoftness] = useState(45);
   const [remoteMonitorMuted, setRemoteMonitorMuted] = useState(false);
+  const [featureSettings, setFeatureSettings] = useState({ enabled: true, teacher_access_enabled: true, teacher_pro_only: false });
+  const [featureSettingsBusy, setFeatureSettingsBusy] = useState(false);
   const [recording, setRecording] = useState(false);
   const [recordSeconds, setRecordSeconds] = useState(0);
   const [recordingUrl, setRecordingUrl] = useState("");
@@ -104,6 +106,30 @@ export function PhoneLiveStudio() {
   const stateRef = useRef(state);
   const overlayRef = useRef({ logoPosition, ticker, tickerOn, adOn, adKind, musicOn, programmeMode, silenceSeconds, logoMotionOn, brandTextOn, topicText, brandMotionOn, tickerMotionOn, motionSpeed, motionStyle, silenceCardOn, silenceMessage, silenceSubtext });
   useEffect(() => { stateRef.current = state; }, [state]);
+  useEffect(() => {
+    let active = true;
+    const load = async () => {
+      if (!supabase) return;
+      const { data, error } = await supabase.from("mc_studio_feature_settings").select("enabled,teacher_access_enabled,teacher_pro_only").eq("singleton", true).maybeSingle();
+      if (active && !error && data) setFeatureSettings({ enabled: Boolean(data.enabled), teacher_access_enabled: Boolean(data.teacher_access_enabled), teacher_pro_only: Boolean(data.teacher_pro_only) });
+    };
+    void load();
+    return () => { active = false; };
+  }, []);
+  const updateFeatureSettings = async (patch: Partial<typeof featureSettings>) => {
+    if (!supabase || !isDirector) return;
+    setFeatureSettingsBusy(true);
+    try {
+      const { data: userData, error: userError } = await supabase.auth.getUser();
+      if (userError || !userData.user) throw new Error("Director sign-in is required.");
+      const next = { ...featureSettings, ...patch };
+      const { error } = await supabase.from("mc_studio_feature_settings").update({ ...next, updated_by: userData.user.id, updated_at: new Date().toISOString() }).eq("singleton", true);
+      if (error) throw error;
+      setFeatureSettings(next);
+      setNotice("Advanced Studio access settings saved.");
+    } catch (error) { setNotice(error instanceof Error ? error.message : "Studio access settings could not be saved."); }
+    finally { setFeatureSettingsBusy(false); }
+  };
   useEffect(() => { audioMixRef.current = { musicVolume, autoDuckOn, duckAmount, duckThreshold }; }, [musicVolume, autoDuckOn, duckAmount, duckThreshold]);
   useEffect(() => { slideOnRef.current = slideOn; }, [slideOn]);
   useEffect(() => { overlayRef.current = { logoPosition, ticker, tickerOn, adOn, adKind, musicOn, programmeMode, silenceSeconds, logoMotionOn, brandTextOn, topicText, brandMotionOn, tickerMotionOn, motionSpeed, motionStyle, silenceCardOn, silenceMessage, silenceSubtext, chromaOn, chromaColor, chromaTolerance, chromaSoftness }; }, [logoPosition, ticker, tickerOn, adOn, adKind, musicOn, programmeMode, silenceSeconds, logoMotionOn, brandTextOn, topicText, brandMotionOn, tickerMotionOn, motionSpeed, motionStyle, silenceCardOn, silenceMessage, silenceSubtext, chromaOn, chromaColor, chromaTolerance, chromaSoftness]);
@@ -595,7 +621,11 @@ export function PhoneLiveStudio() {
     if(role==="remote"&&channelRef.current)void channelRef.current.send({type:"broadcast",event:"studio-control",payload:{action,value}});
   };
 
+  if (teacherMode && (!featureSettings.enabled || !featureSettings.teacher_access_enabled || featureSettings.teacher_pro_only)) return <Card><h3 className="font-semibold">Advanced Studio access</h3><p className="mt-2 text-sm text-muted">{featureSettings.teacher_pro_only ? "Advanced Studio is reserved for the future Studio Pro plan. The Director can change this setting." : "The Global Director has temporarily disabled Advanced Studio for teachers."}</p></Card>;
+
   return <Card>
+    {isDirector ? <div className="mb-3 rounded-xl border border-line p-3"><p className="text-sm font-bold">Advanced Studio access control</p><label className="mt-2 flex items-center gap-2 text-sm"><input type="checkbox" checked={featureSettings.enabled} disabled={featureSettingsBusy} onChange={e=>void updateFeatureSettings({enabled:e.target.checked})}/> Enable Advanced Studio globally</label><label className="mt-2 flex items-center gap-2 text-sm"><input type="checkbox" checked={featureSettings.teacher_access_enabled} disabled={featureSettingsBusy||!featureSettings.enabled} onChange={e=>void updateFeatureSettings({teacher_access_enabled:e.target.checked})}/> Allow teachers to use Advanced Studio</label><label className="mt-2 flex items-center gap-2 text-sm"><input type="checkbox" checked={featureSettings.teacher_pro_only} disabled={featureSettingsBusy||!featureSettings.enabled} onChange={e=>void updateFeatureSettings({teacher_pro_only:e.target.checked})}/> Reserve teacher access for future Studio Pro plan</label><p className="mt-2 text-[11px] text-muted">Studio is free for approved teachers while Pro-only is off. Payment enforcement is not activated yet.</p></div> : null}
+    {teacherMode ? <p className="mb-2 rounded-lg bg-mist p-2 text-xs font-semibold">Advanced Studio · teacher preview · currently free while the Director keeps access enabled</p> : null}
     <div className="flex flex-wrap items-center justify-between gap-2">
       <div><h3 className="font-semibold">Phone Live Production Studio</h3><p className="text-xs text-muted">Compose and record the finished programme on this phone.</p></div>
       <span className="rounded-full bg-mist px-2 py-1 text-[10px] font-bold">{recording?"LOCAL RECORDING": "PRODUCTION PREVIEW"}</span>
