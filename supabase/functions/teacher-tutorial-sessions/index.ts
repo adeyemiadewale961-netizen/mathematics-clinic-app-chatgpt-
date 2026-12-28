@@ -5,6 +5,11 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 const clean = (value: unknown, max = 300) => Array.from(String(value ?? "")).filter((character) => { const code = character.charCodeAt(0); return code >= 32 && code !== 127; }).join("").trim().slice(0, max);
 const b64url = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)).replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
 const encode = (value: unknown) => b64url(new TextEncoder().encode(JSON.stringify(value)));
+const inviteToken = () => { const bytes = crypto.getRandomValues(new Uint8Array(32)); return b64url(bytes); };
+const inviteHash = async (value: string) => {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
+  return Array.from(new Uint8Array(digest)).map((byte) => byte.toString(16).padStart(2, "0")).join("");
+};
 async function liveKitToken(key: string, secret: string, room: string, userId: string, name: string, ttlSeconds: number) {
   const now = Math.floor(Date.now() / 1000);
   const head = encode({ alg: "HS256", typ: "JWT" });
@@ -275,7 +280,7 @@ Deno.serve(async (req: Request) => {
       const sessionId = clean(body.session_id, 64);
       const identifiers = Array.isArray(body.student_identifiers) ? [...new Set(body.student_identifiers.map((x) => clean(x, 40)).filter(Boolean))] : [];
       if (!identifiers.length || identifiers.length > 100) return json({ error: "Enter 1–100 student MCS IDs or registered phone numbers." }, 400);
-      const { data: session, error: sessionError } = await admin.from("mc_teacher_tutorial_sessions").select("id,session_status,payment_status").eq("id", sessionId).eq("teacher_user_id", user.id).maybeSingle();
+      const { data: session, error: sessionError } = await admin.from("mc_teacher_tutorial_sessions").select("id,ends_at,session_status,payment_status").eq("id", sessionId).eq("teacher_user_id", user.id).maybeSingle();
       if (sessionError) throw sessionError;
       if (!session || session.payment_status !== "paid" || !["scheduled","live"].includes(session.session_status)) return json({ error: "Only a paid and confirmed session can invite students." }, 409);
       const ids: string[] = [];
@@ -307,10 +312,24 @@ Deno.serve(async (req: Request) => {
       if (identityError) throw identityError;
       const map = new Map((identities ?? []).map((x) => [x.clinic_id, x.user_id]));
       if (uniqueIds.some((id) => !map.has(id))) return json({ error: "Every invited student must have a verified login." }, 409);
+      const expiresAt = new Date(new Date(session.ends_at).getTime() + 24 * 60 * 60 * 1000).toISOString();
       const rows = uniqueIds.map((id) => ({ session_id: sessionId, student_user_id: map.get(id), student_clinic_id: id }));
       const { error: inviteError } = await admin.from("mc_teacher_tutorial_session_invites").upsert(rows, { onConflict: "session_id,student_user_id", ignoreDuplicates: true });
       if (inviteError) throw inviteError;
-      return json({ ok: true, invited_count: rows.length });
+      const links: Array<{ student_clinic_id: string; url: string }> = [];
+      for (const row of rows) {
+        const rawToken = inviteToken();
+        const hash = await inviteHash(rawToken);
+        const { error: tokenError } = await admin.from("mc_teacher_tutorial_session_invites").update({
+          invite_token_hash: hash, invite_token_expires_at: expiresAt, invite_token_revoked_at: null,
+        }).eq("session_id", sessionId).eq("student_user_id", row.student_user_id);
+        if (tokenError) throw tokenError;
+        links.push({ student_clinic_id: row.student_clinic_id, token: rawToken } as unknown as { student_clinic_id: string; url: string });
+      }
+      return json({ ok: true, invited_count: rows.length, invite_links: links.map((item) => ({
+        student_clinic_id: item.student_clinic_id, token: (item as unknown as {token:string}).token,
+        expires_at: expiresAt,
+      })) });
     }
 
     if (action === "pay_student_join_fee") {
@@ -470,6 +489,25 @@ Deno.serve(async (req: Request) => {
       if (updateError) throw updateError;
       await admin.from("mc_tutorial_join_events").insert({ session_id: sessionId, user_id: user.id, event_type: "disclaimer_accepted", event_details: { version: "2026-12-27-v1" } });
       return json({ ok: true, disclaimer: session.disclaimer_text });
+    }
+
+    if (action === "redeem_invite_link") {
+      const rawToken = clean(body.invite_token, 128);
+      if (!/^[A-Za-z0-9_-]{40,64}$/.test(rawToken)) return json({ error: "This tutorial invitation link is invalid." }, 400);
+      const hash = await inviteHash(rawToken);
+      const { data: invite, error: inviteError } = await admin.from("mc_teacher_tutorial_session_invites")
+        .select("id,session_id,student_user_id,invite_token_expires_at,invite_token_revoked_at")
+        .eq("invite_token_hash", hash).maybeSingle();
+      if (inviteError) throw inviteError;
+      if (!invite || invite.invite_token_revoked_at || !invite.invite_token_expires_at || Date.parse(invite.invite_token_expires_at) <= Date.now()) {
+        return json({ error: "This invitation has expired or been revoked. Ask the teacher for a new link." }, 410);
+      }
+      if (invite.student_user_id !== user.id) return json({ error: "This invitation is assigned to a different student account. Sign in with the invited student account." }, 403);
+      const { data: session, error: sessionError } = await admin.from("mc_teacher_tutorial_sessions")
+        .select("id,title,starts_at,ends_at,payment_status,session_status").eq("id", invite.session_id).maybeSingle();
+      if (sessionError) throw sessionError;
+      if (!session || session.payment_status !== "paid" || !["scheduled","live"].includes(session.session_status)) return json({ error: "This class is not currently available." }, 409);
+      return json({ ok: true, session_id: session.id, title: session.title, starts_at: session.starts_at, ends_at: session.ends_at });
     }
 
     if (action === "join") {
