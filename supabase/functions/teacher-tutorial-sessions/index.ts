@@ -91,7 +91,7 @@ Deno.serve(async (req: Request) => {
     if (action === "list_sessions") {
       const { data: identity, error: identityError } = await admin.from("mc_clinic_auth_identities").select("clinic_id").eq("user_id", user.id).maybeSingle();
       if (identityError || !identity?.clinic_id) return json({ error: "Your Clinic identity could not be verified." }, 403);
-      const { data: account, error: accountError } = await admin.from("mc_clinic_accounts").select("account_role").eq("clinic_id", identity.clinic_id).maybeSingle();
+      const { data: account, error: accountError } = await admin.from("mc_clinic_accounts").select("account_role,academic_level").eq("clinic_id", identity.clinic_id).maybeSingle();
       if (accountError) throw accountError;
       if (account?.account_role === "teacher") {
         const teacher = await teacherContext();
@@ -197,7 +197,7 @@ Deno.serve(async (req: Request) => {
       if (accountError) throw accountError;
       if (account?.account_role !== "student" || account.account_status !== "active") return json({ error: "Sign in with an active student account to join this public class." }, 403);
       const { data: session, error: sessionError } = await admin.from("mc_teacher_tutorial_sessions")
-        .select("id,title,topic,academic_level,starts_at,ends_at,payment_status,session_status,teacher_display_name,teacher_clinic_id,attribution_label,disclaimer_text,currency_code,country_code,access_mode,recording_status,recording_youtube_video_id,recording_drive_file_id")
+        .select("id,title,topic,academic_level,starts_at,ends_at,payment_status,session_status,teacher_display_name,teacher_clinic_id,attribution_label,disclaimer_text,currency_code,country_code,coin_price,access_mode,recording_status,recording_youtube_video_id,recording_drive_file_id")
         .eq("public_link_slug", slug).eq("access_mode", "public").maybeSingle();
       if (sessionError) throw sessionError;
       if (!session || session.payment_status !== "paid" || session.session_status === "cancelled") return json({ error: "This class is not available." }, 404);
