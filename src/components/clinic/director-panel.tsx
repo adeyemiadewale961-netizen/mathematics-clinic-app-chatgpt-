@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "@/lib/auth/supabase-client";
+import { loadClinicDriveProfilePhoto } from "@/lib/clinic/backend-auth";
 import { Btn, Card, Field } from "@/components/clinic/chrome";
 import { DirectorLessonAdmin } from "@/components/clinic/lesson-admin";
 import { DirectorAiAssistant } from "@/components/clinic/director-ai";
@@ -17,10 +18,26 @@ type Staff={user_id:string;account:{full_name:string;email:string|null;phone:str
 type Audit={id:number;action:string;target_type:string;target_id:string|null;details:Record<string,unknown>;created_at:string};
 type Competition={id:string;title:string;competition_tier:string;state_code:string|null;status:string;current_stage:number;scheduled_start:string|null;timezone:string};
 type Tab="overview"|"people"|"branches"|"staff"|"permissions"|"settings"|"finance"|"pro"|"payroll"|"competitions"|"lessons"|"questionBank"|"featureAccess"|"audit"|"ai"|"story"|"security"|"multiplication"|"holiday";
-type DirectoryAccount={clinic_id:string;role:"student"|"teacher"|"parent";full_name:string;photo_url:string|null;state:string|null;country:string|null};
+type DirectoryAccount={clinic_id:string;role:"student"|"teacher"|"parent";full_name:string;photo_url:string|null;has_profile_photo:boolean;state:string|null;country:string|null};
 type AdminPermission={permission_key:string;department_key:string;display_name:string;description:string;sensitive:boolean;active:boolean};
 type AdminPermissionGrant={id:number;user_id:string;permission_key:string;granted_at:string;grant_note:string|null};
 const initials=(name:string)=>name.trim().split(/\s+/).filter(Boolean).slice(0,2).map(part=>part[0]?.toUpperCase()||"").join("")||"MC";
+function DirectoryProfilePhoto({person}:{person:DirectoryAccount}){
+ const [photo,setPhoto]=useState(person.photo_url??"");
+ useEffect(()=>{
+  let active=true;let objectUrl="";
+  setPhoto(person.photo_url??"");
+  if(!person.has_profile_photo)return;
+  void loadClinicDriveProfilePhoto(person.clinic_id).then(url=>{
+   objectUrl=url;
+   if(active&&url)setPhoto(url);
+   else if(url)URL.revokeObjectURL(url);
+  }).catch(()=>{});
+  return()=>{active=false;if(objectUrl)URL.revokeObjectURL(objectUrl);};
+ },[person.clinic_id,person.has_profile_photo,person.photo_url]);
+ return <div className="flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-full border border-line bg-mist">{photo?<img src={photo} alt={person.full_name+" profile"} className="size-full object-cover" loading="lazy" onError={()=>setPhoto("")}/>:<span className="text-sm font-black text-clinic">{initials(person.full_name)}</span>}</div>;
+}
+
 const labels:Record<string,string>={international_registration_enabled:"International registration",competition_rewards_enabled:"Show competition rewards",motivation_strip_enabled:"Motivation messages",home_advert_strip_enabled:"Home advert strip",group_meetings_enabled:"Group meetings",voice_changer_enabled:"Voice changer",support_payments_enabled:"Support payments",student_adverts_enabled:"Student adverts",parent_teacher_adverts_enabled:"Parent/teacher adverts",student_advert_submission_enabled:"Student advert submissions"};
 
 type FeaturePlanItem={feature_key:string;display_name:string;category:string;access_tier:"free"|"pro"};
@@ -216,7 +233,7 @@ export function DirectorControlPanel(){
     {directoryLoading?<p className="mt-3 text-sm text-muted">Loading profiles…</p>:null}
     {!directoryLoading&&directory.filter(p=>p.role===directoryRole).length===0?<p className="mt-3 text-sm text-muted">No active {directoryRole} profiles found.</p>:null}
     <div className="mt-3 space-y-2">{directory.filter(p=>p.role===directoryRole).map(person=><div key={person.clinic_id} className="flex items-center gap-3 rounded-xl border border-line p-3">
-     <div className="flex size-14 shrink-0 items-center justify-center overflow-hidden rounded-full border border-line bg-mist">{person.photo_url?<img src={person.photo_url} alt={person.full_name+" profile"} className="size-full object-cover" loading="lazy"/>:<span className="text-sm font-black text-clinic">{initials(person.full_name)}</span>}</div>
+     <DirectoryProfilePhoto person={person}/>
      <div className="min-w-0"><p className="truncate text-sm font-semibold">{person.full_name}</p><p className="text-xs text-muted">{person.clinic_id} · {person.role}</p><p className="text-[11px] text-muted">{[person.state,person.country].filter(Boolean).join(", ")||"Location not supplied"}</p></div>
     </div>)}</div>
    </Card>
