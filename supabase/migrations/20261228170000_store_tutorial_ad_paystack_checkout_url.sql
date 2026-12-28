@@ -1,0 +1,1 @@
+alter table public.mc_teacher_tutorial_ad_campaigns add column if not exists authorization_url text;
