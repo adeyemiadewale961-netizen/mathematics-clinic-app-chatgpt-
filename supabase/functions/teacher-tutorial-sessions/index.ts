@@ -96,7 +96,7 @@ Deno.serve(async (req: Request) => {
       if (account?.account_role === "teacher") {
         const teacher = await teacherContext();
         const { data: sessions, error } = await admin.from("mc_teacher_tutorial_sessions")
-          .select("id,title,topic,academic_level,starts_at,ends_at,amount_minor,currency_code,country_code,payment_status,session_status,teacher_display_name,teacher_clinic_id,attribution_label,recording_status,access_mode,public_link_slug,recording_youtube_video_id,recording_drive_file_id")
+          .select("id,title,topic,academic_level,starts_at,ends_at,amount_minor,coin_price,currency_code,country_code,payment_status,session_status,teacher_display_name,teacher_clinic_id,attribution_label,recording_status,access_mode,public_link_slug,recording_youtube_video_id,recording_drive_file_id")
           .eq("teacher_user_id", user.id).order("starts_at", { ascending: false }).limit(100);
         if (error) throw error;
         const ids = (sessions ?? []).map((x) => x.id);
@@ -124,13 +124,17 @@ Deno.serve(async (req: Request) => {
           .select("clinic_id,user_id").in("clinic_id", childIds) : { data: [], error: null };
         if (childIdentityError) throw childIdentityError;
         const childUsers = (childIdentities ?? []).map((x) => x.user_id);
+        const { data: childWalletRows, error: childWalletError } = childUsers.length ? await admin.from("mc_coin_wallets")
+          .select("user_id,balance,purchased_balance,earned_balance").in("user_id", childUsers) : { data: [], error: null };
+        if (childWalletError) throw childWalletError;
+        const childWalletByUser = new Map((childWalletRows ?? []).map((wallet) => [wallet.user_id, wallet]));
         const { data: invites, error: inviteError } = childUsers.length ? await admin.from("mc_teacher_tutorial_session_invites")
           .select("id,session_id,student_user_id,student_clinic_id,invite_status,disclaimer_accepted_at")
           .in("student_user_id", childUsers).order("created_at", { ascending: false }).limit(100) : { data: [], error: null };
         if (inviteError) throw inviteError;
         const ids = [...new Set((invites ?? []).map((x) => x.session_id))];
         const { data: sessions, error: sessionsError } = ids.length ? await admin.from("mc_teacher_tutorial_sessions")
-          .select("id,title,topic,academic_level,starts_at,ends_at,payment_status,session_status,teacher_display_name,teacher_clinic_id,attribution_label,disclaimer_text,currency_code,country_code")
+          .select("id,title,topic,academic_level,starts_at,ends_at,payment_status,session_status,teacher_display_name,teacher_clinic_id,attribution_label,disclaimer_text,currency_code,country_code,coin_price")
           .in("id", ids).eq("payment_status", "paid") : { data: [], error: null };
         if (sessionsError) throw sessionsError;
         const { data: consents, error: consentError } = ids.length ? await admin.from("mc_teacher_tutorial_parent_consents")
@@ -145,6 +149,8 @@ Deno.serve(async (req: Request) => {
           (invites ?? []).filter((invite) => invite.session_id === session.id).map((invite) => ({
             ...session, student_user_id: invite.student_user_id, student_clinic_id: invite.student_clinic_id,
             parent_accepted: consentSet.has(session.id + ":" + invite.student_user_id),
+            student_purchased_balance: Number(childWalletByUser.get(invite.student_user_id)?.purchased_balance ?? 0),
+            student_earned_balance: Number(childWalletByUser.get(invite.student_user_id)?.earned_balance ?? 0),
             join_fee_minor: fees.get(session.id) ?? null,
             join_fee_paid: (payments ?? []).some((payment) => payment.session_id === session.id &&
               payment.student_user_id === invite.student_user_id && payment.payment_status === "paid"),
@@ -157,17 +163,22 @@ Deno.serve(async (req: Request) => {
       if (inviteError) throw inviteError;
       const ids = (invites ?? []).map((x) => x.session_id);
       const { data: sessions, error: sessionsError } = ids.length ? await admin.from("mc_teacher_tutorial_sessions")
-        .select("id,title,topic,academic_level,starts_at,ends_at,payment_status,session_status,teacher_display_name,teacher_clinic_id,attribution_label,disclaimer_text,currency_code,country_code")
+        .select("id,title,topic,academic_level,starts_at,ends_at,payment_status,session_status,teacher_display_name,teacher_clinic_id,attribution_label,disclaimer_text,currency_code,country_code,coin_price")
         .in("id", ids).eq("payment_status", "paid") : { data: [], error: null };
       if (sessionsError) throw sessionsError;
       const fees = await joinFeeMap((sessions ?? []) as Array<{id:string;currency_code:string;country_code:string}>);
       const { data: studentPayments, error: paymentError } = ids.length ? await admin.from("mc_teacher_tutorial_student_payments")
         .select("session_id,payment_status").eq("student_user_id", user.id).in("session_id", ids) : { data: [], error: null };
       if (paymentError) throw paymentError;
-      return json({ ok: true, role: "student", sessions: (sessions ?? []).map((session) => ({
-        ...session, join_fee_minor: fees.get(session.id) ?? null,
-        join_fee_paid: (studentPayments ?? []).some((payment) => payment.session_id === session.id && payment.payment_status === "paid"),
-      })), invites: invites ?? [] });
+      const { data: studentWallet, error: studentWalletError } = await admin.from("mc_coin_wallets")
+        .select("balance,purchased_balance,earned_balance").eq("user_id", user.id).maybeSingle();
+      if (studentWalletError) throw studentWalletError;
+      return json({ ok: true, role: "student", purchased_balance: Number(studentWallet?.purchased_balance ?? 0),
+        earned_balance: Number(studentWallet?.earned_balance ?? 0), total_balance: Number(studentWallet?.balance ?? 0),
+        sessions: (sessions ?? []).map((session) => ({
+          ...session, join_fee_minor: fees.get(session.id) ?? null,
+          join_fee_paid: (studentPayments ?? []).some((payment) => payment.session_id === session.id && payment.payment_status === "paid"),
+        })), invites: invites ?? [] });
     }
 
     if (action === "redeem_public_link") {
@@ -237,8 +248,10 @@ Deno.serve(async (req: Request) => {
       if (!user.email) return json({ error: "Your account needs a verified email for the teacher platform-fee checkout." }, 409);
       const title = clean(body.title, 120), topic = clean(body.topic, 180);
       const level = Number(body.academic_level);
+      const coinPrice = Number(body.coin_price);
       const startsAt = new Date(String(body.starts_at ?? ""));
       if (title.length < 3 || topic.length < 2) return json({ error: "Enter a class title and topic." }, 400);
+      if (!Number.isSafeInteger(coinPrice) || coinPrice < 0 || coinPrice > 100000) return json({ error: "Set a valid student access price in purchased coins (0 means free)." }, 400);
       if (level !== teacher.level) return json({ error: "Your class must use your single Director-approved teaching level." }, 403);
       if (!Number.isFinite(startsAt.getTime()) || startsAt.getTime() < Date.now() - 60_000) return json({ error: "Choose a valid start time. Classes may start immediately or at a future time." }, 400);
       if (body.ownership_agreed !== true) return json({ error: "Accept the class recording and attribution agreement before payment." }, 400);
@@ -261,7 +274,7 @@ Deno.serve(async (req: Request) => {
       const attribution = teacher.fullName + " · " + teacher.clinicId + " · Mathematics Clinic Teacher";
       const disclaimer = "This is a third-party lesson/tutorial. The official Mathematics Clinic lessons are the lessons produced by Mathematics Clinic and available inside the Mathematics Clinic app.";
       const { error: insertError } = await admin.from("mc_teacher_tutorial_sessions").insert({
-        id: sessionId, teacher_user_id: user.id, teacher_clinic_id: teacher.clinicId, title, topic,
+        id: sessionId, teacher_user_id: user.id, teacher_clinic_id: teacher.clinicId, title, topic, coin_price: coinPrice,
         academic_level: level, starts_at: startsAt.toISOString(), ends_at: endsAt, duration_seconds: 3600,
         price_id: price.id, amount_minor: price.amount_minor, currency_code: currencyCode, payment_provider: "paystack",
         payment_reference: reference, payment_status: "pending", session_status: "awaiting_payment", country_code: countryCode,
@@ -377,98 +390,7 @@ Deno.serve(async (req: Request) => {
     }
 
     if (action === "pay_student_join_fee") {
-      const sessionId = clean(body.session_id, 64);
-      const studentUserId = clean(body.student_user_id, 64);
-      const { data: session, error: sessionError } = await admin.from("mc_teacher_tutorial_sessions")
-        .select("id,teacher_user_id,payment_status,session_status,currency_code,country_code").eq("id", sessionId).maybeSingle();
-      if (sessionError) throw sessionError;
-      if (!session || session.payment_status !== "paid" || !["scheduled","live"].includes(session.session_status)) return json({ error: "This tutorial is not available for student access." }, 409);
-      const { data: invite, error: inviteError } = await admin.from("mc_teacher_tutorial_session_invites")
-        .select("id").eq("session_id", sessionId).eq("student_user_id", studentUserId).maybeSingle();
-      if (inviteError || !invite) return json({ error: "This student is not invited to this tutorial." }, 403);
-      let payerRole = "";
-      if (user.id === studentUserId) {
-        payerRole = "student";
-      } else if (user.id === session.teacher_user_id) {
-        payerRole = "teacher";
-      } else {
-        const { data: parentIdentity, error: parentIdentityError } = await admin.from("mc_clinic_auth_identities")
-          .select("clinic_id").eq("user_id", user.id).maybeSingle();
-        if (parentIdentityError || !parentIdentity?.clinic_id) return json({ error: "Only this student, their linked parent/guardian or the class teacher can pay this fee." }, 403);
-        const { data: childIdentity, error: childIdentityError } = await admin.from("mc_clinic_auth_identities")
-          .select("clinic_id").eq("user_id", studentUserId).maybeSingle();
-        if (childIdentityError || !childIdentity?.clinic_id) return json({ error: "Student identity could not be verified." }, 403);
-        const { data: link, error: linkError } = await admin.from("mc_parent_child_links").select("child_clinic_id")
-          .eq("parent_clinic_id", parentIdentity.clinic_id).eq("child_clinic_id", childIdentity.clinic_id).maybeSingle();
-        if (linkError || !link) return json({ error: "You are not linked as this student's parent/guardian." }, 403);
-        payerRole = "parent";
-      }
-      const { data: priceRows, error: priceError } = await admin.from("mc_service_prices")
-        .select("amount_minor,country_code").eq("service_key", "teacher_tutorial_join")
-        .eq("currency_code", session.currency_code).eq("active", true).is("effective_until", null);
-      if (priceError) throw priceError;
-      const price = (priceRows ?? []).find((item) => item.country_code === session.country_code) ??
-        (priceRows ?? []).find((item) => item.country_code === null);
-      if (!price || Number(price.amount_minor) === 0) return json({ ok: true, free: true, amount_minor: 0 });
-      if (!Number.isSafeInteger(Number(price.amount_minor)) || Number(price.amount_minor) < 0) return json({ error: "Student access fee is not configured correctly." }, 409);
-      if (!paystack || !user.email) return json({ error: "Payment provider or payer email is not configured." }, 503);
-      const { data: currency, error: currencyError } = await admin.from("mc_currency_catalog")
-        .select("enabled,provider_supported").eq("currency_code", session.currency_code).maybeSingle();
-      if (currencyError) throw currencyError;
-      if (!currency?.enabled || !currency.provider_supported) return json({ error: "This currency is not enabled for student access checkout." }, 409);
-      const { data: existing, error: existingError } = await admin.from("mc_teacher_tutorial_student_payments")
-        .select("id,payment_status,payment_reference,amount_minor,currency_code").eq("session_id", sessionId).eq("student_user_id", studentUserId).maybeSingle();
-      if (existingError) throw existingError;
-      if (existing?.payment_status === "paid") return json({ ok: true, already_paid: true });
-      if (existing?.payment_status === "pending") {
-        const pendingCheck = await fetch("https://api.paystack.co/transaction/verify/" + encodeURIComponent(existing.payment_reference), {
-          headers: { Authorization: "Bearer " + paystack },
-        });
-        const pendingResult = await pendingCheck.json().catch(() => null);
-        if (pendingCheck.ok && pendingResult?.status === true && pendingResult?.data?.status === "success" &&
-            pendingResult.data.reference === existing.payment_reference && pendingResult.data.amount === Number(existing.amount_minor) &&
-            pendingResult.data.currency === existing.currency_code) {
-          await admin.from("mc_teacher_tutorial_student_payments").update({ payment_status: "paid", verified_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq("id", existing.id);
-          return json({ ok: true, already_paid: true });
-        }
-        if (pendingResult?.data?.status !== "failed" && pendingResult?.data?.status !== "abandoned") {
-          return json({ error: "A student access payment is still pending. Complete that checkout before starting another." }, 409);
-        }
-        await admin.from("mc_teacher_tutorial_student_payments").update({ payment_status: "failed", updated_at: new Date().toISOString() }).eq("id", existing.id);
-      }
-      const reference = "MCJOIN-" + crypto.randomUUID().replace(/-/g, "");
-      const { error: insertError } = await admin.from("mc_teacher_tutorial_student_payments").upsert({
-        session_id: sessionId, student_user_id: studentUserId, payer_user_id: user.id, payer_role: payerRole,
-        amount_minor: Number(price.amount_minor), currency_code: session.currency_code, payment_reference: reference,
-        payment_status: "pending", verified_at: null, updated_at: new Date().toISOString(),
-      }, { onConflict: "session_id,student_user_id" });
-      if (insertError) throw insertError;
-      let callbackUrl: string | undefined;
-      if (body.return_url) {
-        try {
-          const candidate = new URL(String(body.return_url));
-          const origin = req.headers.get("origin");
-          if (!origin || candidate.origin !== new URL(origin).origin || (candidate.protocol !== "https:" && candidate.hostname !== "localhost")) throw new Error("Return URL must use the current Mathematics Clinic app origin.");
-          candidate.searchParams.set("tutorial_join_session", sessionId);
-          candidate.searchParams.set("tutorial_join_student", studentUserId);
-          callbackUrl = candidate.toString();
-        } catch (error) {
-          await admin.from("mc_teacher_tutorial_student_payments").update({ payment_status: "failed" }).eq("payment_reference", reference);
-          return json({ error: error instanceof Error ? error.message : "Invalid payment return URL." }, 400);
-        }
-      }
-      const response = await fetch("https://api.paystack.co/transaction/initialize", {
-        method: "POST", headers: { Authorization: "Bearer " + paystack, "Content-Type": "application/json" },
-        body: JSON.stringify({ email: user.email, amount: Number(price.amount_minor), currency: session.currency_code, reference,
-          ...(callbackUrl ? { callback_url: callbackUrl } : {}),
-          metadata: { service: "teacher_tutorial_join", session_id: sessionId, student_user_id: studentUserId, payer_user_id: user.id } }),
-      });
-      const result = await response.json().catch(() => null);
-      if (!response.ok || result?.status !== true || !result?.data?.authorization_url) {
-        await admin.from("mc_teacher_tutorial_student_payments").update({ payment_status: "failed" }).eq("payment_reference", reference);
-        return json({ error: "Paystack could not initialise student access payment. No access was granted." }, 502);
-      }
-      return json({ ok: true, authorization_url: result.data.authorization_url, amount_minor: Number(price.amount_minor), currency: session.currency_code });
+      return json({ error: "Tutorial access is now paid with purchased coins. No separate Paystack student access fee is charged." }, 410);
     }
 
     if (action === "verify_student_join_fee") {
@@ -556,10 +478,86 @@ Deno.serve(async (req: Request) => {
       return json({ ok: true, session_id: session.id, title: session.title, starts_at: session.starts_at, ends_at: session.ends_at });
     }
 
+    if (action === "accept_tutorial") {
+      const sessionId = clean(body.session_id, 64);
+      const { data: identity, error: identityError } = await admin.from("mc_clinic_auth_identities")
+        .select("clinic_id").eq("user_id", user.id).maybeSingle();
+      if (identityError || !identity?.clinic_id) return json({ error: "Your student identity could not be verified." }, 403);
+      const { data: account, error: accountError } = await admin.from("mc_clinic_accounts")
+        .select("account_role,account_status,full_name").eq("clinic_id", identity.clinic_id).maybeSingle();
+      if (accountError || account?.account_role !== "student" || account.account_status !== "active") return json({ error: "An active student account is required." }, 403);
+      const { data: invite, error: inviteError } = await admin.from("mc_teacher_tutorial_session_invites")
+        .select("id,disclaimer_accepted_at").eq("session_id", sessionId).eq("student_user_id", user.id).maybeSingle();
+      if (inviteError || !invite) return json({ error: "This student invitation could not be found." }, 404);
+      const { data: session, error: sessionError } = await admin.from("mc_teacher_tutorial_sessions")
+        .select("id,title,coin_price,starts_at,teacher_display_name,teacher_clinic_id,disclaimer_text,payment_status,session_status")
+        .eq("id", sessionId).maybeSingle();
+      if (sessionError || !session || session.payment_status !== "paid" || !["scheduled","live"].includes(session.session_status)) return json({ error: "This tutorial is not currently available." }, 409);
+      const { data: parentLinks, error: parentLinksError } = await admin.from("mc_parent_child_links")
+        .select("parent_clinic_id").eq("child_clinic_id", identity.clinic_id);
+      if (parentLinksError) throw parentLinksError;
+      if ((parentLinks ?? []).length) {
+        const { data: parentIdentities, error: parentIdentityError } = await admin.from("mc_clinic_auth_identities")
+          .select("user_id").in("clinic_id", parentLinks.map((x) => x.parent_clinic_id));
+        if (parentIdentityError) throw parentIdentityError;
+        const parentUserIds = (parentIdentities ?? []).map((x) => x.user_id);
+        const { data: consents, error: consentError } = parentUserIds.length ? await admin.from("mc_teacher_tutorial_parent_consents")
+          .select("parent_user_id").eq("session_id", sessionId).eq("student_user_id", user.id).in("parent_user_id", parentUserIds) : { data: [], error: null };
+        if (consentError) throw consentError;
+        if (!(consents ?? []).length) return json({ error: "Your linked parent or guardian must acknowledge this third-party tutorial first." }, 403);
+      }
+      if (!invite.disclaimer_accepted_at) {
+        const { error: acceptError } = await admin.from("mc_teacher_tutorial_session_invites").update({
+          disclaimer_accepted_at: new Date().toISOString(), disclaimer_version: "2026-12-28-v1",
+        }).eq("id", invite.id);
+        if (acceptError) throw acceptError;
+      }
+      const { data: wallet, error: walletError } = await admin.from("mc_coin_wallets")
+        .select("purchased_balance,earned_balance,balance").eq("user_id", user.id).maybeSingle();
+      if (walletError) throw walletError;
+      const price = Number(session.coin_price ?? 0);
+      if (price > Number(wallet?.purchased_balance ?? 0)) {
+        const { data: parentIdentities, error: parentsError } = await admin.from("mc_clinic_auth_identities")
+          .select("user_id").in("clinic_id", (parentLinks ?? []).map((x) => x.parent_clinic_id));
+        if (parentsError) throw parentsError;
+        const recipients = [...new Set((parentIdentities ?? []).map((x) => x.user_id))];
+        if (recipients.length) {
+          const bodyText = account.full_name + " needs " + price + " purchased coins to join " + session.title +
+            " with " + session.teacher_display_name + " on " + new Date(session.starts_at).toLocaleString("en-NG") +
+            ". Please open Tutorials and buy coins for " + identity.clinic_id + ".";
+          const { error: notifyError } = await admin.from("mc_notifications").insert(recipients.map((parentId) => ({
+            user_id: parentId, category: "teacher", is_important: true, title: "Tutorial needs purchased coins",
+            body: bodyText, payload: { type: "tutorial_coin_funding", session_id: sessionId, student_user_id: user.id,
+              student_clinic_id: identity.clinic_id, coin_price: price }, scheduled_for: new Date().toISOString(),
+          })));
+          if (notifyError) throw notifyError;
+        }
+        return json({ error: "You need " + price + " purchased coins for this tutorial. Your current purchased balance is " +
+          Number(wallet?.purchased_balance ?? 0) + ". Your linked parent or guardian has been notified.", funding_requested: true,
+          coin_price: price, purchased_balance: Number(wallet?.purchased_balance ?? 0) }, 402);
+      }
+      const { data: purchase, error: purchaseError } = await admin.rpc("mc_purchase_tutorial_access_with_coins", {
+        p_student_user_id: user.id, p_session_id: sessionId, p_actor_user_id: user.id, p_payer_role: "student",
+      });
+      if (purchaseError) {
+        if (String(purchaseError.message ?? "").includes("Insufficient purchased coins")) return json({ error: "Your purchased coin balance changed. Refresh and try again.", funding_requested: true }, 402);
+        throw purchaseError;
+      }
+      return json({ ok: true, purchase, message: price > 0 ? price + " purchased coins deducted. You are accepted for the tutorial." : "Free tutorial accepted." });
+    }
+
+    if (action === "decline_tutorial") {
+      const sessionId = clean(body.session_id, 64);
+      const { error: declineError } = await admin.from("mc_teacher_tutorial_session_invites")
+        .update({ invite_status: "declined" }).eq("session_id", sessionId).eq("student_user_id", user.id);
+      if (declineError) throw declineError;
+      return json({ ok: true, declined: true });
+    }
+
     if (action === "join") {
       const sessionId = clean(body.session_id, 64);
       const { data: session, error } = await admin.from("mc_teacher_tutorial_sessions")
-        .select("id,teacher_user_id,starts_at,ends_at,currency_code,country_code,payment_status,session_status,live_started_at,livekit_room_name,teacher_display_name,teacher_clinic_id,disclaimer_text")
+        .select("id,teacher_user_id,starts_at,ends_at,currency_code,country_code,coin_price,payment_status,session_status,live_started_at,livekit_room_name,teacher_display_name,teacher_clinic_id,disclaimer_text")
         .eq("id", sessionId).maybeSingle();
       if (error) throw error;
       if (!session || session.payment_status !== "paid" || !["scheduled","live"].includes(session.session_status)) return json({ error: "This paid tutorial is not available to join." }, 409);
@@ -587,19 +585,10 @@ Deno.serve(async (req: Request) => {
           if (parentConsentError) throw parentConsentError;
           if (!(parentConsents ?? []).length) return json({ error: "Your linked parent or guardian must acknowledge this third-party tutorial before you can join." }, 403);
         }
-        const { data: joinPrices, error: joinPriceError } = await admin.from("mc_service_prices")
-          .select("amount_minor,country_code").eq("service_key", "teacher_tutorial_join")
-          .eq("currency_code", session.currency_code).eq("active", true).is("effective_until", null);
-        if (joinPriceError) throw joinPriceError;
-        const joinPrice = (joinPrices ?? []).find((item) => item.country_code === session.country_code) ??
-          (joinPrices ?? []).find((item) => item.country_code === null);
-        if (!joinPrice) return json({ error: "Student tutorial access price is not configured." }, 409);
-        if (Number(joinPrice.amount_minor) > 0) {
-          const { data: studentPayment, error: studentPaymentError } = await admin.from("mc_teacher_tutorial_student_payments")
-            .select("payment_status").eq("session_id", session.id).eq("student_user_id", user.id).maybeSingle();
-          if (studentPaymentError) throw studentPaymentError;
-          if (studentPayment?.payment_status !== "paid") return json({ error: "A parent/guardian or the teacher must pay the student access fee before you can join." }, 402);
-        }
+        const { data: studentPayment, error: studentPaymentError } = await admin.from("mc_teacher_tutorial_student_payments")
+          .select("payment_status,payment_provider,coin_amount").eq("session_id", session.id).eq("student_user_id", user.id).maybeSingle();
+        if (studentPaymentError) throw studentPaymentError;
+        if (studentPayment?.payment_status !== "paid") return json({ error: "Accept this tutorial and pay its displayed purchased-coin price before joining." }, 402);
         displayName = invite.student_clinic_id;
       }
       const key = Deno.env.get("LIVEKIT_API_KEY") ?? "";
