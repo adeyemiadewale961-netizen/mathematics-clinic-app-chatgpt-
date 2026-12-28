@@ -123,7 +123,7 @@ Deno.serve(async (req: Request) => {
     if (competitionError || !competition) return fail("Your Local Competition could not be created.", 500);
     const { data: stage, error: stageError } = await db.from("mc_competition_stages").insert({
       competition_id: competition.id, stage_number: 1, title: "Local Challenge",
-      status: "active", scheduled_start: now, started_at: now, duration_minutes: durationMinutes,
+      status: "active", scheduled_start: now, started_at: mode === "countdown" ? null : now, duration_minutes: durationMinutes,
       scoring_rules: { mode, question_count: questionCount, duration_minutes: durationMinutes },
     }).select("*").single();
     if (stageError || !stage) {
@@ -299,7 +299,7 @@ Deno.serve(async (req: Request) => {
       .eq("competition_tier", "local").maybeSingle();
     if (competitionError || !competition || competition.status !== "active") return fail("This Local Competition is no longer open.", 409);
     const { data: stage, error: stageError } = await db.from("mc_competition_stages")
-      .select("id").eq("competition_id", competition.id).eq("stage_number", 1).eq("status", "active").maybeSingle();
+      .select("id,started_at").eq("competition_id", competition.id).eq("stage_number", 1).eq("status", "active").maybeSingle();
     if (stageError || !stage) return fail("The Local Competition paper is not active.", 409);
     const { data: entry, error: entryError } = await db.from("mc_competition_entries")
       .select("id").eq("competition_id", competition.id).eq("stage_id", stage.id).eq("user_id", userId).maybeSingle();
@@ -315,12 +315,24 @@ Deno.serve(async (req: Request) => {
     let attempt = existing;
     if (!attempt) {
       const settings = competition.settings && typeof competition.settings === "object" ? competition.settings as Record<string, unknown> : {};
-      const deadline = settings.mode === "countdown"
-        ? new Date(Date.now() + Math.max(1, Math.min(120, Number(settings.duration_minutes) || 10)) * 60_000).toISOString()
+      let sharedStart = stage.started_at as string | null;
+      if (settings.mode === "countdown" && !sharedStart) {
+        const proposedStart = new Date().toISOString();
+        await db.from("mc_competition_stages").update({ started_at: proposedStart }).eq("id", stage.id).is("started_at", null);
+        const { data: startedStage, error: startedStageError } = await db.from("mc_competition_stages").select("started_at").eq("id", stage.id).maybeSingle();
+        if (startedStageError || !startedStage?.started_at) return fail("The shared countdown could not be started. Please try again.", 503);
+        sharedStart = String(startedStage.started_at);
+      }
+      const duration = Math.max(1, Math.min(120, Number(settings.duration_minutes) || 10));
+      const deadline = settings.mode === "countdown" && sharedStart
+        ? new Date(Date.parse(sharedStart) + duration * 60_000).toISOString()
         : null;
+      const alreadyExpired = Boolean(deadline && Date.parse(deadline) <= Date.now());
       const { data: created, error: createError } = await db.from("mc_local_competition_attempts").insert({
         competition_id: competition.id, stage_id: stage.id, user_id: userId,
         question_ids: questionIds, deadline_at: deadline,
+        status: alreadyExpired ? "expired" : "in_progress",
+        completed_at: alreadyExpired ? new Date().toISOString() : null,
       }).select("*").single();
       if (createError || !created) return fail("Your competition paper could not be opened.", 503);
       attempt = created;
