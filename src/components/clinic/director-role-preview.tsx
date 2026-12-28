@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { BookOpen, GraduationCap, Home, Users } from "lucide-react";
+import { BookOpen, GraduationCap, Home, Users, Trophy, ClipboardCheck, MessageCircle, HeartHandshake, Megaphone, Bell, BarChart3, CalendarClock, FlaskConical } from "lucide-react";
+import { TABS, DEFAULT_MAIN_TABS, type TabId } from "@/lib/clinic/types";
 import { getMyClinicStaffAccess, loadSignedInClinicPerson } from "@/lib/clinic/backend-auth";
 import { supabase } from "@/lib/auth/supabase-client";
 import { useClinic } from "@/lib/clinic/store";
@@ -17,6 +18,10 @@ export function DirectorRolePreview({ children }: { children: ReactNode }) {
   const [switchAudit, setSwitchAudit] = useState<SwitchAudit[]>([]);
   const [actingAs, setActingAs] = useState<{ clinicId: string; fullName: string; role: PreviewRole } | null>(null);
   const directorSession = useRef<{ access_token: string; refresh_token: string } | null>(null);
+  const directorSnapshot = useRef<ReturnType<typeof useClinic.getState> | null>(null);
+  const memberSnapshot = useRef<ReturnType<typeof useClinic.getState> | null>(null);
+  const memberTab = useClinic((state) => state.activeTab);
+  const [directorTab, setDirectorTab] = useState<TabId>("home");
 
   useEffect(() => {
     let live = true;
@@ -50,8 +55,8 @@ export function DirectorRolePreview({ children }: { children: ReactNode }) {
     }));
   };
 
-  const switchAccount = async () => {
-    if (!supabase || !clinicId.trim() || active === "director") return;
+  const switchAccount = async (requestedClinicId = clinicId, requestedRole = active) => {
+    if (!supabase || !requestedClinicId.trim() || requestedRole === "director") return;
     setSwitching(true); setSwitchError("");
     let targetSessionEstablished = false;
     try {
@@ -59,12 +64,13 @@ export function DirectorRolePreview({ children }: { children: ReactNode }) {
         const { data, error } = await supabase.auth.getSession();
         if (error || !data.session) throw new Error("The Global Director session could not be preserved.");
         directorSession.current = { access_token: data.session.access_token, refresh_token: data.session.refresh_token };
+        directorSnapshot.current = useClinic.getState();
       }
       const { data, error } = await supabase.functions.invoke("director-account-switch", {
-        body: { action: "switch", clinic_id: clinicId.trim().toUpperCase() },
+        body: { action: "switch", clinic_id: requestedClinicId.trim().toUpperCase() },
       });
       if (error || !data?.ok || !data.hashed_token) throw new Error(data?.error || "Account switching could not be completed.");
-      if (data.account_role !== active) throw new Error("That Clinic ID belongs to a " + String(data.account_role || "different") + " account. Select the matching tab and enter its Clinic ID.");
+      if (data.account_role !== requestedRole) throw new Error("That Clinic ID belongs to a " + String(data.account_role || "different") + " account. Select the matching tab and enter its Clinic ID.");
       const verified = await supabase.auth.verifyOtp({ token_hash: data.hashed_token, type: "magiclink" });
       if (verified.error) throw new Error("The temporary account session could not be verified. Please try again.");
       targetSessionEstablished = true;
@@ -74,6 +80,8 @@ export function DirectorRolePreview({ children }: { children: ReactNode }) {
       setActingAs({ clinicId: person.id, fullName: person.fullName, role });
       setActive(role);
       setClinicId("");
+      setDirectorTab(directorSnapshot.current?.activeTab ?? "home");
+      memberSnapshot.current = useClinic.getState();
     } catch (error) {
       let message = error instanceof Error ? error.message : "Account switching failed.";
       // Treat switching as a transaction: if target sign-in succeeds but account
@@ -94,8 +102,7 @@ export function DirectorRolePreview({ children }: { children: ReactNode }) {
     try {
       const { error } = await supabase.auth.setSession(directorSession.current);
       if (error) throw new Error("The saved Director session could not be restored. Please sign in again.");
-      const person = await loadSignedInClinicPerson();
-      applyPerson(person);
+      if (directorSnapshot.current) useClinic.setState(directorSnapshot.current);
       directorSession.current = null;
       setActingAs(null);
       setActive("director");
@@ -103,6 +110,76 @@ export function DirectorRolePreview({ children }: { children: ReactNode }) {
       setSwitchError(error instanceof Error ? error.message : "Could not return to the Director account.");
     } finally { setSwitching(false); }
   };
+
+  const reopenMember = async (tab: TabId = "home") => {
+    if (!supabase || !actingAs || !directorSession.current) return;
+    setSwitching(true); setSwitchError("");
+    try {
+      const { error: restored } = await supabase.auth.setSession(directorSession.current);
+      if (restored) throw new Error("The Director session could not be restored to reopen the selected member.");
+      const { data, error } = await supabase.functions.invoke("director-account-switch", { body: { action: "resume_target", clinic_id: actingAs.clinicId } });
+      if (error || !data?.ok || !data.hashed_token) throw new Error(data?.error || "The saved member account could not be reopened.");
+      const verified = await supabase.auth.verifyOtp({ token_hash: data.hashed_token, type: "magiclink" });
+      if (verified.error) throw new Error("The member's secure session could not be verified.");
+      const person = await loadSignedInClinicPerson();
+      if (memberSnapshot.current) useClinic.setState(memberSnapshot.current);
+      else applyPerson(person);
+      useClinic.setState({ sessionUserId: person.id, activeTab: tab });
+      setActive(actingAs.role);
+    } catch (error) {
+      setSwitchError(error instanceof Error ? error.message : "Could not reopen the member account.");
+      if (directorSession.current) await supabase.auth.setSession(directorSession.current);
+    } finally { setSwitching(false); }
+  };
+
+  useEffect(() => {
+    const onDirectorTab = (event: Event) => {
+      const tab = (event as CustomEvent<{ tab: TabId }>).detail?.tab;
+      if (!tab) return;
+      if (actingAs) {
+        memberSnapshot.current = useClinic.getState();
+        setDirectorTab(tab);
+        void returnToDirector().then(() => useClinic.setState({ activeTab: tab }));
+      } else { setDirectorTab(tab); useClinic.setState({ activeTab: tab }); }
+    };
+    const onMemberTab = (event: Event) => {
+      const tab = (event as CustomEvent<{ tab: TabId }>).detail?.tab;
+      if (!tab) return;
+      if (actingAs) {
+        useClinic.setState({ activeTab: tab });
+        memberSnapshot.current = useClinic.getState();
+      } else void reopenMember(tab);
+    };
+    window.addEventListener("mc-director-nav-select", onDirectorTab);
+    window.addEventListener("mc-member-nav-select", onMemberTab);
+    return () => {
+      window.removeEventListener("mc-director-nav-select", onDirectorTab);
+      window.removeEventListener("mc-member-nav-select", onMemberTab);
+    };
+  }, [actingAs]);
+
+  useEffect(() => {
+    window.dispatchEvent(new CustomEvent("mc-director-dual-navigation", { detail: { enabled: Boolean(memberSnapshot.current), actingAs: Boolean(actingAs) } }));
+  }, [actingAs, memberTab, directorTab]);
+
+  const navIcons: Record<TabId, typeof Home> = {
+    home: Home, lessons: BookOpen, difficult: ClipboardCheck, competitions: Trophy,
+    assignments: ClipboardCheck, chat: MessageCircle, counselor: HeartHandshake,
+    sponsor: Megaphone, guide: BookOpen, notifications: Bell, progress: BarChart3,
+    leaderboard: Trophy, ttt: CalendarClock, parents: Users, mentees: Users, research: FlaskConical,
+  };
+  const navTabs = DEFAULT_MAIN_TABS.map((id) => TABS.find((tab) => tab.id === id)).filter((tab): tab is (typeof TABS)[number] => Boolean(tab));
+  const renderNav = (kind: "director" | "member", selected: TabId) => (
+    <nav aria-label={kind === "director" ? "Director navigation" : "Selected member navigation"} className="flex w-full gap-1 overflow-x-auto overscroll-x-contain border-t border-line bg-card px-2 py-1.5 touch-pan-x" style={{ WebkitOverflowScrolling: "touch" }}>
+      {navTabs.map((tab) => {
+        const Icon = navIcons[tab.id];
+        return <button key={tab.id} type="button" onClick={() => window.dispatchEvent(new CustomEvent(kind === "director" ? "mc-director-nav-select" : "mc-member-nav-select", { detail: { tab: tab.id } }))}
+          className={`flex min-h-10 min-w-[62px] shrink-0 flex-col items-center justify-center rounded-xl px-1.5 text-[10px] font-bold ${selected === tab.id ? "bg-clinic text-white" : "text-ink/75"}`}>
+          <Icon className="size-5" /><span className="max-w-[68px] text-center leading-tight">{tab.label}</span>
+        </button>;
+      })}
+    </nav>
+  );
 
   if (!checked || !allowed) return <>{children}</>;
 
@@ -160,7 +237,7 @@ export function DirectorRolePreview({ children }: { children: ReactNode }) {
           <details className="rounded-xl border border-line bg-card px-3 py-2" open={switchAudit.length > 0}>
             <summary className="cursor-pointer text-sm font-bold text-navy">Previously opened accounts ({switchAudit.length})</summary>
             <div className="mt-2 max-h-64 space-y-2 overflow-y-auto">
-              {switchAudit.length ? switchAudit.map((entry) => <button key={entry.target_clinic_id} type="button" onClick={() => { setActive(entry.target_role === "student" || entry.target_role === "parent" || entry.target_role === "teacher" ? entry.target_role : active); setClinicId(entry.target_clinic_id); setSwitchError(""); }} className="flex w-full items-center justify-between gap-2 rounded-lg border border-line bg-mist p-3 text-left">
+              {switchAudit.length ? switchAudit.map((entry) => <button key={entry.target_clinic_id} type="button" disabled={switching} onClick={() => { const role = entry.target_role === "student" || entry.target_role === "parent" || entry.target_role === "teacher" ? entry.target_role : active; setActive(role); setClinicId(entry.target_clinic_id); setSwitchError(""); void switchAccount(entry.target_clinic_id, role); }} className="flex w-full items-center justify-between gap-2 rounded-lg border border-line bg-mist p-3 text-left disabled:opacity-50">
                 <span className="min-w-0">
                   <span className="block break-words text-sm font-bold text-navy">{entry.target_clinic_id} — {entry.full_name || "Name unavailable"}</span>
                   <span className="mt-0.5 block text-xs capitalize text-muted">{entry.target_role}{entry.account_status === "active" ? "" : " · " + (entry.account_status || "status unknown")}</span>
@@ -182,6 +259,11 @@ export function DirectorRolePreview({ children }: { children: ReactNode }) {
           {children}
         </div>
       ) : null}
+      {memberSnapshot.current ? <div className="fixed inset-x-0 bottom-0 z-[70] pb-[env(safe-area-inset-bottom)]">
+        {renderNav("member", actingAs ? memberTab : memberSnapshot.current.activeTab)}
+        {renderNav("director", actingAs ? directorTab : directorTab)}
+      </div> : null}
+      {memberSnapshot.current ? <div className="h-28" aria-hidden="true" /> : null}
     </div>
   );
 }
