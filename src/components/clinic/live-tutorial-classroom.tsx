@@ -147,8 +147,13 @@ export function LiveTutorialClassroom({ sessionId, title, isTeacher, onLeave }: 
         setStatus("Connected. Allow camera and microphone access to begin teaching.");
         try { await room.localParticipant.setCameraEnabled(true); setCameraOn(true); }
         catch (mediaError) { setError(mediaError instanceof Error ? mediaError.message : "Camera permission was not granted."); }
-        try { await room.localParticipant.setMicrophoneEnabled(true); setMicOn(true); }
-        catch (mediaError) { setError(mediaError instanceof Error ? mediaError.message : "Microphone permission was not granted."); }
+        if (isTeacher) {
+          try { await room.localParticipant.setMicrophoneEnabled(true); setMicOn(true); }
+          catch (mediaError) { setError(mediaError instanceof Error ? mediaError.message : "Microphone permission was not granted."); }
+        } else {
+          try { await room.localParticipant.setMicrophoneEnabled(false); setMicOn(false); setMicLocked(true); setStatus("You are live. Your microphone is waiting for the teacher to unmute you."); }
+          catch (mediaError) { setError(mediaError instanceof Error ? mediaError.message : "Your microphone could not be muted on entry."); }
+        }
         for (const publication of room.localParticipant.trackPublications.values()) if (publication.track) addAudioTrack(publication.track);
         for (const participant of room.remoteParticipants.values()) {
           for (const publication of participant.trackPublications.values()) {
@@ -426,7 +431,7 @@ export function LiveTutorialClassroom({ sessionId, title, isTeacher, onLeave }: 
         {isTeacher ? <div className="flex flex-wrap gap-2">
           <Btn tone="paper" disabled={!connected || busy} onClick={()=>void controlStudentMic("*",false)}>Mute all students</Btn>
           <Btn tone="paper" disabled={!connected || busy} onClick={()=>void controlStudentMic("*",true)}>Unmute all students</Btn>
-        </div> : <span className="text-xs font-semibold text-muted">{micLocked ? "Muted by teacher" : "Your microphone is available"}</span>}
+        </div> : <span className="text-xs font-semibold text-muted">{micLocked ? "Waiting for teacher to unmute you" : "You may speak"}</span>}
       </div>
       {isTeacher ? <div className="mt-2 space-y-2">
         {remotePeople.length ? remotePeople.map(person=><div key={person.id} className="flex items-center justify-between gap-2 rounded-lg bg-slate-100 p-2 text-xs">
@@ -466,7 +471,7 @@ export function LiveTutorialClassroom({ sessionId, title, isTeacher, onLeave }: 
       {error ? <p role="alert" className="mt-2 rounded-lg bg-red-50 p-2 text-xs font-semibold text-red-800">{error}</p> : null}
       <div className="mt-3 grid grid-cols-3 gap-2">
         <Btn tone={cameraOn ? "clinic" : "paper"} disabled={!connected || busy} onClick={() => void toggleCamera()}>{cameraOn ? <Camera className="size-4"/> : <CameraOff className="size-4"/>}{cameraOn ? "Camera on" : "Camera off"}</Btn>
-        <Btn tone={micOn ? "clinic" : "paper"} disabled={!connected || busy || micLocked} onClick={() => void toggleMic()}>{micOn ? <Mic className="size-4"/> : <MicOff className="size-4"/>}{micLocked ? "Muted by teacher" : micOn ? "Mic on" : "Mic off"}</Btn>
+        <Btn tone={micOn ? "clinic" : "paper"} disabled={!connected || busy || micLocked} onClick={() => void toggleMic()}>{micOn ? <Mic className="size-4"/> : <MicOff className="size-4"/>}{micLocked ? "Waiting for teacher" : micOn ? "Mic on" : "Mic off"}</Btn>
         <Btn tone="miss" disabled={busy} onClick={() => void leave()}><PhoneOff className="size-4"/>End class</Btn>
       </div>
     </Card>
