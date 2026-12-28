@@ -108,7 +108,13 @@ export function LiveTutorialClassroom({ sessionId, title, isTeacher, onLeave }: 
         });
         room.on(sdk.RoomEvent.ParticipantConnected, (participant: any) => setStatus((participant.name || "A participant") + " joined the class."));
         room.on(sdk.RoomEvent.ParticipantDisconnected, (participant: any) => setStatus((participant.name || "A participant") + " left the class."));
-        room.on(sdk.RoomEvent.Disconnected, () => { setConnected(false); setStatus("Disconnected from the classroom."); });
+        room.on(sdk.RoomEvent.Disconnected, () => {
+          setConnected(false);
+          setStatus("Disconnected from the classroom. Finalising the recording…");
+          if (isTeacher && recorderRef.current?.state !== "inactive") {
+            void finishRecordingRef.current().catch((cause) => setError(cause instanceof Error ? cause.message : "The recording could not be finalised."));
+          }
+        });
         await room.connect(data.url, data.token);
         if (cancelled) { await room.disconnect(); return; }
         setConnected(true);
@@ -282,7 +288,7 @@ export function LiveTutorialClassroom({ sessionId, title, isTeacher, onLeave }: 
       <div className="mt-3 grid grid-cols-3 gap-2">
         <Btn tone={cameraOn ? "clinic" : "paper"} disabled={!connected || busy} onClick={() => void toggleCamera()}>{cameraOn ? <Camera className="size-4"/> : <CameraOff className="size-4"/>}{cameraOn ? "Camera on" : "Camera off"}</Btn>
         <Btn tone={micOn ? "clinic" : "paper"} disabled={!connected || busy} onClick={() => void toggleMic()}>{micOn ? <Mic className="size-4"/> : <MicOff className="size-4"/>}{micOn ? "Mic on" : "Mic off"}</Btn>
-        <Btn tone="miss" disabled={busy || !connected} onClick={() => void leave()}><PhoneOff className="size-4"/>End class</Btn>
+        <Btn tone="miss" disabled={busy} onClick={() => void leave()}><PhoneOff className="size-4"/>End class</Btn>
       </div>
     </Card>
   </div>;
