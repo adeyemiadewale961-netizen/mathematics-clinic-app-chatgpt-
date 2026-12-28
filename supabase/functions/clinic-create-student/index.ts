@@ -56,6 +56,8 @@ Deno.serve(async(req:Request)=>{
   if(passwordError)throw new Error("Student sign-in could not be prepared.");
   const {error:consentError}=await admin.from("mc_policy_acceptances").insert({auth_user_id:created.user.id,clinic_id:clinicId,account_role:"student",terms_version:"2026-12-09-v2",privacy_version:"2026-12-09-v2",payment_policy_version:"2026-12-09-v2",accepted_at:new Date().toISOString(),guardian_consent:guardian,guardian_name:guardian?guardianName:null,guardian_relationship:guardian?(creator.account_role==="parent"?"Parent":"Teacher / creating adult"):null,guardian_phone:guardian?guardianPhone:null,consent_method:"parent_teacher_account_creation"});
   if(consentError)throw new Error("Student policy consent could not be recorded.");
+  const {error:creationRecordError}=await admin.from("mc_student_account_creation_records").insert({student_clinic_id:clinicId,created_by_user_id:auth.user.id,created_by_clinic_id:creator.clinic_id,creator_role:creator.account_role,is_own_child:creator.account_role==="parent"?ownChild:null,is_under_teaching:creator.account_role==="teacher"?b.is_under_teaching:null,link_to_creator:link});
+  if(creationRecordError)throw new Error("The student relationship choices could not be recorded.");
   if(link&&creator.account_role==="parent"){
    const {error:linkError}=await admin.from("mc_parent_child_links").insert({child_clinic_id:clinicId,parent_clinic_id:creator.clinic_id,linked_by:auth.user.id});
    if(linkError)throw new Error("The student was created, but the parent link could not be saved. Contact Customer Care before retrying.");
@@ -66,5 +68,5 @@ Deno.serve(async(req:Request)=>{
   }
   await admin.from("mc_notifications").insert({user_id:auth.user.id,category:"account",title:"Student account created",body:fullName+" · "+clinicId+" was created successfully.",payload:{type:"student_account_created",clinic_id:clinicId,is_own_child:creator.account_role==="parent"?ownChild:null,is_under_teaching:creator.account_role==="teacher"?b.is_under_teaching:null,linked:link},scheduled_for:new Date().toISOString(),idempotency_key:"created-student:"+clinicId+":"+auth.user.id});
   return json({ok:true,clinic_id:clinicId,full_name:fullName,linked:link});
- }catch(e){if(!clinicId){await rollback();}return json({error:e instanceof Error?e.message:"Student account creation failed. No sign-in was issued."},503);}
+ }catch(e){await rollback();return json({error:e instanceof Error?e.message:"Student account creation failed. No sign-in was issued."},503);}
 });
