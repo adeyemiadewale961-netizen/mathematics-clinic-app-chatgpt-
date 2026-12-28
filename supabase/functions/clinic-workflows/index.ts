@@ -184,7 +184,7 @@ Deno.serve(async (req: Request) => {
       .eq("clinic_id", contact.toUpperCase()).maybeSingle();
     if (clinicLookup.data) targetAccount = clinicLookup.data;
     if (!targetAccount) {
-      const digits = contact.replace(/\\D/g, "");
+      const digits = contact.replace(/\D/g, "");
       if (digits.length < 7) return fail("Enter a valid phone number or Mathematics Clinic ID.");
       const phoneLookup = await db.from("mc_clinic_accounts")
         .select("clinic_id,full_name,phone,account_role,account_status")
@@ -341,6 +341,37 @@ Deno.serve(async (req: Request) => {
     });
   }
 
+  if (action === "local_competition_results") {
+    if (!isUuid(body.competition_id)) return fail("Choose a valid Local Competition.");
+    const competitionId = String(body.competition_id);
+    const { data: competition, error: competitionError } = await db.from("mc_competitions").select("id,created_by,competition_tier,status").eq("id", competitionId).eq("competition_tier", "local").maybeSingle();
+    if (competitionError || !competition) return fail("Local Competition not found.", 404);
+    if (competition.created_by !== userId) {
+      const { data: membership } = await db.from("mc_competition_entries").select("id").eq("competition_id", competitionId).eq("user_id", userId).maybeSingle();
+      const { data: invitation } = await db.from("mc_local_competition_invites").select("id").eq("competition_id", competitionId).eq("invitee_user_id", userId).eq("status", "accepted").maybeSingle();
+      if (!membership && !invitation) return fail("Only the host and accepted participants can view this private leaderboard.", 403);
+    }
+    const { data: stage, error: stageError } = await db.from("mc_competition_stages").select("id").eq("competition_id", competitionId).eq("stage_number", 1).maybeSingle();
+    if (stageError || !stage) return fail("The competition stage could not be found.", 404);
+    const { data: entries, error: entriesError } = await db.from("mc_competition_entries").select("user_id,score,entry_status").eq("competition_id", competitionId).eq("stage_id", stage.id);
+    if (entriesError) return fail("Competition participants could not be loaded.", 503);
+    const userIds = (entries ?? []).map((row: Record<string, unknown>) => String(row.user_id));
+    const { data: attempts, error: attemptsError } = userIds.length ? await db.from("mc_local_competition_attempts").select("user_id,status,completed_at,score").eq("competition_id", competitionId).in("user_id", userIds) : { data: [], error: null };
+    if (attemptsError) return fail("Competition scores could not be loaded.", 503);
+    const { data: links } = userIds.length ? await db.from("mc_clinic_identity_links").select("user_id,clinic_id").in("user_id", userIds) : { data: [] };
+    const clinicIds = (links ?? []).map((row: Record<string, unknown>) => String(row.clinic_id));
+    const { data: accounts } = clinicIds.length ? await db.from("mc_clinic_accounts").select("clinic_id,full_name").in("clinic_id", clinicIds) : { data: [] };
+    const clinicByUser = new Map((links ?? []).map((row: Record<string, unknown>) => [String(row.user_id), String(row.clinic_id)]));
+    const nameByClinic = new Map((accounts ?? []).map((row: Record<string, unknown>) => [String(row.clinic_id), String(row.full_name ?? "Clinic participant")]));
+    const attemptByUser = new Map((attempts ?? []).map((row: Record<string, unknown>) => [String(row.user_id), row]));
+    const leaderboard = (entries ?? []).map((row: Record<string, unknown>) => {
+      const clinicId = clinicByUser.get(String(row.user_id)) ?? "";
+      const attempt = attemptByUser.get(String(row.user_id)) as Record<string, unknown> | undefined;
+      return { user_id: row.user_id, clinic_id: clinicId, full_name: nameByClinic.get(clinicId) ?? "Clinic participant", score: Number(attempt?.score ?? row.score ?? 0), status: String(attempt?.status ?? "not_started"), completed_at: attempt?.completed_at ?? null, entry_status: row.entry_status };
+    }).sort((a: Record<string, unknown>, b: Record<string, unknown>) => Number(b.score) - Number(a.score));
+    return reply({ ok: true, leaderboard });
+  }
+
   if (action === "local_competition_focus_event") {
     if (!isUuid(body.attempt_id) || !["app_hidden","app_resumed"].includes(String(body.event_type))) return fail("A valid competition focus event is required.");
     const { data: attempt, error: attemptError } = await db.from("mc_local_competition_attempts")
@@ -349,11 +380,7 @@ Deno.serve(async (req: Request) => {
     if (attemptError || !attempt) return fail("Your active competition attempt could not be verified.", 404);
     const eventType = String(body.event_type);
     const now = new Date().toISOString();
-    if (eventType === "app_hidden" && attempt.status === "in_progress") {
-      const { error: updateError } = await db.from("mc_local_competition_attempts")
-        .update({ status: "disqualified", completed_at: now }).eq("id", attempt.id).eq("status", "in_progress");
-      if (updateError) return fail("The competition exit could not be recorded. Please stay on this screen and retry.", 503);
-    }
+    // Log focus changes without automatic disqualification. Mobile browsers emit hidden/pagehide events during refresh and lifecycle restoration.
     const { error: eventError } = await db.from("mc_competition_events").insert({
       competition_id: attempt.competition_id, stage_id: attempt.stage_id, actor_user_id: userId,
       event_type: eventType === "app_hidden" ? "participant_app_hidden" : "participant_app_resumed",
@@ -375,7 +402,7 @@ Deno.serve(async (req: Request) => {
         })));
       }
     }
-    return reply({ ok: true, disqualified: eventType === "app_hidden" });
+    return reply({ ok: true, disqualified: false });
   }
 
   if (action === "local_competition_paper_answer") {
