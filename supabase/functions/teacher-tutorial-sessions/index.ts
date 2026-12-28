@@ -543,13 +543,16 @@ Deno.serve(async (req: Request) => {
         if (teacherIdentityError) throw teacherIdentityError;
         const recipients = [...new Set([...(parentIdentities ?? []).map((x) => x.user_id), ...(teacherIdentities ?? []).map((x) => x.user_id)])];
         if (recipients.length) {
+          const currentPurchased = Number(wallet?.purchased_balance ?? 0);
+          const shortfall = Math.max(0, price - currentPurchased);
           const bodyText = account.full_name + " needs " + price + " purchased coins to join " + session.title +
             " with " + session.teacher_display_name + " on " + new Date(session.starts_at).toLocaleString("en-NG") +
-            ". Please open Tutorials and buy coins for " + identity.clinic_id + ". A linked parent or teacher can fund the wallet." ;
+            ". Current purchased balance: " + currentPurchased + ". Additional coins needed: " + shortfall +
+            ". Open Tutorials to buy coins for " + identity.clinic_id + ". A linked parent or teacher can fund the wallet.";
           const { error: notifyError } = await admin.from("mc_notifications").upsert(recipients.map((parentId) => ({
             user_id: parentId, category: "teacher", is_important: true, title: "Tutorial needs purchased coins",
             body: bodyText, payload: { type: "tutorial_coin_funding", session_id: sessionId, student_user_id: user.id,
-              student_clinic_id: identity.clinic_id, coin_price: price }, scheduled_for: new Date().toISOString(),
+              student_clinic_id: identity.clinic_id, coin_price: price, purchased_balance: currentPurchased, coins_needed: shortfall }, scheduled_for: new Date().toISOString(),
             idempotency_key: "tutorial-coin-funding:" + sessionId + ":" + user.id + ":" + parentId,
           })), { onConflict: "idempotency_key", ignoreDuplicates: true });
           if (notifyError) throw notifyError;
