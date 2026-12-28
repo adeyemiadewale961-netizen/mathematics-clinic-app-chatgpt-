@@ -537,6 +537,7 @@ Deno.serve(async (req: Request) => {
             idempotency_key: "tutorial-coin-funding:" + sessionId + ":" + user.id + ":" + parentId,
           })), { onConflict: "idempotency_key", ignoreDuplicates: true });
           if (notifyError) throw notifyError;
+          try { await fetch(url + "/functions/v1/onesignal-dispatch", { method: "POST", headers: { apikey: service } }); } catch { /* Parent inbox notification remains available if push delivery is offline. */ }
         }
         return json({ error: "You need " + price + " purchased coins for this tutorial. Your current purchased balance is " +
           Number(wallet?.purchased_balance ?? 0) + ". Your linked parent or guardian has been notified.", funding_requested: true,
