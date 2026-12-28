@@ -6,7 +6,7 @@ import { supabase } from "@/lib/auth/supabase-client";
 import { useClinic } from "@/lib/clinic/store";
 
 type Session = {
-  id: string; title: string; topic: string; academic_level: number; starts_at: string; ends_at: string | null;
+  id: string; title: string; topic: string; academic_level: number; starts_at: string; ends_at: string | null; comments_mode?: "open"|"read_only"|"hidden";
   amount_minor?: number; currency_code?: string; payment_status: string; session_status: string;
   teacher_display_name?: string; teacher_clinic_id?: string; attribution_label?: string; disclaimer_text?: string; student_user_id?: string; student_clinic_id?: string; parent_accepted?: boolean; join_fee_minor?: number | null; join_fee_paid?: boolean; coin_price?: number; student_purchased_balance?: number; access_mode?: "public" | "private"; public_link_slug?: string | null; recording_youtube_video_id?: string | null; recording_drive_file_id?: string | null;
 };
@@ -357,6 +357,16 @@ export function TeacherTutorialsScreen() {
     } catch (error) { setMessage(error instanceof Error ? error.message : "Coin checkout could not start."); setBusy(false); }
   };
   const joinClass = (item: Session) => setActiveClass({ id: item.id, title: item.title, isTeacher });
+  const setSessionCommentMode = async (sessionId: string, mode: "open"|"read_only"|"hidden") => {
+    setBusy(true);
+    try {
+      const result = await invoke("tutorial_comments", { session_id: sessionId, op: "settings", mode });
+      if (result?.ok !== true) throw new Error(String(result?.error || "Comment settings could not be saved."));
+      setSessions(current => current.map(item => item.id === sessionId ? { ...item, comments_mode: mode } : item));
+      setMessage(mode === "open" ? "Student comments are now open for this tutorial." : mode === "read_only" ? "Existing comments remain visible; new comments are closed." : "Comments are hidden from students.");
+    } catch (cause) { setMessage(cause instanceof Error ? cause.message : "Comment settings could not be saved."); }
+    finally { setBusy(false); }
+  };
   const publicUrl = (item: Session) => window.location.origin + window.location.pathname + "?tutorial_public=" + encodeURIComponent(item.public_link_slug ?? "") +
     "&teacher=" + encodeURIComponent(item.teacher_display_name ?? "Mathematics Clinic Teacher") + "&title=" + encodeURIComponent(item.title) +
     "&topic=" + encodeURIComponent(item.topic) + "&at=" + encodeURIComponent(item.starts_at);
@@ -426,6 +436,14 @@ export function TeacherTutorialsScreen() {
       {sessions.length ? sessions.map((item) => <div key={item.id} className="mt-3 rounded-xl border border-line p-3">
         <div className="flex items-start justify-between gap-2"><div><p className="font-semibold">{item.title}</p><p className="text-xs text-muted">{item.topic} · {levelLabel(item.academic_level)}</p><p className="mt-1 text-xs text-muted">{dateValue(item.starts_at)} · 60 minutes</p></div><span className="rounded-full bg-mist px-2 py-1 text-[10px] font-semibold">{item.payment_status==="paid"?item.session_status:item.payment_status}</span></div>
         <p className="mt-2 text-xs text-muted">{item.access_mode === "public" ? "Public shareable class" : (invitesBySession[item.id]??[]).length + " invited student(s)"} · {formatMinor(item.amount_minor,item.currency_code ?? "NGN")}</p>
+        {item.payment_status==="paid" ? <div className="mt-2 flex flex-wrap items-center gap-2 rounded-lg bg-mist p-2">
+          <label className="text-xs font-bold text-slate-800">Student comments
+            <select className="ml-2 rounded-lg border border-line bg-card px-2 py-2 text-xs" value={item.comments_mode ?? "hidden"} disabled={busy} onChange={event=>void setSessionCommentMode(item.id,event.target.value as "open"|"read_only"|"hidden")}>
+              <option value="hidden">Off · hide all</option><option value="read_only">Keep existing · no new comments</option><option value="open">On · allow comments</option>
+            </select>
+          </label>
+          <span className="text-[10px] text-muted">You can change this before or after the live class.</span>
+        </div> : null}
         {item.access_mode === "public" && item.public_link_slug ? <div className="mt-2 rounded-lg border border-clinic/30 p-3">
           <p className="text-xs font-semibold">Reusable public class link</p>
           <p className="mt-1 break-all text-xs text-clinic">{window.location.origin + window.location.pathname + "?tutorial_public=" + encodeURIComponent(item.public_link_slug) + "&teacher=" + encodeURIComponent(item.teacher_display_name ?? "Teacher") + "&title=" + encodeURIComponent(item.title) + "&topic=" + encodeURIComponent(item.topic) + "&at=" + encodeURIComponent(item.starts_at)}</p>
