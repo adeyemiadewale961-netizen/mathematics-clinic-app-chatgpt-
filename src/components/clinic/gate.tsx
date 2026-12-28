@@ -215,15 +215,12 @@ export function Gate({ forcePasswordRecovery = false, onPasswordRecoveryComplete
         const message = await activateVerifiedAccount();
         if (active && message) setError(message);
       } else if (verified.ok && verified.result.status === "not_linked") {
-        if (signupRequested) {
-          setGoogleSignupRequired(true);
-          setGoogleLinkRequired(false);
-          setMode("register");
-          setError("Your Google account is verified. Complete your Clinic profile below. Your phone number is optional.");
-        } else {
-          setGoogleLinkRequired(true);
-          setError("Google is signed in. Enter your existing Clinic ID and PIN once to link this Google account to your existing Clinic account. This is a Clinic PIN, not your Gmail password.");
-        }
+        setGoogleSignupRequired(false);
+        setGoogleLinkRequired(true);
+        setMode("enter");
+        setError(signupRequested
+          ? "Your Google account is verified. If you already have a Clinic account, link it here. If you are new, choose the create-account option below. Your Gmail password is never requested."
+          : "Google is signed in. Enter your existing Clinic ID and PIN once to link this Google account to your existing Clinic account. This is a Clinic PIN, not your Gmail password.");
       } else if (!verified.ok) {
         setError(verified.error);
       }
