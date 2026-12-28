@@ -79,7 +79,7 @@ Deno.serve(async(req:Request)=>{
    const verified=await response.json().catch(()=>null);
    if(!response.ok||verified?.status!==true||verified?.data?.status!=="success"||verified.data.reference!==reference||
       verified.data.amount!==50000||verified.data.currency!=="NGN")return reply({error:"Paystack has not confirmed the exact ₦500 promotion payment."},409);
-   const {data:session,error:sessionError}=await admin.from("mc_teacher_tutorial_sessions").select("id,title,topic,academic_level,starts_at,ends_at,teacher_display_name,teacher_clinic_id,public_link_slug,payment_status,session_status").eq("id",campaign.session_id).maybeSingle();
+   const {data:session,error:sessionError}=await admin.from("mc_teacher_tutorial_sessions").select("id,title,topic,academic_level,starts_at,ends_at,coin_price,teacher_display_name,teacher_clinic_id,public_link_slug,payment_status,session_status").eq("id",campaign.session_id).maybeSingle();
    if(sessionError)throw sessionError;
    if(!session||session.payment_status!=="paid"||!["scheduled","live"].includes(session.session_status))return reply({error:"The tutorial is no longer available for promotion."},409);
    const {error:updateError}=await admin.from("mc_teacher_tutorial_ad_campaigns").update({
