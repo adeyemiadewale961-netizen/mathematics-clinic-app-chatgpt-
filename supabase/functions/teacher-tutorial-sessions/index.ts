@@ -177,7 +177,7 @@ Deno.serve(async (req: Request) => {
       if (account?.account_role === "teacher") {
         const teacher = await teacherContext();
         const { data: sessions, error } = await admin.from("mc_teacher_tutorial_sessions")
-          .select("id,title,topic,academic_level,starts_at,ends_at,amount_minor,coin_price,currency_code,country_code,payment_status,session_status,teacher_display_name,teacher_clinic_id,attribution_label,recording_status,access_mode,public_link_slug,recording_youtube_video_id,recording_drive_file_id")
+          .select("id,title,topic,academic_level,starts_at,ends_at,amount_minor,coin_price,currency_code,country_code,payment_status,session_status,teacher_display_name,teacher_clinic_id,attribution_label,recording_status,access_mode,public_link_slug,recording_youtube_video_id,recording_drive_file_id,comments_mode")
           .eq("teacher_user_id", user.id).order("starts_at", { ascending: false }).limit(100);
         if (error) throw error;
         const ids = (sessions ?? []).map((x) => x.id);
