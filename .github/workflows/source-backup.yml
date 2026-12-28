@@ -1,0 +1,37 @@
+name: Create editable Mathematics Clinic source ZIP
+
+on:
+  push:
+    branches:
+      - supabase-only-no-grok-no-vercel
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  source-archive:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out complete project source
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - name: Create source archive
+        run: |
+          zip -r Mathematics-Clinic-Editable-Source.zip . \
+            -x ".git/*" \
+               "node_modules/*" \
+               "**/node_modules/*" \
+               ".env" ".env.*" \
+               "**/.env" "**/.env.*" \
+               "dist/*" "build/*" \
+               ".next/*" "coverage/*"
+          unzip -l Mathematics-Clinic-Editable-Source.zip | head -80
+      - name: Upload editable source ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: mathematics-clinic-editable-source
+          path: Mathematics-Clinic-Editable-Source.zip
+          if-no-files-found: error
+          retention-days: 30
