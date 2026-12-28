@@ -530,11 +530,12 @@ Deno.serve(async (req: Request) => {
           const bodyText = account.full_name + " needs " + price + " purchased coins to join " + session.title +
             " with " + session.teacher_display_name + " on " + new Date(session.starts_at).toLocaleString("en-NG") +
             ". Please open Tutorials and buy coins for " + identity.clinic_id + ".";
-          const { error: notifyError } = await admin.from("mc_notifications").insert(recipients.map((parentId) => ({
+          const { error: notifyError } = await admin.from("mc_notifications").upsert(recipients.map((parentId) => ({
             user_id: parentId, category: "teacher", is_important: true, title: "Tutorial needs purchased coins",
             body: bodyText, payload: { type: "tutorial_coin_funding", session_id: sessionId, student_user_id: user.id,
               student_clinic_id: identity.clinic_id, coin_price: price }, scheduled_for: new Date().toISOString(),
-          })));
+            idempotency_key: "tutorial-coin-funding:" + sessionId + ":" + user.id + ":" + parentId,
+          })), { onConflict: "idempotency_key", ignoreDuplicates: true });
           if (notifyError) throw notifyError;
         }
         return json({ error: "You need " + price + " purchased coins for this tutorial. Your current purchased balance is " +
