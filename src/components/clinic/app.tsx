@@ -138,7 +138,7 @@ function ClinicApp({ passwordRecovery, onPasswordRecoveryComplete }: { passwordR
   useEffect(() => {
     if (!userId) return;
     const params = new URLSearchParams(window.location.search);
-    if (!params.has("tutorial_invite")) return;
+    if (!params.has("tutorial_invite") && !params.has("tutorial_public")) return;
     const state = useClinic.getState();
     const stack = state.stacks[state.activeTab] ?? [];
     const current = stack[stack.length - 1];
