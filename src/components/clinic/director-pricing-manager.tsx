@@ -201,6 +201,32 @@ export function DirectorPricingManager() {
     finally { setBusy(false); }
   };
 
+  const applySuggestionsForSelectedService = async () => {
+    const drafts = suggestions.filter((item) => item.service_key === serviceKey);
+    if (!drafts.length) { setMessage("Generate suggested prices for this service first."); return; }
+    setBusy(true); setMessage("");
+    let applied = 0;
+    const failed: string[] = [];
+    try {
+      for (const item of drafts) {
+        try {
+          await invoke("set_price", {
+            service_key:item.service_key,currency_code:item.currency_code,country_code:item.country_code,
+            amount_minor:Number(item.suggested_amount_minor),suggestion_id:item.id,
+          });
+          applied++;
+        } catch {
+          failed.push(item.currency_code);
+        }
+      }
+      setSuggestions((current) => current.filter((item) => item.service_key !== serviceKey || failed.includes(item.currency_code)));
+      setMessage(applied + " suggested currency price(s) applied for " + serviceKey + (failed.length ? ". Could not apply: " + failed.join(", ") : ". Existing Nigerian price was not changed."));
+      await refresh();
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Some suggested prices could not be applied.");
+    } finally { setBusy(false); }
+  };
+
   const applySuggestion = async (item: PriceSuggestion) => {
     const targetCurrency = currencies.find((entry) => entry.currency_code === item.currency_code);
     if (!targetCurrency) return;
@@ -256,9 +282,9 @@ export function DirectorPricingManager() {
     </div>
     {isGlobalDirector ? <div className="mt-4 border-t border-line pt-3">
       <p className="text-sm font-semibold">AI-assisted international price suggestions</p>
-      <p className="mt-1 text-xs leading-5 text-muted">Uses the Nigerian active service prices as a baseline, applies published indicative NGN reference rates, then rounds to practical local price points. Every result is a draft for your review—not an automatic live FX conversion. Applying a suggestion saves that currency price independently.</p>
-      <Btn className="mt-2 w-full" tone="paper" disabled={busy} onClick={() => void generateSuggestions()}><RefreshCw size={15}/>Generate / refresh suggested prices</Btn>
-      <p className="mt-1 text-[10px] text-muted">Reference rates dated 25 Dec 2026 · ExchangeRates.org · mid-market reference only.</p>
+      <p className="mt-1 text-xs leading-5 text-muted">Fetches the latest available NGN-base reference rates when you generate drafts, then rounds to practical local price points. Editing Nigeria alone never changes other countries. Use “Apply suggestions for this service” only when you want to copy the new Nigerian baseline across the displayed currencies. Each resulting price remains independently editable.</p>
+      <Btn className="mt-2 w-full" tone="paper" disabled={busy} onClick={() => void generateSuggestions()}><RefreshCw size={15}/>Generate / refresh suggested prices</Btn>\n      <Btn className="mt-2 w-full" disabled={busy || !suggestions.some((item) => item.service_key === serviceKey)} onClick={() => void applySuggestionsForSelectedService()}><Save size={15}/>Apply suggestions for this service</Btn>
+      <p className="mt-1 text-[10px] text-muted">Latest available ExchangeRate-API NGN reference rate at generation time · indicative mid-market guide only.</p>
       {suggestions.filter((item) => item.service_key === serviceKey).length ? <div className="mt-3 space-y-2">
         <p className="text-xs font-semibold">Drafts for {services.find((item) => item.service_key === serviceKey)?.display_name ?? serviceKey}</p>
         {suggestions.filter((item) => item.service_key === serviceKey).map((item) => {
