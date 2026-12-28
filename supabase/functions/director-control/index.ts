@@ -90,28 +90,11 @@ Deno.serve(async(req:Request)=>{
    .in("account_role",["student","teacher","parent"]).eq("account_status","active")
    .order("full_name",{ascending:true}).limit(1000);
   if(accountsError)return reply({error:"Student, teacher and parent profiles could not be loaded."},503);
-  const photoPaths=new Map<string,string>();
-  const storage=admin.storage.from("clinic-profile-photos");
-  const {data:folders,error:folderError}=await storage.list("",{limit:1000});
-  if(folderError)return reply({error:"Profile-photo storage could not be checked."},503);
-  for(const folder of folders??[]){
-   if(folder.id!==null||folder.metadata!==null)continue;
-   const {data:files}=await storage.list(folder.name,{limit:1000});
-   for(const file of files??[]){
-    const match=file.name.match(/^(MCA\d+|MCS\d+|MCT\d+)\.(?:jpg|jpeg|png|webp)$/i);
-    if(match)photoPaths.set(match[1].toUpperCase(),folder.name+"/"+file.name);
-   }
-  }
-  const directory=await Promise.all((accounts??[]).map(async(account:Record<string,unknown>)=>{
-   let photo=typeof account.profile_photo_url==="string"?account.profile_photo_url:"";
-   if(!photo){
-    const path=photoPaths.get(String(account.clinic_id).toUpperCase());
-    if(path){const {data}=await storage.createSignedUrl(path,3600);photo=data?.signedUrl??"";}
-   }
-   if(!photo&&typeof account.profile_photo_drive_id==="string"&&/^[A-Za-z0-9_-]{20,}$/.test(account.profile_photo_drive_id)){
-    photo="https://drive.google.com/thumbnail?id="+encodeURIComponent(account.profile_photo_drive_id)+"&sz=w256";
-   }
-   return {clinic_id:account.clinic_id,role:account.account_role,full_name:account.full_name,photo_url:photo||null,state:account.state,country:account.country};
+  const directory=(accounts??[]).map((account:Record<string,unknown>)=>({
+   clinic_id:account.clinic_id,role:account.account_role,full_name:account.full_name,
+   photo_url:typeof account.profile_photo_url==="string"?account.profile_photo_url:null,
+   has_profile_photo:typeof account.profile_photo_drive_id==="string"&&account.profile_photo_drive_id.length>10,
+   state:account.state,country:account.country,
   }));
   return reply({accounts:directory});
  }
