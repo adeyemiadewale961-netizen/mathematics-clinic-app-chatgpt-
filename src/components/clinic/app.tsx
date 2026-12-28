@@ -142,8 +142,8 @@ function ClinicApp({ passwordRecovery, onPasswordRecoveryComplete }: { passwordR
     const state = useClinic.getState();
     const stack = state.stacks[state.activeTab] ?? [];
     const current = stack[stack.length - 1];
-    if (current?.name !== "teacher-tutorials") push({ name: "teacher-tutorials" });
-  }, [userId, push]);
+    if (current?.name !== "teacher-tutorials") state.push({ name: "teacher-tutorials" });
+  }, [userId]);
   const hub = useClinic((s) => s.hubOpen);
   const locked = useClinic((s) => s.locked);
   const push = useClinic((s) => s.push);
