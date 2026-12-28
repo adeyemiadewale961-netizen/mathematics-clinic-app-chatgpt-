@@ -102,6 +102,7 @@ export function LocalCompetitionDesk() {
   const me = useClinic((s) => s.me());
   const [rooms, setRooms] = useState<Array<Record<string, unknown>>>([]);
   const [invitations, setInvitations] = useState<Array<Record<string, unknown>>>([]);
+  const [recentPeople, setRecentPeople] = useState<Array<{user_id:string;clinic_id:string;full_name:string}>>([]);
   const [title, setTitle] = useState("Local Competition");
   const [mode, setMode] = useState<"normal" | "countdown">("normal");
   const [questionCount, setQuestionCount] = useState("20");
@@ -125,6 +126,7 @@ export function LocalCompetitionDesk() {
       const result = await listLocalCompetitionInvitations();
       setRooms(result.hosted_competitions ?? []);
       setInvitations(result.invitations ?? []);
+      setRecentPeople(result.recent_opponents ?? []);
     } catch (cause) {
       setMessage(cause instanceof Error ? cause.message : "Local Competition invitations could not be loaded.");
     }
@@ -238,10 +240,6 @@ export function LocalCompetitionDesk() {
   const incoming = invitations.filter((item) => item.direction === "incoming" && item.status === "pending");
   const joined = invitations.filter((item) => item.direction === "incoming" && item.status === "accepted");
   const outgoing = invitations.filter((item) => item.direction === "outgoing");
-  const recentPeople = [...new Map(invitations.filter((item) => item.status === "accepted").map((item) => {
-    const person = (item.direction === "outgoing" ? item.invitee : item.inviter) as Record<string, unknown> | null;
-    return person?.clinic_id ? [String(person.clinic_id), person] as const : null;
-  }).filter((item): item is readonly [string, Record<string, unknown>] => Boolean(item))).values()];
   const selectedNames = selectedTopicIds.map((value) => value.startsWith("topic:") ? value.slice(6) : value.startsWith("subtopic:") ? value.slice(9) : value).map((value) => value.trim().toLocaleUpperCase());
   const levelQuestionRows = approvedQuestionRows.filter((row) => Number(row.level) === Number(academicLevel) || (row.additional_levels ?? []).map(Number).includes(Number(academicLevel)));
   const selectedTopicRows = selectedNames.length ? levelQuestionRows.filter((row) => [row.topic,row.subtopic,...(row.additional_topics ?? [])].filter(Boolean).some((value) => selectedNames.includes(String(value).trim().toLocaleUpperCase()))) : levelQuestionRows;
