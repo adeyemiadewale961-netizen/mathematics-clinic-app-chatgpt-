@@ -4,7 +4,7 @@ import { supabase } from "@/lib/auth/supabase-client";
 import { useClinic } from "@/lib/clinic/store";
 
 type Campaign = {
-  id: string; id?: string; session_id: string; title: string; topic: string; academic_level: number;
+  id: string; session_id: string; title: string; topic: string; academic_level: number;
   starts_at: string; ends_at: string; coin_price: number; teacher_display_name: string; teacher_clinic_id: string;
   public_link_slug: string;
 };
