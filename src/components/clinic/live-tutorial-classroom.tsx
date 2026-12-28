@@ -129,7 +129,7 @@ export function LiveTutorialClassroom({ sessionId, title, isTeacher, onLeave }: 
         }
         if (isTeacher) {
           try {
-            if (!MediaRecorder || !HTMLCanvasElement.prototype.captureStream) throw new Error("This browser does not support classroom recording. Use the latest Chrome browser.");
+            if (typeof MediaRecorder === "undefined" || !HTMLCanvasElement.prototype.captureStream) throw new Error("This browser does not support classroom recording. Use the latest Chrome browser.");
             const form = new FormData();
             form.append("action", "start_tutorial_recording_upload");
             form.append("session_id", sessionId);
@@ -180,7 +180,7 @@ export function LiveTutorialClassroom({ sessionId, title, isTeacher, onLeave }: 
               formData.append("session_id", sessionId);
               formData.append("offset", String(uploadedBytes));
               formData.append("total", total);
-              formData.append("file", new Blob([bytes], { type: mimeType }), "class-recording.webm");
+              formData.append("file", new Blob([bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer], { type: mimeType }), "class-recording.webm");
               const { data: chunkResult, error: chunkError } = await supabase.functions.invoke("clinic-drive-media", { body: formData });
               if (chunkError || chunkResult?.ok !== true) throw new Error(chunkResult?.error || "A recording chunk could not be saved to Google Drive.");
               if (chunkResult.completed) {
