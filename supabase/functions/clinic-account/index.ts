@@ -118,6 +118,7 @@ Deno.serve(async (request: Request) => {
       academic_track: account.academic_track,
       state: account.state,
       country: account.country,
+      profile_photo_url: account.profile_photo_url,
       profile_photo_drive_id: account.profile_photo_drive_id,
     },
     role_grants: (roleGrants ?? []).map((grant) => ({
