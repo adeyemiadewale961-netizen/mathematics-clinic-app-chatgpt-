@@ -6,7 +6,7 @@ import { supabase } from "@/lib/auth/supabase-client";
 import COUNTRY_STATE_DATA from "@/data/country-states.json";
 
 const countries=Object.keys(COUNTRY_STATE_DATA as Record<string,string[]>).sort();
-const statesByCountry=COUNTRY_STATE_DATA as Record<string,string[]>;
+const statesByCountry=COUNTRY_STATE_DATA as unknown as Record<string,string[]>;
 export function StudentAccountCreator(){
  const me=useClinic(s=>s.me());const role=me?.role;
  const [open,setOpen]=useState(false),[name,setName]=useState(""),[phoneChoice,setPhoneChoice]=useState<"own"|"different">("own"),[phone,setPhone]=useState(me?.phone||""),[pin,setPin]=useState(""),[confirmPin,setConfirmPin]=useState("");
