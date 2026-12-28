@@ -261,6 +261,87 @@ Deno.serve(async (req: Request) => {
     }
   }
 
+  if (action === "start_tutorial_recording_upload") {
+    const sessionId = String(form.get("session_id") ?? "").trim();
+    const mimeType = String(form.get("mime_type") ?? "video/webm").toLowerCase();
+    if (!sessionId || !["video/webm","video/mp4"].includes(mimeType)) return json({ error: "A valid tutorial session and WebM/MP4 recording are required." }, 400);
+    const { data: session, error: sessionError } = await admin.from("mc_teacher_tutorial_sessions")
+      .select("id,teacher_user_id,teacher_clinic_id,title,starts_at,payment_status,session_status")
+      .eq("id", sessionId).maybeSingle();
+    if (sessionError) throw sessionError;
+    if (!session || session.teacher_user_id !== user.id) return json({ error: "Only the teacher who owns this class can start its recording." }, 403);
+    if (session.payment_status !== "paid" || !["live","scheduled"].includes(session.session_status)) return json({ error: "Only an active, paid tutorial can be recorded." }, 409);
+    const { data: identity, error: identityError } = await admin.from("mc_clinic_auth_identities")
+      .select("clinic_id").eq("user_id", user.id).maybeSingle();
+    if (identityError || !identity?.clinic_id || identity.clinic_id !== session.teacher_clinic_id) return json({ error: "Teacher identity could not be verified." }, 403);
+    const { data: account, error: accountError } = await admin.from("mc_clinic_accounts")
+      .select("profile_photo_drive_id,account_role,account_status").eq("clinic_id", identity.clinic_id).maybeSingle();
+    if (accountError || account?.account_role !== "teacher" || account.account_status !== "active" || !account.profile_photo_drive_id) return json({ error: "An active teacher account with a profile photo is required to record this class." }, 403);
+    const now = new Date();
+    const stamp = now.toISOString().replace(/[:.]/g,"-");
+    const safeTitle = String(session.title ?? "Tutorial").replace(/[^A-Za-z0-9_-]+/g,"_").slice(0,64);
+    const fileName = "MC-TUTORIAL-" + identity.clinic_id + "-" + safeTitle + "-" + stamp + (mimeType === "video/mp4" ? ".mp4" : ".webm");
+    const token = await driveToken(admin);
+    let folder = await ensureDriveFolder(token,"Teacher Tutorials",DRIVE_ROOT_FOLDER_ID);
+    folder = await ensureDriveFolder(token,identity.clinic_id,folder);
+    folder = await ensureDriveFolder(token,String(now.getUTCFullYear()),folder);
+    folder = await ensureDriveFolder(token,String(now.getUTCMonth()+1).padStart(2,"0"),folder);
+    const started = await fetch("https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id,name,mimeType,size,webViewLink",{
+      method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json; charset=UTF-8","X-Upload-Content-Type":mimeType},
+      body:JSON.stringify({name:fileName,mimeType,parents:[folder],description:"Mathematics Clinic third-party teacher tutorial recording. Teacher: "+identity.clinic_id+". Session: "+sessionId+". Stored privately in the Mathematics Clinic Google Drive."})
+    });
+    const uploadUrl = started.headers.get("Location");
+    if (!started.ok || !uploadUrl) return json({error:"Google Drive could not create a resumable tutorial recording upload."},502);
+    const {data:upload,error:saveError}=await admin.from("mc_teacher_tutorial_recording_uploads").upsert({
+      session_id:sessionId,teacher_user_id:user.id,upload_url:uploadUrl,file_name:fileName,mime_type:mimeType,
+      uploaded_bytes:0,file_size_bytes:null,drive_file_id:null,status:"uploading",updated_at:new Date().toISOString()
+    },{onConflict:"session_id"}).select("id").single();
+    if(saveError)throw saveError;
+    const {error:sessionUpdateError}=await admin.from("mc_teacher_tutorial_sessions").update({recording_status:"recording",updated_at:new Date().toISOString()}).eq("id",sessionId);
+    if(sessionUpdateError)throw sessionUpdateError;
+    return json({ok:true,upload_id:upload.id,file_name:fileName,chunk_size:8*1024*1024});
+  }
+
+  if (action === "upload_tutorial_recording_chunk") {
+    const uploadId=String(form.get("upload_id")??"").trim();
+    const sessionId=String(form.get("session_id")??"").trim();
+    const offset=Number(form.get("offset"));
+    const totalText=String(form.get("total")??"*").trim();
+    const file=form.get("file");
+    if(!uploadId||!sessionId||!Number.isSafeInteger(offset)||offset<0||!(file instanceof File)||file.size<1||file.size>8*1024*1024)
+      return json({error:"A valid recording chunk of up to 8 MB is required."},400);
+    const {data:upload,error:uploadError}=await admin.from("mc_teacher_tutorial_recording_uploads")
+      .select("id,session_id,teacher_user_id,upload_url,file_name,mime_type,uploaded_bytes,status")
+      .eq("id",uploadId).eq("session_id",sessionId).eq("teacher_user_id",user.id).maybeSingle();
+    if(uploadError)throw uploadError;
+    if(!upload||upload.status!=="uploading")return json({error:"This recording upload is not active."},404);
+    if(offset!==Number(upload.uploaded_bytes))return json({error:"Recording upload offset mismatch. Refresh the upload before retrying.",next_offset:Number(upload.uploaded_bytes)},409);
+    if(file.type&&file.type.split(";")[0]!==upload.mime_type)return json({error:"Recording chunk type does not match the original upload."},400);
+    const end=offset+file.size-1;
+    const total=totalText==="*"?"*":String(Number(totalText));
+    if(total!=="*"&&(!Number.isSafeInteger(Number(total))||Number(total)<=end))return json({error:"Invalid final recording size."},400);
+    const uploaded=await fetch(upload.upload_url,{method:"PUT",headers:{"Content-Type":upload.mime_type,"Content-Range":"bytes "+offset+"-"+end+"/"+total},body:file});
+    if(uploaded.status===308){
+      const nextOffset=end+1;
+      const {error:updateError}=await admin.from("mc_teacher_tutorial_recording_uploads").update({uploaded_bytes:nextOffset,updated_at:new Date().toISOString()}).eq("id",uploadId).eq("uploaded_bytes",offset);
+      if(updateError)throw updateError;
+      return json({ok:true,completed:false,next_offset:nextOffset});
+    }
+    if(!uploaded.ok)return json({error:"Google Drive did not accept recording bytes "+offset+"–"+end+". The upload can be retried."},502);
+    const saved=await uploaded.json().catch(()=>null) as {id?:string;name?:string;mimeType?:string;size?:string;webViewLink?:string}|null;
+    if(!saved?.id)return json({error:"Google Drive did not confirm the final recording file."},502);
+    const fileSize=Number(saved.size??(total==="*"?end+1:Number(total)));
+    const {error:completeError}=await admin.from("mc_teacher_tutorial_recording_uploads").update({
+      uploaded_bytes:fileSize,file_size_bytes:fileSize,drive_file_id:saved.id,status:"stored",updated_at:new Date().toISOString()
+    }).eq("id",uploadId).eq("status","uploading");
+    if(completeError)throw completeError;
+    const {error:sessionError}=await admin.from("mc_teacher_tutorial_sessions").update({
+      recording_drive_file_id:saved.id,recording_status:"stored",session_status:"completed",live_ended_at:new Date().toISOString(),updated_at:new Date().toISOString()
+    }).eq("id",sessionId).eq("teacher_user_id",user.id);
+    if(sessionError)throw sessionError;
+    return json({ok:true,completed:true,drive_file_id:saved.id,file_name:saved.name??upload.file_name,web_view_link:saved.webViewLink??null,size_bytes:fileSize});
+  }
+
   if (action === "get_public_teacher_photo") {
     const slug = String(body.public_link_slug ?? "").trim();
     if (!/^[A-Za-z0-9_-]{20,80}$/.test(slug)) return json({ error: "This public class link is invalid." }, 400);
