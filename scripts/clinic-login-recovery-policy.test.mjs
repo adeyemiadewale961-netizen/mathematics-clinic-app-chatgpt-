@@ -17,9 +17,13 @@ const app = await source("../src/components/clinic/app.tsx");
 const recoveryFunction = await source("../supabase/functions/clinic-email-security/index.ts");
 const profile = await source("../src/components/clinic/social.tsx");
 
-test("registration is phone-only and the generated Clinic Number is shown before entering the app", () => {
+test("phone-PIN registration remains phone-only while verified Google registration can omit phone and PIN", () => {
   assert.ok(gate.includes("registerClinicWithPhonePin"));
-  assert.ok(gate.includes('placeholder="Registered phone number (required)"'));
+  assert.ok(gate.includes('placeholder={googleSignupRequired ? "Phone number (optional)" : "Registered phone number (required)"}'));
+  assert.ok(gate.includes("required={!googleSignupRequired}"));
+  assert.ok(gate.includes("registerClinicWithGoogle"));
+  assert.ok(gate.includes("Sign up with Google"));
+  assert.ok(clinicAuth.includes("google_create: true"));
   assert.ok(!gate.includes('placeholder="Email (optional)"'));
   assert.ok(!gate.includes("Email (optional)"));
   assert.ok(gate.includes("Email registration is not available."));
@@ -29,7 +33,9 @@ test("registration is phone-only and the generated Clinic Number is shown before
   assert.ok(gate.includes("setCreatedClinicId(result.clinic_id ?? \"\""));
   assert.ok(registerFunction.includes("phone.length < 8 || phone.length > 15"));
   assert.ok(registerFunction.includes("if (email) return json"));
-  assert.ok(registerFunction.includes("p_email: null"));
+  assert.ok(registerFunction.includes("p_email: googleCreate ? email : null"));
+  assert.ok(registerFunction.includes("email_confirmed_at"));
+  assert.ok(registerFunction.includes('providers.includes("google")'));
   assert.ok(gate.includes("birth_year: form.birthYear ?? 0"));
   assert.ok(gate.includes("birth_day: form.birthDay ?? 0"));
   assert.ok(gate.includes("birth_month: form.birthMonth ?? 0"));
