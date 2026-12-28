@@ -163,7 +163,7 @@ export function DirectorRolePreview({ children }: { children: ReactNode }) {
           <p className="text-xs font-semibold text-navy">Open a real {active} account</p>
           <p className="text-[11px] leading-5 text-muted">Select the {active} tab, enter that person's Clinic ID, and open their actual Mathematics Clinic account. Their own profile, lessons, dashboard, records and role permissions will load.</p>
           <div className="flex gap-2">
-            <input aria-label={active + " Clinic ID"} value={clinicId} onChange={(event) => setClinicId(event.target.value)} placeholder={"Enter " + active + " Clinic ID"} autoCapitalize="characters" className="min-w-0 flex-1 rounded-xl border border-line bg-card px-3 py-2 text-sm" />
+            <input aria-label={active + " Clinic ID"} value={clinicId} onChange={(event) => setClinicId(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && clinicId.trim() && !switching) { event.preventDefault(); void switchAccount(); } }} placeholder={"Enter " + active + " Clinic ID"} autoCapitalize="characters" autoCorrect="off" enterKeyHint="go" className="min-w-0 flex-1 rounded-xl border border-line bg-card px-3 py-2 text-sm" />
             <button type="button" disabled={switching || !clinicId.trim()} onClick={() => void switchAccount()} className="rounded-xl bg-clinic px-3 py-2 text-xs font-bold text-white disabled:opacity-50">{switching ? "Opening…" : "Open " + active}</button>
           </div>
         </div> : null}
