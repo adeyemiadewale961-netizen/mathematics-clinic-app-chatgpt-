@@ -204,7 +204,7 @@ export async function submitMultiplicationAnswer(attemptId: string, questionInde
   };
 }
 
-export type CoinBalanceBreakdown = { total: number; purchased: number; bonus: number };
+export type CoinBalanceBreakdown = { total: number; purchased: number; earned: number; bonus: number };
 
 export async function loadMyCoinBalanceBreakdown(): Promise<CoinBalanceBreakdown> {
   if (!supabase) throw new Error("Coin balance is temporarily unavailable.");
