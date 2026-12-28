@@ -186,7 +186,7 @@ export function LiveTutorialClassroom({ sessionId, title, isTeacher, onLeave }: 
               formData.append("offset", String(chunkOffset));
               formData.append("total", total);
               formData.append("file", new Blob([bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer], { type: mimeType }), "class-recording.webm");
-              const { data: chunkResult, error: chunkError } = await supabase.functions.invoke("clinic-drive-media", { body: formData });
+              const { data: chunkResult, error: chunkError } = await client.functions.invoke("clinic-drive-media", { body: formData });
               if (chunkError && Number(chunkResult?.next_offset) === chunkOffset + bytes.length) {
                 uploadedBytes = chunkOffset + bytes.length;
                 return;
