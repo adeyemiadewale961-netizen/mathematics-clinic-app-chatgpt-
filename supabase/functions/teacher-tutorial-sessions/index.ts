@@ -315,9 +315,10 @@ Deno.serve(async (req: Request) => {
       const sessionId = clean(body.session_id, 64);
       const identifiers = Array.isArray(body.student_identifiers) ? [...new Set(body.student_identifiers.map((x) => clean(x, 40)).filter(Boolean))] : [];
       if (!identifiers.length || identifiers.length > 100) return json({ error: "Enter 1–100 student MCS IDs or registered phone numbers." }, 400);
-      const { data: session, error: sessionError } = await admin.from("mc_teacher_tutorial_sessions").select("id,ends_at,session_status,payment_status").eq("id", sessionId).eq("teacher_user_id", user.id).maybeSingle();
+      const { data: session, error: sessionError } = await admin.from("mc_teacher_tutorial_sessions").select("id,ends_at,session_status,payment_status,access_mode").eq("id", sessionId).eq("teacher_user_id", user.id).maybeSingle();
       if (sessionError) throw sessionError;
       if (!session || session.payment_status !== "paid" || !["scheduled","live"].includes(session.session_status)) return json({ error: "Only a paid and confirmed session can invite students." }, 409);
+      if (session.access_mode !== "private") return json({ error: "Public classes use one reusable public link. Do not create restricted invitations for a public class." }, 409);
       const ids: string[] = [];
       const unresolved: string[] = [];
       for (const identifier of identifiers) {
