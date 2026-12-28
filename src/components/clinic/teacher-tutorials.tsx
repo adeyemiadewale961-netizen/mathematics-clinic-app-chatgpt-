@@ -180,6 +180,7 @@ export function TeacherTutorialsScreen() {
 
   const selectedCurrency = currencies.find((item) => item.currency_code === currencyCode);
   const feeText = feeMinor == null || !selectedCurrency ? "Price not configured" : new Intl.NumberFormat(undefined, { style: "currency", currency: currencyCode, minimumFractionDigits: selectedCurrency.minor_unit, maximumFractionDigits: selectedCurrency.minor_unit }).format(feeMinor / Math.pow(10, selectedCurrency.minor_unit));
+  const formatMinor = (amount: number | null | undefined, code: string) => { const unit = currencies.find((item) => item.currency_code === code)?.minor_unit ?? 2; try { return new Intl.NumberFormat(undefined, { style: "currency", currency: code, minimumFractionDigits: unit, maximumFractionDigits: unit }).format(Number(amount ?? 0) / Math.pow(10, unit)); } catch { return code + " " + (Number(amount ?? 0) / Math.pow(10, unit)).toFixed(unit); } };
 
   return <div className="space-y-3">
     <div className="flex items-center gap-2"><Video className="size-6 text-clinic"/><div><h2 className="font-display text-3xl text-navy">{isTeacher ? "My Tutorials" : isParent ? "Tutorial approvals" : "Live Invited Tutorials"}</h2><p className="text-xs text-muted">{isTeacher ? "Organise a paid 60-minute live class at a time you choose." : isParent ? "Review and acknowledge your linked child’s invited teacher tutorials." : "Teacher-led third-party tutorials you have been invited to attend."}</p></div></div>
@@ -210,7 +211,7 @@ export function TeacherTutorialsScreen() {
       <div className="flex items-center gap-2"><CalendarDays className="size-4"/><p className="font-semibold">My scheduled tutorials</p></div>
       {sessions.length ? sessions.map((item) => <div key={item.id} className="mt-3 rounded-xl border border-line p-3">
         <div className="flex items-start justify-between gap-2"><div><p className="font-semibold">{item.title}</p><p className="text-xs text-muted">{item.topic} · {levelLabel(item.academic_level)}</p><p className="mt-1 text-xs text-muted">{dateValue(item.starts_at)} · 60 minutes</p></div><span className="rounded-full bg-mist px-2 py-1 text-[10px] font-semibold">{item.payment_status==="paid"?item.session_status:item.payment_status}</span></div>
-        <p className="mt-2 text-xs text-muted">{(invitesBySession[item.id]??[]).length} invited student(s) · {item.currency_code==="NGN"?"₦"+((item.amount_minor??0)/100).toLocaleString("en-NG"):""}</p>
+        <p className="mt-2 text-xs text-muted">{(invitesBySession[item.id]??[]).length} invited student(s) · {formatMinor(item.amount_minor,item.currency_code)}</p>
         {(invitesBySession[item.id]??[]).map((invite) => <div key={invite.student_user_id ?? invite.student_clinic_id} className="mt-2 flex items-center justify-between gap-2 rounded-lg bg-mist p-2 text-xs">
           <span>{invite.student_clinic_id} · {invite.invite_status}</span>
           {item.join_fee_minor != null && item.join_fee_minor > 0 && !invite.join_fee_paid && invite.student_user_id ? <button type="button" disabled={busy} className="font-semibold text-clinic underline" onClick={() => void payJoinFee(item.id,invite.student_user_id!)}>Pay student access fee</button> : <span className="text-muted">{item.join_fee_minor === 0 ? "Free access" : invite.join_fee_paid ? "Fee paid" : ""}</span>}
