@@ -34,10 +34,26 @@ Deno.serve(async (req: Request) => {
   if (identity.user_id === auth.user.id) return json({ error: "You are already signed in to this account." }, 409);
   const { data: target, error: targetError } = await admin.auth.admin.getUserById(identity.user_id);
   if (targetError || !target.user?.email) return json({ error: "The selected account cannot be securely opened because its sign-in identity is incomplete." }, 409);
+  const { count: recentSwitches, error: rateError } = await admin.from("mc_director_account_switch_audit")
+    .select("id", { count: "exact", head: true })
+    .eq("director_user_id", auth.user.id)
+    .gte("created_at", new Date(Date.now() - 10 * 60 * 1000).toISOString());
+  if (rateError) return json({ error: "Account-switch security checks are temporarily unavailable." }, 503);
+  if ((recentSwitches ?? 0) >= 20) return json({ error: "For security, please wait before opening more accounts." }, 429);
+
   const { data: link, error: linkError } = await admin.auth.admin.generateLink({
     type: "magiclink",
     email: target.user.email,
   });
   if (linkError || !link.properties?.hashed_token) return json({ error: "A secure temporary sign-in could not be created for this account." }, 503);
+
+  const { error: auditError } = await admin.from("mc_director_account_switch_audit").insert({
+    director_user_id: auth.user.id,
+    target_user_id: identity.user_id,
+    target_clinic_id: account.clinic_id,
+    target_role: account.account_role,
+    action: "switch_token_issued",
+  });
+  if (auditError) return json({ error: "The account switch could not be audited, so access was not granted." }, 503);
   return json({ ok: true, hashed_token: link.properties.hashed_token, account_role: account.account_role, clinic_id: account.clinic_id });
 });
