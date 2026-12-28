@@ -897,7 +897,7 @@ export function PhoneLiveViewer() {
     </div>
     <p role="status" className="mt-2 text-xs text-muted">{status}</p>
     <div className="relative mt-3 overflow-hidden rounded-xl bg-black">
-      <video ref={videoRef} autoPlay playsInline controls className="block aspect-video w-full bg-black" />
+      <video ref={videoRef} autoPlay playsInline controls className="block aspect-video w-full bg-black fullscreen:h-screen fullscreen:w-screen fullscreen:object-contain" />
       <button type="button" className="absolute bottom-2 right-2 rounded-lg bg-black/75 px-3 py-2 text-xs font-bold text-white" onClick={() => { const video=videoRef.current; if(!video)return; if(document.fullscreenElement===video) void document.exitFullscreen(); else void video.requestFullscreen().catch(()=>setStatus("Full-screen mode is unavailable in this browser.")); }}>Full screen</button>
     </div>
     <p className="mt-2 text-[11px] text-muted">This free direct connection does not use a media subscription or relay server. Some mobile networks block direct peer connections; if that happens, use the existing OBS-to-YouTube option.</p>
