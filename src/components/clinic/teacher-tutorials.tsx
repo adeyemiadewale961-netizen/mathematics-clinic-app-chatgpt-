@@ -10,7 +10,8 @@ type Session = {
   teacher_display_name?: string; teacher_clinic_id?: string; attribution_label?: string; disclaimer_text?: string; student_user_id?: string; student_clinic_id?: string; parent_accepted?: boolean; join_fee_minor?: number | null; join_fee_paid?: boolean;
 };
 type CurrencyOption = { currency_code: string; currency_name: string; minor_unit: number; price_minor: number | null };
-type Invite = { id?: string; session_id: string; student_user_id?: string; student_clinic_id?: string; invite_status: string; disclaimer_accepted_at?: string | null; join_fee_paid?: boolean };\ntype InviteLink = { student_clinic_id: string; url: string; expires_at: string };
+type Invite = { id?: string; session_id: string; student_user_id?: string; student_clinic_id?: string; invite_status: string; disclaimer_accepted_at?: string | null; join_fee_paid?: boolean };
+type InviteLink = { student_clinic_id: string; url: string; expires_at: string };
 
 const levelLabel = (level: number) => level === 1 ? "Primary School" : level === 2 ? "JSS 1–3" : "SS 1–3";
 const dateValue = (value: string) => new Date(value).toLocaleString("en-NG", { dateStyle: "medium", timeStyle: "short" });
@@ -30,7 +31,8 @@ export function TeacherTutorialsScreen() {
   const [currencies, setCurrencies] = useState<CurrencyOption[]>([]);
   const [currencyCode, setCurrencyCode] = useState("NGN");
   const [sessions, setSessions] = useState<Session[]>([]);
-  const [invites, setInvites] = useState<Invite[]>([]);\n  const [inviteLinks, setInviteLinks] = useState<InviteLink[]>([]);
+  const [invites, setInvites] = useState<Invite[]>([]);
+  const [inviteLinks, setInviteLinks] = useState<InviteLink[]>([]);
   const [title, setTitle] = useState("");
   const [topic, setTopic] = useState("");
   const [startsAt, setStartsAt] = useState(localDateTime());
