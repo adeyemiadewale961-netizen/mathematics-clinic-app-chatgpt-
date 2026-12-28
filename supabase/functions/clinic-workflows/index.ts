@@ -311,8 +311,7 @@ Deno.serve(async (req: Request) => {
     const { data: existing, error: existingError } = await db.from("mc_local_competition_attempts")
       .select("*").eq("stage_id", stage.id).eq("user_id", userId).maybeSingle();
     if (existingError) return fail("Your competition attempt could not be checked.", 503);
-    if (existing?.status === "completed") return fail("You have already completed this Local Competition paper.", 409);
-    if (existing?.status === "disqualified") return fail("This attempt was disqualified after leaving the competition screen. Contact the competition administrator.", 409);
+    if (existing?.status === "disqualified") return fail("This attempt was disqualified by the competition administrator. Contact the competition administrator.", 409);
     let attempt = existing;
     if (!attempt) {
       const settings = competition.settings && typeof competition.settings === "object" ? competition.settings as Record<string, unknown> : {};
@@ -336,7 +335,7 @@ Deno.serve(async (req: Request) => {
     if (orderedQuestions.length !== attemptQuestionIds.length) return fail("One or more selected questions are no longer approved.", 409);
     return reply({
       ok: true,
-      attempt: { id: attempt.id, started_at: attempt.started_at, deadline_at: attempt.deadline_at, total: orderedQuestions.length, score: attempt.score, responses: attempt.responses ?? {} },
+      attempt: { id: attempt.id, started_at: attempt.started_at, deadline_at: attempt.deadline_at, status: attempt.status, total: orderedQuestions.length, score: attempt.score, responses: attempt.responses ?? {} },
       questions: orderedQuestions,
     });
   }
