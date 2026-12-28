@@ -8,8 +8,11 @@ type Props = { sessionId: string; title: string; isTeacher: boolean; onLeave: ()
 export function LiveTutorialClassroom({ sessionId, title, isTeacher, onLeave }: Props) {
   const stageRef = useRef<HTMLDivElement>(null);
   const roomRef = useRef<any>(null);
+  const recorderRef = useRef<MediaRecorder | null>(null);
+  const finishRecordingRef = useRef<() => Promise<void>>(async () => undefined);
   const [status, setStatus] = useState("Connecting securely to the classroom…");
   const [error, setError] = useState("");
+  const [recordingStatus, setRecordingStatus] = useState(isTeacher ? "Preparing automatic Google Drive recording…" : "");
   const [connected, setConnected] = useState(false);
   const [cameraOn, setCameraOn] = useState(false);
   const [micOn, setMicOn] = useState(false);
@@ -20,8 +23,14 @@ export function LiveTutorialClassroom({ sessionId, title, isTeacher, onLeave }: 
     let cancelled = false;
     let room: any = null;
     let sdk: any = null;
+    let audioContext: AudioContext | null = null;
+    let audioDestination: MediaStreamAudioDestinationNode | null = null;
+    const audioTrackIds = new Set<string>();
+    let canvasFrame = 0;
+
     const attach = (track: any, participant: any) => {
       if (!stageRef.current || !sdk) return;
+      if (track.kind === sdk.Track.Kind.Audio && room?.localParticipant?.identity === participant.identity) return;
       const key = String(participant.identity) + ":" + String(track.sid ?? track.mediaStreamTrack?.id ?? Math.random());
       if (mediaElements.current.has(key)) return;
       const element = track.attach();
@@ -51,25 +60,29 @@ export function LiveTutorialClassroom({ sessionId, title, isTeacher, onLeave }: 
       const element = mediaElements.current.get(key);
       if (element) {
         if (element instanceof HTMLMediaElement) track.detach(element);
-        else {
-          const media = element.querySelector("video");
-          if (media) track.detach(media);
-        }
+        else { const media = element.querySelector("video"); if (media) track.detach(media); }
         element.remove();
         mediaElements.current.delete(key);
-      } else {
-        track.detach().forEach((node: HTMLElement) => node.remove());
-      }
+      } else track.detach().forEach((node: HTMLElement) => node.remove());
     };
+    const addAudioTrack = (track: any) => {
+      if (!isTeacher || !audioContext || !audioDestination || track.kind !== sdk?.Track?.Kind?.Audio) return;
+      const mediaTrack = track.mediaStreamTrack as MediaStreamTrack | undefined;
+      if (!mediaTrack || audioTrackIds.has(mediaTrack.id)) return;
+      audioTrackIds.add(mediaTrack.id);
+      try {
+        const source = audioContext.createMediaStreamSource(new MediaStream([mediaTrack]));
+        source.connect(audioDestination);
+      } catch (cause) { setError(cause instanceof Error ? cause.message : "Class audio could not be added to the recording."); }
+    };
+
     const connect = async () => {
       try {
         if (!supabase) throw new Error("The secure Mathematics Clinic connection is unavailable.");
         const { data, error: tokenError } = await supabase.functions.invoke("teacher-tutorial-sessions", {
           body: { action: "join", session_id: sessionId },
         });
-        if (tokenError || data?.ok !== true || !data?.url || !data?.token) {
-          throw new Error(data?.error || "The classroom access token could not be issued.");
-        }
+        if (tokenError || data?.ok !== true || !data?.url || !data?.token) throw new Error(data?.error || "The classroom access token could not be issued.");
         if (cancelled) return;
         setStatus("Loading secure classroom media…");
         const sdkUrl = "https://esm.sh/livekit-client@2.26.3?bundle";
@@ -77,10 +90,18 @@ export function LiveTutorialClassroom({ sessionId, title, isTeacher, onLeave }: 
         if (cancelled) return;
         room = new sdk.Room({ adaptiveStream: true, dynacast: true });
         roomRef.current = room;
-        room.on(sdk.RoomEvent.TrackSubscribed, (track: any, _publication: any, participant: any) => attach(track, participant));
+        if (isTeacher) {
+          audioContext = new AudioContext();
+          audioDestination = audioContext.createMediaStreamDestination();
+          await audioContext.resume();
+        }
+        room.on(sdk.RoomEvent.TrackSubscribed, (track: any, _publication: any, participant: any) => {
+          attach(track, participant);
+          addAudioTrack(track);
+        });
         room.on(sdk.RoomEvent.TrackUnsubscribed, (track: any, _publication: any, participant: any) => detach(track, participant));
         room.on(sdk.RoomEvent.LocalTrackPublished, (publication: any, participant: any) => {
-          if (publication.track) attach(publication.track, participant);
+          if (publication.track) { attach(publication.track, participant); addAudioTrack(publication.track); }
         });
         room.on(sdk.RoomEvent.LocalTrackUnpublished, (publication: any, participant: any) => {
           if (publication.track) detach(publication.track, participant);
@@ -97,32 +118,129 @@ export function LiveTutorialClassroom({ sessionId, title, isTeacher, onLeave }: 
           setCameraOn(true);
           await room.localParticipant.setMicrophoneEnabled(true);
           setMicOn(true);
-          setStatus("You are live in the classroom.");
         } catch (mediaError) {
           setError(mediaError instanceof Error ? mediaError.message : "Camera or microphone permission was not granted.");
-          setStatus("Connected. Turn on your camera and microphone when ready.");
         }
+        for (const publication of room.localParticipant.trackPublications.values()) if (publication.track) addAudioTrack(publication.track);
         for (const participant of room.remoteParticipants.values()) {
           for (const publication of participant.trackPublications.values()) {
-            if (publication.track && publication.isSubscribed) attach(publication.track, participant);
+            if (publication.track && publication.isSubscribed) { attach(publication.track, participant); addAudioTrack(publication.track); }
           }
         }
+        if (isTeacher) {
+          try {
+            if (!MediaRecorder || !HTMLCanvasElement.prototype.captureStream) throw new Error("This browser does not support classroom recording. Use the latest Chrome browser.");
+            const form = new FormData();
+            form.append("action", "start_tutorial_recording_upload");
+            form.append("session_id", sessionId);
+            const mimeType = MediaRecorder.isTypeSupported("video/webm;codecs=vp8,opus") ? "video/webm" : "video/webm";
+            form.append("mime_type", mimeType);
+            const { data: upload, error: uploadError } = await supabase.functions.invoke("clinic-drive-media", { body: form });
+            if (uploadError || upload?.ok !== true || !upload?.upload_id) throw new Error(upload?.error || "Google Drive recording could not be prepared.");
+            const uploadId = String(upload.upload_id);
+            const chunkSize = Number(upload.chunk_size) || 8 * 1024 * 1024;
+            const canvas = document.createElement("canvas");
+            canvas.width = 1280; canvas.height = 720;
+            const context = canvas.getContext("2d");
+            if (!context) throw new Error("Classroom recording canvas could not be created.");
+            const draw = () => {
+              if (cancelled) return;
+              context.fillStyle = "#07111f"; context.fillRect(0, 0, canvas.width, canvas.height);
+              const videos = Array.from(stageRef.current?.querySelectorAll("video") ?? []);
+              const columns = videos.length > 1 ? 2 : 1;
+              const rows = Math.max(1, Math.ceil(videos.length / columns));
+              const tileWidth = canvas.width / columns, tileHeight = canvas.height / rows;
+              videos.forEach((video, index) => {
+                if (video.readyState < 2) return;
+                const x = (index % columns) * tileWidth, y = Math.floor(index / columns) * tileHeight;
+                const ratio = Math.max(tileWidth / video.videoWidth, tileHeight / video.videoHeight);
+                const width = video.videoWidth * ratio, height = video.videoHeight * ratio;
+                context.save(); context.beginPath(); context.rect(x, y, tileWidth, tileHeight); context.clip();
+                context.drawImage(video, x + (tileWidth-width)/2, y + (tileHeight-height)/2, width, height);
+                context.restore();
+              });
+              canvasFrame = requestAnimationFrame(draw);
+            };
+            draw();
+            const canvasStream = canvas.captureStream(20);
+            const audioTracks = audioDestination?.stream.getAudioTracks() ?? [];
+            const combined = new MediaStream([...canvasStream.getVideoTracks(), ...audioTracks]);
+            const supported = ["video/webm;codecs=vp8,opus", "video/webm"].find((type) => MediaRecorder.isTypeSupported(type));
+            if (!supported) throw new Error("This browser cannot encode the classroom recording format.");
+            const recorder = new MediaRecorder(combined, { mimeType: supported, videoBitsPerSecond: 420000, audioBitsPerSecond: 48000 });
+            recorderRef.current = recorder;
+            let uploadedBytes = 0;
+            let pending = new Uint8Array(0);
+            let uploadChain: Promise<void> = Promise.resolve();
+            let uploadFailure: Error | null = null;
+            const sendChunk = async (bytes: Uint8Array, total: string) => {
+              const formData = new FormData();
+              formData.append("action", "upload_tutorial_recording_chunk");
+              formData.append("upload_id", uploadId);
+              formData.append("session_id", sessionId);
+              formData.append("offset", String(uploadedBytes));
+              formData.append("total", total);
+              formData.append("file", new Blob([bytes], { type: mimeType }), "class-recording.webm");
+              const { data: chunkResult, error: chunkError } = await supabase.functions.invoke("clinic-drive-media", { body: formData });
+              if (chunkError || chunkResult?.ok !== true) throw new Error(chunkResult?.error || "A recording chunk could not be saved to Google Drive.");
+              if (chunkResult.completed) {
+                uploadedBytes = Number(total);
+                setRecordingStatus("Recording saved securely in the Mathematics Clinic Google Drive.");
+              } else uploadedBytes = Number(chunkResult.next_offset ?? (uploadedBytes + bytes.length));
+            };
+            recorder.ondataavailable = (event) => {
+              if (!event.data.size) return;
+              uploadChain = uploadChain.then(async () => {
+                const next = new Uint8Array(await event.data.arrayBuffer());
+                const merged = new Uint8Array(pending.length + next.length);
+                merged.set(pending); merged.set(next, pending.length); pending = merged;
+                while (pending.length > chunkSize) {
+                  const chunk = pending.slice(0, chunkSize); pending = pending.slice(chunkSize);
+                  await sendChunk(chunk, "*");
+                  setRecordingStatus("Recording and saving to Google Drive… " + Math.round(uploadedBytes / (1024*1024)) + " MB uploaded");
+                }
+              }).catch((cause) => { uploadFailure = cause instanceof Error ? cause : new Error("Recording upload failed."); setRecordingStatus("Recording upload interrupted."); setError(uploadFailure.message); });
+            };
+            recorder.onerror = () => { setError("The browser reported a recording error."); };
+            recorder.start(5000);
+            setRecordingStatus("Recording the teacher and student classroom and saving it to Google Drive…");
+            finishRecordingRef.current = async () => {
+              if (recorder.state !== "inactive") await new Promise<void>((resolve) => {
+                recorder.addEventListener("stop", () => resolve(), { once: true });
+                recorder.stop();
+              });
+              await uploadChain;
+              if (uploadFailure) throw uploadFailure;
+              if (pending.length) {
+                const total = String(uploadedBytes + pending.length);
+                await sendChunk(pending, total);
+                pending = new Uint8Array(0);
+              } else if (uploadedBytes === 0) throw new Error("The classroom ended before any recording data was captured.");
+              cancelAnimationFrame(canvasFrame);
+              canvasStream.getTracks().forEach((track) => track.stop());
+              setRecordingStatus("Recording saved securely in the Mathematics Clinic Google Drive.");
+            };
+            setStatus("You are live. Your class is being recorded automatically.");
+          } catch (recordError) {
+            setRecordingStatus("Recording could not start.");
+            setError(recordError instanceof Error ? recordError.message : "Google Drive recording could not start.");
+          }
+        } else setStatus("You are live in the classroom.");
       } catch (cause) {
-        if (!cancelled) {
-          setError(cause instanceof Error ? cause.message : "The LiveKit classroom could not be opened.");
-          setStatus("Classroom connection failed.");
-        }
+        if (!cancelled) { setError(cause instanceof Error ? cause.message : "The LiveKit classroom could not be opened."); setStatus("Classroom connection failed."); }
       }
     };
     void connect();
     return () => {
       cancelled = true;
       roomRef.current = null;
+      if (isTeacher && recorderRef.current?.state !== "inactive") void finishRecordingRef.current().catch(() => undefined);
       try { room?.removeAllListeners?.(); void room?.disconnect?.(); } catch { /* Release local media on teardown. */ }
+      if (audioContext) void audioContext.close().catch(() => undefined);
       for (const element of mediaElements.current.values()) element.remove();
       mediaElements.current.clear();
     };
-  }, [sessionId]);
+  }, [sessionId, isTeacher]);
 
   const toggleCamera = async () => {
     const participant = roomRef.current?.localParticipant;
@@ -141,14 +259,22 @@ export function LiveTutorialClassroom({ sessionId, title, isTeacher, onLeave }: 
     finally { setBusy(false); }
   };
   const leave = async () => {
-    setBusy(true);
-    try { await roomRef.current?.disconnect?.(); } finally { roomRef.current = null; onLeave(); }
+    setBusy(true); setError("");
+    try {
+      if (isTeacher) await finishRecordingRef.current();
+      await roomRef.current?.disconnect?.();
+      roomRef.current = null;
+      onLeave();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Recording could not be finalised. Please try leaving again.");
+    } finally { setBusy(false); }
   };
 
   return <div className="space-y-3">
     <Card className="border-clinic/40">
       <div className="flex items-center gap-2"><Video className="size-5 text-clinic"/><div className="min-w-0 flex-1"><h2 className="truncate text-lg font-extrabold text-navy">{title}</h2><p className="text-xs text-muted">{isTeacher ? "Teacher classroom" : "Student classroom"} · LiveKit secure room</p></div><span className={"rounded-full px-2 py-1 text-[10px] font-extrabold " + (connected ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-900")}>{connected ? "CONNECTED" : "CONNECTING"}</span></div>
       <p className="mt-2 text-xs font-semibold text-muted">{status}</p>
+      {isTeacher ? <p className="mt-2 rounded-lg bg-slate-100 p-2 text-xs font-bold text-slate-900">{recordingStatus}</p> : null}
       <div ref={stageRef} className="mt-3 grid min-h-56 grid-cols-1 gap-2 bg-slate-950 p-2 sm:grid-cols-2" aria-label="Live classroom video tiles">
         {!connected ? <div className="flex min-h-52 items-center justify-center gap-2 text-sm font-semibold text-white"><LoaderCircle className="size-5 animate-spin"/>Connecting…</div> : null}
       </div>
@@ -156,7 +282,7 @@ export function LiveTutorialClassroom({ sessionId, title, isTeacher, onLeave }: 
       <div className="mt-3 grid grid-cols-3 gap-2">
         <Btn tone={cameraOn ? "clinic" : "paper"} disabled={!connected || busy} onClick={() => void toggleCamera()}>{cameraOn ? <Camera className="size-4"/> : <CameraOff className="size-4"/>}{cameraOn ? "Camera on" : "Camera off"}</Btn>
         <Btn tone={micOn ? "clinic" : "paper"} disabled={!connected || busy} onClick={() => void toggleMic()}>{micOn ? <Mic className="size-4"/> : <MicOff className="size-4"/>}{micOn ? "Mic on" : "Mic off"}</Btn>
-        <Btn tone="miss" disabled={busy} onClick={() => void leave()}><PhoneOff className="size-4"/>Leave</Btn>
+        <Btn tone="miss" disabled={busy || !connected} onClick={() => void leave()}><PhoneOff className="size-4"/>End class</Btn>
       </div>
     </Card>
   </div>;
