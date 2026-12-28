@@ -14,12 +14,13 @@ export function StudentTutorialAdPopup() {
   const [photo,setPhoto]=useState("");
   const [busy,setBusy]=useState(false);
   useEffect(()=>{
-    if(me?.role!=="student"||!supabase){setCampaign(null);return;}
+    const client=supabase;
+    if(me?.role!=="student"||!client){setCampaign(null);return;}
     let active=true;
     const load=async()=>{
       if(document.visibilityState!=="visible")return;
       try{
-        const {data,error}=await supabase.functions.invoke("tutorial-ad-promotion",{body:{action:"active_for_student"}});
+        const {data,error}=await client.functions.invoke("tutorial-ad-promotion",{body:{action:"active_for_student"}});
         if(!active||error||data?.ok!==true)return;
         setCampaign((data.campaign??null) as Campaign|null);
       }catch{/* Retry on the next app resume. */}
