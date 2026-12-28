@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Mic, MicOff, Phone, PhoneOff, Circle, Download, ShieldAlert, RefreshCw, Send, MessageCircle, Radio, CalendarDays, Trash2, Check, CheckCheck, ArrowLeft, XCircle } from "lucide-react";
 import { Area, Btn, Card, Field, Shown, useSensitive } from "@/components/clinic/chrome";
 import { audioContext, playNotification } from "@/lib/clinic/audio";
@@ -302,106 +302,9 @@ async function applyLocalVoiceEffect(blob: Blob, effect: "higher" | "lower" | "r
   return encodeVoiceBufferWav(await offline.startRendering());
 }
 
-export function VoiceNote({ disabled, onSave, compact = false, voiceChanger = false }: { disabled: boolean; onSave: (voice: string, durationSeconds?: number) => void; compact?: boolean; voiceChanger?: boolean }) {
-  const [on, setOn] = useState(false);
-  const [voiceEffect, setVoiceEffect] = useState<"normal" | "higher" | "lower" | "robot" | "friendly">("normal");
-  const rec = useRef<MediaRecorder | null>(null);
-  const chunks = useRef<Blob[]>([]);
-  const pressTimer = useRef<number | null>(null);
-  const holdStarted = useRef(false);
-  const holdReleased = useRef(false);
-  const recordingStartedAt = useRef(0);
-
-  const stopRecording = () => {
-    if (rec.current?.state === "recording") rec.current.stop();
-    setOn(false);
-  };
-
-  const startRecording = async () => {
-    if (rec.current?.state === "recording") return;
-    const stream = await navigator.mediaDevices?.getUserMedia({ audio: true }).catch(() => null);
-    if (!stream || typeof MediaRecorder === "undefined") return;
-    if (holdReleased.current && holdStarted.current) {
-      stream.getTracks().forEach((track) => track.stop());
-      return;
-    }
-    const recorder = new MediaRecorder(stream, { audioBitsPerSecond: 24000 });
-    chunks.current = [];
-    recorder.ondataavailable = (event) => {
-      if (event.data.size) chunks.current.push(event.data);
-    };
-    recorder.onstop = async () => {
-      stream.getTracks().forEach((track) => track.stop());
-      setOn(false);
-      const blob = new Blob(chunks.current, { type: recorder.mimeType || "audio/webm" });
-      if (blob.size === 0) return;
-      const durationSeconds = Math.max(1, Math.ceil((Date.now() - recordingStartedAt.current) / 1000));
-      let output = blob;
-      if (voiceChanger && voiceEffect !== "normal") {
-        try { output = await applyLocalVoiceEffect(blob, voiceEffect); } catch { output = blob; }
-      }
-      const reader = new FileReader();
-      reader.onload = () => onSave(String(reader.result), durationSeconds);
-      reader.readAsDataURL(output);
-    };
-    recorder.start();
-    recordingStartedAt.current = Date.now();
-    rec.current = recorder;
-    setOn(true);
-  };
-
-  useEffect(() => () => {
-    if (pressTimer.current !== null) window.clearTimeout(pressTimer.current);
-    if (rec.current?.state === "recording") rec.current.stop();
-  }, []);
-
-  if (!CLINIC_DRIVE_VOICE_NOTES_ENABLED || disabled) return <p className="text-xs text-muted">Voice notes are temporarily unavailable while secure storage is being configured.</p>;
-  return (
-    <div className="flex items-center gap-1">
-      {voiceChanger ? <select aria-label="Local voice effect" title="Processed on this device before sending; no internet is needed." value={voiceEffect} onChange={(event) => setVoiceEffect(event.target.value as typeof voiceEffect)} className="max-w-24 rounded-lg border border-line bg-card px-1 py-2 text-[10px] text-ink">
-        <option value="normal">Original</option><option value="higher">Higher</option><option value="lower">Lower</option><option value="robot">Robot</option><option value="friendly">Friendly robot</option>
-      </select> : null}
-      <Btn
-        type="button"
-        aria-label={on ? "Stop voice recording" : "Record voice note"}
-        title="Tap to start or stop. Hold to record until you release."
-        className={compact ? "size-14 shrink-0 px-0 text-lg" : "min-h-14 min-w-14"}
-        tone={on ? "miss" : "ghost"}
-        onPointerDown={() => {
-          holdStarted.current = false;
-          holdReleased.current = false;
-          pressTimer.current = window.setTimeout(() => {
-            holdStarted.current = true;
-            void startRecording();
-          }, 400);
-        }}
-        onPointerUp={() => {
-          if (pressTimer.current !== null) window.clearTimeout(pressTimer.current);
-          pressTimer.current = null;
-          holdReleased.current = true;
-          if (holdStarted.current) stopRecording();
-        }}
-        onPointerLeave={() => {
-          if (pressTimer.current !== null) window.clearTimeout(pressTimer.current);
-          pressTimer.current = null;
-          holdReleased.current = true;
-          if (holdStarted.current) stopRecording();
-        }}
-        onClick={() => {
-          if (holdStarted.current) {
-            holdStarted.current = false;
-            return;
-          }
-          holdReleased.current = false;
-          if (on) stopRecording();
-          else void startRecording();
-        }}
-      >
-        {on ? <MicOff className="size-4" /> : <Mic className="size-4" />}
-        {compact ? null : on ? "Stop note" : "Voice note"}
-      </Btn>
-    </div>
-  );
+export function VoiceNote(props: { disabled: boolean; onSave: (voice: string, durationSeconds?: number) => void; compact?: boolean; voiceChanger?: boolean }) {
+  const id = useId();
+  return <ChatVoiceRecorder disabled={props.disabled} draftKey={"clinic-voice-note:" + id} onReady={props.onSave}/>;
 }
 
 function RemoteCallAudio({ stream }: { stream: MediaStream }) {
