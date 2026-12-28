@@ -54,7 +54,12 @@ export function DirectorRolePreview({ children }: { children: ReactNode }) {
         directorSnapshot.current = { ...current, ...directorNav };
         const memberRole = saved.role as "student" | "parent" | "teacher";
         const restored = await supabase!.auth.setSession({ access_token: saved.access_token, refresh_token: saved.refresh_token });
-        if (!live || restored.error || !restored.data.session) return;
+        if (!live) return;
+        if (restored.error || !restored.data.session) {
+          sessionStorage.removeItem("mc-active-preview-session-v1");
+          setSwitchError("The saved member session has expired. Please reopen that member from the Director account.");
+          return;
+        }
         const person = await loadSignedInClinicPerson();
         if (!live || person.id !== saved.clinicId || person.role !== saved.role) throw new Error("Saved account verification failed.");
         const snapshot = useClinic.getState();
@@ -66,7 +71,7 @@ export function DirectorRolePreview({ children }: { children: ReactNode }) {
         setSavedMembers((items) => ({ ...items, [saved.role as "student"|"parent"|"teacher"]: { clinicId: person.id, fullName: person.fullName, role: saved.role as PreviewRole } }));
         setActingAs({ clinicId: person.id, fullName: person.fullName, role: saved.role });
         setActive(saved.role); setDirectorTab(directorNav.activeTab ?? "home");
-      } catch { if (live) setSwitchError("The saved member page could not be restored. The Director account remains available."); }
+      } catch { if (live) { sessionStorage.removeItem("mc-active-preview-session-v1"); setSwitchError("The saved member page could not be restored. The Director account remains available."); } }
     })();
     return () => { live = false; };
   }, [allowed, actingAs]);
