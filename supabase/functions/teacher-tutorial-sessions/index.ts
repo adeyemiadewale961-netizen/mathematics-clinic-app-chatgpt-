@@ -212,6 +212,16 @@ Deno.serve(async (req: Request) => {
             const check = await fetch("https://www.youtube.com/oembed?url=" + encodeURIComponent(recordingUrl!) + "&format=json", { signal: AbortSignal.timeout(7000) });
             videoAvailable = check.ok;
           } catch { videoAvailable = false; }
+        } else if (videoAvailable && session.recording_drive_file_id) {
+          const checkForm = new FormData();
+          checkForm.append("action","check_public_tutorial_recording");
+          checkForm.append("public_link_slug",slug);
+          const check = await fetch(url+"/functions/v1/clinic-drive-media",{
+            method:"POST",headers:{Authorization:"Bearer "+token,apikey:anon},body:checkForm
+          });
+          const checkData = await check.json().catch(()=>null);
+          if(!check.ok||checkData?.ok!==true)return json({error:"The class recording is temporarily unavailable for verification. Please try again."},503);
+          videoAvailable = checkData.available===true;
         }
         if (videoAvailable) return json({ ok: true, completed: true, recording_url: recordingUrl, title: session.title, topic: session.topic });
         return json({ ok: true, completed: true, video_missing: true, title: session.title, topic: session.topic, teacher_display_name: session.teacher_display_name });
