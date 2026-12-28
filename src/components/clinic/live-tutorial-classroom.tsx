@@ -121,14 +121,10 @@ export function LiveTutorialClassroom({ sessionId, title, isTeacher, onLeave }: 
         if (cancelled) { await room.disconnect(); return; }
         setConnected(true);
         setStatus("Connected. Allow camera and microphone access to begin teaching.");
-        try {
-          await room.localParticipant.setCameraEnabled(true);
-          setCameraOn(true);
-          await room.localParticipant.setMicrophoneEnabled(true);
-          setMicOn(true);
-        } catch (mediaError) {
-          setError(mediaError instanceof Error ? mediaError.message : "Camera or microphone permission was not granted.");
-        }
+        try { await room.localParticipant.setCameraEnabled(true); setCameraOn(true); }
+        catch (mediaError) { setError(mediaError instanceof Error ? mediaError.message : "Camera permission was not granted."); }
+        try { await room.localParticipant.setMicrophoneEnabled(true); setMicOn(true); }
+        catch (mediaError) { setError(mediaError instanceof Error ? mediaError.message : "Microphone permission was not granted."); }
         for (const publication of room.localParticipant.trackPublications.values()) if (publication.track) addAudioTrack(publication.track);
         for (const participant of room.remoteParticipants.values()) {
           for (const publication of participant.trackPublications.values()) {
