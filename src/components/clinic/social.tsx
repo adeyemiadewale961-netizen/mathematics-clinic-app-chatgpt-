@@ -1063,16 +1063,175 @@ const HOW_TO_ARTICLES = [
   { title:"Administrator: arranging navigation tabs", body:"The application includes administrator navigation layout controls for moving registered tabs between the main tab row, More and Hidden, and moving items up or down. The requested final order is How To as the second-to-last main tab and Customer Care as the last main tab. The current registered tab is named Guide, and Customer Care is presently accessed through a support/profile route rather than a dedicated registered main tab. The exact final ordering requires registering How To and Customer Care as navigation destinations and connecting their screens." },
 ];
 
+const GENERAL_APP_ANNOUNCEMENT = [
+  "SEASON'S GREETINGS, FRIENDS AND HIGHLY ESTEEMED PARENTS!",
+  "How has the year been? I trust that God has been faithful to us, despite all the noise, challenges and complaints in our nation. I pray that God will continue to bless us abundantly, preserve our families and give us reasons to celebrate.",
+  "You are receiving this message because you are someone special to me. More importantly, I consider you one of the intentional parents who genuinely care about the education, discipline and future of their children.",
+  "I would like to introduce something very dear to my heart: MATHEMATICS CLINIC.",
+  "Over the past months, I have devoted considerable time, energy and personal resources to developing this web application. Yes, the name is intentional and strategic.",
+  "A clinic is a place where treatment, healing and sometimes surgery take place. I believe our educational system needs serious attention. Over time, our education system has suffered significant setbacks, and the consequences are visible in the lives of our children. We have gradually shifted attention away from meaningful learning and academic discipline towards things that do not necessarily contribute to the future of our children.",
+  "This has been a personal concern of mine for years. Initially, I thought the problem was limited to certain areas. However, as I travelled, interacted with people and gathered information, I discovered that the situation was much more widespread than I had imagined.",
+  "I considered speaking with some great minds and influential people in the education sector to understand what could be done. Unfortunately, I was also reminded that sometimes those who have the authority to make things better do not necessarily have the willingness to do so.",
+  "I began to ask myself: How can I help the few intentional parents, teachers and students who genuinely want something better, irrespective of the challenges within the system? That question gave birth to MATHEMATICS CLINIC.",
+  "WHAT IS MATHEMATICS CLINIC?",
+  "Mathematics Clinic is not just an application for students. It is a platform designed to bring students, parents and teachers together to improve learning, build discipline and encourage measurable academic progress.",
+  "My vision is to build competent, independent, disciplined and intentional students who are prepared not just for examinations, but for life. The platform draws from my personal teaching experience of over 15 years in Mathematics, Further Mathematics and other science-related subjects.",
+  "1. WEEKLY STUDENTS' AND TEACHERS' COMPETITIONS",
+  "Students have opportunities to compete every Saturday. The competitions encourage accuracy, speed, confidence and healthy academic rivalry. Students can participate in local, state, interstate and national competitions, and invite friends through the application.",
+  "Teachers also have their own competition every Sunday. It gives teachers an opportunity to test their knowledge, challenge themselves, demonstrate their competence and continue improving their professional and teaching abilities. The questions are timed, helping participants develop speed and accuracy as well as correctness.",
+  "2. FORMULA LIBRARY AND DAILY PRACTICE QUESTIONS",
+  "Students have access to important mathematical formulas that they can study regularly. These formulas can appear through notifications and banners within the application, helping students become increasingly familiar with them.",
+  "There is also a dedicated Formula tab, where students can access mathematical formulas and answer questions relating to those formulas. This helps students understand formulas, remember them and, most importantly, know how to apply them when solving mathematical problems. Students can also engage with practice questions frequently. The more consistently students practise, the more confident and competent they become.",
+  "3. MULTIPLICATION TABLE TRAINING",
+  "Students are encouraged to practise multiplication tables regularly. The system tracks their performance and does not simply move them forward because they have attempted a question. They must demonstrate a reasonable level of mastery, with a target of at least 9 to 10 correct answers out of 12 in a particular series. This helps build a strong mathematical foundation.",
+  "4. STUDENT PROGRESS REPORT AND LEADERBOARD",
+  "The progress report section allows parents and students to monitor improvement over time, including weekly or monthly progress. The leaderboard shows students' positions within their towns or states during weekly competitions.",
+  "Examination results alone do not always tell the full story of a child's academic ability. Mathematics Clinic seeks to give parents a clearer picture of their children's actual performance through regular practice and measurable activities.",
+  "5. TIME, TASK AND TARGET (TTT)",
+  "Time, Task and Target is designed to help students develop discipline, responsibility and proper time management. For example: 5:00 p.m. — wash the plates; 6:00 p.m. — study Mathematics; 8:00 p.m. — study another subject; 9:00 p.m. — complete assignments.",
+  "Parents and teachers linked to a student's account can assign tasks, set targets and adjust the student's timetable. Students can also create their own reading and home-task schedules. The student receives notifications about assigned tasks and can monitor what needs to be completed.",
+  "In a future phase, we intend to make this more interactive with voice reminders that can mention the student's name and remind them when a task is due. Parents and teachers will also have reminder features in their respective accounts. The goal is to make discipline a daily habit.",
+  "6. PARENT AND TEACHER CONNECTION",
+  "Parents can link more than one child to their parent account. Teachers can also link with students where appropriate and assign learning tasks. Parents and teachers can work together to monitor academic activities and help students remain focused.",
+  "Parents can submit Mathematics questions that are difficult for their children or even questions they personally find challenging. Teachers registered on Mathematics Clinic can attend to and solve submitted questions, whether the question is for the parent or for the parent's child.",
+  "7. ONLINE TUTORIALS FROM THE COMFORT OF YOUR HOME",
+  "Mathematics Clinic is designed to provide a platform where students can receive lessons from teachers even when they are in their respective homes. Parents can use the application to book online tutorials for their children.",
+  "Teachers can organise tutorials in Mathematics, Further Mathematics, Physics, Chemistry, Biology, Accounting and other relevant subjects. A teacher can organise a public tutorial by selecting a topic and scheduling a lesson, then share the tutorial link with interested students.",
+  "There are also private tutorial arrangements for individual students. For private lessons, the parent is involved in the arrangement. Students cannot independently sign themselves up for private lessons. This gives parents a better opportunity to understand and supervise their children's learning arrangements.",
+  "8. EDUCATIONAL RESEARCH AND DATA ANALYSIS",
+  "Researchers can submit research topics, hypotheses and questionnaires through the research section. The platform can help administer questionnaires to the appropriate audience, whether students, parents or teachers. Questionnaires can be administered in intervals to avoid unnecessarily burdening participants.",
+  "Responses can then be presented in tabular form, alongside smart data analysis and presentation tools. The aim is to help us understand the actual experiences, attitudes and challenges of people within our educational system, make better decisions and develop better policies.",
+  "9. THREE DIFFERENT ACCOUNT TYPES",
+  "Student Account: for students who want to learn, practise, compete and monitor academic progress. Parent Account: for parents who want to monitor their children's activities, assign tasks and remain actively involved in their education. Teacher Account: for teachers who want to improve themselves, organise tutorials, engage students and participate in teachers' competitions.",
+  "HOW CAN YOU GET STARTED?",
+  "When you receive the application link, open Mathematics Clinic and create an account. Select the appropriate account type: Student, Parent or Teacher. Register using the sign-in and verification method currently enabled in the application, and follow the on-screen instructions to complete your profile.",
+  "MY FINAL WORD",
+  "Mathematics Clinic is not just about having another application on your phone. It is about building a culture of intentional learning, discipline, accountability and measurable improvement. It is about giving parents better tools to participate in their children's education, giving teachers opportunities to grow and giving students an environment where learning becomes consistent, engaging and competitive.",
+  "I do not claim that Mathematics Clinic will solve every problem in our educational system. However, I believe that if we can help a few intentional parents, teachers and students make meaningful improvements, we have already begun something worthwhile.",
+  "I sincerely invite you to be part of this journey. Please take time to explore the application. I would also appreciate your feedback, suggestions and support. Together, we can make a difference, one student at a time. Thank you, and God bless you and your family abundantly.",
+  "AN IMPORTANT UPDATE ABOUT THE APPLICATION",
+  "Although the Mathematics Clinic application is still in production and we are working towards completing the remaining aspects, we do not want academic learning to stop while development continues. That is one of the major reasons we are making the application available now.",
+  "We want parents, teachers and students to begin using and testing the application properly while we continue developing it. We also want to begin producing and sharing our Mathematics teaching videos so that students can benefit from learning resources without waiting for the entire development process to be completed.",
+  "This group has been created to bring parents, teachers and students together for discussions, questions, feedback and the actual testing of the application. We encourage you to explore it, allow your children to use it, and share your observations. Your feedback will help us identify areas that need attention and make the platform better.",
+  "HOW TO INSTALL MATHEMATICS CLINIC ON YOUR PHONE",
+  "Open the application using this link: https://mathematics-clinic-app-chatgpt.adeyemiadewale961.workers.dev. On an Android phone, open the link with Google Chrome, touch the three-dot menu at the top-right corner, look for Install and select it, then follow the instructions. The application will appear on your phone like your other installed applications. You can also share the link with other parents, teachers, students, friends and interested individuals.",
+  "Your participation, feedback and willingness to encourage the children to learn will be greatly appreciated. Together, we can make a difference, one student at a time. Keep improving. Keep developing. And let's make our nation a better place to be as we make God proud.",
+  "MATHEMATICS CLINIC — BUILDING DISCIPLINED, COMPETENT AND INDEPENDENT LEARNERS."
+];
+
 export function GuideScreen() {
   const [opened, setOpened] = useState<string | null>(null);
+  const [announcementPlaying, setAnnouncementPlaying] = useState(false);
+  const [announcementPaused, setAnnouncementPaused] = useState(false);
+  const speechIndex = useRef(0);
+  const speechQueue = useRef<string[]>([]);
+  const speechUtterance = useRef<SpeechSynthesisUtterance | null>(null);
   const me = useClinic((s) => s.me());
   const push = useClinic((s) => s.push);
   const setTab = useClinic((s) => s.setTab);
-  const admin = me?.role === "lead" || Boolean(me?.subAdmin);
+  const admin = me?.role === "director" || me?.role === "lead" || Boolean(me?.subAdmin);
+
+  const stopAnnouncement = () => {
+    if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+    speechQueue.current = [];
+    speechIndex.current = 0;
+    speechUtterance.current = null;
+    setAnnouncementPlaying(false);
+    setAnnouncementPaused(false);
+  };
+
+  const speakNextPart = () => {
+    if (!("speechSynthesis" in window)) return;
+    const part = speechQueue.current[speechIndex.current];
+    if (!part) {
+      setAnnouncementPlaying(false);
+      setAnnouncementPaused(false);
+      speechUtterance.current = null;
+      return;
+    }
+    const utterance = new SpeechSynthesisUtterance(part);
+    utterance.lang = "en-NG";
+    const voices = window.speechSynthesis.getVoices();
+    const voice = voices.find((item) => item.lang.toLowerCase() === "en-ng")
+      || voices.find((item) => item.lang.toLowerCase().startsWith("en"));
+    if (voice) utterance.voice = voice;
+    utterance.rate = 0.94;
+    utterance.pitch = 0.96;
+    utterance.onend = () => {
+      if (speechUtterance.current !== utterance) return;
+      speechIndex.current += 1;
+      speakNextPart();
+    };
+    utterance.onerror = () => {
+      if (speechUtterance.current !== utterance) return;
+      setAnnouncementPlaying(false);
+      setAnnouncementPaused(false);
+      speechUtterance.current = null;
+    };
+    speechUtterance.current = utterance;
+    window.speechSynthesis.speak(utterance);
+  };
+
+  const playAnnouncement = () => {
+    if (!("speechSynthesis" in window) || typeof SpeechSynthesisUtterance === "undefined") return;
+    window.speechSynthesis.cancel();
+    speechQueue.current = GENERAL_APP_ANNOUNCEMENT;
+    speechIndex.current = 0;
+    setAnnouncementPlaying(true);
+    setAnnouncementPaused(false);
+    speakNextPart();
+  };
+
+  useEffect(() => () => {
+    if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+  }, []);
+
+  const steps = [
+    { title: "Getting started", body: "Open the app, sign in or register using the method enabled for your account, and complete your profile.", action: "Profile", run: () => push({ name: "profile" }) },
+    { title: "Lessons and learning", body: "Open Lessons, choose your academic level, then select a topic and subtopic. Follow the introduction, lesson video, audio and classwork where available.", action: "Lessons", run: () => setTab("lessons") },
+    { title: "Practice and formulas", body: "Use practice activities to strengthen your skills. Open the Formula tab to study formulas and answer questions that test how well you understand and apply them.", action: "Formula", run: () => setTab("formula") },
+    { title: "Competitions", body: "Check the Competition area for the available student rounds and the teachers' Sunday competition. Read the rules before joining a timed round.", action: "Competition", run: () => setTab("competitions") },
+    { title: "Parents and teachers", body: "Parents can connect their children's accounts, monitor progress, organise tasks, submit difficult Mathematics questions for teacher attention and arrange tutorials. Teachers can support learning and participate in their own competition.", action: "Parent / Teacher", run: () => setTab("home") },
+    { title: "Time, Task and Target", body: "Use TTT to organise study periods, household responsibilities and learning targets. Check notifications and mark tasks as completed when appropriate.", action: "TTT", run: () => setTab("ttt") },
+    { title: "Progress and research", body: "Use Progress Report and Leaderboard to review learning activity. The Research section supports questionnaires and educational data collection where enabled.", action: "Progress", run: () => setTab("progress") },
+  ];
+
   return (
     <div className="space-y-3">
-      <h2 className="font-display text-3xl text-navy">App Guide</h2>
-      <p className="text-sm text-muted">How to use the Mathematics Clinic app: open a topic below for clear, step-by-step instructions.</p>
+      <h2 className="font-display text-3xl text-navy">General App Guide</h2>
+      <p className="text-sm text-muted">Learn what Mathematics Clinic offers, then explore the practical guides for using each section.</p>
+      <Card>
+        <h3 className="font-semibold">What Mathematics Clinic is all about</h3>
+        <p className="mt-1 text-sm text-muted">Read the full introduction below, or listen to it using your device's built-in text-to-speech voice.</p>
+        <div className="mt-3 flex flex-wrap gap-2">
+          <Btn onClick={playAnnouncement} disabled={announcementPlaying}>Read the announcement aloud</Btn>
+          <Btn tone="ghost" onClick={() => {
+            if (!("speechSynthesis" in window)) return;
+            window.speechSynthesis.pause();
+            setAnnouncementPaused(true);
+          }} disabled={!announcementPlaying || announcementPaused}>Pause</Btn>
+          <Btn tone="ghost" onClick={() => {
+            if (!("speechSynthesis" in window)) return;
+            window.speechSynthesis.resume();
+            setAnnouncementPaused(false);
+          }} disabled={!announcementPlaying || !announcementPaused}>Resume</Btn>
+          <Btn tone="paper" onClick={stopAnnouncement} disabled={!announcementPlaying}>Stop</Btn>
+        </div>
+        {!("speechSynthesis" in window) ? <p className="mt-2 text-xs text-miss">Text-to-speech is not supported by this browser. The full announcement remains available to read below.</p> : <p className="mt-2 text-xs text-muted" role="status">{announcementPlaying ? announcementPaused ? "Announcement paused." : "Reading the announcement aloud. Keep this page open while it plays." : "Ready to read aloud."} The voice available depends on your phone and browser language settings.</p>}
+        <div className="mt-3 rounded-xl border border-line bg-mist p-3">
+          <p className="whitespace-pre-line text-sm leading-6 text-ink">{GENERAL_APP_ANNOUNCEMENT.join("\n\n")}</p>
+        </div>
+      </Card>
+      <h3 className="font-semibold">How to use the app</h3>
+      <div className="space-y-2">
+        {steps.map((step) => (
+          <Card key={step.title}>
+            <h3 className="font-semibold">{step.title}</h3>
+            <p className="mt-1 text-sm text-muted">{step.body}</p>
+            <Btn className="mt-3" tone="ghost" onClick={step.run}>{step.action}</Btn>
+          </Card>
+        ))}
+      </div>
       <div className="space-y-2">
         {HOW_TO_ARTICLES.map((article, index) => (
           <Card key={article.title}>
