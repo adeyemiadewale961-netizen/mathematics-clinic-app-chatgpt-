@@ -53,3 +53,11 @@ test("private local competition results are restricted to hosts and accepted par
   assert.match(endpoint, /Only the host and accepted participants can view this private leaderboard/);
   assert.match(endpoint, /full_name: nameByClinic/);
 });
+
+test("countdown is shared by all participants and refresh can resume completed papers", () => {
+  assert.match(endpoint, /started_at: mode === "countdown" \? null : now/);
+  assert.match(endpoint, /Date\.parse\(sharedStart\) \+ duration \* 60_000/);
+  assert.match(endpoint, /attempt: \{ id: attempt\.id, started_at: attempt\.started_at, deadline_at: attempt\.deadline_at, status: attempt\.status/);
+  assert.match(ui, /Shared competition countdown/);
+  assert.match(ui, /mc-local-competition-active-id/);
+});
