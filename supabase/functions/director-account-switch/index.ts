@@ -61,9 +61,24 @@ Deno.serve(async (req: Request) => {
   if (action === "audit") {
     const { data: audit, error: auditError } = await admin.from("mc_director_account_switch_audit")
       .select("id,target_clinic_id,target_role,action,created_at")
-      .eq("director_user_id", auth.user.id).order("created_at", { ascending: false }).limit(50);
+      .eq("director_user_id", auth.user.id).order("created_at", { ascending: false }).limit(100);
     if (auditError) return json({ error: "Account-switch history could not be loaded." }, 503);
-    return json({ ok: true, audit: audit ?? [] });
+    const latestByClinic = new Map<string, typeof audit[number]>();
+    for (const entry of audit ?? []) {
+      if (!latestByClinic.has(entry.target_clinic_id)) latestByClinic.set(entry.target_clinic_id, entry);
+    }
+    const recent = [...latestByClinic.values()];
+    const ids = recent.map((entry) => entry.target_clinic_id);
+    const { data: accounts, error: accountsError } = ids.length
+      ? await admin.from("mc_clinic_accounts").select("clinic_id,full_name,account_role,account_status").in("clinic_id", ids)
+      : { data: [], error: null };
+    if (accountsError) return json({ error: "Account names could not be loaded for your history." }, 503);
+    const byClinic = new Map((accounts ?? []).map((account) => [account.clinic_id, account]));
+    return json({ ok: true, audit: recent.map((entry) => ({
+      ...entry,
+      full_name: byClinic.get(entry.target_clinic_id)?.full_name ?? "Name unavailable",
+      account_status: byClinic.get(entry.target_clinic_id)?.account_status ?? "unknown",
+    })) });
   }
   const clinicId = String(body.clinic_id ?? "").trim().toUpperCase().replace(/\s+/g, "");
   if (action !== "switch" || !/^[A-Z]{2,5}0*\d{1,12}$/.test(clinicId)) return json({ error: "Enter a valid Mathematics Clinic ID." }, 400);
