@@ -50,7 +50,8 @@ export function PhoneLiveStudio({ isDirector = false, teacherMode = false }: { i
   const [chromaTolerance, setChromaTolerance] = useState(65);
   const [chromaSoftness, setChromaSoftness] = useState(45);
   const [remoteMonitorMuted, setRemoteMonitorMuted] = useState(false);
-  const [featureSettings, setFeatureSettings] = useState({ enabled: true, teacher_access_enabled: true, teacher_pro_only: false });
+  const [featureSettings, setFeatureSettings] = useState({ enabled: false, teacher_access_enabled: false, teacher_pro_only: false });
+  const [featureSettingsLoaded, setFeatureSettingsLoaded] = useState(false);
   const [featureSettingsBusy, setFeatureSettingsBusy] = useState(false);
   const [recording, setRecording] = useState(false);
   const [recordSeconds, setRecordSeconds] = useState(0);
@@ -80,6 +81,7 @@ export function PhoneLiveStudio({ isDirector = false, teacherMode = false }: { i
   const keyCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const monitorGainRef = useRef<GainNode | null>(null);
   const pairPeerRef = useRef<RTCPeerConnection | null>(null);
+  const pendingPairIceRef = useRef<RTCIceCandidateInit[]>([]);
   const pairExpiryRef = useRef(0);
   const audioMixRef = useRef({ musicVolume, autoDuckOn, duckAmount, duckThreshold });
   const streamRef = useRef<MediaStream | null>(null);
@@ -104,7 +106,7 @@ export function PhoneLiveStudio({ isDirector = false, teacherMode = false }: { i
   const liveHostIdRef = useRef("");
   const pendingHostIceRef = useRef<Map<string, RTCIceCandidateInit[]>>(new Map());
   const stateRef = useRef(state);
-  const overlayRef = useRef({ logoPosition, ticker, tickerOn, adOn, adKind, musicOn, programmeMode, silenceSeconds, logoMotionOn, brandTextOn, topicText, brandMotionOn, tickerMotionOn, motionSpeed, motionStyle, silenceCardOn, silenceMessage, silenceSubtext });
+  const overlayRef = useRef({ logoPosition, ticker, tickerOn, adOn, adKind, musicOn, programmeMode, silenceSeconds, logoMotionOn, brandTextOn, topicText, brandMotionOn, tickerMotionOn, motionSpeed, motionStyle, silenceCardOn, silenceMessage, silenceSubtext, chromaOn, chromaColor, chromaTolerance, chromaSoftness });
   useEffect(() => { stateRef.current = state; }, [state]);
   useEffect(() => {
     let active = true;
@@ -112,6 +114,7 @@ export function PhoneLiveStudio({ isDirector = false, teacherMode = false }: { i
       if (!supabase) return;
       const { data, error } = await supabase.from("mc_studio_feature_settings").select("enabled,teacher_access_enabled,teacher_pro_only").eq("singleton", true).maybeSingle();
       if (active && !error && data) setFeatureSettings({ enabled: Boolean(data.enabled), teacher_access_enabled: Boolean(data.teacher_access_enabled), teacher_pro_only: Boolean(data.teacher_pro_only) });
+      if (active) setFeatureSettingsLoaded(true);
     };
     void load();
     return () => { active = false; };
@@ -281,7 +284,7 @@ export function PhoneLiveStudio({ isDirector = false, teacherMode = false }: { i
     } catch (e) {
       setNotice(e instanceof Error ? e.message : "Camera or microphone permission was not granted.");
     } finally { setBusy(false); }
-  }, [musicUrl, musicVolume]);
+  }, [musicUrl, musicVolume, monitorOn]);
 
   useEffect(() => {
     let frame = 0;
@@ -556,6 +559,7 @@ export function PhoneLiveStudio({ isDirector = false, teacherMode = false }: { i
     if(!supabase){setNotice("Realtime control is unavailable.");return;}
     const {data:sessionData}=await supabase.auth.getSession();
     if(!sessionData.session?.user){setNotice("Sign in to Mathematics Clinic before creating a remote-control session.");return;}
+    if(!audioDestinationRef.current){setNotice("Start the camera and microphone before creating the second-phone remote.");return;}
     const random = new Uint32Array(1); crypto.getRandomValues(random);
     const code=String(10000000+(random[0]%90000000));setPairCode(code); pairExpiryRef.current=Date.now()+5*60*1000;
     if(channelRef.current)await supabase.removeChannel(channelRef.current);
@@ -575,11 +579,12 @@ export function PhoneLiveStudio({ isDirector = false, teacherMode = false }: { i
     ch.on("broadcast",{event:"studio-signal"},async ({payload})=>{
       const message=payload as {to?:string;from?:string;sdp?:RTCSessionDescriptionInit;candidate?:RTCIceCandidateInit};
       if(message.to!=="host"||!pairPeerRef.current)return;
-      if(message.sdp)await pairPeerRef.current.setRemoteDescription(message.sdp);
-      if(message.candidate)await pairPeerRef.current.addIceCandidate(message.candidate).catch(()=>undefined);
+      if(message.sdp){await pairPeerRef.current.setRemoteDescription(message.sdp);for(const candidate of pendingPairIceRef.current)await pairPeerRef.current.addIceCandidate(candidate).catch(()=>undefined);pendingPairIceRef.current=[];}
+      if(message.candidate){if(pairPeerRef.current.remoteDescription)await pairPeerRef.current.addIceCandidate(message.candidate).catch(()=>undefined);else pendingPairIceRef.current.push(message.candidate);}
     });
     ch.on("broadcast",{event:"studio-control"},({payload})=>{
       const {action,value}=payload as {action:StudioAction;value:unknown};
+      if(Date.now()>pairExpiryRef.current)return;
       if(action==="mic")updateState({micMuted:Boolean(value)});
       if(action==="volume")setMusicVolume(Number(value));
       if(action==="break")updateState({onBreak:Boolean(value)});
@@ -612,7 +617,8 @@ export function PhoneLiveStudio({ isDirector = false, teacherMode = false }: { i
         const answer=await peer.createAnswer(); await peer.setLocalDescription(answer);
         await ch.send({type:"broadcast",event:"studio-signal",payload:{to:"host",from:remoteId,sdp:peer.localDescription}});
       }
-      if(message.candidate && pairPeerRef.current)await pairPeerRef.current.addIceCandidate(message.candidate).catch(()=>undefined);
+      if(message.candidate && pairPeerRef.current){if(pairPeerRef.current.remoteDescription)await pairPeerRef.current.addIceCandidate(message.candidate).catch(()=>undefined);else pendingPairIceRef.current.push(message.candidate);}
+      if(message.sdp && message.from==="host" && pairPeerRef.current){for(const candidate of pendingPairIceRef.current)await pairPeerRef.current.addIceCandidate(candidate).catch(()=>undefined);pendingPairIceRef.current=[];}
     });
     ch.subscribe(status=>{if(status==="SUBSCRIBED"){setRole("remote");setNotice("Remote connected. Use the controls on this phone."); void ch.send({type:"broadcast",event:"studio-hello",payload:{remoteId}});}});
     channelRef.current=ch;
@@ -621,6 +627,7 @@ export function PhoneLiveStudio({ isDirector = false, teacherMode = false }: { i
     if(role==="remote"&&channelRef.current)void channelRef.current.send({type:"broadcast",event:"studio-control",payload:{action,value}});
   };
 
+  if (teacherMode && !featureSettingsLoaded) return <Card><h3 className="font-semibold">Advanced Studio</h3><p className="mt-2 text-sm text-muted">Checking the Director's Studio access settings…</p></Card>;
   if (teacherMode && (!featureSettings.enabled || !featureSettings.teacher_access_enabled || featureSettings.teacher_pro_only)) return <Card><h3 className="font-semibold">Advanced Studio access</h3><p className="mt-2 text-sm text-muted">{featureSettings.teacher_pro_only ? "Advanced Studio is reserved for the future Studio Pro plan. The Director can change this setting." : "The Global Director has temporarily disabled Advanced Studio for teachers."}</p></Card>;
 
   return <Card>
@@ -636,7 +643,7 @@ export function PhoneLiveStudio({ isDirector = false, teacherMode = false }: { i
     <p role="status" className="mt-2 text-xs text-muted">{notice}</p>
     {liveCode ? <div className="mt-2 rounded-xl border border-clinic bg-mist p-3"><p className="text-sm font-bold text-clinic">PHONE LIVE ROOM · {liveViewers}/4 viewers</p><p className="mt-1 text-2xl font-black tracking-[0.2em]">{liveCode}</p><p className="mt-1 text-xs text-muted">{liveStatus}. Share this code only with signed-in Mathematics Clinic members. Direct phone-to-phone connection; audience size is limited by your upload speed.</p></div> : null}
     <div className="mt-3 flex flex-wrap gap-2">
-      {role==="host" ? <button className={button} disabled={busy} onClick={()=>state.cameraOn?stopCamera():void startCamera()}>{busy?"Opening camera…":state.cameraOn?"Stop camera":"Start camera & microphone"}</button> : <button className={button} onClick={()=>{pairPeerRef.current?.close();pairPeerRef.current=null;if(channelRef.current&&supabase)void supabase.removeChannel(channelRef.current);channelRef.current=null;setRole("host");setNotice("Remote mode disconnected.");}}>Leave remote mode</button>}
+      {role==="host" ? <button className={button} disabled={busy} onClick={()=>state.cameraOn?stopCamera():void startCamera()}>{busy?"Opening camera…":state.cameraOn?"Stop camera":"Start camera & microphone"}</button> : <button className={button} onClick={()=>{pairPeerRef.current?.close();pairPeerRef.current=null;if(channelRef.current&&supabase)void supabase.removeChannel(channelRef.current);channelRef.current=null;if(remoteAudioRef.current)remoteAudioRef.current.srcObject=null;setRole("host");setNotice("Remote mode disconnected.");}}>Leave remote mode</button>}
       {role==="host"&&state.cameraOn?<button className={button} onClick={()=>void switchCamera()}>Switch front/back</button>:null}
       {role==="host"&&state.cameraOn?<button className={button+" bg-clinic text-white"} onClick={()=>liveChannelRef.current?void stopPhoneLive():void startPhoneLive()}>{liveChannelRef.current?"Stop phone live":"Start phone live"}</button>:null}
       {role==="host"&&slides.length>0?<button className={button} onClick={()=>setSlideOn(true)}>SHOW selected slide</button>:null}
