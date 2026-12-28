@@ -136,7 +136,7 @@ export function TeacherTutorialsScreen() {
   }, [isStudent, isParent, isTeacher, invokeCoinTopup]);
 
   useEffect(() => {
-    if (!isStudent && !isParent) return;
+    if (!isStudent && !isParent && !isTeacher) return;
     const params = new URLSearchParams(window.location.search);
     const reference = params.get("coin_topup");
     if (!reference) return;
@@ -148,7 +148,7 @@ export function TeacherTutorialsScreen() {
         setBusy(false); params.delete("coin_topup"); const query = params.toString();
         window.history.replaceState({}, "", window.location.pathname + (query ? "?" + query : "") + window.location.hash);
       });
-  }, [isStudent, isParent, invokeCoinTopup, refresh]);
+  }, [isStudent, isParent, isTeacher, invokeCoinTopup, refresh]);
 
   useEffect(() => {
     if (!isStudent) return;
