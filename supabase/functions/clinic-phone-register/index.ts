@@ -196,13 +196,9 @@ Deno.serve(async (request: Request) => {
 
  
   try {
-    const identifierLimit = await consumeRateLimit(
-      admin,
-      "phone_registration_identifier",
-      googleCreate ? String(googleActor?.id || "") : phone,
-      3,
-      3600,
-    );
+    const identifierLimit = googleCreate
+      ? await consumeRateLimit(admin, "phone_registration_identifier", String(googleActor?.id || ""), 3, 3600)
+      : await consumeRateLimit(admin, "phone_registration_identifier", phone, 3, 3600);
     if (!identifierLimit.allowed) return json({ error: "Too many registration attempts. Please wait before trying again." }, 429);
     const ip = requestIp(request);
     if (ip) {
