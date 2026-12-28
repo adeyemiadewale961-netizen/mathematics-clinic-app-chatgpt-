@@ -54,6 +54,7 @@ export function TeacherTutorialsScreen() {
   const [publicClassUpcoming, setPublicClassUpcoming] = useState(false);
   const [publicClassInfo, setPublicClassInfo] = useState<{title:string;topic:string;teacher:string;startsAt?:string}|null>(null);
   const [publicTeacherPhoto, setPublicTeacherPhoto] = useState("");
+  const [recordingEmbedUrl, setRecordingEmbedUrl] = useState("");
   const setAppTab = useClinic((state) => state.setTab);
   const isTeacher = me?.role === "teacher";
   const isStudent = me?.role === "student";
@@ -177,8 +178,24 @@ export function TeacherTutorialsScreen() {
             setPublicTeacherPhoto((previous) => { if (previous) URL.revokeObjectURL(previous); return nextUrl; });
           }).catch(() => undefined);
         if (result.recording_url) {
-          window.location.assign(result.recording_url);
-          return;
+          const recording = String(result.recording_url);
+          let embed = recording;
+          try {
+            const parsed = new URL(recording);
+            if (parsed.hostname.includes("youtube.com")) {
+              const videoId = parsed.searchParams.get("v");
+              if (videoId) embed = "https://www.youtube.com/embed/" + encodeURIComponent(videoId);
+            } else if (parsed.hostname.includes("youtu.be")) {
+              embed = "https://www.youtube.com/embed/" + encodeURIComponent(parsed.pathname.replace(/^\\//,""));
+            } else {
+              const driveId = parsed.pathname.match(/\\/file\\/d\\/([^/]+)/)?.[1];
+              if (driveId) embed = "https://drive.google.com/file/d/" + encodeURIComponent(driveId) + "/preview";
+            }
+          } catch { /* The server-provided recording URL remains the fallback. */ }
+          setRecordingEmbedUrl(embed);
+          setTab("invited");
+          setMessage("This tutorial has ended. Its available recording is ready below.");
+          return refresh();
         }
         setTab("invited");
         if (result.completed && result.video_missing) {
@@ -475,6 +492,10 @@ export function TeacherTutorialsScreen() {
       <div className="mt-4 border-t border-line pt-3 text-sm leading-6"><p className="font-semibold">Third-party tutorial notice</p><p className="text-muted">“This is a third-party lesson/tutorial. The official Mathematics Clinic lessons are the lessons produced by Mathematics Clinic and available inside the Mathematics Clinic app.” Students must acknowledge this notice before joining. Your full name, MCT ID and Mathematics Clinic Teacher attribution remain attached to the class and its recordings.</p></div>
     </Card> : null}
     {(isStudent || isParent) && tab === "guide" ? <Card><p className="font-semibold">{isParent ? "Parent/guardian tutorial approval" : "About invited tutorials"}</p><p className="mt-2 text-sm leading-6 text-muted">{isParent ? "Review the teacher identity, class topic and third-party disclaimer for each linked child. Your acknowledgment is required before a linked child can join." : "These are teacher-led third-party tutorials, not official Mathematics Clinic lessons. Read and accept the disclaimer before joining. Your parent/guardian should be aware of your participation. You can join only during the scheduled 60-minute class window."}</p></Card> : null}
+    {recordingEmbedUrl ? <Card>
+      <p className="mb-2 text-sm font-extrabold text-slate-950">Completed tutorial recording</p>
+      <div className="aspect-video overflow-hidden rounded-xl bg-black"><iframe src={recordingEmbedUrl} title="Teacher tutorial recording" className="h-full w-full" allow="autoplay; encrypted-media; picture-in-picture" allowFullScreen referrerPolicy="strict-origin-when-cross-origin"/></div>
+    </Card> : null}
     {publicClassInfo ? <div className="flex items-center gap-3 rounded-xl border border-clinic/30 bg-card p-3">
       {publicTeacherPhoto ? <img src={publicTeacherPhoto} alt={publicClassInfo.teacher + " profile picture"} className="size-14 shrink-0 rounded-full object-cover"/> : <div className="flex size-14 shrink-0 items-center justify-center rounded-full bg-mist text-lg font-bold text-clinic">{publicClassInfo.teacher.slice(0,1).toUpperCase()}</div>}
       <div className="min-w-0"><p className="text-sm font-bold">{publicClassInfo.teacher}</p><p className="text-xs text-muted">{publicClassInfo.title}</p><p className="text-xs text-muted">{publicClassInfo.topic}{publicClassInfo.startsAt ? " · " + dateValue(publicClassInfo.startsAt) : ""}</p></div>
