@@ -15,6 +15,7 @@ type AccountResponse = {
     academic_level: number;
     state: string | null;
     country: string | null;
+    profile_photo_url: string | null;
     profile_photo_drive_id: string | null;
   } | null;
   role_grants?: { role: string; branch_id: string | null }[];
@@ -52,11 +53,13 @@ export async function loadSignedInClinicPerson(photoFallback = ""): Promise<Pers
     throw new Error("Your account role is not recognised. Contact the administrator.");
   }
 
-  let profilePhoto = photoFallback;
-  let profilePhotoNote = account.profile_photo_drive_id
+  let profilePhoto = account.profile_photo_url || photoFallback;
+  let profilePhotoNote = account.profile_photo_url
+    ? "Profile picture loaded from the saved profile URL."
+    : account.profile_photo_drive_id
     ? "Profile picture is loading separately; account access is not affected."
     : "No remote profile picture is available yet.";
-  if (account.profile_photo_drive_id) {
+  if (!account.profile_photo_url && account.profile_photo_drive_id) {
     try {
       profilePhoto = await loadClinicDriveProfilePhoto();
       profilePhotoNote = profilePhoto
