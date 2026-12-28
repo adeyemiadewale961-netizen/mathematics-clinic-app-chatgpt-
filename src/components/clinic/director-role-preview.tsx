@@ -96,7 +96,11 @@ export function DirectorRolePreview({ children }: { children: ReactNode }) {
           return;
         }
         if (live) {
-          setAllowed(false);
+          // A temporary staff-access lookup failure must never remove the
+          // Director's return control while a member session is active.
+          const savedDirector = Boolean(directorSession.current || sessionStorage.getItem("mc-director-return-session-v1"));
+          if (savedDirector) setAllowed(true);
+          else setAllowed(false);
           setChecked(true);
         }
       } finally {
