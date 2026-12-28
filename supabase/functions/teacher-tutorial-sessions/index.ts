@@ -173,12 +173,17 @@ Deno.serve(async (req: Request) => {
       const { data: studentWallet, error: studentWalletError } = await admin.from("mc_coin_wallets")
         .select("balance,purchased_balance,earned_balance").eq("user_id", user.id).maybeSingle();
       if (studentWalletError) throw studentWalletError;
+      const { data: publicSessions, error: publicError } = await admin.from("mc_teacher_tutorial_sessions")
+        .select("id,title,topic,academic_level,starts_at,ends_at,coin_price,teacher_display_name,teacher_clinic_id,access_mode,public_link_slug,session_status,disclaimer_text")
+        .eq("access_mode", "public").eq("payment_status", "paid").eq("academic_level", account.academic_level)
+        .in("session_status", ["scheduled","live"]).gte("ends_at", new Date().toISOString()).order("starts_at").limit(30);
+      if (publicError) throw publicError;
       return json({ ok: true, role: "student", purchased_balance: Number(studentWallet?.purchased_balance ?? 0),
         earned_balance: Number(studentWallet?.earned_balance ?? 0), total_balance: Number(studentWallet?.balance ?? 0),
         sessions: (sessions ?? []).map((session) => ({
           ...session, join_fee_minor: fees.get(session.id) ?? null,
           join_fee_paid: (studentPayments ?? []).some((payment) => payment.session_id === session.id && payment.payment_status === "paid"),
-        })), invites: invites ?? [] });
+        })), invites: invites ?? [], public_sessions: publicSessions ?? [] });
     }
 
     if (action === "redeem_public_link") {
