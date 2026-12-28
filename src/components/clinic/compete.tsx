@@ -116,6 +116,7 @@ export function LocalCompetitionDesk() {
   const [selectedTopicIds, setSelectedTopicIds] = useState<string[]>([]);
   const [contacts, setContacts] = useState<Record<string, string>>({});
   const [contactPickerBusy, setContactPickerBusy] = useState<string | null>(null);
+  const [linkedCompetitionId, setLinkedCompetitionId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [activeCompetitionId, setActiveCompetitionId] = useState<string | null>(() => sessionStorage.getItem("mc-local-competition-active-id"));
@@ -133,19 +134,22 @@ export function LocalCompetitionDesk() {
     const params = new URLSearchParams(window.location.search);
     const linkedCompetition = params.get("local_competition_invite");
     if (!linkedCompetition) return;
-    let active = true;
-    setBusy(true);
-    void acceptLocalCompetitionLinkInvite(linkedCompetition).then((result) => {
-      if (!active) return;
-      setMessage("You accepted " + String(result.competition?.title ?? "the Local Competition") + ". You can now open the competition paper.");
-      void refresh();
-    }).catch((cause) => { if (active) setMessage(cause instanceof Error ? cause.message : "This competition invitation could not be accepted."); })
-      .finally(() => { if (active) setBusy(false); });
+    setLinkedCompetitionId(linkedCompetition);
     params.delete("local_competition_invite");
     const query = params.toString();
     window.history.replaceState({}, "", window.location.pathname + (query ? "?" + query : "") + window.location.hash);
-    return () => { active = false; };
-  }, [refresh]);
+  }, []);
+  const acceptLinkedCompetition = async () => {
+    if (!linkedCompetitionId) return;
+    setBusy(true); setMessage("");
+    try {
+      const result = await acceptLocalCompetitionLinkInvite(linkedCompetitionId);
+      setLinkedCompetitionId(null);
+      setMessage("You joined " + String(result.competition?.title ?? "the Local Competition") + ". Open the paper when you are ready.");
+      await refresh();
+    } catch (cause) { setMessage(cause instanceof Error ? cause.message : "This competition invitation could not be accepted."); }
+    finally { setBusy(false); }
+  };
   useEffect(() => {
     let active = true;
     if (!supabase) return;
@@ -251,6 +255,7 @@ export function LocalCompetitionDesk() {
         <span className="rounded-full bg-clinic/10 px-2 py-1 text-xs font-semibold text-clinic">Anytime</span>
       </div>
       <p className="mt-1 text-sm text-muted">Create a private challenge whenever you want—even at night or midnight. Invite more than one friend using a Mathematics Clinic ID or phone number.</p>
+      {linkedCompetitionId ? <div className="mt-3 rounded-xl border-2 border-clinic bg-clinic/5 p-3"><p className="font-bold text-sm">You have been invited to a private Local Competition.</p><p className="mt-1 text-xs text-muted">Accept this challenge to join the inviter's room. You will not be charged coins for accepting.</p><Btn className="mt-2 w-full" disabled={busy} onClick={() => void acceptLinkedCompetition()}>{busy ? "Joining…" : "Accept this challenge"}</Btn></div> : null}
       <p className="rounded-lg border border-line p-2 text-xs text-muted">Live Question Bank availability: {selectedTopicIds.length ? "selected topics" : "all approved topics"} have {selectedTopicRows.length} approved questions for Level {academicLevel}. Counts update when you change the level, topics or difficulty. The server verifies that every selected question has an approved answer key before opening the room.</p>
       {!availableLevels.includes(Number(me?.level)) && availableLevels.length ? <p className="text-xs font-semibold text-clinic">Your account level currently has no approved Local Competition questions. Level {academicLevel} has been selected because it is the available level for the test. Ask friends to use the same level for a fair challenge.</p> : null}
       <Field value={title} onChange={(event) => setTitle(event.target.value)} placeholder="Competition name" aria-label="Local Competition name" />
