@@ -74,6 +74,16 @@ Deno.serve(async (request: Request) => {
 
   let body: Record<string, unknown>;
   try { body = await request.json(); } catch { return json({ error: "Invalid registration details." }, 400); }
+  const directorCreate = body.director_create === true;
+  if (directorCreate) {
+    const authorization = request.headers.get("Authorization") || "";
+    const token = authorization.replace(/^Bearer\\s+/i, "");
+    if (!token) return json({ error: "Director sign-in is required to create accounts." }, 401);
+    const { data: actor, error: actorError } = await admin.auth.getUser(token);
+    if (actorError || !actor.user) return json({ error: "Your Director session has expired. Sign in again." }, 401);
+    const { data: grants, error: grantError } = await admin.from("user_roles").select("role,branch_id").eq("user_id", actor.user.id).eq("role", "director").is("branch_id", null).limit(1);
+    if (grantError || !grants?.length) return json({ error: "Only the Global Director can create accounts from this page." }, 403);
+  }
   const phone = phoneDigits(body.phone);
   const pin = typeof body.pin === "string" ? body.pin : "";
   const role = body.role;
@@ -266,6 +276,8 @@ Deno.serve(async (request: Request) => {
       await admin.auth.admin.deleteUser(created.user.id);
       return json({ error: "Your policy agreement could not be securely recorded. Please try again." }, 503);
     }
+
+    if (directorCreate) return json({ ok: true, clinic_id: account.clinic_id, created_by_director: true });
 
     const { error: passwordError } = await admin.auth.admin.updateUserById(created.user.id, {
       password: await internalAuthPassword(account.clinic_id),
