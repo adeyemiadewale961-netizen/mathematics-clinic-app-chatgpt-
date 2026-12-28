@@ -1,9 +1,58 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { createRootRoute, HeadContent, Outlet, Scripts } from "@tanstack/react-router";
 import { AuthProvider } from "@/lib/auth/provider";
+import { supabase } from "@/lib/auth/supabase-client";
 import appCss from "../styles.css?url";
 
 const APP_NAME = "Mathematics Clinic";
+function DirectorReturnRecovery() {
+  const [visible, setVisible] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  useEffect(() => {
+    let live = true;
+    if (!supabase) return;
+    void (async () => {
+      const { data } = await supabase.auth.getSession();
+      if (!data.session) return;
+      const { data: status } = await supabase.functions.invoke("director-account-switch", {
+        body: { action: "restore_status" },
+      });
+      if (live && status?.ok && status.can_restore) setVisible(true);
+    })().catch(() => undefined);
+    return () => { live = false; };
+  }, []);
+  const restore = async () => {
+    if (!supabase || busy) return;
+    setBusy(true); setMessage("");
+    try {
+      const { data, error } = await supabase.functions.invoke("director-account-switch", {
+        body: { action: "restore" },
+      });
+      if (error || !data?.ok || !data.hashed_token) {
+        throw new Error(data?.error || "Director account recovery could not be completed.");
+      }
+      const verified = await supabase.auth.verifyOtp({ token_hash: data.hashed_token, type: "magiclink" });
+      if (verified.error) throw new Error("The Director return link could not be verified. Please sign in with the Director Clinic ID and PIN.");
+      window.location.reload();
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Director account recovery failed.");
+      setBusy(false);
+    }
+  };
+  if (!visible) return null;
+  return (
+    <div className="fixed inset-x-3 top-3 z-[100] mx-auto max-w-lg rounded-2xl border border-amber-400 bg-card p-3 shadow-2xl" role="status">
+      <p className="text-sm font-bold text-navy">Director testing session detected</p>
+      <p className="mt-1 text-xs leading-5 text-muted">You refreshed while using an account opened by the Global Director. Return to your Director account without entering the Director PIN again.</p>
+      {message ? <p className="mt-2 text-xs text-red-700" role="alert">{message}</p> : null}
+      <button type="button" disabled={busy} onClick={() => void restore()} className="mt-2 w-full rounded-xl bg-clinic px-4 py-3 text-sm font-bold text-white disabled:opacity-60">
+        {busy ? "Restoring Director account…" : "Return to Director"}
+      </button>
+    </div>
+  );
+}
+
 
 export const Route = createRootRoute({
   head: () => ({
