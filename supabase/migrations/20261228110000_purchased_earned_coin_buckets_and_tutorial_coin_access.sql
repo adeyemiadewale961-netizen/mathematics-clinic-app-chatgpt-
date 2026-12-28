@@ -4,8 +4,8 @@ alter table public.mc_coin_wallets
 alter table public.mc_coin_ledger add column if not exists coin_bucket text generated always as
  (case when event_type in ('paystack_topup','assignment_refund','tutorial_access_purchase') then 'purchased' else 'earned' end) stored;
 update public.mc_coin_wallets w set
- purchased_balance=coalesce((select sum(l.coin_delta) from public.mc_coin_ledger l where l.user_id=w.user_id and l.coin_bucket='purchased'),0),
- earned_balance=w.balance-coalesce((select sum(l.coin_delta) from public.mc_coin_ledger l where l.user_id=w.user_id and l.coin_bucket='purchased'),0);
+ purchased_balance=least(w.balance,greatest(0,coalesce((select sum(l.coin_delta) from public.mc_coin_ledger l where l.user_id=w.user_id and l.coin_bucket='purchased'),0))),
+ earned_balance=w.balance-least(w.balance,greatest(0,coalesce((select sum(l.coin_delta) from public.mc_coin_ledger l where l.user_id=w.user_id and l.coin_bucket='purchased'),0)));
 alter table public.mc_coin_wallets drop constraint if exists mc_coin_wallets_bucket_total_check;
 alter table public.mc_coin_wallets add constraint mc_coin_wallets_bucket_total_check check(balance=purchased_balance+earned_balance);
 alter table public.mc_coin_ledger drop constraint if exists mc_coin_ledger_event_type_check;
