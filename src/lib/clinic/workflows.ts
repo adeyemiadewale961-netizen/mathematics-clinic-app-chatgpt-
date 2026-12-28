@@ -189,6 +189,8 @@ export const answerLocalCompetitionQuestion = (attempt_id: string, question_id: 
   invokeClinicWorkflow<{ duplicate: boolean; is_correct: boolean; score: number; completed: boolean }>("local_competition_paper_answer", { attempt_id, question_id, choice });
 export const recordLocalCompetitionFocusEvent = (attempt_id: string, event_type: "app_hidden" | "app_resumed") =>
   invokeClinicWorkflow<{ disqualified: boolean }>("local_competition_focus_event", { attempt_id, event_type });
+export const listLocalCompetitionResults = (competition_id: string) =>
+  invokeClinicWorkflow<{ leaderboard: Array<Record<string, unknown>> }>("local_competition_results", { competition_id });
 
 export const reconcileTeacherPayout = (input: {
   teacher_user_id: string;
