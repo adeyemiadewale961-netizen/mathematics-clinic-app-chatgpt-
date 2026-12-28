@@ -184,7 +184,7 @@ export const listLocalCompetitionInvitations = () =>
 export const respondToLocalCompetitionInvitation = (invite_id: string, response: "accepted" | "declined") =>
   invokeClinicWorkflow<{ invite: Record<string, unknown> }>("local_competition_invite_respond", { invite_id, response });
 export const startLocalCompetitionPaper = (competition_id: string) =>
-  invokeClinicWorkflow<{ attempt: { id: string; started_at: string; deadline_at: string | null; total: number; score: number; responses: Record<string,string> }; questions: Array<Record<string, unknown>> }>("local_competition_paper_start", { competition_id });
+  invokeClinicWorkflow<{ attempt: { id: string; started_at: string; deadline_at: string | null; status?: string; total: number; score: number; responses: Record<string,string> }; questions: Array<Record<string, unknown>> }>("local_competition_paper_start", { competition_id });
 export const answerLocalCompetitionQuestion = (attempt_id: string, question_id: string, choice: "A"|"B"|"C"|"D"|"E") =>
   invokeClinicWorkflow<{ duplicate: boolean; is_correct: boolean; score: number; completed: boolean }>("local_competition_paper_answer", { attempt_id, question_id, choice });
 export const recordLocalCompetitionFocusEvent = (attempt_id: string, event_type: "app_hidden" | "app_resumed") =>
