@@ -57,8 +57,9 @@ export function DirectorRolePreview({ children }: { children: ReactNode }) {
         const person = await loadSignedInClinicPerson();
         if (!live || person.id !== saved.clinicId || person.role !== saved.role) throw new Error("Saved account verification failed.");
         const snapshot = useClinic.getState();
-        useClinic.setState({ ...snapshot, people: [...snapshot.people.filter((item) => item.id !== person.id), person], sessionUserId: person.id, hubOpen: true, locked: false });
         memberMode.current = true;
+        useClinic.setState({ ...snapshot, people: [...snapshot.people.filter((item) => item.id !== person.id), person], sessionUserId: person.id, hubOpen: true, locked: false });
+        memberSnapshot.current = useClinic.getState();
         memberSessions.current[memberRole] = { session: { access_token: restored.data.session.access_token, refresh_token: restored.data.session.refresh_token }, snapshot: useClinic.getState() };
         setSavedMembers((items) => ({ ...items, [saved.role as "student"|"parent"|"teacher"]: { clinicId: person.id, fullName: person.fullName, role: saved.role as PreviewRole } }));
         setActingAs({ clinicId: person.id, fullName: person.fullName, role: saved.role });
