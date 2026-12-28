@@ -161,8 +161,14 @@ Deno.serve(async (req: Request) => {
       admin.from("mc_teacher_tutorial_live_settings").select("enabled").eq("singleton", true).maybeSingle(),
     ]);
     if (currencies.error || services.error || prices.error || tutorialSettings.error) return reply({ error: "Pricing catalogue could not be loaded." }, 503);
-    const livekitReady = Boolean(Deno.env.get("LIVEKIT_API_KEY") && Deno.env.get("LIVEKIT_API_SECRET") && Deno.env.get("LIVEKIT_URL") && Deno.env.get("LIVEKIT_WEB_CLIENT_READY") === "true");
-    return reply({ ok: true, currencies: currencies.data, services: services.data, prices: prices.data, tutorials_enabled: Boolean(tutorialSettings.data?.enabled), livekit_ready: livekitReady, can_edit_global: canEditGlobal, is_global_director: isDirector, editable_countries: isDirector || canEditGlobal ? ["*"] : delegated?.country_codes ?? [] });
+    const livekitConfiguration = {
+      server_url: Boolean(Deno.env.get("LIVEKIT_URL")),
+      api_key: Boolean(Deno.env.get("LIVEKIT_API_KEY")),
+      api_secret: Boolean(Deno.env.get("LIVEKIT_API_SECRET")),
+      browser_client: Deno.env.get("LIVEKIT_WEB_CLIENT_READY") === "true",
+    };
+    const livekitReady = Object.values(livekitConfiguration).every(Boolean);
+    return reply({ ok: true, currencies: currencies.data, services: services.data, prices: prices.data, tutorials_enabled: Boolean(tutorialSettings.data?.enabled), livekit_ready: livekitReady, livekit_configuration: livekitConfiguration, can_edit_global: canEditGlobal, is_global_director: isDirector, editable_countries: isDirector || canEditGlobal ? ["*"] : delegated?.country_codes ?? [] });
   }
 
   if (action === "approved_teachers_for_demo") {
