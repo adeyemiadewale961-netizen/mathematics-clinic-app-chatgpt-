@@ -137,10 +137,14 @@ export function LocalCompetitionDesk() {
         if (error) { setMessage("Approved Question Bank records could not be loaded: " + error.message); return; }
         const rows = (data ?? []) as Array<{level:number;additional_levels?:number[];difficulty:string|null;topic:string;subtopic:string|null;additional_topics:string[]|null}>;
         setApprovedQuestionRows(rows);
-        setAvailableLevels([...new Set(rows.flatMap((row) => [Number(row.level), ...(row.additional_levels ?? []).map(Number)]).filter((value) => [1,2,3].includes(value)))].sort());
+        const levels = [...new Set(rows.flatMap((row) => [Number(row.level), ...(row.additional_levels ?? []).map(Number)]).filter((value) => [1,2,3].includes(value)))].sort();
+        setAvailableLevels(levels);
+        setAcademicLevel((current) => levels.includes(Number(current)) ? current : String(levels[0] ?? current));
         const options = new Map<string,string>();
         for (const row of rows) { if (row.topic) options.set("topic:"+row.topic,row.topic); if (row.subtopic) options.set("subtopic:"+row.subtopic,"↳ "+row.topic+" — "+row.subtopic); for (const extra of row.additional_topics ?? []) options.set("subtopic:"+extra,"↳ "+row.topic+" — "+extra); }
-        setTopicOptions([...options].map(([value,label])=>({value,label})));
+        const loadedOptions = [...options].map(([value,label])=>({value,label}));
+        setTopicOptions(loadedOptions);
+        setSelectedTopicIds((current) => current.length ? current : loadedOptions.filter((topic) => topic.value.startsWith("topic:")).map((topic) => topic.value));
       });
     return () => { active = false; };
   }, []);
@@ -151,7 +155,6 @@ export function LocalCompetitionDesk() {
       const result = await createLocalCompetition({ title: title.trim() || "Local Competition", mode, question_count: Number(questionCount), topic_names: selectedTopicIds, level: Number(academicLevel) as 1 | 2 | 3, difficulty, duration_minutes: mode === "countdown" ? Number(durationMinutes) : undefined });
       setMessage(result.charged ? `Your Local Competition is open. ${result.configured_fee} coins were charged. Invite friends using their phone number or Clinic ID.` : `Your Local Competition is open. The configured ${result.configured_fee}-coin fee was not charged because coin charging is temporarily disabled. Invite your friends.`);
       setTitle("Local Competition");
-      setSelectedTopicIds([]);
       await refresh();
       setContacts((current) => ({ ...current, [String(result.competition.id)]: current[String(result.competition.id)] ?? "" }));
     } catch (cause) {
@@ -204,6 +207,7 @@ export function LocalCompetitionDesk() {
       </div>
       <p className="mt-1 text-sm text-muted">Create a private challenge whenever you want—even at night or midnight. Invite more than one friend using a Mathematics Clinic ID or phone number.</p>
       <p className="rounded-lg border border-line p-2 text-xs text-muted">Live Question Bank availability: {selectedTopicIds.length ? "selected topics" : "all approved topics"} have {selectedTopicRows.length} approved questions for Level {academicLevel}. Counts update when you change the level, topics or difficulty. The server verifies that every selected question has an approved answer key before opening the room.</p>
+      {!availableLevels.includes(Number(me?.level)) && availableLevels.length ? <p className="text-xs font-semibold text-clinic">Your account level currently has no approved Local Competition questions. Level {academicLevel} has been selected because it is the available level for the test. Ask friends to use the same level for a fair challenge.</p> : null}
       <Field value={title} onChange={(event) => setTitle(event.target.value)} placeholder="Competition name" aria-label="Local Competition name" />
       <label className="mt-2 block text-xs font-semibold text-muted">Academic level</label>
       <select className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-3 text-sm" value={academicLevel} onChange={(event) => setAcademicLevel(event.target.value)} aria-label="Competition academic level">
