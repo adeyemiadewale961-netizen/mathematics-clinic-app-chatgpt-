@@ -44,6 +44,8 @@ export function TeacherTutorialsScreen() {
   const [levelReason, setLevelReason] = useState("");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
+  const [publicClassUpcoming, setPublicClassUpcoming] = useState(false);
+  const setAppTab = useClinic((state) => state.setTab);
   const isTeacher = me?.role === "teacher";
   const isStudent = me?.role === "student";
   const isParent = me?.role === "parent";
@@ -113,6 +115,7 @@ export function TeacherTutorialsScreen() {
         if (result.completed && result.recording_pending) {
           setMessage("This class has finished. Its recording is being prepared. Please check this teacher’s other lessons while you wait.");
         } else if (result.upcoming) {
+          setPublicClassUpcoming(true);
           setMessage("This class with " + result.teacher_display_name + " begins at " + dateValue(result.starts_at) + ". You can browse other lessons before it starts.");
         } else {
           setMessage("You have opened " + result.title + " with " + result.teacher_display_name + ". Review the class notice and your access fee below.");
@@ -330,6 +333,7 @@ export function TeacherTutorialsScreen() {
     </Card> : null}
     {(isStudent || isParent) && tab === "guide" ? <Card><p className="font-semibold">{isParent ? "Parent/guardian tutorial approval" : "About invited tutorials"}</p><p className="mt-2 text-sm leading-6 text-muted">{isParent ? "Review the teacher identity, class topic and third-party disclaimer for each linked child. Your acknowledgment is required before a linked child can join." : "These are teacher-led third-party tutorials, not official Mathematics Clinic lessons. Read and accept the disclaimer before joining. Your parent/guardian should be aware of your participation. You can join only during the scheduled 60-minute class window."}</p></Card> : null}
     {message ? <p role="status" className="rounded-xl bg-mist p-3 text-sm">{message}</p> : null}
+    {publicClassUpcoming ? <Btn tone="paper" className="w-full" onClick={() => { setAppTab("lessons"); setPublicClassUpcoming(false); }}>Explore other Mathematics Clinic lessons</Btn> : null}
     <Btn tone="ghost" disabled={busy} onClick={() => void refresh().catch((error) => setMessage(error.message))}><ClipboardList className="size-4"/>Refresh tutorials</Btn>
     <p className="text-[11px] text-muted"><Clock3 className="mr-1 inline size-3"/>Session duration and payment are enforced by the server. Live video joining remains locked until LiveKit account credentials and the browser media client are configured and verified.</p>
   </div>;
