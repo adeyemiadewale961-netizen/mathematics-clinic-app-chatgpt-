@@ -415,7 +415,7 @@ Deno.serve(async (req: Request) => {
       const clinicId = clinicByUser.get(String(row.user_id)) ?? "";
       const attempt = attemptByUser.get(String(row.user_id)) as Record<string, unknown> | undefined;
       return { user_id: row.user_id, clinic_id: clinicId, full_name: nameByClinic.get(clinicId) ?? "Clinic participant", score: Number(attempt?.score ?? row.score ?? 0), status: String(attempt?.status ?? "not_started"), completed_at: attempt?.completed_at ?? null, entry_status: row.entry_status };
-    }).sort((a: Record<string, unknown>, b: Record<string, unknown>) => Number(b.score) - Number(a.score));
+    }).sort((a: Record<string, unknown>, b: Record<string, unknown>) => Number(b.score) - Number(a.score) || (a.completed_at && b.completed_at ? Date.parse(String(a.completed_at)) - Date.parse(String(b.completed_at)) : a.completed_at ? -1 : b.completed_at ? 1 : 0));
     return reply({ ok: true, leaderboard });
   }
 
