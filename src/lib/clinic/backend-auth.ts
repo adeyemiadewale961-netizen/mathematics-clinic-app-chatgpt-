@@ -700,7 +700,7 @@ export async function uploadClinicProfilePhoto(file: File): Promise<{ profile_ph
   return { profile_photo_url: photo };
 }
 
-export async function loadClinicDriveProfilePhoto(): Promise<string> {
+export async function loadClinicDriveProfilePhoto(clinicId?: string): Promise<string> {
   if (!supabase) throw new Error("Google Drive profile-photo service is not configured.");
   const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
   if (sessionError) throw sessionError;
@@ -708,6 +708,7 @@ export async function loadClinicDriveProfilePhoto(): Promise<string> {
   if (!token) throw new Error("Sign in to view your profile picture.");
   const form = new FormData();
   form.set("action", "get_profile_photo");
+  if (clinicId) form.set("clinic_id", clinicId);
   const response = await fetch(`${import.meta.env.VITE_SUPABASE_URL?.trim() || "https://mqykebttvxfwrtcyfpdf.supabase.co"}/functions/v1/clinic-drive-media`, {
     method: "POST", headers: { Authorization: `Bearer ${token}` }, body: form,
   });
