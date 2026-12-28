@@ -84,11 +84,29 @@ Deno.serve(async (request: Request) => {
     const { data: grants, error: grantError } = await admin.from("user_roles").select("role,branch_id").eq("user_id", actor.user.id).eq("role", "director").is("branch_id", null).limit(1);
     if (grantError || !grants?.length) return json({ error: "Only the Global Director can create accounts from this page." }, 403);
   }
+  const googleCreate = body.google_create === true;
+  let googleActor: { id: string; email?: string | null; email_confirmed_at?: string | null; app_metadata?: Record<string, unknown>; identities?: Array<{ provider?: string }> } | null = null;
+  if (googleCreate) {
+    const authorization = request.headers.get("Authorization") || "";
+    const token = authorization.startsWith("Bearer ") ? authorization.slice(7) : authorization;
+    if (!token) return json({ error: "Choose your Google account before creating a Clinic account." }, 401);
+    const { data: actor, error: actorError } = await admin.auth.getUser(token);
+    if (actorError || !actor.user) return json({ error: "Your Google session has expired. Please choose your Google account again." }, 401);
+    const providers = Array.isArray(actor.user.identities) ? actor.user.identities.map((identity) => identity.provider) : [];
+    if (actor.user.app_metadata?.provider !== "google" && !providers.includes("google")) return json({ error: "This registration route requires a Google account." }, 403);
+    if (!actor.user.email || !actor.user.email_confirmed_at) return json({ error: "Your Google email must be verified before registration." }, 403);
+    const { data: existingIdentity, error: identityLookupError } = await admin.from("mc_clinic_auth_identities").select("clinic_id").eq("user_id", actor.user.id).maybeSingle();
+    if (identityLookupError) return json({ error: "Your existing Clinic identity could not be checked." }, 503);
+    if (existingIdentity?.clinic_id) return json({ ok: true, clinic_id: existingIdentity.clinic_id, google_signup: true, already_registered: true });
+    googleActor = actor.user;
+  }
   const phone = phoneDigits(body.phone);
-  const pin = typeof body.pin === "string" ? body.pin : "";
+  const pin = googleCreate
+    ? Array.from(crypto.getRandomValues(new Uint8Array(32)), (b) => b.toString(16).padStart(2, "0")).join("")
+    : typeof body.pin === "string" ? body.pin : "";
   const role = body.role;
   const fullName = typeof body.full_name === "string" ? body.full_name.trim() : "";
-  const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
+  const email = googleCreate ? String(googleActor?.email || "").trim().toLowerCase() : typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
   const gender = body.gender;
   const salutation = typeof body.salutation === "string" ? body.salutation : "";
   const age = Number(body.age);
@@ -171,7 +189,13 @@ Deno.serve(async (request: Request) => {
 
  
   try {
-    const identifierLimit = await consumeRateLimit(admin, "phone_registration_identifier", phone, 3, 3600);
+    const identifierLimit = await consumeRateLimit(
+      admin,
+      googleCreate ? "google_registration_user" : "phone_registration_identifier",
+      googleCreate ? String(googleActor?.id || "") : phone,
+      3,
+      3600,
+    );
     if (!identifierLimit.allowed) return json({ error: "Too many registration attempts. Please wait before trying again." }, 429);
     const ip = requestIp(request);
     if (ip) {
@@ -182,30 +206,53 @@ Deno.serve(async (request: Request) => {
     return json({ error: "Registration protection is temporarily unavailable. Please try again shortly." }, 503);
   }
 
-  const authEmail = await syntheticEmail(phone);
-  const randomPassword = Array.from(crypto.getRandomValues(new Uint8Array(32)), (b) => b.toString(16).padStart(2, "0")).join("");
-  const { data: created, error: createError } = await admin.auth.admin.createUser({
-    email: authEmail,
-    email_confirm: true,
-    password: randomPassword,
-    user_metadata: { full_name: fullName, phone_number: phone, clinic_auth_method: "phone_pin" },
-  });
-  if (createError || !created.user) {
-    console.error("clinic-phone-register auth.createUser failed", { code: createError?.status, message: createError?.message });
-    const reason = createError?.message?.toLowerCase().includes("already") || createError?.message?.toLowerCase().includes("registered")
-      ? "An authentication account with these details already exists. Use Sign in or contact support to link your existing Clinic account."
-      : "Supabase could not create the secure sign-in identity. Confirm the Email provider is enabled in Supabase Auth. Support reference: AUTH_CREATE_USER.";
-    return json({ error: reason }, 409);
+  const authEmail = googleCreate ? email : await syntheticEmail(phone);
+  let createdUserId: string | null = googleCreate ? googleActor?.id ?? null : null;
+  if (!googleCreate) {
+    const randomPassword = Array.from(crypto.getRandomValues(new Uint8Array(32)), (b) => b.toString(16).padStart(2, "0")).join("");
+    const { data: created, error: createError } = await admin.auth.admin.createUser({
+      email: authEmail,
+      email_confirm: true,
+      password: randomPassword,
+      user_metadata: { full_name: fullName, phone_number: phone, clinic_auth_method: "phone_pin" },
+    });
+    if (createError || !created.user) {
+      console.error("clinic-phone-register auth.createUser failed", { code: createError?.status, message: createError?.message });
+      const reason = createError?.message?.toLowerCase().includes("already") || createError?.message?.toLowerCase().includes("registered")
+        ? "An authentication account with these details already exists. Use Sign in or contact support to link your existing Clinic account."
+        : "Supabase could not create the secure sign-in identity. Confirm the Email provider is enabled in Supabase Auth. Support reference: AUTH_CREATE_USER.";
+      return json({ error: reason }, 409);
+    }
+    createdUserId = createdUserId;
   }
+  if (!createdUserId) return json({ error: "Your Google identity could not be verified." }, 401);
+  if (googleCreate) {
+    const { data: duplicateEmail, error: duplicateError } = await admin.from("mc_clinic_accounts")
+      .select("clinic_id").eq("email", email).maybeSingle();
+    if (duplicateError) return json({ error: "Existing Clinic accounts could not be checked." }, 503);
+    if (duplicateEmail?.clinic_id) return json({ error: "This Google email is already associated with a Clinic account. Choose Sign in with Google and link that account using its Clinic ID and four-digit PIN." }, 409);
+  }
+
+  let createdClinicId: string | null = null;
+  const cleanupGoogleRegistration = async (clinicId: string) => {
+    await admin.from("mc_policy_acceptances").delete().eq("auth_user_id", createdUserId);
+    await admin.from("mc_notifications").delete().filter("payload->>teacher_user_id", "eq", createdUserId);
+    await admin.from("mc_teacher_profiles").delete().eq("user_id", createdUserId);
+    await admin.from("mc_clinic_pin_security_audit").delete().eq("clinic_id", clinicId).eq("actor_user_id", createdUserId);
+    await admin.from("mc_clinic_auth_identities").delete().eq("user_id", createdUserId);
+    await admin.from("user_roles").delete().eq("user_id", createdUserId);
+    await admin.from("user_profiles").delete().eq("user_id", createdUserId);
+    await admin.from("mc_clinic_accounts").delete().eq("clinic_id", clinicId);
+  };
 
   try {
     const pinHash = await bcrypt.hash(pin, 12);
     const { data: account, error: accountError } = await admin.rpc("mc_register_phone_pin_account_with_track", {
-      p_user_id: created.user.id,
+      p_user_id: createdUserId,
       p_role: role,
       p_full_name: fullName,
-      p_phone: phone,
-      p_email: null,
+      p_phone: phone || null,
+      p_email: googleCreate ? email : null,
       p_gender: gender,
       p_salutation: salutation || null,
       p_age: age,
@@ -219,22 +266,35 @@ Deno.serve(async (request: Request) => {
       p_pin_hash: pinHash,
     });
     if (accountError || account?.ok !== true) {
-      await admin.auth.admin.deleteUser(created.user.id);
+      if (!googleCreate) await admin.auth.admin.deleteUser(createdUserId);
       const message = accountError?.code === "23505"
         ? "This account could not be created because one of its account details conflicts with an existing record."
         : "Your account could not be created. Please check your details and try again.";
       return json({ error: message }, accountError?.code === "23505" ? 409 : 503);
     }
 
+    createdClinicId = account.clinic_id;
+    if (googleCreate) {
+      const { error: identityUpdateError } = await admin.from("mc_clinic_auth_identities")
+        .update({ identity_kind: "google_pin", last_verified_at: new Date().toISOString() })
+        .eq("clinic_id", account.clinic_id).eq("user_id", createdUserId);
+      if (identityUpdateError) {
+        await cleanupGoogleRegistration(account.clinic_id);
+        return json({ error: "Your Google identity could not be linked to the new Clinic account. Please try again." }, 503);
+      }
+      await admin.from("mc_clinic_pin_security_audit").update({ action: "device_enrolled" })
+        .eq("clinic_id", account.clinic_id).eq("actor_user_id", createdUserId).eq("action", "phone_account_registered");
+    }
+
     if (role === "parent") {
       const { error: parentDetailsError } = await admin.from("mc_clinic_accounts").update({ marital_status: maritalStatus, number_of_children: numberOfChildren, parent_qualification: parentQualification, occupation, is_single_parent: isSingleParent, wants_to_link_children: wantsToLinkChildren, requested_child_clinic_id: requestedChildClinicId }).eq("clinic_id", account.clinic_id);
-      if (parentDetailsError) { await admin.auth.admin.deleteUser(created.user.id); return json({ error: "Parent profile details could not be saved. Please try again." }, 503); }
+      if (parentDetailsError) { if (googleCreate) await cleanupGoogleRegistration(account.clinic_id); else await admin.auth.admin.deleteUser(createdUserId); return json({ error: "Parent profile details could not be saved. Please try again." }, 503); }
     }
 
     if (role === "teacher") {
       const subjects = [...new Set([teacherCourseOfStudy, ...(teacherTeachesMathematics ? ["Mathematics"] : [])])];
       const { error: teacherProfileError } = await admin.from("mc_teacher_profiles").insert({
-        user_id: created.user.id, display_name: fullName, qualification: teacherHighestDegree,
+        user_id: createdUserId, display_name: fullName, qualification: teacherHighestDegree,
         highest_degree: teacherHighestDegree, teacher_type: teacherType, course_of_study: teacherCourseOfStudy,
         teaches_mathematics: teacherTeachesMathematics, is_science_teacher: teacherIsScienceTeacher, solve_difficult_questions_opt_in: solveDifficultQuestionsOptIn,
         subjects, biography: "", status: "pending",
@@ -243,7 +303,7 @@ Deno.serve(async (request: Request) => {
       });
       if (teacherProfileError) {
         console.error("teacher profile registration failed", { code: teacherProfileError.code });
-        await admin.auth.admin.deleteUser(created.user.id);
+        if (googleCreate) await cleanupGoogleRegistration(account.clinic_id); else await admin.auth.admin.deleteUser(createdUserId);
         return json({ error: "Your teacher application could not be saved. Please try again." }, 503);
       }
       const { data: directors } = await admin.from("user_roles").select("user_id").eq("role", "director").is("branch_id", null);
@@ -251,14 +311,14 @@ Deno.serve(async (request: Request) => {
         await admin.from("mc_notifications").insert(directors.map((director: { user_id: string }) => ({
           user_id: director.user_id, category: "teacher_application", title: "New teacher registration for review",
           body: fullName + " has registered as a teacher. Review the qualification and mentoring/solver application in Director controls.",
-          payload: { type: "teacher_application", teacher_user_id: created.user.id, clinic_id: account.clinic_id },
-          scheduled_for: new Date().toISOString(), idempotency_key: "teacher-application:" + created.user.id + ":" + director.user_id,
+          payload: { type: "teacher_application", teacher_user_id: createdUserId, clinic_id: account.clinic_id },
+          scheduled_for: new Date().toISOString(), idempotency_key: "teacher-application:" + createdUserId + ":" + director.user_id,
         })));
       }
     }
 
     const { error: consentError } = await admin.from("mc_policy_acceptances").insert({
-      auth_user_id: created.user.id,
+      auth_user_id: createdUserId,
       clinic_id: account.clinic_id,
       account_role: role,
       terms_version: termsVersion,
@@ -273,13 +333,14 @@ Deno.serve(async (request: Request) => {
     });
     if (consentError) {
       console.error("clinic-phone-register policy acceptance insert failed", { code: consentError.code });
-      await admin.auth.admin.deleteUser(created.user.id);
+      if (googleCreate) await cleanupGoogleRegistration(account.clinic_id); else await admin.auth.admin.deleteUser(createdUserId);
       return json({ error: "Your policy agreement could not be securely recorded. Please try again." }, 503);
     }
 
     if (directorCreate) return json({ ok: true, clinic_id: account.clinic_id, created_by_director: true });
+    if (googleCreate) return json({ ok: true, clinic_id: account.clinic_id, google_signup: true });
 
-    const { error: passwordError } = await admin.auth.admin.updateUserById(created.user.id, {
+    const { error: passwordError } = await admin.auth.admin.updateUserById(createdUserId, {
       password: await internalAuthPassword(account.clinic_id),
     });
     if (passwordError) {
@@ -290,7 +351,8 @@ Deno.serve(async (request: Request) => {
     if (!session) return json({ ok: true, clinic_id: account.clinic_id, sign_in_required: true });
     return json({ ok: true, clinic_id: account.clinic_id, ...session });
   } catch {
-    await admin.auth.admin.deleteUser(created.user.id);
+    if (googleCreate && createdClinicId) await cleanupGoogleRegistration(createdClinicId);
+    else if (!googleCreate && createdUserId) await admin.auth.admin.deleteUser(createdUserId);
     return json({ error: "Registration could not be completed. Please try again." }, 503);
   }
 });
