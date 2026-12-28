@@ -3,7 +3,6 @@ import { BookOpen, GraduationCap, Home, Users, LockKeyhole } from "lucide-react"
 import { getMyClinicStaffAccess, loadSignedInClinicPerson } from "@/lib/clinic/backend-auth";
 import { supabase } from "@/lib/auth/supabase-client";
 import { useClinic } from "@/lib/clinic/store";
-import { DirectorPricingManager } from "@/components/clinic/director-pricing-manager";
 
 type PreviewRole = "director" | "student" | "parent" | "teacher";
 type SwitchAudit = { id: number; target_clinic_id: string; target_role: string; action: string; created_at: string };
