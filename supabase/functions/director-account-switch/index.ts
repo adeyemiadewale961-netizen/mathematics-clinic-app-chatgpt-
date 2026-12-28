@@ -10,7 +10,7 @@ Deno.serve(async (req: Request) => {
   const anon = Deno.env.get("SUPABASE_ANON_KEY") ?? "";
   const service = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
   if (!url || !anon || !service) return json({ error: "Account switching is not configured." }, 503);
-  const token = req.headers.get("Authorization")?.match(/^Bearer\\s+(.+)$/i)?.[1];
+  const token = req.headers.get("Authorization")?.match(/^Bearer\s+(.+)$/i)?.[1];
   if (!token) return json({ error: "Sign in with the Global Director account first." }, 401);
   const authClient = createClient(url, anon, { auth: { persistSession: false, autoRefreshToken: false } });
   const { data: auth, error: authError } = await authClient.auth.getUser(token);
@@ -22,8 +22,8 @@ Deno.serve(async (req: Request) => {
   if (!grant) return json({ error: "Only the Global Director can switch into another account." }, 403);
   const body = await req.json().catch(() => ({})) as Record<string, unknown>;
   const action = String(body.action ?? "");
-  const clinicId = String(body.clinic_id ?? "").trim().toUpperCase().replace(/\\s+/g, "");
-  if (action !== "switch" || !/^[A-Z]{2,5}0*\\d{1,12}$/.test(clinicId)) return json({ error: "Enter a valid Mathematics Clinic ID." }, 400);
+  const clinicId = String(body.clinic_id ?? "").trim().toUpperCase().replace(/\s+/g, "");
+  if (action !== "switch" || !/^[A-Z]{2,5}0*\d{1,12}$/.test(clinicId)) return json({ error: "Enter a valid Mathematics Clinic ID." }, 400);
   const { data: account, error: accountError } = await admin.from("mc_clinic_accounts")
     .select("clinic_id,account_role,account_status").eq("clinic_id", clinicId).maybeSingle();
   if (accountError) return json({ error: "The selected account could not be checked." }, 503);
