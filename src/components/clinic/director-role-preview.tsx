@@ -51,6 +51,7 @@ export function DirectorRolePreview({ children }: { children: ReactNode }) {
         let directorNav: Partial<Pick<typeof current,"activeTab"|"stacks"|"paperTab"|"lessonHold">> = {};
         try { const navRaw = sessionStorage.getItem("mc-director-nav-snapshot-v1"); if (navRaw) directorNav = JSON.parse(navRaw); } catch { sessionStorage.removeItem("mc-director-nav-snapshot-v1"); }
         directorSnapshot.current = { ...current, ...directorNav };
+        const memberRole = saved.role as "student" | "parent" | "teacher";
         const restored = await supabase!.auth.setSession({ access_token: saved.access_token, refresh_token: saved.refresh_token });
         if (!live || restored.error || !restored.data.session) return;
         const person = await loadSignedInClinicPerson();
@@ -58,7 +59,7 @@ export function DirectorRolePreview({ children }: { children: ReactNode }) {
         const snapshot = useClinic.getState();
         useClinic.setState({ ...snapshot, people: [...snapshot.people.filter((item) => item.id !== person.id), person], sessionUserId: person.id, hubOpen: true, locked: false });
         memberMode.current = true;
-        memberSessions.current[saved.role] = { session: { access_token: restored.data.session.access_token, refresh_token: restored.data.session.refresh_token }, snapshot: useClinic.getState() };
+        memberSessions.current[memberRole] = { session: { access_token: restored.data.session.access_token, refresh_token: restored.data.session.refresh_token }, snapshot: useClinic.getState() };
         setSavedMembers((items) => ({ ...items, [saved.role as "student"|"parent"|"teacher"]: { clinicId: person.id, fullName: person.fullName, role: saved.role as PreviewRole } }));
         setActingAs({ clinicId: person.id, fullName: person.fullName, role: saved.role });
         setActive(saved.role); setDirectorTab(directorNav.activeTab ?? "home");
@@ -113,6 +114,10 @@ export function DirectorRolePreview({ children }: { children: ReactNode }) {
         directorSnapshot.current = useClinic.getState();
         sessionStorage.setItem("mc-director-nav-snapshot-v1", JSON.stringify({ activeTab: directorSnapshot.current.activeTab, stacks: directorSnapshot.current.stacks, paperTab: directorSnapshot.current.paperTab, lessonHold: directorSnapshot.current.lessonHold }));
       }
+      if (!actingAs) {
+        directorSnapshot.current = useClinic.getState();
+        sessionStorage.setItem("mc-director-nav-snapshot-v1", JSON.stringify({ activeTab: directorSnapshot.current.activeTab, stacks: directorSnapshot.current.stacks, paperTab: directorSnapshot.current.paperTab, lessonHold: directorSnapshot.current.lessonHold }));
+      }
       if (directorSession.current) sessionStorage.setItem("mc-director-return-session-v1", JSON.stringify(directorSession.current));
       const { data, error } = await supabase.functions.invoke("director-account-switch", {
         body: { action: "switch", clinic_id: requestedClinicId.trim().toUpperCase() },
@@ -163,7 +168,6 @@ export function DirectorRolePreview({ children }: { children: ReactNode }) {
       if (data.session) directorSession.current = { access_token: data.session.access_token, refresh_token: data.session.refresh_token };
       sessionStorage.removeItem("mc-director-return-session-v1");
       sessionStorage.removeItem("mc-active-preview-session-v1");
-      sessionStorage.removeItem("mc-director-nav-snapshot-v1");
       if (directorSnapshot.current) useClinic.setState(directorSnapshot.current);
       setActingAs(null);
       setActive("director");
@@ -192,6 +196,7 @@ export function DirectorRolePreview({ children }: { children: ReactNode }) {
       setActive(role);
     } catch (error) {
       setSwitchError(error instanceof Error ? error.message : "Could not reopen the member account.");
+      sessionStorage.removeItem("mc-active-preview-session-v1");
       await supabase.auth.setSession(directorSession.current);
       memberMode.current = false; setActingAs(null); setActive("director");
       if (directorSnapshot.current) useClinic.setState(directorSnapshot.current);
