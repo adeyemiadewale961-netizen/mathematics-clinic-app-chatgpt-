@@ -152,7 +152,7 @@ Deno.serve(async (req: Request) => {
   if (action === "pending_teacher_applications") {
     if (!isDirector) return reply({ error: "Only the Global Director can review teacher applications." }, 403);
     const { data, error } = await admin.from("mc_teacher_profiles")
-      .select("user_id,display_name,qualification,subjects,highest_degree,course_of_study,teacher_type,state_of_residence,years_experience,strength_topics,weak_topics,requested_teaching_level,reference_id,teaches_mathematics,solve_difficult_questions_opt_in,lapel_microphone_owned,cv_document_path,supporting_document_paths,application_submitted_at")
+      .select("user_id,display_name,qualification,subjects,highest_degree,course_of_study,teacher_type,state_of_residence,years_experience,strength_topics,weak_topics,requested_teaching_level,reference_id,teaches_mathematics,solve_difficult_questions_opt_in,lapel_microphone_owned,cv_document_path,supporting_document_paths,application_submitted_at,application_checklist")
       .eq("status", "pending").order("application_submitted_at", { ascending: true }).limit(100);
     if (error) return reply({ error: "Pending teacher applications could not be loaded." }, 503);
     const ids = (data ?? []).map((item) => item.user_id);
