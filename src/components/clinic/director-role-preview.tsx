@@ -96,6 +96,7 @@ export function DirectorRolePreview({ children }: { children: ReactNode }) {
   const switchAccount = async () => {
     if (!supabase || !clinicId.trim() || active === "director") return;
     setSwitching(true); setSwitchError("");
+    let targetSessionEstablished = false;
     try {
       if (!directorSession.current) {
         const { data, error } = await supabase.auth.getSession();
@@ -109,6 +110,7 @@ export function DirectorRolePreview({ children }: { children: ReactNode }) {
       if (data.account_role !== active) throw new Error("That Clinic ID belongs to a " + String(data.account_role || "different") + " account. Select the matching tab and enter its Clinic ID.");
       const verified = await supabase.auth.verifyOtp({ token_hash: data.hashed_token, type: "magiclink" });
       if (verified.error) throw new Error("The temporary account session could not be verified. Please try again.");
+      targetSessionEstablished = true;
       const person = await loadSignedInClinicPerson();
       const role = person.role === "student" || person.role === "parent" || person.role === "teacher" ? person.role : "director";
       applyPerson(person);
@@ -116,7 +118,16 @@ export function DirectorRolePreview({ children }: { children: ReactNode }) {
       setActive(role);
       setClinicId("");
     } catch (error) {
-      setSwitchError(error instanceof Error ? error.message : "Account switching failed.");
+      let message = error instanceof Error ? error.message : "Account switching failed.";
+      // Treat switching as a transaction: if target sign-in succeeds but account
+      // loading fails, restore the saved Director session so the next attempt works.
+      if (targetSessionEstablished && directorSession.current) {
+        const restored = await supabase.auth.setSession(directorSession.current);
+        if (restored.error) {
+          message += " Your Director session could not be restored automatically; please sign in again.";
+        }
+      }
+      setSwitchError(message);
     } finally { setSwitching(false); }
   };
 
