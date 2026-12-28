@@ -229,6 +229,7 @@ export function LocalCompetitionDesk() {
         <option value="normal">Normal · same question count for everyone</option>
         <option value="countdown">Countdown · answer as many as possible before time ends</option>
       </select>
+      {mode === "countdown" ? <p className="mt-1 text-xs text-muted">The shared countdown begins when the first participant opens the paper. Invite everyone before starting; all participants receive the same deadline.</p> : null}
       <label className="mt-2 block text-xs font-semibold text-muted">Question count</label>
       <select className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-3 text-sm" value={questionCount} onChange={(event) => setQuestionCount(event.target.value)} aria-label="Question count">
         {[20,40,60,80,100,120,140,160,180,200].map((count) => <option key={count} value={String(count)} disabled={count > availableForDifficulty}>{count} questions · {Math.ceil(count / 20) * 10} coins if charges are enabled{count > availableForDifficulty ? " · insufficient approved questions" : ""}</option>)}
@@ -301,6 +302,17 @@ function LocalCompetitionPaper({ competitionId, onClose }: { competitionId: stri
   const [result, setResult] = useState<{correct:boolean;score:number;completed:boolean}|null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [clockNow, setClockNow] = useState(Date.now());
+  useEffect(() => {
+    if (!paper?.attempt.deadline_at || result?.completed) return;
+    const timer = window.setInterval(() => setClockNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [paper?.attempt.deadline_at, result?.completed]);
+  useEffect(() => {
+    if (paper?.attempt.deadline_at && clockNow >= Date.parse(paper.attempt.deadline_at) && !result?.completed) {
+      setResult({ correct: false, score: Number(paper.attempt.score ?? 0), completed: true });
+    }
+  }, [clockNow, paper?.attempt.deadline_at, paper?.attempt.score, result?.completed]);
   useEffect(() => {
     let active = true;
     void startLocalCompetitionPaper(competitionId).then((value) => {
@@ -353,13 +365,13 @@ function LocalCompetitionPaper({ competitionId, onClose }: { competitionId: stri
   </Card>;
   return <Card>
     <div className="mb-3 rounded-xl border border-clinic bg-clinic/10 p-3"><p className="text-sm font-bold">Competition mode is active</p><p className="mt-1 text-xs">Keep the competition screen open while answering. App exits and returns are recorded for review; refreshing the page restores your saved attempt.</p></div><div className="flex items-center justify-between gap-2"><span className="text-xs font-semibold text-muted">Question {cursor+1} of {paper.questions.length}</span></div>
-    {paper.attempt.deadline_at ? <p className="mt-2 text-xs text-muted">Countdown ends at {new Date(paper.attempt.deadline_at).toLocaleTimeString("en-NG",{hour:"numeric",minute:"2-digit"})}.</p> : <p className="mt-2 text-xs text-muted">Normal mode · No countdown</p>}
+    {paper.attempt.deadline_at ? <p className="mt-2 text-sm font-bold text-clinic">Time remaining: {Math.floor(Math.max(0,Math.ceil((Date.parse(paper.attempt.deadline_at)-clockNow)/1000))/60).toString().padStart(2,"0")}:{(Math.max(0,Math.ceil((Date.parse(paper.attempt.deadline_at)-clockNow)/1000))%60).toString().padStart(2,"0")} · Shared competition countdown</p> : <p className="mt-2 text-xs text-muted">Normal mode · No countdown</p>}
     <p className="mt-3 text-xs font-semibold text-clinic">{[question.exam_type,question.exam_year,question.source_question_number ? "No. "+question.source_question_number : "",question.source_part].filter(Boolean).join(" · ") || String(question.topic ?? "")}</p>
     <p className="mt-2 text-lg font-semibold">{String(question.prompt ?? "")}</p>
     <div className="mt-3 space-y-2">
       {options.map((option,index)=>{
         const letter=["A","B","C","D","E"][index] as "A"|"B"|"C"|"D"|"E";
-        return <button key={letter} disabled={busy||Boolean(picked)} className="block min-h-12 w-full rounded-xl border border-line p-3 text-left text-sm disabled:opacity-60" onClick={()=>void answer(letter)}>{letter}. {String(option)}</button>;
+        return <button key={letter} disabled={busy||Boolean(picked)||Boolean(paper.attempt.deadline_at&&Date.parse(paper.attempt.deadline_at)<=clockNow)} className="block min-h-12 w-full rounded-xl border border-line p-3 text-left text-sm disabled:opacity-60" onClick={()=>void answer(letter)}>{letter}. {String(option)}</button>;
       })}
     </div>
     {result ? <div className="mt-3 rounded-xl border border-line p-3">
