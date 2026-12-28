@@ -189,8 +189,8 @@ Deno.serve(async (req: Request) => {
         : session.recording_drive_file_id ? "https://drive.google.com/file/d/" + encodeURIComponent(session.recording_drive_file_id) + "/view" : null;
       const now = Date.now(), start = new Date(session.starts_at).getTime(), end = new Date(session.ends_at).getTime();
       if (session.session_status === "completed" || now >= end) {
-        if (recordingUrl && session.recording_status !== "failed") return json({ ok: true, completed: true, recording_url: recordingUrl, title: session.title });
-        return json({ ok: true, completed: true, recording_pending: true, title: session.title, teacher_display_name: session.teacher_display_name });
+        if (recordingUrl && session.recording_status !== "failed") return json({ ok: true, completed: true, recording_url: recordingUrl, title: session.title, topic: session.topic });
+        return json({ ok: true, completed: true, video_missing: true, title: session.title, topic: session.topic, teacher_display_name: session.teacher_display_name });
       }
       const { error: inviteError } = await admin.from("mc_teacher_tutorial_session_invites").upsert({
         session_id: session.id, student_user_id: user.id, student_clinic_id: identity.clinic_id, invite_status: "invited",
