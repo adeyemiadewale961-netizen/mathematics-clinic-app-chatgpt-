@@ -54,6 +54,7 @@ export function ClinicRoot() {
   const cachedUserId = useClinic((s) => s.sessionUserId);
   const theme = useClinic((s) => s.theme);
   const [passwordRecovery, setPasswordRecovery] = useState(false);
+  const competitionLinkHandled = useRef(false);
 
   useEffect(() => {
     if (!supabase) return;
@@ -108,6 +109,16 @@ export function ClinicRoot() {
     });
     return () => { live = false; };
   }, []);
+
+  useEffect(() => {
+    if (!sessionReady || !cachedUserId || competitionLinkHandled.current) return;
+    const params = new URLSearchParams(window.location.search);
+    if (!params.has("local_competition_invite")) return;
+    competitionLinkHandled.current = true;
+    const state = useClinic.getState();
+    state.setTab("home");
+    state.push({ name: "practice" });
+  }, [sessionReady, cachedUserId]);
 
   if (!booted || (!cachedUserId && !sessionReady)) return <ClinicLoadingScreen theme={theme} label="Opening Mathematics Clinic…" />;
 
