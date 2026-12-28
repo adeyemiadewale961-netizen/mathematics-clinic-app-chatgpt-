@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { BookOpen, ClipboardList, GraduationCap, Home, Users, Eye, LockKeyhole, Bell, CalendarDays, CalendarClock, ChartNoAxesColumnIncreasing, Trophy, Video, Heart, BarChart3 } from "lucide-react";
+import { BookOpen, GraduationCap, Home, Users, LockKeyhole } from "lucide-react";
 import { getMyClinicStaffAccess, loadSignedInClinicPerson } from "@/lib/clinic/backend-auth";
 import { supabase } from "@/lib/auth/supabase-client";
 import { useClinic } from "@/lib/clinic/store";
@@ -7,48 +7,6 @@ import { DirectorPricingManager } from "@/components/clinic/director-pricing-man
 
 type PreviewRole = "director" | "student" | "parent" | "teacher";
 type SwitchAudit = { id: number; target_clinic_id: string; target_role: string; action: string; created_at: string };
-
-const ROLE_CONTENT: Record<Exclude<PreviewRole, "director">, {
-  title: string;
-  subtitle: string;
-  items: { icon: typeof Home; title: string; detail: string }[];
-}> = {
-  student: {
-    title: "Student home preview",
-    subtitle: "The student-facing experience, shown without signing in as or accessing another student.",
-    items: [
-      { icon: BookOpen, title: "Lessons", detail: "Official Mathematics Clinic topics, subtopics and lesson videos." },
-      { icon: ClipboardList, title: "Practice and assignments", detail: "Practice questions, classwork and assigned tasks." },
-      { icon: Trophy, title: "Competitions", detail: "Available competitions, attempts and results." },
-      { icon: ChartNoAxesColumnIncreasing, title: "Progress", detail: "Learning progress, achievements and reports." },
-      { icon: Video, title: "Live invited tutorials", detail: "Invitations to eligible teacher-led live classes." },
-      { icon: Bell, title: "Notifications and TTT", detail: "Student notifications and personal timetable." },
-    ],
-  },
-  parent: {
-    title: "Parent home preview",
-    subtitle: "The parent-facing experience. This preview does not reveal any child's private records.",
-    items: [
-      { icon: Users, title: "Linked children", detail: "Switch between children who have securely linked their accounts." },
-      { icon: ChartNoAxesColumnIncreasing, title: "Progress reports", detail: "Review each linked child's learning progress." },
-      { icon: CalendarClock, title: "Private lessons", detail: "Request and manage lessons for a child." },
-      { icon: Heart, title: "Family hub", detail: "Family support and parent-child account tools." },
-      { icon: Bell, title: "Parent notifications", detail: "Receive relevant updates for linked children." },
-    ],
-  },
-  teacher: {
-    title: "Teacher home preview",
-    subtitle: "The teacher-facing experience, without granting teacher permissions or starting a class.",
-    items: [
-      { icon: GraduationCap, title: "Teacher profile", detail: "Approved teaching level, profile and teacher identity." },
-      { icon: Video, title: "My tutorials", detail: "Schedule classes, manage invitations and access recordings." },
-      { icon: ClipboardList, title: "Assignments", detail: "Review eligible student work and teacher tasks." },
-      { icon: Users, title: "Students and mentees", detail: "Manage authorised student relationships." },
-      { icon: BookOpen, title: "Teaching resources", detail: "Access approved lessons and teaching materials." },
-      { icon: Bell, title: "Teacher notifications", detail: "Receive class, task and account updates." },
-    ],
-  },
-};
 
 export function DirectorRolePreview({ children }: { children: ReactNode }) {
   const [allowed, setAllowed] = useState(false);
