@@ -237,10 +237,15 @@ Deno.serve(async (req: Request) => {
       status: "accepted", responded_at: new Date().toISOString(),
     }, { onConflict: "competition_id,invitee_user_id" }).select("*").single();
     if (inviteError || !invite) return fail("The invitation could not be accepted.", 500);
-    const { error: entryError } = await db.from("mc_competition_entries").upsert({
-      competition_id: competitionId, stage_id: stage.id, user_id: userId, entry_status: "eligible", entry_coins: 0, score: 0,
-    }, { onConflict: "competition_id,stage_id,user_id" });
-    if (entryError) return fail("Your competition entry could not be created.", 500);
+    const { data: existingEntry, error: existingEntryError } = await db.from("mc_competition_entries")
+      .select("id").eq("competition_id", competitionId).eq("stage_id", stage.id).eq("user_id", userId).maybeSingle();
+    if (existingEntryError) return fail("Your competition entry could not be checked.", 503);
+    if (!existingEntry) {
+      const { error: entryError } = await db.from("mc_competition_entries").insert({
+        competition_id: competitionId, stage_id: stage.id, user_id: userId, entry_status: "eligible", entry_coins: 0, score: 0,
+      });
+      if (entryError) return fail("Your competition entry could not be created.", 500);
+    }
     return reply({ ok: true, invite, competition: { id: competition.id, title: competition.title } });
   }
 
