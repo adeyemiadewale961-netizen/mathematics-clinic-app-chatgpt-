@@ -69,7 +69,7 @@ export function DirectorRolePreview({ children }: { children: ReactNode }) {
       } catch { if (live) setSwitchError("The saved member page could not be restored. The Director account remains available."); }
     })();
     return () => { live = false; };
-  }, [allowed]);
+  }, [allowed, actingAs]);
 
   useEffect(() => {
     const unsubscribe = useClinic.subscribe((state) => {
