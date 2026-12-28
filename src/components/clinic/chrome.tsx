@@ -578,11 +578,13 @@ export function Shell({ children }: { children: ReactNode }) {
   }, [tickPaper]);
 
   const goTab = (dir: number) => {
+    if (directorDualNavigation) {
+      window.dispatchEvent(new CustomEvent("mc-member-swipe", { detail: { direction: dir } }));
+      return;
+    }
     const index = tabs.findIndex((tab) => tab.id === activeTab);
     const next = tabs[index + dir];
-    if (next) {
-      setTab(next.id);
-    }
+    if (next) setTab(next.id);
   };
 
   const august = new Date().getMonth() === 7 || graduationForce;
