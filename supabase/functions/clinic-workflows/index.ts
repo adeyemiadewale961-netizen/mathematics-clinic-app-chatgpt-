@@ -218,6 +218,32 @@ Deno.serve(async (req: Request) => {
     return reply({ ok: true, invite, friend: { clinic_id: targetAccount.clinic_id, full_name: targetAccount.full_name } }, 201);
   }
 
+  if (action === "local_competition_invite_accept_link") {
+    if (!isUuid(body.competition_id)) return fail("This competition invitation link is invalid.");
+    const competitionId = String(body.competition_id);
+    const { data: competition, error: competitionError } = await db.from("mc_competitions")
+      .select("id,title,competition_tier,status,created_by,settings")
+      .eq("id", competitionId).eq("competition_tier", "local").maybeSingle();
+    if (competitionError || !competition || competition.status !== "active") return fail("This Local Competition is no longer available.", 404);
+    if (competition.created_by === userId) return fail("You created this competition; you cannot accept your own invitation.", 409);
+    const { data: account } = await db.from("mc_clinic_identity_links").select("clinic_id").eq("user_id", userId).maybeSingle();
+    if (!account) return fail("Sign in to an active Mathematics Clinic student account to accept this challenge.", 403);
+    const { data: clinicAccount } = await db.from("mc_clinic_accounts").select("account_role,account_status").eq("clinic_id", account.clinic_id).maybeSingle();
+    if (!clinicAccount || clinicAccount.account_role !== "student" || clinicAccount.account_status !== "active") return fail("Only active student accounts can join a Local Competition.", 403);
+    const { data: stage, error: stageError } = await db.from("mc_competition_stages").select("id").eq("competition_id", competitionId).eq("stage_number", 1).eq("status", "active").maybeSingle();
+    if (stageError || !stage) return fail("The competition stage is not available.", 404);
+    const { data: invite, error: inviteError } = await db.from("mc_local_competition_invites").upsert({
+      competition_id: competitionId, inviter_user_id: competition.created_by, invitee_user_id: userId,
+      status: "accepted", responded_at: new Date().toISOString(),
+    }, { onConflict: "competition_id,invitee_user_id" }).select("*").single();
+    if (inviteError || !invite) return fail("The invitation could not be accepted.", 500);
+    const { error: entryError } = await db.from("mc_competition_entries").upsert({
+      competition_id: competitionId, stage_id: stage.id, user_id: userId, entry_status: "eligible", entry_coins: 0, score: 0,
+    }, { onConflict: "competition_id,stage_id,user_id" });
+    if (entryError) return fail("Your competition entry could not be created.", 500);
+    return reply({ ok: true, invite, competition: { id: competition.id, title: competition.title } });
+  }
+
   if (action === "local_competition_invites_list") {
     const { data: invites, error: invitesError } = await db.from("mc_local_competition_invites")
       .select("*").or("inviter_user_id.eq." + userId + ",invitee_user_id.eq." + userId)
