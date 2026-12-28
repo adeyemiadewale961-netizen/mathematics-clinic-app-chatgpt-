@@ -405,7 +405,7 @@ export function TeacherTutorialsScreen() {
 
     {isTeacher && tab === "schedule" ? <Card>
       <p className="font-semibold">Schedule a 60-minute live tutorial</p>
-      {!enabled ? <p className="mt-3 rounded-xl bg-mist p-3 text-sm">Teacher-organised tutorials are currently paused by the Global Director.</p> : !teacher ? <p className="mt-3 text-sm text-muted">Checking your teacher approval…</p> : <>
+      {!livekitReady ? <p className="mt-3 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">LiveKit server credentials are not available to the tutorial service yet. The Director should check the three LIVEKIT Edge Function Secrets.</p> : !enabled ? <p className="mt-3 rounded-xl bg-mist p-3 text-sm">Teacher-organised tutorials are currently paused by the Global Director.</p> : !teacher ? <p className="mt-3 text-sm text-muted">Checking your teacher approval…</p> : <>
         <p className="mt-2 rounded-xl bg-mist p-3 text-sm">Approved teaching level: <strong>{levelLabel(teacher.level)}</strong>. This session is exactly 60 minutes. You may choose to start immediately or schedule any future time.</p>
         <label className="mt-3 block text-sm font-semibold">Class title<Field className="mt-1" value={title} onChange={(event) => setTitle(event.target.value)} placeholder="e.g. Algebra revision live class"/></label>
         <label className="mt-3 block text-sm font-semibold">Topic<Field className="mt-1" value={topic} onChange={(event) => setTopic(event.target.value)} placeholder="Enter the topic you are approved and competent to teach"/></label>
