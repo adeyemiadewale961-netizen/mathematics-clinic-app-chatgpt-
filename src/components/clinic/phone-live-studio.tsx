@@ -67,7 +67,12 @@ export function PhoneLiveStudio({ isDirector = false, teacherMode = false }: { i
   const [liveCode, setLiveCode] = useState("");
   const [liveViewers, setLiveViewers] = useState(0);
   const [liveStatus, setLiveStatus] = useState("Not broadcasting");
+  const [outputOrientation, setOutputOrientation] = useState<"landscape" | "portrait">("landscape");
+  const [dualCameraOn, setDualCameraOn] = useState(false);
+  const [dualCameraSupported, setDualCameraSupported] = useState<boolean | null>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
+  const secondaryVideoRef = useRef<HTMLVideoElement>(null);
+  const secondaryStreamRef = useRef<MediaStream | null>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const logoRef = useRef<HTMLImageElement | null>(null);
   const silenceImageRef = useRef<HTMLImageElement | null>(null);
@@ -220,6 +225,10 @@ export function PhoneLiveStudio({ isDirector = false, teacherMode = false }: { i
     if (liveChannelRef.current) void stopPhoneLive();
     streamRef.current?.getTracks().forEach(track => track.stop());
     streamRef.current = null;
+    secondaryStreamRef.current?.getTracks().forEach(track => track.stop());
+    secondaryStreamRef.current = null;
+    if (secondaryVideoRef.current) secondaryVideoRef.current.srcObject = null;
+    setDualCameraOn(false);
     if (videoRef.current) videoRef.current.srcObject = null;
     setState(s => ({ ...s, cameraOn: false }));
     setNotice("Camera stopped.");
@@ -327,6 +336,16 @@ export function PhoneLiveStudio({ isDirector = false, teacherMode = false }: { i
                 keyCtx.putImageData(pixels,0,0); ctx.drawImage(keyCanvas,0,0,w,h);
               }
             } else ctx.drawImage(video, (w-dw)/2, (h-dh)/2, dw, dh);
+            const secondary = secondaryVideoRef.current;
+            if (dualCameraOn && secondary && secondary.readyState >= 2) {
+              const pipW = w * 0.29, pipH = h * 0.29, margin = Math.max(18, w * 0.018);
+              const pipX = w - pipW - margin, pipY = h - pipH - margin;
+              ctx.save(); ctx.fillStyle = "#ffffff"; ctx.fillRect(pipX - 5, pipY - 5, pipW + 10, pipH + 10);
+              const pipScale = Math.max(pipW / secondary.videoWidth, pipH / secondary.videoHeight);
+              const pipDrawW = secondary.videoWidth * pipScale, pipDrawH = secondary.videoHeight * pipScale;
+              ctx.beginPath(); ctx.rect(pipX, pipY, pipW, pipH); ctx.clip();
+              ctx.drawImage(secondary, pipX + (pipW-pipDrawW)/2, pipY + (pipH-pipDrawH)/2, pipDrawW, pipDrawH); ctx.restore();
+            }
           } else {
             ctx.fillStyle = "#fff"; ctx.textAlign = "center"; ctx.font = "26px Arial"; ctx.fillText("PHONE CAMERA PREVIEW", w/2, h/2);
           }
@@ -520,6 +539,37 @@ export function PhoneLiveStudio({ isDirector = false, teacherMode = false }: { i
     if(videoRef.current){videoRef.current.srcObject=stream;await videoRef.current.play();}
   };
 
+  const toggleDualCamera = async () => {
+    if (!streamRef.current) { setNotice("Start the main camera first."); return; }
+    if (dualCameraOn) {
+      secondaryStreamRef.current?.getTracks().forEach(track => track.stop());
+      secondaryStreamRef.current = null;
+      if (secondaryVideoRef.current) secondaryVideoRef.current.srcObject = null;
+      setDualCameraOn(false); setNotice("Dual-camera view turned off."); return;
+    }
+    try {
+      const mainFacing = streamRef.current.getVideoTracks()[0]?.getSettings().facingMode;
+      const secondaryFacing = mainFacing === "environment" ? "user" : "environment";
+      const secondary = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { exact: secondaryFacing } }, audio: false });
+      secondaryStreamRef.current = secondary;
+      if (secondaryVideoRef.current) { secondaryVideoRef.current.srcObject = secondary; await secondaryVideoRef.current.play(); }
+      setDualCameraSupported(true); setDualCameraOn(true);
+      setNotice("Both cameras are active. The second camera appears in a picture-in-picture window.");
+    } catch (error) {
+      secondaryStreamRef.current?.getTracks().forEach(track => track.stop()); secondaryStreamRef.current = null;
+      setDualCameraSupported(false); setDualCameraOn(false);
+      setNotice("This phone/browser could not open both cameras simultaneously. Single-camera mode remains available.");
+    }
+  };
+
+  const toggleVideoFullscreen = async (element: HTMLElement | null) => {
+    if (!element) return;
+    try {
+      if (document.fullscreenElement === element) await document.exitFullscreen();
+      else await element.requestFullscreen();
+    } catch { setNotice("Full-screen mode is not available in this browser."); }
+  };
+
   const startRecording = () => {
     const canvas=canvasRef.current;
     if(!canvas || !state.cameraOn){setNotice("Start the camera before recording the programme.");return;}
@@ -654,13 +704,19 @@ export function PhoneLiveStudio({ isDirector = false, teacherMode = false }: { i
       <span className="rounded-full bg-mist px-2 py-1 text-[10px] font-bold">{recording?"LOCAL RECORDING": "PRODUCTION PREVIEW"}</span>
     </div>
     <video ref={videoRef} autoPlay muted playsInline className="hidden" />
-    <canvas ref={canvasRef} width={1280} height={720} className="mt-3 w-full rounded-xl bg-black" />
+    <video ref={secondaryVideoRef} autoPlay muted playsInline className="hidden" />
+    <div className="relative mt-3 overflow-hidden rounded-xl bg-black">
+      <canvas ref={canvasRef} width={1280} height={720} className="block w-full bg-black" />
+      <button type="button" className="absolute bottom-2 right-2 rounded-lg bg-black/75 px-3 py-2 text-xs font-bold text-white" onClick={() => void toggleVideoFullscreen(canvasRef.current)}>Full screen</button>
+    </div>
+    <label className="mt-3 block text-xs font-semibold">Video orientation<select className={field} value={outputOrientation} onChange={event => { const next=event.target.value as "landscape"|"portrait"; setOutputOrientation(next); if(canvasRef.current){canvasRef.current.width=next==="landscape"?1280:720;canvasRef.current.height=next==="landscape"?720:1280;} setNotice(next==="landscape"?"Landscape 16:9 output selected.":"Portrait 9:16 output selected."); }}><option value="landscape">Landscape · 16:9 (default)</option><option value="portrait">Portrait · 9:16</option></select></label>
     <audio ref={musicRef} loop preload="metadata" />
     <p role="status" className="mt-2 text-xs text-muted">{notice}</p>
     {liveCode ? <div className="mt-2 rounded-xl border border-clinic bg-mist p-3"><p className="text-sm font-bold text-clinic">PHONE LIVE ROOM · {liveViewers}/4 viewers</p><p className="mt-1 text-2xl font-black tracking-[0.2em]">{liveCode}</p><p className="mt-1 text-xs text-muted">{liveStatus}. Share this code only with signed-in Mathematics Clinic members. Direct phone-to-phone connection; audience size is limited by your upload speed.</p></div> : null}
     <div className="mt-3 flex flex-wrap gap-2">
       {role==="host" ? <button className={button} disabled={busy} onClick={()=>state.cameraOn?stopCamera():void startCamera()}>{busy?"Opening camera…":state.cameraOn?"Stop camera":"Start camera & microphone"}</button> : <button className={button} onClick={()=>{pairPeerRef.current?.close();pairPeerRef.current=null;if(channelRef.current&&supabase)void supabase.removeChannel(channelRef.current);channelRef.current=null;if(remoteAudioRef.current)remoteAudioRef.current.srcObject=null;setRole("host");setNotice("Remote mode disconnected.");}}>Leave remote mode</button>}
       {role==="host"&&state.cameraOn?<button className={button} onClick={()=>void switchCamera()}>Switch front/back</button>:null}
+      {role==="host"&&state.cameraOn?<button className={button} onClick={()=>void toggleDualCamera()}>{dualCameraOn?"Turn off dual camera":"Use front + rear together"}</button>:null}
       {role==="host"&&state.cameraOn?<button className={button+" bg-clinic text-white"} onClick={()=>liveChannelRef.current?void stopPhoneLive():void startPhoneLive()}>{liveChannelRef.current?"Stop phone live":"Start phone live"}</button>:null}
       {role==="host"&&slides.length>0?<button className={button} onClick={()=>setSlideOn(true)}>SHOW selected slide</button>:null}
       {role==="host"&&slideOn?<button className={button} onClick={()=>setSlideOn(false)}>RETURN TO CAMERA</button>:null}
@@ -838,7 +894,10 @@ export function PhoneLiveViewer() {
       {!joined ? <button className={button} disabled={joining || code.length !== 8} onClick={() => void join()}>{joining ? "Joining…" : "Join live"}</button> : <button className={button} onClick={() => void leave()}>Leave</button>}
     </div>
     <p role="status" className="mt-2 text-xs text-muted">{status}</p>
-    <video ref={videoRef} autoPlay playsInline controls className="mt-3 aspect-video w-full rounded-xl bg-black" />
+    <div className="relative mt-3 overflow-hidden rounded-xl bg-black">
+      <video ref={videoRef} autoPlay playsInline controls className="block aspect-video w-full bg-black" />
+      <button type="button" className="absolute bottom-2 right-2 rounded-lg bg-black/75 px-3 py-2 text-xs font-bold text-white" onClick={() => { const video=videoRef.current; if(!video)return; if(document.fullscreenElement===video) void document.exitFullscreen(); else void video.requestFullscreen().catch(()=>setStatus("Full-screen mode is unavailable in this browser.")); }}>Full screen</button>
+    </div>
     <p className="mt-2 text-[11px] text-muted">This free direct connection does not use a media subscription or relay server. Some mobile networks block direct peer connections; if that happens, use the existing OBS-to-YouTube option.</p>
   </Card>;
 }
