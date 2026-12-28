@@ -56,7 +56,8 @@ export function LiveChatRoom({ conversationId, title, onLeave }: Props) {
         const {data,error:tokenError}=await supabase.functions.invoke("clinic-chat-live",{body:{room_id:conversationId}});
         if(tokenError||data?.ok!==true||!data?.url||!data?.token)throw new Error(data?.error||"Live video access could not be issued.");
         if(cancelled)return;
-        sdk=await import(/* @vite-ignore */ "https://esm.sh/livekit-client@2.26.3?bundle");
+        const sdkUrl="https://esm.sh/livekit-client@2.26.3?bundle";
+        sdk=await import(/* @vite-ignore */ sdkUrl);
         if(cancelled)return;
         room=new sdk.Room({adaptiveStream:true,dynacast:true});
         roomRef.current=room;
