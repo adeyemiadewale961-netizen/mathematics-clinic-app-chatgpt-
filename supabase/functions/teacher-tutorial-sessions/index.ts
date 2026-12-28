@@ -10,12 +10,12 @@ const inviteHash = async (value: string) => {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
   return Array.from(new Uint8Array(digest)).map((byte) => byte.toString(16).padStart(2, "0")).join("");
 };
-async function liveKitToken(key: string, secret: string, room: string, userId: string, name: string, ttlSeconds: number, roomAdmin = false) {
+async function liveKitToken(key: string, secret: string, room: string, userId: string, name: string, ttlSeconds: number) {
   const now = Math.floor(Date.now() / 1000);
   const head = encode({ alg: "HS256", typ: "JWT" });
   const payload = encode({
     iss: key, sub: userId, name, nbf: now - 5, iat: now, exp: now + ttlSeconds,
-    video: { roomJoin: true, room, canPublish: true, canSubscribe: true, canPublishData: true, ...(roomAdmin ? { roomAdmin: true } : {}) },
+    video: { roomJoin: true, room, canPublish: true, canSubscribe: true, canPublishData: true },
   });
   const unsigned = head + "." + payload;
   const cryptoKey = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
@@ -708,7 +708,7 @@ Deno.serve(async (req: Request) => {
       if (!key || !secret || !livekitUrl) return json({ error: "Live classroom credentials are not configured yet. Your payment is safe, but joining is not enabled." }, 503);
       const tokenTtl = Math.min(3600, Math.floor((end - now) / 1000));
       if (tokenTtl < 1) return json({ error: "The scheduled 60-minute tutorial has ended." }, 409);
-      const accessToken = await liveKitToken(key, secret, session.livekit_room_name, user.id, displayName, tokenTtl, session.teacher_user_id === user.id);
+      const accessToken = await liveKitToken(key, secret, session.livekit_room_name, user.id, displayName, tokenTtl);
       await admin.from("mc_tutorial_join_events").insert({ session_id: session.id, user_id: user.id, event_type: "token_issued" });
       return json({ ok: true, url: livekitUrl, token: accessToken, room: session.livekit_room_name, expires_in: tokenTtl, disclaimer: session.disclaimer_text, teacher_user_id: session.teacher_user_id });
     }
