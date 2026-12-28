@@ -479,6 +479,9 @@ export function Shell({ children }: { children: ReactNode }) {
 
   const leaveOrBack = () => {
     if (charge) { setCharge(null); return; }
+    const directorBack = new Event("mc-director-back-request", { cancelable: true });
+    window.dispatchEvent(directorBack);
+    if (directorBack.defaultPrevented) return;
     const notificationBack = new Event("mc-notifications-back-request", { cancelable: true });
     window.dispatchEvent(notificationBack);
     if (notificationBack.defaultPrevented) return;
