@@ -18,7 +18,7 @@ import {
   listClinicInvites, listCompetitions, listTeacherAssignments, registerForCompetition, reenterStateCompetition,
   reviewAssignmentSubmission, submitTeacherAssignment, createLocalCompetition,
   inviteFriendToLocalCompetition, listLocalCompetitionInvitations, respondToLocalCompetitionInvitation,
-  startLocalCompetitionPaper, answerLocalCompetitionQuestion, recordLocalCompetitionFocusEvent, listLocalCompetitionResults,
+  startLocalCompetitionPaper, answerLocalCompetitionQuestion, recordLocalCompetitionFocusEvent, listLocalCompetitionResults, acceptLocalCompetitionLinkInvite,
 } from "@/lib/clinic/workflows";
 import {
   loadClinicVideoClips, moderateClinicVideoClip, requestClinicVideoUpload,
@@ -115,6 +115,7 @@ export function LocalCompetitionDesk() {
   const [loadingResults, setLoadingResults] = useState<string|null>(null);
   const [selectedTopicIds, setSelectedTopicIds] = useState<string[]>([]);
   const [contacts, setContacts] = useState<Record<string, string>>({});
+  const [contactPickerBusy, setContactPickerBusy] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [activeCompetitionId, setActiveCompetitionId] = useState<string | null>(() => sessionStorage.getItem("mc-local-competition-active-id"));
@@ -128,6 +129,23 @@ export function LocalCompetitionDesk() {
     }
   }, []);
   useEffect(() => { void refresh(); }, [refresh]);
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const linkedCompetition = params.get("local_competition_invite");
+    if (!linkedCompetition) return;
+    let active = true;
+    setBusy(true);
+    void acceptLocalCompetitionLinkInvite(linkedCompetition).then((result) => {
+      if (!active) return;
+      setMessage("You accepted " + String(result.competition?.title ?? "the Local Competition") + ". You can now open the competition paper.");
+      void refresh();
+    }).catch((cause) => { if (active) setMessage(cause instanceof Error ? cause.message : "This competition invitation could not be accepted."); })
+      .finally(() => { if (active) setBusy(false); });
+    params.delete("local_competition_invite");
+    const query = params.toString();
+    window.history.replaceState({}, "", window.location.pathname + (query ? "?" + query : "") + window.location.hash);
+    return () => { active = false; };
+  }, [refresh]);
   useEffect(() => {
     let active = true;
     if (!supabase) return;
@@ -161,6 +179,21 @@ export function LocalCompetitionDesk() {
       setMessage(cause instanceof Error ? cause.message : "The Local Competition could not be created.");
     } finally { setBusy(false); }
   };
+  const pickPhoneContact = async (competitionId: string) => {
+    setContactPickerBusy(competitionId);
+    try {
+      const picker = (navigator as Navigator & { contacts?: { select: (properties: string[], options: { multiple: boolean }) => Promise<Array<{ name?: string[]; tel?: string[] }>> } }).contacts;
+      if (!picker) throw new Error("Your browser does not provide the phone contact picker. Enter the number manually or use the SMS app.");
+      const selected = await picker.select(["name", "tel"], { multiple: false });
+      const person = selected[0];
+      const phone = person?.tel?.find((value) => value.trim());
+      if (!phone) throw new Error("The selected contact has no phone number.");
+      setContacts((current) => ({ ...current, [competitionId]: phone }));
+      setMessage("Selected " + (person.name?.[0] ?? "contact") + ". Checking Mathematics Clinic registration when you invite.");
+    } catch (cause) {
+      if (cause instanceof Error && cause.name !== "AbortError") setMessage(cause.message || "Contact selection was cancelled.");
+    } finally { setContactPickerBusy(null); }
+  };
   const invite = async (competitionId: string) => {
     const contact = (contacts[competitionId] ?? "").trim();
     if (!contact) return;
@@ -171,7 +204,15 @@ export function LocalCompetitionDesk() {
       setContacts((current) => ({ ...current, [competitionId]: "" }));
       await refresh();
     } catch (cause) {
-      setMessage(cause instanceof Error ? cause.message : "Friend invitation could not be sent.");
+      const reason = cause instanceof Error ? cause.message : "Friend invitation could not be sent.";
+      if (/no active student account was found|not ready to receive invitations/i.test(reason)) {
+        const inviter = String(me?.full_name ?? me?.name ?? "Your Mathematics Clinic friend");
+        const link = new URL(window.location.pathname, window.location.origin);
+        link.searchParams.set("local_competition_invite", competitionId);
+        const smsBody = inviter + " invited you to a private Mathematics Clinic Local Competition. Install/open Mathematics Clinic and accept the challenge here: " + link.toString();
+        setMessage("This number is not registered as an active Mathematics Clinic student. Opening your phone's SMS app so you can send the invitation using your own SIM.");
+        window.location.href = "sms:" + encodeURIComponent(contact) + "?body=" + encodeURIComponent(smsBody);
+      } else setMessage(reason);
     } finally { setBusy(false); }
   };
   const loadResults = async (competitionId: string) => {
@@ -193,6 +234,10 @@ export function LocalCompetitionDesk() {
   const incoming = invitations.filter((item) => item.direction === "incoming" && item.status === "pending");
   const joined = invitations.filter((item) => item.direction === "incoming" && item.status === "accepted");
   const outgoing = invitations.filter((item) => item.direction === "outgoing");
+  const recentPeople = [...new Map(invitations.filter((item) => item.status === "accepted").map((item) => {
+    const person = (item.direction === "outgoing" ? item.invitee : item.inviter) as Record<string, unknown> | null;
+    return person?.clinic_id ? [String(person.clinic_id), person] as const : null;
+  }).filter((item): item is readonly [string, Record<string, unknown>] => Boolean(item))).values()];
   const selectedNames = selectedTopicIds.map((value) => value.startsWith("topic:") ? value.slice(6) : value.startsWith("subtopic:") ? value.slice(9) : value).map((value) => value.trim().toLocaleUpperCase());
   const levelQuestionRows = approvedQuestionRows.filter((row) => Number(row.level) === Number(academicLevel) || (row.additional_levels ?? []).map(Number).includes(Number(academicLevel)));
   const selectedTopicRows = selectedNames.length ? levelQuestionRows.filter((row) => [row.topic,row.subtopic,...(row.additional_topics ?? [])].filter(Boolean).some((value) => selectedNames.includes(String(value).trim().toLocaleUpperCase()))) : levelQuestionRows;
@@ -254,7 +299,8 @@ export function LocalCompetitionDesk() {
             <Btn className="mt-2 w-full" tone="ghost" disabled={loadingResults===id} onClick={() => void loadResults(id)}>{loadingResults===id ? "Loading leaderboard…" : "View participants and leaderboard"}</Btn>
             {resultsByCompetition[id] ? <div className="mt-2 rounded-lg border border-line p-2"><p className="text-xs font-bold">Competition leaderboard</p>{resultsByCompetition[id].length ? resultsByCompetition[id].map((row,index)=><div key={String(row.user_id)} className="flex items-center justify-between gap-2 border-b border-line py-2 text-xs last:border-0"><span>{index+1}. {String(row.full_name)} · {String(row.clinic_id)}</span><strong>{String(row.score)} points</strong></div>) : <p className="mt-1 text-xs text-muted">No accepted participants yet.</p>}</div> : null}
             <Field value={contacts[id] ?? ""} onChange={(event) => setContacts((current) => ({ ...current, [id]: event.target.value }))} placeholder="Friend's phone number or Clinic ID" aria-label="Friend phone number or Clinic ID" />
-            <Btn className="mt-2" disabled={busy || !(contacts[id] ?? "").trim()} onClick={() => void invite(id)}>Invite friend</Btn>
+            <div className="mt-2 flex flex-wrap gap-2"><Btn tone="paper" disabled={busy || contactPickerBusy===id} onClick={() => void pickPhoneContact(id)}>{contactPickerBusy===id ? "Opening contacts…" : "Select phone contact"}</Btn><Btn disabled={busy || !(contacts[id] ?? "").trim()} onClick={() => void invite(id)}>Check & invite</Btn></div>
+            {recentPeople.length ? <div className="mt-3 rounded-lg border border-line p-2"><p className="text-xs font-bold">Friends you have competed with</p>{recentPeople.map((person) => <button type="button" key={String(person.clinic_id)} className="mt-2 mr-2 rounded-full border border-line px-3 py-1 text-xs" onClick={() => setContacts((current) => ({ ...current, [id]: String(person.clinic_id) }))}>{String(person.full_name ?? "Friend")} · {String(person.clinic_id)}</button>)}</div> : null}
             {roomInvites.map((item) => {
               const friend = item.invitee as Record<string, unknown> | null;
               return <p key={String(item.id)} className="mt-2 text-xs text-muted">{String(friend?.full_name ?? "Friend")} · {String(item.status)}</p>;
