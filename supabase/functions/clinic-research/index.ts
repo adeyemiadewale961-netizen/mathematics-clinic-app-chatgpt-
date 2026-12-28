@@ -153,6 +153,7 @@ Deno.serve(async(req:Request)=>{
   const chartRows=["student","teacher","parent","other"].map(role=>({label:role.charAt(0).toUpperCase()+role.slice(1),value:Number(roleCounts[role]||0)}));const chartMax=Math.max(1,...chartRows.map(row=>row.value));
   for(const row of chartRows){ensure(24);page.drawText(row.label,{x:left,y,size:8,font:bold,color:rgb(0.12,0.16,0.25)});const barX=left+100,barWidth=360*(row.value/chartMax);page.drawRectangle({x:barX,y:y-2,width:barWidth,height:9,color:rgb(0.02,0.42,0.22)});page.drawText(String(row.value)+" ("+percent(row.value)+"%)",{x:barX+barWidth+8,y,size:8,font,color:rgb(0.12,0.16,0.25)});y-=17;}
   section("OVERALL INTERPRETATION");
+  if(p.result_summary)line("Official researcher / Admin summary: "+String(p.result_summary),10,true);
   line("The report is descriptive. Each question percentage uses the number of valid answers to that question; subgroup percentages use the number of valid answers within that subgroup.",9);
   line("Students: "+roleCounts.student+" ("+percent(roleCounts.student)+"%); teachers: "+roleCounts.teacher+" ("+percent(roleCounts.teacher)+"%); parents: "+roleCounts.parent+" ("+percent(roleCounts.parent)+"%).",9);
   const printMap=(title:string,map:Record<string,number>)=>{if(!Object.keys(map).length)return;section(title);for(const [key,value] of Object.entries(map))line(key+": "+value+" ("+(total?Number(value/total*100).toFixed(1):"0.0")+"%)",9);};
