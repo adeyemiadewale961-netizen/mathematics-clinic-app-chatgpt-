@@ -290,6 +290,12 @@ Deno.serve(async (request: Request) => {
         await cleanupGoogleRegistration(account.clinic_id);
         return json({ error: "Your Google identity could not be linked to the new Clinic account. Please try again." }, 503);
       }
+      const { error: verifiedEmailError } = await admin.from("mc_clinic_accounts")
+        .update({ email_verified_at: new Date().toISOString() }).eq("clinic_id", account.clinic_id);
+      if (verifiedEmailError) {
+        await cleanupGoogleRegistration(account.clinic_id);
+        return json({ error: "Your verified Google email could not be saved to the Clinic profile. Please try again." }, 503);
+      }
       await admin.from("mc_clinic_pin_security_audit").update({ action: "device_enrolled" })
         .eq("clinic_id", account.clinic_id).eq("actor_user_id", registeredUserId).eq("action", "phone_account_registered");
     }
