@@ -18,46 +18,10 @@ Deno.serve(async (req: Request) => {
   const admin = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } });
   const body = await req.json().catch(() => ({})) as Record<string, unknown>;
   const action = String(body.action ?? "");
-  const isReturnAction = action === "restore" || action === "restore_status";
   const { data: grant, error: grantError } = await admin.from("user_roles").select("role,branch_id")
     .eq("user_id", auth.user.id).eq("role", "director").is("branch_id", null).maybeSingle();
   if (grantError) return json({ error: "Director permission could not be verified." }, 503);
-  if (!grant && !isReturnAction) return json({ error: "Only the Global Director can switch into another account." }, 403);
-  if (action === "restore_status") {
-    const { data: prior, error: priorError } = await admin.from("mc_director_account_switch_audit")
-      .select("id").eq("target_user_id", auth.user.id).eq("action", "switch_token_issued")
-      .gte("created_at", new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString())
-      .order("created_at", { ascending: false }).limit(1).maybeSingle();
-    if (priorError) return json({ error: "The Director return session could not be checked." }, 503);
-    return json({ ok: true, can_restore: Boolean(prior) });
-  }
-  if (action === "restore") {
-    // A refresh destroys the browser-only saved Director session. Allow the
-    // exact account previously opened by a Director to request a one-time return.
-    const { data: prior, error: priorError } = await admin.from("mc_director_account_switch_audit")
-      .select("id,director_user_id,target_user_id,created_at")
-      .eq("target_user_id", auth.user.id)
-      .eq("action", "switch_token_issued")
-      .gte("created_at", new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString())
-      .order("created_at", { ascending: false }).limit(1).maybeSingle();
-    if (priorError) return json({ error: "The Director return session could not be checked." }, 503);
-    if (!prior) return json({ error: "There is no active Director testing session to return to. Please sign in with your Director Clinic ID and PIN." }, 404);
-    const { data: director, error: directorError } = await admin.auth.admin.getUserById(prior.director_user_id);
-    if (directorError || !director.user?.email) return json({ error: "The original Director account could not be restored. Please sign in with the Director Clinic ID and PIN." }, 409);
-    const { data: directorGrant, error: directorGrantError } = await admin.from("user_roles").select("role")
-      .eq("user_id", prior.director_user_id).eq("role", "director").is("branch_id", null).maybeSingle();
-    if (directorGrantError || !directorGrant) return json({ error: "The original account no longer has Global Director permission." }, 403);
-    const { data: link, error: linkError } = await admin.auth.admin.generateLink({
-      type: "magiclink", email: director.user.email,
-    });
-    if (linkError || !link.properties?.hashed_token) return json({ error: "A secure Director return link could not be created. Please sign in with your Director Clinic ID and PIN." }, 503);
-    const { data: claimed, error: claimError } = await admin.from("mc_director_account_switch_audit")
-      .update({ action: "director_restore_token_issued" })
-      .eq("id", prior.id).eq("action", "switch_token_issued")
-      .select("id").maybeSingle();
-    if (claimError || !claimed) return json({ error: "This Director return link has already been used. Please sign in with your Director Clinic ID and PIN." }, 409);
-    return json({ ok: true, hashed_token: link.properties.hashed_token });
-  }
+  if (!grant) return json({ error: "Only the Global Director can switch into another account." }, 403);
   if (action === "resume_target") {
     if (!grant) return json({ error: "Only the Global Director can reopen a previously selected member account." }, 403);
     const clinicId = String(body.clinic_id ?? "").trim().toUpperCase().replace(/\\s+/g, "");
