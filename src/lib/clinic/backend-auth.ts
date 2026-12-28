@@ -54,27 +54,28 @@ export async function loadSignedInClinicPerson(photoFallback = ""): Promise<Pers
 
   let profilePhoto = photoFallback;
   let profilePhotoNote = account.profile_photo_drive_id
-    ? "Profile picture is stored in Google Drive but could not be loaded right now."
+    ? "Profile picture is loading separately; account access is not affected."
     : "No remote profile picture is available yet.";
   if (account.profile_photo_drive_id) {
     try {
       profilePhoto = await loadClinicDriveProfilePhoto();
       profilePhotoNote = profilePhoto
         ? "Profile picture loaded from Google Drive."
-        : "Profile picture is temporarily unavailable; the account itself is available.";
+        : "Profile picture unavailable; account opened normally.";
     } catch {
-      // A Google Drive photo failure must never prevent the Director from opening the real account.
+      // Media retrieval is optional: never block a valid account session on Google Drive.
       profilePhoto = photoFallback;
+      profilePhotoNote = "Profile picture unavailable; account opened normally.";
     }
   }
   const [walletResult, pointsResult] = await Promise.all([
     supabase.from("mc_coin_wallets").select("balance").eq("user_id", user.id).maybeSingle(),
     supabase.from("mc_points_accounts").select("balance").eq("user_id", user.id).maybeSingle(),
   ]);
-  if (walletResult.error) throw walletResult.error;
-  if (pointsResult.error) throw pointsResult.error;
-  const wallet = walletResult.data;
-  const points = pointsResult.data;
+  // Wallet summaries are supplemental. A missing wallet row, RLS denial, or
+  // temporarily unavailable wallet table must not prevent opening the member's account.
+  const wallet = walletResult.error ? null : walletResult.data;
+  const points = pointsResult.error ? null : pointsResult.data;
 
   return {
     id: account.clinic_id,
