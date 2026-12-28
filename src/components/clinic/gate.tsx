@@ -195,13 +195,14 @@ export function Gate({ forcePasswordRecovery = false, onPasswordRecoveryComplete
   }, []);
 
   useEffect(() => {
-    if (!supabase) return;
+    const client = supabase;
+    if (!client) return;
     let active = true;
     let handled = false;
     const handleGoogleSession = async () => {
       if (handled) return;
       handled = true;
-      const { data: sessionData } = await supabase.auth.getSession();
+      const { data: sessionData } = await client.auth.getSession();
       if (!active) return;
       setGoogleEmail(sessionData.session?.user?.email ?? "");
       let signupRequested = false;
@@ -225,7 +226,7 @@ export function Gate({ forcePasswordRecovery = false, onPasswordRecoveryComplete
         setError(verified.error);
       }
     };
-    const { data: listener } = supabase.auth.onAuthStateChange((event, session) => {
+    const { data: listener } = client.auth.onAuthStateChange((event, session) => {
       if (event === "PASSWORD_RECOVERY") {
         setMode("set-password");
         setError("");
@@ -233,7 +234,7 @@ export function Gate({ forcePasswordRecovery = false, onPasswordRecoveryComplete
         void Promise.resolve().then(handleGoogleSession);
       }
     });
-    void supabase.auth.getSession().then(({ data }) => {
+    void client.auth.getSession().then(({ data }) => {
       if (data.session) void handleGoogleSession();
     });
     return () => { active = false; listener.subscription.unsubscribe(); };
