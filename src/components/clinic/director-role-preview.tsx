@@ -80,7 +80,7 @@ export function DirectorRolePreview({ children }: { children: ReactNode }) {
           </div>
           <span className="rounded-full bg-clinic/10 px-2 py-1 text-[10px] font-bold text-clinic">DIRECTOR ACCESS</span>
         </div>
-        <div className="grid grid-cols-4 gap-1.5" role="tablist" aria-label="Account experience preview">
+        <div className="flex gap-1.5 overflow-x-auto overscroll-x-contain pb-1 snap-x snap-mandatory" role="tablist" aria-label="Account experience preview" style={{ WebkitOverflowScrolling: "touch" }}>
           {tabs.map((tab) => {
             const Icon = tab.icon;
             const selected = active === tab.id;
@@ -91,7 +91,7 @@ export function DirectorRolePreview({ children }: { children: ReactNode }) {
                 role="tab"
                 aria-selected={selected}
                 onClick={() => setActive(tab.id)}
-                className={`flex min-h-14 flex-col items-center justify-center gap-1 rounded-xl px-1 py-2 text-xs font-bold transition ${selected ? "bg-clinic text-white shadow" : "border border-line bg-mist text-ink"}`}
+                className={`flex min-h-14 min-w-[76px] shrink-0 snap-start flex-col items-center justify-center gap-1 rounded-xl px-2 py-2 text-xs font-bold transition ${selected ? "bg-clinic text-white shadow" : "border border-line bg-mist text-ink"}`}
               >
                 <Icon size={17} />
                 {tab.label}
