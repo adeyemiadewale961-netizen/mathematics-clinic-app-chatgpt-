@@ -20,10 +20,28 @@ Deno.serve(async(req:Request)=>{
   if(action==="catalog"){
    const {data:settings,error}=await admin.from("mc_coin_wallet_settings").select("small_package_price_kobo,small_package_coins,large_package_price_kobo,large_package_coins,currency").eq("id",true).single();
    if(error||!settings)throw new Error("Coin packages are not configured.");
+   const {data:identity}=await admin.from("mc_clinic_auth_identities").select("clinic_id").eq("user_id",user.id).maybeSingle();
+   let linkedStudents:Array<{clinic_id:string;full_name:string;academic_level:number|null}>=[];
+   if(identity?.clinic_id){
+    const {data:account}=await admin.from("mc_clinic_accounts").select("account_role,account_status").eq("clinic_id",identity.clinic_id).maybeSingle();
+    let studentClinicIds:string[]=[];
+    if(account?.account_status==="active"&&account.account_role==="parent"){
+      const {data:links}=await admin.from("mc_parent_child_links").select("child_clinic_id").eq("parent_clinic_id",identity.clinic_id);
+      studentClinicIds=(links??[]).map((x)=>x.child_clinic_id);
+    }else if(account?.account_status==="active"&&account.account_role==="teacher"){
+      const {data:links}=await admin.from("mc_teacher_student_links").select("student_clinic_id").eq("teacher_clinic_id",identity.clinic_id).eq("status","active");
+      studentClinicIds=(links??[]).map((x)=>x.student_clinic_id);
+    }
+    const uniqueIds=[...new Set(studentClinicIds)];
+    if(uniqueIds.length){
+      const {data:students}=await admin.from("mc_clinic_accounts").select("clinic_id,full_name,academic_level").in("clinic_id",uniqueIds).eq("account_role","student").eq("account_status","active");
+      linkedStudents=(students??[]).map((x)=>({clinic_id:x.clinic_id,full_name:x.full_name,academic_level:x.academic_level}));
+    }
+   }
    return reply({ok:true,packages:[
     {id:"small",price_minor:Number(settings.small_package_price_kobo),coins:Number(settings.small_package_coins),currency:settings.currency},
     {id:"large",price_minor:Number(settings.large_package_price_kobo),coins:Number(settings.large_package_coins),currency:settings.currency}
-   ]});
+   ],linked_students:linkedStudents});
   }
   if(action==="initialize"){
    if(!paystack)return reply({error:"Paystack checkout is not configured."},503);
