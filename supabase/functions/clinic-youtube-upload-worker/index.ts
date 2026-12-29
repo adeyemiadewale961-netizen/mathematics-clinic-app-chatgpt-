@@ -101,7 +101,7 @@ Deno.serve(async(req:Request)=>{
       return json({ok:true,processed:true,job_id:job.id,progress_percent:Number(Math.min(99.99,offset/Number(job.total_bytes)*100).toFixed(2))});
     }
     if(job.thumbnail_path)await setThumbnail(admin,job.thumbnail_path,videoId,accessToken);
-    const {error:unitError}=await admin.from("mc_lesson_units").update({youtube_video_id:videoId,thumbnail_path:job.thumbnail_path||null,title:job.title,caption:job.caption,audience_roles:job.audience_roles,academic_levels:job.academic_levels,content_kind:job.content_kind}).eq("id",job.lesson_unit_id);
+    const {error:unitError}=await admin.from("mc_lesson_units").update({youtube_video_id:videoId,thumbnail_path:job.thumbnail_path||null,source_video_path:job.source_path,title:job.title,caption:job.caption,audience_roles:job.audience_roles,academic_levels:job.academic_levels,content_kind:job.content_kind}).eq("id",job.lesson_unit_id);
     if(unitError)throw new Error("YouTube upload finished, but linking the video to the lesson failed: "+unitError.message);
     const {error:doneError}=await admin.from("mc_lesson_video_upload_jobs").update({status:"completed",youtube_video_id:videoId,uploaded_bytes:job.total_bytes,progress_percent:100,completed_at:new Date().toISOString(),last_error:null,updated_at:new Date().toISOString()}).eq("id",job.id);
     if(doneError)throw doneError;
