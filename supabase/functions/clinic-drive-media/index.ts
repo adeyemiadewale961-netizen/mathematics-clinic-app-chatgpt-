@@ -283,6 +283,7 @@ Deno.serve(async (req: Request) => {
     const lessonUnitId=String(form.get("lesson_unit_id")??"").trim();
     const title=String(form.get("title")??"").trim().slice(0,100);
     const caption=String(form.get("caption")??"").trim().slice(0,5000);
+    const originalFileName=String(form.get("original_file_name")??"video").trim().slice(0,255);
     const mimeType=String(form.get("mime_type")??"").toLowerCase();
     const totalBytes=Number(form.get("total_bytes"));
     const scheduledAtText=String(form.get("scheduled_at")??"").trim();
@@ -305,7 +306,7 @@ Deno.serve(async (req: Request) => {
     const uploadUrl=started.headers.get("Location");
     if(!started.ok||!uploadUrl)return json({error:"Google Drive could not start the resumable lesson-video upload."},502);
     const {data:job,error:jobError}=await admin.from("mc_lesson_video_upload_jobs").insert({
-      user_id:user.id,lesson_unit_id:lessonUnitId,source_path:null,storage_backend:"google_drive",drive_uploaded_bytes:0,drive_file_name:fileName,title,caption,tags,audience_roles:["student","parent","teacher"],
+      user_id:user.id,lesson_unit_id:lessonUnitId,source_path:null,storage_backend:"google_drive",drive_uploaded_bytes:0,drive_file_name:fileName,original_file_name:originalFileName,title,caption,tags,audience_roles:["student","parent","teacher"],
       academic_levels:[1,2,3],content_kind:"lesson",scheduled_at:scheduledAt.toISOString(),status:"staging",
       total_bytes:totalBytes,uploaded_bytes:0,progress_percent:0,mime_type:mimeType
     }).select("id,drive_uploaded_bytes,drive_file_name").single();
