@@ -10,6 +10,19 @@ async function decrypt(ciphertext:string,ivText:string,keyText:string){
   const plain=await crypto.subtle.decrypt({name:"AES-GCM",iv:unb64(ivText)},key,unb64(ciphertext));
   return new TextDecoder().decode(plain);
 }
+async function refreshDriveToken(admin:ReturnType<typeof createClient>){
+  const clientId=Deno.env.get("GOOGLE_DRIVE_CLIENT_ID")||"";
+  const clientSecret=Deno.env.get("GOOGLE_DRIVE_CLIENT_SECRET")||"";
+  const encryptionKey=Deno.env.get("GOOGLE_TOKEN_ENCRYPTION_KEY")||"";
+  if(!clientId||!clientSecret||!encryptionKey)throw new Error("Google Drive integration is not configured.");
+  const {data:connection,error}=await admin.from("mc_google_drive_connection").select("refresh_token_ciphertext,encryption_iv").eq("singleton",true).maybeSingle();
+  if(error||!connection)throw new Error("Google Drive connection is unavailable.");
+  const refreshToken=await decrypt(connection.refresh_token_ciphertext,connection.encryption_iv,encryptionKey);
+  const response=await fetch("https://oauth2.googleapis.com/token",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:new URLSearchParams({client_id:clientId,client_secret:clientSecret,refresh_token:refreshToken,grant_type:"refresh_token"})});
+  const data=await response.json().catch(()=>({}));
+  if(!response.ok||!data.access_token)throw new Error(data.error_description||data.error||"Google Drive sign-in expired.");
+  return String(data.access_token);
+}
 async function refreshYoutubeToken(admin:ReturnType<typeof createClient>){
   const clientId=Deno.env.get("YOUTUBE_CLIENT_ID")||"";
   const clientSecret=Deno.env.get("YOUTUBE_CLIENT_SECRET")||"";
@@ -69,11 +82,19 @@ Deno.serve(async(req:Request)=>{
     let offset=Number(job.uploaded_bytes)||0;
     const chunkSize=8*1024*1024;
     if(!videoId){
-      const {data:signed,error:signedError}=await admin.storage.from("mc-lesson-video-drafts").createSignedUrl(job.source_path,180);
-      if(signedError||!signed?.signedUrl)throw new Error("The saved video file is not available in secure storage.");
+      const driveMode=job.storage_backend==="google_drive"&&Boolean(job.drive_file_id);
+      const driveAccess=driveMode?await refreshDriveToken(admin):"";
+      let sourceUrl="";
+      if(driveMode){
+        sourceUrl="https://www.googleapis.com/drive/v3/files/"+encodeURIComponent(String(job.drive_file_id))+"?alt=media";
+      }else{
+        const {data:signed,error:signedError}=await admin.storage.from("mc-lesson-video-drafts").createSignedUrl(job.source_path,180);
+        if(signedError||!signed?.signedUrl)throw new Error("The saved video file is not available in secure storage.");
+        sourceUrl=signed.signedUrl;
+      }
       for(let part=0;part<4&&offset<Number(job.total_bytes);part++){
       const end=Math.min(offset+chunkSize,Number(job.total_bytes))-1;
-      const source=await fetch(signed.signedUrl,{headers:{Range:"bytes="+offset+"-"+end}});
+      const source=await fetch(sourceUrl,{headers:{...(driveMode?{Authorization:"Bearer "+driveAccess}:{}),Range:"bytes="+offset+"-"+end}});
       if(!source.ok&&source.status!==206)throw new Error("Could not retrieve saved video bytes ("+source.status+").");
       const bytes=new Uint8Array(await source.arrayBuffer());
       if(bytes.length!==end-offset+1)throw new Error("Saved video chunk length did not match the requested range.");
@@ -105,10 +126,22 @@ Deno.serve(async(req:Request)=>{
       return json({ok:true,processed:true,job_id:job.id,progress_percent:Number(Math.min(99.99,offset/Number(job.total_bytes)*100).toFixed(2))});
     }
     if(job.thumbnail_path)await setThumbnail(admin,job.thumbnail_path,videoId,accessToken);
-    const {error:unitError}=await admin.from("mc_lesson_units").update({youtube_video_id:videoId,thumbnail_path:job.thumbnail_path||null,source_video_path:job.source_path,title:job.title,caption:job.caption,audience_roles:job.audience_roles,academic_levels:job.academic_levels,content_kind:job.content_kind}).eq("id",job.lesson_unit_id);
+    const {error:unitError}=await admin.from("mc_lesson_units").update({youtube_video_id:videoId,thumbnail_path:job.thumbnail_path||null,source_video_path:job.storage_backend==="google_drive"?null:job.source_path,title:job.title,caption:job.caption,audience_roles:job.audience_roles,academic_levels:job.academic_levels,content_kind:job.content_kind}).eq("id",job.lesson_unit_id);
     if(unitError)throw new Error("YouTube upload finished, but linking the video to the lesson failed: "+unitError.message);
     const {error:doneError}=await admin.from("mc_lesson_video_upload_jobs").update({status:"completed",youtube_video_id:videoId,uploaded_bytes:job.total_bytes,progress_percent:100,completed_at:new Date().toISOString(),last_error:null,updated_at:new Date().toISOString()}).eq("id",job.id);
     if(doneError)throw doneError;
+    // Only delete the temporary Drive copy after YouTube returned an ID,
+    // the lesson link succeeded, and the queue row is durably completed.
+    if(job.storage_backend==="google_drive"&&job.drive_file_id){
+      const driveAccess=await refreshDriveToken(admin);
+      const check=await fetch("https://www.googleapis.com/drive/v3/files/"+encodeURIComponent(String(job.drive_file_id))+"?fields=id,trashed,size",{headers:{Authorization:"Bearer "+driveAccess}});
+      if(!check.ok)throw new Error("YouTube upload is complete, but the temporary Drive copy could not be verified for safe cleanup.");
+      const driveFile=await check.json().catch(()=>({}));
+      if(driveFile.id!==job.drive_file_id||driveFile.trashed===true||Number(driveFile.size)!==Number(job.total_bytes))throw new Error("YouTube upload is complete, but the temporary Drive copy did not pass the cleanup verification. It has been retained.");
+      const removed=await fetch("https://www.googleapis.com/drive/v3/files/"+encodeURIComponent(String(job.drive_file_id)),{method:"DELETE",headers:{Authorization:"Bearer "+driveAccess}});
+      if(!removed.ok&&removed.status!==404)throw new Error("YouTube upload is complete; temporary Drive cleanup failed and will be retried.");
+      await admin.from("mc_lesson_video_upload_jobs").update({drive_file_id:null,drive_file_name:null,updated_at:new Date().toISOString()}).eq("id",job.id).eq("status","completed");
+    }
     await admin.from("mc_notifications").insert({
       user_id:job.user_id,category:"Notification",title:"Mathematics Clinic video upload complete",
       body:"Your lesson video \""+job.title+"\" has finished uploading to YouTube.",
