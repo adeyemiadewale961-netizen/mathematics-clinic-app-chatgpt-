@@ -66,11 +66,12 @@ export function HomeKnowledgeTicker() {
     return()=>{live=false;void supabase?.removeChannel(channel);};
   },[me?.id,me?.role,me?.level]);
   const items=useMemo(()=>{
-    const formulaItems=formulas.map(f=>({kind:"formula" as const,id:f.id,label:f.title,body:f.expression,detail:f.explanation||"",sub:f.topic+" · "+(f.subtopic||f.section_title),seconds:12}));
+    // Parents receive practical app guidance, never formula banners. Students and teachers retain formula banners.
+    const formulaItems=me?.role==="parent"?[]:formulas.map(f=>({kind:"formula" as const,id:f.id,label:f.title,body:f.expression,detail:f.explanation||"",sub:f.topic+" · "+(f.subtopic||f.section_title),seconds:12}));
     const messageItems=[
       ...adverts.map(ad=>({kind:"advert" as const,id:ad.id,label:ad.sponsor,body:ad.message,detail:ad.youtube_video_id?"Video available":"",sub:"Clinic advert",seconds:12})),
       ...messages.map(m=>({kind:"message" as const,id:m.id,label:m.message_type==="notification"?"Clinic notice":"Motivation",body:m.message,detail:"",sub:"Mathematics Clinic",seconds:12})),
-      ...BUILT_IN_MOTIVATION.map(m=>({kind:"message" as const,id:"built-in-"+m.id,label:"Motivation · "+m.label,body:m.body,detail:"",sub:"Keep learning. Keep growing.",seconds:8}))
+      ...(me?.role==="parent"?[]:BUILT_IN_MOTIVATION.map(m=>({kind:"message" as const,id:"built-in-"+m.id,label:"Motivation · "+m.label,body:m.body,detail:"",sub:"Keep learning. Keep growing.",seconds:8})))
     ];
     const mixed:Array<{kind:"formula"|"message"|"advert";id:string;label:string;body:string;detail:string;sub:string;seconds:number}>=[];
     for(let i=0;i<Math.max(formulaItems.length,messageItems.length);i++){
