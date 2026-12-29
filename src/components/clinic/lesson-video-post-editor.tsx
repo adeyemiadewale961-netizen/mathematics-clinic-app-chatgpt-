@@ -32,9 +32,9 @@ export function LessonVideoPostEditor({sourceUrl,onRenderedFile}:{sourceUrl:stri
     let context:AudioContext|undefined;
     let animation=0;
     let video:HTMLVideoElement|undefined;
-    let wakeLock:WakeLockSentinel|null=null;
+    let wakeLock:{release:()=>Promise<void>}|null=null;
     try{
-      if("wakeLock" in navigator)wakeLock=await navigator.wakeLock.request("screen").catch(()=>null);
+      const wakeNavigator=navigator as Navigator&{wakeLock?:{request:(type:"screen")=>Promise<{release:()=>Promise<void>}>}};if(wakeNavigator.wakeLock)wakeLock=await wakeNavigator.wakeLock.request("screen").catch(()=>null);
       video=document.createElement("video");video.src=sourceUrl;video.crossOrigin="anonymous";video.preload="auto";video.playsInline=true;video.muted=false;
       video.style.position="fixed";video.style.left="-10000px";video.style.width="2px";video.style.height="2px";document.body.appendChild(video);
       await new Promise<void>((resolve,reject)=>{video!.onloadedmetadata=()=>resolve();video!.onerror=()=>reject(new Error("The saved source video could not be loaded for editing."));video!.load();});
