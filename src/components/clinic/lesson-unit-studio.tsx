@@ -33,6 +33,7 @@ export function DirectorLessonUnitStudio({topics}:{topics:Topic[]}){
  const [voiceUrls,setVoiceUrls]=useState<Record<string,string>>({});
  const voiceUrlsRef=useRef<Record<string,string>>({});
  const autoCaptionRef=useRef("");
+ const autoQuestionTitleRef=useRef("");
  const children=useMemo(()=>topics.filter(t=>t.parent_topic_id!==null),[topics]);
  const reload=async(id=subtopicId)=>{
   if(!supabase||!id){setUnits([]);setSelectedId("");setUnit(null);return;}
@@ -75,7 +76,7 @@ export function DirectorLessonUnitStudio({topics}:{topics:Topic[]}){
   }catch(e){setError(e instanceof Error?e.message:"Lesson could not be saved.");}
   finally{setSaving(false);}
  };
- const onQuestionsChange=useCallback((prompts:string[])=>{if(!unit||!prompts.length)return;const topic=topics.find(t=>t.id===unit.topic_id);const parent=topics.find(t=>t.id===topic?.parent_topic_id);const generated=["Question: "+prompts[0],topic?.title,parent?.title,"Mathematics Clinic"].filter(Boolean).join(" | ");if(!unit.caption||unit.caption===autoCaptionRef.current){autoCaptionRef.current=generated;if(unit.caption!==generated)patch({caption:generated});}},[unit,topics]);
+ const onQuestionsChange=useCallback((prompts:string[])=>{if(!unit||!prompts.length)return;const topic=topics.find(t=>t.id===unit.topic_id);const parent=topics.find(t=>t.id===topic?.parent_topic_id);const questionTitle=prompts[0].trim().slice(0,100);const generated=["Question: "+prompts[0],topic?.title,parent?.title,"Mathematics Clinic"].filter(Boolean).join(" | ");if(!unit.title||unit.title===displayName(unit)||unit.title===autoQuestionTitleRef.current){autoQuestionTitleRef.current=questionTitle;if(unit.title!==questionTitle)patch({title:questionTitle});}if(!unit.caption||unit.caption===autoCaptionRef.current){autoCaptionRef.current=generated;if(unit.caption!==generated)patch({caption:generated});}},[unit,topics]);
  const addText=()=>patch({content_blocks:[...(unit?.content_blocks??[]),{id:makeId(),kind:"text",title:"Lesson note",text:""}]});
  const moveBlock=(index:number,direction:-1|1)=>{
   if(!unit)return;const blocks=[...(unit.content_blocks??[])];const next=index+direction;if(next<0||next>=blocks.length)return;
@@ -132,7 +133,7 @@ export function DirectorLessonUnitStudio({topics}:{topics:Topic[]}){
    <div className="flex gap-2"><Btn tone="ghost" disabled={saving||units.some(x=>x.unit_type==="introduction")} onClick={()=>void addUnit("introduction")}>＋ Introduction</Btn><Btn disabled={saving} onClick={()=>void addUnit("lesson")}>＋ Add lesson</Btn></div>
    {loading?<p className="text-sm text-muted">Loading units…</p>:units.length?units.map((item,index)=><button key={item.id} type="button" onClick={()=>setSelectedId(item.id)} className="flex w-full items-center justify-between rounded-xl border border-line p-3 text-left"><span><b>{index+1}. {displayName(item)}</b><small className="block text-muted">{item.title} · {item.is_published?"Published":"Draft"}</small></span><span>›</span></button>):<p className="rounded-xl bg-mist p-3 text-sm">No units yet. Add Introduction first, then create Lesson 1, Lesson 2, and so on.</p>}
   </div>:null}
-  {unit?<div className="mt-3 space-y-3">
+  {unit?<div className="fixed inset-0 z-[100] overflow-y-auto bg-card p-4"><div className="mx-auto max-w-3xl"><div className="space-y-3">
    <div className="flex items-center justify-between"><div><p className="text-xs text-muted">Dedicated lesson editor</p><h5 className="font-semibold">{displayName(unit)}</h5></div><Btn tone="ghost" onClick={()=>{setSelectedId("");setUnit(null);}}>← Unit list</Btn></div>
    <label className="block text-xs font-semibold">Lesson title<input className={field} value={unit.title} onChange={e=>patch({title:e.target.value})}/></label>
    <section className="rounded-xl border border-line p-3"><div className="flex items-center justify-between"><b>Video</b><span className="text-xs text-muted">＋ Add source in Video Studio above</span></div>
@@ -148,7 +149,8 @@ export function DirectorLessonUnitStudio({topics}:{topics:Topic[]}){
    </section>
    <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={unit.is_published} onChange={e=>patch({is_published:e.target.checked})}/> Publish this lesson</label>
    <Btn className="w-full" disabled={saving||!unit.title.trim()} onClick={()=>void save()}>{saving?"Saving lesson…":"Save lesson changes"}</Btn>
-  </div>:null}
-  {error?<p role="alert" className="mt-2 text-sm text-miss">{error}</p>:null}{notice?<p role="status" className="mt-2 text-xs text-clinic">{notice}</p>:null}
+   {error?<p role="alert" className="text-sm text-miss">{error}</p>:null}{notice?<p role="status" className="text-xs text-clinic">{notice}</p>:null}
+  </div></div></div>:null}
+  {!unit&&error?<p role="alert" className="mt-2 text-sm text-miss">{error}</p>:null}{!unit&&notice?<p role="status" className="mt-2 text-xs text-clinic">{notice}</p>:null}
  </Card>;
 }
