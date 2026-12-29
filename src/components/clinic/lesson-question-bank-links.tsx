@@ -17,7 +17,7 @@ export function LessonQuestionBankLinks({ lessonUnitId, topicTitle = "", canEdit
 }) {
   const [questions, setQuestions] = useState<BankQuestion[]>([]);
   const [bankTopicOptions, setBankTopicOptions] = useState<string[]>([]);
-  const [questionTopicFilter, setQuestionTopicFilter] = useState("");
+  const [questionTopicFilter, setQuestionTopicFilter] = useState(subtopicTitle || topicTitle);
   const [links, setLinks] = useState<QuestionLink[]>([]);
   const [selected, setSelected] = useState<string[]>([]);
   const [classwork, setClasswork] = useState<string[]>([]);
@@ -64,7 +64,7 @@ export function LessonQuestionBankLinks({ lessonUnitId, topicTitle = "", canEdit
     return ()=>{active=false;};
   },[lessonUnitId,topicTitle,canEdit,canUnlockSolutions]);
 
-  const visibleQuestions = useMemo(()=>questions.filter((question)=>
+  useEffect(()=>{if(canEdit)setQuestionTopicFilter(subtopicTitle||topicTitle);},[subtopicTitle,topicTitle,canEdit]);\n  useEffect(()=>{if(!onSelectedQuestionsChange)return;onSelectedQuestionsChange(questions.filter(q=>selected.includes(q.id)).map(q=>q.prompt));},[questions,selected,onSelectedQuestionsChange]);\n\n  const visibleQuestions = useMemo(()=>questions.filter((question)=>
     canEdit
       ? (!questionTopicFilter || question.topic===questionTopicFilter || question.subtopic===questionTopicFilter || (question.additional_topics??[]).includes(questionTopicFilter))
       : links.some((link)=>link.question_id===question.id)
@@ -121,7 +121,7 @@ export function LessonQuestionBankLinks({ lessonUnitId, topicTitle = "", canEdit
   if(!canEdit && !visibleQuestions.length)return null;
   return <section className="mt-3 rounded-xl border border-line p-3">
     <h5 className="font-semibold">{canEdit?"Attach Question Bank items":"Questions for this lesson"}</h5>
-    <p className="mt-1 text-xs text-muted">{canEdit?"Select one or more approved Question Bank items from any topic. Mark the questions that should appear as free classwork. Your selected order is saved with this lesson.":"These questions come directly from the approved Question Bank."}</p>
+    <p className="mt-1 text-xs text-muted">{canEdit?"Questions are filtered to this lesson topic and subtopic first. Select approved items and mark free classwork; selected order is saved with the lesson.":"These questions come directly from the approved Question Bank."}</p>
     {canEdit?<select className="mt-2 min-h-10 w-full rounded-lg border border-line bg-card px-3 text-sm" value={questionTopicFilter} onChange={(event)=>setQuestionTopicFilter(event.target.value)}><option value="">All Question Bank topics</option>{bankTopicOptions.map((topic)=><option key={topic} value={topic}>{topic}</option>)}</select>:null}
     {error?<p role="alert" className="mt-2 text-sm text-miss">{error}</p>:null}
     {notice?<p role="status" className="mt-2 text-xs text-clinic">{notice}</p>:null}
