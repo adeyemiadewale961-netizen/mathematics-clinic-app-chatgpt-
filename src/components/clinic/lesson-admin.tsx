@@ -20,7 +20,7 @@ const publishedDate = (value: string | null) => value ? new Date(value).toLocale
 
 
 type LessonUnitUpload={id:string;title:string;unit_type:"introduction"|"lesson";lesson_number:number|null;topic_id:string;youtube_video_id:string|null};
-type LessonUploadJob={id:string;title:string;status:string;progress_percent:number;youtube_video_id:string|null;last_error:string|null;scheduled_at:string;drive_file_name:string|null;drive_uploaded_bytes:number};
+type LessonUploadJob={id:string;title:string;status:string;progress_percent:number;youtube_video_id:string|null;last_error:string|null;scheduled_at:string;drive_file_name:string|null;drive_uploaded_bytes:number;drive_file_id:string|null};
 function LessonVideoDriveUploader(){
   const [units,setUnits]=useState<LessonUnitUpload[]>([]);
   const [jobs,setJobs]=useState<LessonUploadJob[]>([]);
@@ -80,6 +80,16 @@ function LessonVideoDriveUploader(){
     }catch(e){setNotice(e instanceof Error?e.message:"Lesson video staging failed. The temporary Drive upload remains available for retry.");}
     finally{setBusy(false);}
   };
+  const retryJob=async(job:LessonUploadJob)=>{
+    if(!supabase||!job.drive_file_id)return;
+    setBusy(true);setNotice("Re-queuing the retained Google Drive lesson video…");
+    try{
+      const {error}=await supabase.from("mc_lesson_video_upload_jobs").update({status:"queued",retry_count:0,last_error:null,updated_at:new Date().toISOString()}).eq("id",job.id).eq("status","failed");
+      if(error)throw error;
+      await refresh();setNotice("The retained Drive video has been re-queued for YouTube.");
+    }catch(e){setNotice(e instanceof Error?e.message:"The lesson upload could not be re-queued.");}
+    finally{setBusy(false);}
+  };
   const resume=async(job:LessonUploadJob)=>{
     if(!file){setNotice("Select the same original video file to resume this Drive upload.");return;}
     if(file.size<=0){setNotice("The selected video file is empty.");return;}
@@ -102,7 +112,7 @@ function LessonVideoDriveUploader(){
     {busy?<div className="mt-2 h-2 overflow-hidden rounded-full bg-mist"><div className="h-full bg-clinic" style={{width:progress+"%"}}/></div>:null}
     {notice?<p role="status" className="mt-2 rounded-lg bg-mist p-2 text-xs">{notice}</p>:null}
     <div className="mt-4 space-y-2"><div className="flex items-center justify-between"><h5 className="text-sm font-semibold">Recent lesson uploads</h5><Btn tone="ghost" disabled={busy} onClick={()=>void refresh()}>Refresh</Btn></div>
-      {jobs.map(job=><div key={job.id} className="rounded-lg border border-line p-2"><div className="flex items-center justify-between gap-2"><span className="text-sm font-semibold">{job.title}</span><span className="text-xs">{job.status}</span></div><p className="text-xs text-muted">{job.progress_percent}% · {job.youtube_video_id?"YouTube ID: "+job.youtube_video_id:job.last_error||job.drive_file_name||"Waiting for worker"}</p>{job.status==="staging"?<Btn className="mt-2" tone="ghost" disabled={busy||!file} onClick={()=>void resume(job)}>Resume Drive upload</Btn>:null}</div>)}
+      {jobs.map(job=><div key={job.id} className="rounded-lg border border-line p-2"><div className="flex items-center justify-between gap-2"><span className="text-sm font-semibold">{job.title}</span><span className="text-xs">{job.status}</span></div><p className="text-xs text-muted">{job.progress_percent}% · {job.youtube_video_id?"YouTube ID: "+job.youtube_video_id:job.last_error||job.drive_file_name||"Waiting for worker"}</p>{job.status==="staging"?<Btn className="mt-2" tone="ghost" disabled={busy||!file} onClick={()=>void resume(job)}>Resume Drive upload</Btn>:null}{job.status==="failed"&&job.drive_file_id?<Btn className="mt-2" tone="ghost" disabled={busy} onClick={()=>void retryJob(job)}>Retry YouTube upload from Drive</Btn>:null}</div>)}
       {!jobs.length?<p className="text-xs text-muted">No lesson video uploads yet.</p>:null}
     </div>
   </Card>;
