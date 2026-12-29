@@ -4,9 +4,10 @@ import { Btn } from "@/components/clinic/chrome";
 
 type Session={id:string;broadcast_id:string;title:string;scheduled_at:string;ingestion_address:string;status:string;lesson_unit_id:string|null;privacy_status:string};
 const input="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-3 py-2 text-sm";
+const localDateTime=(date:Date)=>new Date(date.getTime()-date.getTimezoneOffset()*60000).toISOString().slice(0,16);
 export function LessonYoutubeLiveSession({lessonUnitId="",targetKind="lesson",counselingTopicKeys=[],initialMode="phone",title,caption}:{lessonUnitId?:string;targetKind?:"lesson"|"counseling";counselingTopicKeys?:string[];initialMode?:"phone"|"obs";title:string;caption:string}){
  const [mode,setMode]=useState<"phone"|"obs">(initialMode);
- const [scheduledAt,setScheduledAt]=useState("");
+ const [scheduledAt,setScheduledAt]=useState(()=>localDateTime(new Date(Date.now()+5*60*1000)));
  const [session,setSession]=useState<Session|null>(null);
  const [streamKey,setStreamKey]=useState("");
  const [busy,setBusy]=useState(false);
