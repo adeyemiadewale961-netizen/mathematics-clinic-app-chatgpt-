@@ -767,6 +767,7 @@ function LessonUnitsPanel({topicId,topicTitle,parentTopicTitle,selectedLevel,can
   const [youtube,setYoutube]=useState("");
   const [video,setVideo]=useState("");
   const [videoFile,setVideoFile]=useState<File|null>(null);
+  const [thumbnailFile,setThumbnailFile]=useState<File|null>(null);
   const [videoRecording,setVideoRecording]=useState(false);
   const videoRecorder=useRef<MediaRecorder|null>(null);
   const videoStream=useRef<MediaStream|null>(null);
@@ -829,6 +830,7 @@ function LessonUnitsPanel({topicId,topicTitle,parentTopicTitle,selectedLevel,can
     setYoutube(unit.youtube_video_id||"");setVideo(unit.video_url||"");setClassworkTitle(unit.classwork_title||"Try This");setClasswork(unit.classwork_content||"");
     setAudio(null);
     setVideoFile(null);
+    setThumbnailFile(null);
     setCaption(unit.caption||"");
     setAudienceRoles(unit.audience_roles||["student","parent","teacher"]);
     setAcademicLevels(unit.academic_levels||[1,2,3]);
@@ -845,7 +847,7 @@ function LessonUnitsPanel({topicId,topicTitle,parentTopicTitle,selectedLevel,can
   const reset=()=>{
     setSelected(null);setKind("lesson");setNumber(String(Math.max(0,...units.map(x=>x.lesson_number||0))+1));
     setTitle("Lesson "+(Math.max(0,...units.map(x=>x.lesson_number||0))+1));setYoutube("");setVideo("");
-    setClassworkTitle("Try This");setClasswork("");setAudio(null);setVideoFile(null);setCaption("");setAudienceRoles(["student","parent","teacher"]);setAcademicLevels([1,2,3]);setContentKind("lesson");setAudioPosition("after");
+    setClassworkTitle("Try This");setClasswork("");setAudio(null);setVideoFile(null);setThumbnailFile(null);setCaption("");setAudienceRoles(["student","parent","teacher"]);setAcademicLevels([1,2,3]);setContentKind("lesson");setAudioPosition("after");
   };
   const save=async()=>{
     if(!supabase)return;
@@ -875,6 +877,11 @@ function LessonUnitsPanel({topicId,topicTitle,parentTopicTitle,selectedLevel,can
           xhr.send(videoFile);
         });
         youtubeId=uploadedId;
+        if(thumbnailFile){
+          const base64=await new Promise<string>((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result||"").split(",")[1]||"");reader.onerror=()=>reject(new Error("Thumbnail could not be read."));reader.readAsDataURL(thumbnailFile);});
+          const {data:thumbResult,error:thumbError}=await supabase.functions.invoke("clinic-youtube-live",{body:{action:"set_thumbnail",video_id:uploadedId,thumbnail_base64:base64}});
+          if(thumbError)throw thumbError;if(thumbResult?.error)throw new Error(String(thumbResult.error));
+        }
       }
       if(!audienceRoles.length)throw new Error("Choose at least one audience.");
       if(!academicLevels.length)throw new Error("Choose at least one academic level.");
@@ -887,7 +894,7 @@ function LessonUnitsPanel({topicId,topicTitle,parentTopicTitle,selectedLevel,can
         ? await supabase.from("mc_lesson_units").update(payload).eq("id",existingId).select("*").single()
         : await supabase.from("mc_lesson_units").insert(payload).select("*").single();
       if(result.error)throw result.error;
-      await load();setSelected(result.data as LessonUnit);setMessage(videoFile?"Video uploaded and lesson content saved. Publish it when ready.":"Lesson content saved. Publish it when ready.");setAudio(null);setVideoFile(null);setYoutube(youtubeId||"");
+      await load();setSelected(result.data as LessonUnit);setMessage(videoFile?"Video uploaded and lesson content saved. Publish it when ready.":"Lesson content saved. Publish it when ready.");setAudio(null);setVideoFile(null);setThumbnailFile(null);setYoutube(youtubeId||"");
     }catch(e){setError(e instanceof Error?e.message:"Could not save lesson.");}
     finally{setBusy(false);}
   };
@@ -983,7 +990,7 @@ function LessonUnitsPanel({topicId,topicTitle,parentTopicTitle,selectedLevel,can
     </div>:<div className="space-y-3">
       <Btn tone="ghost" onClick={()=>setSelected(null)}>← Back to lessons</Btn>
       <h5 className="text-lg font-extrabold">{selected.title}</h5>
-      {canEdit?<div className="rounded-xl border border-clinic/30 p-3"><div className="flex items-center justify-between gap-2"><div><p className="text-sm font-semibold">Go live from this lesson</p><p className="text-xs text-muted">Open the phone studio here without leaving the selected lesson.</p></div><Btn onClick={()=>setShowLiveStudio(v=>!v)}>{showLiveStudio?"Close live studio":"Open live studio"}</Btn></div>{showLiveStudio?<div className="mt-3"><PhoneLiveStudio lessonUnitId={selected?.id||""} topicTitle={parentTopicTitle} subtopicTitle={topicTitle} initialCaption={caption} /></div>:null}</div>:null}
+      {canEdit?<div className="rounded-xl border border-clinic/30 p-3"><div className="flex items-center justify-between gap-2"><div><p className="text-sm font-semibold">Go live from this lesson</p><p className="text-xs text-muted">Open the phone studio here without leaving the selected lesson.</p></div><Btn onClick={()=>setShowLiveStudio(v=>!v)}>{showLiveStudio?"Close live studio":"Open live studio"}</Btn></div>{showLiveStudio?<div className="mt-3"><PhoneLiveStudio lessonUnitId={selected?.id||""} topicTitle={parentTopicTitle} subtopicTitle={topicTitle} initialCaption={caption} onRecordingReady={(file,thumbnail,autoTitle,autoCaption)=>{setVideoFile(file);setThumbnailFile(thumbnail);setTitle(autoTitle||title);setCaption(autoCaption||caption);setContentKind("lesson");setMessage("Branded recording and automatic caption are ready. Review them, then upload.");}} /></div>:null}</div>:null}
       {selected&&!canEdit&&!selected.is_published?null:<div className="grid gap-3 lg:grid-cols-[minmax(0,1.6fr)_minmax(280px,1fr)]">
       <div className="space-y-3">
         {audioPosition==="before"&&selected.audio_path&&audioUrl?<div className="rounded-xl border border-line bg-card p-3"><p className="mb-2 text-sm font-semibold">Audio attachment</p><audio controls preload="metadata" className="w-full" src={audioUrl}/></div>:null}
@@ -1017,7 +1024,7 @@ function LessonUnitsPanel({topicId,topicTitle,parentTopicTitle,selectedLevel,can
           <p className="text-sm font-semibold">Record directly from this lesson</p>
           <p className="mt-1 text-xs text-muted">Record offline with your phone camera and microphone. The recording stays on this screen until you upload it.</p>
           <div className="mt-2 flex flex-wrap gap-2">{videoRecording?<Btn tone="miss" onClick={stopVideoRecording}>Stop video recording</Btn>:<Btn disabled={busy} onClick={()=>void startVideoRecording()}>Record video now</Btn>}<label className="inline-flex min-h-10 items-center rounded-xl border border-line px-3 text-xs font-semibold">Choose video<input className="sr-only" type="file" accept="video/*" onChange={e=>setVideoFile(e.target.files?.[0]||null)}/></label>{videoFile?<Btn tone="ghost" onClick={()=>setVideoFile(null)}>Remove video</Btn>:null}</div>
-          {videoFile?<p className="mt-2 text-xs text-clinic">{videoFile.name} · {(videoFile.size/1048576).toFixed(1)} MB · ready to upload</p>:null}
+          {videoFile?<p className="mt-2 text-xs text-clinic">{videoFile.name} · {(videoFile.size/1048576).toFixed(1)} MB · ready to upload</p>:null}{thumbnailFile?<p className="mt-1 text-xs text-clinic">Automatic thumbnail generated and will be applied to the YouTube video.</p>:null}
         </div>
         <label className="text-xs text-muted sm:col-span-2">Caption (shown with the video)<textarea className="mt-1 min-h-24 w-full rounded-lg border border-line bg-card p-3 text-sm" value={caption} onChange={e=>setCaption(e.target.value)} placeholder="Write a caption or generate one with Gemini."/></label>
         <div className="sm:col-span-2"><Btn tone="ghost" disabled={geminiBusy||busy} onClick={()=>void generateCaption()}>{geminiBusy?"Gemini is writing…":"✨ Generate caption with Google Gemini"}</Btn></div>
