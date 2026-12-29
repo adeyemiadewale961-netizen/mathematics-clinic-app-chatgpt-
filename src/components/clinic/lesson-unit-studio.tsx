@@ -28,6 +28,7 @@ export function DirectorLessonUnitStudio({topics}:{topics:Topic[]}){
  const chunks=useRef<Blob[]>([]);
  const [aiSuggestion,setAiSuggestion]=useState("");
  const [aiBusy,setAiBusy]=useState(false);
+ const autoCaptionRef=useRef("");
  const children=useMemo(()=>topics.filter(t=>t.parent_topic_id!==null),[topics]);
  const reload=async(id=subtopicId)=>{
   if(!supabase||!id){setUnits([]);setSelectedId("");setUnit(null);return;}
@@ -63,14 +64,14 @@ export function DirectorLessonUnitStudio({topics}:{topics:Topic[]}){
    const {error}=await supabase.from("mc_lesson_units").update({
     title:unit.title.trim(),youtube_video_id:unit.youtube_video_id||null,video_url:unit.video_url||null,
     caption:unit.caption||"",classwork_title:unit.classwork_title||"",classwork_content:unit.classwork_content||"",
-    content_blocks:unit.content_blocks??[],updated_at:new Date().toISOString()
+    content_blocks:unit.content_blocks??[],is_published:unit.is_published,updated_at:new Date().toISOString()
    }).eq("id",unit.id);
    if(error)throw error;
    await reload(subtopicId);setNotice("Lesson saved. Publish it when you are ready for learners.");
   }catch(e){setError(e instanceof Error?e.message:"Lesson could not be saved.");}
   finally{setSaving(false);}
  };
- const onQuestionsChange=useCallback((prompts:string[])=>{if(!unit||!prompts.length)return;const topic=topics.find(t=>t.id===unit.topic_id);const parent=topics.find(t=>t.id===topic?.parent_topic_id);const generated=["Question: "+prompts[0],topic?.title,parent?.title,"Mathematics Clinic"].filter(Boolean).join(" | ");if(!unit.caption||unit.caption.startsWith("Question:")){if(unit.caption!==generated)patch({caption:generated});}},[unit,topics]);
+ const onQuestionsChange=useCallback((prompts:string[])=>{if(!unit||!prompts.length)return;const topic=topics.find(t=>t.id===unit.topic_id);const parent=topics.find(t=>t.id===topic?.parent_topic_id);const generated=["Question: "+prompts[0],topic?.title,parent?.title,"Mathematics Clinic"].filter(Boolean).join(" | ");if(!unit.caption||unit.caption===autoCaptionRef.current){autoCaptionRef.current=generated;if(unit.caption!==generated)patch({caption:generated});}},[unit,topics]);
  const addText=()=>patch({content_blocks:[...(unit?.content_blocks??[]),{id:makeId(),kind:"text",title:"Lesson note",text:""}]});
  const moveBlock=(index:number,direction:-1|1)=>{
   if(!unit)return;const blocks=[...(unit.content_blocks??[])];const next=index+direction;if(next<0||next>=blocks.length)return;
@@ -112,7 +113,7 @@ export function DirectorLessonUnitStudio({topics}:{topics:Topic[]}){
  return <Card>
   <div><h4 className="font-semibold">Lesson units and dedicated editor</h4><p className="mt-1 text-xs text-muted">Choose a subtopic to see only its Introduction and numbered lessons. Open a unit to edit it on its own page.</p></div>
   <label className="mt-3 block text-xs font-semibold">Subtopic<select className={field} value={subtopicId} onChange={e=>{setSubtopicId(e.target.value);setSelectedId("");setUnit(null);}}><option value="">Choose a subtopic</option>{children.map(t=><option key={t.id} value={t.id}>{t.title}</option>)}</select></label>
-  {subtopicId&&!unit?<div className="mt-3 space-y-2">
+  {!unit?<div className="mt-3"><p className="mb-2 text-xs font-semibold">Subtopics</p><div className="grid grid-cols-1 gap-2 sm:grid-cols-2">{children.map(t=><button key={t.id} type="button" onClick={()=>{setSubtopicId(t.id);setSelectedId("");setUnit(null);}} className={"rounded-xl border p-3 text-left text-sm font-semibold "+(subtopicId===t.id?"border-clinic bg-clinic/10":"border-line")}>{t.title}<span className="mt-1 block text-xs font-normal text-muted">Open lesson units</span></button>)}</div></div>:null}\n  {subtopicId&&!unit?<div className="mt-3 space-y-2">
    <div className="flex gap-2"><Btn tone="ghost" disabled={saving||units.some(x=>x.unit_type==="introduction")} onClick={()=>void addUnit("introduction")}>＋ Introduction</Btn><Btn disabled={saving} onClick={()=>void addUnit("lesson")}>＋ Add lesson</Btn></div>
    {loading?<p className="text-sm text-muted">Loading units…</p>:units.length?units.map((item,index)=><button key={item.id} type="button" onClick={()=>setSelectedId(item.id)} className="flex w-full items-center justify-between rounded-xl border border-line p-3 text-left"><span><b>{index+1}. {displayName(item)}</b><small className="block text-muted">{item.title} · {item.is_published?"Published":"Draft"}</small></span><span>›</span></button>):<p className="rounded-xl bg-mist p-3 text-sm">No units yet. Add Introduction first, then create Lesson 1, Lesson 2, and so on.</p>}
   </div>:null}
