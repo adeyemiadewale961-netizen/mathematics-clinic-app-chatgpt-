@@ -353,7 +353,10 @@ Deno.serve(async (req: Request) => {
 
   if (action === "start_lesson_video_upload") {
     if (!staff) return json({error:"Only authorised Mathematics Clinic lesson administrators can upload lesson videos."},403);
+    const targetKind=String(form.get("target_kind")??"lesson");
     const lessonUnitId=String(form.get("lesson_unit_id")??"").trim();
+    const counselingTopicKeys=String(form.get("counseling_topic_keys")??"").split(",").map(x=>x.trim()).filter(Boolean);
+    const counselingAudienceRoles=String(form.get("counseling_audience_roles")??"student,parent,teacher").split(",").map(x=>x.trim()).filter(x=>["all","student","parent","teacher"].includes(x));
     const title=String(form.get("title")??"").trim().slice(0,100);
     const caption=String(form.get("caption")??"").trim().slice(0,5000);
     const originalFileName=String(form.get("original_file_name")??"video").trim().slice(0,255);
@@ -362,12 +365,16 @@ Deno.serve(async (req: Request) => {
     const scheduledAtText=String(form.get("scheduled_at")??"").trim();
     const scheduledAt=scheduledAtText?new Date(scheduledAtText):new Date();
     const tags=String(form.get("tags")??"Mathematics Clinic").split(",").map(x=>x.trim()).filter(Boolean).slice(0,30);
-    if(!lessonUnitId||title.length<3||!["video/mp4","video/webm","video/quicktime"].includes(mimeType)||!Number.isSafeInteger(totalBytes)||totalBytes<1||totalBytes>256*1024*1024*1024||!Number.isFinite(scheduledAt.getTime()))
-      return json({error:"A lesson, title, supported video file, size and valid upload time are required."},400);
-    const {data:unit,error:unitError}=await admin.from("mc_lesson_units").select("id,youtube_video_id").eq("id",lessonUnitId).maybeSingle();
-    if(unitError)throw unitError;
-    if(!unit)return json({error:"The selected lesson unit does not exist."},404);
-    if(unit.youtube_video_id)return json({error:"This lesson already has a YouTube video. Select an empty lesson unit."},409);
+    if(!["lesson","counseling"].includes(targetKind)||((targetKind==="lesson")&&!lessonUnitId)||((targetKind==="counseling")&&(!counselingTopicKeys.length||!counselingAudienceRoles.length))||title.length<3||!["video/mp4","video/webm","video/quicktime"].includes(mimeType)||!Number.isSafeInteger(totalBytes)||totalBytes<1||totalBytes>256*1024*1024*1024||!Number.isFinite(scheduledAt.getTime()))
+      return json({error:"Choose a lesson or Counseling topic, title, supported video file, size and valid upload time."},400);
+    if(targetKind==="lesson"){
+      const {data:unit,error:unitError}=await admin.from("mc_lesson_units").select("id,youtube_video_id").eq("id",lessonUnitId).maybeSingle();
+      if(unitError)throw unitError;if(!unit)return json({error:"The selected lesson unit does not exist."},404);
+      if(unit.youtube_video_id)return json({error:"This lesson already has a YouTube video. Select an empty lesson unit."},409);
+    }else{
+      const {data:categories,error:categoryError}=await admin.from("mc_counseling_categories").select("category_key").in("category_key",counselingTopicKeys).eq("active",true);
+      if(categoryError)throw categoryError;if((categories??[]).length!==new Set(counselingTopicKeys).size)return json({error:"One or more selected Counseling categories are unavailable."},409);
+    }
     const token=await driveToken(admin);
     const folder=await ensureDriveFolder(token,"Lesson Videos",DRIVE_ROOT_FOLDER_ID);
     const safeTitle=title.replace(/[^A-Za-z0-9_-]+/g,"_").slice(0,70);
@@ -379,7 +386,7 @@ Deno.serve(async (req: Request) => {
     const uploadUrl=started.headers.get("Location");
     if(!started.ok||!uploadUrl)return json({error:"Google Drive could not start the resumable lesson-video upload."},502);
     const {data:job,error:jobError}=await admin.from("mc_lesson_video_upload_jobs").insert({
-      user_id:user.id,lesson_unit_id:lessonUnitId,source_path:null,storage_backend:"google_drive",drive_uploaded_bytes:0,drive_file_name:fileName,original_file_name:originalFileName,title,caption,tags,audience_roles:["student","parent","teacher"],
+      user_id:user.id,lesson_unit_id:targetKind==="lesson"?lessonUnitId:null,target_kind:targetKind,counseling_topic_keys:targetKind==="counseling"?counselingTopicKeys:[],counseling_audience_roles:targetKind==="counseling"?counselingAudienceRoles:[],source_path:null,storage_backend:"google_drive",drive_uploaded_bytes:0,drive_file_name:fileName,original_file_name:originalFileName,title,caption,tags,audience_roles:["student","parent","teacher"],
       academic_levels:[1,2,3],content_kind:"lesson",scheduled_at:scheduledAt.toISOString(),status:"staging",
       total_bytes:totalBytes,uploaded_bytes:0,progress_percent:0,mime_type:mimeType
     }).select("id,drive_uploaded_bytes,drive_file_name").single();
