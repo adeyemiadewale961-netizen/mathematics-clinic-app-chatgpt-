@@ -895,6 +895,14 @@ function LessonUnitsPanel({topicId,topicTitle,parentTopicTitle,selectedLevel,can
     });
     return()=>{active=false;};
   },[selected?.source_video_path]);
+  useEffect(()=>{
+    let active=true;
+    if(!selected?.id||selected.id.startsWith("virtual:")||!supabase){setUploadJobId("");setUploadJobStatus("");return;}
+    void supabase.from("mc_lesson_video_upload_jobs").select("id,status,progress_percent").eq("lesson_unit_id",selected.id).order("created_at",{ascending:false}).limit(1).maybeSingle().then(({data,error})=>{
+      if(active&&!error&&data){setUploadJobId(String(data.id));setUploadJobStatus(String(data.status));setUploadJobProgress(Number(data.progress_percent)||0);}
+    });
+    return()=>{active=false;};
+  },[selected?.id]);
   const lastUploadNotice=useRef("");
   useEffect(()=>{
     if(!uploadJobId||!supabase)return;
@@ -991,6 +999,10 @@ function LessonUnitsPanel({topicId,topicTitle,parentTopicTitle,selectedLevel,can
         ? await supabase.from("mc_lesson_units").update(payload).eq("id",existingId).select("*").single()
         : await supabase.from("mc_lesson_units").insert(payload).select("*").single();
       if(result.error)throw result.error;
+      if(existingId&&!youtubeId){
+        const {error:draftUpdateError}=await supabase.from("mc_lesson_video_upload_jobs").update({title:payload.title,caption:caption.trim(),tags:["Mathematics Clinic",parentTopicTitle,topicTitle].filter(Boolean),audience_roles:audienceRoles,academic_levels:academicLevels,content_kind:contentKind,thumbnail_path:thumbnailPath}).eq("lesson_unit_id",existingId).in("status",["draft","queued"]);
+        if(draftUpdateError)throw draftUpdateError;
+      }
       if(!videoFile&&youtubeId){
         const {data:metaResult,error:metaError}=await supabase.functions.invoke("clinic-youtube-live",{body:{action:"update_video_metadata",video_id:youtubeId,title:payload.title,description:caption.trim(),tags:["Mathematics Clinic",parentTopicTitle,topicTitle].filter(Boolean)}});
         if(metaError)throw metaError;if(metaResult?.error)throw new Error(String(metaResult.error));
@@ -1001,6 +1013,7 @@ function LessonUnitsPanel({topicId,topicTitle,parentTopicTitle,selectedLevel,can
   };
   const saveAndScheduleVideo=async(draftOnly=false)=>{
     if(!supabase||!videoFile)return;
+    if(typeof Notification!=="undefined"&&Notification.permission==="default")void Notification.requestPermission();
     setBusy(true);setError("");setMessage("");setDraftUploadProgress(0);
     try{
       const {data:auth,error:authError}=await supabase.auth.getUser();
