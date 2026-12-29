@@ -38,10 +38,12 @@ export function LessonVideoPostEditor({sourceUrl,onRenderedFile}:{sourceUrl:stri
       video=document.createElement("video");video.src=sourceUrl;video.crossOrigin="anonymous";video.preload="auto";video.playsInline=true;video.muted=false;
       video.style.position="fixed";video.style.left="-10000px";video.style.width="2px";video.style.height="2px";document.body.appendChild(video);
       await new Promise<void>((resolve,reject)=>{video!.onloadedmetadata=()=>resolve();video!.onerror=()=>reject(new Error("The saved source video could not be loaded for editing."));video!.load();});
-      const capture=(video as HTMLVideoElement&{captureStream?:()=>MediaStream}).captureStream;
+      if(!video)throw new Error("The saved source video could not be loaded for editing.");
+      const renderVideo=video;
+      const capture=(renderVideo as HTMLVideoElement&{captureStream?:()=>MediaStream}).captureStream;
       if(!capture)throw new Error("This browser cannot capture the video stream for editing.");
       context=new AudioContext();await context.resume();
-      const source=context.createMediaElementSource(video);
+      const source=context.createMediaElementSource(renderVideo);
       const lowShelf=context.createBiquadFilter();lowShelf.type="lowshelf";lowShelf.frequency.value=120;lowShelf.gain.value=low;
       const midPeak=context.createBiquadFilter();midPeak.type="peaking";midPeak.frequency.value=1000;midPeak.Q.value=0.8;midPeak.gain.value=mid;
       const highShelf=context.createBiquadFilter();highShelf.type="highshelf";highShelf.frequency.value=6000;highShelf.gain.value=high;
@@ -55,20 +57,20 @@ export function LessonVideoPostEditor({sourceUrl,onRenderedFile}:{sourceUrl:stri
         const node=context.createBufferSource();node.buffer=buffer;
         const gain=context.createGain();gain.gain.value=track.volume/100;
         node.connect(gain).connect(destination);musicGains.push({gain,volume:track.volume/100});
-        const from=Math.max(0,track.start);const to=Math.min(duration||video.duration||track.end,track.end);
+        const from=Math.max(0,track.start);const to=Math.min(duration||renderVideo.duration||track.end,track.end);
         if(to>from)node.start(context.currentTime+from,0,Math.min(buffer.duration,to-from));
       }
-      const videoStream=capture.call(video);
+      const videoStream=capture.call(renderVideo);
       const stream=new MediaStream([...videoStream.getVideoTracks(),...destination.stream.getAudioTracks()]);
       const mime=["video/webm;codecs=vp9,opus","video/webm;codecs=vp8,opus","video/webm"].find(type=>MediaRecorder.isTypeSupported(type));
       const recorder=new MediaRecorder(stream,mime?{mimeType:mime}:undefined);
       const chunks:Blob[]=[];
       recorder.ondataavailable=event=>{if(event.data.size)chunks.push(event.data);};
-      const total=Number.isFinite(video.duration)?video.duration:duration;
+      const total=Number.isFinite(renderVideo.duration)?renderVideo.duration:duration;
       const meter=new Uint8Array(analyser.fftSize);
       const update=()=>{
         if(!renderRef.current)return;
-        setProgress(total>0?Math.min(99,Math.round(video.currentTime/total*100)):0);
+        setProgress(total>0?Math.min(99,Math.round(renderVideo.currentTime/total*100)):0);
         if(autoDuck){
           analyser.getByteTimeDomainData(meter);
           let sum=0;for(const value of meter){const sample=(value-128)/128;sum+=sample*sample;}
@@ -85,9 +87,9 @@ export function LessonVideoPostEditor({sourceUrl,onRenderedFile}:{sourceUrl:stri
           if(!blob.size){reject(new Error("The rendered video was empty."));return;}
           resolve(new File([blob],"Mathematics-Clinic-edited-"+Date.now()+".webm",{type:blob.type||"video/webm"}));
         };
-        video.onended=()=>{if(recorder.state!=="inactive")recorder.stop();};
+        renderVideo.onended=()=>{if(recorder.state!=="inactive")recorder.stop();};
       });
-      recorder.start(1000);video.currentTime=0;await video.play();update();
+      recorder.start(1000);renderVideo.currentTime=0;await renderVideo.play();update();
       const file=await finished;
       onRenderedFile(file);setProgress(100);setNotice("Edited copy is ready. The original recording has not been changed.");
       stream.getTracks().forEach(track=>track.stop());
