@@ -1,0 +1,115 @@
+import { useEffect, useRef, useState } from "react";
+
+type MusicTrack={id:string;file:File;start:number;end:number;volume:number};
+export function LessonVideoPostEditor({sourceUrl,onRenderedFile}:{sourceUrl:string;onRenderedFile:(file:File)=>void}){
+  const videoRef=useRef<HTMLVideoElement|null>(null);
+  const [tracks,setTracks]=useState<MusicTrack[]>([]);
+  const [start,setStart]=useState("0");
+  const [end,setEnd]=useState("180");
+  const [musicVolume,setMusicVolume]=useState(25);
+  const [voiceVolume,setVoiceVolume]=useState(100);
+  const [low,setLow]=useState(0);
+  const [mid,setMid]=useState(0);
+  const [high,setHigh]=useState(0);
+  const [autoDuck,setAutoDuck]=useState(true);
+  const [rendering,setRendering]=useState(false);
+  const [progress,setProgress]=useState(0);
+  const [notice,setNotice]=useState("");
+  const [duration,setDuration]=useState(0);
+  const renderRef=useRef(false);
+  useEffect(()=>{setTracks([]);setProgress(0);setNotice("");},[sourceUrl]);
+  const addMusic=(file:File|null)=>{
+    if(!file)return;
+    const from=Math.max(0,Number(start)||0);
+    const to=Math.max(from+1,Number(end)||Math.min(duration||from+180,from+180));
+    setTracks(old=>[...old,{id:crypto.randomUUID(),file,start:from,end:to,volume:musicVolume}]);
+    setNotice(file.name+" added to the selected video section.");
+  };
+  const render=async()=>{
+    const video=videoRef.current;
+    if(!video||!sourceUrl||renderRef.current)return;
+    const capture=(video as HTMLVideoElement&{captureStream?:()=>MediaStream}).captureStream;
+    if(!capture||!("MediaRecorder" in window)){setNotice("This browser cannot render a processed copy. The original lesson remains safe.");return;}
+    renderRef.current=true;setRendering(true);setProgress(0);setNotice("Rendering a new copy in real time. Keep this page open until it finishes.");
+    let context:AudioContext|undefined;
+    let animation=0;
+    try{
+      video.pause();video.currentTime=0;video.muted=true;
+      context=new AudioContext();await context.resume();
+      const source=context.createMediaElementSource(video);
+      const lowShelf=context.createBiquadFilter();lowShelf.type="lowshelf";lowShelf.frequency.value=120;lowShelf.gain.value=low;
+      const midPeak=context.createBiquadFilter();midPeak.type="peaking";midPeak.frequency.value=1000;midPeak.Q.value=0.8;midPeak.gain.value=mid;
+      const highShelf=context.createBiquadFilter();highShelf.type="highshelf";highShelf.frequency.value=6000;highShelf.gain.value=high;
+      const voiceGain=context.createGain();voiceGain.gain.value=voiceVolume/100;
+      const analyser=context.createAnalyser();analyser.fftSize=1024;
+      const destination=context.createMediaStreamDestination();
+      source.connect(lowShelf).connect(midPeak).connect(highShelf).connect(voiceGain).connect(analyser).connect(destination);
+      const musicGains:GainNode[]=[];
+      for(const track of tracks){
+        const buffer=await context.decodeAudioData(await track.file.arrayBuffer());
+        const node=context.createBufferSource();node.buffer=buffer;
+        const gain=context.createGain();gain.gain.value=track.volume/100;
+        node.connect(gain).connect(destination);musicGains.push(gain);
+        const from=Math.max(0,track.start);const to=Math.min(duration||video.duration||track.end,track.end);
+        if(to>from)node.start(context.currentTime+from,0,Math.min(buffer.duration,to-from));
+      }
+      const videoStream=capture.call(video);
+      const stream=new MediaStream([...videoStream.getVideoTracks(),...destination.stream.getAudioTracks()]);
+      const mime=["video/webm;codecs=vp9,opus","video/webm;codecs=vp8,opus","video/webm"].find(type=>MediaRecorder.isTypeSupported(type));
+      const recorder=new MediaRecorder(stream,mime?{mimeType:mime}:undefined);
+      const chunks:Blob[]=[];
+      recorder.ondataavailable=event=>{if(event.data.size)chunks.push(event.data);};
+      const total=Number.isFinite(video.duration)?video.duration:duration;
+      const meter=new Uint8Array(analyser.fftSize);
+      const update=()=>{
+        if(!renderRef.current)return;
+        setProgress(total>0?Math.min(99,Math.round(video.currentTime/total*100)):0);
+        if(autoDuck){
+          analyser.getByteTimeDomainData(meter);
+          let sum=0;for(const value of meter){const sample=(value-128)/128;sum+=sample*sample;}
+          const rms=Math.sqrt(sum/meter.length);
+          const target=rms>0.025?0.28:1;
+          for(const gain of musicGains)gain.gain.setTargetAtTime((gain.value||0)*(target),context!.currentTime,0.12);
+        }
+        animation=requestAnimationFrame(update);
+      };
+      const finished=new Promise<File>((resolve,reject)=>{
+        recorder.onerror=()=>reject(new Error("Video rendering stopped unexpectedly."));
+        recorder.onstop=()=>{
+          const blob=new Blob(chunks,{type:recorder.mimeType||"video/webm"});
+          if(!blob.size){reject(new Error("The rendered video was empty."));return;}
+          resolve(new File([blob],"Mathematics-Clinic-edited-"+Date.now()+".webm",{type:blob.type||"video/webm"}));
+        };
+        video.onended=()=>{if(recorder.state!=="inactive")recorder.stop();};
+      });
+      recorder.start(1000);video.currentTime=0;await video.play();update();
+      const file=await finished;
+      onRenderedFile(file);setProgress(100);setNotice("Edited copy is ready. The original recording has not been changed.");
+      stream.getTracks().forEach(track=>track.stop());
+    }catch(error){setNotice(error instanceof Error?error.message:"Could not render the edited video.");}
+    finally{
+      cancelAnimationFrame(animation);video.pause();video.muted=false;video.onended=null;
+      if(context)await context.close().catch(()=>undefined);
+      renderRef.current=false;setRendering(false);
+    }
+  };
+  return <section className="rounded-xl border border-clinic/30 p-3 space-y-3">
+    <div><h5 className="font-bold text-sm">Edit saved video audio</h5><p className="text-xs text-muted">Make a new edited copy. Your original recording remains unchanged. Rendering runs in real time; keep the page open.</p></div>
+    <video ref={videoRef} src={sourceUrl} crossOrigin="anonymous" controls playsInline className="w-full max-h-64 rounded-lg bg-black" onLoadedMetadata={event=>setDuration(event.currentTarget.duration||0)}/>
+    <div className="grid grid-cols-2 gap-2">
+      <label className="text-xs">Music starts at (seconds)<input className="mt-1 w-full rounded-lg border border-line bg-card p-2" type="number" min="0" value={start} onChange={e=>setStart(e.target.value)}/></label>
+      <label className="text-xs">Music ends at (seconds)<input className="mt-1 w-full rounded-lg border border-line bg-card p-2" type="number" min="1" value={end} onChange={e=>setEnd(e.target.value)}/></label>
+    </div>
+    <label className="block text-xs">Music volume · {musicVolume}%<input className="w-full" type="range" min="0" max="100" value={musicVolume} onChange={e=>setMusicVolume(Number(e.target.value))}/></label>
+    <label className="block text-xs">Original voice volume · {voiceVolume}%<input className="w-full" type="range" min="0" max="150" value={voiceVolume} onChange={e=>setVoiceVolume(Number(e.target.value))}/></label>
+    <label className="block text-xs">Bass · {low} dB<input className="w-full" type="range" min="-12" max="12" value={low} onChange={e=>setLow(Number(e.target.value))}/></label>
+    <label className="block text-xs">Midrange · {mid} dB<input className="w-full" type="range" min="-12" max="12" value={mid} onChange={e=>setMid(Number(e.target.value))}/></label>
+    <label className="block text-xs">Treble · {high} dB<input className="w-full" type="range" min="-12" max="12" value={high} onChange={e=>setHigh(Number(e.target.value))}/></label>
+    <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={autoDuck} onChange={e=>setAutoDuck(e.target.checked)}/>Automatically lower music when the teacher speaks</label>
+    <label className="block text-xs font-semibold">Add music file<input className="mt-1 block w-full text-sm" type="file" accept="audio/*" onChange={e=>addMusic(e.target.files?.[0]||null)}/></label>
+    {tracks.length?<div className="space-y-1 text-xs">{tracks.map(track=><div key={track.id} className="flex items-center justify-between gap-2 rounded bg-mist p-2"><span className="truncate">{track.file.name} · {track.start}s–{track.end}s</span><button type="button" className="font-semibold text-miss" onClick={()=>setTracks(old=>old.filter(item=>item.id!==track.id))}>Remove</button></div>)}</div>:<p className="text-xs text-muted">No music sections added yet.</p>}
+    {rendering?<div><div className="h-2 overflow-hidden rounded bg-mist"><div className="h-full bg-clinic" style={{width:progress+"%"}}/></div><p className="mt-1 text-xs">{progress}% rendered</p></div>:null}
+    <button type="button" disabled={rendering||!sourceUrl} onClick={()=>void render()} className="rounded-lg bg-clinic px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{rendering?"Rendering edited copy…":"Render edited copy"}</button>
+    {notice?<p role="status" className="text-xs text-muted">{notice}</p>:null}
+  </section>;
+}
