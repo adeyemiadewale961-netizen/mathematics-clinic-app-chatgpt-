@@ -364,6 +364,29 @@ Deno.serve(async (req: Request) => {
       return json({ ok: true, rank_settings: savedRank, tutorial_settings: savedTutorial });
     }
 
+    if (action === "admin_list_tutorial_access_requests") {
+      const { data: grants, error: grantsError } = await admin.from("user_roles").select("role,branch_id")
+        .eq("user_id", user.id).in("role", ["director","lead","admin","lead_admin"]).is("branch_id", null);
+      if (grantsError) throw grantsError;
+      if (!(grants ?? []).length) return json({ error: "Only the Global Director or authorised global administrator can review tutorial access." }, 403);
+      const { data: requests, error: requestsError } = await admin.from("mc_teacher_tutorial_access_requests")
+        .select("id,teacher_user_id,status,completed_competitions,solve_difficult_questions_opt_in,teacher_note,requested_at")
+        .eq("status", "pending").order("requested_at", { ascending: true }).limit(100);
+      if (requestsError) throw requestsError;
+      const ids = [...new Set((requests ?? []).map((item) => item.teacher_user_id))];
+      const { data: identities, error: identityError } = ids.length
+        ? await admin.from("mc_clinic_auth_identities").select("user_id,clinic_id").in("user_id", ids)
+        : { data: [], error: null };
+      if (identityError) throw identityError;
+      const clinics = [...new Set((identities ?? []).map((item) => item.clinic_id))];
+      const { data: accounts, error: accountError } = clinics.length
+        ? await admin.from("mc_clinic_accounts").select("clinic_id,full_name").in("clinic_id", clinics)
+        : { data: [], error: null };
+      if (accountError) throw accountError;
+      const byUser = new Map((identities ?? []).map((item) => [item.user_id, { clinic_id: item.clinic_id, full_name: accounts?.find((a) => a.clinic_id === item.clinic_id)?.full_name ?? "Teacher" }]));
+      return json({ ok: true, requests: (requests ?? []).map((item) => ({ ...item, teacher: byUser.get(item.teacher_user_id) ?? { clinic_id: "Unknown", full_name: "Teacher" } })) });
+    }
+
     if (action === "request_tutorial_access") {
       const teacher = await teacherContext(false);
       const access = teacher.tutorial_access;
