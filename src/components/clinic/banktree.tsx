@@ -876,6 +876,25 @@ function LessonUnitsPanel({topicId,topicTitle,parentTopicTitle,selectedLevel,can
     });
     return()=>{active=false;};
   },[selected?.audio_path]);
+  const lastUploadNotice=useRef("");
+  useEffect(()=>{
+    if(!uploadJobId||!supabase)return;
+    let active=true;
+    const refresh=async()=>{
+      const {data,error}=await supabase!.from("mc_lesson_video_upload_jobs").select("status,progress_percent,last_error,youtube_video_id").eq("id",uploadJobId).maybeSingle();
+      if(!active||error||!data)return;
+      setUploadJobStatus(String(data.status));setUploadJobProgress(Number(data.progress_percent)||0);
+      if((data.status==="completed"||data.status==="failed")&&lastUploadNotice.current!==uploadJobId+":"+data.status){
+        lastUploadNotice.current=uploadJobId+":"+data.status;
+        const message=data.status==="completed"?"Your Mathematics Clinic lesson has finished uploading to YouTube.":("The scheduled YouTube upload needs attention: "+(data.last_error||"Please retry the upload."));
+        setMessage(message);
+        if(typeof Notification!=="undefined"&&Notification.permission==="granted")new Notification("Mathematics Clinic video upload",{body:message});
+      }
+    };
+    void refresh();
+    const timer=window.setInterval(()=>void refresh(),10000);
+    return()=>{active=false;window.clearInterval(timer);};
+  },[uploadJobId]);
   const edit=(unit:LessonUnit)=>{
     setSelected(unit);setKind(unit.unit_type);setNumber(String(unit.lesson_number||1));setTitle(unit.title);
     setYoutube(unit.youtube_video_id||"");setVideo(unit.video_url||"");setClassworkTitle(unit.classwork_title||"Try This");setClasswork(unit.classwork_content||"");
