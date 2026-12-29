@@ -39,7 +39,7 @@ async function clearRecordingChunks(recordingKey:string){
   db.close();
 }
 
-export function PhoneLiveStudio({ isDirector = false, teacherMode = false, lessonUnitId = "", topicTitle = "", subtopicTitle = "", initialCaption = "", onRecordingReady }: { isDirector?: boolean; teacherMode?: boolean; lessonUnitId?: string; topicTitle?: string; subtopicTitle?: string; initialCaption?: string; onRecordingReady?: (file:File,thumbnail:File|null,autoTitle:string,autoCaption:string)=>void }) {
+export function PhoneLiveStudio({ isDirector = false, teacherMode = false, lessonUnitId = "", recordingKey = "", topicTitle = "", subtopicTitle = "", initialCaption = "", onRecordingReady }: { isDirector?: boolean; teacherMode?: boolean; lessonUnitId?: string; recordingKey?: string; topicTitle?: string; subtopicTitle?: string; initialCaption?: string; onRecordingReady?: (file:File,thumbnail:File|null,autoTitle:string,autoCaption:string,recordingKey:string)=>void }) {
   const [state, setState] = useState(initialState);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("Ready. Start the phone camera when you are ready.");
@@ -86,7 +86,7 @@ export function PhoneLiveStudio({ isDirector = false, teacherMode = false, lesso
   const [recordingPaused, setRecordingPaused] = useState(false);
   const [recordingRecoveryReady,setRecordingRecoveryReady]=useState(false);
   const wakeLockRef=useRef<{release:()=>Promise<void>}|null>(null);
-  const recordingKeyRef=useRef("mc-recording-"+(lessonUnitId||"studio"));
+  const recordingKeyRef=useRef("mc-recording-"+(recordingKey||lessonUnitId||"studio"));
   const [recordSeconds, setRecordSeconds] = useState(0);
   const [recordingUrl, setRecordingUrl] = useState("");
   const [recordingName, setRecordingName] = useState("");
@@ -157,12 +157,12 @@ export function PhoneLiveStudio({ isDirector = false, teacherMode = false, lesso
   useEffect(()=>{lessonOverlayRef.current={topicTitle,subtopicTitle,questions:lessonQuestions};},[topicTitle,subtopicTitle,lessonQuestions]);
   useEffect(()=>{
     let active=true;
-    recordingKeyRef.current="mc-recording-"+(lessonUnitId||"studio");
+    recordingKeyRef.current="mc-recording-"+(recordingKey||lessonUnitId||"studio");
     void readRecordingChunks(recordingKeyRef.current).then(chunks=>{
       if(active&&chunks.length){setRecordingRecoveryReady(true);setNotice("A previous interrupted recording was recovered from this phone. Download it or save it to the lesson.");}
     }).catch(()=>undefined);
     return()=>{active=false;};
-  },[lessonUnitId]);
+  },[lessonUnitId,recordingKey]);
   useEffect(()=>{
     if(!recording)return;
     const requestLock=async()=>{
@@ -696,11 +696,10 @@ export function PhoneLiveStudio({ isDirector = false, teacherMode = false, lesso
       const questionTitles=meta.questions.map(q=>[q.exam_type,q.exam_year,q.prompt].filter(Boolean).join(" · "));
       const autoCaption=[meta.subtopicTitle,meta.topicTitle,...questionTitles,extraCaption.trim(),"Mathematics Clinic"].filter(Boolean).join("\n");
       const autoTitle=[meta.subtopicTitle,meta.topicTitle,...questionTitles,"Mathematics Clinic"].filter(Boolean).join(" | ").slice(0,100);
-      if(thumbnailContext&&canvas){thumbnailContext.drawImage(canvas,0,0,1280,720);const thumbUrl=thumbnailCanvas.toDataURL("image/jpeg",.88);setThumbnailUrl(thumbUrl);thumbnailCanvas.toBlob(thumb=>{const thumbFile=thumb?new File([thumb],filename.replace(/\.webm$/,"-thumbnail.jpg"),{type:"image/jpeg"}):null;onRecordingReady?.(new File([blob],filename,{type:blob.type||"video/webm"}),thumbFile,autoTitle,autoCaption);},"image/jpeg",.88);}
-      else onRecordingReady?.(new File([blob],filename,{type:blob.type||"video/webm"}),null,autoTitle,autoCaption);
+      if(thumbnailContext&&canvas){thumbnailContext.drawImage(canvas,0,0,1280,720);const thumbUrl=thumbnailCanvas.toDataURL("image/jpeg",.88);setThumbnailUrl(thumbUrl);thumbnailCanvas.toBlob(thumb=>{const thumbFile=thumb?new File([thumb],filename.replace(/\.webm$/,"-thumbnail.jpg"),{type:"image/jpeg"}):null;onRecordingReady?.(new File([blob],filename,{type:blob.type||"video/webm"}),thumbFile,autoTitle,autoCaption,recordingKeyRef.current);},"image/jpeg",.88);}
+      else onRecordingReady?.(new File([blob],filename,{type:blob.type||"video/webm"}),null,autoTitle,autoCaption,recordingKeyRef.current);
       setNotice("Recording recovered and assembled. Download it or save it to the lesson before leaving this page.");
       setRecordingRecoveryReady(false);
-      void clearRecordingChunks(recordingKeyRef.current).catch(()=>undefined);
       videoStream.getTracks().forEach(t=>t.stop());canvasStreamRef.current=null;
     };
     recorder.start(1000);recorderRef.current=recorder;setRecordSeconds(0);setRecording(true);setRecordingPaused(false);setNotice("Recording the finished programme locally on this phone.");
@@ -873,7 +872,7 @@ export function PhoneLiveStudio({ isDirector = false, teacherMode = false, lesso
       {role==="host"?<button className={button} onClick={()=>updateState({micMuted:!state.micMuted})}>{state.micMuted?"Unmute microphone":"Mute microphone"}</button>:null}
       {role==="host"?<button className={button} onClick={()=>updateState({onBreak:!state.onBreak})}>{state.onBreak?"Return to camera":"Short break screen"}</button>:null}
       {role==="host"?(!recording?<button className={button+" bg-clinic text-white"} onClick={startRecording}>Start local recording</button>:<><button className={button} onClick={recordingPaused?resumeRecording:pauseRecording}>{recordingPaused?"Resume recording":"Pause recording"}</button><button className={button+" bg-red-700 text-white"} onClick={stopRecording}>Stop recording · {Math.floor(recordSeconds/60)}:{String(recordSeconds%60).padStart(2,"0")}</button></>):null}
-      {role==="host"&&recordingUrl?<a className={button+" inline-flex items-center"} href={recordingUrl} download={recordingName}>Download recording to phone</a>:null}{role==="host"&&recordingRecoveryReady&&!recordingUrl?<button className={button+" bg-clinic text-white"} onClick={async()=>{const parts=await readRecordingChunks(recordingKeyRef.current);if(!parts.length){setRecordingRecoveryReady(false);return;}const blob=new Blob(parts,{type:"video/webm"});const file=new File([blob],"Mathematics-Clinic-recovered-"+Date.now()+".webm",{type:blob.type});const url=URL.createObjectURL(blob);setRecordingUrl(url);setRecordingName(file.name);onRecordingReady?.(file,null,"Mathematics Clinic recovered recording","Recovered recording · Mathematics Clinic");setNotice("Recovered recording is ready. Save it to the lesson or download it.");}}>Recover interrupted recording</button>:null}
+      {role==="host"&&recordingUrl?<a className={button+" inline-flex items-center"} href={recordingUrl} download={recordingName}>Download recording to phone</a>:null}{role==="host"&&recordingRecoveryReady&&!recordingUrl?<button className={button+" bg-clinic text-white"} onClick={async()=>{const parts=await readRecordingChunks(recordingKeyRef.current);if(!parts.length){setRecordingRecoveryReady(false);return;}const blob=new Blob(parts,{type:"video/webm"});const file=new File([blob],"Mathematics-Clinic-recovered-"+Date.now()+".webm",{type:blob.type});const url=URL.createObjectURL(blob);setRecordingUrl(url);setRecordingName(file.name);onRecordingReady?.(file,null,"Mathematics Clinic recovered recording","Recovered recording · Mathematics Clinic",recordingKeyRef.current);setNotice("Recovered recording is ready. Save it to the lesson or download it.");}}>Recover interrupted recording</button><button className={button} onClick={async()=>{await clearRecordingChunks(recordingKeyRef.current);setRecordingRecoveryReady(false);setNotice("Recovered local recording draft discarded.");}}>Discard recovered draft</button>:null}
       {role==="host"&&thumbnailUrl?<div className="sm:col-span-2"><p className="mb-1 text-xs font-semibold">Automatically generated video thumbnail</p><img src={thumbnailUrl} alt="Generated Mathematics Clinic video thumbnail" className="w-full max-w-md rounded-xl border border-line"/><a className={button+" mt-2 inline-flex"} href={thumbnailUrl} download={recordingName.replace(/\.webm$/,"-thumbnail.jpg")}>Download thumbnail</a></div>:null}
     </div>
     {role==="host" ? <div className="mt-4 grid gap-3 sm:grid-cols-2">
