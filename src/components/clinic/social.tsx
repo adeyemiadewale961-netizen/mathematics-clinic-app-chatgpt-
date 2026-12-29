@@ -1242,7 +1242,6 @@ export function ProfileScreen() {
     state: me?.state ?? "",
     country: me?.country ?? "",
     birthYear: me?.age ? String(new Date().getFullYear() - me.age) : "",
-    level: String(me?.level ?? 1),
   });
   const [detailsBusy, setDetailsBusy] = useState(false);
   const [detailsMessage, setDetailsMessage] = useState("");
@@ -1312,7 +1311,6 @@ export function ProfileScreen() {
       state: me.state ?? "",
       country: me.country ?? "",
       birthYear: me.age ? String(new Date().getFullYear() - me.age) : "",
-      level: String(me.level ?? 1),
     });
     let active = true;
     void (async () => {
@@ -1331,7 +1329,6 @@ export function ProfileScreen() {
         state: typeof data.state === "string" ? data.state : current.state,
         country: typeof data.country === "string" ? data.country : current.country,
         birthYear: typeof data.birth_year === "number" ? String(data.birth_year) : current.birthYear,
-        level: typeof data.academic_level === "number" ? String(data.academic_level) : current.level,
       }));
     })();
     return () => { active = false; };
@@ -1342,15 +1339,11 @@ export function ProfileScreen() {
   const saveDetails = async () => {
     setDetailsBusy(true); setDetailsError(""); setDetailsMessage("");
     const birthYear = details.birthYear.trim() ? Number(details.birthYear) : null;
-    const level = Number(details.level);
     if (details.fullName.trim().length < 2) {
       setDetailsBusy(false); setDetailsError("Enter your full name."); return;
     }
     if (birthYear !== null && (!Number.isInteger(birthYear) || birthYear < 1900 || birthYear > new Date().getFullYear())) {
       setDetailsBusy(false); setDetailsError("Enter a valid year of birth."); return;
-    }
-    if (![1, 2, 3].includes(level)) {
-      setDetailsBusy(false); setDetailsError("Choose an academic level."); return;
     }
     const result = await updateMyClinicProfile({
       full_name: details.fullName.trim(),
@@ -1359,7 +1352,6 @@ export function ProfileScreen() {
       state: details.state.trim(),
       country: details.country.trim(),
       ...(birthYear !== null ? { birth_year: birthYear } : {}),
-      academic_level: level,
     });
     setDetailsBusy(false);
     if (!result.ok) { setDetailsError(result.error); return; }
@@ -1369,7 +1361,7 @@ export function ProfileScreen() {
       people: state.people.map((person) => person.id === me.id ? {
         ...person, fullName: details.fullName.trim(), salutation: details.salutation as "Mr" | "Miss" | "Mrs" | "", phone: savedPhone,
         gender: details.gender, state: details.state.trim(), country: details.country.trim(),
-        age, level: level as 1 | 2 | 3,
+        age,
       } : person),
     }));
     setDetailsMessage("Your personal information has been saved.");
@@ -1506,11 +1498,6 @@ export function ProfileScreen() {
           <label className="mt-3 block text-sm font-semibold">Year of birth<Field className="mt-1" type="number" min="1900" max={new Date().getFullYear()} value={details.birthYear} onChange={(event) => setDetails((current) => ({ ...current, birthYear: event.target.value }))} /></label>
           <label className="mt-3 block text-sm font-semibold">Country<Field className="mt-1" value={details.country} onChange={(event) => setDetails((current) => ({ ...current, country: event.target.value }))} /></label>
           <label className="mt-3 block text-sm font-semibold">State / region<Field className="mt-1" value={details.state} onChange={(event) => setDetails((current) => ({ ...current, state: event.target.value }))} /></label>
-          <label className="mt-3 block text-sm font-semibold">Academic level
-            <select className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-3 text-sm" value={details.level} onChange={(event) => setDetails((current) => ({ ...current, level: event.target.value }))}>
-              <option value="1">Level 1</option><option value="2">Level 2</option><option value="3">Level 3</option>
-            </select>
-          </label>
           {detailsError ? <p role="alert" className="mt-3 text-sm text-miss">{detailsError}</p> : null}
           {detailsMessage ? <p role="status" className="mt-3 text-sm text-clinic">{detailsMessage}</p> : null}
           <Btn className="mt-4 w-full" disabled={detailsBusy} onClick={() => void saveDetails()}>{detailsBusy ? "Saving…" : "Save personal information"}</Btn>
