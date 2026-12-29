@@ -158,12 +158,12 @@ export function LiveTutorialClassroom({ sessionId, title, isTeacher, onLeave }: 
                   let binary = "";
                   for (let offset = 0; offset < bytes.length; offset += 0x8000) binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
                   const { data: moderation, error: moderationError } = await client.functions.invoke("tutorial-safety-monitor", {
-                    body: { action: "analyze_segment", session_id: sessionId, audio_base64: btoa(binary), audio_mime_type: audioMime.split(";")[0], segment_duration_ms: 12000 },
+                    body: { action: "analyze_segment", session_id: sessionId, audio_base64: btoa(binary), audio_mime_type: audioMime.split(";")[0], segment_duration_ms: 10000 },
                   });
                   if (moderationError || moderation?.ok !== true) console.warn("Tutorial audio safety review will retry on the next segment.");
                 } catch { /* Safety review retries with the next short audio segment. */ }
               };
-              safetyAudioRecorder.start(12000);
+              safetyAudioRecorder.start(10000);
             }
           } catch { /* Video monitoring remains active if audio capture is unsupported. */ }
           safetyFrameTimer = window.setInterval(() => {
@@ -201,7 +201,7 @@ export function LiveTutorialClassroom({ sessionId, title, isTeacher, onLeave }: 
                 if (moderationError || moderation?.ok !== true) console.warn("Tutorial video safety review will retry on the next frame.");
               } catch { /* Safety review retries with the next frame. */ }
             }, "image/jpeg", 0.55);
-          }, 15000);
+          }, 10000);
         }
         setStatus("Connected. Allow camera and microphone access to begin teaching.");
         try { await room.localParticipant.setCameraEnabled(true); setCameraOn(true); }
