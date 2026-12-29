@@ -83,7 +83,7 @@ export function seedPeople(): Person[] {
       email: "halima@mats.clinic",
       gender: "Female",
       age: 41,
-      level: 2,
+      level: 3,
       pinHash: PIN.bello,
       photo: avatar("H", "#0c2461"),
       photoStage: "cache",
