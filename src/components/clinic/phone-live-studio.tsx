@@ -85,7 +85,7 @@ export function PhoneLiveStudio({ isDirector = false, teacherMode = false, lesso
   const [recording, setRecording] = useState(false);
   const [recordingPaused, setRecordingPaused] = useState(false);
   const [recordingRecoveryReady,setRecordingRecoveryReady]=useState(false);
-  const wakeLockRef=useRef<WakeLockSentinel|null>(null);
+  const wakeLockRef=useRef<{release:()=>Promise<void>}|null>(null);
   const recordingKeyRef=useRef("mc-recording-"+(lessonUnitId||"studio"));
   const [recordSeconds, setRecordSeconds] = useState(0);
   const [recordingUrl, setRecordingUrl] = useState("");
@@ -166,7 +166,7 @@ export function PhoneLiveStudio({ isDirector = false, teacherMode = false, lesso
   useEffect(()=>{
     if(!recording)return;
     const requestLock=async()=>{
-      try{if("wakeLock" in navigator&&!wakeLockRef.current)wakeLockRef.current=await navigator.wakeLock.request("screen");}catch{/* Screen wake lock is optional on this device. */}
+      try{const wakeNavigator=navigator as Navigator&{wakeLock?:{request:(type:"screen")=>Promise<{release:()=>Promise<void>}>}};if(wakeNavigator.wakeLock&&!wakeLockRef.current)wakeLockRef.current=await wakeNavigator.wakeLock.request("screen");}catch{/* Screen wake lock is optional on this device. */}
     };
     void requestLock();
     const onVisible=()=>{if(document.visibilityState==="visible"&&recording)void requestLock();};
