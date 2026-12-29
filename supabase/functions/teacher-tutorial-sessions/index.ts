@@ -193,7 +193,7 @@ Deno.serve(async (req: Request) => {
       const { data: account, error: accountError } = await admin.from("mc_clinic_accounts").select("account_role,academic_level").eq("clinic_id", identity.clinic_id).maybeSingle();
       if (accountError) throw accountError;
       if (account?.account_role === "teacher") {
-        const teacher = await teacherContext();
+        const teacher = await teacherContext(false);
         const { data: sessions, error } = await admin.from("mc_teacher_tutorial_sessions")
           .select("id,title,topic,academic_level,starts_at,ends_at,amount_minor,coin_price,currency_code,country_code,payment_status,session_status,teacher_display_name,teacher_clinic_id,attribution_label,recording_status,access_mode,public_link_slug,recording_youtube_video_id,recording_drive_file_id,comments_mode")
           .eq("teacher_user_id", user.id).order("starts_at", { ascending: false }).limit(100);
@@ -434,7 +434,7 @@ Deno.serve(async (req: Request) => {
       return json({ ok: true, status: approved ? "approved" : "rejected" });
     }
 
-    if (action === "request_level") return json({ error: "Teacher teaching levels have been replaced by the four-stage teacher progression." }, 410);
+    if (action === "request_level") return json({ error: "Teacher teaching levels have been replaced by the four-rank teacher progression." }, 410);
 
     if (action === "create_session") {
       const teacher = await teacherContext();
