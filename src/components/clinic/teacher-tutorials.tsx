@@ -28,7 +28,7 @@ const localDateTime = () => {
 export function TeacherTutorialsScreen() {
   const me = useClinic((state) => state.me());
   const [tab, setTab] = useState<"schedule" | "classes" | "studio" | "invited" | "guide">(me?.role === "student" || me?.role === "parent" ? "invited" : "schedule");
-  const [teacher, setTeacher] = useState<{ clinicId: string; fullName: string; level: number } | null>(null);
+  const [teacher, setTeacher] = useState<{ clinicId: string; fullName: string; stage: number } | null>(null);
   const [enabled, setEnabled] = useState(false);
   const [livekitReady, setLivekitReady] = useState(false);
   const [feeMinor, setFeeMinor] = useState<number | null>(null);
@@ -51,8 +51,7 @@ export function TeacherTutorialsScreen() {
   const [accessMode, setAccessMode] = useState<"public" | "private">("public");
   const [studentIds, setStudentIds] = useState("");
   const [selectedSession, setSelectedSession] = useState("");
-  const [requestedLevel, setRequestedLevel] = useState("2");
-  const [levelReason, setLevelReason] = useState("");
+  const [studentGroupLevel, setStudentGroupLevel] = useState("2");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const [publicClassUpcoming, setPublicClassUpcoming] = useState(false);
@@ -274,7 +273,7 @@ export function TeacherTutorialsScreen() {
     setBusy(true); setMessage("");
     try {
       const result = await invoke("create_session", {
-        title, topic, academic_level: teacher?.level, coin_price: Number(coinPrice),
+        title, topic, academic_level: Number(studentGroupLevel), coin_price: Number(coinPrice),
         starts_at: new Date(startsAt).toISOString(), ownership_agreed: ownershipAgreed, access_mode: accessMode, currency_code: currencyCode, country_code: "NG",
         return_url: window.location.origin + window.location.pathname,
       });
@@ -384,16 +383,6 @@ export function TeacherTutorialsScreen() {
     finally { setBusy(false); }
   };
 
-  const requestLevel = async () => {
-    setBusy(true); setMessage("");
-    try {
-      await invoke("request_level", { requested_level: Number(requestedLevel), reason: levelReason });
-      setMessage("Your request has been sent for Customer Care/Director review. You cannot teach the additional level until it is approved.");
-      setLevelReason("");
-    } catch (error) { setMessage(error instanceof Error ? error.message : "Level request could not be submitted."); }
-    finally { setBusy(false); }
-  };
-
   const selectedCurrency = currencies.find((item) => item.currency_code === currencyCode);
   const feeText = feeMinor == null || !selectedCurrency ? "Price not configured" : new Intl.NumberFormat(undefined, { style: "currency", currency: currencyCode, minimumFractionDigits: selectedCurrency.minor_unit, maximumFractionDigits: selectedCurrency.minor_unit }).format(feeMinor / Math.pow(10, selectedCurrency.minor_unit));
   const formatMinor = (amount: number | null | undefined, code: string) => { const unit = currencies.find((item) => item.currency_code === code)?.minor_unit ?? 2; try { return new Intl.NumberFormat(undefined, { style: "currency", currency: code, minimumFractionDigits: unit, maximumFractionDigits: unit }).format(Number(amount ?? 0) / Math.pow(10, unit)); } catch { return code + " " + (Number(amount ?? 0) / Math.pow(10, unit)).toFixed(unit); } };
@@ -409,7 +398,7 @@ export function TeacherTutorialsScreen() {
     {isTeacher && tab === "schedule" ? <Card>
       <p className="font-semibold">Schedule a 60-minute live tutorial</p>
       {!livekitReady ? <p className="mt-3 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">LiveKit server credentials are not available to the tutorial service yet. The Director should check the three LIVEKIT Edge Function Secrets.</p> : !enabled ? <p className="mt-3 rounded-xl bg-mist p-3 text-sm">Teacher-organised tutorials are currently paused by the Global Director.</p> : !teacher ? <p className="mt-3 text-sm text-muted">Checking your teacher approval…</p> : <>
-        <p className="mt-2 rounded-xl bg-mist p-3 text-sm">Approved teaching level: <strong>{levelLabel(teacher.level)}</strong>. This session is exactly 60 minutes. You may choose to start immediately or schedule any future time.</p>
+        <p className="mt-2 rounded-xl bg-mist p-3 text-sm">Teacher · Stage {teacher.stage}. This session is exactly 60 minutes. Choose the student group for this tutorial below.</p><label className="mt-3 block text-sm font-semibold">Student group for this tutorial<select className="mt-1 w-full rounded-xl border border-line bg-card p-3 text-sm" value={studentGroupLevel} onChange={(event) => setStudentGroupLevel(event.target.value)}><option value="1">Primary School</option><option value="2">JSS 1–3</option><option value="3">SS 1–3</option></select></label>
         <label className="mt-3 block text-sm font-semibold">Class title<Field className="mt-1" value={title} onChange={(event) => setTitle(event.target.value)} placeholder="e.g. Algebra revision live class"/></label>
         <label className="mt-3 block text-sm font-semibold">Topic<Field className="mt-1" value={topic} onChange={(event) => setTopic(event.target.value)} placeholder="Enter the topic you are approved and competent to teach"/></label>
         <label className="mt-3 block text-sm font-semibold">Start date and time<Field className="mt-1" type="datetime-local" value={startsAt} onChange={(event) => setStartsAt(event.target.value)}/></label>
@@ -526,10 +515,8 @@ export function TeacherTutorialsScreen() {
     {activeClass ? <LiveTutorialClassroom sessionId={activeClass.id} title={activeClass.title} isTeacher={activeClass.isTeacher} onLeave={() => { setActiveClass(null); void refresh(); }}/> : null}
 
     {isTeacher && tab === "guide" ? <Card>
-      <p className="font-semibold">Teaching level extension request</p><p className="mt-1 text-xs text-muted">You may teach only your one approved level. Submit a request through Customer Care if you want approval for another level.</p>
-      <label className="mt-3 block text-sm font-semibold">Requested level<select className="mt-1 w-full rounded-xl border border-line bg-card p-3 text-sm" value={requestedLevel} onChange={(event) => setRequestedLevel(event.target.value)}><option value="1">Primary School</option><option value="2">JSS 1–3</option><option value="3">SS 1–3</option></select></label>
-      <label className="mt-3 block text-sm font-semibold">Reason<Area className="mt-1" rows={3} value={levelReason} onChange={(event) => setLevelReason(event.target.value)} placeholder="Explain your qualifications and experience for the additional level."/></label>
-      <Btn className="mt-2 w-full" disabled={busy || !levelReason.trim() || Number(requestedLevel)===teacher?.level} onClick={() => void requestLevel()}>Send level request to Customer Care</Btn>
+      <p className="font-semibold">Teacher progression</p>
+      <p className="mt-1 text-sm text-muted">Teacher · Stage {teacher?.stage ?? 1}. Stage 4 approval unlocks difficult-question work and teacher-led tutorials. The class group selected when scheduling is the student audience, not a teacher level.</p>
       <div className="mt-4 border-t border-line pt-3 text-sm leading-6"><p className="font-semibold">Third-party tutorial notice</p><p className="text-muted">“This is a third-party lesson/tutorial. The official Mathematics Clinic lessons are the lessons produced by Mathematics Clinic and available inside the Mathematics Clinic app.” Students must acknowledge this notice before joining. Your full name, MCT ID and Mathematics Clinic Teacher attribution remain attached to the class and its recordings.</p></div>
     </Card> : null}
     {(isStudent || isParent) && tab === "guide" ? <Card><p className="font-semibold">{isParent ? "Parent/guardian tutorial approval" : "About invited tutorials"}</p><p className="mt-2 text-sm leading-6 text-muted">{isParent ? "Review the teacher identity, class topic and third-party disclaimer for each linked child. Your acknowledgment is required before a linked child can join." : "These are teacher-led third-party tutorials, not official Mathematics Clinic lessons. Read and accept the disclaimer before joining. Your parent/guardian should be aware of your participation. You can join only during the scheduled 60-minute class window."}</p></Card> : null}
