@@ -15,11 +15,22 @@ alter table public.mc_lesson_video_upload_jobs
   add constraint mc_lesson_video_upload_jobs_source_check
   check (
     (storage_backend='google_drive' and source_path is null
-      and ((status='staging' and drive_upload_url is not null)
-        or (status<>'staging' and drive_file_id is not null)))
+      and (status='staging' or drive_file_id is not null))
     or (storage_backend='supabase' and source_path is not null)
   );
 
 create index if not exists mc_lesson_video_upload_jobs_drive_file_idx
   on public.mc_lesson_video_upload_jobs(drive_file_id)
   where drive_file_id is not null;
+
+-- Keep resumable Drive session URLs server-only; they are bearer capabilities.
+create table if not exists public.mc_lesson_video_drive_sessions (
+  job_id uuid primary key references public.mc_lesson_video_upload_jobs(id) on delete cascade,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  upload_url text not null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+alter table public.mc_lesson_video_drive_sessions enable row level security;
+revoke all on public.mc_lesson_video_drive_sessions from anon, authenticated;
+grant all on public.mc_lesson_video_drive_sessions to service_role;
