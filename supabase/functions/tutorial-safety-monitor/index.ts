@@ -88,6 +88,7 @@ Deno.serve(async (req: Request) => {
       const excerpt = clean(finding.transcript_excerpt || "", 500);
       const { data: report, error: insertError } = await admin.from("mc_tutorial_safety_reports").insert({
         session_id: session.id, teacher_user_id: session.teacher_user_id, reported_by_user_id: auth.user.id,
+        tutorial_title: clean(session.title, 120), tutorial_topic: clean(session.topic, 180), teacher_clinic_id: clean(session.teacher_clinic_id, 32),
         elapsed_ms: elapsedMs, occurred_at: occurredAt, category,
         confidence: Math.min(1, Math.max(0, Number(finding.confidence) || 0)),
         summary, transcript_excerpt: excerpt, model_name: model,
@@ -116,7 +117,7 @@ Deno.serve(async (req: Request) => {
   if (staffError || !staff) return reply({ error: "Global Director access is required to view or review safety reports." }, 403);
   if (action === "admin_list") {
     const { data, error } = await admin.from("mc_tutorial_safety_reports")
-      .select("id,session_id,teacher_user_id,elapsed_ms,occurred_at,category,confidence,summary,transcript_excerpt,model_name,review_status,review_note,reviewed_at")
+      .select("id,session_id,teacher_user_id,teacher_clinic_id,tutorial_title,tutorial_topic,elapsed_ms,occurred_at,category,confidence,summary,transcript_excerpt,model_name,review_status,review_note,reviewed_at")
       .order("created_at", { ascending: false }).limit(100);
     if (error) return reply({ error: "Safety reports could not be loaded." }, 503);
     return reply({ ok: true, reports: (data ?? []).map((row) => ({ ...row, lesson_timestamp: mmss(Number(row.elapsed_ms)) })) });
