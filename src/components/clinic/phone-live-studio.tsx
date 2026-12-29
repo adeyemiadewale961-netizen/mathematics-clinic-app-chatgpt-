@@ -121,6 +121,10 @@ export function PhoneLiveStudio({ isDirector = false, teacherMode = false, lesso
   const overlayRef = useRef({ logoPosition, ticker, tickerOn, adOn, adKind, musicOn, programmeMode, silenceSeconds, logoMotionOn, brandTextOn, topicText, brandMotionOn, tickerMotionOn, motionSpeed, motionStyle, silenceCardOn, silenceMessage, silenceSubtext, chromaOn, chromaColor, chromaTolerance, chromaSoftness });
   useEffect(()=>{lessonOverlayRef.current={topicTitle,subtopicTitle,questions:lessonQuestions};},[topicTitle,subtopicTitle,lessonQuestions]);
   useEffect(()=>{
+    const image=new Image();image.onload=()=>{logoRef.current=image;};image.src="/brand/logo.jpg";
+    return()=>{if(logoRef.current===image)logoRef.current=null;};
+  },[]);
+  useEffect(()=>{
     let active=true;
     if(!supabase||!lessonUnitId){setLessonQuestions([]);return;}
     void (async()=>{
