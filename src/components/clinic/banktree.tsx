@@ -745,9 +745,11 @@ type LessonUnit = {
   id: string; topic_id: string; unit_type: "introduction" | "lesson"; lesson_number: number | null;
   title: string; youtube_video_id: string | null; video_url: string | null; audio_path: string | null;
   classwork_title: string; classwork_content: string; sort_order: number; is_published: boolean; audio_position?: "before"|"after";
+  caption?: string | null; audience_roles?: string[] | null; academic_levels?: number[] | null; content_kind?: "lesson" | "classwork";
 };
 function LessonUnitsPanel({topicId,topicTitle,canEdit,canUnlockSolutions}:{topicId:string;topicTitle:string;canEdit:boolean;canUnlockSolutions:boolean}) {
   const push=useClinic(s=>s.push);
+  const me=useClinic(s=>s.me());
   const [units,setUnits]=useState<LessonUnit[]>([]);
   const [selected,setSelected]=useState<LessonUnit|null>(null);
   const [watchCounts,setWatchCounts]=useState<Record<string,number>>({});
@@ -763,6 +765,16 @@ function LessonUnitsPanel({topicId,topicTitle,canEdit,canUnlockSolutions}:{topic
   const [title,setTitle]=useState("Introduction");
   const [youtube,setYoutube]=useState("");
   const [video,setVideo]=useState("");
+  const [videoFile,setVideoFile]=useState<File|null>(null);
+  const [videoRecording,setVideoRecording]=useState(false);
+  const videoRecorder=useRef<MediaRecorder|null>(null);
+  const videoStream=useRef<MediaStream|null>(null);
+  const videoChunks=useRef<Blob[]>([]);
+  const [caption,setCaption]=useState("");
+  const [audienceRoles,setAudienceRoles]=useState<string[]>(["student","parent","teacher"]);
+  const [academicLevels,setAcademicLevels]=useState<number[]>([1,2,3]);
+  const [contentKind,setContentKind]=useState<"lesson"|"classwork">("lesson");
+  const [geminiBusy,setGeminiBusy]=useState(false);
   const [classworkTitle,setClassworkTitle]=useState("Try This");
   const [classwork,setClasswork]=useState("");
   const [audio,setAudio]=useState<File|null>(null);
@@ -814,6 +826,11 @@ function LessonUnitsPanel({topicId,topicTitle,canEdit,canUnlockSolutions}:{topic
     setSelected(unit);setKind(unit.unit_type);setNumber(String(unit.lesson_number||1));setTitle(unit.title);
     setYoutube(unit.youtube_video_id||"");setVideo(unit.video_url||"");setClassworkTitle(unit.classwork_title||"Try This");setClasswork(unit.classwork_content||"");
     setAudio(null);
+    setVideoFile(null);
+    setCaption(unit.caption||"");
+    setAudienceRoles(unit.audience_roles||["student","parent","teacher"]);
+    setAcademicLevels(unit.academic_levels||[1,2,3]);
+    setContentKind(unit.content_kind||"lesson");
     setAudioPosition(unit.audio_position==="before"?"before":"after");
   };
   const swipeUnit=(direction:number)=>{
@@ -826,7 +843,7 @@ function LessonUnitsPanel({topicId,topicTitle,canEdit,canUnlockSolutions}:{topic
   const reset=()=>{
     setSelected(null);setKind("lesson");setNumber(String(Math.max(0,...units.map(x=>x.lesson_number||0))+1));
     setTitle("Lesson "+(Math.max(0,...units.map(x=>x.lesson_number||0))+1));setYoutube("");setVideo("");
-    setClassworkTitle("Try This");setClasswork("");setAudio(null);setAudioPosition("after");
+    setClassworkTitle("Try This");setClasswork("");setAudio(null);setVideoFile(null);setCaption("");setAudienceRoles(["student","parent","teacher"]);setAcademicLevels([1,2,3]);setContentKind("lesson");setAudioPosition("after");
   };
   const save=async()=>{
     if(!supabase)return;
@@ -841,16 +858,34 @@ function LessonUnitsPanel({topicId,topicTitle,canEdit,canUnlockSolutions}:{topic
         const uploaded=await supabase.storage.from("mc-lesson-audio").upload(audioPath,audio,{upsert:false,contentType:audio.type||"audio/mpeg"});
         if(uploaded.error)throw uploaded.error;
       }
+      let youtubeId=embedId(youtube);
+      if(videoFile){
+        if(!navigator.onLine)throw new Error("Your recording is ready, but uploading needs an internet connection. Keep this lesson open and tap Save lesson when you are back online.");
+        const {data:session,error:sessionError}=await supabase.functions.invoke("clinic-youtube-live",{body:{action:"upload_start",title:title.trim()||topicTitle,description:caption.trim(),tags:["Mathematics Clinic",topicTitle],privacy_status:"unlisted",mime_type:videoFile.type||"video/webm",size:videoFile.size}});
+        if(sessionError)throw sessionError;
+        if(session?.error)throw new Error(String(session.error));
+        const uploadUrl=String(session?.upload_url||"");const accessToken=String(session?.access_token||"");
+        if(!uploadUrl||!accessToken)throw new Error("YouTube did not return a complete upload session.");
+        const uploadedId=await new Promise<string>((resolve,reject)=>{
+          const xhr=new XMLHttpRequest();xhr.open("PUT",uploadUrl,true);xhr.setRequestHeader("Authorization","Bearer "+accessToken);xhr.setRequestHeader("Content-Type",videoFile.type||"application/octet-stream");
+          xhr.onerror=()=>reject(new Error("The video upload was interrupted. Your lesson details are still on this screen; try again."));
+          xhr.onload=()=>{if(xhr.status!==200&&xhr.status!==201){reject(new Error("YouTube upload failed ("+xhr.status+")."));return;}try{const result=JSON.parse(xhr.responseText);if(!result.id)throw new Error("YouTube did not return a video ID.");resolve(String(result.id));}catch(e){reject(e);}};
+          xhr.send(videoFile);
+        });
+        youtubeId=uploadedId;
+      }
+      if(!audienceRoles.length)throw new Error("Choose at least one audience.");
+      if(!academicLevels.length)throw new Error("Choose at least one academic level.");
       const unitType=kind;
       const lessonNo=unitType==="lesson"?Number(number):null;
       if(unitType==="lesson"&&(!Number.isInteger(lessonNo)||!lessonNo||lessonNo<1))throw new Error("Enter a valid lesson number.");
-      const payload={topic_id:topicId,unit_type:unitType,lesson_number:lessonNo,title:title.trim()||(unitType==="introduction"?"Introduction":"Lesson "+lessonNo),youtube_video_id:youtube.trim()||null,video_url:video.trim()||null,audio_path:audioPath,audio_position:audioPosition,classwork_title:classworkTitle.trim()||"Try This",classwork_content:classwork,sort_order:unitType==="introduction"?0:(lessonNo||1)*100,created_by:auth.user.id};
+      const payload={topic_id:topicId,unit_type:unitType,lesson_number:lessonNo,title:title.trim()||(unitType==="introduction"?"Introduction":"Lesson "+lessonNo),youtube_video_id:youtubeId||null,video_url:video.trim()||null,audio_path:audioPath,audio_position:audioPosition,classwork_title:classworkTitle.trim()||"Try This",classwork_content:classwork,caption:caption.trim(),audience_roles:audienceRoles,academic_levels:academicLevels,content_kind:contentKind,sort_order:unitType==="introduction"?0:(lessonNo||1)*100,created_by:auth.user.id};
       const existingId=selected?.id&&!selected.id.startsWith("virtual:")?selected.id:null;
       const result=existingId
         ? await supabase.from("mc_lesson_units").update(payload).eq("id",existingId).select("*").single()
         : await supabase.from("mc_lesson_units").insert(payload).select("*").single();
       if(result.error)throw result.error;
-      await load();setSelected(result.data as LessonUnit);setMessage("Lesson content saved. Publish it when ready.");setAudio(null);
+      await load();setSelected(result.data as LessonUnit);setMessage(videoFile?"Video uploaded and lesson content saved. Publish it when ready.":"Lesson content saved. Publish it when ready.");setAudio(null);setVideoFile(null);setYoutube(youtubeId||"");
     }catch(e){setError(e instanceof Error?e.message:"Could not save lesson.");}
     finally{setBusy(false);}
   };
@@ -869,6 +904,28 @@ function LessonUnitsPanel({topicId,topicTitle,canEdit,canUnlockSolutions}:{topic
     setBusy(false);
   };
   const embedId=(value:string)=>/^[A-Za-z0-9_-]{11}$/.test(value.trim())?value.trim():value.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?v=|embed\/|shorts\/))([A-Za-z0-9_-]{11})/)?.[1]||"";
+  const startVideoRecording=async()=>{
+    if(!navigator.mediaDevices?.getUserMedia||typeof MediaRecorder==="undefined"){setError("Video recording is not supported by this browser.");return;}
+    try{
+      const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:"environment"},audio:true});
+      videoStream.current=stream;videoChunks.current=[];
+      const mime=["video/webm;codecs=vp9,opus","video/webm;codecs=vp8,opus","video/webm"].find(type=>MediaRecorder.isTypeSupported(type));
+      const recorder=new MediaRecorder(stream,mime?{mimeType:mime}:undefined);videoRecorder.current=recorder;
+      recorder.ondataavailable=e=>{if(e.data.size)videoChunks.current.push(e.data);};
+      recorder.onstop=()=>{const blob=new Blob(videoChunks.current,{type:recorder.mimeType||"video/webm"});setVideoFile(new File([blob],"clinic-lesson-"+Date.now()+".webm",{type:blob.type}));stream.getTracks().forEach(track=>track.stop());videoStream.current=null;videoRecorder.current=null;setVideoRecording(false);setMessage("Video recorded on this device. Add or generate its caption, then upload when ready.");};
+      recorder.start(1000);setVideoRecording(true);setError("");setMessage("Recording lesson video…");
+    }catch(e){setError(e instanceof Error?e.message:"Camera or microphone permission was not granted.");}
+  };
+  const stopVideoRecording=()=>{if(videoRecorder.current&&videoRecorder.current.state!=="inactive")videoRecorder.current.stop();};
+  const generateCaption=async()=>{
+    if(!supabase||geminiBusy)return;setGeminiBusy(true);setError("");setMessage("Gemini is preparing a caption…");
+    try{
+      const {data,error}=await supabase.functions.invoke("clinic-gemini",{body:{prompt:"Write a clear, student-friendly caption for this Mathematics Clinic lesson. Include a concise summary and what learners should focus on. Do not invent facts. Lesson title: "+title+". Topic: "+topicTitle+". Content type: "+contentKind+". Existing notes: "+caption,systemInstruction:"You are the Mathematics Clinic educational caption editor. Return only the caption text, not JSON."}});
+      if(error)throw error;if(data?.error)throw new Error(String(data.error));
+      const generated=String(data?.text||"").trim();if(!generated)throw new Error("Gemini returned an empty caption.");setCaption(generated);setMessage("Gemini caption ready. Review or edit it before uploading.");
+    }catch(e){setError(e instanceof Error?e.message:"Gemini could not generate the caption.");}
+    finally{setGeminiBusy(false);}
+  };
   const startVoiceNote=async()=>{
     if(!navigator.mediaDevices?.getUserMedia||typeof MediaRecorder==="undefined"){setError("Voice recording is not supported by this browser.");return;}
     try{
@@ -889,7 +946,7 @@ function LessonUnitsPanel({topicId,topicTitle,canEdit,canUnlockSolutions}:{topic
     }catch(error){setError(error instanceof Error?error.message:"Microphone access was not granted.");}
   };
   const stopVoiceNote=()=>{if(mediaRecorder.current&&mediaRecorder.current.state!=="inactive")mediaRecorder.current.stop();};
-  useEffect(()=>()=>{if(mediaRecorder.current&&mediaRecorder.current.state!=="inactive")mediaRecorder.current.stop();recordingStream.current?.getTracks().forEach(track=>track.stop());},[]);
+  useEffect(()=>()=>{if(mediaRecorder.current&&mediaRecorder.current.state!=="inactive")mediaRecorder.current.stop();recordingStream.current?.getTracks().forEach(track=>track.stop());if(videoRecorder.current&&videoRecorder.current.state!=="inactive")videoRecorder.current.stop();videoStream.current?.getTracks().forEach(track=>track.stop());},[]);
   const shareLesson=async()=>{
     const url=window.location.href;
     const data={title:selected?.title||topicTitle,text:"Mathematics Clinic lesson: "+(selected?.title||topicTitle),url};
@@ -952,6 +1009,21 @@ function LessonUnitsPanel({topicId,topicTitle,canEdit,canUnlockSolutions}:{topic
         {kind==="lesson"?<label className="text-xs text-muted">Lesson number<input className="mt-1 w-full rounded-lg border border-line bg-card p-2 text-sm" type="number" min="1" value={number} onChange={e=>setNumber(e.target.value)}/></label>:null}
         <label className="text-xs text-muted sm:col-span-2">Display title<input className="mt-1 w-full rounded-lg border border-line bg-card p-2 text-sm" value={title} onChange={e=>setTitle(e.target.value)}/></label>
         <label className="text-xs text-muted sm:col-span-2">YouTube video URL or ID<input className="mt-1 w-full rounded-lg border border-line bg-card p-2 text-sm" value={youtube} onChange={e=>setYoutube(e.target.value)} placeholder="Paste the video already uploaded to your channel"/></label>
+        <div className="sm:col-span-2 rounded-xl border border-clinic/30 p-3">
+          <p className="text-sm font-semibold">Record directly from this lesson</p>
+          <p className="mt-1 text-xs text-muted">Record offline with your phone camera and microphone. The recording stays on this screen until you upload it.</p>
+          <div className="mt-2 flex flex-wrap gap-2">{videoRecording?<Btn tone="miss" onClick={stopVideoRecording}>Stop video recording</Btn>:<Btn disabled={busy} onClick={()=>void startVideoRecording()}>Record video now</Btn>}<label className="inline-flex min-h-10 items-center rounded-xl border border-line px-3 text-xs font-semibold">Choose video<input className="sr-only" type="file" accept="video/*" onChange={e=>setVideoFile(e.target.files?.[0]||null)}/></label>{videoFile?<Btn tone="ghost" onClick={()=>setVideoFile(null)}>Remove video</Btn>:null}</div>
+          {videoFile?<p className="mt-2 text-xs text-clinic">{videoFile.name} · {(videoFile.size/1048576).toFixed(1)} MB · ready to upload</p>:null}
+        </div>
+        <label className="text-xs text-muted sm:col-span-2">Caption (shown with the video)<textarea className="mt-1 min-h-24 w-full rounded-lg border border-line bg-card p-3 text-sm" value={caption} onChange={e=>setCaption(e.target.value)} placeholder="Write a caption or generate one with Gemini."/></label>
+        <div className="sm:col-span-2"><Btn tone="ghost" disabled={geminiBusy||busy} onClick={()=>void generateCaption()}>{geminiBusy?"Gemini is writing…":"✨ Generate caption with Google Gemini"}</Btn></div>
+        <div className="sm:col-span-2 rounded-xl border border-line p-3">
+          <p className="text-sm font-semibold">Who should see this lesson?</p>
+          <div className="mt-2 flex flex-wrap gap-3 text-sm">{[{id:"student",label:"Students"},{id:"parent",label:"Parents"},{id:"teacher",label:"Teachers"}].map(item=><label key={item.id} className="flex items-center gap-2"><input type="checkbox" checked={audienceRoles.includes(item.id)} onChange={e=>setAudienceRoles(old=>e.target.checked?[...old,item.id]:old.filter(x=>x!==item.id))}/>{item.label}</label>)}</div>
+          <p className="mt-3 text-sm font-semibold">Academic levels</p>
+          <div className="mt-2 flex flex-wrap gap-3 text-sm">{[1,2,3].map(n=><label key={n} className="flex items-center gap-2"><input type="checkbox" checked={academicLevels.includes(n)} onChange={e=>setAcademicLevels(old=>e.target.checked?[...old,n]:old.filter(x=>x!==n))}/>Level {n}</label>)}</div>
+          <label className="mt-3 block text-xs text-muted">Content classification<select className="mt-1 w-full rounded-lg border border-line bg-card p-2 text-sm" value={contentKind} onChange={e=>setContentKind(e.target.value as "lesson"|"classwork")}><option value="lesson">Normal lesson</option><option value="classwork">Classwork</option></select></label>
+        </div>
         <label className="text-xs text-muted sm:col-span-2">Or direct video URL<input className="mt-1 w-full rounded-lg border border-line bg-card p-2 text-sm" value={video} onChange={e=>setVideo(e.target.value)} placeholder="Optional MP4 URL"/></label>
         <label className="text-xs text-muted sm:col-span-2">Audio attachment position<select className="mt-1 w-full rounded-lg border border-line bg-card p-2 text-sm" value={audioPosition} onChange={e=>setAudioPosition(e.target.value as "before"|"after")}><option value="before">Before the video</option><option value="after">After the video</option></select></label>
         <label className="text-xs text-muted sm:col-span-2">Audio attachment (MP3, M4A, WAV, OGG, AAC)<input className="mt-1 block w-full text-sm" type="file" accept="audio/*" onChange={e=>setAudio(e.target.files?.[0]||null)}/></label>
