@@ -18,6 +18,108 @@ const youtubeId = (value: string) => {
 };
 const publishedDate = (value: string | null) => value ? new Date(value).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" }) : "Date unavailable";
 
+
+type LessonUnitUpload={id:string;title:string;unit_type:"introduction"|"lesson";lesson_number:number|null;topic_id:string;youtube_video_id:string|null};
+type LessonUploadJob={id:string;title:string;status:string;progress_percent:number;youtube_video_id:string|null;last_error:string|null;scheduled_at:string;drive_file_name:string|null;drive_uploaded_bytes:number;drive_file_id:string|null;total_bytes:number;original_file_name:string|null};
+function LessonVideoDriveUploader(){
+  const [units,setUnits]=useState<LessonUnitUpload[]>([]);
+  const [jobs,setJobs]=useState<LessonUploadJob[]>([]);
+  const [unitId,setUnitId]=useState("");
+  const [title,setTitle]=useState("");
+  const [caption,setCaption]=useState("");
+  const [file,setFile]=useState<File|null>(null);
+  const [scheduledAt,setScheduledAt]=useState("");
+  const [busy,setBusy]=useState(false);
+  const [notice,setNotice]=useState("");
+  const [progress,setProgress]=useState(0);
+  const [activeJob,setActiveJob]=useState("");
+  const refresh=useCallback(async()=>{
+    if(!supabase)return;
+    const [unitResult,jobResult]=await Promise.all([
+      supabase.from("mc_lesson_units").select("id,title,unit_type,lesson_number,topic_id,youtube_video_id").order("sort_order"),
+      supabase.from("mc_lesson_video_upload_jobs").select("id,title,status,progress_percent,youtube_video_id,last_error,scheduled_at,drive_file_name,drive_uploaded_bytes,drive_file_id,total_bytes,original_file_name").order("created_at",{ascending:false}).limit(20)
+    ]);
+    if(unitResult.error)throw unitResult.error;if(jobResult.error)throw jobResult.error;
+    setUnits((unitResult.data??[]) as LessonUnitUpload[]);
+    setJobs((jobResult.data??[]) as LessonUploadJob[]);
+  },[]);
+  useEffect(()=>{void refresh().catch(e=>setNotice(e.message||"Lesson upload queue could not load."));},[refresh]);
+  useEffect(()=>{
+    if(!busy)return;
+    const timer=window.setInterval(()=>{void refresh().catch(()=>undefined);},5000);
+    return()=>window.clearInterval(timer);
+  },[busy,refresh]);
+  const transfer=async(jobId:string,initialOffset:number,selectedFile:File)=>{
+    if(!supabase)throw new Error("Secure Mathematics Clinic connection is unavailable.");
+    let offset=initialOffset;
+    const chunkSize=4*1024*1024;
+    while(offset<selectedFile.size){
+      const chunk=selectedFile.slice(offset,Math.min(offset+chunkSize,selectedFile.size));
+      const form=new FormData();form.set("action","upload_lesson_video_chunk");form.set("job_id",jobId);form.set("offset",String(offset));form.set("total",String(selectedFile.size));form.set("file",chunk,selectedFile.name);
+      const {data,error}=await supabase.functions.invoke("clinic-drive-media",{body:form});
+      if(error)throw new Error(error.message||"Google Drive upload was interrupted.");
+      if(data?.error){if(Number.isSafeInteger(data.next_offset))offset=Number(data.next_offset);throw new Error(String(data.error));}
+      offset=Number(data?.next_offset??selectedFile.size);
+      setProgress(Math.min(100,Math.round(offset/selectedFile.size*100)));
+    }
+    await refresh();
+    setNotice("Video safely staged in Google Drive. The scheduled YouTube worker will transfer it and remove the temporary Drive copy only after successful lesson linking.");
+  };
+  const begin=async()=>{
+    if(!supabase||!file||!unitId||title.trim().length<3){setNotice("Choose an empty lesson, a video file and a title.");return;}
+    setBusy(true);setProgress(0);setNotice("Creating a temporary Google Drive upload…");
+    try{
+      const form=new FormData();form.set("action","start_lesson_video_upload");form.set("lesson_unit_id",unitId);form.set("title",title.trim());form.set("caption",caption);form.set("mime_type",file.type||"video/mp4");form.set("total_bytes",String(file.size));form.set("original_file_name",file.name);form.set("tags","Mathematics Clinic, Mathematics, Lesson");
+      if(scheduledAt)form.set("scheduled_at",new Date(scheduledAt).toISOString());
+      const {data,error}=await supabase.functions.invoke("clinic-drive-media",{body:form});
+      if(error)throw new Error(error.message||"Google Drive could not start the upload.");
+      if(data?.error)throw new Error(String(data.error));
+      setActiveJob(String(data.job_id));
+      await transfer(String(data.job_id),0,file);
+      setFile(null);setTitle("");setCaption("");
+    }catch(e){await refresh().catch(()=>undefined);setNotice(e instanceof Error?e.message:"Lesson video staging failed. The temporary Drive upload remains available for retry.");}
+    finally{setBusy(false);}
+  };
+  const retryJob=async(job:LessonUploadJob)=>{
+    if(!supabase||!job.drive_file_id)return;
+    setBusy(true);setNotice("Re-queuing the retained Google Drive lesson video…");
+    try{
+      const form=new FormData();form.set("action","retry_lesson_video_youtube_upload");form.set("job_id",job.id);
+      const {data,error}=await supabase.functions.invoke("clinic-drive-media",{body:form});
+      if(error)throw new Error(error.message||"The retained Drive video could not be re-queued.");
+      if(data?.error)throw new Error(String(data.error));
+      await refresh();setNotice("The retained Drive video has been re-queued for YouTube.");
+    }catch(e){setNotice(e instanceof Error?e.message:"The lesson upload could not be re-queued.");}
+    finally{setBusy(false);}
+  };
+  const resume=async(job:LessonUploadJob)=>{
+    if(!file){setNotice("Select the same original video file to resume this Drive upload.");return;}
+    if(file.size!==Number(job.total_bytes)||file.name!==job.original_file_name){setNotice("Choose the exact same original video file and filename to resume this upload.");return;}
+    setBusy(true);setActiveJob(job.id);setNotice("Resuming the saved Google Drive upload…");
+    try{await transfer(job.id,Number(job.drive_uploaded_bytes)||0,file);}
+    catch(e){await refresh().catch(()=>undefined);setNotice(e instanceof Error?e.message:"Drive upload could not resume.");}
+    finally{setBusy(false);}
+  };
+  const available=units.filter(unit=>!unit.youtube_video_id);
+  return <Card>
+    <h4 className="font-semibold">Lesson video · Google Drive to YouTube</h4>
+    <p className="mt-1 text-xs text-muted">Videos are staged temporarily in Google Drive. Supabase stores only upload details and progress. After YouTube confirms the upload and the lesson is linked, the temporary Drive video is deleted automatically.</p>
+    <label className="mt-3 block text-xs font-semibold">Lesson unit<select className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-3 text-sm" value={unitId} onChange={e=>setUnitId(e.target.value)}><option value="">Choose an empty lesson</option>{available.map(unit=><option key={unit.id} value={unit.id}>{unit.title} · {unit.unit_type==="introduction"?"Introduction":"Lesson "+unit.lesson_number}</option>)}</select></label>
+    <label className="mt-2 block text-xs font-semibold">Video title<input className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-3 text-sm" value={title} onChange={e=>setTitle(e.target.value)} placeholder="Lesson title"/></label>
+    <label className="mt-2 block text-xs font-semibold">Description / caption<textarea className="mt-1 w-full rounded-xl border border-line bg-card p-3 text-sm" rows={2} value={caption} onChange={e=>setCaption(e.target.value)} placeholder="Optional lesson description"/></label>
+    <label className="mt-2 block text-xs font-semibold">Choose lesson video<input className="mt-1 block w-full text-sm" type="file" accept="video/mp4,video/webm,video/quicktime" disabled={busy} onChange={e=>setFile(e.target.files?.[0]??null)}/></label>
+    {file?<p className="mt-1 text-xs text-muted">{file.name} · {(file.size/1048576).toFixed(1)} MB</p>:null}
+    <label className="mt-2 block text-xs font-semibold">YouTube upload time (Nigeria time; leave blank for now)<input className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-3 text-sm" type="datetime-local" value={scheduledAt} onChange={e=>setScheduledAt(e.target.value)}/></label>
+    <Btn className="mt-3 w-full" disabled={busy||!file||!unitId||title.trim().length<3} onClick={()=>void begin()}>{busy?"Uploading to temporary Google Drive…":"Stage video in Google Drive & queue YouTube upload"}</Btn>
+    {busy?<div className="mt-2 h-2 overflow-hidden rounded-full bg-mist"><div className="h-full bg-clinic" style={{width:progress+"%"}}/></div>:null}
+    {notice?<p role="status" className="mt-2 rounded-lg bg-mist p-2 text-xs">{notice}</p>:null}
+    <div className="mt-4 space-y-2"><div className="flex items-center justify-between"><h5 className="text-sm font-semibold">Recent lesson uploads</h5><Btn tone="ghost" disabled={busy} onClick={()=>void refresh()}>Refresh</Btn></div>
+      {jobs.map(job=><div key={job.id} className="rounded-lg border border-line p-2"><div className="flex items-center justify-between gap-2"><span className="text-sm font-semibold">{job.title}</span><span className="text-xs">{job.status}</span></div><p className="text-xs text-muted">{job.progress_percent}% · {job.youtube_video_id?"YouTube ID: "+job.youtube_video_id:job.last_error||job.drive_file_name||"Waiting for worker"}</p>{job.status==="staging"?<Btn className="mt-2" tone="ghost" disabled={busy||!file} onClick={()=>void resume(job)}>Resume Drive upload</Btn>:null}{job.status==="failed"&&job.drive_file_id?<Btn className="mt-2" tone="ghost" disabled={busy} onClick={()=>void retryJob(job)}>Retry YouTube upload from Drive</Btn>:null}</div>)}
+      {!jobs.length?<p className="text-xs text-muted">No lesson video uploads yet.</p>:null}
+    </div>
+  </Card>;
+}
+
 export function DirectorLessonAdmin() {
   const [topics, setTopics] = useState<Topic[]>([]);
   const [videos, setVideos] = useState<LessonVideo[]>([]);
@@ -296,6 +398,7 @@ export function DirectorLessonAdmin() {
   }, published ? "Lesson published." : "Lesson moved back to draft.");
 
   return <div className="space-y-3">
+    <LessonVideoDriveUploader />
     <div><h3 className="font-semibold">Lesson and curriculum desk</h3><p className="mt-1 text-xs text-muted">Browse the actual Mathematics Clinic YouTube uploads, preview them, select a lesson, and assign topics, levels and associations. Nothing is published until you publish it.</p></div>
     {error ? <p role="alert" className="rounded-xl border border-miss/30 p-3 text-sm text-miss">{error}</p> : null}
     {notice ? <p role="status" className="rounded-xl border border-line p-3 text-sm">{notice}</p> : null}
