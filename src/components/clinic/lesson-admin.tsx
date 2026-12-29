@@ -37,7 +37,7 @@ function LessonVideoDriveUploader(){
     if(!supabase)return;
     const [unitResult,jobResult]=await Promise.all([
       supabase.from("mc_lesson_units").select("id,title,unit_type,lesson_number,topic_id,youtube_video_id").order("sort_order"),
-      supabase.from("mc_lesson_video_upload_jobs").select("id,title,status,progress_percent,youtube_video_id,last_error,scheduled_at,drive_file_name,drive_uploaded_bytes").order("created_at",{ascending:false}).limit(20)
+      supabase.from("mc_lesson_video_upload_jobs").select("id,title,status,progress_percent,youtube_video_id,last_error,scheduled_at,drive_file_name,drive_uploaded_bytes,drive_file_id,total_bytes,original_file_name").order("created_at",{ascending:false}).limit(20)
     ]);
     if(unitResult.error)throw unitResult.error;if(jobResult.error)throw jobResult.error;
     setUnits((unitResult.data??[]) as LessonUnitUpload[]);
@@ -69,7 +69,7 @@ function LessonVideoDriveUploader(){
     if(!supabase||!file||!unitId||title.trim().length<3){setNotice("Choose an empty lesson, a video file and a title.");return;}
     setBusy(true);setProgress(0);setNotice("Creating a temporary Google Drive upload…");
     try{
-      const form=new FormData();form.set("action","start_lesson_video_upload");form.set("lesson_unit_id",unitId);form.set("title",title.trim());form.set("caption",caption);form.set("mime_type",file.type||"video/mp4");form.set("total_bytes",String(file.size));form.set("tags","Mathematics Clinic, Mathematics, Lesson");
+      const form=new FormData();form.set("action","start_lesson_video_upload");form.set("lesson_unit_id",unitId);form.set("title",title.trim());form.set("caption",caption);form.set("mime_type",file.type||"video/mp4");form.set("total_bytes",String(file.size));form.set("original_file_name",file.name);form.set("tags","Mathematics Clinic, Mathematics, Lesson");
       if(scheduledAt)form.set("scheduled_at",new Date(scheduledAt).toISOString());
       const {data,error}=await supabase.functions.invoke("clinic-drive-media",{body:form});
       if(error)throw new Error(error.message||"Google Drive could not start the upload.");
