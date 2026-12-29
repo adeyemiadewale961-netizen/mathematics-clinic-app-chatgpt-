@@ -283,7 +283,7 @@ Deno.serve(async(req:Request)=>{
         status:"ready",created_by:user.id,
       }).select("id,broadcast_id,stream_id,audience,title,scheduled_at,ingestion_address,status,lesson_unit_id,privacy_status,publish_at").single();
       if(saveError||!session)throw new Error("The YouTube broadcast was created but its encrypted stream details could not be saved.");
-      if(privacy==="unlisted"){
+      if(privacy==="unlisted"&&targetKind==="lesson"){
         const {error:shareError}=await admin.from("mc_chat_live_broadcast").upsert({
           singleton:true,audience,youtube_video_id:broadcastId,title,scheduled_at:scheduledDate.toISOString(),is_live:false,updated_by:user.id,updated_at:new Date().toISOString(),
         },{onConflict:"audience"});
