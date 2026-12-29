@@ -1,0 +1,22 @@
+-- Stage lesson videos in Google Drive; Supabase stores metadata and resumable state only.
+alter table public.mc_lesson_video_upload_jobs
+  alter column source_path drop not null,
+  add column if not exists drive_file_id text,
+  add column if not exists drive_upload_url text,
+  add column if not exists drive_uploaded_bytes bigint not null default 0,
+  add column if not exists drive_file_name text,
+  add column if not exists storage_backend text not null default 'supabase'
+    check (storage_backend in ('supabase','google_drive'));
+
+alter table public.mc_lesson_video_upload_jobs
+  drop constraint if exists mc_lesson_video_upload_jobs_source_check;
+alter table public.mc_lesson_video_upload_jobs
+  add constraint mc_lesson_video_upload_jobs_source_check
+  check (
+    (storage_backend='google_drive' and drive_file_id is not null and source_path is null)
+    or (storage_backend='supabase' and source_path is not null)
+  );
+
+create index if not exists mc_lesson_video_upload_jobs_drive_file_idx
+  on public.mc_lesson_video_upload_jobs(drive_file_id)
+  where drive_file_id is not null;
