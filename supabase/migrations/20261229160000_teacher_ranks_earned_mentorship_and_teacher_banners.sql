@@ -65,11 +65,11 @@ declare
   v_active_count integer;
   v_updated integer;
 begin
-  select p.user_id into v_user
-  from public.mc_teacher_profiles p
-  join public.mc_clinic_auth_identities i on i.user_id=p.user_id and i.identity_kind='phone_pin'
-  where i.clinic_id=p_teacher_clinic_id
-  for update of p;
+  select i.user_id into v_user
+  from public.mc_clinic_auth_identities i
+  join public.mc_clinic_accounts a on a.clinic_id=i.clinic_id and a.account_role='teacher' and a.account_status='active'
+  where i.clinic_id=p_teacher_clinic_id and i.identity_kind='phone_pin'
+  for update of a;
   if v_user is null then return jsonb_build_object('ok',false,'reason','teacher_profile_missing'); end if;
   v_capacity := public.mc_teacher_earned_mentee_capacity(v_user);
   select count(*)::integer into v_active_count
