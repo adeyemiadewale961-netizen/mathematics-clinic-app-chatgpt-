@@ -950,6 +950,7 @@ function LessonUnitsPanel({topicId,topicTitle,parentTopicTitle,selectedLevel,can
   };
   const save=async()=>{
     if(!supabase)return;
+    if(videoFile){await saveAndScheduleVideo(false,true);return;}
     setBusy(true);setError("");setMessage("");
     try{
       const {data:auth}=await supabase.auth.getUser();
@@ -1012,14 +1013,14 @@ function LessonUnitsPanel({topicId,topicTitle,parentTopicTitle,selectedLevel,can
     }catch(e){setError(e instanceof Error?e.message:"Could not save lesson.");}
     finally{setBusy(false);}
   };
-  const saveAndScheduleVideo=async(draftOnly=false)=>{
+  async function saveAndScheduleVideo(draftOnly=false,immediate=false){
     if(!supabase||!videoFile)return;
     if(typeof Notification!=="undefined"&&Notification.permission==="default")void Notification.requestPermission();
     setBusy(true);setError("");setMessage("");setDraftUploadProgress(0);
     try{
       const {data:auth,error:authError}=await supabase.auth.getUser();
       if(authError||!auth.user)throw new Error("Please sign in again.");
-      const scheduledDate=draftOnly?new Date():new Date(scheduledAt);
+      const scheduledDate=draftOnly||immediate?new Date():new Date(scheduledAt);
       if(!draftOnly&&(!Number.isFinite(scheduledDate.getTime())||scheduledDate.getTime()<Date.now()-30000))throw new Error("Choose a future date and time, or choose now for immediate upload.");
       if(!audienceRoles.length||!academicLevels.length)throw new Error("Choose at least one audience and one academic level.");
       const unitType=kind;const lessonNo=unitType==="lesson"?Number(number):null;
@@ -1059,7 +1060,7 @@ function LessonUnitsPanel({topicId,topicTitle,parentTopicTitle,selectedLevel,can
       setYoutube("");
     }catch(e){setError(e instanceof Error?e.message:"Could not save and schedule this video.");}
     finally{setBusy(false);}
-  };
+  }
   const scheduleSavedDraft=async()=>{
     if(!supabase||!uploadJobId)return;
     const when=new Date(scheduledAt);
@@ -1229,7 +1230,7 @@ function LessonUnitsPanel({topicId,topicTitle,parentTopicTitle,selectedLevel,can
           <div className="mt-2 flex flex-wrap gap-2"><Btn disabled={busy} onClick={()=>void saveAndScheduleVideo(true)}>Save as private draft</Btn><Btn disabled={busy} onClick={()=>void saveAndScheduleVideo(false)}>{busy?"Saving recording…":"Save & schedule upload"}</Btn></div>
         </div>:null}
         {uploadJobId?<div className="sm:col-span-2 rounded-xl border border-line p-3"><p className="text-sm font-semibold">YouTube upload status · {uploadJobStatus||"queued"}</p><div className="mt-2 h-2 overflow-hidden rounded bg-mist"><div className="h-full bg-clinic" style={{width:uploadJobProgress+"%"}}/></div><p className="mt-1 text-xs">{uploadJobProgress}% complete</p>{uploadJobError?<p className="mt-2 text-xs text-miss">{uploadJobError}</p>:null}{uploadJobStatus==="draft"?<><label className="mt-2 block text-xs font-semibold">Choose upload date and time<input className="mt-1 w-full rounded-lg border border-line bg-card p-2 text-sm" type="datetime-local" value={scheduledAt} min={localDateTimeValue(new Date())} onChange={e=>setScheduledAt(e.target.value)}/></label><Btn disabled={busy} onClick={()=>void scheduleSavedDraft()}>Schedule this saved draft</Btn></>:null}{uploadJobStatus==="failed"?<Btn disabled={busy} onClick={()=>void retryFailedUpload()}>Retry failed YouTube upload</Btn>:null}</div>:null}
-        <div className="mt-3 flex flex-wrap gap-2"><Btn disabled={busy} onClick={()=>void save()}>{busy?"Saving…":"Save lesson"}</Btn>{selected?.id&&!selected.id.startsWith("virtual:")?<><Btn tone="ghost" disabled={busy} onClick={()=>void publish(selected)}>{selected.is_published?"Unpublish":"Publish"}</Btn><Btn tone="miss" disabled={busy} onClick={()=>void remove(selected)}>Delete</Btn></>:null}</div>
+        <div className="mt-3 flex flex-wrap gap-2"><Btn disabled={busy} onClick={()=>void save()}>{busy?"Saving…":videoFile?"Save & upload now":"Save lesson"}</Btn>{selected?.id&&!selected.id.startsWith("virtual:")?<><Btn tone="ghost" disabled={busy} onClick={()=>void publish(selected)}>{selected.is_published?"Unpublish":"Publish"}</Btn><Btn tone="miss" disabled={busy} onClick={()=>void remove(selected)}>Delete</Btn></>:null}</div>
     </details>:null}
   </section>;
 }
