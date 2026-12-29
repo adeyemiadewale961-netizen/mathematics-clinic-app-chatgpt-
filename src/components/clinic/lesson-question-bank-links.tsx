@@ -65,7 +65,9 @@ export function LessonQuestionBankLinks({ lessonUnitId, topicTitle = "", subtopi
   },[lessonUnitId,topicTitle,canEdit,canUnlockSolutions]);
 
   useEffect(()=>{if(canEdit)setQuestionTopicFilter(subtopicTitle||topicTitle);},[subtopicTitle,topicTitle,canEdit]);
-  useEffect(()=>{if(!onSelectedQuestionsChange)return;onSelectedQuestionsChange(questions.filter(q=>selected.includes(q.id)).map(q=>q.prompt));},[questions,selected,onSelectedQuestionsChange]);\n\n  const visibleQuestions = useMemo(()=>questions.filter((question)=>
+  useEffect(()=>{if(!onSelectedQuestionsChange)return;onSelectedQuestionsChange(questions.filter(q=>selected.includes(q.id)).map(q=>q.prompt));},[questions,selected,onSelectedQuestionsChange]);
+
+  const visibleQuestions = useMemo(()=>questions.filter((question)=>
     canEdit
       ? (!questionTopicFilter || question.topic===questionTopicFilter || question.subtopic===questionTopicFilter || (question.additional_topics??[]).includes(questionTopicFilter))
       : links.some((link)=>link.question_id===question.id)
