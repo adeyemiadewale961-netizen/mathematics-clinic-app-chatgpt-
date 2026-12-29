@@ -162,7 +162,7 @@ Deno.serve(async(req:Request)=>{
     }
     await admin.from("mc_notifications").insert({
       user_id:job.user_id,category:"Notification",title:"Mathematics Clinic video upload complete",
-      body:"Your lesson video \""+job.title+"\" has finished uploading to YouTube.",
+      body:(job.target_kind==="counseling"?"Your Counseling video \\"":"Your lesson video \\"")+job.title+"\\" has finished uploading to YouTube.",
       payload:{kind:job.target_kind==="counseling"?"counseling_video_upload_complete":"lesson_video_upload_complete",job_id:job.id,lesson_unit_id:job.lesson_unit_id,counseling_video_id:job.counseling_video_id,youtube_video_id:videoId},
       scheduled_for:new Date().toISOString(),is_important:true,idempotency_key:"lesson-video-upload:"+job.id+":completed"
     });
@@ -178,8 +178,8 @@ Deno.serve(async(req:Request)=>{
         const {data:failedJob}=await admin.from("mc_lesson_video_upload_jobs").select("user_id,title,lesson_unit_id,target_kind,counseling_video_id").eq("id",activeJobId).maybeSingle();
         if(failedJob)await admin.from("mc_notifications").insert({
           user_id:failedJob.user_id,category:"Important",title:"Mathematics Clinic video upload needs attention",
-          body:"The scheduled upload for \""+failedJob.title+"\" could not finish. Open the lesson to review the error and retry.",
-          payload:{kind:"lesson_video_upload_failed",job_id:activeJobId,lesson_unit_id:failedJob.lesson_unit_id,error:message},
+          body:(failedJob.target_kind==="counseling"?"The scheduled Counseling upload for \\"":"The scheduled lesson upload for \\"")+failedJob.title+"\\" could not finish. Open the video upload centre to review the error and retry.",
+          payload:{kind:failedJob.target_kind==="counseling"?"counseling_video_upload_failed":"lesson_video_upload_failed",job_id:activeJobId,lesson_unit_id:failedJob.lesson_unit_id,counseling_video_id:failedJob.counseling_video_id,error:message},
           scheduled_for:new Date().toISOString(),is_important:true,idempotency_key:"lesson-video-upload:"+activeJobId+":failed"
         });
       }
