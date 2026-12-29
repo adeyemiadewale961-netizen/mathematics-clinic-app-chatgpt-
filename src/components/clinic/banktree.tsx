@@ -74,7 +74,7 @@ async function normaliseLessonThumbnail(file:File){
   bitmap.close();
   const blob=await new Promise<Blob>((resolve,reject)=>canvas.toBlob(value=>value?resolve(value):reject(new Error("Could not convert thumbnail to JPEG.")),"image/jpeg",.82));
   if(blob.size>2*1024*1024)throw new Error("Thumbnail must be 2 MB or smaller after JPEG conversion.");
-  return new File([blob],file.name.replace(/\\.[^.]+$/,"")+".jpg",{type:"image/jpeg"});
+  return new File([blob],file.name.replace(/\.[^.]+$/,"")+".jpg",{type:"image/jpeg"});
 }
 function localDateTimeValue(date:Date){
   const local=new Date(date.getTime()-date.getTimezoneOffset()*60000);
