@@ -169,7 +169,12 @@ export function PhoneLiveStudio({ isDirector = false, teacherMode = false, lesso
       try{const wakeNavigator=navigator as Navigator&{wakeLock?:{request:(type:"screen")=>Promise<{release:()=>Promise<void>}>}};if(wakeNavigator.wakeLock&&!wakeLockRef.current)wakeLockRef.current=await wakeNavigator.wakeLock.request("screen");}catch{/* Screen wake lock is optional on this device. */}
     };
     void requestLock();
-    const onVisible=()=>{if(document.visibilityState==="visible"&&recording)void requestLock();};
+    const onVisible=()=>{
+      if(document.visibilityState==="hidden"){
+        void wakeLockRef.current?.release().catch(()=>undefined);wakeLockRef.current=null;
+        if(recording)setNotice("Studio moved to the background. Android may pause camera or microphone access; recording segments are being saved locally. Return to check and resume.");
+      }else if(recording)void requestLock();
+    };
     document.addEventListener("visibilitychange",onVisible);
     return()=>{document.removeEventListener("visibilitychange",onVisible);void wakeLockRef.current?.release().catch(()=>undefined);wakeLockRef.current=null;};
   },[recording]);
