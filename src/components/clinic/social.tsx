@@ -1227,7 +1227,7 @@ async function makeCroppedProfilePhoto(file: File, zoom: number, offset: { x: nu
   }
 }
 
-type AccountRankSnapshot = { role:string; rank:number|null; competition_participations?:number; best_week_completed_lessons?:number; unique_correct_formula_questions?:number; best_week_joined_tutorial_topics?:number; linked_children?:number };
+type AccountRankSnapshot = { role:string; rank:number|null; competition_participations?:number; best_week_completed_lessons?:number; unique_correct_formula_questions?:number; best_week_joined_tutorial_topics?:number; linked_children?:number; teacher_progress?: { rank2_requires_competition_participation:boolean; competition_participated:boolean; rank3_requires_credentials_submission:boolean; credentials_submitted:boolean; rank4_requires_director_approval:boolean; director_approved:boolean } };
 
 export function ProfileScreen() {
   const me = useClinic((state) => state.me());
@@ -1472,7 +1472,12 @@ export function ProfileScreen() {
                   <p className="text-sm"><strong>Parent Rank 1:</strong> No children linked yet.</p>
                   <p className="text-sm"><strong>Parent Rank 2:</strong> At least one child linked to your parent account.</p>
                   <p className="text-xs text-muted">Children linked: {Number(rankInfo?.linked_children ?? 0)}. Parent accounts do not have academic levels.</p>
-                </> : <p className="text-sm text-muted">Teachers retain their separate Teacher Rank progression and eligibility rules. Your current teacher rank is Rank {rankInfo?.rank ?? teacherStage}.</p>}
+                </> : <>
+                  <p className="text-xs text-muted">Teachers retain their separate Teacher Rank progression. Your current rank is Rank {rankInfo?.rank ?? teacherStage}.</p>
+                  <p className="text-sm"><strong>Rank 2:</strong> Competition participation · {rankInfo?.teacher_progress?.rank2_requires_competition_participation === false ? "Director waived" : rankInfo?.teacher_progress?.competition_participated ? "Achieved" : "Pending"}.</p>
+                  <p className="text-sm"><strong>Rank 3:</strong> Credentials/application submitted · {rankInfo?.teacher_progress?.rank3_requires_credentials_submission === false ? "Director waived" : rankInfo?.teacher_progress?.credentials_submitted ? "Achieved" : "Pending"}.</p>
+                  <p className="text-sm"><strong>Rank 4:</strong> Director approval · {rankInfo?.teacher_progress?.rank4_requires_director_approval === false ? "Director waived" : rankInfo?.teacher_progress?.director_approved ? "Achieved" : "Pending"}.</p>
+                </>}
                 {rankError ? <p role="alert" className="text-xs text-miss">{rankError}</p> : null}
               </div> : null}
             </Card>
