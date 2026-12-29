@@ -13,7 +13,9 @@ alter table public.mc_lesson_video_upload_jobs
 alter table public.mc_lesson_video_upload_jobs
   add constraint mc_lesson_video_upload_jobs_source_check
   check (
-    (storage_backend='google_drive' and drive_file_id is not null and source_path is null)
+    (storage_backend='google_drive' and source_path is null
+      and ((status='staging' and drive_upload_url is not null)
+        or (status<>'staging' and drive_file_id is not null)))
     or (storage_backend='supabase' and source_path is not null)
   );
 
