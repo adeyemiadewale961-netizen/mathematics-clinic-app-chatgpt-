@@ -189,6 +189,27 @@ Deno.serve(async(req:Request)=>{
       if(sessionUpdateError)throw new Error("YouTube scheduled the replay, but the Mathematics Clinic schedule could not be saved: "+sessionUpdateError.message);
       return json({ok:true,video_id:broadcastId,lesson_unit_id:recordingSession.lesson_unit_id,publish_at:updated.status?.publishAt||publishAt.toISOString(),privacy_status:updated.status?.privacyStatus||"private"});
     }
+    if(action==="link_completed_lesson"){
+      if(!((roleRows??[]).some((row:{role:string})=>String(row.role).toLowerCase()==="director")))return json({error:"Only the Global Director can link a completed live replay to a lesson."},403);
+      const broadcastId=String(body.broadcast_id||"").trim();
+      if(!broadcastId)return json({error:"Broadcast ID is required."},400);
+      const access=await getAccessToken();if(!access)return json({error:"Connect the official YouTube channel first."},409);
+      const {data:session,error:sessionError}=await admin.from("mc_youtube_live_sessions").select("lesson_unit_id,status").eq("broadcast_id",broadcastId).maybeSingle();
+      if(sessionError||!session?.lesson_unit_id)return json({error:"This live session is not linked to a lesson unit."},404);
+      const broadcast=await youtubeFetch("liveBroadcasts?part=status&id="+encodeURIComponent(broadcastId),"GET",undefined,access.accessToken);
+      if(String(broadcast.items?.[0]?.status?.lifeCycleStatus||"")!=="complete")return json({error:"YouTube has not marked this broadcast complete. End the stream and try again."},409);
+      const replay=await youtubeFetch("videos?part=snippet,status,processingDetails&id="+encodeURIComponent(broadcastId),"GET",undefined,access.accessToken);
+      const video=replay.items?.[0];
+      if(!video?.id||video.processingDetails?.processingStatus!=="succeeded")return json({error:"YouTube is still processing the replay. Keep the local backup and retry later."},409);
+      const {data:unit,error:unitError}=await admin.from("mc_lesson_units").select("id,youtube_video_id").eq("id",session.lesson_unit_id).maybeSingle();
+      if(unitError||!unit)return json({error:"The target lesson unit could not be found."},404);
+      if(unit.youtube_video_id&&unit.youtube_video_id!==broadcastId)return json({error:"This lesson already has another video linked. Remove or replace it before linking this replay."},409);
+      const {error:linkError}=await admin.from("mc_lesson_units").update({youtube_video_id:broadcastId,video_url:"https://www.youtube.com/watch?v="+broadcastId}).eq("id",unit.id);
+      if(linkError)return json({error:"YouTube replay is verified, but the lesson link could not be saved."},503);
+      const {error:updateError}=await admin.from("mc_youtube_live_sessions").update({status:"complete",updated_at:new Date().toISOString()}).eq("broadcast_id",broadcastId);
+      if(updateError)return json({error:"The lesson is linked, but the live-session status could not be updated."},503);
+      return json({ok:true,video_id:broadcastId,lesson_unit_id:unit.id,video_url:"https://www.youtube.com/watch?v="+broadcastId,processing_status:"succeeded"});
+    }
     if(action==="connection"){
       const {data:connection}=await admin.from("mc_youtube_live_connection").select("google_email,channel_id,channel_title,updated_at").eq("singleton",true).maybeSingle();
       return json({connected:!!connection,connection:connection??null});
