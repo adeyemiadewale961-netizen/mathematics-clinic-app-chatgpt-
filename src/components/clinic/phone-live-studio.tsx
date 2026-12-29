@@ -14,7 +14,7 @@ const button = "min-h-10 rounded-xl border border-line bg-card px-3 py-2 text-sm
 const field = "mt-1 min-h-10 w-full rounded-xl border border-line bg-card px-3 py-2 text-sm";
 
 
-export function PhoneLiveStudio({ isDirector = false, teacherMode = false, lessonUnitId = "", topicTitle = "", subtopicTitle = "", initialCaption = "", onRecordingReady }: { isDirector?: boolean; teacherMode?: boolean; lessonUnitId?: string; topicTitle?: string; subtopicTitle?: string; initialCaption?: string; onRecordingReady?: (file:File,thumbnail:File|null)=>void }) {
+export function PhoneLiveStudio({ isDirector = false, teacherMode = false, lessonUnitId = "", topicTitle = "", subtopicTitle = "", initialCaption = "", onRecordingReady }: { isDirector?: boolean; teacherMode?: boolean; lessonUnitId?: string; topicTitle?: string; subtopicTitle?: string; initialCaption?: string; onRecordingReady?: (file:File,thumbnail:File|null,autoTitle:string,autoCaption:string)=>void }) {
   const [state, setState] = useState(initialState);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("Ready. Start the phone camera when you are ready.");
@@ -628,8 +628,12 @@ export function PhoneLiveStudio({ isDirector = false, teacherMode = false, lesso
       setRecordingName(filename);
       const thumbnailCanvas=document.createElement("canvas");thumbnailCanvas.width=1280;thumbnailCanvas.height=720;
       const thumbnailContext=thumbnailCanvas.getContext("2d");
-      if(thumbnailContext&&canvas){thumbnailContext.drawImage(canvas,0,0,1280,720);const thumbUrl=thumbnailCanvas.toDataURL("image/jpeg",.88);setThumbnailUrl(thumbUrl);thumbnailCanvas.toBlob(thumb=>{const thumbFile=thumb?new File([thumb],filename.replace(/\.webm$/,"-thumbnail.jpg"),{type:"image/jpeg"}):null;onRecordingReady?.(new File([blob],filename,{type:blob.type||"video/webm"}),thumbFile);},"image/jpeg",.88);}
-      else onRecordingReady?.(new File([blob],filename,{type:blob.type||"video/webm"}),null);
+      const meta=lessonOverlayRef.current;
+      const questionTitles=meta.questions.map(q=>[q.exam_type,q.exam_year,q.prompt].filter(Boolean).join(" · "));
+      const autoCaption=[meta.subtopicTitle,meta.topicTitle,...questionTitles,"Mathematics Clinic"].filter(Boolean).join("\n");
+      const autoTitle=[meta.subtopicTitle,meta.topicTitle,...questionTitles,"Mathematics Clinic"].filter(Boolean).join(" | ").slice(0,100);
+      if(thumbnailContext&&canvas){thumbnailContext.drawImage(canvas,0,0,1280,720);const thumbUrl=thumbnailCanvas.toDataURL("image/jpeg",.88);setThumbnailUrl(thumbUrl);thumbnailCanvas.toBlob(thumb=>{const thumbFile=thumb?new File([thumb],filename.replace(/\.webm$/,"-thumbnail.jpg"),{type:"image/jpeg"}):null;onRecordingReady?.(new File([blob],filename,{type:blob.type||"video/webm"}),thumbFile,autoTitle,autoCaption);},"image/jpeg",.88);}
+      else onRecordingReady?.(new File([blob],filename,{type:blob.type||"video/webm"}),null,autoTitle,autoCaption);
       setNotice("Recording finished and saved in this page. Tap Download recording to save it to your phone.");
       videoStream.getTracks().forEach(t=>t.stop());canvasStreamRef.current=null;
     };
