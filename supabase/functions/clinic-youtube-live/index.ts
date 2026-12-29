@@ -85,6 +85,21 @@ Deno.serve(async(req:Request)=>{
       }).toString();
       return json({auth_url:authUrl.toString()});
     }
+    if(action==="set_thumbnail"){
+      const videoId=String(body.video_id||"").trim();
+      const encoded=String(body.thumbnail_base64||"");
+      if(!/^[A-Za-z0-9_-]{11}$/.test(videoId)||!encoded||encoded.length>5_000_000)return json({error:"A valid video ID and JPEG thumbnail are required."},400);
+      const access=await getAccessToken();if(!access)return json({error:"Connect the official YouTube channel first"},409);
+      let bytes:Uint8Array;
+      try{bytes=Uint8Array.from(atob(encoded),c=>c.charCodeAt(0));}catch{return json({error:"Thumbnail data is invalid."},400);}
+      if(bytes.length>2*1024*1024)return json({error:"Thumbnail must be 2 MB or smaller."},413);
+      const response=await fetch("https://www.googleapis.com/upload/youtube/v3/thumbnails/set?videoId="+encodeURIComponent(videoId),{
+        method:"POST",headers:{Authorization:"Bearer "+access.accessToken,"Content-Type":"image/jpeg"},body:bytes,
+      });
+      const result=await response.json().catch(()=>({}));
+      if(!response.ok)return json({error:result?.error?.message||"YouTube could not apply the generated thumbnail ("+response.status+")."},502);
+      return json({ok:true,video_id:videoId,thumbnail:result.items?.[0]||null});
+    }
     if(action==="upload_start"){
       const title=String(body.title||"").trim().slice(0,100);
       const description=String(body.description||"").slice(0,5000);

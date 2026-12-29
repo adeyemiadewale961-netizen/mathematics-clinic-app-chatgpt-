@@ -14,11 +14,15 @@ const button = "min-h-10 rounded-xl border border-line bg-card px-3 py-2 text-sm
 const field = "mt-1 min-h-10 w-full rounded-xl border border-line bg-card px-3 py-2 text-sm";
 
 
-export function PhoneLiveStudio({ isDirector = false, teacherMode = false }: { isDirector?: boolean; teacherMode?: boolean }) {
+export function PhoneLiveStudio({ isDirector = false, teacherMode = false, lessonUnitId = "", topicTitle = "", subtopicTitle = "", initialCaption = "", onRecordingReady }: { isDirector?: boolean; teacherMode?: boolean; lessonUnitId?: string; topicTitle?: string; subtopicTitle?: string; initialCaption?: string; onRecordingReady?: (file:File,thumbnail:File|null,autoTitle:string,autoCaption:string)=>void }) {
   const [state, setState] = useState(initialState);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("Ready. Start the phone camera when you are ready.");
-  const [logoUrl, setLogoUrl] = useState("");
+  const [logoUrl, setLogoUrl] = useState("/brand/logo.jpg");
+  const [lessonQuestions, setLessonQuestions] = useState<Array<{prompt:string;exam_type:string|null;exam_year:string|null}>>([]);
+  const [extraCaption, setExtraCaption] = useState(initialCaption);
+  const [thumbnailUrl, setThumbnailUrl] = useState("");
+  const lessonOverlayRef = useRef({topicTitle,subtopicTitle,questions:[] as Array<{prompt:string;exam_type:string|null;exam_year:string|null}>});
   const [logoPosition, setLogoPosition] = useState<LogoPosition>("top-left");
   const [programmeMode, setProgrammeMode] = useState<ProgrammeMode>("lesson");
   const [silenceSeconds, setSilenceSeconds] = useState(1);
@@ -115,6 +119,26 @@ export function PhoneLiveStudio({ isDirector = false, teacherMode = false }: { i
   const pendingHostIceRef = useRef<Map<string, RTCIceCandidateInit[]>>(new Map());
   const stateRef = useRef(state);
   const overlayRef = useRef({ logoPosition, ticker, tickerOn, adOn, adKind, musicOn, programmeMode, silenceSeconds, logoMotionOn, brandTextOn, topicText, brandMotionOn, tickerMotionOn, motionSpeed, motionStyle, silenceCardOn, silenceMessage, silenceSubtext, chromaOn, chromaColor, chromaTolerance, chromaSoftness });
+  useEffect(()=>{lessonOverlayRef.current={topicTitle,subtopicTitle,questions:lessonQuestions};},[topicTitle,subtopicTitle,lessonQuestions]);
+  useEffect(()=>{
+    const image=new Image();image.onload=()=>{logoRef.current=image;};image.src="/brand/logo.jpg";
+    return()=>{if(logoRef.current===image)logoRef.current=null;};
+  },[]);
+  useEffect(()=>{
+    let active=true;
+    if(!supabase||!lessonUnitId){setLessonQuestions([]);return;}
+    void (async()=>{
+      const {data:links,error}=await supabase.from("mc_lesson_unit_questions").select("question_id,sort_order").eq("lesson_unit_id",lessonUnitId).order("sort_order");
+      if(error)throw error;
+      const ids=(links||[]).map(row=>String(row.question_id));
+      if(!ids.length){if(active)setLessonQuestions([]);return;}
+      const {data:questions,error:questionError}=await supabase.from("mc_question_bank").select("id,prompt,exam_type,exam_year").in("id",ids).eq("status","approved");
+      if(questionError)throw questionError;
+      const byId=new Map((questions||[]).map(q=>[String(q.id),q]));
+      if(active)setLessonQuestions(ids.map(id=>byId.get(id)).filter(Boolean).map(q=>({prompt:String(q!.prompt||""),exam_type:q!.exam_type?String(q!.exam_type):null,exam_year:q!.exam_year?String(q!.exam_year):null})));
+    })().catch(()=>{if(active)setLessonQuestions([]);});
+    return()=>{active=false;};
+  },[lessonUnitId]);
   useEffect(() => { stateRef.current = state; }, [state]);
   useEffect(() => { dualCameraOnRef.current = dualCameraOn; }, [dualCameraOn]);
   useEffect(() => {
@@ -383,10 +407,24 @@ export function PhoneLiveStudio({ isDirector = false, teacherMode = false }: { i
             return {x:Math.abs(((t*100)%(2*Math.max(1,w-blockW)))-Math.max(1,w-blockW)),y:Math.abs(((t*68)%(2*Math.max(1,h-blockH)))-Math.max(1,h-blockH))};
           };
           if (logoRef.current) {
-            const img=logoRef.current, lw=Math.min(150,w*.18), lh=lw/(img.width/Math.max(1,img.height));
+            const img=logoRef.current, lw=Math.min(170,w*.20), lh=lw/(img.width/Math.max(1,img.height));
             const anchored = { x: o.logoPosition.endsWith("left") ? 16 : o.logoPosition.endsWith("right") ? w-lw-16 : (w-lw)/2, y: o.logoPosition.startsWith("top") ? 16 : h-lh-16 };
             const pos = o.logoMotionOn && movingWatermark ? drawMovingBlock(lw,lh,true) : anchored;
             ctx.save();ctx.globalAlpha=.9;ctx.drawImage(img,pos.x,pos.y,lw,lh);ctx.restore();
+          }
+          if (lessonUnitId && !stateRef.current.onBreak) {
+            const meta=lessonOverlayRef.current;
+            const questionLines=meta.questions.map(q=>[q.exam_type,q.exam_year,q.prompt].filter(Boolean).join(" · "));
+            const lines=[meta.subtopicTitle,meta.topicTitle,...questionLines,"MATHEMATICS CLINIC"].filter(Boolean);
+            if(lines.length>1){
+              ctx.save();const pad=Math.max(12,w*.018);const maxWidth=w-pad*2;const lineHeight=Math.max(22,Math.min(42,w*.035));
+              ctx.font="900 "+Math.max(20,Math.min(42,w*.038))+"px Arial Black, Arial";
+              const boxHeight=lines.length*lineHeight+pad*2;const boxY=h-boxHeight-pad;
+              ctx.fillStyle="rgba(4,14,34,.88)";ctx.fillRect(pad,boxY,maxWidth,boxHeight);
+              ctx.fillStyle="#fff";ctx.textAlign="center";ctx.textBaseline="middle";ctx.shadowColor="#000";ctx.shadowBlur=4;
+              lines.forEach((line,index)=>{const fontSize=index===0?Math.max(24,Math.min(48,w*.052)):Math.max(18,Math.min(36,w*.038));ctx.font="900 "+fontSize+"px Arial Black, Arial";ctx.fillText(line,w/2,boxY+pad+lineHeight*(index+.5),maxWidth-pad*2);});
+              ctx.restore();
+            }
           }
           if (o.brandTextOn && o.brandMotionOn) {
             const lines=["MATHEMATICS CLINIC",o.topicText].filter(Boolean);
@@ -586,7 +624,16 @@ export function PhoneLiveStudio({ isDirector = false, teacherMode = false }: { i
     recorder.onstop=()=>{
       const blob=new Blob(chunksRef.current,{type:recorder.mimeType||"video/webm"});
       const url=URL.createObjectURL(blob);setRecordingUrl(old=>{if(old)URL.revokeObjectURL(old);return url;});
-      setRecordingName("Mathematics-Clinic-"+new Date().toISOString().replace(/[:.]/g,"-")+".webm");
+      const filename="Mathematics-Clinic-"+new Date().toISOString().replace(/[:.]/g,"-")+".webm";
+      setRecordingName(filename);
+      const thumbnailCanvas=document.createElement("canvas");thumbnailCanvas.width=1280;thumbnailCanvas.height=720;
+      const thumbnailContext=thumbnailCanvas.getContext("2d");
+      const meta=lessonOverlayRef.current;
+      const questionTitles=meta.questions.map(q=>[q.exam_type,q.exam_year,q.prompt].filter(Boolean).join(" · "));
+      const autoCaption=[meta.subtopicTitle,meta.topicTitle,...questionTitles,extraCaption.trim(),"Mathematics Clinic"].filter(Boolean).join("\n");
+      const autoTitle=[meta.subtopicTitle,meta.topicTitle,...questionTitles,"Mathematics Clinic"].filter(Boolean).join(" | ").slice(0,100);
+      if(thumbnailContext&&canvas){thumbnailContext.drawImage(canvas,0,0,1280,720);const thumbUrl=thumbnailCanvas.toDataURL("image/jpeg",.88);setThumbnailUrl(thumbUrl);thumbnailCanvas.toBlob(thumb=>{const thumbFile=thumb?new File([thumb],filename.replace(/\.webm$/,"-thumbnail.jpg"),{type:"image/jpeg"}):null;onRecordingReady?.(new File([blob],filename,{type:blob.type||"video/webm"}),thumbFile,autoTitle,autoCaption);},"image/jpeg",.88);}
+      else onRecordingReady?.(new File([blob],filename,{type:blob.type||"video/webm"}),null,autoTitle,autoCaption);
       setNotice("Recording finished and saved in this page. Tap Download recording to save it to your phone.");
       videoStream.getTracks().forEach(t=>t.stop());canvasStreamRef.current=null;
     };
@@ -726,6 +773,7 @@ export function PhoneLiveStudio({ isDirector = false, teacherMode = false }: { i
       {role==="host"?<button className={button} onClick={()=>updateState({onBreak:!state.onBreak})}>{state.onBreak?"Return to camera":"Short break screen"}</button>:null}
       {role==="host"?(!recording?<button className={button+" bg-clinic text-white"} onClick={startRecording}>Start local recording</button>:<button className={button+" bg-red-700 text-white"} onClick={stopRecording}>Stop recording · {Math.floor(recordSeconds/60)}:{String(recordSeconds%60).padStart(2,"0")}</button>):null}
       {role==="host"&&recordingUrl?<a className={button+" inline-flex items-center"} href={recordingUrl} download={recordingName}>Download recording to phone</a>:null}
+      {role==="host"&&thumbnailUrl?<div className="sm:col-span-2"><p className="mb-1 text-xs font-semibold">Automatically generated video thumbnail</p><img src={thumbnailUrl} alt="Generated Mathematics Clinic video thumbnail" className="w-full max-w-md rounded-xl border border-line"/><a className={button+" mt-2 inline-flex"} href={thumbnailUrl} download={recordingName.replace(/\.webm$/,"-thumbnail.jpg")}>Download thumbnail</a></div>:null}
     </div>
     {role==="host" ? <div className="mt-4 grid gap-3 sm:grid-cols-2">
       <div className="sm:col-span-2 rounded-xl border border-line p-3">
