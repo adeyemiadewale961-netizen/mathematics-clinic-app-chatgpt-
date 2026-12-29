@@ -8,6 +8,7 @@ import { createCloudQuestion, listCloudQuestions, reviewCloudQuestion, submitClo
 import { CHOICES, LEVELS, type Choice, type Level } from "@/lib/clinic/types";
 import { DirectorLessonAdmin } from "@/components/clinic/lesson-admin";
 import { LessonQuestionBankLinks } from "@/components/clinic/lesson-question-bank-links";
+import { PhoneLiveStudio } from "@/components/clinic/phone-live-studio";
 
 const BAND: Record<Level, string> = {
   1: "Level 1 · Basic 3 to Basic 6",
@@ -775,6 +776,7 @@ function LessonUnitsPanel({topicId,topicTitle,selectedLevel,canEdit,canUnlockSol
   const [academicLevels,setAcademicLevels]=useState<number[]>([1,2,3]);
   const [contentKind,setContentKind]=useState<"lesson"|"classwork">("lesson");
   const [geminiBusy,setGeminiBusy]=useState(false);
+  const [showLiveStudio,setShowLiveStudio]=useState(false);
   const [classworkTitle,setClassworkTitle]=useState("Try This");
   const [classwork,setClasswork]=useState("");
   const [audio,setAudio]=useState<File|null>(null);
@@ -981,6 +983,7 @@ function LessonUnitsPanel({topicId,topicTitle,selectedLevel,canEdit,canUnlockSol
     </div>:<div className="space-y-3">
       <Btn tone="ghost" onClick={()=>setSelected(null)}>← Back to lessons</Btn>
       <h5 className="text-lg font-extrabold">{selected.title}</h5>
+      {canEdit?<div className="rounded-xl border border-clinic/30 p-3"><div className="flex items-center justify-between gap-2"><div><p className="text-sm font-semibold">Go live from this lesson</p><p className="text-xs text-muted">Open the phone studio here without leaving the selected lesson.</p></div><Btn onClick={()=>setShowLiveStudio(v=>!v)}>{showLiveStudio?"Close live studio":"Open live studio"}</Btn></div>{showLiveStudio?<div className="mt-3"><PhoneLiveStudio /></div>:null}</div>:null}
       {selected&&!canEdit&&!selected.is_published?null:<div className="grid gap-3 lg:grid-cols-[minmax(0,1.6fr)_minmax(280px,1fr)]">
       <div className="space-y-3">
         {audioPosition==="before"&&selected.audio_path&&audioUrl?<div className="rounded-xl border border-line bg-card p-3"><p className="mb-2 text-sm font-semibold">Audio attachment</p><audio controls preload="metadata" className="w-full" src={audioUrl}/></div>:null}
