@@ -999,14 +999,14 @@ function LessonUnitsPanel({topicId,topicTitle,parentTopicTitle,selectedLevel,can
     }catch(e){setError(e instanceof Error?e.message:"Could not save lesson.");}
     finally{setBusy(false);}
   };
-  const saveAndScheduleVideo=async()=>{
+  const saveAndScheduleVideo=async(draftOnly=false)=>{
     if(!supabase||!videoFile)return;
     setBusy(true);setError("");setMessage("");setDraftUploadProgress(0);
     try{
       const {data:auth,error:authError}=await supabase.auth.getUser();
       if(authError||!auth.user)throw new Error("Please sign in again.");
-      const scheduledDate=new Date(scheduledAt);
-      if(!Number.isFinite(scheduledDate.getTime())||scheduledDate.getTime()<Date.now()-30000)throw new Error("Choose a future date and time, or choose now for immediate upload.");
+      const scheduledDate=draftOnly?new Date():new Date(scheduledAt);
+      if(!draftOnly&&(!Number.isFinite(scheduledDate.getTime())||scheduledDate.getTime()<Date.now()-30000))throw new Error("Choose a future date and time, or choose now for immediate upload.");
       if(!audienceRoles.length||!academicLevels.length)throw new Error("Choose at least one audience and one academic level.");
       const unitType=kind;const lessonNo=unitType==="lesson"?Number(number):null;
       if(unitType==="lesson"&&(!Number.isInteger(lessonNo)||!lessonNo||lessonNo<1))throw new Error("Enter a valid lesson number.");
@@ -1032,16 +1032,25 @@ function LessonUnitsPanel({topicId,topicTitle,parentTopicTitle,selectedLevel,can
         title:(title.trim()||unit.title||topicTitle).slice(0,100),caption:caption.trim(),
         tags:["Mathematics Clinic",parentTopicTitle,topicTitle].filter(Boolean),
         audience_roles:audienceRoles,academic_levels:academicLevels,content_kind:contentKind,
-        scheduled_at:scheduledDate.toISOString(),total_bytes:videoFile.size,mime_type:videoFile.type||"video/webm",status:"queued"
+        scheduled_at:scheduledDate.toISOString(),total_bytes:videoFile.size,mime_type:videoFile.type||"video/webm",status:draftOnly?"draft":"queued"
       }).select("id,status,progress_percent,scheduled_at").single();
       if(job.error)throw job.error;
       setUploadJobId(String(job.data.id));setUploadJobStatus(String(job.data.status));setUploadJobProgress(0);
-      setMessage("Video safely stored. Automatic YouTube upload is scheduled for "+scheduledDate.toLocaleString()+". You can leave this page.");
+      setMessage(draftOnly?"Video safely saved as a private draft. You can edit it and schedule it later.":"Video safely stored. Automatic YouTube upload is scheduled for "+scheduledDate.toLocaleString()+". You can leave this page.");
       setVideoFile(null);setThumbnailFile(null);
       await load();
       setYoutube("");
     }catch(e){setError(e instanceof Error?e.message:"Could not save and schedule this video.");}
     finally{setBusy(false);}
+  };
+  const scheduleSavedDraft=async()=>{
+    if(!supabase||!uploadJobId)return;
+    const when=new Date(scheduledAt);
+    if(!Number.isFinite(when.getTime())||when.getTime()<Date.now()-30000){setError("Choose a future upload date and time.");return;}
+    setBusy(true);setError("");
+    const {error}=await supabase.from("mc_lesson_video_upload_jobs").update({status:"queued",scheduled_at:when.toISOString(),last_error:null}).eq("id",uploadJobId).eq("status","draft");
+    if(error)setError(error.message);else{setUploadJobStatus("queued");setMessage("Draft scheduled for automatic YouTube upload at "+when.toLocaleString()+".");}
+    setBusy(false);
   };
   const publish=async(unit:LessonUnit)=>{
     if(!supabase)return;setBusy(true);setError("");
@@ -1193,9 +1202,9 @@ function LessonUnitsPanel({topicId,topicTitle,parentTopicTitle,selectedLevel,can
           <p className="mt-1 text-xs text-muted">The recording is transferred to private Mathematics Clinic storage first. The server then uploads it at the selected time, even when this page is closed. Keep this tab open only while the first storage transfer completes.</p>
           <label className="mt-2 block text-xs font-semibold">Upload date and time<input className="mt-1 w-full rounded-lg border border-line bg-card p-2 text-sm" type="datetime-local" value={scheduledAt} min={localDateTimeValue(new Date())} onChange={e=>setScheduledAt(e.target.value)}/></label>
           {draftUploadProgress>0&&draftUploadProgress<100?<div className="mt-2"><div className="h-2 overflow-hidden rounded bg-mist"><div className="h-full bg-clinic" style={{width:draftUploadProgress+"%"}}/></div><p className="mt-1 text-xs">{draftUploadProgress}% transferred to secure storage</p></div>:null}
-          <Btn disabled={busy} onClick={()=>void saveAndScheduleVideo()}>{busy?"Saving recording…":"Save recording & schedule upload"}</Btn>
+          <div className="mt-2 flex flex-wrap gap-2"><Btn disabled={busy} onClick={()=>void saveAndScheduleVideo(true)}>Save as private draft</Btn><Btn disabled={busy} onClick={()=>void saveAndScheduleVideo(false)}>{busy?"Saving recording…":"Save & schedule upload"}</Btn></div>
         </div>:null}
-        {uploadJobId?<div className="sm:col-span-2 rounded-xl border border-line p-3"><p className="text-sm font-semibold">YouTube upload status · {uploadJobStatus||"queued"}</p><div className="mt-2 h-2 overflow-hidden rounded bg-mist"><div className="h-full bg-clinic" style={{width:uploadJobProgress+"%"}}/></div><p className="mt-1 text-xs">{uploadJobProgress}% complete</p></div>:null}
+        {uploadJobId?<div className="sm:col-span-2 rounded-xl border border-line p-3"><p className="text-sm font-semibold">YouTube upload status · {uploadJobStatus||"queued"}</p><div className="mt-2 h-2 overflow-hidden rounded bg-mist"><div className="h-full bg-clinic" style={{width:uploadJobProgress+"%"}}/></div><p className="mt-1 text-xs">{uploadJobProgress}% complete</p>{uploadJobStatus==="draft"?<><label className="mt-2 block text-xs font-semibold">Choose upload date and time<input className="mt-1 w-full rounded-lg border border-line bg-card p-2 text-sm" type="datetime-local" value={scheduledAt} min={localDateTimeValue(new Date())} onChange={e=>setScheduledAt(e.target.value)}/></label><Btn disabled={busy} onClick={()=>void scheduleSavedDraft()}>Schedule this saved draft</Btn></>:null}</div>:null}
         <div className="mt-3 flex flex-wrap gap-2"><Btn disabled={busy} onClick={()=>void save()}>{busy?"Saving…":"Save lesson"}</Btn>{selected?.id&&!selected.id.startsWith("virtual:")?<><Btn tone="ghost" disabled={busy} onClick={()=>void publish(selected)}>{selected.is_published?"Unpublish":"Publish"}</Btn><Btn tone="miss" disabled={busy} onClick={()=>void remove(selected)}>Delete</Btn></>:null}</div>
     </details>:null}
   </section>;
