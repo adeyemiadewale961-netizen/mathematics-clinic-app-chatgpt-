@@ -20,7 +20,7 @@ const publishedDate = (value: string | null) => value ? new Date(value).toLocale
 
 
 type LessonUnitUpload={id:string;title:string;unit_type:"introduction"|"lesson";lesson_number:number|null;topic_id:string;youtube_video_id:string|null};
-type LessonUploadJob={id:string;title:string;status:string;progress_percent:number;youtube_video_id:string|null;last_error:string|null;scheduled_at:string;drive_file_name:string|null;drive_uploaded_bytes:number;drive_file_id:string|null};
+type LessonUploadJob={id:string;title:string;status:string;progress_percent:number;youtube_video_id:string|null;last_error:string|null;scheduled_at:string;drive_file_name:string|null;drive_uploaded_bytes:number;drive_file_id:string|null;total_bytes:number;original_file_name:string|null};
 function LessonVideoDriveUploader(){
   const [units,setUnits]=useState<LessonUnitUpload[]>([]);
   const [jobs,setJobs]=useState<LessonUploadJob[]>([]);
@@ -77,7 +77,7 @@ function LessonVideoDriveUploader(){
       setActiveJob(String(data.job_id));
       await transfer(String(data.job_id),0,file);
       setFile(null);setTitle("");setCaption("");
-    }catch(e){setNotice(e instanceof Error?e.message:"Lesson video staging failed. The temporary Drive upload remains available for retry.");}
+    }catch(e){await refresh().catch(()=>undefined);setNotice(e instanceof Error?e.message:"Lesson video staging failed. The temporary Drive upload remains available for retry.");}
     finally{setBusy(false);}
   };
   const retryJob=async(job:LessonUploadJob)=>{
@@ -94,10 +94,10 @@ function LessonVideoDriveUploader(){
   };
   const resume=async(job:LessonUploadJob)=>{
     if(!file){setNotice("Select the same original video file to resume this Drive upload.");return;}
-    if(file.size<=0){setNotice("The selected video file is empty.");return;}
+    if(file.size!==Number(job.total_bytes)||file.name!==job.original_file_name){setNotice("Choose the exact same original video file and filename to resume this upload.");return;}
     setBusy(true);setActiveJob(job.id);setNotice("Resuming the saved Google Drive upload…");
     try{await transfer(job.id,Number(job.drive_uploaded_bytes)||0,file);}
-    catch(e){setNotice(e instanceof Error?e.message:"Drive upload could not resume.");}
+    catch(e){await refresh().catch(()=>undefined);setNotice(e instanceof Error?e.message:"Drive upload could not resume.");}
     finally{setBusy(false);}
   };
   const available=units.filter(unit=>!unit.youtube_video_id);
