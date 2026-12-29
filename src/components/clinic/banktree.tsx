@@ -9,6 +9,7 @@ import { CHOICES, LEVELS, type Choice, type Level } from "@/lib/clinic/types";
 import { DirectorLessonAdmin } from "@/components/clinic/lesson-admin";
 import { LessonQuestionBankLinks } from "@/components/clinic/lesson-question-bank-links";
 import { PhoneLiveStudio } from "@/components/clinic/phone-live-studio";
+import { LessonVideoPostEditor } from "@/components/clinic/lesson-video-post-editor";
 
 const BAND: Record<Level, string> = {
   1: "Level 1 · Basic 3 to Basic 6",
@@ -815,6 +816,7 @@ function LessonUnitsPanel({topicId,topicTitle,parentTopicTitle,selectedLevel,can
   const [videoFile,setVideoFile]=useState<File|null>(null);
   const [thumbnailFile,setThumbnailFile]=useState<File|null>(null);
   const [savedThumbnailUrl,setSavedThumbnailUrl]=useState("");
+  const [sourceVideoUrl,setSourceVideoUrl]=useState("");
   const [videoRecording,setVideoRecording]=useState(false);
   const videoRecorder=useRef<MediaRecorder|null>(null);
   const videoStream=useRef<MediaStream|null>(null);
@@ -885,6 +887,14 @@ function LessonUnitsPanel({topicId,topicTitle,parentTopicTitle,selectedLevel,can
     });
     return()=>{active=false;};
   },[selected?.thumbnail_path]);
+  useEffect(()=>{
+    let active=true;
+    if(!selected?.source_video_path||!supabase){setSourceVideoUrl("");return;}
+    void supabase.storage.from("mc-lesson-video-drafts").createSignedUrl(selected.source_video_path,3600).then(({data,error})=>{
+      if(active)setSourceVideoUrl(error?"":data?.signedUrl||"");
+    });
+    return()=>{active=false;};
+  },[selected?.source_video_path]);
   const lastUploadNotice=useRef("");
   useEffect(()=>{
     if(!uploadJobId||!supabase)return;
@@ -1000,7 +1010,7 @@ function LessonUnitsPanel({topicId,topicTitle,parentTopicTitle,selectedLevel,can
       if(!audienceRoles.length||!academicLevels.length)throw new Error("Choose at least one audience and one academic level.");
       const unitType=kind;const lessonNo=unitType==="lesson"?Number(number):null;
       if(unitType==="lesson"&&(!Number.isInteger(lessonNo)||!lessonNo||lessonNo<1))throw new Error("Enter a valid lesson number.");
-      const basePayload={topic_id:topicId,unit_type:unitType,lesson_number:lessonNo,title:title.trim()||(unitType==="introduction"?"Introduction":"Lesson "+lessonNo),youtube_video_id:null,video_url:video.trim()||null,audio_path:selected?.audio_path||null,audio_position:audioPosition,classwork_title:classworkTitle.trim()||"Try This",classwork_content:classwork,caption:caption.trim(),audience_roles:audienceRoles,academic_levels:academicLevels,content_kind:contentKind,sort_order:unitType==="introduction"?0:(lessonNo||1)*100,created_by:auth.user.id};
+      const basePayload={topic_id:topicId,unit_type:unitType,lesson_number:lessonNo,title:title.trim()||(unitType==="introduction"?"Introduction":"Lesson "+lessonNo),youtube_video_id:selected?.youtube_video_id||null,video_url:video.trim()||null,audio_path:selected?.audio_path||null,thumbnail_path:selected?.thumbnail_path||null,audio_position:audioPosition,classwork_title:classworkTitle.trim()||"Try This",classwork_content:classwork,caption:caption.trim(),audience_roles:audienceRoles,academic_levels:academicLevels,content_kind:contentKind,sort_order:unitType==="introduction"?0:(lessonNo||1)*100,created_by:auth.user.id};
       const existingId=selected?.id&&!selected.id.startsWith("virtual:")?selected.id:null;
       const saved=existingId
         ?await supabase.from("mc_lesson_units").update(basePayload).eq("id",existingId).select("*").single()
@@ -1128,6 +1138,7 @@ function LessonUnitsPanel({topicId,topicTitle,parentTopicTitle,selectedLevel,can
       {canEdit?<div className="rounded-xl border border-clinic/30 p-3"><div className="flex items-center justify-between gap-2"><div><p className="text-sm font-semibold">Go live from this lesson</p><p className="text-xs text-muted">Open the phone studio here without leaving the selected lesson.</p></div><Btn onClick={()=>setShowLiveStudio(v=>!v)}>{showLiveStudio?"Close live studio":"Open live studio"}</Btn></div>{showLiveStudio?<div className="mt-3"><PhoneLiveStudio lessonUnitId={selected?.id||""} topicTitle={parentTopicTitle} subtopicTitle={topicTitle} initialCaption={caption} onRecordingReady={(file,thumbnail,autoTitle,autoCaption)=>{setVideoFile(file);setThumbnailFile(thumbnail);setTitle(autoTitle||title);setCaption(autoCaption||caption);setContentKind("lesson");setMessage("Branded recording and automatic caption are ready. Review them, then upload.");}} /></div>:null}</div>:null}
       {selected&&!canEdit&&!selected.is_published?null:<div className="grid gap-3 lg:grid-cols-[minmax(0,1.6fr)_minmax(280px,1fr)]">
       <div className="space-y-3">
+        {canEdit&&selected.source_video_path&&sourceVideoUrl?<LessonVideoPostEditor sourceUrl={sourceVideoUrl} onRenderedFile={file=>{setVideoFile(file);setMessage("Edited video copy is ready. Schedule it to replace the current YouTube lesson when the upload completes.");}}/>:null}
         {audioPosition==="before"&&selected.audio_path&&audioUrl?<div className="rounded-xl border border-line bg-card p-3"><p className="mb-2 text-sm font-semibold">Audio attachment</p><audio controls preload="metadata" className="w-full" src={audioUrl}/></div>:null}
         <div ref={playerFrame} className="overflow-hidden rounded-xl border-2 border-clinic bg-black">
           {selectedId?<iframe className="aspect-video max-h-[46vh] w-full" title={selected.title} src={"https://www.youtube-nocookie.com/embed/"+selectedId+"?rel=0&playsinline=1&modestbranding=1"} sandbox="allow-scripts allow-same-origin allow-presentation" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowFullScreen/>:selected.video_url?<video className="aspect-video max-h-[46vh] w-full bg-black" controls playsInline src={selected.video_url}/>:<div className="flex aspect-video max-h-[46vh] items-center justify-center text-sm text-white">Video will appear here when added.</div>}
