@@ -278,6 +278,79 @@ Deno.serve(async (req: Request) => {
     return json({ok:true,job_id:jobId,status:"queued"});
   }
 
+  if (action === "start_lesson_live_backup") {
+    if (!staff) return json({error:"Only authorised lesson administrators can save a live backup."},403);
+    const lessonUnitId=String(form.get("lesson_unit_id")??"").trim();
+    const broadcastId=String(form.get("broadcast_id")??"").trim();
+    const fileName=String(form.get("file_name")??"live-backup.webm").trim().slice(0,255);
+    const mimeType=String(form.get("mime_type")??"").toLowerCase();
+    const totalBytes=Number(form.get("total_bytes"));
+    if(!lessonUnitId||!broadcastId||!["video/mp4","video/webm","video/quicktime"].includes(mimeType)||!Number.isSafeInteger(totalBytes)||totalBytes<1||totalBytes>256*1024*1024*1024)return json({error:"A lesson, live broadcast, supported local backup file and valid size are required."},400);
+    const {data:live,error:liveError}=await admin.from("mc_youtube_live_sessions").select("lesson_unit_id,status").eq("broadcast_id",broadcastId).maybeSingle();
+    if(liveError||!live||live.lesson_unit_id!==lessonUnitId)return json({error:"The selected YouTube live session does not belong to this lesson."},404);
+    const token=await driveToken(admin);
+    const folder=await ensureDriveFolder(token,"Lesson Live Backups",DRIVE_ROOT_FOLDER_ID);
+    const safeName=fileName.replace(/[^A-Za-z0-9._-]+/g,"_").slice(-160);
+    const started=await fetch("https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id,name,mimeType,size",{
+      method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json; charset=UTF-8","X-Upload-Content-Type":mimeType,"X-Upload-Content-Length":String(totalBytes)},
+      body:JSON.stringify({name:"MC-LIVE-BACKUP-"+broadcastId+"-"+safeName,mimeType,parents:[folder],description:"Private local backup for Mathematics Clinic YouTube live session. Retain until the YouTube replay has been processed, verified and linked to its lesson."})
+    });
+    const uploadUrl=started.headers.get("Location");
+    if(!started.ok||!uploadUrl)return json({error:"Google Drive could not start the live-backup upload."},502);
+    const {data:backup,error:backupError}=await admin.from("mc_lesson_live_backups").insert({user_id:user.id,lesson_unit_id:lessonUnitId,broadcast_id:broadcastId,file_name:safeName,mime_type:mimeType,total_bytes:totalBytes,status:"staging"}).select("id").single();
+    if(backupError||!backup)return json({error:"The private live-backup record could not be created."},503);
+    const {error:sessionError}=await admin.from("mc_lesson_live_backup_sessions").insert({backup_id:backup.id,user_id:user.id,upload_url:uploadUrl});
+    if(sessionError){await admin.from("mc_lesson_live_backups").delete().eq("id",backup.id);throw sessionError;}
+    return json({ok:true,backup_id:backup.id,next_offset:0,chunk_size:4*1024*1024});
+  }
+
+  if (action === "upload_lesson_live_backup_chunk") {
+    if (!staff) return json({error:"Only authorised lesson administrators can upload a live backup."},403);
+    const backupId=String(form.get("backup_id")??"").trim();
+    const offset=Number(form.get("offset"));
+    const total=Number(form.get("total"));
+    const file=form.get("file");
+    if(!backupId||!Number.isSafeInteger(offset)||offset<0||!Number.isSafeInteger(total)||total<1||!(file instanceof File)||file.size<1||file.size>4*1024*1024)return json({error:"A valid live-backup chunk of up to 4 MB is required."},400);
+    const {data:backup,error:backupError}=await admin.from("mc_lesson_live_backups").select("id,user_id,total_bytes,uploaded_bytes,mime_type,status").eq("id",backupId).eq("user_id",user.id).maybeSingle();
+    if(backupError)throw backupError;
+    if(!backup||backup.status!=="staging")return json({error:"This live-backup upload is not active."},404);
+    const {data:session,error:sessionError}=await admin.from("mc_lesson_live_backup_sessions").select("upload_url").eq("backup_id",backupId).eq("user_id",user.id).maybeSingle();
+    if(sessionError||!session?.upload_url)return json({error:"The private Drive backup session is unavailable."},409);
+    if(offset!==Number(backup.uploaded_bytes)||total!==Number(backup.total_bytes))return json({error:"Live-backup offset mismatch. Resume from the saved offset.",next_offset:Number(backup.uploaded_bytes)},409);
+    const end=offset+file.size-1;if(end>=total)return json({error:"Chunk exceeds the declared backup size."},400);
+    const uploaded=await fetch(session.upload_url,{method:"PUT",headers:{"Content-Type":backup.mime_type,"Content-Range":"bytes "+offset+"-"+end+"/"+total},body:file});
+    if(uploaded.status===308){
+      const range=uploaded.headers.get("Range")||"";const match=range.match(/bytes=0-(\d+)/);const nextOffset=match?Number(match[1])+1:end+1;
+      const {error:updateError}=await admin.from("mc_lesson_live_backups").update({uploaded_bytes:nextOffset}).eq("id",backupId).eq("status","staging").eq("uploaded_bytes",offset);
+      if(updateError)throw updateError;return json({ok:true,completed:false,next_offset:nextOffset});
+    }
+    if(!uploaded.ok)return json({error:"Google Drive interrupted the live-backup transfer at byte "+offset+". Resume from the saved offset."},502);
+    const saved=await uploaded.json().catch(()=>null) as {id?:string;name?:string;size?:string}|null;
+    if(!saved?.id||Number(saved.size??total)!==total)return json({error:"Google Drive did not confirm the complete live backup. The local file is still required for retry."},502);
+    const {error:completeError}=await admin.from("mc_lesson_live_backups").update({drive_file_id:saved.id,file_name:saved.name??backupId,uploaded_bytes:total,status:"stored",verified_at:new Date().toISOString()}).eq("id",backupId).eq("status","staging");
+    if(completeError)throw completeError;
+    await admin.from("mc_lesson_live_backup_sessions").delete().eq("backup_id",backupId).eq("user_id",user.id);
+    return json({ok:true,completed:true,backup_id:backupId,drive_file_id:saved.id});
+  }
+
+  if (action === "delete_lesson_live_backup") {
+    if (!staff) return json({error:"Only authorised lesson administrators can clean up a live backup."},403);
+    const broadcastId=String(form.get("broadcast_id")??"").trim();
+    const {data:backup,error:backupError}=await admin.from("mc_lesson_live_backups").select("id,drive_file_id,status,lesson_unit_id,broadcast_id").eq("broadcast_id",broadcastId).maybeSingle();
+    if(backupError)throw backupError;
+    if(!backup||backup.status==="deleted")return json({ok:true,deleted:false});
+    if(!backup.drive_file_id||backup.status!=="stored")return json({error:"The Google Drive live backup is not fully stored yet. Keep the local recording."},409);
+    const {data:live}=await admin.from("mc_youtube_live_sessions").select("status").eq("broadcast_id",broadcastId).maybeSingle();
+    const {data:unit}=await admin.from("mc_lesson_units").select("youtube_video_id").eq("id",backup.lesson_unit_id).maybeSingle();
+    if(live?.status!=="complete"||unit?.youtube_video_id!==broadcastId)return json({error:"The YouTube replay has not yet been verified and linked. The Drive backup will be retained."},409);
+    const token=await driveToken(admin);
+    const removed=await fetch("https://www.googleapis.com/drive/v3/files/"+encodeURIComponent(backup.drive_file_id),{method:"DELETE",headers:{Authorization:"Bearer "+token}});
+    if(!removed.ok&&removed.status!==404)return json({error:"The verified YouTube replay is linked, but Google Drive has not confirmed backup deletion. Retry cleanup later."},502);
+    const {error:updateError}=await admin.from("mc_lesson_live_backups").update({status:"deleted",deleted_at:new Date().toISOString()}).eq("id",backup.id).eq("status","stored");
+    if(updateError)throw updateError;
+    return json({ok:true,deleted:true,broadcast_id:broadcastId});
+  }
+
   if (action === "start_lesson_video_upload") {
     if (!staff) return json({error:"Only authorised Mathematics Clinic lesson administrators can upload lesson videos."},403);
     const lessonUnitId=String(form.get("lesson_unit_id")??"").trim();
