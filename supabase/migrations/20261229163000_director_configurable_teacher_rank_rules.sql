@@ -67,6 +67,11 @@ comment on function public.mc_teacher_stage(uuid) is
 
 insert into public.mc_motivational_messages
   (message,message_type,audience_roles,academic_levels,display_seconds,schedule_mode,active,priority)
-values
-  ('Do you know that Mathematics Clinic holds teacher competitions on Sundays? Compete with fellow teachers, test your skills and grow your rank.','motivation',array['teacher']::text[],array[1,2,3]::smallint[],10,'anytime',true,25)
-on conflict do nothing;
+select
+  'Do you know that Mathematics Clinic holds teacher competitions on Sundays? Compete with fellow teachers, test your skills and grow your rank.',
+  'motivation',array['teacher']::text[],array[1,2,3]::smallint[],10,'anytime',true,25
+where not exists (
+  select 1 from public.mc_motivational_messages
+  where message='Do you know that Mathematics Clinic holds teacher competitions on Sundays? Compete with fellow teachers, test your skills and grow your rank.'
+    and audience_roles=array['teacher']::text[]
+);
