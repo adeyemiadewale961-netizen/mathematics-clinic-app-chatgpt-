@@ -722,7 +722,7 @@ export async function loadClinicDriveProfilePhoto(clinicId?: string): Promise<st
   return URL.createObjectURL(blob);
 }
 
-async function clinicDriveChatVoiceRequest(action: "upload_chat_voice" | "get_chat_voice" | "delete_chat_voice" | "delete_care_request", fields: Record<string, string>, file?: Blob) {
+async function clinicDriveChatVoiceRequest(action: "upload_chat_voice" | "get_chat_voice" | "delete_chat_voice" | "delete_care_request" | "register_lesson_voice_asset" | "get_lesson_voice_asset", fields: Record<string, string>, file?: Blob) {
   if (!supabase) throw new Error("Google Drive voice-note service is not configured.");
   const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
   if (sessionError) throw sessionError;
@@ -749,6 +749,20 @@ export async function uploadClinicChatVoice(blob: Blob): Promise<{ drive_file_id
   if (!result.voice?.drive_file_id) throw new Error("Google Drive did not return a saved voice-note reference.");
   await saveLocalClinicVoice(String(result.voice.drive_file_id), blob);
   return result.voice as { drive_file_id: string; file_name: string; size_bytes: number };
+}
+
+export async function registerLessonVoiceAsset(lessonUnitId:string,driveFileId:string):Promise<{id:string;drive_file_id:string;file_name:string;mime_type:string;size_bytes:number}>{
+  const response=await clinicDriveChatVoiceRequest("register_lesson_voice_asset",{lesson_unit_id:lessonUnitId,drive_file_id:driveFileId});
+  const result=await response.json();
+  if(!result.asset?.id)throw new Error("The voice note was uploaded, but it could not be attached to the lesson.");
+  return result.asset;
+}
+
+export async function loadLessonVoiceAsset(assetId:string):Promise<string>{
+  const response=await clinicDriveChatVoiceRequest("get_lesson_voice_asset",{asset_id:assetId});
+  const blob=await response.blob();
+  if(!blob.size||!blob.type.startsWith("audio/"))throw new Error("Google Drive returned an invalid lesson voice note.");
+  return URL.createObjectURL(blob);
 }
 
 export async function loadClinicChatVoice(roomId: string, voicePath: string): Promise<string> {
