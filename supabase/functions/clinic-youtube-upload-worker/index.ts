@@ -57,7 +57,8 @@ Deno.serve(async(req:Request)=>{
     await admin.from("mc_lesson_video_upload_jobs").update({status:"uploading",started_at:job.started_at||now,last_error:null,updated_at:now}).eq("id",job.id);
     const accessToken=await refreshYoutubeToken(admin);
     let uploadUrl=String(job.youtube_upload_url||"");
-    if(!uploadUrl){
+    let videoId=String(job.youtube_video_id||"");
+    if(!uploadUrl&&!videoId){
       const metadata={snippet:{title:job.title,description:String(job.caption||"").slice(0,5000),tags:Array.isArray(job.tags)?job.tags.slice(0,30):["Mathematics Clinic"],categoryId:"27"},status:{privacyStatus:"unlisted",selfDeclaredMadeForKids:false}};
       const init=await fetch("https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status&notifySubscribers=false",{method:"POST",headers:{Authorization:"Bearer "+accessToken,"Content-Type":"application/json; charset=UTF-8","X-Upload-Content-Length":String(job.total_bytes),"X-Upload-Content-Type":job.mime_type||"video/webm"},body:JSON.stringify(metadata)});
       if(!init.ok){const detail=await init.json().catch(()=>({}));throw new Error(detail?.error?.message||"YouTube could not initialise the scheduled upload ("+init.status+").");}
@@ -65,12 +66,12 @@ Deno.serve(async(req:Request)=>{
       if(!uploadUrl)throw new Error("YouTube did not return a resumable upload session.");
       await admin.from("mc_lesson_video_upload_jobs").update({youtube_upload_url:uploadUrl,updated_at:new Date().toISOString()}).eq("id",job.id);
     }
-    const {data:signed,error:signedError}=await admin.storage.from("mc-lesson-video-drafts").createSignedUrl(job.source_path,180);
-    if(signedError||!signed?.signedUrl)throw new Error("The saved video file is not available in secure storage.");
     let offset=Number(job.uploaded_bytes)||0;
     const chunkSize=8*1024*1024;
-    let videoId="";
-    for(let part=0;part<4&&offset<Number(job.total_bytes);part++){
+    if(!videoId){
+      const {data:signed,error:signedError}=await admin.storage.from("mc-lesson-video-drafts").createSignedUrl(job.source_path,180);
+      if(signedError||!signed?.signedUrl)throw new Error("The saved video file is not available in secure storage.");
+      for(let part=0;part<4&&offset<Number(job.total_bytes);part++){
       const end=Math.min(offset+chunkSize,Number(job.total_bytes))-1;
       const source=await fetch(signed.signedUrl,{headers:{Range:"bytes="+offset+"-"+end}});
       if(!source.ok&&source.status!==206)throw new Error("Could not retrieve saved video bytes ("+source.status+").");
@@ -91,10 +92,13 @@ Deno.serve(async(req:Request)=>{
         videoId=String(result.id||"");
         if(!videoId)throw new Error("YouTube finished the transfer but did not return a video ID.");
         offset=Number(job.total_bytes);
+        const {error:completedTransferError}=await admin.from("mc_lesson_video_upload_jobs").update({youtube_video_id:videoId,uploaded_bytes:offset,progress_percent:100,updated_at:new Date().toISOString()}).eq("id",job.id);
+        if(completedTransferError)throw completedTransferError;
         break;
       }
       const detail=await response.json().catch(()=>({}));
       throw new Error(detail?.error?.message||"YouTube upload chunk failed ("+response.status+").");
+      }
     }
     if(!videoId){
       await admin.from("mc_lesson_video_upload_jobs").update({uploaded_bytes:offset,progress_percent:Number(Math.min(99.99,offset/Number(job.total_bytes)*100).toFixed(2)),status:"uploading",updated_at:new Date().toISOString()}).eq("id",job.id);
@@ -117,7 +121,8 @@ Deno.serve(async(req:Request)=>{
     if(activeJobId){
       const {data:current}=await admin.from("mc_lesson_video_upload_jobs").select("retry_count").eq("id",activeJobId).maybeSingle();
       const retries=(Number(current?.retry_count)||0)+1;
-      await admin.from("mc_lesson_video_upload_jobs").update({retry_count:retries,last_error:message,status:retries>=8?"failed":"uploading",updated_at:new Date().toISOString()}).eq("id",activeJobId);
+      const expiredSession=/\\((404|410)\\)/.test(message);
+      await admin.from("mc_lesson_video_upload_jobs").update({retry_count:retries,last_error:message,status:retries>=8?"failed":"uploading",...(expiredSession?{youtube_upload_url:null,uploaded_bytes:0,progress_percent:0,youtube_video_id:null}:{}),updated_at:new Date().toISOString()}).eq("id",activeJobId);
       if(retries>=8){
         const {data:failedJob}=await admin.from("mc_lesson_video_upload_jobs").select("user_id,title,lesson_unit_id").eq("id",activeJobId).maybeSingle();
         if(failedJob)await admin.from("mc_notifications").insert({
