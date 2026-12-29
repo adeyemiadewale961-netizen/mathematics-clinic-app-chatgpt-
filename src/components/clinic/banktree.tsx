@@ -26,13 +26,13 @@ const tusB64=(value:string)=>btoa(String.fromCharCode(...new TextEncoder().encod
 async function clearLocalRecordingDraft(recordingKey:string){
   if(!recordingKey||typeof indexedDB==="undefined")return;
   const db=await new Promise<IDBDatabase>((resolve,reject)=>{
-    const request=indexedDB.open("mc-lesson-recording-drafts",1);
-    request.onupgradeneeded=()=>{if(!request.result.objectStoreNames.contains("chunks"))request.result.createObjectStore("chunks",{keyPath:["recordingKey","index"]});};
+    const request=indexedDB.open("mc-lesson-recording-drafts",2);
+    request.onupgradeneeded=()=>{if(!request.result.objectStoreNames.contains("chunks"))request.result.createObjectStore("chunks",{keyPath:["recordingKey","index"]});if(!request.result.objectStoreNames.contains("meta"))request.result.createObjectStore("meta",{keyPath:"recordingKey"});};
     request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);
   });
   await new Promise<void>((resolve,reject)=>{
-    const tx=db.transaction("chunks","readwrite");const cursor=tx.objectStore("chunks").openCursor();
-    cursor.onsuccess=()=>{const item=cursor.result;if(item){if(item.value.recordingKey===recordingKey)item.delete();item.continue();}};
+    const tx=db.transaction(["chunks","meta"],"readwrite");const cursor=tx.objectStore("chunks").openCursor();
+    cursor.onsuccess=()=>{const item=cursor.result;if(item){if(item.value.recordingKey===recordingKey)item.delete();item.continue();}};tx.objectStore("meta").delete(recordingKey);
     tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error);
   });
   db.close();
