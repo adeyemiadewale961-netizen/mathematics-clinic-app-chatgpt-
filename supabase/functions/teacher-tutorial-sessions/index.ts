@@ -334,6 +334,36 @@ Deno.serve(async (req: Request) => {
         teacher_display_name: session.teacher_display_name, teacher_clinic_id: session.teacher_clinic_id, access_mode: session.access_mode });
     }
 
+    if (action === "admin_rank_settings" || action === "admin_update_rank_settings") {
+      const { data: grants, error: grantsError } = await admin.from("user_roles").select("role,branch_id")
+        .eq("user_id", user.id).in("role", ["director","lead","admin","lead_admin"]).is("branch_id", null);
+      if (grantsError) throw grantsError;
+      if (!(grants ?? []).length) return json({ error: "Only the Global Director or authorised global administrator can change teacher rank rules." }, 403);
+      if (action === "admin_rank_settings") {
+        const [{ data: rankSettings, error: rankError }, { data: tutorialSettings, error: tutorialError }] = await Promise.all([
+          admin.from("mc_teacher_rank_settings").select("*").eq("singleton", true).maybeSingle(),
+          admin.from("mc_teacher_tutorial_access_settings").select("*").eq("singleton", true).maybeSingle(),
+        ]);
+        if (rankError || tutorialError) throw rankError ?? tutorialError;
+        return json({ ok: true, rank_settings: rankSettings, tutorial_settings: tutorialSettings });
+      }
+      const minCompetitions = Number(body.minimum_completed_competitions);
+      if (!Number.isInteger(minCompetitions) || minCompetitions < 1 || minCompetitions > 1000) return json({ error: "The tutorial competition requirement must be between 1 and 1,000." }, 400);
+      const rankValues = {
+        rank2_requires_competition_participation: body.rank2_requires_competition_participation === true,
+        rank3_requires_credentials_submission: body.rank3_requires_credentials_submission === true,
+        rank4_requires_director_approval: body.rank4_requires_director_approval === true,
+        updated_by: user.id, updated_at: new Date().toISOString(),
+      };
+      const [{ data: savedRank, error: saveRankError }, { data: savedTutorial, error: saveTutorialError }] = await Promise.all([
+        admin.from("mc_teacher_rank_settings").upsert({ singleton: true, ...rankValues }, { onConflict: "singleton" }).select("*").single(),
+        admin.from("mc_teacher_tutorial_access_settings").upsert({ singleton: true, minimum_completed_competitions: minCompetitions, updated_by: user.id, updated_at: new Date().toISOString() }, { onConflict: "singleton" }).select("*").single(),
+      ]);
+      if (saveRankError || saveTutorialError) throw saveRankError ?? saveTutorialError;
+      await admin.from("mc_director_audit_log").insert({ actor_user_id: user.id, action: "teacher_rank_rules_updated", target_type: "teacher_rank_settings", target_id: "global", details: { ...rankValues, minimum_completed_competitions: minCompetitions } });
+      return json({ ok: true, rank_settings: savedRank, tutorial_settings: savedTutorial });
+    }
+
     if (action === "request_tutorial_access") {
       const teacher = await teacherContext(false);
       const access = teacher.tutorial_access;
