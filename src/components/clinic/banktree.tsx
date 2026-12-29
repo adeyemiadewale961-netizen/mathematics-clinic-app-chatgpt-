@@ -377,7 +377,7 @@ function ManagedLessonsScreen({ isDirector = false, canManage = false }: { isDir
   const displayTopicTitle=(item:ManagedTopic)=>`${curriculumNumber(item)}. ${item.title}`;
   const children=chosen?visible.filter(x=>x.parent_topic_id===chosen.id):[];
   const curriculumSections=visible.filter(x=>!x.parent_topic_id);
-  const allCurriculumTopics=curriculumSections.flatMap(section=>visible.filter(x=>x.parent_topic_id===section.id));
+  const allCurriculumTopics=curriculumSections.flatMap(section=>{const children=visible.filter(x=>x.parent_topic_id===section.id);return children.length?children:[section];});
   const linked=chosen?videoTopics.filter(x=>x.topic_id===chosen.id).map(x=>videos.find(v=>v.id===x.video_id)).filter((x):x is ManagedVideo=>Boolean(x)):[];
   const parentTopic=chosen?.parent_topic_id?visible.find(x=>x.id===chosen.parent_topic_id):undefined;
   const linkedQuestions=chosen && parentTopic ? questions.filter(q=>q.topic===parentTopic.title && q.subtopic===chosen.title && q.bankStatus!=="draft" && (q.level<=selectedLevel || (q.crossLevels??[]).includes(selectedLevel as 1|2|3))) : [];
