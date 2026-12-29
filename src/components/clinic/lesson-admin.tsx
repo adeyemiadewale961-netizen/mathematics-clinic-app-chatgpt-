@@ -52,7 +52,7 @@ function LessonVideoDriveUploader(){
   const transfer=async(jobId:string,initialOffset:number,selectedFile:File)=>{
     if(!supabase)throw new Error("Secure Mathematics Clinic connection is unavailable.");
     let offset=initialOffset;
-    const chunkSize=8*1024*1024;
+    const chunkSize=4*1024*1024;
     while(offset<selectedFile.size){
       const chunk=selectedFile.slice(offset,Math.min(offset+chunkSize,selectedFile.size));
       const form=new FormData();form.set("action","upload_lesson_video_chunk");form.set("job_id",jobId);form.set("offset",String(offset));form.set("total",String(selectedFile.size));form.set("file",chunk,selectedFile.name);
