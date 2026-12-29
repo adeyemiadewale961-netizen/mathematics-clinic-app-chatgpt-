@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { supabase } from "@/lib/auth/supabase-client";
 import { Btn } from "@/components/clinic/chrome";
 
@@ -37,7 +37,9 @@ export function LessonYoutubeLiveSession({lessonUnitId="",targetKind="lesson",co
   finally{setBusy(false);}
  };
  const uploadBackup=async()=>{
-  if(!session||!backupFile)return;setBusy(true);setError("");setNotice("");
+  if(!session||!backupFile)return;
+  if(session.status!=="complete"){setError("End the YouTube broadcast before transferring its local backup to Drive.");return;}
+  setBusy(true);setError("");setNotice("");
   try{
    let id=backupId;let offset=backupOffset;
    if(!id){const start=new FormData();start.set("action","start_lesson_live_backup");start.set("lesson_unit_id",lessonUnitId);start.set("target_kind",targetKind);start.set("counseling_topic_keys",counselingTopicKeys.join(","));start.set("broadcast_id",session.broadcast_id);start.set("file_name",backupFile.name);start.set("mime_type",backupFile.type||"video/webm");start.set("total_bytes",String(backupFile.size));const {data,error}=await supabase!.functions.invoke("clinic-drive-media",{body:start});if(error)throw error;if(data?.error)throw new Error(String(data.error));id=String(data.backup_id);setBackupId(id);offset=Number(data.next_offset)||0;setBackupOffset(offset);}
@@ -47,6 +49,7 @@ export function LessonYoutubeLiveSession({lessonUnitId="",targetKind="lesson",co
   }catch(e){setError(e instanceof Error?e.message:"The live backup could not be stored. Keep the local recording and resume the Drive transfer.");}
   finally{setBusy(false);}
  };
+ useEffect(()=>{if(session?.status==="complete"&&backupFile&&!backupStored&&!busy)void uploadBackup();},[session?.status,backupFile,backupStored,busy]);
  const verify=async()=>{
   if(!session)return;
   if(!backupStored){setError("Upload and verify the local encoder recording in Google Drive before linking the live replay.");return;}
@@ -65,7 +68,7 @@ export function LessonYoutubeLiveSession({lessonUnitId="",targetKind="lesson",co
    <label className="mt-2 block text-xs">Stream key<input readOnly type="password" className={input} value={streamKey}/></label>
    <Btn tone="ghost" className="mt-2 w-full" onClick={()=>void navigator.clipboard.writeText(streamKey)}>Copy stream key</Btn>
    <p className="mt-2 rounded-lg bg-mist p-2 text-xs">In {mode==="obs"?"OBS: Settings → Stream, choose Custom, then paste the server and key. Enable Start Recording and save locally.":"your RTMP mobile encoder, choose Custom RTMP, then paste the server and key. Enable local recording before starting."} Start the encoder first so YouTube detects the incoming stream.</p>
-   <div className="mt-3 rounded-xl border border-dashed border-clinic p-3"><b className="text-sm">Private Google Drive live backup</b><p className="mt-1 text-xs text-muted">After the broadcast, choose the local recording created by {mode==="obs"?"OBS":"your phone encoder"}. This is a separate copy from the YouTube replay.</p><input className="mt-2 block w-full text-xs" type="file" accept="video/mp4,video/webm,video/quicktime" onChange={e=>{const next=e.target.files?.[0]??null;if(backupFile&&next&&(backupFile.name!==next.name||backupFile.size!==next.size)){setBackupId("");setBackupOffset(0);setBackupProgress(0);}setBackupFile(next);setBackupStored(false);}}/><p className="mt-1 text-xs text-muted">{backupFile?backupFile.name+" · "+(backupFile.size/1048576).toFixed(1)+" MB":backupStored?"Backup stored in Drive":"No local backup selected"}</p>{backupProgress>0&&backupProgress<100?<div className="mt-2 h-2 overflow-hidden rounded bg-mist"><div className="h-full bg-clinic" style={{width:backupProgress+"%"}}/></div>:null}<Btn className="mt-2 w-full" tone="ghost" disabled={busy||!backupFile||backupStored} onClick={()=>void uploadBackup()}>{backupStored?"Private Drive backup verified":backupId?"Resume Drive backup upload":"Upload local backup to private Drive"}</Btn></div>
+   <div className="mt-3 rounded-xl border border-dashed border-clinic p-3"><b className="text-sm">Private Google Drive live backup</b><p className="mt-1 text-xs text-muted">After the broadcast, choose the local recording created by {mode==="obs"?"OBS":"your phone encoder"}. This is a separate copy from the YouTube replay.</p><input className="mt-2 block w-full text-xs" type="file" accept="video/mp4,video/webm,video/quicktime" onChange={e=>{const next=e.target.files?.[0]??null;if(backupFile&&next&&(backupFile.name!==next.name||backupFile.size!==next.size)){setBackupId("");setBackupOffset(0);setBackupProgress(0);}setBackupFile(next);setBackupStored(false);}}/><p className="mt-1 text-xs text-muted">{backupFile?backupFile.name+" · "+(backupFile.size/1048576).toFixed(1)+" MB":backupStored?"Backup stored in Drive":"No local backup selected"}</p>{backupProgress>0&&backupProgress<100?<div className="mt-2 h-2 overflow-hidden rounded bg-mist"><div className="h-full bg-clinic" style={{width:backupProgress+"%"}}/></div>:null}<Btn className="mt-2 w-full" tone="ghost" disabled={busy||!backupFile||backupStored||session.status!=="complete"} onClick={()=>void uploadBackup()}>{backupStored?"Private Drive backup verified":backupId?"Resume Drive backup upload":"End broadcast to auto-upload backup"}</Btn></div>
    <div className="mt-3 grid grid-cols-2 gap-2"><Btn disabled={busy} onClick={()=>void transition("live")}>Start broadcast</Btn><Btn tone="miss" disabled={busy} onClick={()=>void transition("complete")}>End broadcast</Btn></div>
    <Btn className="mt-2 w-full" tone="ghost" disabled={busy||!backupStored} onClick={()=>void verify()}>Verify processed replay, link lesson and clean up Drive backup</Btn>
   </>}
