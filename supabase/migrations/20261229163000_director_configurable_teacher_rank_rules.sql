@@ -52,6 +52,18 @@ revoke all on function public.mc_teacher_rank(uuid) from public,anon;
 grant execute on function public.mc_teacher_rank(uuid) to authenticated,service_role;
 comment on table public.mc_teacher_rank_settings is
 'Global Director-configurable rules for teacher ranks. Parents and students never receive ranks.';
+-- Keep the legacy RPC name compatible while applying the Director-configured Rank rules.
+create or replace function public.mc_teacher_stage(p_user_id uuid default auth.uid())
+returns smallint
+language sql stable security definer set search_path=public
+as $
+  select public.mc_teacher_rank(p_user_id);
+$;
+revoke all on function public.mc_teacher_stage(uuid) from public,anon;
+grant execute on function public.mc_teacher_stage(uuid) to authenticated,service_role;
+comment on function public.mc_teacher_stage(uuid) is
+'Compatibility alias for the Director-configurable teacher rank. The user-facing term is Rank, not Stage.';
+
 
 insert into public.mc_motivational_messages
   (message,message_type,audience_roles,academic_levels,display_seconds,schedule_mode,active,priority)
