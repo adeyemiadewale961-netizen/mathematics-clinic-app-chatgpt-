@@ -77,7 +77,7 @@ Deno.serve(async(req:Request)=>{
       if(!source.ok&&source.status!==206)throw new Error("Could not retrieve saved video bytes ("+source.status+").");
       const bytes=new Uint8Array(await source.arrayBuffer());
       if(bytes.length!==end-offset+1)throw new Error("Saved video chunk length did not match the requested range.");
-      const response=await fetch(uploadUrl,{method:"PUT",headers:{Authorization:"Bearer "+accessToken,"Content-Type":job.mime_type||"video/webm","Content-Length":String(bytes.length),"Content-Range":"bytes "+offset+"-"+end+"/"+job.total_bytes},body:bytes});
+      const response=await fetch(uploadUrl,{method:"PUT",headers:{Authorization:"Bearer "+accessToken,"Content-Type":job.mime_type||"video/webm","Content-Range":"bytes "+offset+"-"+end+"/"+job.total_bytes},body:bytes});
       if(response.status===308){
         const range=response.headers.get("Range")||"";
         const match=range.match(/bytes=0-(\\d+)/);
