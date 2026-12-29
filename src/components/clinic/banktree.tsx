@@ -23,6 +23,20 @@ function ytOf(id: string) {
 
 
 const tusB64=(value:string)=>btoa(String.fromCharCode(...new TextEncoder().encode(value)));
+async function clearLocalRecordingDraft(recordingKey:string){
+  if(!recordingKey||typeof indexedDB==="undefined")return;
+  const db=await new Promise<IDBDatabase>((resolve,reject)=>{
+    const request=indexedDB.open("mc-lesson-recording-drafts",1);
+    request.onupgradeneeded=()=>{if(!request.result.objectStoreNames.contains("chunks"))request.result.createObjectStore("chunks",{keyPath:["recordingKey","index"]});};
+    request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);
+  });
+  await new Promise<void>((resolve,reject)=>{
+    const tx=db.transaction("chunks","readwrite");const cursor=tx.objectStore("chunks").openCursor();
+    cursor.onsuccess=()=>{const item=cursor.result;if(item){if(item.value.recordingKey===recordingKey)item.delete();item.continue();}};
+    tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error);
+  });
+  db.close();
+}
 async function uploadLessonDraftResumable(file:File,objectPath:string,onProgress:(percent:number)=>void){
   if(!supabase)throw new Error("Secure storage is unavailable.");
   const {data:{session},error}=await supabase.auth.getSession();
@@ -852,6 +866,7 @@ function LessonUnitsPanel({topicId,topicTitle,parentTopicTitle,selectedLevel,can
   const [uploadJobStatus,setUploadJobStatus]=useState("");
   const [uploadJobProgress,setUploadJobProgress]=useState(0);
   const [uploadJobError,setUploadJobError]=useState("");
+  const [recordingDraftKey,setRecordingDraftKey]=useState("");
   const [error,setError]=useState("");
   const [message,setMessage]=useState("");
   const load=useCallback(async()=>{
@@ -1058,6 +1073,7 @@ function LessonUnitsPanel({topicId,topicTitle,parentTopicTitle,selectedLevel,can
         ?await supabase.from("mc_lesson_video_upload_jobs").update(jobPayload).eq("id",activeJob.id).select("id,status,progress_percent,scheduled_at").single()
         :await supabase.from("mc_lesson_video_upload_jobs").insert(jobPayload).select("id,status,progress_percent,scheduled_at").single();
       if(job.error)throw job.error;
+      if(recordingDraftKey){await clearLocalRecordingDraft(recordingDraftKey);setRecordingDraftKey("");}
       setUploadJobId(String(job.data.id));setUploadJobStatus(String(job.data.status));setUploadJobProgress(0);
       setMessage(draftOnly?"Video safely saved as a private draft. You can edit it and schedule it later.":"Video safely stored. Automatic YouTube upload is scheduled for "+scheduledDate.toLocaleString()+". You can leave this page.");
       setVideoFile(null);setThumbnailFile(null);
@@ -1183,7 +1199,7 @@ function LessonUnitsPanel({topicId,topicTitle,parentTopicTitle,selectedLevel,can
     </div>:<div className="space-y-3">
       <Btn tone="ghost" onClick={()=>setSelected(null)}>← Back to lessons</Btn>
       <h5 className="text-lg font-extrabold">{selected.title}</h5>
-      {canEdit?<div className="rounded-xl border border-clinic/30 p-3"><div className="flex items-center justify-between gap-2"><div><p className="text-sm font-semibold">Go live from this lesson</p><p className="text-xs text-muted">Open the phone studio here without leaving the selected lesson.</p></div><Btn onClick={()=>setShowLiveStudio(v=>!v)}>{showLiveStudio?"Close live studio":"Open live studio"}</Btn></div>{showLiveStudio?<div className="mt-3"><PhoneLiveStudio lessonUnitId={selected?.id||""} topicTitle={parentTopicTitle} subtopicTitle={topicTitle} initialCaption={caption} onRecordingReady={(file,thumbnail,autoTitle,autoCaption)=>{setVideoFile(file);setThumbnailFile(thumbnail);setTitle(autoTitle||title);setCaption(autoCaption||caption);setContentKind("lesson");setMessage("Branded recording and automatic caption are ready. Review them, then upload.");}} /></div>:null}</div>:null}
+      {canEdit?<div className="rounded-xl border border-clinic/30 p-3"><div className="flex items-center justify-between gap-2"><div><p className="text-sm font-semibold">Go live from this lesson</p><p className="text-xs text-muted">Open the phone studio here without leaving the selected lesson.</p></div><Btn onClick={()=>setShowLiveStudio(v=>!v)}>{showLiveStudio?"Close live studio":"Open live studio"}</Btn></div>{showLiveStudio?<div className="mt-3"><PhoneLiveStudio lessonUnitId={selected?.id||""} recordingKey={topicId+":"+kind+":"+number} topicTitle={parentTopicTitle} subtopicTitle={topicTitle} initialCaption={caption} onRecordingReady={(file,thumbnail,autoTitle,autoCaption,localKey)=>{setVideoFile(file);setThumbnailFile(thumbnail);setRecordingDraftKey(localKey||"");setTitle(autoTitle||title);setCaption(autoCaption||caption);setContentKind("lesson");setMessage("Branded recording and automatic caption are ready. Review them, then upload.");}} /></div>:null}</div>:null}
       {selected&&!canEdit&&!selected.is_published?null:<div className="grid gap-3 lg:grid-cols-[minmax(0,1.6fr)_minmax(280px,1fr)]">
       <div className="space-y-3">
         {canEdit&&selected.source_video_path&&sourceVideoUrl?<LessonVideoPostEditor sourceUrl={sourceVideoUrl} onRenderedFile={file=>{setVideoFile(file);setMessage("Edited video copy is ready. Schedule it to replace the current YouTube lesson when the upload completes.");}}/>:null}
