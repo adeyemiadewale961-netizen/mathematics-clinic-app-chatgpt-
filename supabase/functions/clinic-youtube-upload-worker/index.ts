@@ -1,0 +1,113 @@
+import { createClient } from "npm:@supabase/supabase-js@2";
+
+const json=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status,headers:{"Content-Type":"application/json","Cache-Control":"no-store"}});
+const b64=(bytes:Uint8Array)=>btoa(String.fromCharCode(...bytes));
+const unb64=(value:string)=>Uint8Array.from(atob(value),(c)=>c.charCodeAt(0));
+async function decrypt(ciphertext:string,ivText:string,keyText:string){
+  const raw=unb64(keyText);
+  if(raw.length!==32)throw new Error("Google token encryption key is invalid.");
+  const key=await crypto.subtle.importKey("raw",raw,"AES-GCM",false,["decrypt"]);
+  const plain=await crypto.subtle.decrypt({name:"AES-GCM",iv:unb64(ivText)},key,unb64(ciphertext));
+  return new TextDecoder().decode(plain);
+}
+async function refreshYoutubeToken(admin:ReturnType<typeof createClient>){
+  const clientId=Deno.env.get("YOUTUBE_CLIENT_ID")||"";
+  const clientSecret=Deno.env.get("YOUTUBE_CLIENT_SECRET")||"";
+  const encryptionKey=Deno.env.get("GOOGLE_TOKEN_ENCRYPTION_KEY")||"";
+  if(!clientId||!clientSecret||!encryptionKey)throw new Error("YouTube integration is not configured.");
+  const {data:connection,error}=await admin.from("mc_youtube_live_connection").select("*").eq("singleton",true).maybeSingle();
+  if(error||!connection)throw new Error("Connect the official Mathematics Clinic YouTube channel first.");
+  const refreshToken=await decrypt(connection.refresh_token_ciphertext,connection.encryption_iv,encryptionKey);
+  const response=await fetch("https://oauth2.googleapis.com/token",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:new URLSearchParams({client_id:clientId,client_secret:clientSecret,refresh_token:refreshToken,grant_type:"refresh_token"})});
+  const data=await response.json().catch(()=>({}));
+  if(!response.ok||!data.access_token)throw new Error(data.error_description||data.error||"YouTube sign-in expired. Reconnect the channel.");
+  return String(data.access_token);
+}
+async function setThumbnail(admin:ReturnType<typeof createClient>,path:string,videoId:string,accessToken:string){
+  const {data:signed,error}=await admin.storage.from("mc-lesson-video-drafts").createSignedUrl(path,180);
+  if(error||!signed?.signedUrl)throw new Error("Could not prepare the saved thumbnail.");
+  const file=await fetch(signed.signedUrl);
+  if(!file.ok)throw new Error("Could not read the saved thumbnail.");
+  const bytes=new Uint8Array(await file.arrayBuffer());
+  if(bytes.length>2*1024*1024)throw new Error("Thumbnail exceeds YouTube's 2 MB limit.");
+  const response=await fetch("https://www.googleapis.com/upload/youtube/v3/thumbnails/set?videoId="+encodeURIComponent(videoId),{method:"POST",headers:{Authorization:"Bearer "+accessToken,"Content-Type":"image/jpeg"},body:bytes});
+  if(!response.ok){const result=await response.json().catch(()=>({}));throw new Error(result?.error?.message||"YouTube thumbnail update failed.");}
+}
+Deno.serve(async(req:Request)=>{
+  if(req.method==="OPTIONS")return new Response("ok",{headers:{"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"content-type, apikey","Access-Control-Allow-Methods":"POST, OPTIONS"}});
+  if(req.method!=="POST")return json({error:"POST required"},405);
+  const supabaseUrl=Deno.env.get("SUPABASE_URL")||"";
+  const serviceKey=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")||"";
+  if(!supabaseUrl||!serviceKey)return json({error:"Worker is not configured."},503);
+  const admin=createClient(supabaseUrl,serviceKey,{auth:{persistSession:false,autoRefreshToken:false}});
+  try{
+    const body=await req.json().catch(()=>({})) as Record<string,unknown>;
+    const supplied=String(body.worker_token||"");
+    if(!/^[a-f0-9]{64}$/.test(supplied))return json({error:"Worker authentication failed."},401);
+    const {data:secret,error:secretError}=await admin.from("mc_internal_worker_secrets").select("secret_value").eq("name","lesson_video_upload_worker").maybeSingle();
+    if(secretError||!secret||secret.secret_value!==supplied)return json({error:"Worker authentication failed."},401);
+
+    const {data:jobs,error:jobError}=await admin.from("mc_lesson_video_upload_jobs").select("*").in("status",["queued","uploading"]).lte("scheduled_at",new Date().toISOString()).order("scheduled_at").limit(1);
+    if(jobError)throw jobError;
+    const job=jobs?.[0];
+    if(!job)return json({ok:true,processed:false,message:"No scheduled video uploads are due."});
+    const now=new Date().toISOString();
+    await admin.from("mc_lesson_video_upload_jobs").update({status:"uploading",started_at:job.started_at||now,last_error:null,updated_at:now}).eq("id",job.id);
+    const accessToken=await refreshYoutubeToken(admin);
+    let uploadUrl=String(job.youtube_upload_url||"");
+    if(!uploadUrl){
+      const metadata={snippet:{title:job.title,description:String(job.caption||"").slice(0,5000),tags:Array.isArray(job.tags)?job.tags.slice(0,30):["Mathematics Clinic"],categoryId:"27"},status:{privacyStatus:"unlisted",selfDeclaredMadeForKids:false}};
+      const init=await fetch("https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status&notifySubscribers=false",{method:"POST",headers:{Authorization:"Bearer "+accessToken,"Content-Type":"application/json; charset=UTF-8","X-Upload-Content-Length":String(job.total_bytes),"X-Upload-Content-Type":job.mime_type||"video/webm"},body:JSON.stringify(metadata)});
+      if(!init.ok){const detail=await init.json().catch(()=>({}));throw new Error(detail?.error?.message||"YouTube could not initialise the scheduled upload ("+init.status+").");}
+      uploadUrl=init.headers.get("Location")||"";
+      if(!uploadUrl)throw new Error("YouTube did not return a resumable upload session.");
+      await admin.from("mc_lesson_video_upload_jobs").update({youtube_upload_url:uploadUrl,updated_at:new Date().toISOString()}).eq("id",job.id);
+    }
+    const {data:signed,error:signedError}=await admin.storage.from("mc-lesson-video-drafts").createSignedUrl(job.source_path,180);
+    if(signedError||!signed?.signedUrl)throw new Error("The saved video file is not available in secure storage.");
+    let offset=Number(job.uploaded_bytes)||0;
+    const chunkSize=8*1024*1024;
+    let videoId="";
+    for(let part=0;part<4&&offset<Number(job.total_bytes);part++){
+      const end=Math.min(offset+chunkSize,Number(job.total_bytes))-1;
+      const source=await fetch(signed.signedUrl,{headers:{Range:"bytes="+offset+"-"+end}});
+      if(!source.ok&&source.status!==206)throw new Error("Could not retrieve saved video bytes ("+source.status+").");
+      const bytes=new Uint8Array(await source.arrayBuffer());
+      if(bytes.length!==end-offset+1)throw new Error("Saved video chunk length did not match the requested range.");
+      const response=await fetch(uploadUrl,{method:"PUT",headers:{Authorization:"Bearer "+accessToken,"Content-Type":job.mime_type||"video/webm","Content-Length":String(bytes.length),"Content-Range":"bytes "+offset+"-"+end+"/"+job.total_bytes},body:bytes});
+      if(response.status===308){
+        const range=response.headers.get("Range")||"";
+        const match=range.match(/bytes=0-(\\d+)/);
+        offset=match?Number(match[1])+1:end+1;
+        const percent=Math.min(99.99,offset/Number(job.total_bytes)*100);
+        const {error:updateError}=await admin.from("mc_lesson_video_upload_jobs").update({uploaded_bytes:offset,progress_percent:Number(percent.toFixed(2)),status:"uploading",retry_count:0,last_error:null,updated_at:new Date().toISOString()}).eq("id",job.id);
+        if(updateError)throw updateError;
+        continue;
+      }
+      if(response.status===200||response.status===201){
+        const result=await response.json().catch(()=>({}));
+        videoId=String(result.id||"");
+        if(!videoId)throw new Error("YouTube finished the transfer but did not return a video ID.");
+        offset=Number(job.total_bytes);
+        break;
+      }
+      const detail=await response.json().catch(()=>({}));
+      throw new Error(detail?.error?.message||"YouTube upload chunk failed ("+response.status+").");
+    }
+    if(!videoId){
+      await admin.from("mc_lesson_video_upload_jobs").update({uploaded_bytes:offset,progress_percent:Number(Math.min(99.99,offset/Number(job.total_bytes)*100).toFixed(2)),status:"uploading",updated_at:new Date().toISOString()}).eq("id",job.id);
+      return json({ok:true,processed:true,job_id:job.id,progress_percent:Number(Math.min(99.99,offset/Number(job.total_bytes)*100).toFixed(2))});
+    }
+    if(job.thumbnail_path)await setThumbnail(admin,job.thumbnail_path,videoId,accessToken);
+    const {error:unitError}=await admin.from("mc_lesson_units").update({youtube_video_id:videoId,thumbnail_path:job.thumbnail_path||null,title:job.title,caption:job.caption,audience_roles:job.audience_roles,academic_levels:job.academic_levels,content_kind:job.content_kind}).eq("id",job.lesson_unit_id);
+    if(unitError)throw new Error("YouTube upload finished, but linking the video to the lesson failed: "+unitError.message);
+    const {error:doneError}=await admin.from("mc_lesson_video_upload_jobs").update({status:"completed",youtube_video_id:videoId,uploaded_bytes:job.total_bytes,progress_percent:100,completed_at:new Date().toISOString(),last_error:null,updated_at:new Date().toISOString()}).eq("id",job.id);
+    if(doneError)throw doneError;
+    return json({ok:true,processed:true,job_id:job.id,youtube_video_id:videoId,progress_percent:100});
+  }catch(error){
+    const message=error instanceof Error?error.message:"Scheduled YouTube upload failed.";
+    const {data:current}=await admin.from("mc_lesson_video_upload_jobs").select("id,retry_count").in("status",["queued","uploading"]).order("scheduled_at").limit(1).maybeSingle();
+    if(current)await admin.from("mc_lesson_video_upload_jobs").update({retry_count:(Number(current.retry_count)||0)+1,last_error:message,status:"uploading",updated_at:new Date().toISOString()}).eq("id",current.id);
+    return json({ok:false,error:message},500);
+  }
+});
