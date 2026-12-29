@@ -12,6 +12,11 @@ export function LessonYoutubeLiveSession({lessonUnitId,title,caption}:{lessonUni
  const [busy,setBusy]=useState(false);
  const [notice,setNotice]=useState("");
  const [error,setError]=useState("");
+ const [backupFile,setBackupFile]=useState<File|null>(null);
+ const [backupId,setBackupId]=useState("");
+ const [backupOffset,setBackupOffset]=useState(0);
+ const [backupProgress,setBackupProgress]=useState(0);
+ const [backupStored,setBackupStored]=useState(false);
  const call=async(action:string,extra:Record<string,unknown>={})=>{
   if(!supabase)throw new Error("Secure Mathematics Clinic connection is unavailable.");
   const {data,error}=await supabase.functions.invoke("clinic-youtube-live",{body:{action,...extra}});
@@ -30,9 +35,21 @@ export function LessonYoutubeLiveSession({lessonUnitId,title,caption}:{lessonUni
   catch(e){setError(e instanceof Error?e.message:"Broadcast status could not be changed.");}
   finally{setBusy(false);}
  };
+ const uploadBackup=async()=>{
+  if(!session||!backupFile)return;setBusy(true);setError("");setNotice("");
+  try{
+   let id=backupId;let offset=backupOffset;
+   if(!id){const start=new FormData();start.set("action","start_lesson_live_backup");start.set("lesson_unit_id",lessonUnitId);start.set("broadcast_id",session.broadcast_id);start.set("file_name",backupFile.name);start.set("mime_type",backupFile.type||"video/webm");start.set("total_bytes",String(backupFile.size));const {data,error}=await supabase!.functions.invoke("clinic-drive-media",{body:start});if(error)throw error;if(data?.error)throw new Error(String(data.error));id=String(data.backup_id);setBackupId(id);offset=Number(data.next_offset)||0;setBackupOffset(offset);}
+   const chunkSize=4*1024*1024;
+   while(offset<backupFile.size){const chunk=backupFile.slice(offset,Math.min(offset+chunkSize,backupFile.size));const form=new FormData();form.set("action","upload_lesson_live_backup_chunk");form.set("backup_id",id);form.set("offset",String(offset));form.set("total",String(backupFile.size));form.set("file",chunk,backupFile.name);const {data,error}=await supabase!.functions.invoke("clinic-drive-media",{body:form});if(error)throw error;if(data?.error){if(Number.isSafeInteger(data.next_offset)){offset=Number(data.next_offset);setBackupOffset(offset);}throw new Error(String(data.error));}offset=Number(data?.next_offset??backupFile.size);setBackupOffset(offset);setBackupProgress(Math.min(100,Math.round(offset/backupFile.size*100)));}
+   setBackupStored(true);setNotice("The live recording backup is verified in private Google Drive. It will remain there until YouTube replay verification and lesson linking are complete.");
+  }catch(e){setError(e instanceof Error?e.message:"The live backup could not be stored. Keep the local recording and resume the Drive transfer.");}
+  finally{setBusy(false);}
+ };
  const verify=async()=>{
   if(!session)return;setBusy(true);setError("");setNotice("");
-  try{const data=await call("link_completed_lesson",{broadcast_id:session.broadcast_id});setNotice("YouTube replay processed and verified. Video "+data.video_id+" is now linked to this lesson.");}
+  if(!backupStored){setError("Upload and verify the local encoder recording in Google Drive before linking the live replay.");return;}
+  try{const data=await call("link_completed_lesson",{broadcast_id:session.broadcast_id});const cleanup=new FormData();cleanup.set("action","delete_lesson_live_backup");cleanup.set("broadcast_id",session.broadcast_id);const {data:removed,error:cleanupError}=await supabase!.functions.invoke("clinic-drive-media",{body:cleanup});if(cleanupError||removed?.error)throw new Error(String(removed?.error||cleanupError?.message||"Drive backup cleanup is pending."));setNotice("YouTube replay processed and verified. Video "+data.video_id+" is linked; the verified temporary Drive backup has been removed.");}
   catch(e){setError(e instanceof Error?e.message:"YouTube replay is not ready to link.");}
   finally{setBusy(false);}
  };
@@ -46,8 +63,9 @@ export function LessonYoutubeLiveSession({lessonUnitId,title,caption}:{lessonUni
    <label className="mt-2 block text-xs">Stream key<input readOnly type="password" className={input} value={streamKey}/></label>
    <Btn tone="ghost" className="mt-2 w-full" onClick={()=>void navigator.clipboard.writeText(streamKey)}>Copy stream key</Btn>
    <p className="mt-2 rounded-lg bg-mist p-2 text-xs">In {mode==="obs"?"OBS: Settings → Stream, choose Custom, then paste the server and key. Enable Start Recording and save locally.":"your RTMP mobile encoder, choose Custom RTMP, then paste the server and key. Enable local recording before starting."} Start the encoder first so YouTube detects the incoming stream.</p>
+   <div className="mt-3 rounded-xl border border-dashed border-clinic p-3"><b className="text-sm">Private Google Drive live backup</b><p className="mt-1 text-xs text-muted">After the broadcast, choose the local recording created by ${mode==="obs"?"OBS":"your phone encoder"}. This is a separate copy from the YouTube replay.</p><input className="mt-2 block w-full text-xs" type="file" accept="video/mp4,video/webm,video/quicktime" onChange={e=>{setBackupFile(e.target.files?.[0]??null);setBackupStored(false);}}/><p className="mt-1 text-xs text-muted">{backupFile?backupFile.name+" · "+(backupFile.size/1048576).toFixed(1)+" MB":backupStored?"Backup stored in Drive":"No local backup selected"}</p>{backupProgress>0&&backupProgress<100?<div className="mt-2 h-2 overflow-hidden rounded bg-mist"><div className="h-full bg-clinic" style={{width:backupProgress+"%"}}/></div>:null}<Btn className="mt-2 w-full" tone="ghost" disabled={busy||!backupFile||backupStored} onClick={()=>void uploadBackup()}>{backupStored?"Private Drive backup verified":backupId?"Resume Drive backup upload":"Upload local backup to private Drive"}</Btn></div>
    <div className="mt-3 grid grid-cols-2 gap-2"><Btn disabled={busy} onClick={()=>void transition("live")}>Start broadcast</Btn><Btn tone="miss" disabled={busy} onClick={()=>void transition("complete")}>End broadcast</Btn></div>
-   <Btn className="mt-2 w-full" tone="ghost" disabled={busy} onClick={()=>void verify()}>Verify processed replay and link lesson</Btn>
+   <Btn className="mt-2 w-full" tone="ghost" disabled={busy||!backupStored} onClick={()=>void verify()}>Verify processed replay, link lesson and clean up Drive backup</Btn>
   </>}
   {error?<p role="alert" className="mt-2 text-xs text-miss">{error}</p>:null}{notice?<p role="status" className="mt-2 text-xs text-muted">{notice}</p>:null}
  </section>;
