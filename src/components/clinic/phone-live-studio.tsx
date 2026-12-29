@@ -58,6 +58,7 @@ export function PhoneLiveStudio({ isDirector = false, teacherMode = false, lesso
   const [featureSettingsLoaded, setFeatureSettingsLoaded] = useState(false);
   const [featureSettingsBusy, setFeatureSettingsBusy] = useState(false);
   const [recording, setRecording] = useState(false);
+  const [recordingPaused, setRecordingPaused] = useState(false);
   const [recordSeconds, setRecordSeconds] = useState(0);
   const [recordingUrl, setRecordingUrl] = useState("");
   const [recordingName, setRecordingName] = useState("");
@@ -637,10 +638,40 @@ export function PhoneLiveStudio({ isDirector = false, teacherMode = false, lesso
       setNotice("Recording finished and saved in this page. Tap Download recording to save it to your phone.");
       videoStream.getTracks().forEach(t=>t.stop());canvasStreamRef.current=null;
     };
-    recorder.start(1000);recorderRef.current=recorder;setRecordSeconds(0);setRecording(true);setNotice("Recording the finished programme locally on this phone.");
+    recorder.start(1000);recorderRef.current=recorder;setRecordSeconds(0);setRecording(true);setRecordingPaused(false);setNotice("Recording the finished programme locally on this phone.");
+    // Phone-call audio must never enter the lesson recording. Android/browser media
+    // interruptions mute the microphone track; pause the recorder and require an
+    // explicit resume after the call so no call audio is captured.
+    const micTrack=streamRef.current?.getAudioTracks()[0];
+    if(micTrack){
+      micTrack.onmute=()=>{
+        if(recorderRef.current?.state==="recording"){recorderRef.current.pause();setRecordingPaused(true);setNotice("Recording paused because the microphone was interrupted. Resume after your call ends.");}
+      };
+      micTrack.onunmute=()=>{
+        if(recorderRef.current?.state==="paused")setNotice("Microphone is available again. Check your surroundings, then press Resume recording.");
+      };
+    }
+    if("mediaSession" in navigator){
+      try{
+        navigator.mediaSession.setActionHandler("pause",()=>{if(recorderRef.current?.state==="recording"){recorderRef.current.pause();setRecordingPaused(true);}});
+        navigator.mediaSession.setActionHandler("play",()=>{if(recorderRef.current?.state==="paused"&&!micTrack?.muted){recorderRef.current.resume();setRecordingPaused(false);}});
+        navigator.mediaSession.setActionHandler("stop",()=>{if(recorderRef.current&&recorderRef.current.state!=="inactive"){recorderRef.current.stop();setRecording(false);setRecordingPaused(false);}});
+      }catch{/* Media keys are optional and device-dependent. */}
+    }
   };
 
-  const stopRecording = () => { recorderRef.current?.stop();setRecording(false); };
+  const pauseRecording = () => {
+    const recorder=recorderRef.current;
+    if(recorder?.state==="recording"){recorder.pause();setRecordingPaused(true);setNotice("Recording paused. Your recorded video segments are being retained.");}
+  };
+  const resumeRecording = () => {
+    const recorder=recorderRef.current;
+    if(recorder?.state==="paused"){
+      if(streamRef.current?.getAudioTracks().some(track=>track.muted)){setNotice("The microphone is still interrupted. Wait until your call ends before resuming.");return;}
+      recorder.resume();setRecordingPaused(false);setNotice("Recording resumed.");
+    }
+  };
+  const stopRecording = () => { recorderRef.current?.stop();setRecording(false);setRecordingPaused(false); };
   const updateState = (patch: Partial<StudioState>) => setState(s=>({...s,...patch}));
   const uploadSlides = (event: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(event.target.files ?? []).filter(file => file.type.startsWith("image/"));
@@ -771,7 +802,7 @@ export function PhoneLiveStudio({ isDirector = false, teacherMode = false, lesso
       {role==="host"&&slideOn?<button className={button} onClick={()=>setSlideOn(false)}>RETURN TO CAMERA</button>:null}
       {role==="host"?<button className={button} onClick={()=>updateState({micMuted:!state.micMuted})}>{state.micMuted?"Unmute microphone":"Mute microphone"}</button>:null}
       {role==="host"?<button className={button} onClick={()=>updateState({onBreak:!state.onBreak})}>{state.onBreak?"Return to camera":"Short break screen"}</button>:null}
-      {role==="host"?(!recording?<button className={button+" bg-clinic text-white"} onClick={startRecording}>Start local recording</button>:<button className={button+" bg-red-700 text-white"} onClick={stopRecording}>Stop recording · {Math.floor(recordSeconds/60)}:{String(recordSeconds%60).padStart(2,"0")}</button>):null}
+      {role==="host"?(!recording?<button className={button+" bg-clinic text-white"} onClick={startRecording}>Start local recording</button>:<><button className={button} onClick={recordingPaused?resumeRecording:pauseRecording}>{recordingPaused?"Resume recording":"Pause recording"}</button><button className={button+" bg-red-700 text-white"} onClick={stopRecording}>Stop recording · {Math.floor(recordSeconds/60)}:{String(recordSeconds%60).padStart(2,"0")}</button></>):null}
       {role==="host"&&recordingUrl?<a className={button+" inline-flex items-center"} href={recordingUrl} download={recordingName}>Download recording to phone</a>:null}
       {role==="host"&&thumbnailUrl?<div className="sm:col-span-2"><p className="mb-1 text-xs font-semibold">Automatically generated video thumbnail</p><img src={thumbnailUrl} alt="Generated Mathematics Clinic video thumbnail" className="w-full max-w-md rounded-xl border border-line"/><a className={button+" mt-2 inline-flex"} href={thumbnailUrl} download={recordingName.replace(/\.webm$/,"-thumbnail.jpg")}>Download thumbnail</a></div>:null}
     </div>
