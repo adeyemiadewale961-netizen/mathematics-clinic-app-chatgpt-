@@ -845,10 +845,6 @@ function LessonUnitsPanel({topicId,topicTitle,parentTopicTitle,selectedLevel,can
   const [thumbnailFile,setThumbnailFile]=useState<File|null>(null);
   const [savedThumbnailUrl,setSavedThumbnailUrl]=useState("");
   const [sourceVideoUrl,setSourceVideoUrl]=useState("");
-  const [videoRecording,setVideoRecording]=useState(false);
-  const videoRecorder=useRef<MediaRecorder|null>(null);
-  const videoStream=useRef<MediaStream|null>(null);
-  const videoChunks=useRef<Blob[]>([]);
   const [caption,setCaption]=useState("");
   const [audienceRoles,setAudienceRoles]=useState<string[]>(["student","parent","teacher"]);
   const [academicLevels,setAcademicLevels]=useState<number[]>([1,2,3]);
@@ -1130,19 +1126,6 @@ function LessonUnitsPanel({topicId,topicTitle,parentTopicTitle,selectedLevel,can
     setBusy(false);
   };
   const embedId=(value:string)=>/^[A-Za-z0-9_-]{11}$/.test(value.trim())?value.trim():value.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?v=|embed\/|shorts\/))([A-Za-z0-9_-]{11})/)?.[1]||"";
-  const startVideoRecording=async()=>{
-    if(!navigator.mediaDevices?.getUserMedia||typeof MediaRecorder==="undefined"){setError("Video recording is not supported by this browser.");return;}
-    try{
-      const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:"environment"},audio:true});
-      videoStream.current=stream;videoChunks.current=[];
-      const mime=["video/webm;codecs=vp9,opus","video/webm;codecs=vp8,opus","video/webm"].find(type=>MediaRecorder.isTypeSupported(type));
-      const recorder=new MediaRecorder(stream,mime?{mimeType:mime}:undefined);videoRecorder.current=recorder;
-      recorder.ondataavailable=e=>{if(e.data.size)videoChunks.current.push(e.data);};
-      recorder.onstop=()=>{const blob=new Blob(videoChunks.current,{type:recorder.mimeType||"video/webm"});setVideoFile(new File([blob],"clinic-lesson-"+Date.now()+".webm",{type:blob.type}));stream.getTracks().forEach(track=>track.stop());videoStream.current=null;videoRecorder.current=null;setVideoRecording(false);setMessage("Video recorded on this device. Add or generate its caption, then upload when ready.");};
-      recorder.start(1000);setVideoRecording(true);setError("");setMessage("Recording lesson video…");
-    }catch(e){setError(e instanceof Error?e.message:"Camera or microphone permission was not granted.");}
-  };
-  const stopVideoRecording=()=>{if(videoRecorder.current&&videoRecorder.current.state!=="inactive")videoRecorder.current.stop();};
   const generateCaption=async()=>{
     if(!supabase||geminiBusy)return;setGeminiBusy(true);setError("");setMessage("Gemini is preparing a caption…");
     try{
@@ -1172,7 +1155,7 @@ function LessonUnitsPanel({topicId,topicTitle,parentTopicTitle,selectedLevel,can
     }catch(error){setError(error instanceof Error?error.message:"Microphone access was not granted.");}
   };
   const stopVoiceNote=()=>{if(mediaRecorder.current&&mediaRecorder.current.state!=="inactive")mediaRecorder.current.stop();};
-  useEffect(()=>()=>{if(mediaRecorder.current&&mediaRecorder.current.state!=="inactive")mediaRecorder.current.stop();recordingStream.current?.getTracks().forEach(track=>track.stop());if(videoRecorder.current&&videoRecorder.current.state!=="inactive")videoRecorder.current.stop();videoStream.current?.getTracks().forEach(track=>track.stop());},[]);
+  useEffect(()=>()=>{if(mediaRecorder.current&&mediaRecorder.current.state!=="inactive")mediaRecorder.current.stop();recordingStream.current?.getTracks().forEach(track=>track.stop());},[]);
   const shareLesson=async()=>{
     const url=window.location.href;
     const data={title:selected?.title||topicTitle,text:"Mathematics Clinic lesson: "+(selected?.title||topicTitle),url};
@@ -1241,7 +1224,7 @@ function LessonUnitsPanel({topicId,topicTitle,parentTopicTitle,selectedLevel,can
         <div className="sm:col-span-2 rounded-xl border border-clinic/30 p-3">
           <p className="text-sm font-semibold">Record directly from this lesson</p>
           <p className="mt-1 text-xs text-muted">Record offline with your phone camera and microphone. The recording stays on this screen until you upload it.</p>
-          <div className="mt-2 flex flex-wrap gap-2">{videoRecording?<Btn tone="miss" onClick={stopVideoRecording}>Stop video recording</Btn>:<Btn disabled={busy} onClick={()=>void startVideoRecording()}>Record video now</Btn>}<label className="inline-flex min-h-10 items-center rounded-xl border border-line px-3 text-xs font-semibold">Choose video<input className="sr-only" type="file" accept="video/*" onChange={e=>setVideoFile(e.target.files?.[0]||null)}/></label>{videoFile?<Btn tone="ghost" onClick={()=>setVideoFile(null)}>Remove video</Btn>:null}</div>
+          <div className="mt-2 flex flex-wrap gap-2"><Btn disabled={busy} onClick={()=>setShowLiveStudio(true)}>Open phone recording studio</Btn><label className="inline-flex min-h-10 items-center rounded-xl border border-line px-3 text-xs font-semibold">Choose video<input className="sr-only" type="file" accept="video/*" onChange={e=>setVideoFile(e.target.files?.[0]||null)}/></label>{videoFile?<Btn tone="ghost" onClick={()=>setVideoFile(null)}>Remove video</Btn>:null}</div>
           {videoFile?<p className="mt-2 text-xs text-clinic">{videoFile.name} · {(videoFile.size/1048576).toFixed(1)} MB · ready to upload</p>:null}{thumbnailFile?<p className="mt-1 text-xs text-clinic">Automatic thumbnail generated and will be applied to the YouTube video.</p>:null}
         </div>
         <label className="text-xs text-muted sm:col-span-2">Video thumbnail (you can replace it later)<input className="mt-1 block w-full text-sm" type="file" accept="image/jpeg,image/png" onChange={e=>setThumbnailFile(e.target.files?.[0]||null)}/></label>{savedThumbnailUrl?<img src={savedThumbnailUrl} alt="Saved Mathematics Clinic video thumbnail" className="max-h-40 rounded-lg object-contain"/>:null}{thumbnailFile?<p className="text-xs text-clinic">New thumbnail selected: {thumbnailFile.name}</p>:null}<label className="text-xs text-muted sm:col-span-2">Caption (shown with the video)<textarea className="mt-1 min-h-24 w-full rounded-lg border border-line bg-card p-3 text-sm" value={caption} onChange={e=>setCaption(e.target.value)} placeholder="Write a caption or generate one with Gemini."/></label>
