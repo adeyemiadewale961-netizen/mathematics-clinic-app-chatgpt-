@@ -261,6 +261,23 @@ Deno.serve(async (req: Request) => {
     }
   }
 
+  if (action === "retry_lesson_video_youtube_upload") {
+    if (!staff) return json({error:"Only authorised Mathematics Clinic lesson administrators can retry lesson uploads."},403);
+    const jobId=String(form.get("job_id")??"").trim();
+    if(!jobId)return json({error:"A lesson upload job is required."},400);
+    const {data:job,error:jobError}=await admin.from("mc_lesson_video_upload_jobs")
+      .select("id,status,drive_file_id,storage_backend,user_id")
+      .eq("id",jobId).maybeSingle();
+    if(jobError)throw jobError;
+    if(!job||job.storage_backend!=="google_drive"||!job.drive_file_id)return json({error:"The retained Google Drive lesson video is unavailable for retry."},404);
+    if(!["failed","uploading"].includes(job.status))return json({error:"Only a failed or interrupted Drive-to-YouTube upload can be retried."},409);
+    const {error:updateError}=await admin.from("mc_lesson_video_upload_jobs").update({
+      status:"queued",retry_count:0,last_error:null,updated_at:new Date().toISOString()
+    }).eq("id",jobId).eq("storage_backend","google_drive").not("drive_file_id","is",null);
+    if(updateError)throw updateError;
+    return json({ok:true,job_id:jobId,status:"queued"});
+  }
+
   if (action === "start_lesson_video_upload") {
     if (!staff) return json({error:"Only authorised Mathematics Clinic lesson administrators can upload lesson videos."},403);
     const lessonUnitId=String(form.get("lesson_unit_id")??"").trim();
