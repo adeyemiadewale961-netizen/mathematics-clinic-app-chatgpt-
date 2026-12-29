@@ -933,6 +933,14 @@ function LessonUnitsPanel({topicId,topicTitle,parentTopicTitle,selectedLevel,can
     });
     return()=>{active=false;};
   },[selected?.id]);
+  useEffect(()=>{
+    const discarded=(event:Event)=>{
+      const key=(event as CustomEvent<{recordingKey?:string}>).detail?.recordingKey;
+      if(key&&key===recordingDraftKey){setVideoFile(null);setThumbnailFile(null);setRecordingDraftKey("");}
+    };
+    window.addEventListener("mc-lesson-recording-discarded",discarded);
+    return()=>window.removeEventListener("mc-lesson-recording-discarded",discarded);
+  },[recordingDraftKey]);
   const lastUploadNotice=useRef("");
   useEffect(()=>{
     if(!uploadJobId||!supabase)return;
