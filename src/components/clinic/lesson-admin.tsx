@@ -37,6 +37,7 @@ function LessonVideoDriveUploader(){
   const [notice,setNotice]=useState("");
   const [progress,setProgress]=useState(0);
   const [activeJob,setActiveJob]=useState("");
+  const [jobFilter,setJobFilter]=useState<"pending"|"completed"|"failed">("pending");
   const refresh=useCallback(async()=>{
     if(!supabase)return;
     const [unitResult,jobResult]=await Promise.all([
@@ -117,6 +118,7 @@ function LessonVideoDriveUploader(){
     finally{setBusy(false);}
   };
   const available=units.filter(unit=>!unit.youtube_video_id);
+  const visibleJobs=jobs.filter(job=>jobFilter==="pending"?["queued","uploading","staging"].includes(job.status):job.status===jobFilter);
   return <Card>
     <h4 className="font-semibold">Lesson video · Google Drive to YouTube</h4>
     <p className="mt-1 text-xs text-muted">Videos are staged temporarily in Google Drive. Supabase stores only upload details and progress. After YouTube confirms the upload and the lesson is linked, the temporary Drive video is deleted automatically.</p>
@@ -140,9 +142,10 @@ function LessonVideoDriveUploader(){
     <Btn className="mt-3 w-full" disabled={busy||!file||!unitId||title.trim().length<3} onClick={()=>void begin()}>{busy?"Uploading to temporary Google Drive…":"Stage video in Google Drive & queue YouTube upload"}</Btn>
     {busy?<div className="mt-2 h-2 overflow-hidden rounded-full bg-mist"><div className="h-full bg-clinic" style={{width:progress+"%"}}/></div>:null}
     {notice?<p role="status" className="mt-2 rounded-lg bg-mist p-2 text-xs">{notice}</p>:null}
-    <div className="mt-4 space-y-2"><div className="flex items-center justify-between"><h5 className="text-sm font-semibold">Recent lesson uploads</h5><Btn tone="ghost" disabled={busy} onClick={()=>void refresh()}>Refresh</Btn></div>
-      {jobs.map(job=><div key={job.id} className="rounded-lg border border-line p-2"><div className="flex items-center justify-between gap-2"><span className="text-sm font-semibold">{job.title}</span><span className="text-xs">{job.status}</span></div><p className="text-xs text-muted">{job.progress_percent}% · {job.youtube_video_id?"YouTube ID: "+job.youtube_video_id:job.last_error||job.drive_file_name||"Waiting for worker"}</p>{job.status==="staging"?<Btn className="mt-2" tone="ghost" disabled={busy||!file} onClick={()=>void resume(job)}>Resume Drive upload</Btn>:null}{job.status==="failed"&&job.drive_file_id?<Btn className="mt-2" tone="ghost" disabled={busy} onClick={()=>void retryJob(job)}>Retry YouTube upload from Drive</Btn>:null}</div>)}
-      {!jobs.length?<p className="text-xs text-muted">No lesson video uploads yet.</p>:null}
+    <div className="mt-4 space-y-2"><div className="flex items-center justify-between"><h5 className="text-sm font-semibold">Upload notification centre</h5><Btn tone="ghost" disabled={busy} onClick={()=>void refresh()}>Refresh</Btn></div>
+      <div className="grid grid-cols-3 gap-1">{([{value:"pending",label:"Pending"},{value:"completed",label:"Successful"},{value:"failed",label:"Failed"}] as const).map(tab=><button key={tab.value} type="button" onClick={()=>setJobFilter(tab.value)} className={"rounded-lg border px-2 py-2 text-xs font-semibold "+(jobFilter===tab.value?"border-clinic bg-clinic/10":"border-line")}>{tab.label} ({jobs.filter(job=>tab.value==="pending"?["queued","uploading","staging"].includes(job.status):job.status===tab.value).length})</button>)}</div>
+      {visibleJobs.map(job=><div key={job.id} className="rounded-lg border border-line p-2"><div className="flex items-center justify-between gap-2"><span className="text-sm font-semibold">{job.title}</span><span className="text-xs">{job.status}</span></div><p className="text-xs text-muted">{job.progress_percent}% · {job.youtube_video_id?"YouTube ID: "+job.youtube_video_id:job.last_error||job.drive_file_name||"Waiting for worker"}</p>{job.status==="staging"?<Btn className="mt-2" tone="ghost" disabled={busy||!file} onClick={()=>void resume(job)}>Resume Drive upload</Btn>:null}{job.status==="failed"&&job.drive_file_id?<Btn className="mt-2" tone="ghost" disabled={busy} onClick={()=>void retryJob(job)}>Retry YouTube upload from Drive</Btn>:null}</div>)}
+      {!visibleJobs.length?<p className="text-xs text-muted">No {jobFilter==="pending"?"pending":jobFilter==="completed"?"successful":"failed"} lesson uploads.</p>:null}
     </div>
   </Card>;
 }
