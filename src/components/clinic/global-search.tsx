@@ -55,8 +55,8 @@ export function ClinicGlobalSearch({ onClose }: { onClose:()=>void }) {
     for(const feature of FEATURES)add({id:"feature:"+feature.id,title:feature.label,detail:feature.group+" · app feature",kind:"App feature",tab:featureTab(feature.id,feature.group)},feature.label+" "+feature.group+" "+feature.id);
 
     for(const topic of localTopics){
-      add({id:"local-topic:"+topic.id,title:topic.name,detail:"Lesson topic · Level "+topic.level,kind:"Lesson topic",tab:"lessons",target:topic.id,targetType:"lesson"},topic.name+" "+topic.acronym);
-      for(const sub of topic.subs)add({id:"local-sub:"+sub.id,title:sub.name,detail:topic.name+" · Level "+topic.level,kind:"Lesson subtopic",tab:"lessons",target:topic.id+"|"+sub.id,targetType:"lesson"},sub.name+" "+sub.acronym+" "+topic.name);
+      add({id:"local-topic:"+topic.id,title:topic.name,detail:"Lesson topic · Level "+topic.level,kind:"Lesson topic",tab:"lessons",target:"legacy:"+topic.id,targetType:"lesson"},topic.name+" "+topic.acronym);
+      for(const sub of topic.subs)add({id:"local-sub:"+sub.id,title:sub.name,detail:topic.name+" · Level "+topic.level,kind:"Lesson subtopic",tab:"lessons",target:"legacy:"+topic.id+"|"+sub.id,targetType:"lesson"},sub.name+" "+sub.acronym+" "+topic.name);
     }
     for(const question of localQuestions){
       add({id:"question:"+question.id,title:question.prompt,detail:question.topic+(question.subtopic?" · "+question.subtopic:"")+" · Level "+question.level,kind:"Practice question",tab:"home",target:question.topic,targetType:"practice"},question.topic+" "+(question.subtopic??"")+" "+question.prompt+" "+question.explanation);
@@ -103,7 +103,7 @@ export function ClinicGlobalSearch({ onClose }: { onClose:()=>void }) {
     if(item.targetType==="formula"&&item.target){try{localStorage.setItem("mc-formula-target",item.target);}catch{/* Continue to Formula Library. */}}
     if(item.targetType==="lesson"&&item.target){
       try{
-        if(item.target.includes("|"))localStorage.setItem("mc-legacy-lesson-target",item.target);
+        if(item.target.startsWith("legacy:"))localStorage.setItem("mc-legacy-lesson-target",item.target.slice(7));
         else localStorage.setItem("mc-lesson-topic-target",item.target);
       }catch{/* Continue to Lessons. */}
     }
