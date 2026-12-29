@@ -38,7 +38,7 @@ Deno.serve(async (req: Request) => {
   if (authError || !auth.user) return json({ error: "Your secure session has expired." }, 401);
   const user = auth.user;
   const admin = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } });
-  const teacherContext = async () => {
+  const teacherContext = async (requireStage4 = true) => {
     const { data: identity, error: identityError } = await admin.from("mc_clinic_auth_identities").select("clinic_id").eq("user_id", user.id).maybeSingle();
     if (identityError) throw identityError;
     if (!identity?.clinic_id) throw new Error("Your Clinic ID could not be verified.");
@@ -48,7 +48,7 @@ Deno.serve(async (req: Request) => {
     if (!account.profile_photo_drive_id) throw new Error("A Mathematics Clinic profile photo is compulsory for every teacher. Upload your face photo in Profile before applying or scheduling tutorials.");
     const { data: stage, error: stageError } = await admin.rpc("mc_teacher_stage", { p_user_id: user.id });
     if (stageError) throw stageError;
-    if (Number(stage ?? 1) < 4) throw new Error("Teacher tutorials are available only to Stage 4 teachers approved by the Global Director.");
+    if (requireStage4 && Number(stage ?? 1) < 4) throw new Error("Teacher tutorials are available only to Stage 4 teachers approved by the Global Director.");
     return { clinicId: identity.clinic_id, fullName: String(account.full_name ?? "Mathematics Clinic Teacher"), stage: Number(stage) };
   };
   const joinFeeMap = async (rows: Array<{id:string;currency_code:string;country_code:string}>) => {
@@ -150,7 +150,7 @@ Deno.serve(async (req: Request) => {
     }
 
     if (action === "portal") {
-      const teacher = await teacherContext();
+      const teacher = await teacherContext(false);
       const { data: settings, error } = await admin.from("mc_teacher_tutorial_live_settings").select("enabled,default_currency,disclaimer_version").eq("singleton", true).maybeSingle();
       if (error) throw error;
       const { data: currencies, error: currencyError } = await admin.from("mc_currency_catalog")
