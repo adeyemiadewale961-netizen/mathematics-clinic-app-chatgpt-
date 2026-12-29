@@ -792,7 +792,7 @@ type LessonUnit = {
   id: string; topic_id: string; unit_type: "introduction" | "lesson"; lesson_number: number | null;
   title: string; youtube_video_id: string | null; video_url: string | null; audio_path: string | null;
   classwork_title: string; classwork_content: string; sort_order: number; is_published: boolean; audio_position?: "before"|"after";
-  caption?: string | null; audience_roles?: string[] | null; academic_levels?: number[] | null; content_kind?: "lesson" | "classwork";
+  caption?: string | null; audience_roles?: string[] | null; academic_levels?: number[] | null; content_kind?: "lesson" | "classwork"; thumbnail_path?: string | null; source_video_path?: string | null;
 };
 function LessonUnitsPanel({topicId,topicTitle,parentTopicTitle,selectedLevel,canEdit,canUnlockSolutions}:{topicId:string;topicTitle:string;parentTopicTitle:string;selectedLevel:number;canEdit:boolean;canUnlockSolutions:boolean}) {
   const push=useClinic(s=>s.push);
@@ -814,6 +814,7 @@ function LessonUnitsPanel({topicId,topicTitle,parentTopicTitle,selectedLevel,can
   const [video,setVideo]=useState("");
   const [videoFile,setVideoFile]=useState<File|null>(null);
   const [thumbnailFile,setThumbnailFile]=useState<File|null>(null);
+  const [savedThumbnailUrl,setSavedThumbnailUrl]=useState("");
   const [videoRecording,setVideoRecording]=useState(false);
   const videoRecorder=useRef<MediaRecorder|null>(null);
   const videoStream=useRef<MediaStream|null>(null);
@@ -876,6 +877,14 @@ function LessonUnitsPanel({topicId,topicTitle,parentTopicTitle,selectedLevel,can
     });
     return()=>{active=false;};
   },[selected?.audio_path]);
+  useEffect(()=>{
+    let active=true;
+    if(!selected?.thumbnail_path||!supabase){setSavedThumbnailUrl("");return;}
+    void supabase.storage.from("mc-lesson-video-drafts").createSignedUrl(selected.thumbnail_path,3600).then(({data,error})=>{
+      if(active)setSavedThumbnailUrl(error?"":data?.signedUrl||"");
+    });
+    return()=>{active=false;};
+  },[selected?.thumbnail_path]);
   const lastUploadNotice=useRef("");
   useEffect(()=>{
     if(!uploadJobId||!supabase)return;
@@ -901,6 +910,7 @@ function LessonUnitsPanel({topicId,topicTitle,parentTopicTitle,selectedLevel,can
     setAudio(null);
     setVideoFile(null);
     setThumbnailFile(null);
+    setSavedThumbnailUrl("");
     setCaption(unit.caption||"");
     setAudienceRoles(unit.audience_roles||["student","parent","teacher"]);
     setAcademicLevels(unit.academic_levels||[1,2,3]);
@@ -947,24 +957,35 @@ function LessonUnitsPanel({topicId,topicTitle,parentTopicTitle,selectedLevel,can
           xhr.send(videoFile);
         });
         youtubeId=uploadedId;
-        if(thumbnailFile){
-          const base64=await new Promise<string>((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result||"").split(",")[1]||"");reader.onerror=()=>reject(new Error("Thumbnail could not be read."));reader.readAsDataURL(thumbnailFile);});
-          const {data:thumbResult,error:thumbError}=await supabase.functions.invoke("clinic-youtube-live",{body:{action:"set_thumbnail",video_id:uploadedId,thumbnail_base64:base64}});
-          if(thumbError)throw thumbError;if(thumbResult?.error)throw new Error(String(thumbResult.error));
-        }
+
       }
       if(!audienceRoles.length)throw new Error("Choose at least one audience.");
       if(!academicLevels.length)throw new Error("Choose at least one academic level.");
       const unitType=kind;
       const lessonNo=unitType==="lesson"?Number(number):null;
       if(unitType==="lesson"&&(!Number.isInteger(lessonNo)||!lessonNo||lessonNo<1))throw new Error("Enter a valid lesson number.");
-      const payload={topic_id:topicId,unit_type:unitType,lesson_number:lessonNo,title:title.trim()||(unitType==="introduction"?"Introduction":"Lesson "+lessonNo),youtube_video_id:youtubeId||null,video_url:video.trim()||null,audio_path:audioPath,audio_position:audioPosition,classwork_title:classworkTitle.trim()||"Try This",classwork_content:classwork,caption:caption.trim(),audience_roles:audienceRoles,academic_levels:academicLevels,content_kind:contentKind,sort_order:unitType==="introduction"?0:(lessonNo||1)*100,created_by:auth.user.id};
+      let thumbnailPath=selected?.thumbnail_path||null;
+      if(thumbnailFile){
+        thumbnailPath=auth.user.id+"/"+topicId+"/"+crypto.randomUUID()+"-thumbnail.jpg";
+        const storedThumb=await supabase.storage.from("mc-lesson-video-drafts").upload(thumbnailPath,thumbnailFile,{contentType:"image/jpeg",upsert:false});
+        if(storedThumb.error)throw storedThumb.error;
+        if(youtubeId){
+          const base64=await new Promise<string>((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result||"").split(",")[1]||"");reader.onerror=()=>reject(new Error("Thumbnail could not be read."));reader.readAsDataURL(thumbnailFile);});
+          const {data:thumbResult,error:thumbError}=await supabase.functions.invoke("clinic-youtube-live",{body:{action:"set_thumbnail",video_id:youtubeId,thumbnail_base64:base64}});
+          if(thumbError)throw thumbError;if(thumbResult?.error)throw new Error(String(thumbResult.error));
+        }
+      }
+      const payload={topic_id:topicId,unit_type:unitType,lesson_number:lessonNo,title:title.trim()||(unitType==="introduction"?"Introduction":"Lesson "+lessonNo),youtube_video_id:youtubeId||null,video_url:video.trim()||null,audio_path:audioPath,thumbnail_path:thumbnailPath,audio_position:audioPosition,classwork_title:classworkTitle.trim()||"Try This",classwork_content:classwork,caption:caption.trim(),audience_roles:audienceRoles,academic_levels:academicLevels,content_kind:contentKind,sort_order:unitType==="introduction"?0:(lessonNo||1)*100,created_by:auth.user.id};
       const existingId=selected?.id&&!selected.id.startsWith("virtual:")?selected.id:null;
       const result=existingId
         ? await supabase.from("mc_lesson_units").update(payload).eq("id",existingId).select("*").single()
         : await supabase.from("mc_lesson_units").insert(payload).select("*").single();
       if(result.error)throw result.error;
-      await load();setSelected(result.data as LessonUnit);setMessage(videoFile?"Video uploaded and lesson content saved. Publish it when ready.":"Lesson content saved. Publish it when ready.");setAudio(null);setVideoFile(null);setThumbnailFile(null);setYoutube(youtubeId||"");
+      if(!videoFile&&youtubeId){
+        const {data:metaResult,error:metaError}=await supabase.functions.invoke("clinic-youtube-live",{body:{action:"update_video_metadata",video_id:youtubeId,title:payload.title,description:caption.trim(),tags:["Mathematics Clinic",parentTopicTitle,topicTitle].filter(Boolean)}});
+        if(metaError)throw metaError;if(metaResult?.error)throw new Error(String(metaResult.error));
+      }
+      await load();setSelected(result.data as LessonUnit);setMessage(videoFile?"Video uploaded and lesson content saved.":"Lesson content and YouTube metadata saved.");setAudio(null);setVideoFile(null);setThumbnailFile(null);setYoutube(youtubeId||"");
     }catch(e){setError(e instanceof Error?e.message:"Could not save lesson.");}
     finally{setBusy(false);}
   };
@@ -1140,7 +1161,7 @@ function LessonUnitsPanel({topicId,topicTitle,parentTopicTitle,selectedLevel,can
           <div className="mt-2 flex flex-wrap gap-2">{videoRecording?<Btn tone="miss" onClick={stopVideoRecording}>Stop video recording</Btn>:<Btn disabled={busy} onClick={()=>void startVideoRecording()}>Record video now</Btn>}<label className="inline-flex min-h-10 items-center rounded-xl border border-line px-3 text-xs font-semibold">Choose video<input className="sr-only" type="file" accept="video/*" onChange={e=>setVideoFile(e.target.files?.[0]||null)}/></label>{videoFile?<Btn tone="ghost" onClick={()=>setVideoFile(null)}>Remove video</Btn>:null}</div>
           {videoFile?<p className="mt-2 text-xs text-clinic">{videoFile.name} · {(videoFile.size/1048576).toFixed(1)} MB · ready to upload</p>:null}{thumbnailFile?<p className="mt-1 text-xs text-clinic">Automatic thumbnail generated and will be applied to the YouTube video.</p>:null}
         </div>
-        <label className="text-xs text-muted sm:col-span-2">Caption (shown with the video)<textarea className="mt-1 min-h-24 w-full rounded-lg border border-line bg-card p-3 text-sm" value={caption} onChange={e=>setCaption(e.target.value)} placeholder="Write a caption or generate one with Gemini."/></label>
+        <label className="text-xs text-muted sm:col-span-2">Video thumbnail (you can replace it later)<input className="mt-1 block w-full text-sm" type="file" accept="image/jpeg,image/png" onChange={e=>setThumbnailFile(e.target.files?.[0]||null)}/></label>{savedThumbnailUrl?<img src={savedThumbnailUrl} alt="Saved Mathematics Clinic video thumbnail" className="max-h-40 rounded-lg object-contain"/>:null}{thumbnailFile?<p className="text-xs text-clinic">New thumbnail selected: {thumbnailFile.name}</p>:null}<label className="text-xs text-muted sm:col-span-2">Caption (shown with the video)<textarea className="mt-1 min-h-24 w-full rounded-lg border border-line bg-card p-3 text-sm" value={caption} onChange={e=>setCaption(e.target.value)} placeholder="Write a caption or generate one with Gemini."/></label>
         <div className="sm:col-span-2"><Btn tone="ghost" disabled={geminiBusy||busy} onClick={()=>void generateCaption()}>{geminiBusy?"Gemini is writing…":"✨ Generate caption with Google Gemini"}</Btn></div>
         <div className="sm:col-span-2 rounded-xl border border-line p-3">
           <p className="text-sm font-semibold">Who should see this lesson?</p>
