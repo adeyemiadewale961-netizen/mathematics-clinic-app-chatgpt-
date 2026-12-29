@@ -175,7 +175,7 @@ Deno.serve(async(req:Request)=>{
       const expiredSession=/\((404|410)\)/.test(message);
       await admin.from("mc_lesson_video_upload_jobs").update({retry_count:retries,last_error:message,status:retries>=8?"failed":"uploading",...(expiredSession?{youtube_upload_url:null,uploaded_bytes:0,progress_percent:0,youtube_video_id:null}:{}),updated_at:new Date().toISOString()}).eq("id",activeJobId);
       if(retries>=8){
-        const {data:failedJob}=await admin.from("mc_lesson_video_upload_jobs").select("user_id,title,lesson_unit_id").eq("id",activeJobId).maybeSingle();
+        const {data:failedJob}=await admin.from("mc_lesson_video_upload_jobs").select("user_id,title,lesson_unit_id,target_kind,counseling_video_id").eq("id",activeJobId).maybeSingle();
         if(failedJob)await admin.from("mc_notifications").insert({
           user_id:failedJob.user_id,category:"Important",title:"Mathematics Clinic video upload needs attention",
           body:"The scheduled upload for \""+failedJob.title+"\" could not finish. Open the lesson to review the error and retry.",
