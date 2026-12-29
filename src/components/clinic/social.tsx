@@ -1227,6 +1227,8 @@ async function makeCroppedProfilePhoto(file: File, zoom: number, offset: { x: nu
   }
 }
 
+type AccountRankSnapshot = { role:string; rank:number|null; competition_participations?:number; best_week_completed_lessons?:number; unique_correct_formula_questions?:number; best_week_joined_tutorial_topics?:number; linked_children?:number; teacher_progress?: { rank2_requires_competition_participation:boolean; competition_participated:boolean; rank3_requires_credentials_submission:boolean; credentials_submitted:boolean; rank4_requires_director_approval:boolean; director_approved:boolean } };
+
 export function ProfileScreen() {
   const me = useClinic((state) => state.me());
   const logout = useClinic((state) => state.logout);
@@ -1244,6 +1246,9 @@ export function ProfileScreen() {
     birthYear: me?.age ? String(new Date().getFullYear() - me.age) : "",
   });
   const [teacherStage, setTeacherStage] = useState(1);
+  const [rankInfo, setRankInfo] = useState<AccountRankSnapshot | null>(null);
+  const [rankExpanded, setRankExpanded] = useState(false);
+  const [rankError, setRankError] = useState("");
   const [detailsBusy, setDetailsBusy] = useState(false);
   const [detailsMessage, setDetailsMessage] = useState("");
   const [detailsError, setDetailsError] = useState("");
@@ -1289,7 +1294,14 @@ export function ProfileScreen() {
 
   useEffect(() => {
     if (!me) return;
-    if (me.role === "teacher" && supabase) void supabase.rpc("mc_teacher_stage").then(({ data, error }) => { if (!error) setTeacherStage(Number(data ?? 1)); });
+    setRankInfo(null);
+    setRankError("");
+    if (supabase) void supabase.functions.invoke("student-ranks", { body: { action: "rank" } }).then(({ data, error }) => {
+      if (error || data?.ok !== true) { setRankError(data?.error || error?.message || "Rank details could not be loaded."); return; }
+      setRankInfo(data as AccountRankSnapshot);
+      if (me.role === "teacher") setTeacherStage(Number(data.rank ?? 1));
+      setRankError("");
+    }).catch(() => setRankError("Rank details could not be loaded."));
     setRecoveryEmail(me.email ?? "");
     if (supabase) void supabase.functions.invoke("clinic-email-security",{body:{action:"email_status"}}).then(({data,error})=>{
       if(!error&&data?.ok){
@@ -1437,11 +1449,39 @@ export function ProfileScreen() {
               <img src={me.photo} alt="" className="size-20 shrink-0 rounded-full border border-line object-cover" />
               <div className="min-w-0">
                 <h3 className="break-words text-lg font-bold">{me.fullName}</h3>
-                <p className="text-sm text-muted">{compactId(me.id)} · {me.role === "teacher" ? `Teacher (Stage ${teacherStage})` : me.role}</p>
+                <p className="text-sm text-muted">{compactId(me.id)} · {me.role === "teacher" ? "Teacher (Rank " + (rankInfo?.rank ?? teacherStage) + ")" : me.role === "student" ? "Student (Rank " + (rankInfo?.rank ?? 1) + ")" : me.role === "parent" ? "Parent (Rank " + (rankInfo?.rank ?? 1) + ")" : me.role}</p>
                 <p className="break-all text-xs text-muted">{me.email}</p>
               </div>
             </div>
           </Card>
+          {["student", "parent", "teacher"].includes(me.role) ? (
+            <Card>
+              <button type="button" className="flex w-full items-center justify-between gap-3 text-left" onClick={() => { setRankExpanded((value) => !value); if (supabase) void supabase.functions.invoke("student-ranks", { body: { action: "rank" } }).then(({ data, error }) => { if (error || data?.ok !== true) { setRankError(data?.error || error?.message || "Rank details could not be refreshed."); return; } setRankInfo(data as AccountRankSnapshot); if (me.role === "teacher") setTeacherStage(Number(data.rank ?? 1)); setRankError(""); }).catch(() => setRankError("Rank details could not be refreshed.")); }} aria-expanded={rankExpanded}>
+                <span><span className="block text-sm font-extrabold">{me.role === "student" ? "Student Rank" : me.role === "parent" ? "Parent Rank" : "Teacher Rank"}</span><span className="mt-1 block text-xs text-muted">{rankInfo ? "Your current rank is Rank " + (rankInfo.rank ?? 1) : "Loading your rank…"}</span></span>
+                <span className="rounded-xl bg-mist px-4 py-2 text-xl font-extrabold text-navy">{rankInfo?.rank ?? (me.role === "teacher" ? teacherStage : 1)} <span className="text-xs">›</span></span>
+              </button>
+              {rankExpanded ? <div className="mt-3 space-y-2 border-t border-line pt-3">
+                {me.role === "student" ? <>
+                  <p className="text-xs text-muted">Student ranks are earned in order and remain yours once achieved.</p>
+                  <p className="text-sm"><strong>Rank 1:</strong> Starting rank for every student.</p>
+                  <p className="text-sm"><strong>Rank 2:</strong> Participate in at least one official or local competition · {Number(rankInfo?.rank ?? 1) >= 2 ? "Achieved" : Number(rankInfo?.competition_participations ?? 0) + " recorded"}.</p>
+                  <p className="text-sm"><strong>Rank 3:</strong> Complete at least 10 distinct lessons in one Sunday–Saturday week · {Number(rankInfo?.rank ?? 1) >= 3 ? "Achieved" : "best week: " + Number(rankInfo?.best_week_completed_lessons ?? 0) + "/10"}.</p>
+                  <p className="text-sm"><strong>Rank 4:</strong> Answer 50 different formula-practice questions correctly · {Number(rankInfo?.rank ?? 1) >= 4 ? "Achieved" : Number(rankInfo?.unique_correct_formula_questions ?? 0) + "/50"}.</p>
+                  <p className="text-sm"><strong>Rank 5:</strong> Join at least 3 different teacher-led tutorial topics in one Sunday–Saturday week · {Number(rankInfo?.rank ?? 1) >= 5 ? "Achieved" : "best week: " + Number(rankInfo?.best_week_joined_tutorial_topics ?? 0) + "/3"}.</p>
+                </> : me.role === "parent" ? <>
+                  <p className="text-sm"><strong>Parent Rank 1:</strong> No children linked yet.</p>
+                  <p className="text-sm"><strong>Parent Rank 2:</strong> At least one child linked to your parent account.</p>
+                  <p className="text-xs text-muted">Children linked: {Number(rankInfo?.linked_children ?? 0)}. Parent accounts do not have academic levels.</p>
+                </> : <>
+                  <p className="text-xs text-muted">Teachers retain their separate Teacher Rank progression. Your current rank is Rank {rankInfo?.rank ?? teacherStage}.</p>
+                  <p className="text-sm"><strong>Rank 2:</strong> Competition participation · {rankInfo?.teacher_progress?.rank2_requires_competition_participation === false ? "Director waived" : rankInfo?.teacher_progress?.competition_participated ? "Achieved" : "Pending"}.</p>
+                  <p className="text-sm"><strong>Rank 3:</strong> Credentials/application submitted · {rankInfo?.teacher_progress?.rank3_requires_credentials_submission === false ? "Director waived" : rankInfo?.teacher_progress?.credentials_submitted ? "Achieved" : "Pending"}.</p>
+                  <p className="text-sm"><strong>Rank 4:</strong> Director approval · {rankInfo?.teacher_progress?.rank4_requires_director_approval === false ? "Director waived" : rankInfo?.teacher_progress?.director_approved ? "Achieved" : "Pending"}.</p>
+                </>}
+                {rankError ? <p role="alert" className="text-xs text-miss">{rankError}</p> : null}
+              </div> : null}
+            </Card>
+          ) : null}
           <div className="space-y-2">
             {entry("Personal information", "View and edit your name and contact details.", "details")}
             {entry("Change phone number", "Update the number used for competition invitations. Account password and Clinic PIN are required.", "phone")}
@@ -2813,7 +2853,10 @@ function InviteBox() {
 export function ParentScreen() {
   const me = useClinic((s) => s.me());
   const setTab = useClinic((s) => s.setTab);
-  const [parentSection, setParentSection] = useState<"parent" | "children">("parent");
+  const [parentSection, setParentSection] = useState<"parent" | "children" | "teachers">("parent");
+  const [linkedTeachers, setLinkedTeachers] = useState<Record<string, unknown>[]>([]);
+  const [teacherTasks, setTeacherTasks] = useState<Record<string, unknown>[]>([]);
+  const [teacherSummaryMessage, setTeacherSummaryMessage] = useState("Loading your children's teachers…");
   const [activeChildId, setActiveChildId] = useState("");
   const [newChildClinicId, setNewChildClinicId] = useState("");
   const [familyRequests, setFamilyRequests] = useState<{id:string;other_name:string;other_clinic_id:string;status:string;created_at:string;can_accept?:boolean}[]>([]);
@@ -2852,6 +2895,27 @@ export function ParentScreen() {
     });
     return () => { active = false; };
   }, [me?.id, me?.role]);
+  useEffect(() => {
+    if (me?.role !== "parent" || parentSection !== "teachers" || !supabase) return;
+    let active = true;
+    const refresh = async () => {
+      const [teachersResult, tasksResult] = await Promise.all([
+        supabase!.functions.invoke("clinic-mentor-links", { body: { action: "parent_list_teachers" } }),
+        supabase!.functions.invoke("clinic-mentor-links", { body: { action: "parent_list_tasks" } }),
+      ]);
+      if (!active) return;
+      if (teachersResult.error || !teachersResult.data?.ok || tasksResult.error || !tasksResult.data?.ok) {
+        setTeacherSummaryMessage(teachersResult.data?.error || tasksResult.data?.error || "Teacher information is temporarily unavailable.");
+        return;
+      }
+      setLinkedTeachers(Array.isArray(teachersResult.data.teachers) ? teachersResult.data.teachers : []);
+      setTeacherTasks(Array.isArray(tasksResult.data.tasks) ? tasksResult.data.tasks : []);
+      setTeacherSummaryMessage("");
+    };
+    void refresh();
+    const timer = window.setInterval(() => void refresh(), 20000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [me?.id, me?.role, parentSection]);
   useEffect(() => {
     if (me?.role !== "parent" || !secureChildren.length || !supabase) return;
     let active = true;
@@ -2915,7 +2979,8 @@ export function ParentScreen() {
         <p className="text-sm text-muted">Linking a child is free. There is no child limit and no monthly child fee. You see progress, not their PIN. Coin requests from a child wait for your accept.</p>
         <div className="mt-3 flex gap-2 border-b border-line pb-2" role="tablist" aria-label="Parent account sections">
           <button type="button" role="tab" aria-selected={parentSection === "parent"} onClick={() => setParentSection("parent")} className={`rounded-xl px-4 py-2 text-sm font-semibold ${parentSection === "parent" ? "bg-clinic text-white" : "bg-paper text-ink"}`}>Parent</button>
-          <button type="button" role="tab" aria-selected={parentSection === "children"} onClick={() => setParentSection("children")} className={`rounded-xl px-4 py-2 text-sm font-semibold ${parentSection === "children" ? "bg-clinic text-white" : "bg-paper text-ink"}`}>Children ({orderedChildren.length})</button>
+          <button type="button" role="tab" aria-selected={parentSection === "children"} onClick={() => setParentSection("children")} className={`rounded-xl px-4 py-2 text-sm font-semibold ${parentSection === "children" ? "bg-clinic text-white" : "bg-paper text-ink"}`}>My Children ({orderedChildren.length})</button>
+          <button type="button" role="tab" aria-selected={parentSection === "teachers"} onClick={() => setParentSection("teachers")} className={`rounded-xl px-4 py-2 text-sm font-semibold ${parentSection === "teachers" ? "bg-clinic text-white" : "bg-paper text-ink"}`}>My Children's Teachers</button>
         </div>
         {parentSection === "children" ? <div className="mt-3 border-t border-line pt-3">
           <p className="font-semibold">Children linked to this parent account</p>
@@ -2989,6 +3054,31 @@ export function ParentScreen() {
               </div>
             );
           })}
+        </div> : null}
+        {parentSection === "teachers" ? <div className="mt-4 border-t border-line pt-3">
+          <p className="font-semibold">My Children's Teachers</p>
+          <p className="mt-1 text-sm text-muted">All teachers with an active connection to any of your linked children appear here. Tasks assigned by those teachers are shown below.</p>
+          {teacherSummaryMessage ? <p role="status" className="mt-2 text-sm text-muted">{teacherSummaryMessage}</p> : null}
+          {!teacherSummaryMessage && linkedTeachers.length === 0 ? <p className="mt-3 text-sm text-muted">No teachers are linked to your children yet.</p> : null}
+          {linkedTeachers.map((teacher) => (
+            <div key={String(teacher.clinic_id)} className="mt-3 rounded-xl border border-line p-3">
+              <p className="font-semibold">{String(teacher.full_name)} · {String(teacher.clinic_id)}</p>
+              <p className="mt-1 text-xs text-muted">Linked to:</p>
+              {Array.isArray(teacher.children) ? (teacher.children as Record<string, unknown>[]).map((child) => <p key={String(child.clinic_id)} className="mt-1 text-sm">{String(child.full_name)} · {String(child.clinic_id)}</p>) : null}
+            </div>
+          ))}
+          <div className="mt-4 border-t border-line pt-3">
+            <p className="font-semibold">Tasks from your children's teachers</p>
+            {!teacherSummaryMessage && teacherTasks.length === 0 ? <p className="mt-2 text-sm text-muted">No teacher-assigned tasks yet.</p> : null}
+            {teacherTasks.map((task) => (
+              <div key={String(task.id)} className="mt-2 rounded-xl border border-line p-3">
+                <p className="font-semibold">{String(task.title ?? "Teacher task")}</p>
+                <p className="mt-1 text-xs text-muted">Teacher: {String(task.teacher_name)} · Child: {String(task.child_name)} · {new Date(String(task.created_at)).toLocaleString()}</p>
+                {task.instructions ? <p className="mt-2 whitespace-pre-wrap text-sm">{String(task.instructions)}</p> : null}
+                <p className="mt-2 text-xs font-semibold">{task.completed_at ? "Completed" : "Awaiting completion"}</p>
+              </div>
+            ))}
+          </div>
         </div> : null}
         {parentSection === "parent" ? <div className="mt-4 border-t border-line pt-3">
           <p className="font-semibold">Parent account</p>

@@ -38,7 +38,7 @@ Deno.serve(async (req: Request) => {
   if (authError || !auth.user) return json({ error: "Your secure session has expired." }, 401);
   const user = auth.user;
   const admin = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } });
-  const teacherContext = async (requireStage4 = true) => {
+  const teacherContext = async (requireTutorialAccess = true) => {
     const { data: identity, error: identityError } = await admin.from("mc_clinic_auth_identities").select("clinic_id").eq("user_id", user.id).maybeSingle();
     if (identityError) throw identityError;
     if (!identity?.clinic_id) throw new Error("Your Clinic ID could not be verified.");
@@ -46,10 +46,29 @@ Deno.serve(async (req: Request) => {
     if (accountError) throw accountError;
     if (!account || account.account_role !== "teacher" || account.account_status !== "active") throw new Error("An active teacher account is required.");
     if (!account.profile_photo_drive_id) throw new Error("A Mathematics Clinic profile photo is compulsory for every teacher. Upload your face photo in Profile before applying or scheduling tutorials.");
-    const { data: stage, error: stageError } = await admin.rpc("mc_teacher_stage", { p_user_id: user.id });
-    if (stageError) throw stageError;
-    if (requireStage4 && Number(stage ?? 1) < 4) throw new Error("Teacher tutorials are available only to Stage 4 teachers approved by the Global Director.");
-    return { clinicId: identity.clinic_id, fullName: String(account.full_name ?? "Mathematics Clinic Teacher"), stage: Number(stage) };
+    const [{ data: rank, error: rankError }, { data: profile, error: profileError }, { data: settings, error: settingsError }, { data: override, error: overrideError }, { data: completedRows, error: competitionsError }] = await Promise.all([
+      admin.rpc("mc_teacher_rank", { p_user_id: user.id }),
+      admin.from("mc_teacher_profiles").select("solve_difficult_questions_opt_in").eq("user_id", user.id).maybeSingle(),
+      admin.from("mc_teacher_tutorial_access_settings").select("minimum_completed_competitions").eq("singleton", true).maybeSingle(),
+      admin.from("mc_teacher_tutorial_access_overrides").select("active,payment_confirmed").eq("teacher_user_id", user.id).maybeSingle(),
+      admin.from("mc_competition_entries").select("competition_id,mc_competition_stages!inner(status)").eq("user_id", user.id),
+    ]);
+    if (rankError || profileError || settingsError || overrideError || competitionsError) throw new Error("Your teacher tutorial eligibility could not be verified.");
+    const completedCompetitions = [...new Set((completedRows ?? []).filter((row: Record<string, unknown>) => {
+      const stage = row.mc_competition_stages as Record<string, unknown> | null;
+      return stage?.status === "completed";
+    }).map((row: Record<string, unknown>) => String(row.competition_id)))].length;
+    const minimum = Number(settings?.minimum_completed_competitions ?? 3);
+    const solveRegistered = Boolean(profile?.solve_difficult_questions_opt_in);
+    const directorOverride = Boolean(override?.active && override?.payment_confirmed);
+    const canOrganize = directorOverride || (solveRegistered && completedCompetitions >= minimum);
+    const accessReason = directorOverride ? "Director-approved access" :
+      !solveRegistered ? "Register for difficult-question solving to qualify for tutorial access." :
+      completedCompetitions < minimum ? "Compete with fellow teachers on Sunday. Complete " + (minimum - completedCompetitions) + " more competition(s) to activate tutorial access and improve your Mathematics Clinic rank." :
+      "Eligible to organise tutorials.";
+    if (requireTutorialAccess && !canOrganize) throw new Error(accessReason + " You can request tutorial access from this screen; the Director may grant an override after confirming payment and other requirements.");
+    return { clinicId: identity.clinic_id, fullName: String(account.full_name ?? "Mathematics Clinic Teacher"), stage: Number(rank ?? 1), rank: Number(rank ?? 1),
+      tutorial_access: { can_organize: canOrganize, solve_registered: solveRegistered, completed_competitions: completedCompetitions, minimum_completed_competitions: minimum, director_override: directorOverride, reason: accessReason } };
   };
   const joinFeeMap = async (rows: Array<{id:string;currency_code:string;country_code:string}>) => {
     const currencyCodes = [...new Set(rows.map((item) => item.currency_code))];
@@ -174,7 +193,7 @@ Deno.serve(async (req: Request) => {
       const { data: account, error: accountError } = await admin.from("mc_clinic_accounts").select("account_role,academic_level").eq("clinic_id", identity.clinic_id).maybeSingle();
       if (accountError) throw accountError;
       if (account?.account_role === "teacher") {
-        const teacher = await teacherContext();
+        const teacher = await teacherContext(false);
         const { data: sessions, error } = await admin.from("mc_teacher_tutorial_sessions")
           .select("id,title,topic,academic_level,starts_at,ends_at,amount_minor,coin_price,currency_code,country_code,payment_status,session_status,teacher_display_name,teacher_clinic_id,attribution_label,recording_status,access_mode,public_link_slug,recording_youtube_video_id,recording_drive_file_id,comments_mode")
           .eq("teacher_user_id", user.id).order("starts_at", { ascending: false }).limit(100);
@@ -315,7 +334,107 @@ Deno.serve(async (req: Request) => {
         teacher_display_name: session.teacher_display_name, teacher_clinic_id: session.teacher_clinic_id, access_mode: session.access_mode });
     }
 
-    if (action === "request_level") return json({ error: "Teacher teaching levels have been replaced by the four-stage teacher progression." }, 410);
+    if (action === "admin_rank_settings" || action === "admin_update_rank_settings") {
+      const { data: grants, error: grantsError } = await admin.from("user_roles").select("role,branch_id")
+        .eq("user_id", user.id).in("role", ["director","lead","admin","lead_admin"]).is("branch_id", null);
+      if (grantsError) throw grantsError;
+      if (!(grants ?? []).length) return json({ error: "Only the Global Director or authorised global administrator can change teacher rank rules." }, 403);
+      if (action === "admin_rank_settings") {
+        const [{ data: rankSettings, error: rankError }, { data: tutorialSettings, error: tutorialError }] = await Promise.all([
+          admin.from("mc_teacher_rank_settings").select("*").eq("singleton", true).maybeSingle(),
+          admin.from("mc_teacher_tutorial_access_settings").select("*").eq("singleton", true).maybeSingle(),
+        ]);
+        if (rankError || tutorialError) throw rankError ?? tutorialError;
+        return json({ ok: true, rank_settings: rankSettings, tutorial_settings: tutorialSettings });
+      }
+      const minCompetitions = Number(body.minimum_completed_competitions);
+      if (!Number.isInteger(minCompetitions) || minCompetitions < 1 || minCompetitions > 1000) return json({ error: "The tutorial competition requirement must be between 1 and 1,000." }, 400);
+      const rankValues = {
+        rank2_requires_competition_participation: body.rank2_requires_competition_participation === true,
+        rank3_requires_credentials_submission: body.rank3_requires_credentials_submission === true,
+        rank4_requires_director_approval: body.rank4_requires_director_approval === true,
+        updated_by: user.id, updated_at: new Date().toISOString(),
+      };
+      const [{ data: savedRank, error: saveRankError }, { data: savedTutorial, error: saveTutorialError }] = await Promise.all([
+        admin.from("mc_teacher_rank_settings").upsert({ singleton: true, ...rankValues }, { onConflict: "singleton" }).select("*").single(),
+        admin.from("mc_teacher_tutorial_access_settings").upsert({ singleton: true, minimum_completed_competitions: minCompetitions, updated_by: user.id, updated_at: new Date().toISOString() }, { onConflict: "singleton" }).select("*").single(),
+      ]);
+      if (saveRankError || saveTutorialError) throw saveRankError ?? saveTutorialError;
+      await admin.from("mc_director_audit_log").insert({ actor_user_id: user.id, action: "teacher_rank_rules_updated", target_type: "teacher_rank_settings", target_id: "global", details: { ...rankValues, minimum_completed_competitions: minCompetitions } });
+      return json({ ok: true, rank_settings: savedRank, tutorial_settings: savedTutorial });
+    }
+
+    if (action === "admin_list_tutorial_access_requests") {
+      const { data: grants, error: grantsError } = await admin.from("user_roles").select("role,branch_id")
+        .eq("user_id", user.id).in("role", ["director","lead","admin","lead_admin"]).is("branch_id", null);
+      if (grantsError) throw grantsError;
+      if (!(grants ?? []).length) return json({ error: "Only the Global Director or authorised global administrator can review tutorial access." }, 403);
+      const { data: requests, error: requestsError } = await admin.from("mc_teacher_tutorial_access_requests")
+        .select("id,teacher_user_id,status,completed_competitions,solve_difficult_questions_opt_in,teacher_note,requested_at")
+        .eq("status", "pending").order("requested_at", { ascending: true }).limit(100);
+      if (requestsError) throw requestsError;
+      const ids = [...new Set((requests ?? []).map((item) => item.teacher_user_id))];
+      const { data: identities, error: identityError } = ids.length
+        ? await admin.from("mc_clinic_auth_identities").select("user_id,clinic_id").in("user_id", ids)
+        : { data: [], error: null };
+      if (identityError) throw identityError;
+      const clinics = [...new Set((identities ?? []).map((item) => item.clinic_id))];
+      const { data: accounts, error: accountError } = clinics.length
+        ? await admin.from("mc_clinic_accounts").select("clinic_id,full_name").in("clinic_id", clinics)
+        : { data: [], error: null };
+      if (accountError) throw accountError;
+      const byUser = new Map((identities ?? []).map((item) => [item.user_id, { clinic_id: item.clinic_id, full_name: accounts?.find((a) => a.clinic_id === item.clinic_id)?.full_name ?? "Teacher" }]));
+      return json({ ok: true, requests: (requests ?? []).map((item) => ({ ...item, teacher: byUser.get(item.teacher_user_id) ?? { clinic_id: "Unknown", full_name: "Teacher" } })) });
+    }
+
+    if (action === "request_tutorial_access") {
+      const teacher = await teacherContext(false);
+      const access = teacher.tutorial_access;
+      if (access.can_organize) return json({ ok: true, already_eligible: true, tutorial_access: access });
+      const { data: pending, error: pendingError } = await admin.from("mc_teacher_tutorial_access_requests")
+        .select("id,status").eq("teacher_user_id", user.id).eq("status", "pending").maybeSingle();
+      if (pendingError) throw pendingError;
+      if (pending) return json({ ok: true, request_id: pending.id, message: "Your tutorial access request is already awaiting Director review." });
+      const note = clean(body.teacher_note, 500);
+      const { data: created, error: createError } = await admin.from("mc_teacher_tutorial_access_requests").insert({
+        teacher_user_id: user.id, completed_competitions: access.completed_competitions,
+        solve_difficult_questions_opt_in: access.solve_registered, teacher_note: note,
+      }).select("id,status").single();
+      if (createError || !created) throw createError ?? new Error("Your tutorial access request could not be saved.");
+      return json({ ok: true, request_id: created.id, message: "Your request has been sent to the Director. Tutorial access may be granted after payment and other requirements are confirmed." }, 201);
+    }
+
+    if (action === "admin_review_tutorial_access") {
+      const { data: grants, error: grantsError } = await admin.from("user_roles").select("role,branch_id")
+        .eq("user_id", user.id).in("role", ["director","lead","admin","lead_admin"]).is("branch_id", null);
+      if (grantsError) throw grantsError;
+      if (!(grants ?? []).length) return json({ error: "Only the Global Director or authorised global administrator can review tutorial access." }, 403);
+      const requestId = clean(body.request_id, 64);
+      const decision = clean(body.decision, 20);
+      if (!/^[0-9a-f-]{36}$/i.test(requestId) || !["approve","reject"].includes(decision)) return json({ error: "Choose a valid tutorial access request and decision." }, 400);
+      if (decision === "approve" && body.payment_confirmed !== true) return json({ error: "Confirm the required payment before granting tutorial access." }, 402);
+      const { data: accessRequest, error: requestError } = await admin.from("mc_teacher_tutorial_access_requests")
+        .select("*").eq("id", requestId).eq("status", "pending").maybeSingle();
+      if (requestError) throw requestError;
+      if (!accessRequest) return json({ error: "This tutorial access request is no longer pending." }, 404);
+      const approved = decision === "approve";
+      const { error: updateError } = await admin.from("mc_teacher_tutorial_access_requests").update({
+        status: approved ? "approved" : "rejected", payment_confirmed: approved && body.payment_confirmed === true,
+        director_note: clean(body.director_note, 500) || null, reviewed_by: user.id, reviewed_at: new Date().toISOString(),
+      }).eq("id", requestId).eq("status", "pending");
+      if (updateError) throw updateError;
+      if (approved) {
+        const { error: overrideError } = await admin.from("mc_teacher_tutorial_access_overrides").upsert({
+          teacher_user_id: accessRequest.teacher_user_id, granted_by: user.id, payment_confirmed: true,
+          director_note: clean(body.director_note, 500), active: true, granted_at: new Date().toISOString(),
+        }, { onConflict: "teacher_user_id" });
+        if (overrideError) throw overrideError;
+      }
+      await admin.from("mc_director_audit_log").insert({ actor_user_id: user.id, action: "teacher_tutorial_access_" + decision, target_type: "teacher_tutorial_access_request", target_id: requestId, details: { teacher_user_id: accessRequest.teacher_user_id, payment_confirmed: approved } });
+      return json({ ok: true, status: approved ? "approved" : "rejected" });
+    }
+
+    if (action === "request_level") return json({ error: "Teacher teaching levels have been replaced by the four-rank teacher progression." }, 410);
 
     if (action === "create_session") {
       const teacher = await teacherContext();
@@ -411,7 +530,7 @@ Deno.serve(async (req: Request) => {
     }
 
     if (action === "invite_students") {
-      const teacher = await teacherContext();
+      await teacherContext();
       const sessionId = clean(body.session_id, 64);
       const identifiers = Array.isArray(body.student_identifiers) ? [...new Set(body.student_identifiers.map((x) => clean(x, 40)).filter(Boolean))] : [];
       if (!identifiers.length || identifiers.length > 100) return json({ error: "Enter 1–100 student MCS IDs or registered phone numbers." }, 400);

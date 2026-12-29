@@ -2,12 +2,14 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Btn, Card, Field, Area } from "@/components/clinic/chrome";
 import { MultiScan, SingleScan } from "@/components/clinic/scan";
 import { useClinic } from "@/lib/clinic/store";
-import { supabase } from "@/lib/auth/supabase-client";
+import { supabase, supabaseUrl, supabasePublishableKey } from "@/lib/auth/supabase-client";
 import { getMyClinicStaffAccess } from "@/lib/clinic/backend-auth";
 import { createCloudQuestion, listCloudQuestions, reviewCloudQuestion, submitCloudQuestion, updateCloudQuestion, reviseCloudQuestion, getQuestionBankSettings, setWrittenSolutionPrice, setWrittenSolutionRelease, saveCloudWrittenSolution, submitCloudWrittenSolution, reviewCloudWrittenSolution, saveCloudVideoSolution, type CloudQuestion, type CloudVideoSolution } from "@/lib/clinic/question-bank";
 import { CHOICES, LEVELS, type Choice, type Level } from "@/lib/clinic/types";
 import { DirectorLessonAdmin } from "@/components/clinic/lesson-admin";
 import { LessonQuestionBankLinks } from "@/components/clinic/lesson-question-bank-links";
+import { PhoneLiveStudio } from "@/components/clinic/phone-live-studio";
+import { LessonVideoPostEditor } from "@/components/clinic/lesson-video-post-editor";
 
 const BAND: Record<Level, string> = {
   1: "Level 1 · Basic 3 to Basic 6",
@@ -17,6 +19,80 @@ const BAND: Record<Level, string> = {
 
 function ytOf(id: string) {
   return id ? `https://www.youtube.com/embed/${id}` : "";
+}
+
+
+const tusB64=(value:string)=>btoa(String.fromCharCode(...new TextEncoder().encode(value)));
+async function clearLocalRecordingDraft(recordingKey:string){
+  if(!recordingKey||typeof indexedDB==="undefined")return;
+  const db=await new Promise<IDBDatabase>((resolve,reject)=>{
+    const request=indexedDB.open("mc-lesson-recording-drafts",2);
+    request.onupgradeneeded=()=>{if(!request.result.objectStoreNames.contains("chunks"))request.result.createObjectStore("chunks",{keyPath:["recordingKey","index"]});if(!request.result.objectStoreNames.contains("meta"))request.result.createObjectStore("meta",{keyPath:"recordingKey"});};
+    request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);
+  });
+  await new Promise<void>((resolve,reject)=>{
+    const tx=db.transaction(["chunks","meta"],"readwrite");const cursor=tx.objectStore("chunks").openCursor();
+    cursor.onsuccess=()=>{const item=cursor.result;if(item){if(item.value.recordingKey===recordingKey)item.delete();item.continue();}};tx.objectStore("meta").delete(recordingKey);
+    tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error);
+  });
+  db.close();
+}
+async function uploadLessonDraftResumable(file:File,objectPath:string,onProgress:(percent:number)=>void){
+  if(!supabase)throw new Error("Secure storage is unavailable.");
+  const {data:{session},error}=await supabase.auth.getSession();
+  if(error||!session?.access_token)throw new Error("Sign in again before saving this video.");
+  const endpoint="https://"+new URL(supabaseUrl).hostname.replace(".supabase.co","")+".storage.supabase.co/storage/v1/upload/resumable";
+  const fingerprint="mc-lesson-tus:"+session.user.id+":"+file.name+":"+file.size+":"+file.lastModified;
+  const headers={Authorization:"Bearer "+session.access_token,apikey:supabasePublishableKey,"Tus-Resumable":"1.0.0","x-upsert":"true"};
+  let uploadUrl=localStorage.getItem(fingerprint)||"";
+  if(uploadUrl){
+    const head=await fetch(uploadUrl,{method:"HEAD",headers});
+    if(!head.ok){localStorage.removeItem(fingerprint);uploadUrl="";}
+    else{
+      let offset=Number(head.headers.get("Upload-Offset")||0);
+      while(offset<file.size){
+        const part=file.slice(offset,Math.min(offset+6*1024*1024,file.size));
+        const response=await fetch(uploadUrl,{method:"PATCH",headers:{...headers,"Content-Type":"application/offset+octet-stream","Upload-Offset":String(offset)},body:part});
+        if(!response.ok)throw new Error("Video transfer paused at "+Math.floor(offset/file.size*100)+"%. Retry when your connection returns.");
+        offset=Number(response.headers.get("Upload-Offset")||offset+part.size);
+        onProgress(Math.min(100,Math.round(offset/file.size*100)));
+      }
+      localStorage.removeItem(fingerprint);return;
+    }
+  }
+  const metadata=[["bucketName","mc-lesson-video-drafts"],["objectName",objectPath],["contentType",file.type||"video/webm"],["cacheControl","3600"]].map(([k,v])=>k+" "+tusB64(v)).join(",");
+  const create=await fetch(endpoint,{method:"POST",headers:{...headers,"Upload-Length":String(file.size),"Upload-Metadata":metadata},body:null});
+  if(create.status!==201)throw new Error("Could not start secure video storage ("+create.status+").");
+  const location=create.headers.get("Location");
+  if(!location)throw new Error("Secure storage did not return a resumable upload address.");
+  uploadUrl=new URL(location,endpoint).toString();localStorage.setItem(fingerprint,uploadUrl);
+  let offset=0;
+  while(offset<file.size){
+    const part=file.slice(offset,Math.min(offset+6*1024*1024,file.size));
+    const response=await fetch(uploadUrl,{method:"PATCH",headers:{...headers,"Content-Type":"application/offset+octet-stream","Upload-Offset":String(offset)},body:part});
+    if(!response.ok)throw new Error("Video transfer paused at "+Math.floor(offset/file.size*100)+"%. Retry when your connection returns.");
+    offset=Number(response.headers.get("Upload-Offset")||offset+part.size);
+    onProgress(Math.min(100,Math.round(offset/file.size*100)));
+  }
+  localStorage.removeItem(fingerprint);
+}
+async function normaliseLessonThumbnail(file:File){
+  if(file.type==="image/jpeg"&&file.size<=2*1024*1024)return file;
+  const bitmap=await createImageBitmap(file);
+  const canvas=document.createElement("canvas");canvas.width=1280;canvas.height=720;
+  const ctx=canvas.getContext("2d");if(!ctx)throw new Error("Could not prepare the video thumbnail.");
+  ctx.fillStyle="#ffffff";ctx.fillRect(0,0,1280,720);
+  const scale=Math.min(1280/bitmap.width,720/bitmap.height);
+  const width=Math.round(bitmap.width*scale),height=Math.round(bitmap.height*scale);
+  ctx.drawImage(bitmap,Math.round((1280-width)/2),Math.round((720-height)/2),width,height);
+  bitmap.close();
+  const blob=await new Promise<Blob>((resolve,reject)=>canvas.toBlob(value=>value?resolve(value):reject(new Error("Could not convert thumbnail to JPEG.")),"image/jpeg",.82));
+  if(blob.size>2*1024*1024)throw new Error("Thumbnail must be 2 MB or smaller after JPEG conversion.");
+  return new File([blob],file.name.replace(/\.[^.]+$/,"")+".jpg",{type:"image/jpeg"});
+}
+function localDateTimeValue(date:Date){
+  const local=new Date(date.getTime()-date.getTimezoneOffset()*60000);
+  return local.toISOString().slice(0,16);
 }
 
 export function LessonsScreen() {
@@ -128,7 +204,7 @@ export function LessonsScreen() {
   if (managedAvailable || isDirector) return <ManagedLessonsScreen isDirector={isDirector} canManage={canManageLessonVideos} />;
   if (canManageLessonVideos) return <DirectorLessonAdmin />;
   const staff = me.role === "lead" || Boolean(me.subAdmin);
-  const allowed = LEVELS.filter((item) => staff || item.id <= me.level);
+  const allowed = LEVELS.filter((item) => staff || me.role === "parent" || item.id <= me.level);
   const topic = topics.find((item) => item.id === topicId) ?? null;
   const sub = topic?.subs.find((item) => item.id === subId) ?? null;
   const films = questions.filter(
@@ -154,7 +230,7 @@ export function LessonsScreen() {
               className={`w-full rounded-2xl border px-4 py-3 text-left ${item.id === me.level ? "border-clinic bg-clinic text-paper" : "border-line bg-card"}`}
               onClick={() => setLevel(item.id)}
             >
-              <span className="block font-semibold">{item.id === me.level ? "Your level · " : ""}{BAND[item.id]}</span>
+              <span className="block font-semibold">{me.role === "parent" ? BAND[item.id] : item.id === me.level ? "Your level · " : BAND[item.id]}</span>
             </button>
           ))}
         </div>
@@ -377,7 +453,7 @@ function ManagedLessonsScreen({ isDirector = false, canManage = false }: { isDir
   const displayTopicTitle=(item:ManagedTopic)=>`${curriculumNumber(item)}. ${item.title}`;
   const children=chosen?visible.filter(x=>x.parent_topic_id===chosen.id):[];
   const curriculumSections=visible.filter(x=>!x.parent_topic_id);
-  const allCurriculumTopics=curriculumSections.flatMap(section=>visible.filter(x=>x.parent_topic_id===section.id));
+  const allCurriculumTopics=curriculumSections.flatMap(section=>{const children=visible.filter(x=>x.parent_topic_id===section.id);return children.length?children:[section];});
   const linked=chosen?videoTopics.filter(x=>x.topic_id===chosen.id).map(x=>videos.find(v=>v.id===x.video_id)).filter((x):x is ManagedVideo=>Boolean(x)):[];
   const parentTopic=chosen?.parent_topic_id?visible.find(x=>x.id===chosen.parent_topic_id):undefined;
   const linkedQuestions=chosen && parentTopic ? questions.filter(q=>q.topic===parentTopic.title && q.subtopic===chosen.title && q.bankStatus!=="draft" && (q.level<=selectedLevel || (q.crossLevels??[]).includes(selectedLevel as 1|2|3))) : [];
@@ -432,7 +508,7 @@ function ManagedLessonsScreen({ isDirector = false, canManage = false }: { isDir
           {isDirector ? <div className="mt-2 flex flex-wrap items-center gap-2 text-xs"><Btn tone="ghost" disabled={savingTopic===item.id} onClick={()=>void toggleTopicPublished(item)}>{item.is_published ? "Hide topic" : "Show topic"}</Btn>{[1,2,3].map(n=><label key={n} className="flex items-center gap-1"><input type="checkbox" checked={topicLevels.some(x=>x.topic_id===item.id && x.academic_level===n)} onChange={e=>void toggleTopicLevel(item.id,n,e.target.checked)}/>L{n}</label>)}</div> : null}
         </div>;
       })}
-      {children.length===0 && chosen.parent_topic_id ? <LessonUnitsPanel topicId={chosen.id} topicTitle={chosen.title} canEdit={canManage} canUnlockSolutions={me?.role === "student"} /> : null}
+      {children.length===0 && chosen.parent_topic_id ? <LessonUnitsPanel topicId={chosen.id} topicTitle={chosen.title} parentTopicTitle={parentTopic?.title||""} selectedLevel={selectedLevel} canEdit={canManage} canUnlockSolutions={me?.role === "student"} /> : null}
 
     </>}
     {error?<p role="alert" className="text-sm text-miss">{error}</p>:null}
@@ -745,9 +821,11 @@ type LessonUnit = {
   id: string; topic_id: string; unit_type: "introduction" | "lesson"; lesson_number: number | null;
   title: string; youtube_video_id: string | null; video_url: string | null; audio_path: string | null;
   classwork_title: string; classwork_content: string; sort_order: number; is_published: boolean; audio_position?: "before"|"after";
+  caption?: string | null; audience_roles?: string[] | null; academic_levels?: number[] | null; content_kind?: "lesson" | "classwork"; thumbnail_path?: string | null; source_video_path?: string | null;
 };
-function LessonUnitsPanel({topicId,topicTitle,canEdit,canUnlockSolutions}:{topicId:string;topicTitle:string;canEdit:boolean;canUnlockSolutions:boolean}) {
+function LessonUnitsPanel({topicId,topicTitle,parentTopicTitle,selectedLevel,canEdit,canUnlockSolutions}:{topicId:string;topicTitle:string;parentTopicTitle:string;selectedLevel:number;canEdit:boolean;canUnlockSolutions:boolean}) {
   const push=useClinic(s=>s.push);
+  const me=useClinic(s=>s.me());
   const [units,setUnits]=useState<LessonUnit[]>([]);
   const [selected,setSelected]=useState<LessonUnit|null>(null);
   const [watchCounts,setWatchCounts]=useState<Record<string,number>>({});
@@ -763,18 +841,35 @@ function LessonUnitsPanel({topicId,topicTitle,canEdit,canUnlockSolutions}:{topic
   const [title,setTitle]=useState("Introduction");
   const [youtube,setYoutube]=useState("");
   const [video,setVideo]=useState("");
+  const [videoFile,setVideoFile]=useState<File|null>(null);
+  const [thumbnailFile,setThumbnailFile]=useState<File|null>(null);
+  const [savedThumbnailUrl,setSavedThumbnailUrl]=useState("");
+  const [sourceVideoUrl,setSourceVideoUrl]=useState("");
+  const [caption,setCaption]=useState("");
+  const [audienceRoles,setAudienceRoles]=useState<string[]>(["student","parent","teacher"]);
+  const [academicLevels,setAcademicLevels]=useState<number[]>([1,2,3]);
+  const [contentKind,setContentKind]=useState<"lesson"|"classwork">("lesson");
+  const [geminiBusy,setGeminiBusy]=useState(false);
+  const [showLiveStudio,setShowLiveStudio]=useState(false);
   const [classworkTitle,setClassworkTitle]=useState("Try This");
   const [classwork,setClasswork]=useState("");
   const [audio,setAudio]=useState<File|null>(null);
   const [audioUrl,setAudioUrl]=useState("");
   const [busy,setBusy]=useState(false);
+  const [scheduledAt,setScheduledAt]=useState(()=>localDateTimeValue(new Date(Date.now()+60*60*1000)));
+  const [draftUploadProgress,setDraftUploadProgress]=useState(0);
+  const [uploadJobId,setUploadJobId]=useState("");
+  const [uploadJobStatus,setUploadJobStatus]=useState("");
+  const [uploadJobProgress,setUploadJobProgress]=useState(0);
+  const [uploadJobError,setUploadJobError]=useState("");
+  const [recordingDraftKey,setRecordingDraftKey]=useState("");
   const [error,setError]=useState("");
   const [message,setMessage]=useState("");
   const load=useCallback(async()=>{
     if(!supabase)return;
     const {data,error}=await supabase.from("mc_lesson_units").select("*").eq("topic_id",topicId).order("sort_order").order("lesson_number");
     if(error)throw error;
-    const rows=(data||[]) as LessonUnit[];
+    const rows=((data||[]) as LessonUnit[]).filter(unit=>canEdit||((unit.audience_roles||["student","parent","teacher"]).includes(me?.role==="lead"?"director":String(me?.role||"student"))&&(unit.academic_levels||[1,2,3]).includes(selectedLevel)));
     const defaults: LessonUnit[] = [
       {id:"virtual:introduction",topic_id:topicId,unit_type:"introduction",lesson_number:null,title:"Introduction",youtube_video_id:null,video_url:null,audio_path:null,classwork_title:"Classwork",classwork_content:"",sort_order:0,is_published:true,audio_position:"after"},
       ...[1,2,3].map(n=>({id:"virtual:lesson:"+n,topic_id:topicId,unit_type:"lesson" as const,lesson_number:n,title:"Lesson "+n,youtube_video_id:null,video_url:null,audio_path:null,classwork_title:"Classwork",classwork_content:"",sort_order:n*100,is_published:true,audio_position:"after" as const}))
@@ -784,7 +879,7 @@ function LessonUnitsPanel({topicId,topicTitle,canEdit,canUnlockSolutions}:{topic
     merged.sort((a,b)=>a.sort_order-b.sort_order);
     setUnits(merged);
     setSelected(current=>current?merged.find(x=>x.id===current.id)||null:null);
-  },[topicId]);
+  },[topicId,canEdit,me?.role,selectedLevel]);
   useEffect(()=>{void load().catch(e=>setError(e.message||"Lessons could not be loaded."));},[load]);
   useEffect(()=>{
     let active=true;
@@ -810,10 +905,69 @@ function LessonUnitsPanel({topicId,topicTitle,canEdit,canUnlockSolutions}:{topic
     });
     return()=>{active=false;};
   },[selected?.audio_path]);
+  useEffect(()=>{
+    let active=true;
+    if(!selected?.thumbnail_path||!supabase){setSavedThumbnailUrl("");return;}
+    void supabase.storage.from("mc-lesson-video-drafts").createSignedUrl(selected.thumbnail_path,3600).then(({data,error})=>{
+      if(active)setSavedThumbnailUrl(error?"":data?.signedUrl||"");
+    });
+    return()=>{active=false;};
+  },[selected?.thumbnail_path]);
+  useEffect(()=>{
+    let active=true;
+    if(!selected?.source_video_path||!supabase){setSourceVideoUrl("");return;}
+    void supabase.storage.from("mc-lesson-video-drafts").createSignedUrl(selected.source_video_path,3600).then(({data,error})=>{
+      if(active)setSourceVideoUrl(error?"":data?.signedUrl||"");
+    });
+    return()=>{active=false;};
+  },[selected?.source_video_path]);
+  useEffect(()=>{
+    let active=true;
+    if(!selected?.id||selected.id.startsWith("virtual:")||!supabase){setUploadJobId("");setUploadJobStatus("");setUploadJobError("");return;}
+    void supabase.from("mc_lesson_video_upload_jobs").select("id,status,progress_percent,last_error,scheduled_at").eq("lesson_unit_id",selected.id).order("created_at",{ascending:false}).limit(1).maybeSingle().then(({data,error})=>{
+      if(active&&!error&&data){setUploadJobId(String(data.id));setUploadJobStatus(String(data.status));setUploadJobProgress(Number(data.progress_percent)||0);setUploadJobError(String(data.last_error||""));if(data.scheduled_at)setScheduledAt(localDateTimeValue(new Date(data.scheduled_at)));}
+    });
+    return()=>{active=false;};
+  },[selected?.id]);
+  useEffect(()=>{
+    const discarded=(event:Event)=>{
+      const key=(event as CustomEvent<{recordingKey?:string}>).detail?.recordingKey;
+      if(key&&key===recordingDraftKey){setVideoFile(null);setThumbnailFile(null);setRecordingDraftKey("");}
+    };
+    window.addEventListener("mc-lesson-recording-discarded",discarded);
+    return()=>window.removeEventListener("mc-lesson-recording-discarded",discarded);
+  },[recordingDraftKey]);
+  const lastUploadNotice=useRef("");
+  useEffect(()=>{
+    if(!uploadJobId||!supabase)return;
+    let active=true;
+    const refresh=async()=>{
+      const {data,error}=await supabase!.from("mc_lesson_video_upload_jobs").select("status,progress_percent,last_error,youtube_video_id,scheduled_at").eq("id",uploadJobId).maybeSingle();
+      if(!active||error||!data)return;
+      setUploadJobStatus(String(data.status));setUploadJobProgress(Number(data.progress_percent)||0);setUploadJobError(String(data.last_error||""));
+      if((data.status==="completed"||data.status==="failed")&&lastUploadNotice.current!==uploadJobId+":"+data.status){
+        lastUploadNotice.current=uploadJobId+":"+data.status;
+        const message=data.status==="completed"?"Your Mathematics Clinic lesson has finished uploading to YouTube.":("The scheduled YouTube upload needs attention: "+(data.last_error||"Please retry the upload."));
+        setMessage(message);
+        if(data.status==="completed")await load().catch(()=>undefined);
+        if(typeof Notification!=="undefined"&&Notification.permission==="granted")new Notification("Mathematics Clinic video upload",{body:message});
+      }
+    };
+    void refresh();
+    const timer=window.setInterval(()=>void refresh(),10000);
+    return()=>{active=false;window.clearInterval(timer);};
+  },[uploadJobId,load]);
   const edit=(unit:LessonUnit)=>{
     setSelected(unit);setKind(unit.unit_type);setNumber(String(unit.lesson_number||1));setTitle(unit.title);
     setYoutube(unit.youtube_video_id||"");setVideo(unit.video_url||"");setClassworkTitle(unit.classwork_title||"Try This");setClasswork(unit.classwork_content||"");
     setAudio(null);
+    setVideoFile(null);
+    setThumbnailFile(null);
+    setSavedThumbnailUrl("");
+    setCaption(unit.caption||"");
+    setAudienceRoles(unit.audience_roles||["student","parent","teacher"]);
+    setAcademicLevels(unit.academic_levels||[1,2,3]);
+    setContentKind(unit.content_kind||"lesson");
     setAudioPosition(unit.audio_position==="before"?"before":"after");
   };
   const swipeUnit=(direction:number)=>{
@@ -826,10 +980,11 @@ function LessonUnitsPanel({topicId,topicTitle,canEdit,canUnlockSolutions}:{topic
   const reset=()=>{
     setSelected(null);setKind("lesson");setNumber(String(Math.max(0,...units.map(x=>x.lesson_number||0))+1));
     setTitle("Lesson "+(Math.max(0,...units.map(x=>x.lesson_number||0))+1));setYoutube("");setVideo("");
-    setClassworkTitle("Try This");setClasswork("");setAudio(null);setAudioPosition("after");
+    setClassworkTitle("Try This");setClasswork("");setAudio(null);setVideoFile(null);setThumbnailFile(null);setCaption("");setAudienceRoles(["student","parent","teacher"]);setAcademicLevels([1,2,3]);setContentKind("lesson");setAudioPosition("after");
   };
   const save=async()=>{
     if(!supabase)return;
+    if(videoFile){await saveAndScheduleVideo(false,true);return;}
     setBusy(true);setError("");setMessage("");
     try{
       const {data:auth}=await supabase.auth.getUser();
@@ -841,18 +996,120 @@ function LessonUnitsPanel({topicId,topicTitle,canEdit,canUnlockSolutions}:{topic
         const uploaded=await supabase.storage.from("mc-lesson-audio").upload(audioPath,audio,{upsert:false,contentType:audio.type||"audio/mpeg"});
         if(uploaded.error)throw uploaded.error;
       }
+      const youtubeId=embedId(youtube);
+      if(!audienceRoles.length)throw new Error("Choose at least one audience.");
+      if(!academicLevels.length)throw new Error("Choose at least one academic level.");
       const unitType=kind;
       const lessonNo=unitType==="lesson"?Number(number):null;
       if(unitType==="lesson"&&(!Number.isInteger(lessonNo)||!lessonNo||lessonNo<1))throw new Error("Enter a valid lesson number.");
-      const payload={topic_id:topicId,unit_type:unitType,lesson_number:lessonNo,title:title.trim()||(unitType==="introduction"?"Introduction":"Lesson "+lessonNo),youtube_video_id:youtube.trim()||null,video_url:video.trim()||null,audio_path:audioPath,audio_position:audioPosition,classwork_title:classworkTitle.trim()||"Try This",classwork_content:classwork,sort_order:unitType==="introduction"?0:(lessonNo||1)*100,created_by:auth.user.id};
+      let thumbnailPath=selected?.thumbnail_path||null;
+      if(thumbnailFile){
+        const jpegThumbnail=await normaliseLessonThumbnail(thumbnailFile);
+        thumbnailPath=auth.user.id+"/"+topicId+"/"+crypto.randomUUID()+"-thumbnail.jpg";
+        const storedThumb=await supabase.storage.from("mc-lesson-video-drafts").upload(thumbnailPath,jpegThumbnail,{contentType:"image/jpeg",upsert:false});
+        if(storedThumb.error)throw storedThumb.error;
+        if(youtubeId){
+          const base64=await new Promise<string>((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result||"").split(",")[1]||"");reader.onerror=()=>reject(new Error("Thumbnail could not be read."));reader.readAsDataURL(jpegThumbnail);});
+          const {data:thumbResult,error:thumbError}=await supabase.functions.invoke("clinic-youtube-live",{body:{action:"set_thumbnail",video_id:youtubeId,thumbnail_base64:base64}});
+          if(thumbError)throw thumbError;if(thumbResult?.error)throw new Error(String(thumbResult.error));
+        }
+      }
+      const payload={topic_id:topicId,unit_type:unitType,lesson_number:lessonNo,title:title.trim()||(unitType==="introduction"?"Introduction":"Lesson "+lessonNo),youtube_video_id:youtubeId||null,video_url:video.trim()||null,audio_path:audioPath,thumbnail_path:thumbnailPath,audio_position:audioPosition,classwork_title:classworkTitle.trim()||"Try This",classwork_content:classwork,caption:caption.trim(),audience_roles:audienceRoles,academic_levels:academicLevels,content_kind:contentKind,sort_order:unitType==="introduction"?0:(lessonNo||1)*100,created_by:auth.user.id};
       const existingId=selected?.id&&!selected.id.startsWith("virtual:")?selected.id:null;
       const result=existingId
         ? await supabase.from("mc_lesson_units").update(payload).eq("id",existingId).select("*").single()
         : await supabase.from("mc_lesson_units").insert(payload).select("*").single();
       if(result.error)throw result.error;
-      await load();setSelected(result.data as LessonUnit);setMessage("Lesson content saved. Publish it when ready.");setAudio(null);
+      if(existingId&&!youtubeId){
+        const {error:draftUpdateError}=await supabase.from("mc_lesson_video_upload_jobs").update({title:payload.title,caption:caption.trim(),tags:["Mathematics Clinic",parentTopicTitle,topicTitle].filter(Boolean),audience_roles:audienceRoles,academic_levels:academicLevels,content_kind:contentKind,thumbnail_path:thumbnailPath}).eq("lesson_unit_id",existingId).in("status",["draft","queued"]);
+        if(draftUpdateError)throw draftUpdateError;
+      }
+      if(!videoFile&&youtubeId){
+        const {data:metaResult,error:metaError}=await supabase.functions.invoke("clinic-youtube-live",{body:{action:"update_video_metadata",video_id:youtubeId,title:payload.title,description:caption.trim(),tags:["Mathematics Clinic",parentTopicTitle,topicTitle].filter(Boolean)}});
+        if(metaError)throw metaError;if(metaResult?.error)throw new Error(String(metaResult.error));
+      }
+      await load();setSelected(result.data as LessonUnit);setMessage("Lesson content and YouTube metadata saved.");setAudio(null);setVideoFile(null);setThumbnailFile(null);setYoutube(youtubeId||"");
     }catch(e){setError(e instanceof Error?e.message:"Could not save lesson.");}
     finally{setBusy(false);}
+  };
+  async function saveAndScheduleVideo(draftOnly=false,immediate=false){
+    if(!supabase||!videoFile)return;
+    if(typeof Notification!=="undefined"&&Notification.permission==="default")void Notification.requestPermission();
+    setBusy(true);setError("");setMessage("");setDraftUploadProgress(0);
+    try{
+      const {data:auth,error:authError}=await supabase.auth.getUser();
+      if(authError||!auth.user)throw new Error("Please sign in again.");
+      const scheduledDate=draftOnly||immediate?new Date():new Date(scheduledAt);
+      if(!draftOnly&&(!Number.isFinite(scheduledDate.getTime())||scheduledDate.getTime()<Date.now()-30000))throw new Error("Choose a future date and time, or choose now for immediate upload.");
+      if(!audienceRoles.length||!academicLevels.length)throw new Error("Choose at least one audience and one academic level.");
+      const unitType=kind;const lessonNo=unitType==="lesson"?Number(number):null;
+      if(unitType==="lesson"&&(!Number.isInteger(lessonNo)||!lessonNo||lessonNo<1))throw new Error("Enter a valid lesson number.");
+      const basePayload={topic_id:topicId,unit_type:unitType,lesson_number:lessonNo,title:title.trim()||(unitType==="introduction"?"Introduction":"Lesson "+lessonNo),youtube_video_id:selected?.youtube_video_id||null,video_url:video.trim()||null,audio_path:selected?.audio_path||null,thumbnail_path:selected?.thumbnail_path||null,audio_position:audioPosition,classwork_title:classworkTitle.trim()||"Try This",classwork_content:classwork,caption:caption.trim(),audience_roles:audienceRoles,academic_levels:academicLevels,content_kind:contentKind,sort_order:unitType==="introduction"?0:(lessonNo||1)*100,created_by:auth.user.id};
+      const existingId=selected?.id&&!selected.id.startsWith("virtual:")?selected.id:null;
+      const saved=existingId
+        ?await supabase.from("mc_lesson_units").update(basePayload).eq("id",existingId).select("*").single()
+        :await supabase.from("mc_lesson_units").insert(basePayload).select("*").single();
+      if(saved.error)throw saved.error;
+      const unit=saved.data as LessonUnit;
+      setSelected(unit);
+      const safeName=videoFile.name.replace(/[^a-zA-Z0-9._-]/g,"-");
+      const videoPath=auth.user.id+"/"+unit.id+"/"+videoFile.size+"-"+safeName;
+      await uploadLessonDraftResumable(videoFile,videoPath,setDraftUploadProgress);
+      let thumbPath:string|null=selected?.thumbnail_path||null;
+      if(thumbnailFile){
+        const jpegThumbnail=await normaliseLessonThumbnail(thumbnailFile);
+        thumbPath=auth.user.id+"/"+unit.id+"/"+crypto.randomUUID()+"-thumbnail.jpg";
+        const thumbUpload=await supabase.storage.from("mc-lesson-video-drafts").upload(thumbPath,jpegThumbnail,{contentType:"image/jpeg",upsert:false});
+        if(thumbUpload.error)throw thumbUpload.error;
+      }
+      const linkedSource=await supabase.from("mc_lesson_units").update({source_video_path:videoPath,thumbnail_path:thumbPath}).eq("id",unit.id);
+      if(linkedSource.error)throw linkedSource.error;
+      setSelected({...unit,source_video_path:videoPath,thumbnail_path:thumbPath});
+      const jobPayload={user_id:auth.user.id,lesson_unit_id:unit.id,source_path:videoPath,thumbnail_path:thumbPath,
+        title:(title.trim()||unit.title||topicTitle).slice(0,100),caption:caption.trim(),
+        tags:["Mathematics Clinic",parentTopicTitle,topicTitle].filter(Boolean),
+        audience_roles:audienceRoles,academic_levels:academicLevels,content_kind:contentKind,
+        scheduled_at:scheduledDate.toISOString(),total_bytes:videoFile.size,mime_type:videoFile.type||"video/webm",status:draftOnly?"draft":"queued"};
+      const {data:activeJob,error:activeJobError}=await supabase.from("mc_lesson_video_upload_jobs").select("id,status").eq("lesson_unit_id",unit.id).in("status",["draft","queued","uploading"]).maybeSingle();
+      if(activeJobError)throw activeJobError;
+      if(activeJob&&activeJob.status!=="draft")throw new Error("This lesson already has a scheduled or active upload. Wait for it to finish before replacing it.");
+      const job=activeJob
+        ?await supabase.from("mc_lesson_video_upload_jobs").update(jobPayload).eq("id",activeJob.id).select("id,status,progress_percent,scheduled_at").single()
+        :await supabase.from("mc_lesson_video_upload_jobs").insert(jobPayload).select("id,status,progress_percent,scheduled_at").single();
+      if(job.error)throw job.error;
+      if(recordingDraftKey){await clearLocalRecordingDraft(recordingDraftKey);window.dispatchEvent(new CustomEvent("mc-lesson-recording-saved",{detail:{recordingKey:recordingDraftKey}}));setRecordingDraftKey("");}
+      setUploadJobId(String(job.data.id));setUploadJobStatus(String(job.data.status));setUploadJobProgress(0);
+      setMessage(draftOnly?"Video safely saved as a private draft. You can edit it and schedule it later.":"Video safely stored. Automatic YouTube upload is scheduled for "+scheduledDate.toLocaleString()+". You can leave this page.");
+      setVideoFile(null);setThumbnailFile(null);
+      await load();
+      setYoutube("");
+    }catch(e){setError(e instanceof Error?e.message:"Could not save and schedule this video.");}
+    finally{setBusy(false);}
+  }
+  const scheduleSavedDraft=async()=>{
+    if(!supabase||!uploadJobId)return;
+    const when=new Date(scheduledAt);
+    if(!Number.isFinite(when.getTime())||when.getTime()<Date.now()-30000){setError("Choose a future upload date and time.");return;}
+    setBusy(true);setError("");
+    const {error}=await supabase.from("mc_lesson_video_upload_jobs").update({status:"queued",scheduled_at:when.toISOString(),last_error:null}).eq("id",uploadJobId).eq("status","draft");
+    if(error)setError(error.message);else{setUploadJobStatus("queued");setMessage("Draft scheduled for automatic YouTube upload at "+when.toLocaleString()+".");}
+    setBusy(false);
+  };
+  const rescheduleSavedUpload=async()=>{
+    if(!supabase||!uploadJobId)return;
+    const when=new Date(scheduledAt);
+    if(!Number.isFinite(when.getTime())||when.getTime()<Date.now()-30000){setError("Choose a future upload date and time.");return;}
+    setBusy(true);setError("");
+    const {error}=await supabase.from("mc_lesson_video_upload_jobs").update({scheduled_at:when.toISOString()}).eq("id",uploadJobId).eq("status","queued");
+    if(error)setError(error.message);else setMessage("YouTube upload time updated to "+when.toLocaleString()+".");
+    setBusy(false);
+  };
+  const retryFailedUpload=async()=>{
+    if(!supabase||!uploadJobId)return;
+    setBusy(true);setError("");
+    const {error}=await supabase.from("mc_lesson_video_upload_jobs").update({status:"queued",retry_count:0,last_error:null,scheduled_at:new Date().toISOString()}).eq("id",uploadJobId).eq("status","failed");
+    if(error)setError(error.message);else{setUploadJobStatus("queued");setUploadJobError("");setMessage("The failed upload has been queued for automatic retry.");}
+    setBusy(false);
   };
   const publish=async(unit:LessonUnit)=>{
     if(!supabase)return;setBusy(true);setError("");
@@ -869,6 +1126,15 @@ function LessonUnitsPanel({topicId,topicTitle,canEdit,canUnlockSolutions}:{topic
     setBusy(false);
   };
   const embedId=(value:string)=>/^[A-Za-z0-9_-]{11}$/.test(value.trim())?value.trim():value.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?v=|embed\/|shorts\/))([A-Za-z0-9_-]{11})/)?.[1]||"";
+  const generateCaption=async()=>{
+    if(!supabase||geminiBusy)return;setGeminiBusy(true);setError("");setMessage("Gemini is preparing a caption…");
+    try{
+      const {data,error}=await supabase.functions.invoke("clinic-gemini",{body:{prompt:"Write a clear, student-friendly caption for this Mathematics Clinic lesson. Include a concise summary and what learners should focus on. Do not invent facts. Lesson title: "+title+". Topic: "+topicTitle+". Content type: "+contentKind+". Existing notes: "+caption,systemInstruction:"You are the Mathematics Clinic educational caption editor. Return only the caption text, not JSON."}});
+      if(error)throw error;if(data?.error)throw new Error(String(data.error));
+      const generated=String(data?.text||"").trim();if(!generated)throw new Error("Gemini returned an empty caption.");setCaption(generated);setMessage("Gemini caption ready. Review or edit it before uploading.");
+    }catch(e){setError(e instanceof Error?e.message:"Gemini could not generate the caption.");}
+    finally{setGeminiBusy(false);}
+  };
   const startVoiceNote=async()=>{
     if(!navigator.mediaDevices?.getUserMedia||typeof MediaRecorder==="undefined"){setError("Voice recording is not supported by this browser.");return;}
     try{
@@ -924,16 +1190,19 @@ function LessonUnitsPanel({topicId,topicTitle,canEdit,canUnlockSolutions}:{topic
     </div>:<div className="space-y-3">
       <Btn tone="ghost" onClick={()=>setSelected(null)}>← Back to lessons</Btn>
       <h5 className="text-lg font-extrabold">{selected.title}</h5>
+      {canEdit?<div className="rounded-xl border border-clinic/30 p-3"><div className="flex items-center justify-between gap-2"><div><p className="text-sm font-semibold">Go live from this lesson</p><p className="text-xs text-muted">Open the phone studio here without leaving the selected lesson.</p></div><Btn onClick={()=>setShowLiveStudio(v=>!v)}>{showLiveStudio?"Close live studio":"Open live studio"}</Btn></div>{showLiveStudio?<div className="mt-3"><PhoneLiveStudio lessonUnitId={selected?.id||""} recordingKey={topicId+":"+kind+":"+number} topicTitle={parentTopicTitle} subtopicTitle={topicTitle} initialCaption={caption} onRecordingReady={(file,thumbnail,autoTitle,autoCaption,localKey)=>{setVideoFile(file);setThumbnailFile(thumbnail);setRecordingDraftKey(localKey||"");setTitle(autoTitle||title);setCaption(autoCaption||caption);setContentKind("lesson");setMessage("Branded recording and automatic caption are ready. Review them, then upload.");}} /></div>:null}</div>:null}
       {selected&&!canEdit&&!selected.is_published?null:<div className="grid gap-3 lg:grid-cols-[minmax(0,1.6fr)_minmax(280px,1fr)]">
       <div className="space-y-3">
+        {canEdit&&selected.source_video_path&&sourceVideoUrl?<LessonVideoPostEditor sourceUrl={sourceVideoUrl} onRenderedFile={file=>{setVideoFile(file);setMessage("Edited video copy is ready. Schedule it to replace the current YouTube lesson when the upload completes.");}}/>:null}
         {audioPosition==="before"&&selected.audio_path&&audioUrl?<div className="rounded-xl border border-line bg-card p-3"><p className="mb-2 text-sm font-semibold">Audio attachment</p><audio controls preload="metadata" className="w-full" src={audioUrl}/></div>:null}
         <div ref={playerFrame} className="overflow-hidden rounded-xl border-2 border-clinic bg-black">
-          {selectedId?<iframe className="aspect-video w-full" title={selected.title} src={"https://www.youtube-nocookie.com/embed/"+selectedId+"?rel=0&playsinline=1&modestbranding=1"} sandbox="allow-scripts allow-same-origin allow-presentation" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowFullScreen/>:selected.video_url?<video className="aspect-video w-full bg-black" controls playsInline src={selected.video_url}/>:<div className="flex aspect-video items-center justify-center text-sm text-white">Video will appear here when added.</div>}
+          {selectedId?<iframe className="aspect-video max-h-[46vh] w-full" title={selected.title} src={"https://www.youtube-nocookie.com/embed/"+selectedId+"?rel=0&playsinline=1&modestbranding=1"} sandbox="allow-scripts allow-same-origin allow-presentation" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowFullScreen/>:selected.video_url?<video className="aspect-video max-h-[46vh] w-full bg-black" controls playsInline src={selected.video_url}/>:<div className="flex aspect-video max-h-[46vh] items-center justify-center text-sm text-white">Video will appear here when added.</div>}
         </div>
         <div className="flex flex-wrap gap-2">
           <Btn tone="ghost" onClick={()=>void toggleFullscreen()}>Full screen</Btn>
           <Btn tone="ghost" onClick={()=>void shareLesson()}>Share lesson</Btn>
         </div>
+        {selected.caption?<div className="rounded-xl border border-line bg-card p-3"><p className="text-[10px] font-bold uppercase tracking-wide text-muted">{selected.content_kind==="classwork"?"Classwork caption":"Lesson caption"}</p><p className="mt-1 whitespace-pre-wrap text-sm">{selected.caption}</p></div>:null}
         {audioPosition==="after"&&selected.audio_path&&audioUrl?<div className="rounded-xl border border-line bg-card p-3"><p className="mb-2 text-sm font-semibold">Audio attachment</p><audio controls preload="metadata" className="w-full" src={audioUrl}/></div>:null}
         {selected.audio_path&&!audioUrl?<p className="text-xs text-muted">Loading secure audio attachment…</p>:null}
         {audio?<p className="rounded-lg bg-mist p-2 text-xs text-clinic">New voice note / audio attachment ready to save with this lesson.</p>:null}
@@ -952,6 +1221,21 @@ function LessonUnitsPanel({topicId,topicTitle,canEdit,canUnlockSolutions}:{topic
         {kind==="lesson"?<label className="text-xs text-muted">Lesson number<input className="mt-1 w-full rounded-lg border border-line bg-card p-2 text-sm" type="number" min="1" value={number} onChange={e=>setNumber(e.target.value)}/></label>:null}
         <label className="text-xs text-muted sm:col-span-2">Display title<input className="mt-1 w-full rounded-lg border border-line bg-card p-2 text-sm" value={title} onChange={e=>setTitle(e.target.value)}/></label>
         <label className="text-xs text-muted sm:col-span-2">YouTube video URL or ID<input className="mt-1 w-full rounded-lg border border-line bg-card p-2 text-sm" value={youtube} onChange={e=>setYoutube(e.target.value)} placeholder="Paste the video already uploaded to your channel"/></label>
+        <div className="sm:col-span-2 rounded-xl border border-clinic/30 p-3">
+          <p className="text-sm font-semibold">Record directly from this lesson</p>
+          <p className="mt-1 text-xs text-muted">Record offline with your phone camera and microphone. The recording stays on this screen until you upload it.</p>
+          <div className="mt-2 flex flex-wrap gap-2"><Btn disabled={busy} onClick={()=>setShowLiveStudio(true)}>Open phone recording studio</Btn><label className="inline-flex min-h-10 items-center rounded-xl border border-line px-3 text-xs font-semibold">Choose video<input className="sr-only" type="file" accept="video/*" onChange={e=>setVideoFile(e.target.files?.[0]||null)}/></label>{videoFile?<Btn tone="ghost" onClick={()=>setVideoFile(null)}>Remove video</Btn>:null}</div>
+          {videoFile?<p className="mt-2 text-xs text-clinic">{videoFile.name} · {(videoFile.size/1048576).toFixed(1)} MB · ready to upload</p>:null}{thumbnailFile?<p className="mt-1 text-xs text-clinic">Automatic thumbnail generated and will be applied to the YouTube video.</p>:null}
+        </div>
+        <label className="text-xs text-muted sm:col-span-2">Video thumbnail (you can replace it later)<input className="mt-1 block w-full text-sm" type="file" accept="image/jpeg,image/png" onChange={e=>setThumbnailFile(e.target.files?.[0]||null)}/></label>{savedThumbnailUrl?<img src={savedThumbnailUrl} alt="Saved Mathematics Clinic video thumbnail" className="max-h-40 rounded-lg object-contain"/>:null}{thumbnailFile?<p className="text-xs text-clinic">New thumbnail selected: {thumbnailFile.name}</p>:null}<label className="text-xs text-muted sm:col-span-2">Caption (shown with the video)<textarea className="mt-1 min-h-24 w-full rounded-lg border border-line bg-card p-3 text-sm" value={caption} onChange={e=>setCaption(e.target.value)} placeholder="Write a caption or generate one with Gemini."/></label>
+        <div className="sm:col-span-2"><Btn tone="ghost" disabled={geminiBusy||busy} onClick={()=>void generateCaption()}>{geminiBusy?"Gemini is writing…":"✨ Generate caption with Google Gemini"}</Btn></div>
+        <div className="sm:col-span-2 rounded-xl border border-line p-3">
+          <p className="text-sm font-semibold">Who should see this lesson?</p>
+          <div className="mt-2 flex flex-wrap gap-3 text-sm">{[{id:"student",label:"Students"},{id:"parent",label:"Parents"},{id:"teacher",label:"Teachers"}].map(item=><label key={item.id} className="flex items-center gap-2"><input type="checkbox" checked={audienceRoles.includes(item.id)} onChange={e=>setAudienceRoles(old=>e.target.checked?[...old,item.id]:old.filter(x=>x!==item.id))}/>{item.label}</label>)}</div>
+          <p className="mt-3 text-sm font-semibold">Academic levels</p>
+          <div className="mt-2 flex flex-wrap gap-3 text-sm">{[1,2,3].map(n=><label key={n} className="flex items-center gap-2"><input type="checkbox" checked={academicLevels.includes(n)} onChange={e=>setAcademicLevels(old=>e.target.checked?[...old,n]:old.filter(x=>x!==n))}/>Level {n}</label>)}</div>
+          <label className="mt-3 block text-xs text-muted">Content classification<select className="mt-1 w-full rounded-lg border border-line bg-card p-2 text-sm" value={contentKind} onChange={e=>setContentKind(e.target.value as "lesson"|"classwork")}><option value="lesson">Normal lesson</option><option value="classwork">Classwork</option></select></label>
+        </div>
         <label className="text-xs text-muted sm:col-span-2">Or direct video URL<input className="mt-1 w-full rounded-lg border border-line bg-card p-2 text-sm" value={video} onChange={e=>setVideo(e.target.value)} placeholder="Optional MP4 URL"/></label>
         <label className="text-xs text-muted sm:col-span-2">Audio attachment position<select className="mt-1 w-full rounded-lg border border-line bg-card p-2 text-sm" value={audioPosition} onChange={e=>setAudioPosition(e.target.value as "before"|"after")}><option value="before">Before the video</option><option value="after">After the video</option></select></label>
         <label className="text-xs text-muted sm:col-span-2">Audio attachment (MP3, M4A, WAV, OGG, AAC)<input className="mt-1 block w-full text-sm" type="file" accept="audio/*" onChange={e=>setAudio(e.target.files?.[0]||null)}/></label>
@@ -959,7 +1243,15 @@ function LessonUnitsPanel({topicId,topicTitle,canEdit,canUnlockSolutions}:{topic
         <label className="text-xs text-muted sm:col-span-2">Classwork heading<input className="mt-1 w-full rounded-lg border border-line bg-card p-2 text-sm" value={classworkTitle} onChange={e=>setClassworkTitle(e.target.value)}/></label>
         <label className="text-xs text-muted sm:col-span-2">Classwork / Try This<textarea className="mt-1 min-h-28 w-full rounded-lg border border-line bg-card p-3 text-sm" value={classwork} onChange={e=>setClasswork(e.target.value)} placeholder="Write the classwork questions and instructions for this lesson."/></label>
       </div>
-      <div className="mt-3 flex flex-wrap gap-2"><Btn disabled={busy} onClick={()=>void save()}>{busy?"Saving…":"Save lesson"}</Btn>{selected?.id&&!selected.id.startsWith("virtual:")?<><Btn tone="ghost" disabled={busy} onClick={()=>void publish(selected)}>{selected.is_published?"Unpublish":"Publish"}</Btn><Btn tone="miss" disabled={busy} onClick={()=>void remove(selected)}>Delete</Btn></>:null}</div>
+      {videoFile?<div className="sm:col-span-2 rounded-xl border border-clinic/30 p-3">
+          <p className="text-sm font-bold">Save recording and schedule automatic YouTube upload</p>
+          <p className="mt-1 text-xs text-muted">The recording is transferred to private Mathematics Clinic storage first. The server then uploads it at the selected time, even when this page is closed. Keep this tab open only while the first storage transfer completes.</p>
+          <label className="mt-2 block text-xs font-semibold">Upload date and time<input className="mt-1 w-full rounded-lg border border-line bg-card p-2 text-sm" type="datetime-local" value={scheduledAt} min={localDateTimeValue(new Date())} onChange={e=>setScheduledAt(e.target.value)}/></label>
+          {draftUploadProgress>0&&draftUploadProgress<100?<div className="mt-2"><div className="h-2 overflow-hidden rounded bg-mist"><div className="h-full bg-clinic" style={{width:draftUploadProgress+"%"}}/></div><p className="mt-1 text-xs">{draftUploadProgress}% transferred to secure storage</p></div>:null}
+          <div className="mt-2 flex flex-wrap gap-2"><Btn disabled={busy} onClick={()=>void saveAndScheduleVideo(true)}>Save as private draft</Btn><Btn disabled={busy} onClick={()=>void saveAndScheduleVideo(false)}>{busy?"Saving recording…":"Save & schedule upload"}</Btn></div>
+        </div>:null}
+        {uploadJobId?<div className="sm:col-span-2 rounded-xl border border-line p-3"><p className="text-sm font-semibold">YouTube upload status · {uploadJobStatus||"queued"}</p><div className="mt-2 h-2 overflow-hidden rounded bg-mist"><div className="h-full bg-clinic" style={{width:uploadJobProgress+"%"}}/></div><p className="mt-1 text-xs">{uploadJobProgress}% complete</p>{uploadJobError?<p className="mt-2 text-xs text-miss">{uploadJobError}</p>:null}{uploadJobStatus==="draft"?<><label className="mt-2 block text-xs font-semibold">Choose upload date and time<input className="mt-1 w-full rounded-lg border border-line bg-card p-2 text-sm" type="datetime-local" value={scheduledAt} min={localDateTimeValue(new Date())} onChange={e=>setScheduledAt(e.target.value)}/></label><Btn disabled={busy} onClick={()=>void scheduleSavedDraft()}>Schedule this saved draft</Btn></>:null}{uploadJobStatus==="queued"?<><label className="mt-2 block text-xs font-semibold">Scheduled upload time<input className="mt-1 w-full rounded-lg border border-line bg-card p-2 text-sm" type="datetime-local" value={scheduledAt} min={localDateTimeValue(new Date())} onChange={e=>setScheduledAt(e.target.value)}/></label><Btn disabled={busy} onClick={()=>void rescheduleSavedUpload()}>Update upload time</Btn></>:null}{uploadJobStatus==="failed"?<Btn disabled={busy} onClick={()=>void retryFailedUpload()}>Retry failed YouTube upload</Btn>:null}</div>:null}
+        <div className="mt-3 flex flex-wrap gap-2"><Btn disabled={busy} onClick={()=>void save()}>{busy?"Saving…":videoFile?"Save & upload now":"Save lesson"}</Btn>{selected?.id&&!selected.id.startsWith("virtual:")?<><Btn tone="ghost" disabled={busy} onClick={()=>void publish(selected)}>{selected.is_published?"Unpublish":"Publish"}</Btn><Btn tone="miss" disabled={busy} onClick={()=>void remove(selected)}>Delete</Btn></>:null}</div>
     </details>:null}
   </section>;
 }

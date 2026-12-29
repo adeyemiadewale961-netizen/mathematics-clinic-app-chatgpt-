@@ -29,7 +29,7 @@ export function TeacherHub() {
   const [enabled, setEnabled] = useState(true);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
-  const [capacityInfo, setCapacityInfo] = useState<{active_mentees:number;capacity:number;expansion_price_ngn:number;requests:Array<{id:string;requested_capacity:number;amount_ngn:number;payment_status:string;status:string}>}|null>(null);
+  const [capacityInfo, setCapacityInfo] = useState<{rank:number;completed_competitions:number;credentials_submitted:boolean;application_status:string;active_mentees:number;capacity:number;requests:Array<{id:string;requested_capacity:number;amount_ngn:number;payment_status:string;status:string}>}|null>(null);
   const [requestedCapacity, setRequestedCapacity] = useState("30");
 
   const invoke = useCallback(async (action: string, extra: Record<string, unknown> = {}) => {
@@ -91,10 +91,10 @@ export function TeacherHub() {
     <AdviceRequestMenu />
     <div className="flex items-center gap-2"><Users className="size-6 text-clinic"/><div><h2 className="font-display text-3xl text-navy">{teacher ? "Students / Mentees" : "Teachers / Mentors"}</h2><p className="text-xs text-muted">{teacher ? "Connect with students who have confirmed you as their mentor." : "Connect with teachers who can guide and support your learning."}</p></div></div>{teacher?<StudentAccountCreator/>:null}
     {teacher && capacityInfo ? <Card>
-      <div className="flex items-center justify-between gap-2"><p className="font-semibold">Mentee capacity</p><span className="text-sm font-bold">{capacityInfo.active_mentees} / {capacityInfo.capacity}</span></div>
-      <p className="mt-1 text-xs text-muted">Your current maximum is {capacityInfo.capacity} active students. Initial expansion fee: ₦{capacityInfo.expansion_price_ngn.toLocaleString()}. A Director confirms payment before increasing your limit.</p>
-      <label className="mt-3 block text-sm font-semibold">New maximum number of active mentees<Field className="mt-1" type="number" min={capacityInfo.capacity+1} max="10000" value={requestedCapacity} onChange={e=>setRequestedCapacity(e.target.value)}/></label>
-      <Btn className="mt-2 w-full" disabled={busy||Number(requestedCapacity)<=capacityInfo.capacity||Number(requestedCapacity)>10000} onClick={()=>void run(async()=>{const result=await invoke("request_capacity_expansion",{requested_capacity:Number(requestedCapacity)});setMessage(result.message||"Capacity request saved.");})}>Request paid capacity increase · ₦{capacityInfo.expansion_price_ngn.toLocaleString()}</Btn>
+      <div className="flex items-center justify-between gap-2"><p className="font-semibold">Teacher Rank {capacityInfo.rank}</p><span className="text-sm font-bold">{capacityInfo.active_mentees} / {capacityInfo.capacity}</span></div>
+      <p className="mt-1 text-xs text-muted">You currently have {capacityInfo.capacity} mentorship places: 2 starting places plus {capacityInfo.completed_competitions} completed competition(s). Each completed competition earns one additional student place. Your current rank is Rank {capacityInfo.rank}.</p>
+      <label className="mt-3 block text-sm font-semibold">Request a higher mentorship limit<Field className="mt-1" type="number" min={capacityInfo.capacity+1} max="10000" value={requestedCapacity} onChange={e=>setRequestedCapacity(e.target.value)}/></label>
+      <Btn className="mt-2 w-full" disabled={busy||Number(requestedCapacity)<=capacityInfo.capacity||Number(requestedCapacity)>10000} onClick={()=>void run(async()=>{const result=await invoke("request_capacity_expansion",{requested_capacity:Number(requestedCapacity)});setMessage(result.message||"Capacity request saved.");})}>Request a Director-approved capacity increase</Btn>
       {capacityInfo.requests?.slice(0,3).map(r=><p key={r.id} className="mt-2 text-xs text-muted">Requested limit {r.requested_capacity} · payment {r.payment_status} · approval {r.status}</p>)}
     </Card>:null}
     {!enabled ? <Card><p className="font-semibold">Mentoring connections are currently disabled</p><p className="mt-1 text-sm text-muted">The Director can turn teacher–student connections back on. Your existing records are preserved.</p></Card> : <>

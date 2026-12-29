@@ -14,11 +14,50 @@ const button = "min-h-10 rounded-xl border border-line bg-card px-3 py-2 text-sm
 const field = "mt-1 min-h-10 w-full rounded-xl border border-line bg-card px-3 py-2 text-sm";
 
 
-export function PhoneLiveStudio({ isDirector = false, teacherMode = false }: { isDirector?: boolean; teacherMode?: boolean }) {
+
+const recordingDbName="mc-lesson-recording-drafts";
+function openRecordingDraftDb():Promise<IDBDatabase>{
+  return new Promise((resolve,reject)=>{
+    const request=indexedDB.open(recordingDbName,2);
+    request.onupgradeneeded=()=>{const db=request.result;if(!db.objectStoreNames.contains("chunks"))db.createObjectStore("chunks",{keyPath:["recordingKey","index"]});if(!db.objectStoreNames.contains("meta"))db.createObjectStore("meta",{keyPath:"recordingKey"});};
+    request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error||new Error("Recording draft storage is unavailable."));
+  });
+}
+async function saveRecordingMetadata(recordingKey:string,filename:string,lastModified:number){
+  const db=await openRecordingDraftDb();
+  await new Promise<void>((resolve,reject)=>{const tx=db.transaction("meta","readwrite");tx.objectStore("meta").put({recordingKey,filename,lastModified});tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error);});
+  db.close();
+}
+async function readRecordingMetadata(recordingKey:string):Promise<{filename:string;lastModified:number}|null>{
+  const db=await openRecordingDraftDb();
+  const value=await new Promise<{filename:string;lastModified:number}|undefined>((resolve,reject)=>{const tx=db.transaction("meta","readonly");const request=tx.objectStore("meta").get(recordingKey);request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);});
+  db.close();return value||null;
+}
+async function saveRecordingChunk(recordingKey:string,index:number,blob:Blob){
+  const db=await openRecordingDraftDb();
+  await new Promise<void>((resolve,reject)=>{const tx=db.transaction("chunks","readwrite");tx.objectStore("chunks").put({recordingKey,index,blob});tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error);});
+  db.close();
+}
+async function readRecordingChunks(recordingKey:string):Promise<Blob[]>{
+  const db=await openRecordingDraftDb();
+  const values=await new Promise<Array<{recordingKey:string;index:number;blob:Blob}>>((resolve,reject)=>{const tx=db.transaction("chunks","readonly");const request=tx.objectStore("chunks").getAll();request.onsuccess=()=>resolve(request.result||[]);request.onerror=()=>reject(request.error);});
+  db.close();return values.filter(item=>item.recordingKey===recordingKey).sort((a,b)=>a.index-b.index).map(item=>item.blob);
+}
+async function clearRecordingChunks(recordingKey:string){
+  const db=await openRecordingDraftDb();
+  await new Promise<void>((resolve,reject)=>{const tx=db.transaction(["chunks","meta"],"readwrite");const store=tx.objectStore("chunks");const request=store.openCursor();request.onsuccess=()=>{const cursor=request.result;if(cursor){if(cursor.value.recordingKey===recordingKey)cursor.delete();cursor.continue();}};tx.objectStore("meta").delete(recordingKey);tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error);});
+  db.close();
+}
+
+export function PhoneLiveStudio({ isDirector = false, teacherMode = false, lessonUnitId = "", recordingKey = "", topicTitle = "", subtopicTitle = "", initialCaption = "", onRecordingReady }: { isDirector?: boolean; teacherMode?: boolean; lessonUnitId?: string; recordingKey?: string; topicTitle?: string; subtopicTitle?: string; initialCaption?: string; onRecordingReady?: (file:File,thumbnail:File|null,autoTitle:string,autoCaption:string,recordingKey:string)=>void }) {
   const [state, setState] = useState(initialState);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("Ready. Start the phone camera when you are ready.");
-  const [logoUrl, setLogoUrl] = useState("");
+  const [logoUrl, setLogoUrl] = useState("/brand/logo.jpg");
+  const [lessonQuestions, setLessonQuestions] = useState<Array<{prompt:string;exam_type:string|null;exam_year:string|null}>>([]);
+  const [extraCaption, setExtraCaption] = useState(initialCaption);
+  const [thumbnailUrl, setThumbnailUrl] = useState("");
+  const lessonOverlayRef = useRef({topicTitle,subtopicTitle,questions:[] as Array<{prompt:string;exam_type:string|null;exam_year:string|null}>});
   const [logoPosition, setLogoPosition] = useState<LogoPosition>("top-left");
   const [programmeMode, setProgrammeMode] = useState<ProgrammeMode>("lesson");
   const [silenceSeconds, setSilenceSeconds] = useState(1);
@@ -54,6 +93,12 @@ export function PhoneLiveStudio({ isDirector = false, teacherMode = false }: { i
   const [featureSettingsLoaded, setFeatureSettingsLoaded] = useState(false);
   const [featureSettingsBusy, setFeatureSettingsBusy] = useState(false);
   const [recording, setRecording] = useState(false);
+  const [recordingPaused, setRecordingPaused] = useState(false);
+  const [recordingRecoveryReady,setRecordingRecoveryReady]=useState(false);
+  const wakeLockRef=useRef<{release:()=>Promise<void>}|null>(null);
+  const recordingKeyRef=useRef("mc-recording-"+(recordingKey||lessonUnitId||"studio"));
+  const recordingFilenameRef=useRef("");
+  const recordingLastModifiedRef=useRef(0);
   const [recordSeconds, setRecordSeconds] = useState(0);
   const [recordingUrl, setRecordingUrl] = useState("");
   const [recordingName, setRecordingName] = useState("");
@@ -107,6 +152,7 @@ export function PhoneLiveStudio({ isDirector = false, teacherMode = false }: { i
   const bandGainsRef = useRef<GainNode[]>([]);
   const recorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
+  const pendingChunkWritesRef=useRef<Promise<void>[]>([]);
   const channelRef = useRef<ReturnType<NonNullable<typeof supabase>["channel"]> | null>(null);
   const liveChannelRef = useRef<ReturnType<NonNullable<typeof supabase>["channel"]> | null>(null);
   const livePeersRef = useRef<Map<string, RTCPeerConnection>>(new Map());
@@ -115,6 +161,64 @@ export function PhoneLiveStudio({ isDirector = false, teacherMode = false }: { i
   const pendingHostIceRef = useRef<Map<string, RTCIceCandidateInit[]>>(new Map());
   const stateRef = useRef(state);
   const overlayRef = useRef({ logoPosition, ticker, tickerOn, adOn, adKind, musicOn, programmeMode, silenceSeconds, logoMotionOn, brandTextOn, topicText, brandMotionOn, tickerMotionOn, motionSpeed, motionStyle, silenceCardOn, silenceMessage, silenceSubtext, chromaOn, chromaColor, chromaTolerance, chromaSoftness });
+  useEffect(()=>{
+    if(!recording||recordingPaused)return;
+    const timer=window.setInterval(()=>setRecordSeconds(value=>value+1),1000);
+    return()=>window.clearInterval(timer);
+  },[recording,recordingPaused]);
+  useEffect(()=>{lessonOverlayRef.current={topicTitle,subtopicTitle,questions:lessonQuestions};},[topicTitle,subtopicTitle,lessonQuestions]);
+  useEffect(()=>{
+    const saved=(event:Event)=>{
+      const key=(event as CustomEvent<{recordingKey?:string}>).detail?.recordingKey;
+      if(key&&key===recordingKeyRef.current){setRecordingUrl("");setRecordingName("");setThumbnailUrl("");setRecordingRecoveryReady(false);}
+    };
+    window.addEventListener("mc-lesson-recording-saved",saved);
+    return()=>window.removeEventListener("mc-lesson-recording-saved",saved);
+  },[lessonUnitId,recordingKey]);
+  useEffect(()=>{
+    let active=true;
+    recordingKeyRef.current="mc-recording-"+(recordingKey||lessonUnitId||"studio");
+    void Promise.all([readRecordingChunks(recordingKeyRef.current),readRecordingMetadata(recordingKeyRef.current)]).then(([chunks,meta])=>{
+      if(meta){recordingFilenameRef.current=meta.filename;recordingLastModifiedRef.current=meta.lastModified;}
+      if(active&&chunks.length){setRecordingRecoveryReady(true);setNotice("A previous interrupted recording was recovered from this phone. Download it or save it to the lesson.");}
+    }).catch(()=>undefined);
+    return()=>{active=false;};
+  },[lessonUnitId,recordingKey]);
+  useEffect(()=>{
+    if(!recording)return;
+    const requestLock=async()=>{
+      try{const wakeNavigator=navigator as Navigator&{wakeLock?:{request:(type:"screen")=>Promise<{release:()=>Promise<void>}>}};if(wakeNavigator.wakeLock&&!wakeLockRef.current)wakeLockRef.current=await wakeNavigator.wakeLock.request("screen");}catch{/* Screen wake lock is optional on this device. */}
+    };
+    void requestLock();
+    const onVisible=()=>{
+      if(document.visibilityState==="hidden"){
+        void wakeLockRef.current?.release().catch(()=>undefined);wakeLockRef.current=null;
+        if(recording)setNotice("Studio moved to the background. Android may pause camera or microphone access; recording segments are being saved locally. Return to check and resume.");
+      }else if(recording)void requestLock();
+    };
+    document.addEventListener("visibilitychange",onVisible);
+    return()=>{document.removeEventListener("visibilitychange",onVisible);void wakeLockRef.current?.release().catch(()=>undefined);wakeLockRef.current=null;};
+  },[recording]);
+
+  useEffect(()=>{
+    const image=new Image();image.onload=()=>{logoRef.current=image;};image.src="/brand/logo.jpg";
+    return()=>{if(logoRef.current===image)logoRef.current=null;};
+  },[]);
+  useEffect(()=>{
+    let active=true;
+    if(!supabase||!lessonUnitId){setLessonQuestions([]);return;}
+    void (async()=>{
+      const {data:links,error}=await supabase.from("mc_lesson_unit_questions").select("question_id,sort_order").eq("lesson_unit_id",lessonUnitId).order("sort_order");
+      if(error)throw error;
+      const ids=(links||[]).map(row=>String(row.question_id));
+      if(!ids.length){if(active)setLessonQuestions([]);return;}
+      const {data:questions,error:questionError}=await supabase.from("mc_question_bank").select("id,prompt,exam_type,exam_year").in("id",ids).eq("status","approved");
+      if(questionError)throw questionError;
+      const byId=new Map((questions||[]).map(q=>[String(q.id),q]));
+      if(active)setLessonQuestions(ids.map(id=>byId.get(id)).filter(Boolean).map(q=>({prompt:String(q!.prompt||""),exam_type:q!.exam_type?String(q!.exam_type):null,exam_year:q!.exam_year?String(q!.exam_year):null})));
+    })().catch(()=>{if(active)setLessonQuestions([]);});
+    return()=>{active=false;};
+  },[lessonUnitId]);
   useEffect(() => { stateRef.current = state; }, [state]);
   useEffect(() => { dualCameraOnRef.current = dualCameraOn; }, [dualCameraOn]);
   useEffect(() => {
@@ -383,10 +487,24 @@ export function PhoneLiveStudio({ isDirector = false, teacherMode = false }: { i
             return {x:Math.abs(((t*100)%(2*Math.max(1,w-blockW)))-Math.max(1,w-blockW)),y:Math.abs(((t*68)%(2*Math.max(1,h-blockH)))-Math.max(1,h-blockH))};
           };
           if (logoRef.current) {
-            const img=logoRef.current, lw=Math.min(150,w*.18), lh=lw/(img.width/Math.max(1,img.height));
+            const img=logoRef.current, lw=Math.min(170,w*.20), lh=lw/(img.width/Math.max(1,img.height));
             const anchored = { x: o.logoPosition.endsWith("left") ? 16 : o.logoPosition.endsWith("right") ? w-lw-16 : (w-lw)/2, y: o.logoPosition.startsWith("top") ? 16 : h-lh-16 };
             const pos = o.logoMotionOn && movingWatermark ? drawMovingBlock(lw,lh,true) : anchored;
             ctx.save();ctx.globalAlpha=.9;ctx.drawImage(img,pos.x,pos.y,lw,lh);ctx.restore();
+          }
+          if (lessonUnitId && !stateRef.current.onBreak) {
+            const meta=lessonOverlayRef.current;
+            const questionLines=meta.questions.map(q=>[q.exam_type,q.exam_year,q.prompt].filter(Boolean).join(" · "));
+            const lines=[meta.subtopicTitle,meta.topicTitle,...questionLines,"MATHEMATICS CLINIC"].filter(Boolean);
+            if(lines.length>1){
+              ctx.save();const pad=Math.max(12,w*.018);const maxWidth=w-pad*2;const lineHeight=Math.max(22,Math.min(42,w*.035));
+              ctx.font="900 "+Math.max(20,Math.min(42,w*.038))+"px Arial Black, Arial";
+              const boxHeight=lines.length*lineHeight+pad*2;const boxY=h-boxHeight-pad;
+              ctx.fillStyle="rgba(4,14,34,.88)";ctx.fillRect(pad,boxY,maxWidth,boxHeight);
+              ctx.fillStyle="#fff";ctx.textAlign="center";ctx.textBaseline="middle";ctx.shadowColor="#000";ctx.shadowBlur=4;
+              lines.forEach((line,index)=>{const fontSize=index===0?Math.max(24,Math.min(48,w*.052)):Math.max(18,Math.min(36,w*.038));ctx.font="900 "+fontSize+"px Arial Black, Arial";ctx.fillText(line,w/2,boxY+pad+lineHeight*(index+.5),maxWidth-pad*2);});
+              ctx.restore();
+            }
           }
           if (o.brandTextOn && o.brandMotionOn) {
             const lines=["MATHEMATICS CLINIC",o.topicText].filter(Boolean);
@@ -582,18 +700,72 @@ export function PhoneLiveStudio({ isDirector = false, teacherMode = false }: { i
     const mime=["video/webm;codecs=vp9,opus","video/webm;codecs=vp8,opus","video/webm"].find(t=>MediaRecorder.isTypeSupported(t));
     const recorder=new MediaRecorder(finalStream,mime?{mimeType:mime}:undefined);
     chunksRef.current=[];
-    recorder.ondataavailable=e=>{if(e.data.size)chunksRef.current.push(e.data);};
-    recorder.onstop=()=>{
-      const blob=new Blob(chunksRef.current,{type:recorder.mimeType||"video/webm"});
+    pendingChunkWritesRef.current=[];
+    void clearRecordingChunks(recordingKeyRef.current).catch(()=>undefined);
+    const startedAt=Date.now();
+    recordingLastModifiedRef.current=startedAt;
+    recordingFilenameRef.current="Mathematics-Clinic-"+new Date(startedAt).toISOString().replace(/[:.]/g,"-")+".webm";
+    void saveRecordingMetadata(recordingKeyRef.current,recordingFilenameRef.current,startedAt).catch(()=>setNotice("The recording name could not be saved for recovery; keep the studio open until the video is saved."));
+    let chunkIndex=0;
+    recorder.ondataavailable=e=>{if(e.data.size){chunksRef.current.push(e.data);const write=saveRecordingChunk(recordingKeyRef.current,chunkIndex++,e.data);pendingChunkWritesRef.current.push(write);void write.catch(()=>setNotice("Phone storage could not preserve a recording segment. Keep the studio open and save the video soon."));}};
+    recorder.onstop=async()=>{
+      await Promise.allSettled(pendingChunkWritesRef.current);
+      const persisted=await readRecordingChunks(recordingKeyRef.current).catch(()=>[]);
+      const blob=new Blob(persisted.length?persisted:chunksRef.current,{type:recorder.mimeType||"video/webm"});
       const url=URL.createObjectURL(blob);setRecordingUrl(old=>{if(old)URL.revokeObjectURL(old);return url;});
-      setRecordingName("Mathematics-Clinic-"+new Date().toISOString().replace(/[:.]/g,"-")+".webm");
-      setNotice("Recording finished and saved in this page. Tap Download recording to save it to your phone.");
+      const filename=recordingFilenameRef.current||("Mathematics-Clinic-"+new Date().toISOString().replace(/[:.]/g,"-")+".webm");
+      setRecordingName(filename);
+      const thumbnailCanvas=document.createElement("canvas");thumbnailCanvas.width=1280;thumbnailCanvas.height=720;
+      const thumbnailContext=thumbnailCanvas.getContext("2d");
+      const meta=lessonOverlayRef.current;
+      const questionTitles=meta.questions.map(q=>[q.exam_type,q.exam_year,q.prompt].filter(Boolean).join(" · "));
+      const autoCaption=[meta.subtopicTitle,meta.topicTitle,...questionTitles,extraCaption.trim(),"Mathematics Clinic"].filter(Boolean).join("\n");
+      const autoTitle=[meta.subtopicTitle,meta.topicTitle,...questionTitles,"Mathematics Clinic"].filter(Boolean).join(" | ").slice(0,100);
+      if(thumbnailContext&&canvas){thumbnailContext.drawImage(canvas,0,0,1280,720);const thumbUrl=thumbnailCanvas.toDataURL("image/jpeg",.88);setThumbnailUrl(thumbUrl);thumbnailCanvas.toBlob(thumb=>{const thumbFile=thumb?new File([thumb],filename.replace(/\.webm$/,"-thumbnail.jpg"),{type:"image/jpeg"}):null;onRecordingReady?.(new File([blob],filename,{type:blob.type||"video/webm"}),thumbFile,autoTitle,autoCaption,recordingKeyRef.current);},"image/jpeg",.88);}
+      else onRecordingReady?.(new File([blob],filename,{type:blob.type||"video/webm"}),null,autoTitle,autoCaption,recordingKeyRef.current);
+      setNotice("Recording recovered and assembled. Download it or save it to the lesson before leaving this page.");
+      setRecordingRecoveryReady(false);
       videoStream.getTracks().forEach(t=>t.stop());canvasStreamRef.current=null;
     };
-    recorder.start(1000);recorderRef.current=recorder;setRecordSeconds(0);setRecording(true);setNotice("Recording the finished programme locally on this phone.");
+    recorder.start(1000);recorderRef.current=recorder;setRecordSeconds(0);setRecording(true);setRecordingPaused(false);setNotice("Recording the finished programme locally on this phone.");
+    // Phone-call audio must never enter the lesson recording. Android/browser media
+    // interruptions mute the microphone track; pause the recorder and require an
+    // explicit resume after the call so no call audio is captured.
+    const micTrack=streamRef.current?.getAudioTracks()[0];
+    if(micTrack){
+      micTrack.onmute=()=>{
+        if(recorderRef.current?.state==="recording"){recorderRef.current.pause();setRecordingPaused(true);setNotice("Recording paused because the microphone was interrupted. Resume after your call ends.");}
+      };
+      micTrack.onended=()=>{
+        if(recorderRef.current?.state==="recording"){recorderRef.current.pause();setRecordingPaused(true);}
+        setNotice("The microphone input ended. Your recording is paused; reconnect the microphone before resuming.");
+      };
+      micTrack.onunmute=()=>{
+        if(recorderRef.current?.state==="paused")setNotice("Microphone is available again. Check your surroundings, then press Resume recording.");
+      };
+    }
+    if("mediaSession" in navigator){
+      try{
+        navigator.mediaSession.setActionHandler("pause",()=>{if(recorderRef.current?.state==="recording"){recorderRef.current.pause();setRecordingPaused(true);}});
+        navigator.mediaSession.setActionHandler("play",()=>{if(recorderRef.current?.state==="paused"&&!micTrack?.muted){recorderRef.current.resume();setRecordingPaused(false);}});
+        navigator.mediaSession.setActionHandler("stop",()=>{if(recorderRef.current&&recorderRef.current.state!=="inactive"){recorderRef.current.stop();setRecording(false);setRecordingPaused(false);}});
+        navigator.mediaSession.setActionHandler("togglemicrophone" as unknown as MediaSessionAction,()=>{setState(current=>({...current,micMuted:!current.micMuted}));});
+      }catch{/* Media keys are optional and device-dependent. */}
+    }
   };
 
-  const stopRecording = () => { recorderRef.current?.stop();setRecording(false); };
+  const pauseRecording = () => {
+    const recorder=recorderRef.current;
+    if(recorder?.state==="recording"){recorder.pause();setRecordingPaused(true);setNotice("Recording paused. Your recorded video segments are being retained.");}
+  };
+  const resumeRecording = () => {
+    const recorder=recorderRef.current;
+    if(recorder?.state==="paused"){
+      if(streamRef.current?.getAudioTracks().some(track=>track.muted)){setNotice("The microphone is still interrupted. Wait until your call ends before resuming.");return;}
+      recorder.resume();setRecordingPaused(false);setNotice("Recording resumed.");
+    }
+  };
+  const stopRecording = () => { recorderRef.current?.stop();setRecording(false);setRecordingPaused(false); };
   const updateState = (patch: Partial<StudioState>) => setState(s=>({...s,...patch}));
   const uploadSlides = (event: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(event.target.files ?? []).filter(file => file.type.startsWith("image/"));
@@ -724,8 +896,9 @@ export function PhoneLiveStudio({ isDirector = false, teacherMode = false }: { i
       {role==="host"&&slideOn?<button className={button} onClick={()=>setSlideOn(false)}>RETURN TO CAMERA</button>:null}
       {role==="host"?<button className={button} onClick={()=>updateState({micMuted:!state.micMuted})}>{state.micMuted?"Unmute microphone":"Mute microphone"}</button>:null}
       {role==="host"?<button className={button} onClick={()=>updateState({onBreak:!state.onBreak})}>{state.onBreak?"Return to camera":"Short break screen"}</button>:null}
-      {role==="host"?(!recording?<button className={button+" bg-clinic text-white"} onClick={startRecording}>Start local recording</button>:<button className={button+" bg-red-700 text-white"} onClick={stopRecording}>Stop recording · {Math.floor(recordSeconds/60)}:{String(recordSeconds%60).padStart(2,"0")}</button>):null}
-      {role==="host"&&recordingUrl?<a className={button+" inline-flex items-center"} href={recordingUrl} download={recordingName}>Download recording to phone</a>:null}
+      {role==="host"?(!recording?<button className={button+" bg-clinic text-white"} disabled={recordingRecoveryReady||Boolean(recordingUrl)} onClick={startRecording}>Start local recording</button>:<><button className={button} onClick={recordingPaused?resumeRecording:pauseRecording}>{recordingPaused?"Resume recording":"Pause recording"}</button><button className={button+" bg-red-700 text-white"} onClick={stopRecording}>Stop recording · {Math.floor(recordSeconds/60)}:{String(recordSeconds%60).padStart(2,"0")}</button></>):null}
+      {role==="host"&&recordingUrl?<a className={button+" inline-flex items-center"} href={recordingUrl} download={recordingName}>Download recording to phone</a>:null}{role==="host"&&recordingRecoveryReady&&!recordingUrl?<><button className={button+" bg-clinic text-white"} onClick={async()=>{const parts=await readRecordingChunks(recordingKeyRef.current);if(!parts.length){setRecordingRecoveryReady(false);return;}const blob=new Blob(parts,{type:"video/webm"});const file=new File([blob],recordingFilenameRef.current||"Mathematics-Clinic-recovered.webm",{type:blob.type,lastModified:recordingLastModifiedRef.current||Date.now()});const url=URL.createObjectURL(blob);setRecordingUrl(url);setRecordingName(file.name);onRecordingReady?.(file,null,"Mathematics Clinic recovered recording","Recovered recording · Mathematics Clinic",recordingKeyRef.current);setNotice("Recovered recording is ready. Save it to the lesson or download it.");}}>Recover interrupted recording</button><button className={button} onClick={async()=>{await clearRecordingChunks(recordingKeyRef.current);setRecordingRecoveryReady(false);setNotice("Recovered local recording draft discarded.");}}>Discard recovered draft</button></>:null}{role==="host"&&recordingUrl?<button className={button} onClick={async()=>{if(!window.confirm("Discard this local recording safety copy?"))return;await clearRecordingChunks(recordingKeyRef.current);URL.revokeObjectURL(recordingUrl);setRecordingUrl("");setRecordingName("");setThumbnailUrl("");setNotice("Local recording safety copy discarded.");window.dispatchEvent(new CustomEvent("mc-lesson-recording-discarded",{detail:{recordingKey:recordingKeyRef.current}}));}}>Discard current recording copy</button>:null}
+      {role==="host"&&thumbnailUrl?<div className="sm:col-span-2"><p className="mb-1 text-xs font-semibold">Automatically generated video thumbnail</p><img src={thumbnailUrl} alt="Generated Mathematics Clinic video thumbnail" className="w-full max-w-md rounded-xl border border-line"/><a className={button+" mt-2 inline-flex"} href={thumbnailUrl} download={recordingName.replace(/\.webm$/,"-thumbnail.jpg")}>Download thumbnail</a></div>:null}
     </div>
     {role==="host" ? <div className="mt-4 grid gap-3 sm:grid-cols-2">
       <div className="sm:col-span-2 rounded-xl border border-line p-3">

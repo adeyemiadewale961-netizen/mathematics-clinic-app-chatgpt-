@@ -2,9 +2,9 @@ name: Validate application
 
 on:
   pull_request:
-    branches: [main, supabase-only-no-grok-no-vercel]
+    branches: [main, supabase-only-no-grok-no-vercel, parent-guide-shared-advert-board-2026-12-29]
   push:
-    branches: [main, lesson-area-layout-2026-12-23, supabase-only-no-grok-no-vercel, advert-audio-override, admin-departments-tabs, director-admin-rooms-completion, cloudflare-workers-migration, student-director-security-20261210, ttt-curriculum-rest-requirements-20261211]
+    branches: [main, lesson-area-layout-2026-12-23, supabase-only-no-grok-no-vercel, advert-audio-override, admin-departments-tabs, director-admin-rooms-completion, cloudflare-workers-migration, student-director-security-20261210, ttt-curriculum-rest-requirements-20261211, parent-guide-shared-advert-board-2026-12-29]
 
 permissions:
   contents: read

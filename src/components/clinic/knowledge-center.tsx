@@ -9,6 +9,7 @@ type Formula = { id:string; section_number:number; section_title:string; topic:s
 type Advert = { id:string; sponsor:string; message:string; audience:string; duration_days:number; priority:number; status:string; youtube_video_id:string|null; created_at:string };
 type BannerMessage = { id:string; message:string; message_type:"motivation"|"notification"; audience_roles:string[]; academic_levels:number[]; display_seconds:number; schedule_mode:"anytime"|"scheduled"; starts_at:string|null; ends_at:string|null; active:boolean; priority:number };
 type Fact = { id:string; title:string; body:string; explanation:string|null; audience_roles:string[]; academic_levels:number[]; active:boolean; starts_at:string|null; ends_at:string|null; priority:number };
+type TutorialAccessRequest = { id:string; teacher_user_id:string; completed_competitions:number; solve_difficult_questions_opt_in:boolean; teacher_note:string; requested_at:string; teacher:{clinic_id:string;full_name:string} };
 const SECTIONS = ["Introduction to Algebraic Expressions","Algebra","Trigonometry","Geometry and Mensuration","Statistics and Probability","Calculus — A-Level / Advanced Level","Additional Topics — WAEC Extension"];
 const ROLES = ["student","teacher","parent"];
 const dayKey = () => new Intl.DateTimeFormat("en-CA",{timeZone:"Africa/Lagos"}).format(new Date());
@@ -66,11 +67,12 @@ export function HomeKnowledgeTicker() {
     return()=>{live=false;void supabase?.removeChannel(channel);};
   },[me?.id,me?.role,me?.level]);
   const items=useMemo(()=>{
-    const formulaItems=formulas.map(f=>({kind:"formula" as const,id:f.id,label:f.title,body:f.expression,detail:f.explanation||"",sub:f.topic+" · "+(f.subtopic||f.section_title),seconds:12}));
+    // Parents receive practical app guidance, never formula banners. Students and teachers retain formula banners.
+    const formulaItems=me?.role==="parent"?[]:formulas.map(f=>({kind:"formula" as const,id:f.id,label:f.title,body:f.expression,detail:f.explanation||"",sub:f.topic+" · "+(f.subtopic||f.section_title),seconds:12}));
     const messageItems=[
       ...adverts.map(ad=>({kind:"advert" as const,id:ad.id,label:ad.sponsor,body:ad.message,detail:ad.youtube_video_id?"Video available":"",sub:"Clinic advert",seconds:12})),
       ...messages.map(m=>({kind:"message" as const,id:m.id,label:m.message_type==="notification"?"Clinic notice":"Motivation",body:m.message,detail:"",sub:"Mathematics Clinic",seconds:12})),
-      ...BUILT_IN_MOTIVATION.map(m=>({kind:"message" as const,id:"built-in-"+m.id,label:"Motivation · "+m.label,body:m.body,detail:"",sub:"Keep learning. Keep growing.",seconds:8}))
+      ...(me?.role==="parent"?[]:BUILT_IN_MOTIVATION.map(m=>({kind:"message" as const,id:"built-in-"+m.id,label:"Motivation · "+m.label,body:m.body,detail:"",sub:"Keep learning. Keep growing.",seconds:8})))
     ];
     const mixed:Array<{kind:"formula"|"message"|"advert";id:string;label:string;body:string;detail:string;sub:string;seconds:number}>=[];
     for(let i=0;i<Math.max(formulaItems.length,messageItems.length);i++){
@@ -204,6 +206,14 @@ export function KnowledgeAdminScreen() {
   const [levels,setLevels]=useState("1,2,3");
   const [busy,setBusy]=useState(false);
   const [note,setNote]=useState("");
+  const [rank2Competition,setRank2Competition]=useState(true);
+  const [rank3Credentials,setRank3Credentials]=useState(true);
+  const [rank4Approval,setRank4Approval]=useState(true);
+  const [tutorialCompetitionMinimum,setTutorialCompetitionMinimum]=useState("3");
+  const [rankSettingsNote,setRankSettingsNote]=useState("");
+  const [tutorialAccessRequests,setTutorialAccessRequests]=useState<TutorialAccessRequest[]>([]);
+  const [confirmedTutorialPayments,setConfirmedTutorialPayments]=useState<Record<string,boolean>>({});
+
   const refresh=useCallback(async()=>{
     if(!supabase)return;
     const [a,b,c]=await Promise.all([
@@ -212,6 +222,17 @@ export function KnowledgeAdminScreen() {
       supabase.from("mc_clinic_formulas").select("*").order("section_number").order("sort_order")
     ]);
     setFacts((a.data??[]) as Fact[]);setMessages((b.data??[]) as BannerMessage[]);setFormulas((c.data??[]) as Formula[]);
+    const [{data:rankData},{data:accessData}]=await Promise.all([
+      supabase.functions.invoke("teacher-tutorial-sessions",{body:{action:"admin_rank_settings"}}),
+      supabase.functions.invoke("teacher-tutorial-sessions",{body:{action:"admin_list_tutorial_access_requests"}})
+    ]);
+    if(rankData?.ok){
+      setRank2Competition(rankData.rank_settings?.rank2_requires_competition_participation!==false);
+      setRank3Credentials(rankData.rank_settings?.rank3_requires_credentials_submission!==false);
+      setRank4Approval(rankData.rank_settings?.rank4_requires_director_approval!==false);
+      setTutorialCompetitionMinimum(String(rankData.tutorial_settings?.minimum_completed_competitions??3));
+    }
+    if(accessData?.ok)setTutorialAccessRequests((accessData.requests??[]) as TutorialAccessRequest[]);
   },[]);
   useEffect(()=>{void refresh();},[refresh]);
   if(me?.role!=="lead")return <Card>Director access only.</Card>;
@@ -251,6 +272,37 @@ export function KnowledgeAdminScreen() {
     }catch(e){setNote(e instanceof Error?e.message:"Could not publish this item.");}
     finally{setBusy(false);}
   };
+  const saveRankSettings=async()=>{
+    if(!supabase)return;
+    setBusy(true);setRankSettingsNote("");
+    try{
+      const {data,error}=await supabase.functions.invoke("teacher-tutorial-sessions",{body:{
+        action:"admin_update_rank_settings",
+        rank2_requires_competition_participation:rank2Competition,
+        rank3_requires_credentials_submission:rank3Credentials,
+        rank4_requires_director_approval:rank4Approval,
+        minimum_completed_competitions:Number(tutorialCompetitionMinimum)
+      }});
+      if(error||!data?.ok)throw new Error(data?.error||"Teacher rank settings could not be saved.");
+      setRankSettingsNote("Teacher rank and tutorial eligibility rules saved.");
+    }catch(e){setRankSettingsNote(e instanceof Error?e.message:"Settings could not be saved.");}
+    finally{setBusy(false);}
+  };
+  const reviewTutorialAccess=async(id:string,decision:"approve"|"reject")=>{
+    if(!supabase)return;
+    setBusy(true);setRankSettingsNote("");
+    try{
+      const {data,error}=await supabase.functions.invoke("teacher-tutorial-sessions",{body:{
+        action:"admin_review_tutorial_access",request_id:id,decision,
+        payment_confirmed:decision==="approve"&&confirmedTutorialPayments[id]===true,
+        director_note:"Reviewed by the Global Director."
+      }});
+      if(error||!data?.ok)throw new Error(data?.error||"Tutorial access request could not be reviewed.");
+      setRankSettingsNote(decision==="approve"?"Tutorial access granted after payment confirmation.":"Tutorial access request rejected.");
+      await refresh();
+    }catch(e){setRankSettingsNote(e instanceof Error?e.message:"Request review failed.");}
+    finally{setBusy(false);}
+  };
   const deactivate=async(table:string,id:string)=>{
     if(!supabase)return;setBusy(true);
     const {error}=await supabase.from(table).update({active:false,updated_at:new Date().toISOString()}).eq("id",id);
@@ -259,6 +311,28 @@ export function KnowledgeAdminScreen() {
   return <div className="space-y-3">
     <h2 className="font-display text-2xl font-extrabold text-navy">Knowledge & Notification Studio</h2>
     <p className="text-sm text-muted">Manage student knowledge pop-ups, the six-second swipeable home banner, scheduled messages and the formula library.</p>
+    <Card>
+      <h3 className="font-bold">Teacher Rank & Tutorial Eligibility Rules</h3>
+      <p className="mt-1 text-xs text-muted">These rules apply to teacher accounts only. Parents and students do not have ranks. You can change the progression conditions here.</p>
+      <label className="mt-3 flex items-center gap-2 text-sm"><input type="checkbox" checked={rank2Competition} onChange={e=>setRank2Competition(e.target.checked)}/> Rank 2 requires competition participation</label>
+      <label className="mt-2 flex items-center gap-2 text-sm"><input type="checkbox" checked={rank3Credentials} onChange={e=>setRank3Credentials(e.target.checked)}/> Rank 3 requires credentials/application submission</label>
+      <label className="mt-2 flex items-center gap-2 text-sm"><input type="checkbox" checked={rank4Approval} onChange={e=>setRank4Approval(e.target.checked)}/> Rank 4 requires Director approval</label>
+      <label className="mt-3 block text-sm font-semibold">Completed teacher competitions required to activate tutorials<Field className="mt-1" type="number" min="1" max="1000" value={tutorialCompetitionMinimum} onChange={e=>setTutorialCompetitionMinimum(e.target.value)}/></label>
+      <p className="mt-1 text-xs text-muted">Tutorial access also requires registration for difficult-question solving, unless the Director grants a paid override.</p>
+      <Btn className="mt-3 w-full" disabled={busy||!Number.isInteger(Number(tutorialCompetitionMinimum))||Number(tutorialCompetitionMinimum)<1||Number(tutorialCompetitionMinimum)>1000} onClick={()=>void saveRankSettings()}>Save teacher rank rules</Btn>
+      {rankSettingsNote?<p role="status" className="mt-2 text-xs text-muted">{rankSettingsNote}</p>:null}
+    </Card>
+    <Card>
+      <h3 className="font-bold">Teacher Tutorial Access Requests</h3>
+      <p className="mt-1 text-xs text-muted">Review teachers requesting a Director override. Confirm payment and other requirements before approving.</p>
+      {tutorialAccessRequests.length===0?<p className="mt-2 text-sm text-muted">No pending tutorial access requests.</p>:tutorialAccessRequests.map(r=><div key={r.id} className="mt-3 rounded-xl border border-line p-3">
+        <p className="text-sm font-semibold">{r.teacher.full_name} · {r.teacher.clinic_id}</p>
+        <p className="mt-1 text-xs text-muted">{r.completed_competitions} completed competitions · difficult-question registration: {r.solve_difficult_questions_opt_in?"Yes":"No"}</p>
+        {r.teacher_note?<p className="mt-1 text-xs">{r.teacher_note}</p>:null}
+        <label className="mt-2 flex items-center gap-2 text-xs font-semibold"><input type="checkbox" checked={Boolean(confirmedTutorialPayments[r.id])} onChange={e=>setConfirmedTutorialPayments(v=>({...v,[r.id]:e.target.checked}))}/> I confirm the required payment has been received</label>
+        <div className="mt-2 flex gap-2"><Btn disabled={busy||!confirmedTutorialPayments[r.id]} onClick={()=>void reviewTutorialAccess(r.id,"approve")}>Approve access</Btn><Btn tone="paper" disabled={busy} onClick={()=>void reviewTutorialAccess(r.id,"reject")}>Reject</Btn></div>
+      </div>)}
+    </Card>
     <div className="grid grid-cols-3 gap-1">{(["fact","message","formula"] as const).map(x=><button key={x} onClick={()=>setKind(x)} className={"rounded-xl px-2 py-2 text-xs font-bold "+(kind===x?"bg-navy text-white":"bg-mist text-ink")}>{x==="fact"?"Do You Know":x==="message"?"Banner":"Formula"}</button>)}</div>
     {kind==="formula"?<><label className="flex items-center gap-2 rounded-xl border border-clinic/30 bg-clinic/5 p-3 text-sm font-semibold"><input type="checkbox" checked={isMostImportant} onChange={e=>setIsMostImportant(e.target.checked)} className="size-4"/> Mark as a Most important formula</label><Field value={code} onChange={e=>setCode(e.target.value)} placeholder="FM-017" aria-label="Permanent formula ID"/><select className="w-full rounded-xl border border-line bg-card p-3" value={section} onChange={e=>setSection(e.target.value)}>{SECTIONS.map((s,i)=><option key={s} value={i+1}>Section {i+1}: {s}</option>)}</select><Field value={topic} onChange={e=>setTopic(e.target.value)} placeholder="Lesson topic"/><Field value={subtopic} onChange={e=>setSubtopic(e.target.value)} placeholder="Subtopic (optional)"/></>:null}
     {kind!=="message"?<Field value={title} onChange={e=>setTitle(e.target.value)} placeholder={kind==="fact"?"Do You Know? heading":"Formula name"} aria-label="Title"/>:<select className="w-full rounded-xl border border-line bg-card p-3" value={title} onChange={e=>setTitle(e.target.value)}><option value="">Motivation</option><option value="Notification">Notification</option></select>}

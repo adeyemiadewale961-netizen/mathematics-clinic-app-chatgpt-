@@ -54,7 +54,7 @@ export async function activateVerifiedAccount(photo = "", options: { preserveNav
     gender: account.gender ?? "",
     salutation: (account.salutation ?? "") as Person["salutation"],
     age: account.age ?? 0,
-    level: ([1, 2, 3].includes(Number(account.academic_level)) ? Number(account.academic_level) : 1) as Person["level"],
+    level: role === "parent" ? 3 : ([1, 2, 3].includes(Number(account.academic_level)) ? Number(account.academic_level) : 1) as Person["level"],
     academicTrack: account.academic_track ?? null,
     pinHash: "",
     photo: photo || account.profile_photo_url || cachedPerson?.photo || "",
