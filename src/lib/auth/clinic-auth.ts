@@ -497,7 +497,7 @@ export type ClinicProfileUpdate = {
   state: string;
   country: string;
   birth_year?: number | null;
-  academic_level: number;
+  academic_level?: number;
 };
 
 /** Updates only the signed-in user's own Clinic account and profile row. */
