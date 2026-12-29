@@ -7,7 +7,8 @@ import { LessonYoutubeLiveSession } from "@/components/clinic/lesson-youtube-liv
 
 type Topic={id:string;title:string;parent_topic_id:string|null;sort_order:number};
 type Unit={id:string;topic_id:string;unit_type:"introduction"|"lesson";lesson_number:number|null;title:string;youtube_video_id:string|null;video_url:string|null;caption:string;classwork_title:string|null;classwork_content:string|null;is_published:boolean;content_blocks:Block[]|null};
-type Block={id:string;kind:"text"|"voice";title:string;text?:string;drive_file_id?:string;asset_id?:string;file_name?:string;duration_seconds?:number};
+type BlockPosition="before_video"|"after_video"|"after_classwork"|"end";
+type Block={id:string;kind:"text"|"voice";title:string;position?:BlockPosition;text?:string;drive_file_id?:string;asset_id?:string;file_name?:string;duration_seconds?:number};
 const makeId=()=>crypto.randomUUID();
 const field="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-3 py-2 text-sm";
 const displayName=(unit:Unit)=>unit.unit_type==="introduction"?"Introduction":"Lesson "+unit.lesson_number;
@@ -23,6 +24,7 @@ export function DirectorLessonUnitStudio({topics}:{topics:Topic[]}){
  const [error,setError]=useState("");
  const [recording,setRecording]=useState(false);
  const [recordingPaused,setRecordingPaused]=useState(false);
+ const [voicePosition,setVoicePosition]=useState<BlockPosition>("after_classwork");
  const [recordingBusy,setRecordingBusy]=useState(false);
  const recorder=useRef<MediaRecorder|null>(null);
  const voiceStartedAtRef=useRef(0);
@@ -33,6 +35,7 @@ export function DirectorLessonUnitStudio({topics}:{topics:Topic[]}){
  const [voiceUrls,setVoiceUrls]=useState<Record<string,string>>({});
  const voiceUrlsRef=useRef<Record<string,string>>({});
  const autoCaptionRef=useRef("");
+ const autoQuestionTitleRef=useRef("");
  const children=useMemo(()=>topics.filter(t=>t.parent_topic_id!==null),[topics]);
  const reload=async(id=subtopicId)=>{
   if(!supabase||!id){setUnits([]);setSelectedId("");setUnit(null);return;}
@@ -75,8 +78,8 @@ export function DirectorLessonUnitStudio({topics}:{topics:Topic[]}){
   }catch(e){setError(e instanceof Error?e.message:"Lesson could not be saved.");}
   finally{setSaving(false);}
  };
- const onQuestionsChange=useCallback((prompts:string[])=>{if(!unit||!prompts.length)return;const topic=topics.find(t=>t.id===unit.topic_id);const parent=topics.find(t=>t.id===topic?.parent_topic_id);const generated=["Question: "+prompts[0],topic?.title,parent?.title,"Mathematics Clinic"].filter(Boolean).join(" | ");if(!unit.caption||unit.caption===autoCaptionRef.current){autoCaptionRef.current=generated;if(unit.caption!==generated)patch({caption:generated});}},[unit,topics]);
- const addText=()=>patch({content_blocks:[...(unit?.content_blocks??[]),{id:makeId(),kind:"text",title:"Lesson note",text:""}]});
+ const onQuestionsChange=useCallback((prompts:string[])=>{if(!unit||!prompts.length)return;const topic=topics.find(t=>t.id===unit.topic_id);const parent=topics.find(t=>t.id===topic?.parent_topic_id);const questionTitle=prompts[0].trim().slice(0,100);const generated=["Question: "+prompts[0],topic?.title,parent?.title,"Mathematics Clinic"].filter(Boolean).join(" | ");if(!unit.title||unit.title===displayName(unit)||unit.title===autoQuestionTitleRef.current){autoQuestionTitleRef.current=questionTitle;if(unit.title!==questionTitle)patch({title:questionTitle});}if(!unit.caption||unit.caption===autoCaptionRef.current){autoCaptionRef.current=generated;if(unit.caption!==generated)patch({caption:generated});}},[unit,topics]);
+ const addText=()=>patch({content_blocks:[...(unit?.content_blocks??[]),{id:makeId(),kind:"text",title:"Lesson note",position:"after_classwork",text:""}]});
  const moveBlock=(index:number,direction:-1|1)=>{
   if(!unit)return;const blocks=[...(unit.content_blocks??[])];const next=index+direction;if(next<0||next>=blocks.length)return;
   [blocks[index],blocks[next]]=[blocks[next],blocks[index]];patch({content_blocks:blocks});
@@ -95,7 +98,7 @@ export function DirectorLessonUnitStudio({topics}:{topics:Topic[]}){
      if(!blob.size)throw new Error("The voice note is empty.");
      const saved=await uploadClinicChatVoice(blob);
      const asset=await registerLessonVoiceAsset(unit?.id??"",saved.drive_file_id);
-     const block:Block={id:makeId(),kind:"voice",title:"Teacher voice note",drive_file_id:saved.drive_file_id,asset_id:asset.id,file_name:saved.file_name,duration_seconds:Math.max(1,Math.round((Date.now()-voiceStartedAtRef.current)/1000))};
+     const block:Block={id:makeId(),kind:"voice",title:"Teacher voice note",position:voicePosition,drive_file_id:saved.drive_file_id,asset_id:asset.id,file_name:saved.file_name,duration_seconds:Math.max(1,Math.round((Date.now()-voiceStartedAtRef.current)/1000))};
      setUnit(current=>current?({...current,content_blocks:[...(current.content_blocks??[]),block]}):current);
      setNotice("Voice note saved privately to Google Drive. Save the lesson to attach it to this unit.");
     }catch(e){setError(e instanceof Error?e.message:"Voice note upload failed.");}
@@ -113,6 +116,11 @@ export function DirectorLessonUnitStudio({topics}:{topics:Topic[]}){
   catch(e){setError(e instanceof Error?e.message:"The lesson voice note could not be loaded.");}
  };
  useEffect(()=>()=>{Object.values(voiceUrlsRef.current).forEach(url=>URL.revokeObjectURL(url));},[]);
+ const renderBlocks=(position:BlockPosition)=>{
+  const blocks=(unit?.content_blocks??[]).map((block,index)=>({block,index})).filter(({block})=>(block.position??"after_classwork")===position);
+  if(!blocks.length)return null;
+  return <section className="rounded-xl border border-dashed border-clinic p-3"><h6 className="text-xs font-semibold text-clinic">{position==="before_video"?"Before video":position==="after_video"?"After video":position==="after_classwork"?"After classwork":"End of lesson"}</h6>{blocks.map(({block,index})=><div key={block.id} className="mt-2 rounded-lg border border-line p-2"><div className="flex items-center justify-between gap-2"><b className="text-sm">{index+1}. {block.title}</b><div className="flex gap-1"><Btn tone="ghost" disabled={index===0} onClick={()=>reorder(index,-1)}>↑</Btn><Btn tone="ghost" disabled={index===(unit?.content_blocks?.length??0)-1} onClick={()=>reorder(index,1)}>↓</Btn><Btn tone="miss" onClick={()=>patch({content_blocks:(unit?.content_blocks??[]).filter(x=>x.id!==block.id)})}>Remove</Btn></div></div><label className="mt-2 block text-xs">Place in lesson<select className={field} value={block.position??"after_classwork"} onChange={e=>patch({content_blocks:(unit?.content_blocks??[]).map(x=>x.id===block.id?({...x,position:e.target.value as BlockPosition}):x)})}><option value="before_video">Before video</option><option value="after_video">After video</option><option value="after_classwork">After classwork</option><option value="end">End of lesson</option></select></label>{block.kind==="text"?<textarea className={field} rows={3} value={block.text??""} onChange={e=>patch({content_blocks:(unit?.content_blocks??[]).map(x=>x.id===block.id?({...x,text:e.target.value}):x)})}/>:<><p className="text-xs text-muted">Saved privately in Google Drive: {block.file_name} · {block.duration_seconds??0}s</p><div className="mt-2">{voiceUrls[block.id]?<audio controls className="w-full" src={voiceUrls[block.id]}/>:<Btn tone="ghost" onClick={()=>void playVoice(block)}>Load and play voice note</Btn>}</div></>}</div>)}</section>;
+ };
  const suggestCaption=async()=>{
   if(!unit||!supabase)return;
   const topic=topics.find(t=>t.id===subtopicId);const parent=topics.find(t=>t.id===topic?.parent_topic_id);
@@ -132,23 +140,26 @@ export function DirectorLessonUnitStudio({topics}:{topics:Topic[]}){
    <div className="flex gap-2"><Btn tone="ghost" disabled={saving||units.some(x=>x.unit_type==="introduction")} onClick={()=>void addUnit("introduction")}>＋ Introduction</Btn><Btn disabled={saving} onClick={()=>void addUnit("lesson")}>＋ Add lesson</Btn></div>
    {loading?<p className="text-sm text-muted">Loading units…</p>:units.length?units.map((item,index)=><button key={item.id} type="button" onClick={()=>setSelectedId(item.id)} className="flex w-full items-center justify-between rounded-xl border border-line p-3 text-left"><span><b>{index+1}. {displayName(item)}</b><small className="block text-muted">{item.title} · {item.is_published?"Published":"Draft"}</small></span><span>›</span></button>):<p className="rounded-xl bg-mist p-3 text-sm">No units yet. Add Introduction first, then create Lesson 1, Lesson 2, and so on.</p>}
   </div>:null}
-  {unit?<div className="mt-3 space-y-3">
+  {unit?<div className="fixed inset-0 z-[100] overflow-y-auto bg-card p-4"><div className="mx-auto max-w-3xl"><div className="space-y-3">
    <div className="flex items-center justify-between"><div><p className="text-xs text-muted">Dedicated lesson editor</p><h5 className="font-semibold">{displayName(unit)}</h5></div><Btn tone="ghost" onClick={()=>{setSelectedId("");setUnit(null);}}>← Unit list</Btn></div>
    <label className="block text-xs font-semibold">Lesson title<input className={field} value={unit.title} onChange={e=>patch({title:e.target.value})}/></label>
+   {renderBlocks("before_video")}
    <section className="rounded-xl border border-line p-3"><div className="flex items-center justify-between"><b>Video</b><span className="text-xs text-muted">＋ Add source in Video Studio above</span></div>
     {unit.youtube_video_id?<div className="mt-2 aspect-video overflow-hidden rounded-lg bg-black"><iframe className="h-full w-full" src={"https://www.youtube-nocookie.com/embed/"+unit.youtube_video_id} title={unit.title} allowFullScreen/></div>:<p className="mt-2 rounded-lg bg-mist p-4 text-sm text-muted">No video linked yet. Use the video source box above to attach a YouTube link or upload.</p>}
     <label className="mt-2 block text-xs font-semibold">Video URL / YouTube link<input className={field} value={unit.video_url??""} onChange={e=>patch({video_url:e.target.value,youtube_video_id:(e.target.value.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?v=|embed\/|shorts\/))([A-Za-z0-9_-]{11})/)??[])[1]??unit.youtube_video_id})} placeholder="https://youtu.be/…"/></label>
    </section>
-   <LessonYoutubeLiveSession lessonUnitId={unit.id} title={unit.title} caption={unit.caption??""}/>
+   <LessonYoutubeLiveSession lessonUnitId={unit.id} title={unit.title} caption={unit.caption??""}/>{renderBlocks("after_video")}
    <section className="rounded-xl border border-line p-3"><b>Caption under this video</b><textarea className={field} rows={4} value={unit.caption??""} onChange={e=>patch({caption:e.target.value})} placeholder="The lesson caption appears under the video…"/><div className="mt-2 flex flex-wrap gap-2"><Btn tone="ghost" disabled={aiBusy} onClick={()=>void suggestCaption()}>{aiBusy?"Asking AI…":"Ask AI to improve caption"}</Btn>{aiSuggestion?<Btn onClick={applySuggestion}>Use suggestion</Btn>:null}</div>{aiSuggestion?<p className="mt-2 rounded-lg bg-mist p-3 text-sm">{aiSuggestion}</p>:null}<p className="mt-1 text-xs text-muted">Suggestion is optional; it never replaces your caption unless you choose Use suggestion.</p></section>
-   <LessonQuestionBankLinks lessonUnitId={unit.id} topicTitle={topics.find(t=>t.id===topics.find(s=>s.id===unit.topic_id)?.parent_topic_id)?.title??""} subtopicTitle={topics.find(t=>t.id===unit.topic_id)?.title??""} onSelectedQuestionsChange={onQuestionsChange} canEdit={true} canUnlockSolutions={false}/>
+   <LessonQuestionBankLinks lessonUnitId={unit.id} topicId={topics.find(t=>t.id===unit.topic_id)?.parent_topic_id??unit.topic_id} topicTitle={topics.find(t=>t.id===topics.find(s=>s.id===unit.topic_id)?.parent_topic_id)?.title??""} subtopicTitle={topics.find(t=>t.id===unit.topic_id)?.title??""} onSelectedQuestionsChange={onQuestionsChange} canEdit={true} canUnlockSolutions={false}/>
    <section className="rounded-xl border border-line p-3"><b>Classwork / assignment</b><input className={field} value={unit.classwork_title??""} onChange={e=>patch({classwork_title:e.target.value})} placeholder="Classwork title"/><textarea className={field} rows={4} value={unit.classwork_content??""} onChange={e=>patch({classwork_content:e.target.value})} placeholder="Write instructions or assignment content…"/></section>
-   <section className="rounded-xl border border-line p-3"><div className="flex items-center justify-between"><b>Lesson sequence</b><Btn tone="ghost" onClick={addText}>＋ Add text block</Btn></div><div className="mt-2 flex flex-wrap gap-2"><Btn tone="ghost" disabled={recording||recordingBusy} onClick={()=>void startVoice()}>● Record voice note</Btn>{recording?<><Btn tone="ghost" onClick={toggleVoicePause}>{recordingPaused?"Resume recording":"Pause recording"}</Btn><Btn tone="miss" onClick={stopVoice}>Stop recording</Btn></>:null}{recordingBusy?<span className="text-xs text-muted">Saving voice note to Drive…</span>:null}</div>
-    {(unit.content_blocks??[]).map((block,index)=><div key={block.id} className="mt-2 rounded-lg border border-line p-2"><div className="flex items-center justify-between"><b className="text-sm">{index+1}. {block.title}</b><div className="flex gap-1"><Btn tone="ghost" disabled={index===0} onClick={()=>reorder(index,-1)}>↑</Btn><Btn tone="ghost" disabled={index===(unit.content_blocks?.length??0)-1} onClick={()=>reorder(index,1)}>↓</Btn><Btn tone="miss" onClick={()=>patch({content_blocks:(unit.content_blocks??[]).filter(x=>x.id!==block.id)})}>Remove</Btn></div></div>{block.kind==="text"?<textarea className={field} rows={3} value={block.text??""} onChange={e=>patch({content_blocks:(unit.content_blocks??[]).map(x=>x.id===block.id?({...x,text:e.target.value}):x)})}/>:<><p className="text-xs text-muted">Saved privately in Google Drive: {block.file_name} · {block.duration_seconds??0}s</p><div className="mt-2">{voiceUrls[block.id]?<audio controls className="w-full" src={voiceUrls[block.id]}/>:<Btn tone="ghost" onClick={()=>void playVoice(block)}>Load and play voice note</Btn>}</div></>}</div>)}
+   {renderBlocks("after_classwork")}
+   <section className="rounded-xl border border-line p-3"><div className="flex items-center justify-between"><b>Lesson sequence</b><Btn tone="ghost" onClick={addText}>＋ Add text block</Btn></div><label className="mt-2 block text-xs">Place next voice note<select className={field} value={voicePosition} onChange={e=>setVoicePosition(e.target.value as BlockPosition)}><option value="before_video">Before video</option><option value="after_video">After video</option><option value="after_classwork">After classwork</option><option value="end">End of lesson</option></select></label><div className="mt-2 flex flex-wrap gap-2"><Btn tone="ghost" disabled={recording||recordingBusy} onClick={()=>void startVoice()}>● Record voice note</Btn>{recording?<><Btn tone="ghost" onClick={toggleVoicePause}>{recordingPaused?"Resume recording":"Pause recording"}</Btn><Btn tone="miss" onClick={stopVoice}>Stop recording</Btn></>:null}{recordingBusy?<span className="text-xs text-muted">Saving voice note to Drive…</span>:null}</div>
    </section>
+   {renderBlocks("end")}
    <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={unit.is_published} onChange={e=>patch({is_published:e.target.checked})}/> Publish this lesson</label>
    <Btn className="w-full" disabled={saving||!unit.title.trim()} onClick={()=>void save()}>{saving?"Saving lesson…":"Save lesson changes"}</Btn>
-  </div>:null}
-  {error?<p role="alert" className="mt-2 text-sm text-miss">{error}</p>:null}{notice?<p role="status" className="mt-2 text-xs text-clinic">{notice}</p>:null}
+   {error?<p role="alert" className="text-sm text-miss">{error}</p>:null}{notice?<p role="status" className="text-xs text-clinic">{notice}</p>:null}
+  </div></div></div>:null}
+  {!unit&&error?<p role="alert" className="mt-2 text-sm text-miss">{error}</p>:null}{!unit&&notice?<p role="status" className="mt-2 text-xs text-clinic">{notice}</p>:null}
  </Card>;
 }

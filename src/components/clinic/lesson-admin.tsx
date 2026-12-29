@@ -33,8 +33,11 @@ function LessonVideoDriveUploader(){
   const [counselingAudienceRoles,setCounselingAudienceRoles]=useState<string[]>(["student","parent","teacher"]);
   const [title,setTitle]=useState("");
   const [caption,setCaption]=useState("");
+  const [captionSuggestion,setCaptionSuggestion]=useState("");
+  const [captionAiBusy,setCaptionAiBusy]=useState(false);
   const [file,setFile]=useState<File|null>(null);
   const [sourceChoice,setSourceChoice]=useState<"link"|"record"|"live"|"phone"|"obs"|null>(null);
+  const [sourcePickerOpen,setSourcePickerOpen]=useState(false);
   const [pastedUrl,setPastedUrl]=useState("");
   const [scheduledAt,setScheduledAt]=useState("");
   const [busy,setBusy]=useState(false);
@@ -93,6 +96,15 @@ function LessonVideoDriveUploader(){
     }catch(e){setNotice(e instanceof Error?e.message:"The YouTube link could not be saved.");}
     finally{setBusy(false);}
   };
+  const improveVideoCaption=async()=>{
+    if(!supabase)return;setCaptionAiBusy(true);setNotice("");
+    try{
+      const context=targetKind==="counseling"?COUNSELING_TOPICS.filter(topic=>counselingTopics.includes(topic.key)).map(topic=>topic.label).join(", "):(units.find(unit=>unit.id===unitId)?.title??"Mathematics lesson");
+      const {data,error}=await supabase.functions.invoke("clinic-gemini",{body:{systemInstruction:"You are an educational video editor for Mathematics Clinic. Improve the supplied video caption without inventing facts. Keep it clear, professional, engaging, concise, and suitable for students and parents. Preserve the actual topic and question. Return only the improved caption.",prompt:"Video title: "+title+"\nVideo destination: "+targetKind+"\nTopic context: "+context+"\nExisting caption: "+(caption||"No caption provided.")+"\nWrite a better caption and include Mathematics Clinic naturally."}});
+      if(error)throw error;if(data?.error)throw new Error(String(data.error));const suggestion=String(data?.text??"").trim();if(!suggestion)throw new Error("AI returned an empty caption.");setCaptionSuggestion(suggestion);
+    }catch(e){setNotice(e instanceof Error?e.message:"AI could not improve this video caption.");}
+    finally{setCaptionAiBusy(false);}
+  };
   const begin=async()=>{
     if(!supabase||!file||(targetKind==="lesson"&&!unitId)||(targetKind==="counseling"&&(!counselingTopics.length||!counselingAudienceRoles.length))||title.trim().length<3){setNotice("Choose the video target, required lesson or Counseling categories, a video file and a title.");return;}
     setBusy(true);setProgress(0);setNotice("Creating a temporary Google Drive upload…");
@@ -133,16 +145,16 @@ function LessonVideoDriveUploader(){
   return <Card>
     <h4 className="font-semibold">Lesson & Counseling video studio · Google Drive to YouTube</h4>
     <p className="mt-1 text-xs text-muted">Academic and Counseling videos use the same private Google Drive staging queue. Supabase stores upload metadata only. The temporary Drive copy is deleted only after YouTube confirms upload and the target link is saved.</p>
-    <label className="mt-3 block text-xs font-semibold">Video destination<select className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-3 text-sm" value={targetKind} onChange={e=>{setTargetKind(e.target.value as "lesson"|"counseling");setUnitId("");setFile(null);setSourceChoice(null);}}><option value="lesson">Academic lesson</option><option value="counseling">Counseling video</option></select></label>
+    <label className="mt-3 block text-xs font-semibold">Video destination<select className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-3 text-sm" value={targetKind} onChange={e=>{setTargetKind(e.target.value as "lesson"|"counseling");setUnitId("");setFile(null);setSourceChoice(null);setSourcePickerOpen(false);}}><option value="lesson">Academic lesson</option><option value="counseling">Counseling video</option></select></label>
     {targetKind==="lesson"?<label className="mt-3 block text-xs font-semibold">Lesson unit<select className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-3 text-sm" value={unitId} onChange={e=>setUnitId(e.target.value)}><option value="">Choose an empty lesson</option>{available.map(unit=><option key={unit.id} value={unit.id}>{unit.title} · {unit.unit_type==="introduction"?"Introduction":"Lesson "+unit.lesson_number}</option>)}</select></label>:<section className="mt-3 rounded-xl border border-line p-3"><b className="text-sm">Counseling categories</b>{COUNSELING_TOPICS.map(topic=><label key={topic.key} className="flex items-center gap-2 py-1 text-sm"><input type="checkbox" checked={counselingTopics.includes(topic.key)} onChange={e=>setCounselingTopics(current=>e.target.checked?[...current,topic.key]:current.filter(x=>x!==topic.key))}/>{topic.label}</label>)}<b className="mt-2 block text-sm">Show to</b>{(["student","parent","teacher"] as const).map(role=><label key={role} className="mr-3 inline-flex items-center gap-1 py-1 text-xs"><input type="checkbox" checked={counselingAudienceRoles.includes(role)} onChange={e=>setCounselingAudienceRoles(current=>e.target.checked?[...current,role]:current.filter(x=>x!==role))}/>{role}</label>)}</section>}
     <label className="mt-2 block text-xs font-semibold">Video title<input className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-3 text-sm" value={title} onChange={e=>setTitle(e.target.value)} placeholder="Lesson title"/></label>
     <label className="mt-2 block text-xs font-semibold">Description / caption<textarea className="mt-1 w-full rounded-xl border border-line bg-card p-3 text-sm" rows={2} value={caption} onChange={e=>setCaption(e.target.value)} placeholder="Optional lesson description"/></label>
+    <div className="mt-2"><Btn tone="ghost" disabled={captionAiBusy} onClick={()=>void improveVideoCaption()}>{captionAiBusy?"Improving caption…":"Ask AI to improve caption"}</Btn>{captionSuggestion?<div className="mt-2 rounded-xl border border-clinic p-3"><p className="text-xs font-semibold text-clinic">AI SUGGESTION · NOT APPLIED</p><p className="mt-2 text-sm">{captionSuggestion}</p><Btn className="mt-2" onClick={()=>{setCaption(captionSuggestion);setCaptionSuggestion("");}}>Use this caption</Btn><Btn className="mt-2 ml-2" tone="ghost" onClick={()=>setCaptionSuggestion("")}>Discard</Btn></div>:null}</div>
     <div className="mt-4 rounded-2xl border border-line p-3">
-      <div className="flex items-center justify-between"><h5 className="font-semibold">{targetKind==="counseling"?"Counseling video or live session":"Lesson video or live session"}</h5><span className="text-xs text-muted">＋ Add</span></div>
+      <div className="flex items-center justify-between"><h5 className="font-semibold">{targetKind==="counseling"?"Counseling video or live session":"Lesson video or live session"}</h5><button type="button" aria-label="Add video source" onClick={()=>setSourcePickerOpen(value=>!value)} className="grid h-10 w-10 place-items-center rounded-full border border-clinic text-xl font-bold text-clinic">{sourcePickerOpen?"×":"＋"}</button></div>
       <p className="mt-1 text-xs text-muted">Choose how to add the video. The selected content stays attached to its destination.</p>
-      <div className="mt-3 grid grid-cols-2 gap-2">
-        {([["link","Paste YouTube link"],["record","Record with phone"],["live","Go Live with phone"],["phone","Choose from phone"],["obs","Go Live with OBS"]] as const).map(([key,label])=><button key={key} type="button" onClick={()=>setSourceChoice(key)} className={`rounded-xl border px-3 py-3 text-sm font-semibold ${sourceChoice===key?"border-clinic bg-clinic/10 text-clinic":"border-line"}`}>{label}</button>)}
-      </div>
+      {!sourceChoice&&!file?<div className="mt-3 rounded-xl border border-dashed border-line bg-mist p-5 text-center text-sm text-muted">No video selected yet. Press ＋ to choose a source.</div>:null}
+      {sourcePickerOpen?<div className="mt-3 grid grid-cols-2 gap-2">{([["link","Paste YouTube link"],["record","Record with phone"],["live","Go Live with phone"],["phone","Choose from phone"],["obs","Go Live with OBS"]] as const).map(([key,label])=><button key={key} type="button" onClick={()=>{setSourceChoice(key);setSourcePickerOpen(false);}} className={`rounded-xl border px-3 py-3 text-sm font-semibold ${sourceChoice===key?"border-clinic bg-clinic/10 text-clinic":"border-line"}`}>{label}</button>)}</div>:null}
       {sourceChoice==="link"?<div className="mt-3 space-y-2"><input className="min-h-11 w-full rounded-xl border border-line bg-card px-3 text-sm" value={pastedUrl} onChange={e=>setPastedUrl(e.target.value)} placeholder="Paste YouTube video URL"/><Btn className="w-full" disabled={busy||(targetKind==="lesson"&&!unitId)||(targetKind==="counseling"&&!counselingTopics.length)||!pastedUrl.trim()} onClick={()=>void savePastedLink()}>Save video link</Btn></div>:null}
       {sourceChoice==="record"?<div className="mt-3"><PhoneLiveStudio isDirector lessonUnitId={unitId} recordingKey={targetKind+"-"+(unitId||counselingTopics.join("-"))} initialCaption={caption} onRecordingReady={(recorded,_thumbnail,autoTitle,autoCaption)=>{setFile(recorded);setTitle(autoTitle||title||"Mathematics Clinic lesson");setCaption(autoCaption||caption);setSourceChoice("phone");setNotice("Phone recording is ready. Stage it to private Google Drive, then the YouTube worker will upload it.");}}/></div>:null}
       {sourceChoice==="phone"?<label className="mt-3 block rounded-xl border border-dashed border-clinic p-3 text-sm font-semibold">＋ Choose a video from this phone<input className="mt-2 block w-full text-sm" type="file" accept="video/*" disabled={busy} onChange={e=>setFile(e.target.files?.[0]??null)}/></label>:null}
