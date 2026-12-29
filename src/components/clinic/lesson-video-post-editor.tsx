@@ -26,15 +26,20 @@ export function LessonVideoPostEditor({sourceUrl,onRenderedFile}:{sourceUrl:stri
     setNotice(file.name+" added to the selected video section.");
   };
   const render=async()=>{
-    const video=videoRef.current;
-    if(!video||!sourceUrl||renderRef.current)return;
-    const capture=(video as HTMLVideoElement&{captureStream?:()=>MediaStream}).captureStream;
-    if(!capture||!("MediaRecorder" in window)){setNotice("This browser cannot render a processed copy. The original lesson remains safe.");return;}
+    if(!videoRef.current||!sourceUrl||renderRef.current)return;
+    if(!("MediaRecorder" in window)){setNotice("This browser cannot render a processed copy. The original lesson remains safe.");return;}
     renderRef.current=true;setRendering(true);setProgress(0);setNotice("Rendering a new copy in real time. Keep this page open until it finishes.");
     let context:AudioContext|undefined;
     let animation=0;
+    let video:HTMLVideoElement|undefined;
+    let wakeLock:WakeLockSentinel|null=null;
     try{
-      video.pause();video.currentTime=0;video.muted=false;
+      if("wakeLock" in navigator)wakeLock=await navigator.wakeLock.request("screen").catch(()=>null);
+      video=document.createElement("video");video.src=sourceUrl;video.crossOrigin="anonymous";video.preload="auto";video.playsInline=true;video.muted=false;
+      video.style.position="fixed";video.style.left="-10000px";video.style.width="2px";video.style.height="2px";document.body.appendChild(video);
+      await new Promise<void>((resolve,reject)=>{video!.onloadedmetadata=()=>resolve();video!.onerror=()=>reject(new Error("The saved source video could not be loaded for editing."));video!.load();});
+      const capture=(video as HTMLVideoElement&{captureStream?:()=>MediaStream}).captureStream;
+      if(!capture)throw new Error("This browser cannot capture the video stream for editing.");
       context=new AudioContext();await context.resume();
       const source=context.createMediaElementSource(video);
       const lowShelf=context.createBiquadFilter();lowShelf.type="lowshelf";lowShelf.frequency.value=120;lowShelf.gain.value=low;
@@ -88,8 +93,9 @@ export function LessonVideoPostEditor({sourceUrl,onRenderedFile}:{sourceUrl:stri
       stream.getTracks().forEach(track=>track.stop());
     }catch(error){setNotice(error instanceof Error?error.message:"Could not render the edited video.");}
     finally{
-      cancelAnimationFrame(animation);video.pause();video.muted=false;video.onended=null;
+      cancelAnimationFrame(animation);if(video){video.pause();video.onended=null;video.removeAttribute("src");video.load();video.remove();}
       if(context)await context.close().catch(()=>undefined);
+      await wakeLock?.release().catch(()=>undefined);
       renderRef.current=false;setRendering(false);
     }
   };
