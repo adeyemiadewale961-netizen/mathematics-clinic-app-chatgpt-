@@ -82,19 +82,14 @@ Deno.serve(async(req:Request)=>{
     let offset=Number(job.uploaded_bytes)||0;
     const chunkSize=8*1024*1024;
     if(!videoId){
-      const driveMode=job.storage_backend==="google_drive"&&Boolean(job.drive_file_id);
-      const driveAccess=driveMode?await refreshDriveToken(admin):"";
-      let sourceUrl="";
-      if(driveMode){
-        sourceUrl="https://www.googleapis.com/drive/v3/files/"+encodeURIComponent(String(job.drive_file_id))+"?alt=media";
-      }else{
-        const {data:signed,error:signedError}=await admin.storage.from("mc-lesson-video-drafts").createSignedUrl(job.source_path,180);
-        if(signedError||!signed?.signedUrl)throw new Error("The saved video file is not available in secure storage.");
-        sourceUrl=signed.signedUrl;
+      if(job.storage_backend!=="google_drive"||!job.drive_file_id){
+        throw new Error("Lesson video uploads must be staged in Google Drive. Supabase Storage video sources are disabled.");
       }
+      const driveAccess=await refreshDriveToken(admin);
+      const sourceUrl="https://www.googleapis.com/drive/v3/files/"+encodeURIComponent(String(job.drive_file_id))+"?alt=media";
       for(let part=0;part<4&&offset<Number(job.total_bytes);part++){
       const end=Math.min(offset+chunkSize,Number(job.total_bytes))-1;
-      const source=await fetch(sourceUrl,{headers:{...(driveMode?{Authorization:"Bearer "+driveAccess}:{}),Range:"bytes="+offset+"-"+end}});
+      const source=await fetch(sourceUrl,{headers:{Authorization:"Bearer "+driveAccess,Range:"bytes="+offset+"-"+end}});
       if(!source.ok&&source.status!==206)throw new Error("Could not retrieve saved video bytes ("+source.status+").");
       const bytes=new Uint8Array(await source.arrayBuffer());
       if(bytes.length!==end-offset+1)throw new Error("Saved video chunk length did not match the requested range.");
