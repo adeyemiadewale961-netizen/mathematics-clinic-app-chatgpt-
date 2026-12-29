@@ -26,6 +26,7 @@ export function DirectorLessonUnitStudio({topics}:{topics:Topic[]}){
  const stream=useRef<MediaStream|null>(null);
  const chunks=useRef<Blob[]>([]);
  const [aiSuggestion,setAiSuggestion]=useState("");
+ const [aiBusy,setAiBusy]=useState(false);
  const children=useMemo(()=>topics.filter(t=>t.parent_topic_id!==null),[topics]);
  const reload=async(id=subtopicId)=>{
   if(!supabase||!id){setUnits([]);setSelectedId("");setUnit(null);return;}
@@ -68,7 +69,7 @@ export function DirectorLessonUnitStudio({topics}:{topics:Topic[]}){
   }catch(e){setError(e instanceof Error?e.message:"Lesson could not be saved.");}
   finally{setSaving(false);}
  };
- const onQuestionsChange=useCallback((prompts:string[])=>{if(!unit||!prompts.length)return;const topic=topics.find(t=>t.id===unit.topic_id);const parent=topics.find(t=>t.id===topic?.parent_topic_id);const generated=["Question: "+prompts[0],topic?.title,parent?.title,"Mathematics Clinic"].filter(Boolean).join(" | ");if(!unit.caption||unit.caption.startsWith("Question:"))patch({caption:generated});},[unit,topics]);
+ const onQuestionsChange=useCallback((prompts:string[])=>{if(!unit||!prompts.length)return;const topic=topics.find(t=>t.id===unit.topic_id);const parent=topics.find(t=>t.id===topic?.parent_topic_id);const generated=["Question: "+prompts[0],topic?.title,parent?.title,"Mathematics Clinic"].filter(Boolean).join(" | ");if(!unit.caption||unit.caption.startsWith("Question:")){if(unit.caption!==generated)patch({caption:generated});}},[unit,topics]);
  const addText=()=>patch({content_blocks:[...(unit?.content_blocks??[]),{id:makeId(),kind:"text",title:"Lesson note",text:""}]});
  const moveBlock=(index:number,direction:-1|1)=>{
   if(!unit)return;const blocks=[...(unit.content_blocks??[])];const next=index+direction;if(next<0||next>=blocks.length)return;
@@ -96,11 +97,14 @@ export function DirectorLessonUnitStudio({topics}:{topics:Topic[]}){
   }catch(e){setError(e instanceof Error?e.message:"Microphone permission was not granted.");}
  };
  const stopVoice=()=>{if(recorder.current&&recorder.current.state!=="inactive")recorder.current.stop();};
- const suggestCaption=()=>{
-  if(!unit)return;
+ const suggestCaption=async()=>{
+  if(!unit||!supabase)return;
   const topic=topics.find(t=>t.id===subtopicId);const parent=topics.find(t=>t.id===topic?.parent_topic_id);
-  const base=[unit.title,topic?.title,parent?.title,"Mathematics Clinic"].filter(Boolean).join(" | ");
-  setAiSuggestion(base+" — Learn the key ideas step by step, follow the worked examples, and practise what you have learned.");
+  const context=[unit.title,topic?.title,parent?.title,"Mathematics Clinic"].filter(Boolean).join(" | ");
+  setAiBusy(true);setError("");setAiSuggestion("");
+  try{const {data,error}=await supabase.functions.invoke("clinic-gemini",{body:{systemInstruction:"You are an expert Nigerian mathematics teacher and education copywriter. Improve a Mathematics Clinic lesson caption. Preserve the exact mathematical meaning, use clear learner-friendly English, include the supplied topic context, and return only the proposed caption. Never invent syllabus claims.",prompt:"Improve this existing lesson caption while retaining its meaning. Context: "+context+". Existing caption: "+(unit.caption||context)+". Keep it concise, useful, and suitable beneath a lesson video."}});if(error)throw error;if(data?.error)throw new Error(String(data.error));if(typeof data?.text!=="string"||!data.text.trim())throw new Error("Gemini did not return a caption.");setAiSuggestion(data.text.trim());}
+  catch(e){setError(e instanceof Error?e.message:"AI caption suggestion failed.");}
+  finally{setAiBusy(false);}
  };
  const applySuggestion=()=>{if(aiSuggestion)patch({caption:aiSuggestion});setAiSuggestion("");};
  const reorder=(index:number,direction:-1|1)=>moveBlock(index,direction);
@@ -118,7 +122,7 @@ export function DirectorLessonUnitStudio({topics}:{topics:Topic[]}){
     {unit.youtube_video_id?<div className="mt-2 aspect-video overflow-hidden rounded-lg bg-black"><iframe className="h-full w-full" src={"https://www.youtube-nocookie.com/embed/"+unit.youtube_video_id} title={unit.title} allowFullScreen/></div>:<p className="mt-2 rounded-lg bg-mist p-4 text-sm text-muted">No video linked yet. Use the video source box above to attach a YouTube link or upload.</p>}
     <label className="mt-2 block text-xs font-semibold">Video URL / YouTube link<input className={field} value={unit.video_url??""} onChange={e=>patch({video_url:e.target.value,youtube_video_id:(e.target.value.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?v=|embed\/|shorts\/))([A-Za-z0-9_-]{11})/)??[])[1]??unit.youtube_video_id})} placeholder="https://youtu.be/…"/></label>
    </section>
-   <section className="rounded-xl border border-line p-3"><b>Caption under this video</b><textarea className={field} rows={4} value={unit.caption??""} onChange={e=>patch({caption:e.target.value})} placeholder="The lesson caption appears under the video…"/><div className="mt-2 flex flex-wrap gap-2"><Btn tone="ghost" onClick={suggestCaption}>Suggest improved caption</Btn>{aiSuggestion?<Btn onClick={applySuggestion}>Use suggestion</Btn>:null}</div>{aiSuggestion?<p className="mt-2 rounded-lg bg-mist p-3 text-sm">{aiSuggestion}</p>:null}<p className="mt-1 text-xs text-muted">Suggestion is optional; it never replaces your caption unless you choose Use suggestion.</p></section>
+   <section className="rounded-xl border border-line p-3"><b>Caption under this video</b><textarea className={field} rows={4} value={unit.caption??""} onChange={e=>patch({caption:e.target.value})} placeholder="The lesson caption appears under the video…"/><div className="mt-2 flex flex-wrap gap-2"><Btn tone="ghost" disabled={aiBusy} onClick={()=>void suggestCaption()}>{aiBusy?"Asking AI…":"Ask AI to improve caption"}</Btn>{aiSuggestion?<Btn onClick={applySuggestion}>Use suggestion</Btn>:null}</div>{aiSuggestion?<p className="mt-2 rounded-lg bg-mist p-3 text-sm">{aiSuggestion}</p>:null}<p className="mt-1 text-xs text-muted">Suggestion is optional; it never replaces your caption unless you choose Use suggestion.</p></section>
    <LessonQuestionBankLinks lessonUnitId={unit.id} topicTitle={topics.find(t=>t.id===topics.find(s=>s.id===unit.topic_id)?.parent_topic_id)?.title??""} subtopicTitle={topics.find(t=>t.id===unit.topic_id)?.title??""} onSelectedQuestionsChange={onQuestionsChange} canEdit={true} canUnlockSolutions={false}/>
    <section className="rounded-xl border border-line p-3"><b>Classwork / assignment</b><input className={field} value={unit.classwork_title??""} onChange={e=>patch({classwork_title:e.target.value})} placeholder="Classwork title"/><textarea className={field} rows={4} value={unit.classwork_content??""} onChange={e=>patch({classwork_content:e.target.value})} placeholder="Write instructions or assignment content…"/></section>
    <section className="rounded-xl border border-line p-3"><div className="flex items-center justify-between"><b>Lesson sequence</b><Btn tone="ghost" onClick={addText}>＋ Add text block</Btn></div><div className="mt-2 flex flex-wrap gap-2"><Btn tone="ghost" disabled={recording||recordingBusy} onClick={()=>void startVoice()}>● Record voice note</Btn>{recording?<Btn tone="miss" onClick={stopVoice}>Stop recording</Btn>:null}{recordingBusy?<span className="text-xs text-muted">Saving voice note to Drive…</span>:null}</div>
