@@ -4,7 +4,7 @@ import { Btn } from "@/components/clinic/chrome";
 
 type Session={id:string;broadcast_id:string;title:string;scheduled_at:string;ingestion_address:string;status:string;lesson_unit_id:string|null;privacy_status:string};
 const input="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-3 py-2 text-sm";
-export function LessonYoutubeLiveSession({lessonUnitId,title,caption}:{lessonUnitId:string;title:string;caption:string}){
+export function LessonYoutubeLiveSession({lessonUnitId="",targetKind="lesson",counselingTopicKeys=[],title,caption}:{lessonUnitId?:string;targetKind?:"lesson"|"counseling";counselingTopicKeys?:string[];title:string;caption:string}){
  const [mode,setMode]=useState<"phone"|"obs">("obs");
  const [scheduledAt,setScheduledAt]=useState("");
  const [session,setSession]=useState<Session|null>(null);
@@ -25,7 +25,7 @@ export function LessonYoutubeLiveSession({lessonUnitId,title,caption}:{lessonUni
  const prepare=async()=>{
   if(!scheduledAt){setError("Choose a future start time for the YouTube broadcast.");return;}
   setBusy(true);setError("");setNotice("");
-  try{const data=await call("create_broadcast",{title:(title||"Mathematics Clinic lesson").slice(0,100),description:caption||"Mathematics Clinic lesson",scheduled_at:new Date(scheduledAt).toISOString(),audience:"all",privacy_status:"unlisted",lesson_unit_id:lessonUnitId});setSession(data.session as Session);setStreamKey(String(data.stream_key||""));setNotice("YouTube live session prepared. Copy the RTMP address and stream key into your selected encoder.");}
+  try{const data=await call("create_broadcast",{title:(title||(targetKind==="counseling"?"Mathematics Clinic Counseling":"Mathematics Clinic lesson")).slice(0,100),description:caption||"Mathematics Clinic video",scheduled_at:new Date(scheduledAt).toISOString(),audience:"all",privacy_status:"unlisted",lesson_unit_id:targetKind==="lesson"?lessonUnitId:null,target_kind:targetKind,counseling_topic_keys:counselingTopicKeys});setSession(data.session as Session);setStreamKey(String(data.stream_key||""));setNotice("YouTube live session prepared. Copy the RTMP address and stream key into your selected encoder.");}
   catch(e){setError(e instanceof Error?e.message:"YouTube live session could not be prepared.");}
   finally{setBusy(false);}
  };
@@ -39,7 +39,7 @@ export function LessonYoutubeLiveSession({lessonUnitId,title,caption}:{lessonUni
   if(!session||!backupFile)return;setBusy(true);setError("");setNotice("");
   try{
    let id=backupId;let offset=backupOffset;
-   if(!id){const start=new FormData();start.set("action","start_lesson_live_backup");start.set("lesson_unit_id",lessonUnitId);start.set("broadcast_id",session.broadcast_id);start.set("file_name",backupFile.name);start.set("mime_type",backupFile.type||"video/webm");start.set("total_bytes",String(backupFile.size));const {data,error}=await supabase!.functions.invoke("clinic-drive-media",{body:start});if(error)throw error;if(data?.error)throw new Error(String(data.error));id=String(data.backup_id);setBackupId(id);offset=Number(data.next_offset)||0;setBackupOffset(offset);}
+   if(!id){const start=new FormData();start.set("action","start_lesson_live_backup");start.set("lesson_unit_id",lessonUnitId);start.set("target_kind",targetKind);start.set("counseling_topic_keys",counselingTopicKeys.join(","));start.set("broadcast_id",session.broadcast_id);start.set("file_name",backupFile.name);start.set("mime_type",backupFile.type||"video/webm");start.set("total_bytes",String(backupFile.size));const {data,error}=await supabase!.functions.invoke("clinic-drive-media",{body:start});if(error)throw error;if(data?.error)throw new Error(String(data.error));id=String(data.backup_id);setBackupId(id);offset=Number(data.next_offset)||0;setBackupOffset(offset);}
    const chunkSize=4*1024*1024;
    while(offset<backupFile.size){const chunk=backupFile.slice(offset,Math.min(offset+chunkSize,backupFile.size));const form=new FormData();form.set("action","upload_lesson_live_backup_chunk");form.set("backup_id",id);form.set("offset",String(offset));form.set("total",String(backupFile.size));form.set("file",chunk,backupFile.name);const {data,error}=await supabase!.functions.invoke("clinic-drive-media",{body:form});if(error)throw error;if(data?.error){if(Number.isSafeInteger(data.next_offset)){offset=Number(data.next_offset);setBackupOffset(offset);}throw new Error(String(data.error));}offset=Number(data?.next_offset??backupFile.size);setBackupOffset(offset);setBackupProgress(Math.min(100,Math.round(offset/backupFile.size*100)));}
    setBackupStored(true);setNotice("The live recording backup is verified in private Google Drive. It will remain there until YouTube replay verification and lesson linking are complete.");
