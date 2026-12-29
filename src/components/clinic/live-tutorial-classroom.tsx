@@ -175,10 +175,17 @@ export function LiveTutorialClassroom({ sessionId, title, isTeacher, onLeave }: 
             const context = canvas.getContext("2d");
             if (!context) return;
             context.fillStyle = "#07111f"; context.fillRect(0, 0, canvas.width, canvas.height);
-            const video = videos[0];
-            const scale = Math.max(canvas.width / video.videoWidth, canvas.height / video.videoHeight);
-            const width = video.videoWidth * scale, height = video.videoHeight * scale;
-            context.drawImage(video, (canvas.width - width) / 2, (canvas.height - height) / 2, width, height);
+            const columns = videos.length > 1 ? 2 : 1;
+            const rows = Math.max(1, Math.ceil(videos.length / columns));
+            const tileWidth = canvas.width / columns, tileHeight = canvas.height / rows;
+            videos.slice(0, 4).forEach((video, index) => {
+              const scale = Math.max(tileWidth / video.videoWidth, tileHeight / video.videoHeight);
+              const width = video.videoWidth * scale, height = video.videoHeight * scale;
+              const x = (index % columns) * tileWidth, y = Math.floor(index / columns) * tileHeight;
+              context.save(); context.beginPath(); context.rect(x, y, tileWidth, tileHeight); context.clip();
+              context.drawImage(video, x + (tileWidth - width) / 2, y + (tileHeight - height) / 2, width, height);
+              context.restore();
+            });
             canvas.toBlob(async (blob) => {
               if (!blob || cancelled) return;
               try {
