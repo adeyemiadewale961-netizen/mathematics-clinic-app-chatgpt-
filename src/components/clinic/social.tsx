@@ -1456,7 +1456,7 @@ export function ProfileScreen() {
           </Card>
           {["student", "parent", "teacher"].includes(me.role) ? (
             <Card>
-              <button type="button" className="flex w-full items-center justify-between gap-3 text-left" onClick={() => setRankExpanded((value) => !value)} aria-expanded={rankExpanded}>
+              <button type="button" className="flex w-full items-center justify-between gap-3 text-left" onClick={() => { setRankExpanded((value) => !value); if (supabase) void supabase.functions.invoke("student-ranks", { body: { action: "rank" } }).then(({ data, error }) => { if (error || data?.ok !== true) { setRankError(data?.error || error?.message || "Rank details could not be refreshed."); return; } setRankInfo(data as AccountRankSnapshot); if (me.role === "teacher") setTeacherStage(Number(data.rank ?? 1)); setRankError(""); }).catch(() => setRankError("Rank details could not be refreshed.")); }} aria-expanded={rankExpanded}>
                 <span><span className="block text-sm font-extrabold">{me.role === "student" ? "Student Rank" : me.role === "parent" ? "Parent Rank" : "Teacher Rank"}</span><span className="mt-1 block text-xs text-muted">{rankInfo ? "Your current rank is Rank " + (rankInfo.rank ?? 1) : "Loading your rank…"}</span></span>
                 <span className="rounded-xl bg-mist px-4 py-2 text-xl font-extrabold text-navy">{rankInfo?.rank ?? (me.role === "teacher" ? teacherStage : 1)} <span className="text-xs">›</span></span>
               </button>
