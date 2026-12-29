@@ -1294,6 +1294,8 @@ export function ProfileScreen() {
 
   useEffect(() => {
     if (!me) return;
+    setRankInfo(null);
+    setRankError("");
     if (supabase) void supabase.functions.invoke("student-ranks", { body: { action: "rank" } }).then(({ data, error }) => {
       if (error || data?.ok !== true) { setRankError(data?.error || error?.message || "Rank details could not be loaded."); return; }
       setRankInfo(data as AccountRankSnapshot);
