@@ -1144,9 +1144,7 @@ export function GuideScreen() {
         <h3 className="font-semibold">What Mathematics Clinic is all about</h3>
         <p className="mt-1 text-sm text-muted">Read the full introduction below.</p>
         <div className="mt-3 rounded-xl border border-line bg-mist p-3">
-          <p className="whitespace-pre-line text-sm leading-6 text-ink">{GENERAL_APP_ANNOUNCEMENT.join("
-
-")}</p>
+          <p className="whitespace-pre-line text-sm leading-6 text-ink">{GENERAL_APP_ANNOUNCEMENT.join("\n\n")}</p>
         </div>
       </Card>
       <h3 className="font-semibold">How to use the app</h3>
