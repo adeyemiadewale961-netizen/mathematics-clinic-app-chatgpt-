@@ -2,7 +2,6 @@
 alter table public.mc_lesson_video_upload_jobs
   alter column source_path drop not null,
   add column if not exists drive_file_id text,
-  add column if not exists drive_upload_url text,
   add column if not exists drive_uploaded_bytes bigint not null default 0,
   add column if not exists drive_file_name text,
   add column if not exists drive_deleted_at timestamptz,
@@ -34,3 +33,8 @@ create table if not exists public.mc_lesson_video_drive_sessions (
 alter table public.mc_lesson_video_drive_sessions enable row level security;
 revoke all on public.mc_lesson_video_drive_sessions from anon, authenticated;
 grant all on public.mc_lesson_video_drive_sessions to service_role;
+
+-- Prevent two active recordings from racing to replace the same lesson video.
+create unique index if not exists mc_lesson_video_one_active_job_per_unit
+  on public.mc_lesson_video_upload_jobs(lesson_unit_id)
+  where status in ('staging','queued','uploading');
