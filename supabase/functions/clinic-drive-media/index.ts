@@ -278,9 +278,89 @@ Deno.serve(async (req: Request) => {
     return json({ok:true,job_id:jobId,status:"queued"});
   }
 
+  if (action === "start_lesson_live_backup") {
+    if (!staff) return json({error:"Only authorised lesson administrators can save a live backup."},403);
+    const targetKind=String(form.get("target_kind")??"lesson");
+    const lessonUnitId=String(form.get("lesson_unit_id")??"").trim();
+    const counselingTopicKeys=String(form.get("counseling_topic_keys")??"").split(",").map(x=>x.trim()).filter(Boolean);
+    const broadcastId=String(form.get("broadcast_id")??"").trim();
+    const fileName=String(form.get("file_name")??"live-backup.webm").trim().slice(0,255);
+    const mimeType=String(form.get("mime_type")??"").toLowerCase();
+    const totalBytes=Number(form.get("total_bytes"));
+    if(!["lesson","counseling"].includes(targetKind)||((targetKind==="lesson")&&!lessonUnitId)||((targetKind==="counseling")&&!counselingTopicKeys.length)||!broadcastId||!["video/mp4","video/webm","video/quicktime"].includes(mimeType)||!Number.isSafeInteger(totalBytes)||totalBytes<1||totalBytes>256*1024*1024*1024)return json({error:"A lesson or Counseling target, live broadcast, supported local backup file and valid size are required."},400);
+    const {data:live,error:liveError}=await admin.from("mc_youtube_live_sessions").select("lesson_unit_id,status,target_kind,counseling_topic_keys").eq("broadcast_id",broadcastId).maybeSingle();
+    if(liveError||!live||live.target_kind!==targetKind||(targetKind==="lesson"&&live.lesson_unit_id!==lessonUnitId)||(targetKind==="counseling"&&counselingTopicKeys.some(key=>!(live.counseling_topic_keys??[]).includes(key))))return json({error:"The selected YouTube live session does not belong to this target."},404);
+    const token=await driveToken(admin);
+    const folder=await ensureDriveFolder(token,"Lesson Live Backups",DRIVE_ROOT_FOLDER_ID);
+    const safeName=fileName.replace(/[^A-Za-z0-9._-]+/g,"_").slice(-160);
+    const started=await fetch("https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id,name,mimeType,size",{
+      method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json; charset=UTF-8","X-Upload-Content-Type":mimeType,"X-Upload-Content-Length":String(totalBytes)},
+      body:JSON.stringify({name:"MC-LIVE-BACKUP-"+broadcastId+"-"+safeName,mimeType,parents:[folder],description:"Private local backup for Mathematics Clinic YouTube live session. Retain until the YouTube replay has been processed, verified and linked to its lesson."})
+    });
+    const uploadUrl=started.headers.get("Location");
+    if(!started.ok||!uploadUrl)return json({error:"Google Drive could not start the live-backup upload."},502);
+    const {data:backup,error:backupError}=await admin.from("mc_lesson_live_backups").insert({user_id:user.id,lesson_unit_id:targetKind==="lesson"?lessonUnitId:null,target_kind:targetKind,counseling_topic_keys:targetKind==="counseling"?counselingTopicKeys:[],broadcast_id:broadcastId,file_name:safeName,mime_type:mimeType,total_bytes:totalBytes,status:"staging"}).select("id").single();
+    if(backupError||!backup)return json({error:"The private live-backup record could not be created."},503);
+    const {error:sessionError}=await admin.from("mc_lesson_live_backup_sessions").insert({backup_id:backup.id,user_id:user.id,upload_url:uploadUrl});
+    if(sessionError){await admin.from("mc_lesson_live_backups").delete().eq("id",backup.id);throw sessionError;}
+    return json({ok:true,backup_id:backup.id,next_offset:0,chunk_size:4*1024*1024});
+  }
+
+  if (action === "upload_lesson_live_backup_chunk") {
+    if (!staff) return json({error:"Only authorised lesson administrators can upload a live backup."},403);
+    const backupId=String(form.get("backup_id")??"").trim();
+    const offset=Number(form.get("offset"));
+    const total=Number(form.get("total"));
+    const file=form.get("file");
+    if(!backupId||!Number.isSafeInteger(offset)||offset<0||!Number.isSafeInteger(total)||total<1||!(file instanceof File)||file.size<1||file.size>4*1024*1024)return json({error:"A valid live-backup chunk of up to 4 MB is required."},400);
+    const {data:backup,error:backupError}=await admin.from("mc_lesson_live_backups").select("id,user_id,total_bytes,uploaded_bytes,mime_type,status").eq("id",backupId).eq("user_id",user.id).maybeSingle();
+    if(backupError)throw backupError;
+    if(!backup||backup.status!=="staging")return json({error:"This live-backup upload is not active."},404);
+    const {data:session,error:sessionError}=await admin.from("mc_lesson_live_backup_sessions").select("upload_url").eq("backup_id",backupId).eq("user_id",user.id).maybeSingle();
+    if(sessionError||!session?.upload_url)return json({error:"The private Drive backup session is unavailable."},409);
+    if(offset!==Number(backup.uploaded_bytes)||total!==Number(backup.total_bytes))return json({error:"Live-backup offset mismatch. Resume from the saved offset.",next_offset:Number(backup.uploaded_bytes)},409);
+    const end=offset+file.size-1;if(end>=total)return json({error:"Chunk exceeds the declared backup size."},400);
+    const uploaded=await fetch(session.upload_url,{method:"PUT",headers:{"Content-Type":backup.mime_type,"Content-Range":"bytes "+offset+"-"+end+"/"+total},body:file});
+    if(uploaded.status===308){
+      const range=uploaded.headers.get("Range")||"";const match=range.match(/bytes=0-(\d+)/);const nextOffset=match?Number(match[1])+1:end+1;
+      const {error:updateError}=await admin.from("mc_lesson_live_backups").update({uploaded_bytes:nextOffset}).eq("id",backupId).eq("status","staging").eq("uploaded_bytes",offset);
+      if(updateError)throw updateError;return json({ok:true,completed:false,next_offset:nextOffset});
+    }
+    if(!uploaded.ok)return json({error:"Google Drive interrupted the live-backup transfer at byte "+offset+". Resume from the saved offset."},502);
+    const saved=await uploaded.json().catch(()=>null) as {id?:string;name?:string;size?:string}|null;
+    if(!saved?.id||Number(saved.size??total)!==total)return json({error:"Google Drive did not confirm the complete live backup. The local file is still required for retry."},502);
+    const {error:completeError}=await admin.from("mc_lesson_live_backups").update({drive_file_id:saved.id,file_name:saved.name??backupId,uploaded_bytes:total,status:"stored",verified_at:new Date().toISOString()}).eq("id",backupId).eq("status","staging");
+    if(completeError)throw completeError;
+    await admin.from("mc_lesson_live_backup_sessions").delete().eq("backup_id",backupId).eq("user_id",user.id);
+    return json({ok:true,completed:true,backup_id:backupId,drive_file_id:saved.id});
+  }
+
+  if (action === "delete_lesson_live_backup") {
+    if (!staff) return json({error:"Only authorised lesson administrators can clean up a live backup."},403);
+    const broadcastId=String(form.get("broadcast_id")??"").trim();
+    const {data:backup,error:backupError}=await admin.from("mc_lesson_live_backups").select("id,drive_file_id,status,lesson_unit_id,broadcast_id").eq("broadcast_id",broadcastId).maybeSingle();
+    if(backupError)throw backupError;
+    if(!backup||backup.status==="deleted")return json({ok:true,deleted:false});
+    if(!backup.drive_file_id||backup.status!=="stored")return json({error:"The Google Drive live backup is not fully stored yet. Keep the local recording."},409);
+    const {data:live}=await admin.from("mc_youtube_live_sessions").select("status,target_kind").eq("broadcast_id",broadcastId).maybeSingle();
+    let replayLinked=false;
+    if(live?.target_kind==="lesson"){const {data:unit}=await admin.from("mc_lesson_units").select("youtube_video_id").eq("id",backup.lesson_unit_id).maybeSingle();replayLinked=unit?.youtube_video_id===broadcastId;}
+    else if(live?.target_kind==="counseling"){const {data:video}=await admin.from("mc_lesson_videos").select("id").eq("youtube_video_id",broadcastId).maybeSingle();replayLinked=!!video?.id;}
+    if(live?.status!=="complete"||!replayLinked)return json({error:"The YouTube replay has not yet been verified and linked. The Drive backup will be retained."},409);
+    const token=await driveToken(admin);
+    const removed=await fetch("https://www.googleapis.com/drive/v3/files/"+encodeURIComponent(backup.drive_file_id),{method:"DELETE",headers:{Authorization:"Bearer "+token}});
+    if(!removed.ok&&removed.status!==404)return json({error:"The verified YouTube replay is linked, but Google Drive has not confirmed backup deletion. Retry cleanup later."},502);
+    const {error:updateError}=await admin.from("mc_lesson_live_backups").update({status:"deleted",deleted_at:new Date().toISOString()}).eq("id",backup.id).eq("status","stored");
+    if(updateError)throw updateError;
+    return json({ok:true,deleted:true,broadcast_id:broadcastId});
+  }
+
   if (action === "start_lesson_video_upload") {
     if (!staff) return json({error:"Only authorised Mathematics Clinic lesson administrators can upload lesson videos."},403);
+    const targetKind=String(form.get("target_kind")??"lesson");
     const lessonUnitId=String(form.get("lesson_unit_id")??"").trim();
+    const counselingTopicKeys=String(form.get("counseling_topic_keys")??"").split(",").map(x=>x.trim()).filter(Boolean);
+    const counselingAudienceRoles=String(form.get("counseling_audience_roles")??"student,parent,teacher").split(",").map(x=>x.trim()).filter(x=>["all","student","parent","teacher"].includes(x));
     const title=String(form.get("title")??"").trim().slice(0,100);
     const caption=String(form.get("caption")??"").trim().slice(0,5000);
     const originalFileName=String(form.get("original_file_name")??"video").trim().slice(0,255);
@@ -289,24 +369,28 @@ Deno.serve(async (req: Request) => {
     const scheduledAtText=String(form.get("scheduled_at")??"").trim();
     const scheduledAt=scheduledAtText?new Date(scheduledAtText):new Date();
     const tags=String(form.get("tags")??"Mathematics Clinic").split(",").map(x=>x.trim()).filter(Boolean).slice(0,30);
-    if(!lessonUnitId||title.length<3||!["video/mp4","video/webm","video/quicktime"].includes(mimeType)||!Number.isSafeInteger(totalBytes)||totalBytes<1||totalBytes>256*1024*1024*1024||!Number.isFinite(scheduledAt.getTime()))
-      return json({error:"A lesson, title, supported video file, size and valid upload time are required."},400);
-    const {data:unit,error:unitError}=await admin.from("mc_lesson_units").select("id,youtube_video_id").eq("id",lessonUnitId).maybeSingle();
-    if(unitError)throw unitError;
-    if(!unit)return json({error:"The selected lesson unit does not exist."},404);
-    if(unit.youtube_video_id)return json({error:"This lesson already has a YouTube video. Select an empty lesson unit."},409);
+    if(!["lesson","counseling"].includes(targetKind)||((targetKind==="lesson")&&!lessonUnitId)||((targetKind==="counseling")&&(!counselingTopicKeys.length||!counselingAudienceRoles.length))||title.length<3||!["video/mp4","video/webm","video/quicktime"].includes(mimeType)||!Number.isSafeInteger(totalBytes)||totalBytes<1||totalBytes>256*1024*1024*1024||!Number.isFinite(scheduledAt.getTime()))
+      return json({error:"Choose a lesson or Counseling topic, title, supported video file, size and valid upload time."},400);
+    if(targetKind==="lesson"){
+      const {data:unit,error:unitError}=await admin.from("mc_lesson_units").select("id,youtube_video_id").eq("id",lessonUnitId).maybeSingle();
+      if(unitError)throw unitError;if(!unit)return json({error:"The selected lesson unit does not exist."},404);
+      if(unit.youtube_video_id)return json({error:"This lesson already has a YouTube video. Select an empty lesson unit."},409);
+    }else{
+      const {data:categories,error:categoryError}=await admin.from("mc_counseling_categories").select("category_key").in("category_key",counselingTopicKeys).eq("active",true);
+      if(categoryError)throw categoryError;if((categories??[]).length!==new Set(counselingTopicKeys).size)return json({error:"One or more selected Counseling categories are unavailable."},409);
+    }
     const token=await driveToken(admin);
-    const folder=await ensureDriveFolder(token,"Lesson Videos",DRIVE_ROOT_FOLDER_ID);
+    const folder=await ensureDriveFolder(token,targetKind==="counseling"?"Counseling Videos":"Lesson Videos",DRIVE_ROOT_FOLDER_ID);
     const safeTitle=title.replace(/[^A-Za-z0-9_-]+/g,"_").slice(0,70);
-    const fileName="MC-LESSON-"+safeTitle+"-"+new Date().toISOString().replace(/[:.]/g,"-")+(mimeType==="video/mp4"?".mp4":mimeType==="video/quicktime"?".mov":".webm");
+    const fileName=(targetKind==="counseling"?"MC-COUNSELING-":"MC-LESSON-")+safeTitle+"-"+new Date().toISOString().replace(/[:.]/g,"-")+(mimeType==="video/mp4"?".mp4":mimeType==="video/quicktime"?".mov":".webm");
     const started=await fetch("https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id,name,mimeType,size",{
       method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json; charset=UTF-8","X-Upload-Content-Type":mimeType,"X-Upload-Content-Length":String(totalBytes)},
-      body:JSON.stringify({name:fileName,mimeType,parents:[folder],description:"Temporary Mathematics Clinic lesson video staging. This file is deleted only after verified YouTube upload and lesson linking."})
+      body:JSON.stringify({name:fileName,mimeType,parents:[folder],description:targetKind==="counseling"?"Temporary private Mathematics Clinic Counseling video staging. Deleted only after verified YouTube upload and category linking.":"Temporary Mathematics Clinic lesson video staging. This file is deleted only after verified YouTube upload and lesson linking."})
     });
     const uploadUrl=started.headers.get("Location");
     if(!started.ok||!uploadUrl)return json({error:"Google Drive could not start the resumable lesson-video upload."},502);
     const {data:job,error:jobError}=await admin.from("mc_lesson_video_upload_jobs").insert({
-      user_id:user.id,lesson_unit_id:lessonUnitId,source_path:null,storage_backend:"google_drive",drive_uploaded_bytes:0,drive_file_name:fileName,original_file_name:originalFileName,title,caption,tags,audience_roles:["student","parent","teacher"],
+      user_id:user.id,lesson_unit_id:targetKind==="lesson"?lessonUnitId:null,target_kind:targetKind,counseling_topic_keys:targetKind==="counseling"?counselingTopicKeys:[],counseling_audience_roles:targetKind==="counseling"?counselingAudienceRoles:[],source_path:null,storage_backend:"google_drive",drive_uploaded_bytes:0,drive_file_name:fileName,original_file_name:originalFileName,title,caption,tags,audience_roles:["student","parent","teacher"],
       academic_levels:[1,2,3],content_kind:"lesson",scheduled_at:scheduledAt.toISOString(),status:"staging",
       total_bytes:totalBytes,uploaded_bytes:0,progress_percent:0,mime_type:mimeType
     }).select("id,drive_uploaded_bytes,drive_file_name").single();
@@ -585,6 +669,30 @@ Deno.serve(async (req: Request) => {
       return json({ error: "The image reached Google Drive but its secure archive record failed. The original Drive file was kept; contact an administrator to recover it before retrying." }, 500);
     }
     return json({ asset, already_archived: false }, 201);
+  }
+
+  if (action === "register_lesson_voice_asset") {
+    if(!staff)return json({error:"Only authorised lesson administrators can attach voice notes to lessons."},403);
+    const lessonUnitId=String(form.get("lesson_unit_id")??"").trim();
+    const driveFileId=String(form.get("drive_file_id")??"").trim();
+    const {data:voice,error:voiceError}=await admin.from("mc_chat_voice_drive_assets").select("drive_file_id,file_name,mime_type,size_bytes,owner_user_id").eq("drive_file_id",driveFileId).maybeSingle();
+    if(voiceError||!voice||voice.owner_user_id!==user.id)return json({error:"The private Google Drive voice note could not be verified as your upload."},404);
+    const {data:unit,error:unitError}=await admin.from("mc_lesson_units").select("id").eq("id",lessonUnitId).maybeSingle();
+    if(unitError||!unit)return json({error:"The target lesson unit could not be found."},404);
+    const {data:asset,error:saveError}=await admin.from("mc_lesson_unit_voice_assets").upsert({owner_user_id:user.id,lesson_unit_id:lessonUnitId,drive_file_id:voice.drive_file_id,file_name:voice.file_name,mime_type:voice.mime_type,size_bytes:voice.size_bytes},{onConflict:"drive_file_id"}).select("id,drive_file_id,file_name,mime_type,size_bytes").single();
+    if(saveError||!asset)return json({error:"The voice note reached Google Drive but its lesson attachment record could not be saved."},503);
+    return json({asset});
+  }
+
+  if (action === "get_lesson_voice_asset") {
+    if(!staff)return json({error:"Only authorised lesson administrators can retrieve lesson voice notes."},403);
+    const assetId=String(form.get("asset_id")??"").trim();
+    const {data:asset,error:assetError}=await admin.from("mc_lesson_unit_voice_assets").select("drive_file_id,mime_type,lesson_unit_id").eq("id",assetId).maybeSingle();
+    if(assetError||!asset)return json({error:"The lesson voice note could not be found."},404);
+    const token=await driveToken(admin);
+    const response=await fetch("https://www.googleapis.com/drive/v3/files/"+encodeURIComponent(asset.drive_file_id)+"?alt=media",{headers:{Authorization:"Bearer "+token}});
+    if(!response.ok||!response.body)return json({error:"Google Drive could not retrieve the lesson voice note."},502);
+    return new Response(response.body,{headers:{...corsHeaders,"Content-Type":asset.mime_type||"audio/webm","Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"}});
   }
 
   if (action === "upload_chat_voice") {

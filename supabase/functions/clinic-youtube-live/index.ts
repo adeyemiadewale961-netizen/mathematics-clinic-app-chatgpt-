@@ -189,6 +189,44 @@ Deno.serve(async(req:Request)=>{
       if(sessionUpdateError)throw new Error("YouTube scheduled the replay, but the Mathematics Clinic schedule could not be saved: "+sessionUpdateError.message);
       return json({ok:true,video_id:broadcastId,lesson_unit_id:recordingSession.lesson_unit_id,publish_at:updated.status?.publishAt||publishAt.toISOString(),privacy_status:updated.status?.privacyStatus||"private"});
     }
+    if(action==="link_completed_lesson"){
+      if(!((roleRows??[]).some((row:{role:string})=>String(row.role).toLowerCase()==="director")))return json({error:"Only the Global Director can link a completed live replay to a lesson."},403);
+      const broadcastId=String(body.broadcast_id||"").trim();
+      if(!broadcastId)return json({error:"Broadcast ID is required."},400);
+      const access=await getAccessToken();if(!access)return json({error:"Connect the official YouTube channel first."},409);
+      const {data:session,error:sessionError}=await admin.from("mc_youtube_live_sessions").select("lesson_unit_id,status,target_kind,counseling_topic_keys,audience,title").eq("broadcast_id",broadcastId).maybeSingle();
+      if(sessionError||!session)return json({error:"This YouTube live session could not be found."},404);
+      const broadcast=await youtubeFetch("liveBroadcasts?part=status&id="+encodeURIComponent(broadcastId),"GET",undefined,access.accessToken);
+      if(String(broadcast.items?.[0]?.status?.lifeCycleStatus||"")!=="complete")return json({error:"YouTube has not marked this broadcast complete. End the stream and try again."},409);
+      const replay=await youtubeFetch("videos?part=snippet,status,processingDetails&id="+encodeURIComponent(broadcastId),"GET",undefined,access.accessToken);
+      const video=replay.items?.[0];
+      if(!video?.id||video.processingDetails?.processingStatus!=="succeeded")return json({error:"YouTube is still processing the replay. Keep the local backup and retry later."},409);
+      if(session.target_kind==="counseling"){
+        const {data:existingVideo,error:existingError}=await admin.from("mc_lesson_videos").select("id").eq("youtube_video_id",broadcastId).maybeSingle();
+        if(existingError)throw existingError;
+        let counselingVideoId=existingVideo?.id;
+        if(!counselingVideoId){
+          const {data:newVideo,error:newVideoError}=await admin.from("mc_lesson_videos").insert({youtube_video_id:broadcastId,title:session.title,description:"Mathematics Clinic Counseling live video",created_by:user.id,updated_by:user.id,is_published:false}).select("id").single();
+          if(newVideoError||!newVideo)return json({error:"YouTube replay is verified, but the Counseling video record could not be saved."},503);
+          counselingVideoId=newVideo.id;
+        }
+        const roles=session.audience==="all"?["student","parent","teacher"]:[session.audience];
+        const rows=(session.counseling_topic_keys??[]).flatMap((topic_key:string)=>roles.map((audience_role:string)=>({video_id:counselingVideoId,topic_key,audience_role})));
+        if(rows.length){const {error:topicsError}=await admin.from("mc_counseling_video_topics").upsert(rows,{onConflict:"video_id,topic_key,audience_role"});if(topicsError)return json({error:"YouTube replay is verified, but the Counseling category links could not be saved."},503);}
+        const {error:updateError}=await admin.from("mc_youtube_live_sessions").update({status:"complete",updated_at:new Date().toISOString()}).eq("broadcast_id",broadcastId);
+        if(updateError)return json({error:"The Counseling video is linked, but the live-session status could not be updated."},503);
+        return json({ok:true,video_id:broadcastId,counseling_video_id:counselingVideoId,video_url:"https://www.youtube.com/watch?v="+broadcastId,processing_status:"succeeded"});
+      }
+      if(!session.lesson_unit_id)return json({error:"This live session is not linked to a lesson unit."},404);
+      const {data:unit,error:unitError}=await admin.from("mc_lesson_units").select("id,youtube_video_id").eq("id",session.lesson_unit_id).maybeSingle();
+      if(unitError||!unit)return json({error:"The target lesson unit could not be found."},404);
+      if(unit.youtube_video_id&&unit.youtube_video_id!==broadcastId)return json({error:"This lesson already has another video linked. Remove or replace it before linking this replay."},409);
+      const {error:linkError}=await admin.from("mc_lesson_units").update({youtube_video_id:broadcastId,video_url:"https://www.youtube.com/watch?v="+broadcastId}).eq("id",unit.id);
+      if(linkError)return json({error:"YouTube replay is verified, but the lesson link could not be saved."},503);
+      const {error:updateError}=await admin.from("mc_youtube_live_sessions").update({status:"complete",updated_at:new Date().toISOString()}).eq("broadcast_id",broadcastId);
+      if(updateError)return json({error:"The lesson is linked, but the live-session status could not be updated."},503);
+      return json({ok:true,video_id:broadcastId,lesson_unit_id:unit.id,video_url:"https://www.youtube.com/watch?v="+broadcastId,processing_status:"succeeded"});
+    }
     if(action==="connection"){
       const {data:connection}=await admin.from("mc_youtube_live_connection").select("google_email,channel_id,channel_title,updated_at").eq("singleton",true).maybeSingle();
       return json({connected:!!connection,connection:connection??null});
@@ -205,15 +243,23 @@ Deno.serve(async(req:Request)=>{
       if(!access)return json({error:"Connect the official YouTube channel first"},409);
       const description=String(body.description||"Mathematics Clinic live session.").slice(0,5000);
       const privacy=String(body.privacy_status||"unlisted");
+      const targetKind=String(body.target_kind||"lesson");
       const lessonUnitId=String(body.lesson_unit_id||"").trim();
+      const counselingTopicKeys=Array.isArray(body.counseling_topic_keys)?body.counseling_topic_keys.map((x:unknown)=>String(x).trim()).filter(Boolean):[];
       if(!["private","unlisted"].includes(privacy))return json({error:"OBS broadcasts must be Private or Unlisted."},400);
+      if(!["lesson","counseling"].includes(targetKind))return json({error:"Invalid live-video target."},400);
       const isDirector=(roleRows??[]).some((row:{role:string})=>String(row.role).toLowerCase()==="director");
       if(privacy==="private"&&!isDirector)return json({error:"Only the Global Director can create private lesson recordings."},403);
-      if(privacy==="private"&&!lessonUnitId)return json({error:"Choose the Introduction or numbered lesson this private OBS recording belongs to."},400);
-      if(lessonUnitId){
+      if(targetKind==="lesson"&&privacy==="private"&&!lessonUnitId)return json({error:"Choose the Introduction or numbered lesson this private OBS recording belongs to."},400);
+      if(targetKind==="lesson"&&lessonUnitId){
         const {data:targetUnit,error:targetError}=await admin.from("mc_lesson_units").select("id,youtube_video_id").eq("id",lessonUnitId).maybeSingle();
         if(targetError||!targetUnit)return json({error:"The selected lesson unit could not be found."},404);
         if(targetUnit.youtube_video_id)return json({error:"This lesson already has a YouTube video linked. Choose an empty lesson unit or remove the old link first."},409);
+      }
+      if(targetKind==="counseling"){
+        if(!counselingTopicKeys.length)return json({error:"Select at least one Counseling category for this live video."},400);
+        const {data:categories,error:categoryError}=await admin.from("mc_counseling_categories").select("category_key").in("category_key",counselingTopicKeys).eq("active",true);
+        if(categoryError)throw categoryError;if((categories??[]).length!==new Set(counselingTopicKeys).size)return json({error:"One or more Counseling categories are unavailable."},409);
       }
       const broadcast=await youtubeFetch("liveBroadcasts?part=snippet,status,contentDetails","POST",{
         snippet:{title,description,scheduledStartTime:scheduledDate.toISOString()},
@@ -233,11 +279,11 @@ Deno.serve(async(req:Request)=>{
       const {data:session,error:saveError}=await admin.from("mc_youtube_live_sessions").insert({
         broadcast_id:broadcastId,stream_id:streamId,audience,title,scheduled_at:scheduledDate.toISOString(),
         ingestion_address:String(ingestion.ingestionAddress),encrypted_stream_key:encrypted.ciphertext,encryption_iv:encrypted.iv,
-        lesson_unit_id:lessonUnitId||null,privacy_status:privacy,publish_at:null,
+        lesson_unit_id:targetKind==="lesson"?(lessonUnitId||null):null,target_kind:targetKind,counseling_topic_keys:targetKind==="counseling"?counselingTopicKeys:[],privacy_status:privacy,publish_at:null,
         status:"ready",created_by:user.id,
       }).select("id,broadcast_id,stream_id,audience,title,scheduled_at,ingestion_address,status,lesson_unit_id,privacy_status,publish_at").single();
       if(saveError||!session)throw new Error("The YouTube broadcast was created but its encrypted stream details could not be saved.");
-      if(privacy==="unlisted"){
+      if(privacy==="unlisted"&&targetKind==="lesson"){
         const {error:shareError}=await admin.from("mc_chat_live_broadcast").upsert({
           singleton:true,audience,youtube_video_id:broadcastId,title,scheduled_at:scheduledDate.toISOString(),is_live:false,updated_by:user.id,updated_at:new Date().toISOString(),
         },{onConflict:"audience"});

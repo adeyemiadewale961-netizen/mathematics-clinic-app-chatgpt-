@@ -121,8 +121,28 @@ Deno.serve(async(req:Request)=>{
       return json({ok:true,processed:true,job_id:job.id,progress_percent:Number(Math.min(99.99,offset/Number(job.total_bytes)*100).toFixed(2))});
     }
     if(job.thumbnail_path)await setThumbnail(admin,job.thumbnail_path,videoId,accessToken);
-    const {error:unitError}=await admin.from("mc_lesson_units").update({youtube_video_id:videoId,thumbnail_path:job.thumbnail_path||null,source_video_path:job.storage_backend==="google_drive"?null:job.source_path,title:job.title,caption:job.caption,audience_roles:job.audience_roles,academic_levels:job.academic_levels,content_kind:job.content_kind}).eq("id",job.lesson_unit_id);
-    if(unitError)throw new Error("YouTube upload finished, but linking the video to the lesson failed: "+unitError.message);
+    if(job.target_kind==="counseling"){
+      let counselingVideoId=job.counseling_video_id;
+      if(!counselingVideoId){
+        const {data:existingVideo,error:existingError}=await admin.from("mc_lesson_videos").select("id").eq("youtube_video_id",videoId).maybeSingle();
+        if(existingError)throw existingError;
+        if(existingVideo)counselingVideoId=existingVideo.id;
+        else{
+          const {data:newVideo,error:newVideoError}=await admin.from("mc_lesson_videos").insert({youtube_video_id:videoId,title:job.title,description:job.caption||"",created_by:job.user_id,updated_by:job.user_id,is_published:false}).select("id").single();
+          if(newVideoError||!newVideo)throw new Error("YouTube upload finished, but creating the Counseling video record failed: "+(newVideoError?.message||"No video record returned."));
+          counselingVideoId=newVideo.id;
+        }
+      }
+      const topics=Array.isArray(job.counseling_topic_keys)?job.counseling_topic_keys:[];
+      const roles=Array.isArray(job.counseling_audience_roles)&&job.counseling_audience_roles.length?job.counseling_audience_roles:["student","parent","teacher"];
+      const topicRows=topics.flatMap((topic_key:string)=>roles.map((audience_role:string)=>({video_id:counselingVideoId,topic_key,audience_role})));
+      if(topicRows.length){const {error:topicError}=await admin.from("mc_counseling_video_topics").upsert(topicRows,{onConflict:"video_id,topic_key,audience_role"});if(topicError)throw new Error("YouTube upload finished, but linking the Counseling categories failed: "+topicError.message);}
+      const {error:jobLinkError}=await admin.from("mc_lesson_video_upload_jobs").update({counseling_video_id:counselingVideoId}).eq("id",job.id);
+      if(jobLinkError)throw jobLinkError;
+    }else{
+      const {error:unitError}=await admin.from("mc_lesson_units").update({youtube_video_id:videoId,thumbnail_path:job.thumbnail_path||null,source_video_path:job.storage_backend==="google_drive"?null:job.source_path,title:job.title,caption:job.caption,audience_roles:job.audience_roles,academic_levels:job.academic_levels,content_kind:job.content_kind}).eq("id",job.lesson_unit_id);
+      if(unitError)throw new Error("YouTube upload finished, but linking the video to the lesson failed: "+unitError.message);
+    }
     const {error:doneError}=await admin.from("mc_lesson_video_upload_jobs").update({status:"completed",youtube_video_id:videoId,uploaded_bytes:job.total_bytes,progress_percent:100,completed_at:new Date().toISOString(),last_error:null,updated_at:new Date().toISOString()}).eq("id",job.id);
     if(doneError)throw doneError;
     // Only delete the temporary Drive copy after YouTube returned an ID,
@@ -142,8 +162,8 @@ Deno.serve(async(req:Request)=>{
     }
     await admin.from("mc_notifications").insert({
       user_id:job.user_id,category:"Notification",title:"Mathematics Clinic video upload complete",
-      body:"Your lesson video \""+job.title+"\" has finished uploading to YouTube.",
-      payload:{kind:"lesson_video_upload_complete",job_id:job.id,lesson_unit_id:job.lesson_unit_id,youtube_video_id:videoId},
+      body:(job.target_kind==="counseling"?"Your Counseling video \"":"Your lesson video \"")+job.title+"\" has finished uploading to YouTube.",
+      payload:{kind:job.target_kind==="counseling"?"counseling_video_upload_complete":"lesson_video_upload_complete",job_id:job.id,lesson_unit_id:job.lesson_unit_id,counseling_video_id:job.counseling_video_id,youtube_video_id:videoId},
       scheduled_for:new Date().toISOString(),is_important:true,idempotency_key:"lesson-video-upload:"+job.id+":completed"
     });
     return json({ok:true,processed:true,job_id:job.id,youtube_video_id:videoId,progress_percent:100});
@@ -155,11 +175,11 @@ Deno.serve(async(req:Request)=>{
       const expiredSession=/\((404|410)\)/.test(message);
       await admin.from("mc_lesson_video_upload_jobs").update({retry_count:retries,last_error:message,status:retries>=8?"failed":"uploading",...(expiredSession?{youtube_upload_url:null,uploaded_bytes:0,progress_percent:0,youtube_video_id:null}:{}),updated_at:new Date().toISOString()}).eq("id",activeJobId);
       if(retries>=8){
-        const {data:failedJob}=await admin.from("mc_lesson_video_upload_jobs").select("user_id,title,lesson_unit_id").eq("id",activeJobId).maybeSingle();
+        const {data:failedJob}=await admin.from("mc_lesson_video_upload_jobs").select("user_id,title,lesson_unit_id,target_kind,counseling_video_id").eq("id",activeJobId).maybeSingle();
         if(failedJob)await admin.from("mc_notifications").insert({
           user_id:failedJob.user_id,category:"Important",title:"Mathematics Clinic video upload needs attention",
-          body:"The scheduled upload for \""+failedJob.title+"\" could not finish. Open the lesson to review the error and retry.",
-          payload:{kind:"lesson_video_upload_failed",job_id:activeJobId,lesson_unit_id:failedJob.lesson_unit_id,error:message},
+          body:(failedJob.target_kind==="counseling"?"The scheduled Counseling upload for \"":"The scheduled lesson upload for \"")+failedJob.title+"\" could not finish. Open the video upload centre to review the error and retry.",
+          payload:{kind:failedJob.target_kind==="counseling"?"counseling_video_upload_failed":"lesson_video_upload_failed",job_id:activeJobId,lesson_unit_id:failedJob.lesson_unit_id,counseling_video_id:failedJob.counseling_video_id,error:message},
           scheduled_for:new Date().toISOString(),is_important:true,idempotency_key:"lesson-video-upload:"+activeJobId+":failed"
         });
       }

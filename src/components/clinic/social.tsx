@@ -1715,12 +1715,18 @@ type ClinicSecurityNotice = {
 export function NoticeScreen() {
   const push = useClinic((s) => s.push);
   const [announcements, setAnnouncements] = useState<Record<string, unknown>[]>([]);
+  const [uploadJobs,setUploadJobs]=useState<Array<{id:string;title:string;status:string;progress_percent:number;youtube_video_id:string|null;last_error:string|null;scheduled_at:string;drive_file_name:string|null;drive_uploaded_bytes:number;drive_file_id:string|null;total_bytes:number;original_file_name:string|null}>>([]);
+  const [uploadBusy,setUploadBusy]=useState(false);
+  const [uploadFilter,setUploadFilter]=useState<"pending"|"completed"|"failed">("pending");
+  const [resumeTarget,setResumeTarget]=useState("");
+  const [resumeFile,setResumeFile]=useState<File|null>(null);
+  const [uploadMessage,setUploadMessage]=useState("");
   const [announcementError, setAnnouncementError] = useState("");
   const [announcementLoading, setAnnouncementLoading] = useState(false);
   const [securityNotices, setSecurityNotices] = useState<ClinicSecurityNotice[]>([]);
   const [securityState, setSecurityState] = useState<"loading" | "ready" | "signed_out" | "error">("loading");
   const [securityError, setSecurityError] = useState("");
-  const [activeTab, setActiveTab] = useState<"all" | "competition" | "ttt" | "assignments" | "family" | "teacher" | "multiplication" | "learning" | "research" | "security" | "registration" | "student_advert_publishing" | "important" | "other">("all");
+  const [activeTab, setActiveTab] = useState<"all" | "uploads" | "competition" | "ttt" | "assignments" | "family" | "teacher" | "multiplication" | "learning" | "research" | "security" | "registration" | "student_advert_publishing" | "important" | "other">("all");
   const [selected, setSelected] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const holdTimer = useRef<number | null>(null);
@@ -1736,6 +1742,22 @@ export function NoticeScreen() {
     return () => window.removeEventListener("mc-notifications-back-request", onBack);
   }, [selected.length]);
 
+  const loadUploadJobs=useCallback(async()=>{if(!supabase)return;const {data,error}=await supabase.from("mc_lesson_video_upload_jobs").select("id,title,status,progress_percent,youtube_video_id,last_error,scheduled_at,drive_file_name,drive_uploaded_bytes,drive_file_id,total_bytes,original_file_name").order("created_at",{ascending:false}).limit(50);if(!error)setUploadJobs((data??[]) as typeof uploadJobs);},[]);
+
+  const resumeLessonUpload=async(job:typeof uploadJobs[number])=>{
+    if(!supabase||!resumeFile||resumeTarget!==job.id)return;
+    if(resumeFile.name!==job.original_file_name||resumeFile.size!==Number(job.total_bytes)){setUploadMessage("Choose the exact original file name and size to resume safely.");return;}
+    setUploadBusy(true);setUploadMessage("");
+    try{
+      let offset=Number(job.drive_uploaded_bytes)||0;const chunkSize=4*1024*1024;
+      while(offset<resumeFile.size){
+        const chunk=resumeFile.slice(offset,Math.min(offset+chunkSize,resumeFile.size));const form=new FormData();form.set("action","upload_lesson_video_chunk");form.set("job_id",job.id);form.set("offset",String(offset));form.set("total",String(resumeFile.size));form.set("file",chunk,resumeFile.name);
+        const {data,error}=await supabase.functions.invoke("clinic-drive-media",{body:form});if(error)throw error;if(data?.error){if(Number.isSafeInteger(data.next_offset))offset=Number(data.next_offset);throw new Error(String(data.error));}offset=Number(data?.next_offset??resumeFile.size);
+      }
+      setUploadMessage("Drive upload resumed and staged. The scheduled YouTube worker will continue automatically.");setResumeFile(null);setResumeTarget("");await loadUploadJobs();
+    }catch(e){setUploadMessage(e instanceof Error?e.message:"The Drive upload could not resume. Keep the original file and try again.");await loadUploadJobs();}
+    finally{setUploadBusy(false);}
+  };
   const loadAnnouncements = useCallback(async () => {
     setAnnouncementLoading(true);
     try {
@@ -1762,10 +1784,10 @@ export function NoticeScreen() {
   }, []);
 
   useEffect(() => {
-    void loadAnnouncements(); void loadSecurityNotices();
-    const refresh = window.setInterval(() => { void loadAnnouncements(); void loadSecurityNotices(); }, 30000);
+    void loadAnnouncements(); void loadSecurityNotices(); void loadUploadJobs();
+    const refresh = window.setInterval(() => { void loadAnnouncements(); void loadSecurityNotices(); void loadUploadJobs(); }, 30000);
     return () => { window.clearInterval(refresh); if (holdTimer.current !== null) window.clearTimeout(holdTimer.current); };
-  }, [loadAnnouncements, loadSecurityNotices]);
+  }, [loadAnnouncements, loadSecurityNotices, loadUploadJobs]);
 
   const classify = (notice: Record<string, unknown>) => {
     const category = String(notice.category ?? "").toLowerCase().replace(/[\\s-]+/g, "_");
@@ -1804,13 +1826,15 @@ export function NoticeScreen() {
   ].sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
 
   const tabs = [
-    { id: "all", label: "General" }, { id: "important", label: "Important" }, { id: "competition", label: "Competition" }, { id: "ttt", label: "TTT / Timetable" },
+    { id: "all", label: "General" }, { id: "uploads", label: "Uploads" }, { id: "important", label: "Important" }, { id: "competition", label: "Competition" }, { id: "ttt", label: "TTT / Timetable" },
     { id: "assignments", label: "Assignments" }, { id: "family", label: "Parent & Family" }, { id: "teacher", label: "Teacher / Mentee" },
     { id: "multiplication", label: "Multiplication" }, { id: "learning", label: "Learning" }, { id: "research", label: "Research" },
     { id: "security", label: "Security" }, { id: "registration", label: "Registration" }, { id: "student_advert_publishing", label: "Student Advert Publishing" }, { id: "other", label: "Other" },
   ] as const;
-  const filtered = activeTab === "all" ? inbox : activeTab === "important" ? inbox.filter((item) => item.important) : inbox.filter((item) => item.group === activeTab);
+  const filtered = activeTab === "uploads" ? [] : activeTab === "all" ? inbox : activeTab === "important" ? inbox.filter((item) => item.important) : inbox.filter((item) => item.group === activeTab);
   const unread = inbox.filter((item) => !item.read_at).length;
+  const uploadCounts={pending:uploadJobs.filter(job=>["queued","uploading","staging"].includes(job.status)).length,completed:uploadJobs.filter(job=>job.status==="completed").length,failed:uploadJobs.filter(job=>job.status==="failed").length};
+  const visibleUploadJobs=uploadJobs.filter(job=>uploadFilter==="pending"?["queued","uploading","staging"].includes(job.status):job.status===uploadFilter);
   const keyOf = (item: { source: string; id: string }) => item.source + ":" + item.id;
   const selectedItems = inbox.filter((item) => selected.includes(keyOf(item)));
   const allFilteredSelected = filtered.length > 0 && filtered.every((item) => selected.includes(keyOf(item)));
@@ -1851,18 +1875,19 @@ export function NoticeScreen() {
         <div><div className="flex items-center gap-2"><h2 className="font-display text-3xl text-navy">Notifications</h2>{unread > 0 ? <span className="inline-flex min-w-7 items-center justify-center rounded-full bg-red-600 px-2 py-1 text-xs font-extrabold text-white">{unread > 99 ? "99+" : unread}</span> : null}</div><p className="mt-1 text-xs text-muted">{unread ? `${unread} unread notification${unread === 1 ? "" : "s"}` : "You are all caught up."}</p></div>
         <div className="flex items-center gap-2">
           
-          <Btn tone="ghost" onClick={() => { void loadAnnouncements(); void loadSecurityNotices(); }} disabled={announcementLoading || securityState === "loading"} aria-label="Refresh notifications"><RefreshCw size={16} className={announcementLoading || securityState === "loading" ? "animate-spin" : ""} /></Btn>
+          <Btn tone="ghost" onClick={() => { void loadAnnouncements(); void loadSecurityNotices(); void loadUploadJobs(); }} disabled={announcementLoading || securityState === "loading"} aria-label="Refresh notifications"><RefreshCw size={16} className={announcementLoading || securityState === "loading" ? "animate-spin" : ""} /></Btn>
         </div>
       </div>
       {announcementError ? <p role="alert" className="text-sm text-miss">{announcementError}</p> : null}
       {securityState === "error" ? <p role="alert" className="text-sm text-miss">{securityError}</p> : null}
       <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1" role="tablist" aria-label="Notification categories">
         {tabs.map((tab) => {
-          const count = tab.id === "all" ? inbox.length : tab.id === "important" ? inbox.filter((item) => item.important).length : inbox.filter((item) => item.group === tab.id).length;
+          const count = tab.id === "uploads" ? uploadJobs.length : tab.id === "all" ? inbox.length : tab.id === "important" ? inbox.filter((item) => item.important).length : inbox.filter((item) => item.group === tab.id).length;
           return <button key={tab.id} type="button" role="tab" aria-selected={activeTab === tab.id} onClick={() => { setActiveTab(tab.id); setSelected([]); }}
             className={`shrink-0 rounded-full border px-3 py-2 text-xs font-bold ${activeTab === tab.id ? "border-navy bg-navy text-white" : "border-line bg-card text-ink"}`}>{tab.label} <span className="ml-1 opacity-75">{count}</span></button>;
         })}
       </div>
+      {activeTab==="uploads"?<section className="space-y-3 rounded-2xl border border-line bg-card p-3"><div className="grid grid-cols-3 gap-2"><div className="rounded-lg bg-mist p-2 text-center"><b className="block text-lg">{uploadCounts.pending}</b><span className="text-[10px]">Pending</span></div><div className="rounded-lg bg-mist p-2 text-center"><b className="block text-lg">{uploadCounts.completed}</b><span className="text-[10px]">Successful</span></div><div className="rounded-lg bg-mist p-2 text-center"><b className="block text-lg">{uploadCounts.failed}</b><span className="text-[10px]">Failed</span></div></div><div className="grid grid-cols-3 gap-1">{([{value:"pending",label:"Pending"},{value:"completed",label:"Successful"},{value:"failed",label:"Failed"}] as const).map(tab=><button key={tab.value} type="button" onClick={()=>setUploadFilter(tab.value)} className={"rounded-lg border p-2 text-xs font-semibold "+(uploadFilter===tab.value?"border-clinic bg-clinic/10":"border-line")}>{tab.label} ({uploadCounts[tab.value]})</button>)}</div><div className="flex justify-end"><Btn tone="ghost" disabled={uploadBusy} onClick={()=>void loadUploadJobs()}>Refresh uploads</Btn></div>{visibleUploadJobs.map(job=><div key={job.id} className="rounded-xl border border-line p-3"><div className="flex items-center justify-between gap-2"><b className="text-sm">{job.title}</b><span className="text-xs font-semibold uppercase">{job.status}</span></div><p className="mt-1 text-xs text-muted">{job.progress_percent}% · {job.youtube_video_id?"YouTube video verified":job.last_error||job.drive_file_name||"Waiting for scheduled worker"}</p>{job.status==="staging"?<div className="mt-2 space-y-2"><input className="block w-full text-xs" type="file" accept="video/mp4,video/webm,video/quicktime" onChange={e=>{setResumeTarget(job.id);setResumeFile(e.target.files?.[0]??null);}}/><Btn className="w-full" tone="ghost" disabled={uploadBusy||!resumeFile||resumeTarget!==job.id} onClick={()=>void resumeLessonUpload(job)}>Resume Drive upload</Btn></div>:null}{job.status==="failed"&&job.drive_file_id?<Btn className="mt-2" tone="ghost" disabled={uploadBusy} onClick={async()=>{setUploadBusy(true);setUploadMessage("");try{const form=new FormData();form.set("action","retry_lesson_video_youtube_upload");form.set("job_id",job.id);const {data,error}=await supabase!.functions.invoke("clinic-drive-media",{body:form});if(error)throw error;if(data?.error)throw new Error(String(data.error));setUploadMessage("Retry queued for "+job.title);await loadUploadJobs();}catch(e){setUploadMessage(e instanceof Error?e.message:"Retry failed.");}finally{setUploadBusy(false);}}}>Retry from Google Drive</Btn>:null}{["queued","uploading"].includes(job.status)?<p className="mt-2 text-[11px] text-muted">The scheduled YouTube worker continues this upload automatically.</p>:null}</div>)}{!visibleUploadJobs.length?<p className="text-sm text-muted">No {uploadFilter==="pending"?"pending":uploadFilter==="completed"?"successful":"failed"} uploads.</p>:null}{uploadMessage?<p role="status" className="text-xs text-muted">{uploadMessage}</p>:null}</section>:null}
       {filtered.length > 0 ? <div className="sticky top-0 z-10 flex flex-wrap items-center gap-2 rounded-xl border border-line bg-card p-2 shadow-sm">
         <span className="mr-auto text-xs font-bold">{selected.length ? `${selected.length} selected` : "Hold a notification to select it"}</span>
         <Btn tone="ghost" disabled={busy} onClick={() => setSelected(allFilteredSelected ? [] : Array.from(new Set([...selected, ...filtered.map(keyOf)])))}>{allFilteredSelected ? "Unselect all" : "Select all"}</Btn>
@@ -2602,9 +2627,13 @@ export function AssocScreen({ id }: { id: string }) {
   };
   const shareSelectedMessages = async () => {
     const selected = messages.filter((item) => selectedMessageIds.includes(item.id));
-    const body = selected.map((item) => item.body?.trim()).filter(Boolean).join("\\n\\n");
+    const body = selected.map((item) => item.body?.trim()).filter(Boolean).join("\
+\
+");
     if (!body) { setError("The selected messages do not contain shareable text."); return; }
-    const shareText = body + "\\n\\nMathematics Clinic: https://adeyemiadewale961-netizen.github.io/mathematics-clinic-app-chatgpt-/";
+    const shareText = body + "\
+\
+Mathematics Clinic: https://adeyemiadewale961-netizen.github.io/mathematics-clinic-app-chatgpt-/";
     try {
       if (navigator.share) await navigator.share({ title: "Mathematics Clinic messages", text: shareText });
       else { await navigator.clipboard.writeText(shareText); setError("Share options are unavailable on this device; the selected text and app link were copied."); }
