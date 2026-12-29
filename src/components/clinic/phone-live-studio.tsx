@@ -140,6 +140,7 @@ export function PhoneLiveStudio({ isDirector = false, teacherMode = false, lesso
   const bandGainsRef = useRef<GainNode[]>([]);
   const recorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
+  const pendingChunkWritesRef=useRef<Promise<void>[]>([]);
   const channelRef = useRef<ReturnType<NonNullable<typeof supabase>["channel"]> | null>(null);
   const liveChannelRef = useRef<ReturnType<NonNullable<typeof supabase>["channel"]> | null>(null);
   const livePeersRef = useRef<Map<string, RTCPeerConnection>>(new Map());
@@ -151,6 +152,7 @@ export function PhoneLiveStudio({ isDirector = false, teacherMode = false, lesso
   useEffect(()=>{lessonOverlayRef.current={topicTitle,subtopicTitle,questions:lessonQuestions};},[topicTitle,subtopicTitle,lessonQuestions]);
   useEffect(()=>{
     let active=true;
+    recordingKeyRef.current="mc-recording-"+(lessonUnitId||"studio");
     void readRecordingChunks(recordingKeyRef.current).then(chunks=>{
       if(active&&chunks.length){setRecordingRecoveryReady(true);setNotice("A previous interrupted recording was recovered from this phone. Download it or save it to the lesson.");}
     }).catch(()=>undefined);
@@ -667,10 +669,12 @@ export function PhoneLiveStudio({ isDirector = false, teacherMode = false, lesso
     const mime=["video/webm;codecs=vp9,opus","video/webm;codecs=vp8,opus","video/webm"].find(t=>MediaRecorder.isTypeSupported(t));
     const recorder=new MediaRecorder(finalStream,mime?{mimeType:mime}:undefined);
     chunksRef.current=[];
+    pendingChunkWritesRef.current=[];
     void clearRecordingChunks(recordingKeyRef.current).catch(()=>undefined);
     let chunkIndex=0;
-    recorder.ondataavailable=e=>{if(e.data.size){chunksRef.current.push(e.data);void saveRecordingChunk(recordingKeyRef.current,chunkIndex++,e.data).catch(()=>setNotice("Phone storage could not preserve a recording segment. Keep the studio open and save the video soon."));}};
+    recorder.ondataavailable=e=>{if(e.data.size){chunksRef.current.push(e.data);const write=saveRecordingChunk(recordingKeyRef.current,chunkIndex++,e.data);pendingChunkWritesRef.current.push(write);void write.catch(()=>setNotice("Phone storage could not preserve a recording segment. Keep the studio open and save the video soon."));}};
     recorder.onstop=async()=>{
+      await Promise.allSettled(pendingChunkWritesRef.current);
       const persisted=await readRecordingChunks(recordingKeyRef.current).catch(()=>[]);
       const blob=new Blob(persisted.length?persisted:chunksRef.current,{type:recorder.mimeType||"video/webm"});
       const url=URL.createObjectURL(blob);setRecordingUrl(old=>{if(old)URL.revokeObjectURL(old);return url;});
@@ -707,7 +711,7 @@ export function PhoneLiveStudio({ isDirector = false, teacherMode = false, lesso
         navigator.mediaSession.setActionHandler("pause",()=>{if(recorderRef.current?.state==="recording"){recorderRef.current.pause();setRecordingPaused(true);}});
         navigator.mediaSession.setActionHandler("play",()=>{if(recorderRef.current?.state==="paused"&&!micTrack?.muted){recorderRef.current.resume();setRecordingPaused(false);}});
         navigator.mediaSession.setActionHandler("stop",()=>{if(recorderRef.current&&recorderRef.current.state!=="inactive"){recorderRef.current.stop();setRecording(false);setRecordingPaused(false);}});
-        navigator.mediaSession.setActionHandler("togglemicrophone" as MediaSessionAction,()=>{setState(current=>({...current,micMuted:!current.micMuted}));});
+        navigator.mediaSession.setActionHandler("togglemicrophone" as unknown as MediaSessionAction,()=>{setState(current=>({...current,micMuted:!current.micMuted}));});
       }catch{/* Media keys are optional and device-dependent. */}
     }
   };
