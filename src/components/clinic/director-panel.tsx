@@ -52,7 +52,7 @@ function TutorialSafetyReports(){
   if(invokeError||data?.ok!==true)throw new Error(data?.error||invokeError?.message||"Safety reports could not be loaded.");
   setReports(Array.isArray(data.reports)?data.reports:[]);
  },[]);
- useEffect(()=>{let active=true;setLoading(true);void refresh().catch(e=>{if(active)setError(e instanceof Error?e.message:"Safety reports could not be loaded.");}).finally(()=>{if(active)setLoading(false);});return()=>{active=false;};},[refresh]);
+ useEffect(()=>{let active=true;void refresh().catch(e=>{if(active)setError(e instanceof Error?e.message:"Safety reports could not be loaded.");}).finally(()=>{if(active)setLoading(false);});return()=>{active=false;};},[refresh]);
  const review=async(reportId:string,status:string)=>{
   if(!supabase)return;
   setBusy(reportId);setError("");
