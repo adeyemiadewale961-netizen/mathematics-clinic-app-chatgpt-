@@ -2,12 +2,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/lib/auth/supabase-client";
 import { Btn, Card } from "@/components/clinic/chrome";
 import { LessonQuestionBankLinks } from "@/components/clinic/lesson-question-bank-links";
-import { uploadClinicChatVoice } from "@/lib/clinic/backend-auth";
+import { uploadClinicChatVoice, registerLessonVoiceAsset, loadLessonVoiceAsset } from "@/lib/clinic/backend-auth";
 import { LessonYoutubeLiveSession } from "@/components/clinic/lesson-youtube-live-session";
 
 type Topic={id:string;title:string;parent_topic_id:string|null;sort_order:number};
 type Unit={id:string;topic_id:string;unit_type:"introduction"|"lesson";lesson_number:number|null;title:string;youtube_video_id:string|null;video_url:string|null;caption:string;classwork_title:string|null;classwork_content:string|null;is_published:boolean;content_blocks:Block[]|null};
-type Block={id:string;kind:"text"|"voice";title:string;text?:string;drive_file_id?:string;file_name?:string;duration_seconds?:number};
+type Block={id:string;kind:"text"|"voice";title:string;text?:string;drive_file_id?:string;asset_id?:string;file_name?:string;duration_seconds?:number};
 const makeId=()=>crypto.randomUUID();
 const field="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-3 py-2 text-sm";
 const displayName=(unit:Unit)=>unit.unit_type==="introduction"?"Introduction":"Lesson "+unit.lesson_number;
@@ -28,6 +28,8 @@ export function DirectorLessonUnitStudio({topics}:{topics:Topic[]}){
  const chunks=useRef<Blob[]>([]);
  const [aiSuggestion,setAiSuggestion]=useState("");
  const [aiBusy,setAiBusy]=useState(false);
+ const [voiceUrls,setVoiceUrls]=useState<Record<string,string>>({});
+ const voiceUrlsRef=useRef<Record<string,string>>({});
  const autoCaptionRef=useRef("");
  const children=useMemo(()=>topics.filter(t=>t.parent_topic_id!==null),[topics]);
  const reload=async(id=subtopicId)=>{
@@ -89,7 +91,8 @@ export function DirectorLessonUnitStudio({topics}:{topics:Topic[]}){
      const blob=new Blob(chunks.current,{type:media.mimeType||"audio/webm"});
      if(!blob.size)throw new Error("The voice note is empty.");
      const saved=await uploadClinicChatVoice(blob);
-     const block:Block={id:makeId(),kind:"voice",title:"Teacher voice note",drive_file_id:saved.drive_file_id,file_name:saved.file_name,duration_seconds:Math.max(1,Math.round(blob.size/16000))};
+     const asset=await registerLessonVoiceAsset(unit?.id??"",saved.drive_file_id);
+     const block:Block={id:makeId(),kind:"voice",title:"Teacher voice note",drive_file_id:saved.drive_file_id,asset_id:asset.id,file_name:saved.file_name,duration_seconds:Math.max(1,Math.round(blob.size/16000))};
      setUnit(current=>current?({...current,content_blocks:[...(current.content_blocks??[]),block]}):current);
      setNotice("Voice note saved privately to Google Drive. Save the lesson to attach it to this unit.");
     }catch(e){setError(e instanceof Error?e.message:"Voice note upload failed.");}
@@ -99,6 +102,13 @@ export function DirectorLessonUnitStudio({topics}:{topics:Topic[]}){
   }catch(e){setError(e instanceof Error?e.message:"Microphone permission was not granted.");}
  };
  const stopVoice=()=>{if(recorder.current&&recorder.current.state!=="inactive")recorder.current.stop();};
+ const playVoice=async(block:Block)=>{
+  if(voiceUrls[block.id])return;
+  if(!block.asset_id){setError("This voice note has no secure lesson playback reference. Re-record it and save the lesson.");return;}
+  try{const url=await loadLessonVoiceAsset(block.asset_id);voiceUrlsRef.current[block.id]=url;setVoiceUrls(current=>({...current,[block.id]:url}));}
+  catch(e){setError(e instanceof Error?e.message:"The lesson voice note could not be loaded.");}
+ };
+ useEffect(()=>()=>{Object.values(voiceUrlsRef.current).forEach(url=>URL.revokeObjectURL(url));},[]);
  const suggestCaption=async()=>{
   if(!unit||!supabase)return;
   const topic=topics.find(t=>t.id===subtopicId);const parent=topics.find(t=>t.id===topic?.parent_topic_id);
@@ -130,7 +140,7 @@ export function DirectorLessonUnitStudio({topics}:{topics:Topic[]}){
    <LessonQuestionBankLinks lessonUnitId={unit.id} topicTitle={topics.find(t=>t.id===topics.find(s=>s.id===unit.topic_id)?.parent_topic_id)?.title??""} subtopicTitle={topics.find(t=>t.id===unit.topic_id)?.title??""} onSelectedQuestionsChange={onQuestionsChange} canEdit={true} canUnlockSolutions={false}/>
    <section className="rounded-xl border border-line p-3"><b>Classwork / assignment</b><input className={field} value={unit.classwork_title??""} onChange={e=>patch({classwork_title:e.target.value})} placeholder="Classwork title"/><textarea className={field} rows={4} value={unit.classwork_content??""} onChange={e=>patch({classwork_content:e.target.value})} placeholder="Write instructions or assignment content…"/></section>
    <section className="rounded-xl border border-line p-3"><div className="flex items-center justify-between"><b>Lesson sequence</b><Btn tone="ghost" onClick={addText}>＋ Add text block</Btn></div><div className="mt-2 flex flex-wrap gap-2"><Btn tone="ghost" disabled={recording||recordingBusy} onClick={()=>void startVoice()}>● Record voice note</Btn>{recording?<Btn tone="miss" onClick={stopVoice}>Stop recording</Btn>:null}{recordingBusy?<span className="text-xs text-muted">Saving voice note to Drive…</span>:null}</div>
-    {(unit.content_blocks??[]).map((block,index)=><div key={block.id} className="mt-2 rounded-lg border border-line p-2"><div className="flex items-center justify-between"><b className="text-sm">{index+1}. {block.title}</b><div className="flex gap-1"><Btn tone="ghost" disabled={index===0} onClick={()=>reorder(index,-1)}>↑</Btn><Btn tone="ghost" disabled={index===(unit.content_blocks?.length??0)-1} onClick={()=>reorder(index,1)}>↓</Btn><Btn tone="miss" onClick={()=>patch({content_blocks:(unit.content_blocks??[]).filter(x=>x.id!==block.id)})}>Remove</Btn></div></div>{block.kind==="text"?<textarea className={field} rows={3} value={block.text??""} onChange={e=>patch({content_blocks:(unit.content_blocks??[]).map(x=>x.id===block.id?({...x,text:e.target.value}):x)})}/>:<p className="text-xs text-muted">Saved in Google Drive: {block.file_name} · {block.duration_seconds??0}s · Drive ID {block.drive_file_id}</p>}</div>)}
+    {(unit.content_blocks??[]).map((block,index)=><div key={block.id} className="mt-2 rounded-lg border border-line p-2"><div className="flex items-center justify-between"><b className="text-sm">{index+1}. {block.title}</b><div className="flex gap-1"><Btn tone="ghost" disabled={index===0} onClick={()=>reorder(index,-1)}>↑</Btn><Btn tone="ghost" disabled={index===(unit.content_blocks?.length??0)-1} onClick={()=>reorder(index,1)}>↓</Btn><Btn tone="miss" onClick={()=>patch({content_blocks:(unit.content_blocks??[]).filter(x=>x.id!==block.id)})}>Remove</Btn></div></div>{block.kind==="text"?<textarea className={field} rows={3} value={block.text??""} onChange={e=>patch({content_blocks:(unit.content_blocks??[]).map(x=>x.id===block.id?({...x,text:e.target.value}):x)})}/>:<p className="text-xs text-muted">Saved privately in Google Drive: {block.file_name} · {block.duration_seconds??0}s</p><div className="mt-2">{voiceUrls[block.id]?<audio controls className="w-full" src={voiceUrls[block.id]}/>:<Btn tone="ghost" onClick={()=>void playVoice(block)}>Load and play voice note</Btn>}</div>}</div>)}
    </section>
    <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={unit.is_published} onChange={e=>patch({is_published:e.target.checked})}/> Publish this lesson</label>
    <Btn className="w-full" disabled={saving||!unit.title.trim()} onClick={()=>void save()}>{saving?"Saving lesson…":"Save lesson changes"}</Btn>
