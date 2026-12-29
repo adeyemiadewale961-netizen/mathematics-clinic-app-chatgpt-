@@ -1243,6 +1243,7 @@ export function ProfileScreen() {
     country: me?.country ?? "",
     birthYear: me?.age ? String(new Date().getFullYear() - me.age) : "",
   });
+  const [teacherStage, setTeacherStage] = useState(1);
   const [detailsBusy, setDetailsBusy] = useState(false);
   const [detailsMessage, setDetailsMessage] = useState("");
   const [detailsError, setDetailsError] = useState("");
@@ -1288,6 +1289,7 @@ export function ProfileScreen() {
 
   useEffect(() => {
     if (!me) return;
+    if (me.role === "teacher" && supabase) void supabase.rpc("mc_teacher_stage").then(({ data, error }) => { if (!error) setTeacherStage(Number(data ?? 1)); });
     setRecoveryEmail(me.email ?? "");
     if (supabase) void supabase.functions.invoke("clinic-email-security",{body:{action:"email_status"}}).then(({data,error})=>{
       if(!error&&data?.ok){
@@ -1435,7 +1437,7 @@ export function ProfileScreen() {
               <img src={me.photo} alt="" className="size-20 shrink-0 rounded-full border border-line object-cover" />
               <div className="min-w-0">
                 <h3 className="break-words text-lg font-bold">{me.fullName}</h3>
-                <p className="text-sm text-muted">{compactId(me.id)} · Level {me.level} · {me.role}</p>
+                <p className="text-sm text-muted">{compactId(me.id)} · {me.role === "teacher" ? `Teacher (Stage ${teacherStage})` : me.role}</p>
                 <p className="break-all text-xs text-muted">{me.email}</p>
               </div>
             </div>
