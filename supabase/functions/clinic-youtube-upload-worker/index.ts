@@ -135,11 +135,13 @@ Deno.serve(async(req:Request)=>{
     if(job.storage_backend==="google_drive"&&job.drive_file_id){
       const driveAccess=await refreshDriveToken(admin);
       const check=await fetch("https://www.googleapis.com/drive/v3/files/"+encodeURIComponent(String(job.drive_file_id))+"?fields=id,trashed,size",{headers:{Authorization:"Bearer "+driveAccess}});
-      if(!check.ok)throw new Error("YouTube upload is complete, but the temporary Drive copy could not be verified for safe cleanup.");
-      const driveFile=await check.json().catch(()=>({}));
-      if(driveFile.id!==job.drive_file_id||driveFile.trashed===true||Number(driveFile.size)!==Number(job.total_bytes))throw new Error("YouTube upload is complete, but the temporary Drive copy did not pass the cleanup verification. It has been retained.");
-      const removed=await fetch("https://www.googleapis.com/drive/v3/files/"+encodeURIComponent(String(job.drive_file_id)),{method:"DELETE",headers:{Authorization:"Bearer "+driveAccess}});
-      if(!removed.ok&&removed.status!==404)throw new Error("YouTube upload is complete; temporary Drive cleanup failed and will be retried.");
+      if(check.status!==404){
+        if(!check.ok)throw new Error("YouTube upload is complete, but the temporary Drive copy could not be verified for safe cleanup.");
+        const driveFile=await check.json().catch(()=>({}));
+        if(driveFile.id!==job.drive_file_id||driveFile.trashed===true||Number(driveFile.size)!==Number(job.total_bytes))throw new Error("YouTube upload is complete, but the temporary Drive copy did not pass the cleanup verification. It has been retained.");
+        const removed=await fetch("https://www.googleapis.com/drive/v3/files/"+encodeURIComponent(String(job.drive_file_id)),{method:"DELETE",headers:{Authorization:"Bearer "+driveAccess}});
+        if(!removed.ok&&removed.status!==404)throw new Error("YouTube upload is complete; temporary Drive cleanup failed and will be retried.");
+      }
       await admin.from("mc_lesson_video_upload_jobs").update({drive_deleted_at:new Date().toISOString(),updated_at:new Date().toISOString()}).eq("id",job.id).eq("status","completed");
     }
     await admin.from("mc_notifications").insert({
