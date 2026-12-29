@@ -105,6 +105,12 @@ Deno.serve(async(req:Request)=>{
     if(unitError)throw new Error("YouTube upload finished, but linking the video to the lesson failed: "+unitError.message);
     const {error:doneError}=await admin.from("mc_lesson_video_upload_jobs").update({status:"completed",youtube_video_id:videoId,uploaded_bytes:job.total_bytes,progress_percent:100,completed_at:new Date().toISOString(),last_error:null,updated_at:new Date().toISOString()}).eq("id",job.id);
     if(doneError)throw doneError;
+    await admin.from("mc_notifications").insert({
+      user_id:job.user_id,category:"Notification",title:"Mathematics Clinic video upload complete",
+      body:"Your lesson video \""+job.title+"\" has finished uploading to YouTube.",
+      payload:{kind:"lesson_video_upload_complete",job_id:job.id,lesson_unit_id:job.lesson_unit_id,youtube_video_id:videoId},
+      scheduled_for:new Date().toISOString(),is_important:true,idempotency_key:"lesson-video-upload:"+job.id+":completed"
+    });
     return json({ok:true,processed:true,job_id:job.id,youtube_video_id:videoId,progress_percent:100});
   }catch(error){
     const message=error instanceof Error?error.message:"Scheduled YouTube upload failed.";
@@ -112,6 +118,15 @@ Deno.serve(async(req:Request)=>{
       const {data:current}=await admin.from("mc_lesson_video_upload_jobs").select("retry_count").eq("id",activeJobId).maybeSingle();
       const retries=(Number(current?.retry_count)||0)+1;
       await admin.from("mc_lesson_video_upload_jobs").update({retry_count:retries,last_error:message,status:retries>=8?"failed":"uploading",updated_at:new Date().toISOString()}).eq("id",activeJobId);
+      if(retries>=8){
+        const {data:failedJob}=await admin.from("mc_lesson_video_upload_jobs").select("user_id,title,lesson_unit_id").eq("id",activeJobId).maybeSingle();
+        if(failedJob)await admin.from("mc_notifications").insert({
+          user_id:failedJob.user_id,category:"Important",title:"Mathematics Clinic video upload needs attention",
+          body:"The scheduled upload for \""+failedJob.title+"\" could not finish. Open the lesson to review the error and retry.",
+          payload:{kind:"lesson_video_upload_failed",job_id:activeJobId,lesson_unit_id:failedJob.lesson_unit_id,error:message},
+          scheduled_for:new Date().toISOString(),is_important:true,idempotency_key:"lesson-video-upload:"+activeJobId+":failed"
+        });
+      }
     }
     return json({ok:false,error:message},500);
   }
