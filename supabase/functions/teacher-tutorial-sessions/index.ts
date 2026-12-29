@@ -530,7 +530,7 @@ Deno.serve(async (req: Request) => {
     }
 
     if (action === "invite_students") {
-      const teacher = await teacherContext();
+      await teacherContext();
       const sessionId = clean(body.session_id, 64);
       const identifiers = Array.isArray(body.student_identifiers) ? [...new Set(body.student_identifiers.map((x) => clean(x, 40)).filter(Boolean))] : [];
       if (!identifiers.length || identifiers.length > 100) return json({ error: "Enter 1–100 student MCS IDs or registered phone numbers." }, 400);
