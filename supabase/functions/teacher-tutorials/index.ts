@@ -34,12 +34,10 @@ Deno.serve(async (req: Request) => {
       .select("clinic_id,account_role,account_status,full_name").eq("clinic_id", identity.clinic_id).maybeSingle();
     if (accountError) throw accountError;
     if (!account || account.account_role !== "teacher" || account.account_status !== "active") throw new Error("An active teacher account is required.");
-    const { data: profile, error: profileError } = await admin.from("mc_teacher_profiles")
-      .select("status,approved_teaching_level").eq("user_id", user.id).maybeSingle();
-    if (profileError) throw profileError;
-    if (profile?.status !== "approved") throw new Error("Only Director-approved teachers can schedule tutorials.");
-    if (![1,2,3].includes(Number(profile.approved_teaching_level))) throw new Error("The Director must confirm your single approved teaching level before you can schedule tutorials.");
-    return { clinicId: identity.clinic_id as string, fullName: String(account.full_name ?? "Mathematics Clinic Teacher"), level: Number(profile.approved_teaching_level) };
+    const { data: stage, error: stageError } = await admin.rpc("mc_teacher_stage", { p_user_id: user.id });
+    if (stageError) throw stageError;
+    if (Number(stage ?? 1) < 4) throw new Error("Teacher tutorials are available only to Stage 4 teachers approved by the Global Director.");
+    return { clinicId: identity.clinic_id as string, fullName: String(account.full_name ?? "Mathematics Clinic Teacher"), stage: Number(stage) };
   };
 
   try {
@@ -65,7 +63,7 @@ Deno.serve(async (req: Request) => {
       const scheduledAt = new Date(String(body.scheduled_at ?? ""));
       if (title.length < 3) return json({ error: "Enter a class title." }, 400);
       if (!randomTopic && topic.length < 2) return json({ error: "Choose or enter the topic you will teach." }, 400);
-      if (![1,2,3].includes(level) || level !== teacher.level) return json({ error: "Your tutorial must use your Director-approved teaching level." }, 400);
+      if (![1,2,3].includes(level)) return json({ error: "Choose a valid student group for this tutorial." }, 400);
       if (!Number.isFinite(scheduledAt.getTime()) || scheduledAt.getTime() < Date.now() + 10 * 60 * 1000) return json({ error: "Choose a class time at least 10 minutes from now." }, 400);
       if (body.ownership_agreed !== true) return json({ error: "Accept the Mathematics Clinic recording ownership and access agreement before scheduling." }, 400);
       if (!user.email) return json({ error: "A verified email address is required for Paystack checkout." }, 409);
