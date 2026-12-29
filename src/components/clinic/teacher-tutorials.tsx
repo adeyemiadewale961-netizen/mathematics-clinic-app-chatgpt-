@@ -90,6 +90,7 @@ export function TeacherTutorialsScreen() {
       setTeacher(portal.teacher);
       setEnabled(Boolean(portal.enabled));
       setLivekitReady(Boolean(portal.livekit_ready));
+      if (Number(portal.teacher?.stage ?? 1) < 4) { setSessions([]); setPublicSessions([]); setInvites([]); return; }
       const available = (portal.currencies ?? []) as CurrencyOption[];
       setCurrencies(available);
       const selected = available.find((item) => item.currency_code === currencyCode) ?? available.find((item) => item.currency_code === "NGN") ?? available[0];
@@ -397,7 +398,7 @@ export function TeacherTutorialsScreen() {
 
     {isTeacher && tab === "schedule" ? <Card>
       <p className="font-semibold">Schedule a 60-minute live tutorial</p>
-      {!livekitReady ? <p className="mt-3 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">LiveKit server credentials are not available to the tutorial service yet. The Director should check the three LIVEKIT Edge Function Secrets.</p> : !enabled ? <p className="mt-3 rounded-xl bg-mist p-3 text-sm">Teacher-organised tutorials are currently paused by the Global Director.</p> : !teacher ? <p className="mt-3 text-sm text-muted">Checking your teacher approval…</p> : <>
+      {!livekitReady ? <p className="mt-3 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">LiveKit server credentials are not available to the tutorial service yet. The Director should check the three LIVEKIT Edge Function Secrets.</p> : !enabled ? <p className="mt-3 rounded-xl bg-mist p-3 text-sm">Teacher-organised tutorials are currently paused by the Global Director.</p> : !teacher ? <p className="mt-3 text-sm text-muted">Checking your teacher stage…</p> : Number(teacher.stage) < 4 ? <p className="mt-3 rounded-xl bg-mist p-3 text-sm">Teacher · Stage {teacher.stage}. Tutorials unlock automatically at Stage 4, after the Global Director approves your credentials.</p> : <>
         <p className="mt-2 rounded-xl bg-mist p-3 text-sm">Teacher · Stage {teacher.stage}. This session is exactly 60 minutes. Choose the student group for this tutorial below.</p><label className="mt-3 block text-sm font-semibold">Student group for this tutorial<select className="mt-1 w-full rounded-xl border border-line bg-card p-3 text-sm" value={studentGroupLevel} onChange={(event) => setStudentGroupLevel(event.target.value)}><option value="1">Primary School</option><option value="2">JSS 1–3</option><option value="3">SS 1–3</option></select></label>
         <label className="mt-3 block text-sm font-semibold">Class title<Field className="mt-1" value={title} onChange={(event) => setTitle(event.target.value)} placeholder="e.g. Algebra revision live class"/></label>
         <label className="mt-3 block text-sm font-semibold">Topic<Field className="mt-1" value={topic} onChange={(event) => setTopic(event.target.value)} placeholder="Enter the topic you are approved and competent to teach"/></label>
