@@ -380,12 +380,12 @@ Deno.serve(async (req: Request) => {
       if(categoryError)throw categoryError;if((categories??[]).length!==new Set(counselingTopicKeys).size)return json({error:"One or more selected Counseling categories are unavailable."},409);
     }
     const token=await driveToken(admin);
-    const folder=await ensureDriveFolder(token,"Lesson Videos",DRIVE_ROOT_FOLDER_ID);
+    const folder=await ensureDriveFolder(token,targetKind==="counseling"?"Counseling Videos":"Lesson Videos",DRIVE_ROOT_FOLDER_ID);
     const safeTitle=title.replace(/[^A-Za-z0-9_-]+/g,"_").slice(0,70);
-    const fileName="MC-LESSON-"+safeTitle+"-"+new Date().toISOString().replace(/[:.]/g,"-")+(mimeType==="video/mp4"?".mp4":mimeType==="video/quicktime"?".mov":".webm");
+    const fileName=(targetKind==="counseling"?"MC-COUNSELING-":"MC-LESSON-")+safeTitle+"-"+new Date().toISOString().replace(/[:.]/g,"-")+(mimeType==="video/mp4"?".mp4":mimeType==="video/quicktime"?".mov":".webm");
     const started=await fetch("https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id,name,mimeType,size",{
       method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json; charset=UTF-8","X-Upload-Content-Type":mimeType,"X-Upload-Content-Length":String(totalBytes)},
-      body:JSON.stringify({name:fileName,mimeType,parents:[folder],description:"Temporary Mathematics Clinic lesson video staging. This file is deleted only after verified YouTube upload and lesson linking."})
+      body:JSON.stringify({name:fileName,mimeType,parents:[folder],description:targetKind==="counseling"?"Temporary private Mathematics Clinic Counseling video staging. Deleted only after verified YouTube upload and category linking.":"Temporary Mathematics Clinic lesson video staging. This file is deleted only after verified YouTube upload and lesson linking."})
     });
     const uploadUrl=started.headers.get("Location");
     if(!started.ok||!uploadUrl)return json({error:"Google Drive could not start the resumable lesson-video upload."},502);
