@@ -1045,13 +1045,17 @@ function LessonUnitsPanel({topicId,topicTitle,parentTopicTitle,selectedLevel,can
       const linkedSource=await supabase.from("mc_lesson_units").update({source_video_path:videoPath,thumbnail_path:thumbPath}).eq("id",unit.id);
       if(linkedSource.error)throw linkedSource.error;
       setSelected({...unit,source_video_path:videoPath,thumbnail_path:thumbPath});
-      const job=await supabase.from("mc_lesson_video_upload_jobs").insert({
-        user_id:auth.user.id,lesson_unit_id:unit.id,source_path:videoPath,thumbnail_path:thumbPath,
+      const jobPayload={user_id:auth.user.id,lesson_unit_id:unit.id,source_path:videoPath,thumbnail_path:thumbPath,
         title:(title.trim()||unit.title||topicTitle).slice(0,100),caption:caption.trim(),
         tags:["Mathematics Clinic",parentTopicTitle,topicTitle].filter(Boolean),
         audience_roles:audienceRoles,academic_levels:academicLevels,content_kind:contentKind,
-        scheduled_at:scheduledDate.toISOString(),total_bytes:videoFile.size,mime_type:videoFile.type||"video/webm",status:draftOnly?"draft":"queued"
-      }).select("id,status,progress_percent,scheduled_at").single();
+        scheduled_at:scheduledDate.toISOString(),total_bytes:videoFile.size,mime_type:videoFile.type||"video/webm",status:draftOnly?"draft":"queued"};
+      const {data:activeJob,error:activeJobError}=await supabase.from("mc_lesson_video_upload_jobs").select("id,status").eq("lesson_unit_id",unit.id).in("status",["draft","queued","uploading"]).maybeSingle();
+      if(activeJobError)throw activeJobError;
+      if(activeJob&&activeJob.status!=="draft")throw new Error("This lesson already has a scheduled or active upload. Wait for it to finish before replacing it.");
+      const job=activeJob
+        ?await supabase.from("mc_lesson_video_upload_jobs").update(jobPayload).eq("id",activeJob.id).select("id,status,progress_percent,scheduled_at").single()
+        :await supabase.from("mc_lesson_video_upload_jobs").insert(jobPayload).select("id,status,progress_percent,scheduled_at").single();
       if(job.error)throw job.error;
       setUploadJobId(String(job.data.id));setUploadJobStatus(String(job.data.status));setUploadJobProgress(0);
       setMessage(draftOnly?"Video safely saved as a private draft. You can edit it and schedule it later.":"Video safely stored. Automatic YouTube upload is scheduled for "+scheduledDate.toLocaleString()+". You can leave this page.");
