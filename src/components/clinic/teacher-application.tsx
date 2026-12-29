@@ -49,7 +49,7 @@ export function TeacherApplicationScreen() {
   const refresh = useCallback(async () => {
     const result = await invoke("get_my_application");
     const value = result.profile as Profile | null;
-    setProfile(value);
+    setProfile(value ? { ...value, teacher_stage: Number(result.teacher_stage ?? 1) } : null);
     setDocuments(result.documents ?? []);
     if (!value) return;
     setStateOfResidence(value.state_of_residence ?? "");
