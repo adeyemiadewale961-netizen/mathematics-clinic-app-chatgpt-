@@ -261,6 +261,78 @@ Deno.serve(async (req: Request) => {
     }
   }
 
+  if (action === "start_lesson_video_upload") {
+    if (!staff) return json({error:"Only authorised Mathematics Clinic lesson administrators can upload lesson videos."},403);
+    const lessonUnitId=String(form.get("lesson_unit_id")??"").trim();
+    const title=String(form.get("title")??"").trim().slice(0,100);
+    const caption=String(form.get("caption")??"").trim().slice(0,5000);
+    const mimeType=String(form.get("mime_type")??"").toLowerCase();
+    const totalBytes=Number(form.get("total_bytes"));
+    const scheduledAtText=String(form.get("scheduled_at")??"").trim();
+    const scheduledAt=scheduledAtText?new Date(scheduledAtText):new Date();
+    const tags=String(form.get("tags")??"Mathematics Clinic").split(",").map(x=>x.trim()).filter(Boolean).slice(0,30);
+    if(!lessonUnitId||title.length<3||!["video/mp4","video/webm","video/quicktime"].includes(mimeType)||!Number.isSafeInteger(totalBytes)||totalBytes<1||totalBytes>256*1024*1024*1024||!Number.isFinite(scheduledAt.getTime()))
+      return json({error:"A lesson, title, supported video file, size and valid upload time are required."},400);
+    const {data:unit,error:unitError}=await admin.from("mc_lesson_units").select("id,youtube_video_id").eq("id",lessonUnitId).maybeSingle();
+    if(unitError)throw unitError;
+    if(!unit)return json({error:"The selected lesson unit does not exist."},404);
+    if(unit.youtube_video_id)return json({error:"This lesson already has a YouTube video. Select an empty lesson unit."},409);
+    const token=await driveToken(admin);
+    const folder=await ensureDriveFolder(token,"Lesson Videos",DRIVE_ROOT_FOLDER_ID);
+    const safeTitle=title.replace(/[^A-Za-z0-9_-]+/g,"_").slice(0,70);
+    const fileName="MC-LESSON-"+safeTitle+"-"+new Date().toISOString().replace(/[:.]/g,"-")+(mimeType==="video/mp4"?".mp4":mimeType==="video/quicktime"?".mov":".webm");
+    const started=await fetch("https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id,name,mimeType,size",{
+      method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json; charset=UTF-8","X-Upload-Content-Type":mimeType,"X-Upload-Content-Length":String(totalBytes)},
+      body:JSON.stringify({name:fileName,mimeType,parents:[folder],description:"Temporary Mathematics Clinic lesson video staging. This file is deleted only after verified YouTube upload and lesson linking."})
+    });
+    const uploadUrl=started.headers.get("Location");
+    if(!started.ok||!uploadUrl)return json({error:"Google Drive could not start the resumable lesson-video upload."},502);
+    const {data:job,error:jobError}=await admin.from("mc_lesson_video_upload_jobs").insert({
+      user_id:user.id,lesson_unit_id:lessonUnitId,source_path:null,storage_backend:"google_drive",drive_upload_url:uploadUrl,
+      drive_uploaded_bytes:0,drive_file_name:fileName,title,caption,tags,audience_roles:["student","parent","teacher"],
+      academic_levels:[1,2,3],content_kind:"lesson",scheduled_at:scheduledAt.toISOString(),status:"staging",
+      total_bytes:totalBytes,uploaded_bytes:0,progress_percent:0,mime_type:mimeType
+    }).select("id,drive_uploaded_bytes,drive_file_name").single();
+    if(jobError)throw jobError;
+    return json({ok:true,job_id:job.id,file_name:job.drive_file_name,next_offset:0,chunk_size:8*1024*1024});
+  }
+
+  if (action === "upload_lesson_video_chunk") {
+    if (!staff) return json({error:"Only authorised Mathematics Clinic lesson administrators can upload lesson videos."},403);
+    const jobId=String(form.get("job_id")??"").trim();
+    const offset=Number(form.get("offset"));
+    const total=Number(form.get("total"));
+    const file=form.get("file");
+    if(!jobId||!Number.isSafeInteger(offset)||offset<0||!Number.isSafeInteger(total)||total<1||!(file instanceof File)||file.size<1||file.size>8*1024*1024)
+      return json({error:"A valid lesson-video upload chunk of up to 8 MB is required."},400);
+    const {data:job,error:jobError}=await admin.from("mc_lesson_video_upload_jobs")
+      .select("id,user_id,drive_upload_url,drive_uploaded_bytes,total_bytes,mime_type,status")
+      .eq("id",jobId).eq("user_id",user.id).maybeSingle();
+    if(jobError)throw jobError;
+    if(!job||job.status!=="staging"||!job.drive_upload_url)return json({error:"This Drive staging upload is not active."},404);
+    if(offset!==Number(job.drive_uploaded_bytes)||total!==Number(job.total_bytes))return json({error:"Upload offset mismatch. Resume from the saved offset.",next_offset:Number(job.drive_uploaded_bytes)},409);
+    const end=offset+file.size-1;
+    if(end>=total)return json({error:"Chunk exceeds the declared video size."},400);
+    const uploaded=await fetch(job.drive_upload_url,{method:"PUT",headers:{"Content-Type":job.mime_type,"Content-Range":"bytes "+offset+"-"+end+"/"+total},body:file});
+    if(uploaded.status===308){
+      const range=uploaded.headers.get("Range")||"";
+      const match=range.match(/bytes=0-(\d+)/);
+      const nextOffset=match?Number(match[1])+1:end+1;
+      const {error:updateError}=await admin.from("mc_lesson_video_upload_jobs").update({drive_uploaded_bytes:nextOffset,updated_at:new Date().toISOString()}).eq("id",jobId).eq("status","staging").eq("drive_uploaded_bytes",offset);
+      if(updateError)throw updateError;
+      return json({ok:true,completed:false,next_offset:nextOffset});
+    }
+    if(!uploaded.ok)return json({error:"Google Drive interrupted the lesson-video transfer at byte "+offset+". The saved upload can be resumed."},502);
+    const saved=await uploaded.json().catch(()=>null) as {id?:string;name?:string;size?:string}|null;
+    if(!saved?.id||Number(saved.size??total)!==total)return json({error:"Google Drive did not confirm the complete lesson video. The temporary upload has been retained."},502);
+    const {error:completeError}=await admin.from("mc_lesson_video_upload_jobs").update({
+      drive_file_id:saved.id,drive_file_name:saved.name??job.drive_file_name,drive_upload_url:null,
+      drive_uploaded_bytes:total,storage_backend:"google_drive",status:"queued",updated_at:new Date().toISOString()
+    }).eq("id",jobId).eq("status","staging");
+    if(completeError)throw completeError;
+    return json({ok:true,completed:true,job_id:jobId,drive_file_id:saved.id,file_name:saved.name??null,next_step:"scheduled_youtube_upload"});
+  }
+
   if (action === "start_tutorial_recording_upload") {
     const sessionId = String(form.get("session_id") ?? "").trim();
     const mimeType = String(form.get("mime_type") ?? "video/webm").toLowerCase();
