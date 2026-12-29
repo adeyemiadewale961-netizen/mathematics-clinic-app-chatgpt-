@@ -12,8 +12,8 @@ const youtubeEmbedUrl = (value: string) => {
   return id ? "https://www.youtube-nocookie.com/embed/" + id : value;
 };
 
-export function LessonQuestionBankLinks({ lessonUnitId, topicTitle = "", canEdit, canUnlockSolutions }: {
-  lessonUnitId: string; topicTitle?: string; canEdit: boolean; canUnlockSolutions: boolean;
+export function LessonQuestionBankLinks({ lessonUnitId, topicTitle = "", subtopicTitle = "", canEdit, canUnlockSolutions, onSelectedQuestionsChange }: {
+  lessonUnitId: string; topicTitle?: string; subtopicTitle?: string; canEdit: boolean; canUnlockSolutions: boolean; onSelectedQuestionsChange?: (prompts: string[]) => void;
 }) {
   const [questions, setQuestions] = useState<BankQuestion[]>([]);
   const [bankTopicOptions, setBankTopicOptions] = useState<string[]>([]);
@@ -64,7 +64,8 @@ export function LessonQuestionBankLinks({ lessonUnitId, topicTitle = "", canEdit
     return ()=>{active=false;};
   },[lessonUnitId,topicTitle,canEdit,canUnlockSolutions]);
 
-  useEffect(()=>{if(canEdit)setQuestionTopicFilter(subtopicTitle||topicTitle);},[subtopicTitle,topicTitle,canEdit]);\n  useEffect(()=>{if(!onSelectedQuestionsChange)return;onSelectedQuestionsChange(questions.filter(q=>selected.includes(q.id)).map(q=>q.prompt));},[questions,selected,onSelectedQuestionsChange]);\n\n  const visibleQuestions = useMemo(()=>questions.filter((question)=>
+  useEffect(()=>{if(canEdit)setQuestionTopicFilter(subtopicTitle||topicTitle);},[subtopicTitle,topicTitle,canEdit]);
+  useEffect(()=>{if(!onSelectedQuestionsChange)return;onSelectedQuestionsChange(questions.filter(q=>selected.includes(q.id)).map(q=>q.prompt));},[questions,selected,onSelectedQuestionsChange]);\n\n  const visibleQuestions = useMemo(()=>questions.filter((question)=>
     canEdit
       ? (!questionTopicFilter || question.topic===questionTopicFilter || question.subtopic===questionTopicFilter || (question.additional_topics??[]).includes(questionTopicFilter))
       : links.some((link)=>link.question_id===question.id)
