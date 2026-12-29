@@ -142,7 +142,8 @@ Deno.serve(async(req:Request)=>{
         const removed=await fetch("https://www.googleapis.com/drive/v3/files/"+encodeURIComponent(String(job.drive_file_id)),{method:"DELETE",headers:{Authorization:"Bearer "+driveAccess}});
         if(!removed.ok&&removed.status!==404)throw new Error("YouTube upload is complete; temporary Drive cleanup failed and will be retried.");
       }
-      await admin.from("mc_lesson_video_upload_jobs").update({drive_deleted_at:new Date().toISOString(),updated_at:new Date().toISOString()}).eq("id",job.id).eq("status","completed");
+      const {error:cleanupAuditError}=await admin.from("mc_lesson_video_upload_jobs").update({drive_deleted_at:new Date().toISOString(),updated_at:new Date().toISOString()}).eq("id",job.id).eq("status","completed");
+      if(cleanupAuditError)throw new Error("Temporary Drive copy was deleted, but cleanup confirmation could not be saved. The worker will reconcile this safely on retry.");
     }
     await admin.from("mc_notifications").insert({
       user_id:job.user_id,category:"Notification",title:"Mathematics Clinic video upload complete",
