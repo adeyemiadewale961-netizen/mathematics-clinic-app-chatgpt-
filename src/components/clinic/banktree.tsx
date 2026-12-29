@@ -432,7 +432,7 @@ function ManagedLessonsScreen({ isDirector = false, canManage = false }: { isDir
           {isDirector ? <div className="mt-2 flex flex-wrap items-center gap-2 text-xs"><Btn tone="ghost" disabled={savingTopic===item.id} onClick={()=>void toggleTopicPublished(item)}>{item.is_published ? "Hide topic" : "Show topic"}</Btn>{[1,2,3].map(n=><label key={n} className="flex items-center gap-1"><input type="checkbox" checked={topicLevels.some(x=>x.topic_id===item.id && x.academic_level===n)} onChange={e=>void toggleTopicLevel(item.id,n,e.target.checked)}/>L{n}</label>)}</div> : null}
         </div>;
       })}
-      {children.length===0 && chosen.parent_topic_id ? <LessonUnitsPanel topicId={chosen.id} topicTitle={chosen.title} canEdit={canManage} canUnlockSolutions={me?.role === "student"} /> : null}
+      {children.length===0 && chosen.parent_topic_id ? <LessonUnitsPanel topicId={chosen.id} topicTitle={chosen.title} selectedLevel={selectedLevel} canEdit={canManage} canUnlockSolutions={me?.role === "student"} /> : null}
 
     </>}
     {error?<p role="alert" className="text-sm text-miss">{error}</p>:null}
@@ -747,7 +747,7 @@ type LessonUnit = {
   classwork_title: string; classwork_content: string; sort_order: number; is_published: boolean; audio_position?: "before"|"after";
   caption?: string | null; audience_roles?: string[] | null; academic_levels?: number[] | null; content_kind?: "lesson" | "classwork";
 };
-function LessonUnitsPanel({topicId,topicTitle,canEdit,canUnlockSolutions}:{topicId:string;topicTitle:string;canEdit:boolean;canUnlockSolutions:boolean}) {
+function LessonUnitsPanel({topicId,topicTitle,selectedLevel,canEdit,canUnlockSolutions}:{topicId:string;topicTitle:string;selectedLevel:number;canEdit:boolean;canUnlockSolutions:boolean}) {
   const push=useClinic(s=>s.push);
   const me=useClinic(s=>s.me());
   const [units,setUnits]=useState<LessonUnit[]>([]);
@@ -786,7 +786,7 @@ function LessonUnitsPanel({topicId,topicTitle,canEdit,canUnlockSolutions}:{topic
     if(!supabase)return;
     const {data,error}=await supabase.from("mc_lesson_units").select("*").eq("topic_id",topicId).order("sort_order").order("lesson_number");
     if(error)throw error;
-    const rows=(data||[]) as LessonUnit[];
+    const rows=((data||[]) as LessonUnit[]).filter(unit=>canEdit||((unit.audience_roles||["student","parent","teacher"]).includes(me?.role==="lead"?"director":String(me?.role||"student"))&&(unit.academic_levels||[1,2,3]).includes(selectedLevel)));
     const defaults: LessonUnit[] = [
       {id:"virtual:introduction",topic_id:topicId,unit_type:"introduction",lesson_number:null,title:"Introduction",youtube_video_id:null,video_url:null,audio_path:null,classwork_title:"Classwork",classwork_content:"",sort_order:0,is_published:true,audio_position:"after"},
       ...[1,2,3].map(n=>({id:"virtual:lesson:"+n,topic_id:topicId,unit_type:"lesson" as const,lesson_number:n,title:"Lesson "+n,youtube_video_id:null,video_url:null,audio_path:null,classwork_title:"Classwork",classwork_content:"",sort_order:n*100,is_published:true,audio_position:"after" as const}))
@@ -796,7 +796,7 @@ function LessonUnitsPanel({topicId,topicTitle,canEdit,canUnlockSolutions}:{topic
     merged.sort((a,b)=>a.sort_order-b.sort_order);
     setUnits(merged);
     setSelected(current=>current?merged.find(x=>x.id===current.id)||null:null);
-  },[topicId]);
+  },[topicId,canEdit,me?.role,selectedLevel]);
   useEffect(()=>{void load().catch(e=>setError(e.message||"Lessons could not be loaded."));},[load]);
   useEffect(()=>{
     let active=true;
@@ -991,6 +991,7 @@ function LessonUnitsPanel({topicId,topicTitle,canEdit,canUnlockSolutions}:{topic
           <Btn tone="ghost" onClick={()=>void toggleFullscreen()}>Full screen</Btn>
           <Btn tone="ghost" onClick={()=>void shareLesson()}>Share lesson</Btn>
         </div>
+        {selected.caption?<div className="rounded-xl border border-line bg-card p-3"><p className="text-[10px] font-bold uppercase tracking-wide text-muted">{selected.content_kind==="classwork"?"Classwork caption":"Lesson caption"}</p><p className="mt-1 whitespace-pre-wrap text-sm">{selected.caption}</p></div>:null}
         {audioPosition==="after"&&selected.audio_path&&audioUrl?<div className="rounded-xl border border-line bg-card p-3"><p className="mb-2 text-sm font-semibold">Audio attachment</p><audio controls preload="metadata" className="w-full" src={audioUrl}/></div>:null}
         {selected.audio_path&&!audioUrl?<p className="text-xs text-muted">Loading secure audio attachment…</p>:null}
         {audio?<p className="rounded-lg bg-mist p-2 text-xs text-clinic">New voice note / audio attachment ready to save with this lesson.</p>:null}
