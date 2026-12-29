@@ -1,34 +1,5 @@
--- Keep the first answer for each formula question, including wrong answers.
--- This prevents retrying the same question until the answer is guessed correctly.
-alter table public.mc_student_formula_practice_correct_answers rename to mc_student_formula_practice_answers;
-alter table public.mc_student_formula_practice_answers
-  add column chosen_index smallint check (chosen_index between 0 and 3),
-  add column is_correct boolean not null default true;
--- Server-owned student rank milestones and secure formula-practice scoring.
-create table if not exists public.mc_student_formula_practice_correct_answers (
-  user_id uuid not null references auth.users(id) on delete cascade,
-  question_id text not null,
-  topic text not null,
-  answered_at timestamptz not null default now(),
-  primary key (user_id, question_id)
-);
-alter table public.mc_student_formula_practice_correct_answers enable row level security;
-revoke all on public.mc_student_formula_practice_correct_answers from public, anon, authenticated;
-grant all on public.mc_student_formula_practice_correct_answers to service_role;
-create index if not exists mc_student_formula_correct_user_idx
-  on public.mc_student_formula_practice_correct_answers(user_id, answered_at desc);
-
-create table if not exists public.mc_student_rank_achievements (
-  user_id uuid not null references auth.users(id) on delete cascade,
-  rank smallint not null check (rank between 2 and 5),
-  achieved_at timestamptz not null default now(),
-  evidence jsonb not null default '{}'::jsonb,
-  primary key (user_id, rank)
-);
-alter table public.mc_student_rank_achievements enable row level security;
-revoke all on public.mc_student_rank_achievements from public, anon, authenticated;
-grant all on public.mc_student_rank_achievements to service_role;
-
+-- Use the first-answer ledger for formula progress and count both video and lesson-unit records.
+drop table if exists public.mc_student_formula_practice_correct_answers;
 create or replace function public.mc_student_rank_evidence(p_user_id uuid)
 returns jsonb
 language plpgsql
