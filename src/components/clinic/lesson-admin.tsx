@@ -84,8 +84,10 @@ function LessonVideoDriveUploader(){
     if(!supabase||!job.drive_file_id)return;
     setBusy(true);setNotice("Re-queuing the retained Google Drive lesson video…");
     try{
-      const {error}=await supabase.from("mc_lesson_video_upload_jobs").update({status:"queued",retry_count:0,last_error:null,updated_at:new Date().toISOString()}).eq("id",job.id).eq("status","failed");
-      if(error)throw error;
+      const form=new FormData();form.set("action","retry_lesson_video_youtube_upload");form.set("job_id",job.id);
+      const {data,error}=await supabase.functions.invoke("clinic-drive-media",{body:form});
+      if(error)throw new Error(error.message||"The retained Drive video could not be re-queued.");
+      if(data?.error)throw new Error(String(data.error));
       await refresh();setNotice("The retained Drive video has been re-queued for YouTube.");
     }catch(e){setNotice(e instanceof Error?e.message:"The lesson upload could not be re-queued.");}
     finally{setBusy(false);}
