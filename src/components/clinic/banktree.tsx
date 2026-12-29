@@ -930,13 +930,14 @@ function LessonUnitsPanel({topicId,topicTitle,parentTopicTitle,selectedLevel,can
         lastUploadNotice.current=uploadJobId+":"+data.status;
         const message=data.status==="completed"?"Your Mathematics Clinic lesson has finished uploading to YouTube.":("The scheduled YouTube upload needs attention: "+(data.last_error||"Please retry the upload."));
         setMessage(message);
+        if(data.status==="completed")await load().catch(()=>undefined);
         if(typeof Notification!=="undefined"&&Notification.permission==="granted")new Notification("Mathematics Clinic video upload",{body:message});
       }
     };
     void refresh();
     const timer=window.setInterval(()=>void refresh(),10000);
     return()=>{active=false;window.clearInterval(timer);};
-  },[uploadJobId]);
+  },[uploadJobId,load]);
   const edit=(unit:LessonUnit)=>{
     setSelected(unit);setKind(unit.unit_type);setNumber(String(unit.lesson_number||1));setTitle(unit.title);
     setYoutube(unit.youtube_video_id||"");setVideo(unit.video_url||"");setClassworkTitle(unit.classwork_title||"Try This");setClasswork(unit.classwork_content||"");
