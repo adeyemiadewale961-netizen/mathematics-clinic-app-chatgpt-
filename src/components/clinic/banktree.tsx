@@ -62,6 +62,20 @@ async function uploadLessonDraftResumable(file:File,objectPath:string,onProgress
   }
   localStorage.removeItem(fingerprint);
 }
+async function normaliseLessonThumbnail(file:File){
+  if(file.type==="image/jpeg"&&file.size<=2*1024*1024)return file;
+  const bitmap=await createImageBitmap(file);
+  const canvas=document.createElement("canvas");canvas.width=1280;canvas.height=720;
+  const ctx=canvas.getContext("2d");if(!ctx)throw new Error("Could not prepare the video thumbnail.");
+  ctx.fillStyle="#ffffff";ctx.fillRect(0,0,1280,720);
+  const scale=Math.min(1280/bitmap.width,720/bitmap.height);
+  const width=Math.round(bitmap.width*scale),height=Math.round(bitmap.height*scale);
+  ctx.drawImage(bitmap,Math.round((1280-width)/2),Math.round((720-height)/2),width,height);
+  bitmap.close();
+  const blob=await new Promise<Blob>((resolve,reject)=>canvas.toBlob(value=>value?resolve(value):reject(new Error("Could not convert thumbnail to JPEG.")),"image/jpeg",.82));
+  if(blob.size>2*1024*1024)throw new Error("Thumbnail must be 2 MB or smaller after JPEG conversion.");
+  return new File([blob],file.name.replace(/\\.[^.]+$/,"")+".jpg",{type:"image/jpeg"});
+}
 function localDateTimeValue(date:Date){
   const local=new Date(date.getTime()-date.getTimezoneOffset()*60000);
   return local.toISOString().slice(0,16);
@@ -970,11 +984,12 @@ function LessonUnitsPanel({topicId,topicTitle,parentTopicTitle,selectedLevel,can
       if(unitType==="lesson"&&(!Number.isInteger(lessonNo)||!lessonNo||lessonNo<1))throw new Error("Enter a valid lesson number.");
       let thumbnailPath=selected?.thumbnail_path||null;
       if(thumbnailFile){
+        const jpegThumbnail=await normaliseLessonThumbnail(thumbnailFile);
         thumbnailPath=auth.user.id+"/"+topicId+"/"+crypto.randomUUID()+"-thumbnail.jpg";
-        const storedThumb=await supabase.storage.from("mc-lesson-video-drafts").upload(thumbnailPath,thumbnailFile,{contentType:"image/jpeg",upsert:false});
+        const storedThumb=await supabase.storage.from("mc-lesson-video-drafts").upload(thumbnailPath,jpegThumbnail,{contentType:"image/jpeg",upsert:false});
         if(storedThumb.error)throw storedThumb.error;
         if(youtubeId){
-          const base64=await new Promise<string>((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result||"").split(",")[1]||"");reader.onerror=()=>reject(new Error("Thumbnail could not be read."));reader.readAsDataURL(thumbnailFile);});
+          const base64=await new Promise<string>((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result||"").split(",")[1]||"");reader.onerror=()=>reject(new Error("Thumbnail could not be read."));reader.readAsDataURL(jpegThumbnail);});
           const {data:thumbResult,error:thumbError}=await supabase.functions.invoke("clinic-youtube-live",{body:{action:"set_thumbnail",video_id:youtubeId,thumbnail_base64:base64}});
           if(thumbError)throw thumbError;if(thumbResult?.error)throw new Error(String(thumbResult.error));
         }
@@ -1022,8 +1037,9 @@ function LessonUnitsPanel({topicId,topicTitle,parentTopicTitle,selectedLevel,can
       await uploadLessonDraftResumable(videoFile,videoPath,setDraftUploadProgress);
       let thumbPath:string|null=selected?.thumbnail_path||null;
       if(thumbnailFile){
+        const jpegThumbnail=await normaliseLessonThumbnail(thumbnailFile);
         thumbPath=auth.user.id+"/"+unit.id+"/"+crypto.randomUUID()+"-thumbnail.jpg";
-        const thumbUpload=await supabase.storage.from("mc-lesson-video-drafts").upload(thumbPath,thumbnailFile,{contentType:"image/jpeg",upsert:false});
+        const thumbUpload=await supabase.storage.from("mc-lesson-video-drafts").upload(thumbPath,jpegThumbnail,{contentType:"image/jpeg",upsert:false});
         if(thumbUpload.error)throw thumbUpload.error;
       }
       const linkedSource=await supabase.from("mc_lesson_units").update({source_video_path:videoPath,thumbnail_path:thumbPath}).eq("id",unit.id);
