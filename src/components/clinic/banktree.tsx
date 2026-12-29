@@ -837,6 +837,7 @@ function LessonUnitsPanel({topicId,topicTitle,parentTopicTitle,selectedLevel,can
   const [uploadJobId,setUploadJobId]=useState("");
   const [uploadJobStatus,setUploadJobStatus]=useState("");
   const [uploadJobProgress,setUploadJobProgress]=useState(0);
+  const [uploadJobError,setUploadJobError]=useState("");
   const [error,setError]=useState("");
   const [message,setMessage]=useState("");
   const load=useCallback(async()=>{
@@ -898,8 +899,8 @@ function LessonUnitsPanel({topicId,topicTitle,parentTopicTitle,selectedLevel,can
   useEffect(()=>{
     let active=true;
     if(!selected?.id||selected.id.startsWith("virtual:")||!supabase){setUploadJobId("");setUploadJobStatus("");return;}
-    void supabase.from("mc_lesson_video_upload_jobs").select("id,status,progress_percent").eq("lesson_unit_id",selected.id).order("created_at",{ascending:false}).limit(1).maybeSingle().then(({data,error})=>{
-      if(active&&!error&&data){setUploadJobId(String(data.id));setUploadJobStatus(String(data.status));setUploadJobProgress(Number(data.progress_percent)||0);}
+    void supabase.from("mc_lesson_video_upload_jobs").select("id,status,progress_percent,last_error").eq("lesson_unit_id",selected.id).order("created_at",{ascending:false}).limit(1).maybeSingle().then(({data,error})=>{
+      if(active&&!error&&data){setUploadJobId(String(data.id));setUploadJobStatus(String(data.status));setUploadJobProgress(Number(data.progress_percent)||0);setUploadJobError(String(data.last_error||""));setUploadJobError(String(data.last_error||""));}
     });
     return()=>{active=false;};
   },[selected?.id]);
@@ -1068,6 +1069,13 @@ function LessonUnitsPanel({topicId,topicTitle,parentTopicTitle,selectedLevel,can
     if(error)setError(error.message);else{setUploadJobStatus("queued");setMessage("Draft scheduled for automatic YouTube upload at "+when.toLocaleString()+".");}
     setBusy(false);
   };
+  const retryFailedUpload=async()=>{
+    if(!supabase||!uploadJobId)return;
+    setBusy(true);setError("");
+    const {error}=await supabase.from("mc_lesson_video_upload_jobs").update({status:"queued",retry_count:0,last_error:null,scheduled_at:new Date().toISOString()}).eq("id",uploadJobId).eq("status","failed");
+    if(error)setError(error.message);else{setUploadJobStatus("queued");setUploadJobError("");setMessage("The failed upload has been queued for automatic retry.");}
+    setBusy(false);
+  };
   const publish=async(unit:LessonUnit)=>{
     if(!supabase)return;setBusy(true);setError("");
     const {error}=await supabase.from("mc_lesson_units").update({is_published:!unit.is_published}).eq("id",unit.id);
@@ -1220,7 +1228,7 @@ function LessonUnitsPanel({topicId,topicTitle,parentTopicTitle,selectedLevel,can
           {draftUploadProgress>0&&draftUploadProgress<100?<div className="mt-2"><div className="h-2 overflow-hidden rounded bg-mist"><div className="h-full bg-clinic" style={{width:draftUploadProgress+"%"}}/></div><p className="mt-1 text-xs">{draftUploadProgress}% transferred to secure storage</p></div>:null}
           <div className="mt-2 flex flex-wrap gap-2"><Btn disabled={busy} onClick={()=>void saveAndScheduleVideo(true)}>Save as private draft</Btn><Btn disabled={busy} onClick={()=>void saveAndScheduleVideo(false)}>{busy?"Saving recording…":"Save & schedule upload"}</Btn></div>
         </div>:null}
-        {uploadJobId?<div className="sm:col-span-2 rounded-xl border border-line p-3"><p className="text-sm font-semibold">YouTube upload status · {uploadJobStatus||"queued"}</p><div className="mt-2 h-2 overflow-hidden rounded bg-mist"><div className="h-full bg-clinic" style={{width:uploadJobProgress+"%"}}/></div><p className="mt-1 text-xs">{uploadJobProgress}% complete</p>{uploadJobStatus==="draft"?<><label className="mt-2 block text-xs font-semibold">Choose upload date and time<input className="mt-1 w-full rounded-lg border border-line bg-card p-2 text-sm" type="datetime-local" value={scheduledAt} min={localDateTimeValue(new Date())} onChange={e=>setScheduledAt(e.target.value)}/></label><Btn disabled={busy} onClick={()=>void scheduleSavedDraft()}>Schedule this saved draft</Btn></>:null}</div>:null}
+        {uploadJobId?<div className="sm:col-span-2 rounded-xl border border-line p-3"><p className="text-sm font-semibold">YouTube upload status · {uploadJobStatus||"queued"}</p><div className="mt-2 h-2 overflow-hidden rounded bg-mist"><div className="h-full bg-clinic" style={{width:uploadJobProgress+"%"}}/></div><p className="mt-1 text-xs">{uploadJobProgress}% complete</p>{uploadJobError?<p className="mt-2 text-xs text-miss">{uploadJobError}</p>:null}{uploadJobStatus==="draft"?<><label className="mt-2 block text-xs font-semibold">Choose upload date and time<input className="mt-1 w-full rounded-lg border border-line bg-card p-2 text-sm" type="datetime-local" value={scheduledAt} min={localDateTimeValue(new Date())} onChange={e=>setScheduledAt(e.target.value)}/></label><Btn disabled={busy} onClick={()=>void scheduleSavedDraft()}>Schedule this saved draft</Btn></>:null}{uploadJobStatus==="failed"?<Btn disabled={busy} onClick={()=>void retryFailedUpload()}>Retry failed YouTube upload</Btn>:null}</div>:null}
         <div className="mt-3 flex flex-wrap gap-2"><Btn disabled={busy} onClick={()=>void save()}>{busy?"Saving…":"Save lesson"}</Btn>{selected?.id&&!selected.id.startsWith("virtual:")?<><Btn tone="ghost" disabled={busy} onClick={()=>void publish(selected)}>{selected.is_published?"Unpublish":"Publish"}</Btn><Btn tone="miss" disabled={busy} onClick={()=>void remove(selected)}>Delete</Btn></>:null}</div>
     </details>:null}
   </section>;
