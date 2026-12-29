@@ -1464,10 +1464,10 @@ export function ProfileScreen() {
                 {me.role === "student" ? <>
                   <p className="text-xs text-muted">Student ranks are earned in order and remain yours once achieved.</p>
                   <p className="text-sm"><strong>Rank 1:</strong> Starting rank for every student.</p>
-                  <p className="text-sm"><strong>Rank 2:</strong> Participate in at least one competition · {Number(rankInfo?.competition_participations ?? 0)} recorded.</p>
-                  <p className="text-sm"><strong>Rank 3:</strong> Complete at least 10 distinct video lessons in one week · best week: {Number(rankInfo?.best_week_completed_lessons ?? 0)}/10.</p>
+                  <p className="text-sm"><strong>Rank 2:</strong> Participate in at least one official or local competition · {Number(rankInfo?.competition_participations ?? 0)} recorded.</p>
+                  <p className="text-sm"><strong>Rank 3:</strong> Complete at least 10 distinct lessons in one Sunday–Saturday week · best week: {Number(rankInfo?.best_week_completed_lessons ?? 0)}/10.</p>
                   <p className="text-sm"><strong>Rank 4:</strong> Answer 50 different formula-practice questions correctly · {Number(rankInfo?.unique_correct_formula_questions ?? 0)}/50.</p>
-                  <p className="text-sm"><strong>Rank 5:</strong> Join at least 3 different teacher-led tutorial topics in one week · best week: {Number(rankInfo?.best_week_joined_tutorial_topics ?? 0)}/3.</p>
+                  <p className="text-sm"><strong>Rank 5:</strong> Join at least 3 different teacher-led tutorial topics in one Sunday–Saturday week · best week: {Number(rankInfo?.best_week_joined_tutorial_topics ?? 0)}/3.</p>
                 </> : me.role === "parent" ? <>
                   <p className="text-sm"><strong>Parent Rank 1:</strong> No children linked yet.</p>
                   <p className="text-sm"><strong>Parent Rank 2:</strong> At least one child linked to your parent account.</p>
