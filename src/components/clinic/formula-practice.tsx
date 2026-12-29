@@ -3,7 +3,7 @@ import { Btn, Card } from "@/components/clinic/chrome";
 import { supabase } from "@/lib/auth/supabase-client";
 type Mode = "general" | "topic";
 type FormulaQuestion = { id:string; topic:string; formulaName:string; formula:string; prompt:string; options:string[] };
-type FormulaAnswer = { is_correct:boolean; correct_option:string; explanation:string; correct_formula_questions:number; rank:number };
+type FormulaAnswer = { is_correct:boolean; choice_index:number; correct_option:string; explanation:string; correct_formula_questions:number; rank:number };
 export function FormulaPracticeScreen() {
   const [mode,setMode]=useState<Mode>("general"),[topic,setTopic]=useState(""),[topicSearch,setTopicSearch]=useState("");
   const [topics,setTopics]=useState<string[]>([]),[topicCounts,setTopicCounts]=useState<Record<string,number>>({}),[questionCount,setQuestionCount]=useState(0);
@@ -24,7 +24,7 @@ export function FormulaPracticeScreen() {
   const choose=async(index:number)=>{if(selected!==null||answerBusy||!question||!supabase)return;setAnswerBusy(true);setError("");
     try{const {data,error:invokeError}=await supabase.functions.invoke("student-ranks",{body:{action:"formula_answer",question_id:question.id,choice_index:index}});
       if(invokeError||data?.ok!==true||typeof data.is_correct!=="boolean")throw new Error(data?.error||invokeError?.message||"Your answer could not be checked securely.");
-      setSelected(index);setAnswerResult(data as FormulaAnswer);setAnswered(v=>v+1);if(data.is_correct)setScore(v=>v+1);
+      setSelected(Number.isInteger(data.choice_index) ? data.choice_index : index);setAnswerResult(data as FormulaAnswer);setAnswered(v=>v+1);if(data.is_correct)setScore(v=>v+1);
     }catch(cause){setError(cause instanceof Error?cause.message:"Your answer could not be checked securely.");}finally{setAnswerBusy(false);}};
   const next=()=>{setCursor(v=>v+1);setSelected(null);setAnswerResult(null);};
   const finish=()=>{setStarted(false);setPaper([]);setCursor(0);setSelected(null);setAnswerResult(null);};
