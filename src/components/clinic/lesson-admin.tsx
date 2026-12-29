@@ -28,6 +28,8 @@ function LessonVideoDriveUploader(){
   const [title,setTitle]=useState("");
   const [caption,setCaption]=useState("");
   const [file,setFile]=useState<File|null>(null);
+  const [sourceChoice,setSourceChoice]=useState<"link"|"record"|"live"|"phone"|"obs"|null>(null);
+  const [pastedUrl,setPastedUrl]=useState("");
   const [scheduledAt,setScheduledAt]=useState("");
   const [busy,setBusy]=useState(false);
   const [notice,setNotice]=useState("");
@@ -64,6 +66,18 @@ function LessonVideoDriveUploader(){
     }
     await refresh();
     setNotice("Video safely staged in Google Drive. The scheduled YouTube worker will transfer it and remove the temporary Drive copy only after successful lesson linking.");
+  };
+  const savePastedLink=async()=>{
+    if(!supabase||!unitId) return;
+    const id=youtubeId(pastedUrl);
+    if(!id){setNotice("Paste a valid YouTube video URL.");return;}
+    setBusy(true);setNotice("");
+    try{
+      const {error}=await supabase.from("mc_lesson_units").update({youtube_video_id:id,video_url:"https://www.youtube.com/watch?v="+id}).eq("id",unitId);
+      if(error)throw error;
+      setPastedUrl("");await refresh();setNotice("YouTube lesson link saved.");
+    }catch(e){setNotice(e instanceof Error?e.message:"The YouTube link could not be saved.");}
+    finally{setBusy(false);}
   };
   const begin=async()=>{
     if(!supabase||!file||!unitId||title.trim().length<3){setNotice("Choose an empty lesson, a video file and a title.");return;}
@@ -107,8 +121,18 @@ function LessonVideoDriveUploader(){
     <label className="mt-3 block text-xs font-semibold">Lesson unit<select className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-3 text-sm" value={unitId} onChange={e=>setUnitId(e.target.value)}><option value="">Choose an empty lesson</option>{available.map(unit=><option key={unit.id} value={unit.id}>{unit.title} · {unit.unit_type==="introduction"?"Introduction":"Lesson "+unit.lesson_number}</option>)}</select></label>
     <label className="mt-2 block text-xs font-semibold">Video title<input className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-3 text-sm" value={title} onChange={e=>setTitle(e.target.value)} placeholder="Lesson title"/></label>
     <label className="mt-2 block text-xs font-semibold">Description / caption<textarea className="mt-1 w-full rounded-xl border border-line bg-card p-3 text-sm" rows={2} value={caption} onChange={e=>setCaption(e.target.value)} placeholder="Optional lesson description"/></label>
-    <label className="mt-2 block text-xs font-semibold">Choose lesson video<input className="mt-1 block w-full text-sm" type="file" accept="video/mp4,video/webm,video/quicktime" disabled={busy} onChange={e=>setFile(e.target.files?.[0]??null)}/></label>
-    {file?<p className="mt-1 text-xs text-muted">{file.name} · {(file.size/1048576).toFixed(1)} MB</p>:null}
+    <div className="mt-4 rounded-2xl border border-line p-3">
+      <div className="flex items-center justify-between"><h5 className="font-semibold">Lesson video or live session</h5><span className="text-xs text-muted">＋ Add</span></div>
+      <p className="mt-1 text-xs text-muted">Choose how to add the video. The selected content stays attached to this lesson.</p>
+      <div className="mt-3 grid grid-cols-2 gap-2">
+        {([["link","Paste YouTube link"],["record","Record with phone"],["live","Go Live with phone"],["phone","Choose from phone"],["obs","Go Live with OBS"]] as const).map(([key,label])=><button key={key} type="button" onClick={()=>setSourceChoice(key)} className={`rounded-xl border px-3 py-3 text-sm font-semibold ${sourceChoice===key?"border-clinic bg-clinic/10 text-clinic":"border-line"}`}>{label}</button>)}
+      </div>
+      {sourceChoice==="link"?<div className="mt-3 space-y-2"><input className="min-h-11 w-full rounded-xl border border-line bg-card px-3 text-sm" value={pastedUrl} onChange={e=>setPastedUrl(e.target.value)} placeholder="Paste YouTube video URL"/><Btn className="w-full" disabled={busy||!unitId||!pastedUrl.trim()} onClick={()=>void savePastedLink()}>Save video link</Btn></div>:null}
+      {sourceChoice==="record"||sourceChoice==="phone"?<label className="mt-3 block rounded-xl border border-dashed border-clinic p-3 text-sm font-semibold">＋ {sourceChoice==="record"?"Record a video using this phone":"Choose a video from this phone"}<input className="mt-2 block w-full text-sm" type="file" accept="video/*" capture={sourceChoice==="record"?"environment":undefined} disabled={busy} onChange={e=>setFile(e.target.files?.[0]??null)}/></label>:null}
+      {sourceChoice==="live"?<div className="mt-3 rounded-xl bg-mist p-3 text-sm">Open the Phone Live Studio to broadcast. A second recording must be captured and retained for Google Drive backup.</div>:null}
+      {sourceChoice==="obs"?<div className="mt-3 rounded-xl bg-mist p-3 text-sm">OBS live setup: use the Mathematics Clinic stream configuration. OBS must record a local backup while streaming; upload that recording to Drive and retain it until the YouTube replay is verified.</div>:null}
+      {file?<p className="mt-2 text-xs text-muted">{file.name} · {(file.size/1048576).toFixed(1)} MB</p>:null}
+    </div>
     <label className="mt-2 block text-xs font-semibold">YouTube upload time (Nigeria time; leave blank for now)<input className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-3 text-sm" type="datetime-local" value={scheduledAt} onChange={e=>setScheduledAt(e.target.value)}/></label>
     <Btn className="mt-3 w-full" disabled={busy||!file||!unitId||title.trim().length<3} onClick={()=>void begin()}>{busy?"Uploading to temporary Google Drive…":"Stage video in Google Drive & queue YouTube upload"}</Btn>
     {busy?<div className="mt-2 h-2 overflow-hidden rounded-full bg-mist"><div className="h-full bg-clinic" style={{width:progress+"%"}}/></div>:null}
