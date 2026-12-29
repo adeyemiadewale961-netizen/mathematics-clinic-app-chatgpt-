@@ -992,7 +992,7 @@ function LessonUnitsPanel({topicId,topicTitle,parentTopicTitle,selectedLevel,can
         const uploaded=await supabase.storage.from("mc-lesson-audio").upload(audioPath,audio,{upsert:false,contentType:audio.type||"audio/mpeg"});
         if(uploaded.error)throw uploaded.error;
       }
-      let youtubeId=embedId(youtube);
+      const youtubeId=embedId(youtube);
       if(!audienceRoles.length)throw new Error("Choose at least one audience.");
       if(!academicLevels.length)throw new Error("Choose at least one academic level.");
       const unitType=kind;
@@ -1073,7 +1073,7 @@ function LessonUnitsPanel({topicId,topicTitle,parentTopicTitle,selectedLevel,can
         ?await supabase.from("mc_lesson_video_upload_jobs").update(jobPayload).eq("id",activeJob.id).select("id,status,progress_percent,scheduled_at").single()
         :await supabase.from("mc_lesson_video_upload_jobs").insert(jobPayload).select("id,status,progress_percent,scheduled_at").single();
       if(job.error)throw job.error;
-      if(recordingDraftKey){await clearLocalRecordingDraft(recordingDraftKey);setRecordingDraftKey("");}
+      if(recordingDraftKey){await clearLocalRecordingDraft(recordingDraftKey);window.dispatchEvent(new CustomEvent("mc-lesson-recording-saved",{detail:{recordingKey:recordingDraftKey}}));setRecordingDraftKey("");}
       setUploadJobId(String(job.data.id));setUploadJobStatus(String(job.data.status));setUploadJobProgress(0);
       setMessage(draftOnly?"Video safely saved as a private draft. You can edit it and schedule it later.":"Video safely stored. Automatic YouTube upload is scheduled for "+scheduledDate.toLocaleString()+". You can leave this page.");
       setVideoFile(null);setThumbnailFile(null);
