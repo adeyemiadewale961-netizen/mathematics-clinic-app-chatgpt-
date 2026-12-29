@@ -1021,12 +1021,15 @@ function LessonUnitsPanel({topicId,topicTitle,parentTopicTitle,selectedLevel,can
       const safeName=videoFile.name.replace(/[^a-zA-Z0-9._-]/g,"-");
       const videoPath=auth.user.id+"/"+unit.id+"/"+videoFile.size+"-"+safeName;
       await uploadLessonDraftResumable(videoFile,videoPath,setDraftUploadProgress);
-      let thumbPath:string|null=null;
+      let thumbPath:string|null=selected?.thumbnail_path||null;
       if(thumbnailFile){
         thumbPath=auth.user.id+"/"+unit.id+"/"+crypto.randomUUID()+"-thumbnail.jpg";
         const thumbUpload=await supabase.storage.from("mc-lesson-video-drafts").upload(thumbPath,thumbnailFile,{contentType:"image/jpeg",upsert:false});
         if(thumbUpload.error)throw thumbUpload.error;
       }
+      const linkedSource=await supabase.from("mc_lesson_units").update({source_video_path:videoPath,thumbnail_path:thumbPath}).eq("id",unit.id);
+      if(linkedSource.error)throw linkedSource.error;
+      setSelected({...unit,source_video_path:videoPath,thumbnail_path:thumbPath});
       const job=await supabase.from("mc_lesson_video_upload_jobs").insert({
         user_id:auth.user.id,lesson_unit_id:unit.id,source_path:videoPath,thumbnail_path:thumbPath,
         title:(title.trim()||unit.title||topicTitle).slice(0,100),caption:caption.trim(),
