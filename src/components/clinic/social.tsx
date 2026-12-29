@@ -1227,6 +1227,8 @@ async function makeCroppedProfilePhoto(file: File, zoom: number, offset: { x: nu
   }
 }
 
+type AccountRankSnapshot = { role:string; rank:number|null; competition_participations?:number; best_week_completed_lessons?:number; unique_correct_formula_questions?:number; best_week_joined_tutorial_topics?:number; linked_children?:number };
+
 export function ProfileScreen() {
   const me = useClinic((state) => state.me());
   const logout = useClinic((state) => state.logout);
@@ -1244,6 +1246,9 @@ export function ProfileScreen() {
     birthYear: me?.age ? String(new Date().getFullYear() - me.age) : "",
   });
   const [teacherStage, setTeacherStage] = useState(1);
+  const [rankInfo, setRankInfo] = useState<AccountRankSnapshot | null>(null);
+  const [rankExpanded, setRankExpanded] = useState(false);
+  const [rankError, setRankError] = useState("");
   const [detailsBusy, setDetailsBusy] = useState(false);
   const [detailsMessage, setDetailsMessage] = useState("");
   const [detailsError, setDetailsError] = useState("");
@@ -1289,7 +1294,12 @@ export function ProfileScreen() {
 
   useEffect(() => {
     if (!me) return;
-    if (me.role === "teacher" && supabase) void supabase.rpc("mc_teacher_stage").then(({ data, error }) => { if (!error) setTeacherStage(Number(data ?? 1)); });
+    if (supabase) void supabase.functions.invoke("student-ranks", { body: { action: "rank" } }).then(({ data, error }) => {
+      if (error || data?.ok !== true) { setRankError(data?.error || error?.message || "Rank details could not be loaded."); return; }
+      setRankInfo(data as AccountRankSnapshot);
+      if (me.role === "teacher") setTeacherStage(Number(data.rank ?? 1));
+      setRankError("");
+    }).catch(() => setRankError("Rank details could not be loaded."));
     setRecoveryEmail(me.email ?? "");
     if (supabase) void supabase.functions.invoke("clinic-email-security",{body:{action:"email_status"}}).then(({data,error})=>{
       if(!error&&data?.ok){
@@ -1437,11 +1447,34 @@ export function ProfileScreen() {
               <img src={me.photo} alt="" className="size-20 shrink-0 rounded-full border border-line object-cover" />
               <div className="min-w-0">
                 <h3 className="break-words text-lg font-bold">{me.fullName}</h3>
-                <p className="text-sm text-muted">{compactId(me.id)} · {me.role === "teacher" ? `Teacher (Stage ${teacherStage})` : me.role}</p>
+                <p className="text-sm text-muted">{compactId(me.id)} · {me.role === "teacher" ? "Teacher (Rank " + (rankInfo?.rank ?? teacherStage) + ")" : me.role === "student" ? "Student (Rank " + (rankInfo?.rank ?? 1) + ")" : me.role === "parent" ? "Parent (Rank " + (rankInfo?.rank ?? 1) + ")" : me.role}</p>
                 <p className="break-all text-xs text-muted">{me.email}</p>
               </div>
             </div>
           </Card>
+          {["student", "parent", "teacher"].includes(me.role) ? (
+            <Card>
+              <button type="button" className="flex w-full items-center justify-between gap-3 text-left" onClick={() => setRankExpanded((value) => !value)} aria-expanded={rankExpanded}>
+                <span><span className="block text-sm font-extrabold">{me.role === "student" ? "Student Rank" : me.role === "parent" ? "Parent Rank" : "Teacher Rank"}</span><span className="mt-1 block text-xs text-muted">{rankInfo ? "Your current rank is Rank " + (rankInfo.rank ?? 1) : "Loading your rank…"}</span></span>
+                <span className="rounded-xl bg-mist px-4 py-2 text-xl font-extrabold text-navy">{rankInfo?.rank ?? (me.role === "teacher" ? teacherStage : 1)} <span className="text-xs">›</span></span>
+              </button>
+              {rankExpanded ? <div className="mt-3 space-y-2 border-t border-line pt-3">
+                {me.role === "student" ? <>
+                  <p className="text-xs text-muted">Student ranks are earned in order and remain yours once achieved.</p>
+                  <p className="text-sm"><strong>Rank 1:</strong> Starting rank for every student.</p>
+                  <p className="text-sm"><strong>Rank 2:</strong> Participate in at least one competition · {Number(rankInfo?.competition_participations ?? 0)} recorded.</p>
+                  <p className="text-sm"><strong>Rank 3:</strong> Complete at least 10 distinct video lessons in one week · best week: {Number(rankInfo?.best_week_completed_lessons ?? 0)}/10.</p>
+                  <p className="text-sm"><strong>Rank 4:</strong> Answer 50 different formula-practice questions correctly · {Number(rankInfo?.unique_correct_formula_questions ?? 0)}/50.</p>
+                  <p className="text-sm"><strong>Rank 5:</strong> Join at least 3 different teacher-led tutorial topics in one week · best week: {Number(rankInfo?.best_week_joined_tutorial_topics ?? 0)}/3.</p>
+                </> : me.role === "parent" ? <>
+                  <p className="text-sm"><strong>Parent Rank 1:</strong> No children linked yet.</p>
+                  <p className="text-sm"><strong>Parent Rank 2:</strong> At least one child linked to your parent account.</p>
+                  <p className="text-xs text-muted">Children linked: {Number(rankInfo?.linked_children ?? 0)}. Parent accounts do not have academic levels.</p>
+                </> : <p className="text-sm text-muted">Teachers retain their separate Teacher Rank progression and eligibility rules. Your current teacher rank is Rank {rankInfo?.rank ?? teacherStage}.</p>}
+                {rankError ? <p role="alert" className="text-xs text-miss">{rankError}</p> : null}
+              </div> : null}
+            </Card>
+          ) : null}
           <div className="space-y-2">
             {entry("Personal information", "View and edit your name and contact details.", "details")}
             {entry("Change phone number", "Update the number used for competition invitations. Account password and Clinic PIN are required.", "phone")}
