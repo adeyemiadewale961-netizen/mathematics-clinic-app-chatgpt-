@@ -128,7 +128,7 @@ export function LessonsScreen() {
   if (managedAvailable || isDirector) return <ManagedLessonsScreen isDirector={isDirector} canManage={canManageLessonVideos} />;
   if (canManageLessonVideos) return <DirectorLessonAdmin />;
   const staff = me.role === "lead" || Boolean(me.subAdmin);
-  const allowed = LEVELS.filter((item) => staff || item.id <= me.level);
+  const allowed = LEVELS.filter((item) => staff || me.role === "parent" || item.id <= me.level);
   const topic = topics.find((item) => item.id === topicId) ?? null;
   const sub = topic?.subs.find((item) => item.id === subId) ?? null;
   const films = questions.filter(
@@ -154,7 +154,7 @@ export function LessonsScreen() {
               className={`w-full rounded-2xl border px-4 py-3 text-left ${item.id === me.level ? "border-clinic bg-clinic text-paper" : "border-line bg-card"}`}
               onClick={() => setLevel(item.id)}
             >
-              <span className="block font-semibold">{item.id === me.level ? "Your level · " : ""}{BAND[item.id]}</span>
+              <span className="block font-semibold">{me.role === "parent" ? BAND[item.id] : item.id === me.level ? "Your level · " : BAND[item.id]}</span>
             </button>
           ))}
         </div>
