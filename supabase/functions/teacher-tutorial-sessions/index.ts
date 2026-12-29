@@ -368,7 +368,7 @@ Deno.serve(async (req: Request) => {
       const room = "mctut-" + sessionId;
       const endsAt = new Date(startsAt.getTime() + 60 * 60 * 1000).toISOString();
       const attribution = teacher.fullName + " · " + teacher.clinicId + " · Mathematics Clinic Teacher";
-      const disclaimer = "This is a third-party lesson/tutorial. The official Mathematics Clinic lessons are the lessons produced by Mathematics Clinic and available inside the Mathematics Clinic app.";
+      const disclaimer = "This is a third-party lesson/tutorial. The official Mathematics Clinic lessons are the lessons produced by Mathematics Clinic and available inside the Mathematics Clinic app. AI safety monitoring is active during the live lesson: short video frames and classroom audio segments are analysed for nudity, sexual content, sexual language, threats and harassment. Potential concerns are time-stamped and sent to Mathematics Clinic administrators for human review. Raw monitoring segments are not retained by the safety monitor, and no automatic punishment is applied.";
       const { error: insertError } = await admin.from("mc_teacher_tutorial_sessions").insert({
         id: sessionId, teacher_user_id: user.id, teacher_clinic_id: teacher.clinicId, title, topic, coin_price: coinPrice,
         academic_level: level, starts_at: startsAt.toISOString(), ends_at: endsAt, duration_seconds: 3600,
