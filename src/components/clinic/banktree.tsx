@@ -963,22 +963,6 @@ function LessonUnitsPanel({topicId,topicTitle,parentTopicTitle,selectedLevel,can
         if(uploaded.error)throw uploaded.error;
       }
       let youtubeId=embedId(youtube);
-      if(videoFile){
-        if(!navigator.onLine)throw new Error("Your recording is ready, but uploading needs an internet connection. Keep this lesson open and tap Save lesson when you are back online.");
-        const {data:session,error:sessionError}=await supabase.functions.invoke("clinic-youtube-live",{body:{action:"upload_start",title:title.trim()||topicTitle,description:caption.trim(),tags:["Mathematics Clinic",topicTitle],privacy_status:"unlisted",mime_type:videoFile.type||"video/webm",size:videoFile.size}});
-        if(sessionError)throw sessionError;
-        if(session?.error)throw new Error(String(session.error));
-        const uploadUrl=String(session?.upload_url||"");const accessToken=String(session?.access_token||"");
-        if(!uploadUrl||!accessToken)throw new Error("YouTube did not return a complete upload session.");
-        const uploadedId=await new Promise<string>((resolve,reject)=>{
-          const xhr=new XMLHttpRequest();xhr.open("PUT",uploadUrl,true);xhr.setRequestHeader("Authorization","Bearer "+accessToken);xhr.setRequestHeader("Content-Type",videoFile.type||"application/octet-stream");
-          xhr.onerror=()=>reject(new Error("The video upload was interrupted. Your lesson details are still on this screen; try again."));
-          xhr.onload=()=>{if(xhr.status!==200&&xhr.status!==201){reject(new Error("YouTube upload failed ("+xhr.status+")."));return;}try{const result=JSON.parse(xhr.responseText);if(!result.id)throw new Error("YouTube did not return a video ID.");resolve(String(result.id));}catch(e){reject(e);}};
-          xhr.send(videoFile);
-        });
-        youtubeId=uploadedId;
-
-      }
       if(!audienceRoles.length)throw new Error("Choose at least one audience.");
       if(!academicLevels.length)throw new Error("Choose at least one academic level.");
       const unitType=kind;
@@ -1009,7 +993,7 @@ function LessonUnitsPanel({topicId,topicTitle,parentTopicTitle,selectedLevel,can
         const {data:metaResult,error:metaError}=await supabase.functions.invoke("clinic-youtube-live",{body:{action:"update_video_metadata",video_id:youtubeId,title:payload.title,description:caption.trim(),tags:["Mathematics Clinic",parentTopicTitle,topicTitle].filter(Boolean)}});
         if(metaError)throw metaError;if(metaResult?.error)throw new Error(String(metaResult.error));
       }
-      await load();setSelected(result.data as LessonUnit);setMessage(videoFile?"Video uploaded and lesson content saved.":"Lesson content and YouTube metadata saved.");setAudio(null);setVideoFile(null);setThumbnailFile(null);setYoutube(youtubeId||"");
+      await load();setSelected(result.data as LessonUnit);setMessage("Lesson content and YouTube metadata saved.");setAudio(null);setVideoFile(null);setThumbnailFile(null);setYoutube(youtubeId||"");
     }catch(e){setError(e instanceof Error?e.message:"Could not save lesson.");}
     finally{setBusy(false);}
   };
