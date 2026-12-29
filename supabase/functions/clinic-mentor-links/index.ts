@@ -49,8 +49,9 @@ Deno.serve(async (request: Request) => {
     try { return json({ ok: true, settings: await settings() }); }
     catch (error) { return json({ error: error instanceof Error ? error.message : "Settings unavailable." }, 503); }
   }
-  if (!own || own.account_status !== "active" || !["teacher", "student"].includes(own.account_role)) {
-    return json({ error: "Only active teacher and student accounts can use the mentoring area." }, 403);
+  const parentReadActions = new Set(["parent_list_teachers", "parent_list_tasks"]);
+  if (!own || own.account_status !== "active" || (!["teacher", "student"].includes(own.account_role) && !(own.account_role === "parent" && parentReadActions.has(String(body.action))))) {
+    return json({ error: "This mentoring area is not available to your account." }, 403);
   }
   let enabled: { parent_links_enabled: boolean; teacher_links_enabled: boolean };
   try { enabled = await settings(); } catch (error) { return json({ error: error instanceof Error ? error.message : "Settings unavailable." }, 503); }
@@ -174,6 +175,14 @@ Deno.serve(async (request: Request) => {
     const recipientClinic = requesterIsTeacher ? studentClinic : teacherClinic;
     const { data: recipient } = await admin.from("mc_clinic_auth_identities").select("user_id").eq("clinic_id", recipientClinic).eq("identity_kind", "phone_pin").maybeSingle();
     if (recipient?.user_id) await notify(recipient.user_id, "Teacher–student mentoring request", own.full_name + " wants to connect with your Mathematics Clinic account. Open the Teachers/Mentees area to accept or decline.", { type: "mentor_link_request", request_id: requestId }, "mentor-link-request:" + requestId + ":" + recipient.user_id + ":" + Date.now());
+    if (requesterIsTeacher) {
+      const { data: familyLinks, error: familyError } = await admin.from("mc_parent_child_links").select("parent_clinic_id").eq("child_clinic_id", studentClinic);
+      if (familyError) return json({ error: "The teacher request was created, but parent notifications could not be prepared. Please refresh." }, 503);
+      for (const familyLink of familyLinks ?? []) {
+        const { data: parentIdentity } = await admin.from("mc_clinic_auth_identities").select("user_id").eq("clinic_id", familyLink.parent_clinic_id).eq("identity_kind", "phone_pin").maybeSingle();
+        if (parentIdentity?.user_id) await notify(parentIdentity.user_id, "Teacher link request for your child", own.full_name + " has requested to connect with your child " + String(other.full_name) + ". Your child must confirm the request before the teacher is linked.", { type: "child_teacher_link_request", request_id: requestId, child_clinic_id: studentClinic, teacher_clinic_id: teacherClinic }, "child-teacher-link-request:" + requestId + ":" + parentIdentity.user_id);
+      }
+    }
     return json({ ok: true, request_id: requestId, message: "Request sent. The other account must confirm it. The request does not expire." });
   }
 
@@ -252,6 +261,44 @@ Deno.serve(async (request: Request) => {
       return { id: row.id, clinic_id: account.clinic_id, full_name: account.full_name, academic_level: account.academic_level, academic_track: account.academic_track, other_user_id: otherUserId, linked_at: row.created_at };
     }).filter(Boolean);
     return json({ ok: true, [wantsMentees ? "mentees" : "mentors"]: list });
+  }
+
+  if (body.action === "parent_list_teachers" || body.action === "parent_list_tasks") {
+    if (own.account_role !== "parent") return json({ error: "Only parent accounts can view this family summary." }, 403);
+    const { data: familyLinks, error: familyError } = await admin.from("mc_parent_child_links").select("child_clinic_id").eq("parent_clinic_id", own.clinic_id);
+    if (familyError) return json({ error: "Your linked children could not be checked." }, 503);
+    const childIds = [...new Set((familyLinks ?? []).map((row: Record<string, unknown>) => String(row.child_clinic_id)))];
+    if (!childIds.length) return json({ ok: true, ...(body.action === "parent_list_teachers" ? { teachers: [] } : { tasks: [] }) });
+    const { data: activeLinks, error: linksError } = await admin.from("mc_teacher_student_links")
+      .select("id,teacher_clinic_id,student_clinic_id,created_at")
+      .in("student_clinic_id", childIds).eq("status", "active").order("created_at", { ascending: true });
+    if (linksError) return json({ error: "Your children's teacher links could not be loaded." }, 503);
+    const teacherIds = [...new Set((activeLinks ?? []).map((row: Record<string, unknown>) => String(row.teacher_clinic_id)))];
+    const [teacherAccountsResult, childAccountsResult] = await Promise.all([
+      teacherIds.length ? admin.from("mc_clinic_accounts").select("clinic_id,full_name").in("clinic_id", teacherIds) : Promise.resolve({ data: [], error: null }),
+      admin.from("mc_clinic_accounts").select("clinic_id,full_name").in("clinic_id", childIds),
+    ]);
+    if (teacherAccountsResult.error || childAccountsResult.error) return json({ error: "Family account names could not be loaded." }, 503);
+    const teacherNames = new Map((teacherAccountsResult.data ?? []).map((row: Record<string, unknown>) => [String(row.clinic_id), String(row.full_name ?? "Teacher")]));
+    const childNames = new Map((childAccountsResult.data ?? []).map((row: Record<string, unknown>) => [String(row.clinic_id), String(row.full_name ?? "Child")]));
+    if (body.action === "parent_list_teachers") {
+      const grouped = new Map<string, { clinic_id: string; full_name: string; children: { clinic_id: string; full_name: string; linked_at: string }[] }>();
+      for (const link of activeLinks ?? []) {
+        const teacherId = String(link.teacher_clinic_id), childId = String(link.student_clinic_id);
+        if (!grouped.has(teacherId)) grouped.set(teacherId, { clinic_id: teacherId, full_name: teacherNames.get(teacherId) ?? "Teacher", children: [] });
+        grouped.get(teacherId)!.children.push({ clinic_id: childId, full_name: childNames.get(childId) ?? "Child", linked_at: String(link.created_at ?? "") });
+      }
+      return json({ ok: true, teachers: [...grouped.values()] });
+    }
+    const { data: tasks, error: tasksError } = await admin.from("mc_teacher_student_tasks")
+      .select("id,teacher_clinic_id,student_clinic_id,title,instructions,created_at,completed_at")
+      .in("student_clinic_id", childIds).order("created_at", { ascending: false }).limit(300);
+    if (tasksError) return json({ error: "Tasks assigned by your children's teachers could not be loaded." }, 503);
+    return json({ ok: true, tasks: (tasks ?? []).map((task: Record<string, unknown>) => ({
+      ...task,
+      teacher_name: teacherNames.get(String(task.teacher_clinic_id)) ?? "Teacher",
+      child_name: childNames.get(String(task.student_clinic_id)) ?? "Child",
+    })) });
   }
 
   if (body.action === "create_task") {
