@@ -88,20 +88,23 @@ Deno.serve(async (req: Request) => {
       const question = FORMULA_PRACTICE_QUESTIONS.find((q) => q.id === questionId);
       if (!question) return json({ error: "This formula question is not recognised by the server." }, 404);
       const isCorrect = choiceIndex === question.correctIndex;
-      if (isCorrect) {
-        const { error } = await db.from("mc_student_formula_practice_correct_answers").upsert({
-          user_id: userId, question_id: question.id, topic: question.topic,
-        }, { onConflict: "user_id,question_id", ignoreDuplicates: true });
-        if (error) throw error;
-      }
-      const { count, error: countError } = await db.from("mc_student_formula_practice_correct_answers")
-        .select("question_id", { count: "exact", head: true }).eq("user_id", userId);
+      const { error: saveError } = await db.from("mc_student_formula_practice_answers").upsert({
+        user_id: userId, question_id: question.id, topic: question.topic,
+        chosen_index: choiceIndex, is_correct: isCorrect,
+      }, { onConflict: "user_id,question_id", ignoreDuplicates: true });
+      if (saveError) throw saveError;
+      const { data: recorded, error: recordedError } = await db.from("mc_student_formula_practice_answers")
+        .select("chosen_index,is_correct").eq("user_id", userId).eq("question_id", question.id).single();
+      if (recordedError || !recorded) throw recordedError ?? new Error("Your first answer could not be verified.");
+      const { count, error: countError } = await db.from("mc_student_formula_practice_answers")
+        .select("question_id", { count: "exact", head: true }).eq("user_id", userId).eq("is_correct", true);
       if (countError) throw countError;
       const { data: rank, error: rankError } = await db.rpc("mc_student_rank_evidence", { p_user_id: userId });
       if (rankError) throw rankError;
       return json({
-        ok: true, is_correct: isCorrect, correct_option: question.options[question.correctIndex],
-        explanation: question.explanation, correct_formula_questions: count ?? 0, rank: Number(rank?.rank ?? 1),
+        ok: true, is_correct: recorded.is_correct === true, choice_index: recorded.chosen_index,
+        correct_option: question.options[question.correctIndex], explanation: question.explanation,
+        correct_formula_questions: count ?? 0, rank: Number(rank?.rank ?? 1),
       });
     }
 
