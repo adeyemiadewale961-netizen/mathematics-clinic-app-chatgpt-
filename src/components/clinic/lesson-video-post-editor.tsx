@@ -34,7 +34,7 @@ export function LessonVideoPostEditor({sourceUrl,onRenderedFile}:{sourceUrl:stri
     let context:AudioContext|undefined;
     let animation=0;
     try{
-      video.pause();video.currentTime=0;video.muted=true;
+      video.pause();video.currentTime=0;video.muted=false;
       context=new AudioContext();await context.resume();
       const source=context.createMediaElementSource(video);
       const lowShelf=context.createBiquadFilter();lowShelf.type="lowshelf";lowShelf.frequency.value=120;lowShelf.gain.value=low;
@@ -44,12 +44,12 @@ export function LessonVideoPostEditor({sourceUrl,onRenderedFile}:{sourceUrl:stri
       const analyser=context.createAnalyser();analyser.fftSize=1024;
       const destination=context.createMediaStreamDestination();
       source.connect(lowShelf).connect(midPeak).connect(highShelf).connect(voiceGain).connect(analyser).connect(destination);
-      const musicGains:GainNode[]=[];
+      const musicGains:Array<{gain:GainNode;volume:number}>=[];
       for(const track of tracks){
         const buffer=await context.decodeAudioData(await track.file.arrayBuffer());
         const node=context.createBufferSource();node.buffer=buffer;
         const gain=context.createGain();gain.gain.value=track.volume/100;
-        node.connect(gain).connect(destination);musicGains.push(gain);
+        node.connect(gain).connect(destination);musicGains.push({gain,volume:track.volume/100});
         const from=Math.max(0,track.start);const to=Math.min(duration||video.duration||track.end,track.end);
         if(to>from)node.start(context.currentTime+from,0,Math.min(buffer.duration,to-from));
       }
@@ -69,7 +69,7 @@ export function LessonVideoPostEditor({sourceUrl,onRenderedFile}:{sourceUrl:stri
           let sum=0;for(const value of meter){const sample=(value-128)/128;sum+=sample*sample;}
           const rms=Math.sqrt(sum/meter.length);
           const target=rms>0.025?0.28:1;
-          for(const gain of musicGains)gain.gain.setTargetAtTime((gain.value||0)*(target),context!.currentTime,0.12);
+          for(const item of musicGains)item.gain.gain.setTargetAtTime(item.volume*target,context!.currentTime,0.12);
         }
         animation=requestAnimationFrame(update);
       };
