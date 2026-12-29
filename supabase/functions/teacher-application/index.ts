@@ -33,33 +33,34 @@ Deno.serve(async (req: Request) => {
     }
     if (body.action === "get_my_application") {
       const { data: profile, error: profileError } = await admin.from("mc_teacher_profiles")
-        .select("display_name,qualification,subjects,biography,highest_degree,course_of_study,teacher_type,state_of_residence,years_experience,strength_topics,weak_topics,requested_teaching_level,approved_teaching_level,reference_id,teaches_mathematics,solve_difficult_questions_opt_in,lapel_microphone_owned,status,cv_document_path,supporting_document_paths,application_submitted_at,demo_assignment_status,demo_drive_folder_id,demo_youtube_destination,demo_assigned_at,application_checklist")
+        .select("display_name,qualification,subjects,biography,highest_degree,course_of_study,teacher_type,state_of_residence,years_experience,strength_topics,weak_topics,reference_id,teaches_mathematics,solve_difficult_questions_opt_in,lapel_microphone_owned,status,cv_document_path,supporting_document_paths,application_submitted_at,demo_assignment_status,demo_drive_folder_id,demo_youtube_destination,demo_assigned_at,application_checklist")
         .eq("user_id", user.id).maybeSingle();
       if (profileError) throw profileError;
       const { data: documents, error: documentsError } = await admin.from("mc_teacher_application_documents")
         .select("id,document_type,original_filename,review_status,uploaded_at,review_note")
         .eq("user_id", user.id).order("uploaded_at", { ascending: false }).limit(30);
       if (documentsError) throw documentsError;
-      return json({ ok: true, profile: profile ?? null, documents: documents ?? [] });
+      const { data: teacherStage, error: stageError } = await admin.rpc("mc_teacher_stage", { p_user_id: user.id });
+      if (stageError) throw stageError;
+      return json({ ok: true, profile: profile ?? null, teacher_stage: Number(teacherStage ?? 1), documents: documents ?? [] });
     }
     const state = clean(body.state_of_residence, 100);
     const years = Number(body.years_experience);
     const subjects = list(body.subjects, 15);
     const strengths = list(body.strength_topics, 30);
     const weaknesses = list(body.weak_topics, 30);
-    const requestedLevel = Number(body.requested_teaching_level);
     const qualification = clean(body.qualification, 1000);
     const degree = clean(body.highest_degree, 160);
     const course = clean(body.course_of_study, 160);
     const biography = clean(body.biography, 2500);
     const teacherType = clean(body.teacher_type, 80);
     if (!state || !Number.isInteger(years) || years < 0 || years > 80 || !subjects.length ||
-        ![1,2,3].includes(requestedLevel) || qualification.length < 5 || degree.length < 2 ||
+        qualification.length < 5 || degree.length < 2 ||
         course.length < 2 || biography.length < 20 || !teacherType) {
-      return json({ error: "Complete your state, experience, subjects, one requested level, qualifications, course of study and teaching biography." }, 400);
+      return json({ error: "Complete your state, experience, subjects, qualifications, course of study and teaching biography." }, 400);
     }
     const { data: existing, error: existingError } = await admin.from("mc_teacher_profiles")
-      .select("status,approved_teaching_level,reference_id,cv_document_path,supporting_document_paths,approved_by,approved_at")
+      .select("status,reference_id,cv_document_path,supporting_document_paths,approved_by,approved_at")
       .eq("user_id", user.id).maybeSingle();
     if (existingError) throw existingError;
     const referenceId = existing?.reference_id ?? "MCT-REF-" + crypto.randomUUID().replace(/-/g, "").slice(0, 10).toUpperCase();
@@ -67,20 +68,19 @@ Deno.serve(async (req: Request) => {
       user_id: user.id, display_name: account.full_name, qualification, subjects, biography,
       highest_degree: degree, course_of_study: course, teacher_type: teacherType,
       state_of_residence: state, years_experience: years, strength_topics: strengths, weak_topics: weaknesses,
-      requested_teaching_level: requestedLevel, reference_id: referenceId,
+      reference_id: referenceId,
       teaches_mathematics: body.teaches_mathematics === true,
       solve_difficult_questions_opt_in: body.solve_difficult_questions_opt_in === true,
       lapel_microphone_owned: body.lapel_microphone_owned === true,
       email_contact: clean(body.email_contact, 200) || user.email || null,
       status: existing?.status === "approved" ? "approved" : "pending",
-      approved_teaching_level: existing?.approved_teaching_level ?? null,
       approved_by: existing?.approved_by ?? null,
       approved_at: existing?.approved_at ?? null,
       cv_document_path: existing?.cv_document_path ?? null,
       supporting_document_paths: existing?.supporting_document_paths ?? [],
       application_checklist: {
         profile_complete: true, state_captured: true, experience_captured: true,
-        subjects_captured: true, requested_level_captured: true, strengths_captured: strengths.length > 0,
+        subjects_captured: true, credentials_captured: true, strengths_captured: strengths.length > 0,
         weak_topics_captured: weaknesses.length > 0, qualification_captured: true,
         cv_uploaded: Boolean(existing?.cv_document_path), documents_uploaded: Boolean(existing?.supporting_document_paths?.length),
         gear_checklist: {
@@ -95,8 +95,10 @@ Deno.serve(async (req: Request) => {
     };
     const { error: saveError } = await admin.from("mc_teacher_profiles").upsert(payload, { onConflict: "user_id" });
     if (saveError) throw saveError;
-    return json({ ok: true, reference_id: referenceId, status: payload.status, approved_teaching_level: payload.approved_teaching_level,
-      message: "Teacher application profile saved. The requested level is not an approval; wait for the Global Director's decision." });
+    const { data: teacherStage, error: stageError } = await admin.rpc("mc_teacher_stage", { p_user_id: user.id });
+    if (stageError) throw stageError;
+    return json({ ok: true, reference_id: referenceId, status: payload.status, teacher_stage: Number(teacherStage ?? 3),
+      message: "Teacher credentials submitted. Wait for the Global Director to review and approve your application." });
   } catch (error) {
     return json({ error: error instanceof Error ? error.message : "Teacher application could not be saved." }, 400);
   }
