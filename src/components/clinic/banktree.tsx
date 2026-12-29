@@ -925,7 +925,7 @@ function LessonUnitsPanel({topicId,topicTitle,parentTopicTitle,selectedLevel,can
     const refresh=async()=>{
       const {data,error}=await supabase!.from("mc_lesson_video_upload_jobs").select("status,progress_percent,last_error,youtube_video_id,scheduled_at").eq("id",uploadJobId).maybeSingle();
       if(!active||error||!data)return;
-      setUploadJobStatus(String(data.status));setUploadJobProgress(Number(data.progress_percent)||0);setUploadJobError(String(data.last_error||""));if(data.scheduled_at)setScheduledAt(localDateTimeValue(new Date(data.scheduled_at)));
+      setUploadJobStatus(String(data.status));setUploadJobProgress(Number(data.progress_percent)||0);setUploadJobError(String(data.last_error||""));
       if((data.status==="completed"||data.status==="failed")&&lastUploadNotice.current!==uploadJobId+":"+data.status){
         lastUploadNotice.current=uploadJobId+":"+data.status;
         const message=data.status==="completed"?"Your Mathematics Clinic lesson has finished uploading to YouTube.":("The scheduled YouTube upload needs attention: "+(data.last_error||"Please retry the upload."));
