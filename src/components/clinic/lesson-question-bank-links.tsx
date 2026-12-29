@@ -27,7 +27,7 @@ export function LessonQuestionBankLinks({ lessonUnitId, topicId = "", topicTitle
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  const [aiQuestion,setAiQuestion]=useState<{prompt:string;options:string[];correct_answer:string;method:string;difficulty:string}|null>(null);
+  const [aiQuestion,setAiQuestion]=useState<{level:number;prompt:string;options:string[];correct_answer:string;method:string;difficulty:string}|null>(null);
   const [aiQuestionBusy,setAiQuestionBusy]=useState(false);
 
   useEffect(() => {
@@ -84,20 +84,20 @@ export function LessonQuestionBankLinks({ lessonUnitId, topicId = "", topicTitle
       const raw=String(data?.text??"").trim().replace(/^\`\`\`(?:json)?/i,"").replace(/\`\`\`$/,"").trim();
       const parsed=JSON.parse(raw);
       if(typeof parsed.prompt!=="string"||!parsed.prompt.trim()||!Array.isArray(parsed.options)||parsed.options.length!==4||parsed.options.some((option:unknown)=>typeof option!=="string"||!option.trim())||!["A","B","C","D"].includes(String(parsed.correct_answer)))throw new Error("AI did not return a complete four-option question with a correct answer.");
-      setAiQuestion({prompt:parsed.prompt.trim(),options:parsed.options.map((option:string)=>option.trim()),correct_answer:String(parsed.correct_answer),method:typeof parsed.method==="string"?parsed.method.trim():"",difficulty:typeof parsed.difficulty==="string"?parsed.difficulty:"medium"});
+      setAiQuestion({level,prompt:parsed.prompt.trim(),options:parsed.options.map((option:string)=>option.trim()),correct_answer:String(parsed.correct_answer),method:typeof parsed.method==="string"?parsed.method.trim():"",difficulty:typeof parsed.difficulty==="string"?parsed.difficulty:"medium"});
     }catch(e){setError(e instanceof Error?e.message:"AI could not generate a question for this subtopic.");}
     finally{setAiQuestionBusy(false);}
   };
   const addAiQuestionToLesson=async()=>{
     if(!supabase||!aiQuestion||!lessonUnitId)return;setAiQuestionBusy(true);setError("");setNotice("");
     try{
-      const {data:created,error:createError}=await supabase.functions.invoke("question-bank",{body:{action:"create_question",question:{level:3,topic:topicTitle,subtopic:subtopicTitle,prompt:aiQuestion.prompt,options:aiQuestion.options,correct_answer:aiQuestion.correct_answer,method:aiQuestion.method,difficulty:aiQuestion.difficulty,source_kind:"manual",tags:["ai_generated","lesson"]}}});
+      const {data:created,error:createError}=await supabase.functions.invoke("question-bank",{body:{action:"create_question",question:{level:aiQuestion.level,topic:topicTitle,subtopic:subtopicTitle,prompt:aiQuestion.prompt,options:aiQuestion.options,correct_answer:aiQuestion.correct_answer,method:aiQuestion.method,difficulty:aiQuestion.difficulty,source_kind:"manual",tags:["ai_generated","lesson"]}}});
       if(createError)throw createError;if(created?.error)throw new Error(String(created.error));const questionId=String(created?.question?.id??"");if(!questionId)throw new Error("The AI question draft could not be created.");
       const {data:submitted,error:submitError}=await supabase.functions.invoke("question-bank",{body:{action:"submit_question",question_id:questionId}});if(submitError)throw submitError;if(submitted?.error)throw new Error(String(submitted.error));
       const {data:reviewed,error:reviewError}=await supabase.functions.invoke("question-bank",{body:{action:"review_question",question_id:questionId,decision:"approved",note:"AI-generated question reviewed and approved by the Global Director for this lesson."}});if(reviewError)throw reviewError;if(reviewed?.error)throw new Error(String(reviewed.error));
       const {data:auth}=await supabase.auth.getUser();if(!auth.user)throw new Error("Sign in again before attaching the generated question.");
       const {data:link,error:linkError}=await supabase.from("mc_lesson_unit_questions").insert({lesson_unit_id:lessonUnitId,question_id:questionId,is_classwork:false,sort_order:links.length+1,created_by:auth.user.id}).select("id,question_id,is_classwork,sort_order").single();if(linkError)throw linkError;
-      const createdQuestion:BankQuestion={id:questionId,level:3,topic:topicTitle,subtopic:subtopicTitle,additional_topics:[],prompt:aiQuestion.prompt,options:aiQuestion.options,exam_type:null,exam_year:null};
+      const createdQuestion:BankQuestion={id:questionId,level:aiQuestion.level,topic:topicTitle,subtopic:subtopicTitle,additional_topics:[],prompt:aiQuestion.prompt,options:aiQuestion.options,exam_type:null,exam_year:null};
       setQuestions(current=>[createdQuestion,...current]);setSelected(current=>[...current,questionId]);setLinks(current=>[...current,link]);setAiQuestion(null);setNotice("AI-generated question was reviewed, approved and attached to this lesson.");
     }catch(e){setError(e instanceof Error?e.message:"The AI question could not be approved and attached.");}
     finally{setAiQuestionBusy(false);}
