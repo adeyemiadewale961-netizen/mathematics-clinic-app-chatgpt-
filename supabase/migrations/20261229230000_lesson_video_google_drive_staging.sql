@@ -4,6 +4,7 @@ alter table public.mc_lesson_video_upload_jobs
   add column if not exists drive_file_id text,
   add column if not exists drive_uploaded_bytes bigint not null default 0,
   add column if not exists drive_file_name text,
+  add column if not exists original_file_name text,
   add column if not exists drive_deleted_at timestamptz,
   add column if not exists storage_backend text not null default 'supabase'
     check (storage_backend in ('supabase','google_drive'));
