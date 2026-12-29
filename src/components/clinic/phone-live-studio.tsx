@@ -630,7 +630,7 @@ export function PhoneLiveStudio({ isDirector = false, teacherMode = false, lesso
       const thumbnailContext=thumbnailCanvas.getContext("2d");
       const meta=lessonOverlayRef.current;
       const questionTitles=meta.questions.map(q=>[q.exam_type,q.exam_year,q.prompt].filter(Boolean).join(" · "));
-      const autoCaption=[meta.subtopicTitle,meta.topicTitle,...questionTitles,"Mathematics Clinic"].filter(Boolean).join("\n");
+      const autoCaption=[meta.subtopicTitle,meta.topicTitle,...questionTitles,extraCaption.trim(),"Mathematics Clinic"].filter(Boolean).join("\n");
       const autoTitle=[meta.subtopicTitle,meta.topicTitle,...questionTitles,"Mathematics Clinic"].filter(Boolean).join(" | ").slice(0,100);
       if(thumbnailContext&&canvas){thumbnailContext.drawImage(canvas,0,0,1280,720);const thumbUrl=thumbnailCanvas.toDataURL("image/jpeg",.88);setThumbnailUrl(thumbUrl);thumbnailCanvas.toBlob(thumb=>{const thumbFile=thumb?new File([thumb],filename.replace(/\.webm$/,"-thumbnail.jpg"),{type:"image/jpeg"}):null;onRecordingReady?.(new File([blob],filename,{type:blob.type||"video/webm"}),thumbFile,autoTitle,autoCaption);},"image/jpeg",.88);}
       else onRecordingReady?.(new File([blob],filename,{type:blob.type||"video/webm"}),null,autoTitle,autoCaption);
