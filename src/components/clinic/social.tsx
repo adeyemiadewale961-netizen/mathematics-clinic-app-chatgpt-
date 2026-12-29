@@ -1144,7 +1144,9 @@ export function GuideScreen() {
         <h3 className="font-semibold">What Mathematics Clinic is all about</h3>
         <p className="mt-1 text-sm text-muted">Read the full introduction below.</p>
         <div className="mt-3 rounded-xl border border-line bg-mist p-3">
-          <p className="whitespace-pre-line text-sm leading-6 text-ink">{GENERAL_APP_ANNOUNCEMENT.join("\n\n")}</p>
+          <p className="whitespace-pre-line text-sm leading-6 text-ink">{GENERAL_APP_ANNOUNCEMENT.join("
+
+")}</p>
         </div>
       </Card>
       <h3 className="font-semibold">How to use the app</h3>
@@ -1715,12 +1717,15 @@ type ClinicSecurityNotice = {
 export function NoticeScreen() {
   const push = useClinic((s) => s.push);
   const [announcements, setAnnouncements] = useState<Record<string, unknown>[]>([]);
+  const [uploadJobs,setUploadJobs]=useState<Array<{id:string;title:string;status:string;progress_percent:number;youtube_video_id:string|null;last_error:string|null;scheduled_at:string;drive_file_name:string|null;drive_uploaded_bytes:number;drive_file_id:string|null;total_bytes:number;original_file_name:string|null}>>([]);
+  const [uploadBusy,setUploadBusy]=useState(false);
+  const [uploadMessage,setUploadMessage]=useState("");
   const [announcementError, setAnnouncementError] = useState("");
   const [announcementLoading, setAnnouncementLoading] = useState(false);
   const [securityNotices, setSecurityNotices] = useState<ClinicSecurityNotice[]>([]);
   const [securityState, setSecurityState] = useState<"loading" | "ready" | "signed_out" | "error">("loading");
   const [securityError, setSecurityError] = useState("");
-  const [activeTab, setActiveTab] = useState<"all" | "competition" | "ttt" | "assignments" | "family" | "teacher" | "multiplication" | "learning" | "research" | "security" | "registration" | "student_advert_publishing" | "important" | "other">("all");
+  const [activeTab, setActiveTab] = useState<"all" | "uploads" | "competition" | "ttt" | "assignments" | "family" | "teacher" | "multiplication" | "learning" | "research" | "security" | "registration" | "student_advert_publishing" | "important" | "other">("all");
   const [selected, setSelected] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const holdTimer = useRef<number | null>(null);
@@ -1735,6 +1740,8 @@ export function NoticeScreen() {
     window.addEventListener("mc-notifications-back-request", onBack);
     return () => window.removeEventListener("mc-notifications-back-request", onBack);
   }, [selected.length]);
+
+  const loadUploadJobs=useCallback(async()=>{if(!supabase)return;const {data,error}=await supabase.from("mc_lesson_video_upload_jobs").select("id,title,status,progress_percent,youtube_video_id,last_error,scheduled_at,drive_file_name,drive_uploaded_bytes,drive_file_id,total_bytes,original_file_name").order("created_at",{ascending:false}).limit(50);if(!error)setUploadJobs((data??[]) as typeof uploadJobs);},[]);
 
   const loadAnnouncements = useCallback(async () => {
     setAnnouncementLoading(true);
@@ -1765,7 +1772,7 @@ export function NoticeScreen() {
     void loadAnnouncements(); void loadSecurityNotices();
     const refresh = window.setInterval(() => { void loadAnnouncements(); void loadSecurityNotices(); }, 30000);
     return () => { window.clearInterval(refresh); if (holdTimer.current !== null) window.clearTimeout(holdTimer.current); };
-  }, [loadAnnouncements, loadSecurityNotices]);
+  }, [loadAnnouncements, loadSecurityNotices, loadUploadJobs]);
 
   const classify = (notice: Record<string, unknown>) => {
     const category = String(notice.category ?? "").toLowerCase().replace(/[\\s-]+/g, "_");
@@ -1804,13 +1811,14 @@ export function NoticeScreen() {
   ].sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
 
   const tabs = [
-    { id: "all", label: "General" }, { id: "important", label: "Important" }, { id: "competition", label: "Competition" }, { id: "ttt", label: "TTT / Timetable" },
+    { id: "all", label: "General" }, { id: "uploads", label: "Uploads" }, { id: "important", label: "Important" }, { id: "competition", label: "Competition" }, { id: "ttt", label: "TTT / Timetable" },
     { id: "assignments", label: "Assignments" }, { id: "family", label: "Parent & Family" }, { id: "teacher", label: "Teacher / Mentee" },
     { id: "multiplication", label: "Multiplication" }, { id: "learning", label: "Learning" }, { id: "research", label: "Research" },
     { id: "security", label: "Security" }, { id: "registration", label: "Registration" }, { id: "student_advert_publishing", label: "Student Advert Publishing" }, { id: "other", label: "Other" },
   ] as const;
-  const filtered = activeTab === "all" ? inbox : activeTab === "important" ? inbox.filter((item) => item.important) : inbox.filter((item) => item.group === activeTab);
+  const filtered = activeTab === "uploads" ? [] : activeTab === "all" ? inbox : activeTab === "important" ? inbox.filter((item) => item.important) : inbox.filter((item) => item.group === activeTab);
   const unread = inbox.filter((item) => !item.read_at).length;
+  const uploadCounts={pending:uploadJobs.filter(job=>["queued","uploading","staging"].includes(job.status)).length,completed:uploadJobs.filter(job=>job.status==="completed").length,failed:uploadJobs.filter(job=>job.status==="failed").length};
   const keyOf = (item: { source: string; id: string }) => item.source + ":" + item.id;
   const selectedItems = inbox.filter((item) => selected.includes(keyOf(item)));
   const allFilteredSelected = filtered.length > 0 && filtered.every((item) => selected.includes(keyOf(item)));
@@ -1858,11 +1866,12 @@ export function NoticeScreen() {
       {securityState === "error" ? <p role="alert" className="text-sm text-miss">{securityError}</p> : null}
       <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1" role="tablist" aria-label="Notification categories">
         {tabs.map((tab) => {
-          const count = tab.id === "all" ? inbox.length : tab.id === "important" ? inbox.filter((item) => item.important).length : inbox.filter((item) => item.group === tab.id).length;
+          const count = tab.id === "uploads" ? uploadJobs.length : tab.id === "all" ? inbox.length : tab.id === "important" ? inbox.filter((item) => item.important).length : inbox.filter((item) => item.group === tab.id).length;
           return <button key={tab.id} type="button" role="tab" aria-selected={activeTab === tab.id} onClick={() => { setActiveTab(tab.id); setSelected([]); }}
             className={`shrink-0 rounded-full border px-3 py-2 text-xs font-bold ${activeTab === tab.id ? "border-navy bg-navy text-white" : "border-line bg-card text-ink"}`}>{tab.label} <span className="ml-1 opacity-75">{count}</span></button>;
         })}
       </div>
+      {activeTab==="uploads"?<section className="space-y-3 rounded-2xl border border-line bg-card p-3"><div className="grid grid-cols-3 gap-2"><div className="rounded-lg bg-mist p-2 text-center"><b className="block text-lg">{uploadCounts.pending}</b><span className="text-[10px]">Pending</span></div><div className="rounded-lg bg-mist p-2 text-center"><b className="block text-lg">{uploadCounts.completed}</b><span className="text-[10px]">Successful</span></div><div className="rounded-lg bg-mist p-2 text-center"><b className="block text-lg">{uploadCounts.failed}</b><span className="text-[10px]">Failed</span></div></div><div className="flex justify-end"><Btn tone="ghost" disabled={uploadBusy} onClick={()=>void loadUploadJobs()}>Refresh uploads</Btn></div>{uploadJobs.map(job=><div key={job.id} className="rounded-xl border border-line p-3"><div className="flex items-center justify-between gap-2"><b className="text-sm">{job.title}</b><span className="text-xs font-semibold uppercase">{job.status}</span></div><p className="mt-1 text-xs text-muted">{job.progress_percent}% · {job.youtube_video_id?"YouTube video verified":job.last_error||job.drive_file_name||"Waiting for scheduled worker"}</p>{job.status==="failed"&&job.drive_file_id?<Btn className="mt-2" tone="ghost" disabled={uploadBusy} onClick={async()=>{setUploadBusy(true);setUploadMessage("");try{const {data,error}=await supabase!.functions.invoke("clinic-drive-media",{body:{action:"retry_lesson_video_youtube_upload",job_id:job.id}});if(error)throw error;if(data?.error)throw new Error(String(data.error));setUploadMessage("Retry queued for "+job.title);await loadUploadJobs();}catch(e){setUploadMessage(e instanceof Error?e.message:"Retry failed.");}finally{setUploadBusy(false);}}}>Retry from Google Drive</Btn>:null}{["queued","uploading","staging"].includes(job.status)?<p className="mt-2 text-[11px] text-muted">The scheduled worker resumes eligible uploads automatically. If the original phone-to-Drive transfer is incomplete, reopen the Director lesson studio and select the same original file to resume.</p>:null}</div>)}{!uploadJobs.length?<p className="text-sm text-muted">No lesson uploads have been recorded yet.</p>:null}{uploadMessage?<p role="status" className="text-xs text-muted">{uploadMessage}</p>:null}</section>:null}
       {filtered.length > 0 ? <div className="sticky top-0 z-10 flex flex-wrap items-center gap-2 rounded-xl border border-line bg-card p-2 shadow-sm">
         <span className="mr-auto text-xs font-bold">{selected.length ? `${selected.length} selected` : "Hold a notification to select it"}</span>
         <Btn tone="ghost" disabled={busy} onClick={() => setSelected(allFilteredSelected ? [] : Array.from(new Set([...selected, ...filtered.map(keyOf)])))}>{allFilteredSelected ? "Unselect all" : "Select all"}</Btn>
@@ -2602,9 +2611,13 @@ export function AssocScreen({ id }: { id: string }) {
   };
   const shareSelectedMessages = async () => {
     const selected = messages.filter((item) => selectedMessageIds.includes(item.id));
-    const body = selected.map((item) => item.body?.trim()).filter(Boolean).join("\\n\\n");
+    const body = selected.map((item) => item.body?.trim()).filter(Boolean).join("\
+\
+");
     if (!body) { setError("The selected messages do not contain shareable text."); return; }
-    const shareText = body + "\\n\\nMathematics Clinic: https://adeyemiadewale961-netizen.github.io/mathematics-clinic-app-chatgpt-/";
+    const shareText = body + "\
+\
+Mathematics Clinic: https://adeyemiadewale961-netizen.github.io/mathematics-clinic-app-chatgpt-/";
     try {
       if (navigator.share) await navigator.share({ title: "Mathematics Clinic messages", text: shareText });
       else { await navigator.clipboard.writeText(shareText); setError("Share options are unavailable on this device; the selected text and app link were copied."); }
