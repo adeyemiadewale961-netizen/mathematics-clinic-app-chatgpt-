@@ -149,6 +149,11 @@ export function PhoneLiveStudio({ isDirector = false, teacherMode = false, lesso
   const pendingHostIceRef = useRef<Map<string, RTCIceCandidateInit[]>>(new Map());
   const stateRef = useRef(state);
   const overlayRef = useRef({ logoPosition, ticker, tickerOn, adOn, adKind, musicOn, programmeMode, silenceSeconds, logoMotionOn, brandTextOn, topicText, brandMotionOn, tickerMotionOn, motionSpeed, motionStyle, silenceCardOn, silenceMessage, silenceSubtext, chromaOn, chromaColor, chromaTolerance, chromaSoftness });
+  useEffect(()=>{
+    if(!recording||recordingPaused)return;
+    const timer=window.setInterval(()=>setRecordSeconds(value=>value+1),1000);
+    return()=>window.clearInterval(timer);
+  },[recording,recordingPaused]);
   useEffect(()=>{lessonOverlayRef.current={topicTitle,subtopicTitle,questions:lessonQuestions};},[topicTitle,subtopicTitle,lessonQuestions]);
   useEffect(()=>{
     let active=true;
@@ -701,6 +706,10 @@ export function PhoneLiveStudio({ isDirector = false, teacherMode = false, lesso
     if(micTrack){
       micTrack.onmute=()=>{
         if(recorderRef.current?.state==="recording"){recorderRef.current.pause();setRecordingPaused(true);setNotice("Recording paused because the microphone was interrupted. Resume after your call ends.");}
+      };
+      micTrack.onended=()=>{
+        if(recorderRef.current?.state==="recording"){recorderRef.current.pause();setRecordingPaused(true);}
+        setNotice("The microphone input ended. Your recording is paused; reconnect the microphone before resuming.");
       };
       micTrack.onunmute=()=>{
         if(recorderRef.current?.state==="paused")setNotice("Microphone is available again. Check your surroundings, then press Resume recording.");
