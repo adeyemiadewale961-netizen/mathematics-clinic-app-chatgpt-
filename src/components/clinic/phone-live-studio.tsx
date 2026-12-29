@@ -707,6 +707,7 @@ export function PhoneLiveStudio({ isDirector = false, teacherMode = false, lesso
         navigator.mediaSession.setActionHandler("pause",()=>{if(recorderRef.current?.state==="recording"){recorderRef.current.pause();setRecordingPaused(true);}});
         navigator.mediaSession.setActionHandler("play",()=>{if(recorderRef.current?.state==="paused"&&!micTrack?.muted){recorderRef.current.resume();setRecordingPaused(false);}});
         navigator.mediaSession.setActionHandler("stop",()=>{if(recorderRef.current&&recorderRef.current.state!=="inactive"){recorderRef.current.stop();setRecording(false);setRecordingPaused(false);}});
+        navigator.mediaSession.setActionHandler("togglemicrophone" as MediaSessionAction,()=>{setState(current=>({...current,micMuted:!current.micMuted}));});
       }catch{/* Media keys are optional and device-dependent. */}
     }
   };
