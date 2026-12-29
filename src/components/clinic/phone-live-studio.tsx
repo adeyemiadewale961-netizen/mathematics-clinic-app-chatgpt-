@@ -14,6 +14,31 @@ const button = "min-h-10 rounded-xl border border-line bg-card px-3 py-2 text-sm
 const field = "mt-1 min-h-10 w-full rounded-xl border border-line bg-card px-3 py-2 text-sm";
 
 
+
+const recordingDbName="mc-lesson-recording-drafts";
+function openRecordingDraftDb():Promise<IDBDatabase>{
+  return new Promise((resolve,reject)=>{
+    const request=indexedDB.open(recordingDbName,1);
+    request.onupgradeneeded=()=>{const db=request.result;if(!db.objectStoreNames.contains("chunks"))db.createObjectStore("chunks",{keyPath:["recordingKey","index"]});};
+    request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error||new Error("Recording draft storage is unavailable."));
+  });
+}
+async function saveRecordingChunk(recordingKey:string,index:number,blob:Blob){
+  const db=await openRecordingDraftDb();
+  await new Promise<void>((resolve,reject)=>{const tx=db.transaction("chunks","readwrite");tx.objectStore("chunks").put({recordingKey,index,blob});tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error);});
+  db.close();
+}
+async function readRecordingChunks(recordingKey:string):Promise<Blob[]>{
+  const db=await openRecordingDraftDb();
+  const values=await new Promise<Array<{recordingKey:string;index:number;blob:Blob}>>((resolve,reject)=>{const tx=db.transaction("chunks","readonly");const request=tx.objectStore("chunks").getAll();request.onsuccess=()=>resolve(request.result||[]);request.onerror=()=>reject(request.error);});
+  db.close();return values.filter(item=>item.recordingKey===recordingKey).sort((a,b)=>a.index-b.index).map(item=>item.blob);
+}
+async function clearRecordingChunks(recordingKey:string){
+  const db=await openRecordingDraftDb();
+  await new Promise<void>((resolve,reject)=>{const tx=db.transaction("chunks","readwrite");const store=tx.objectStore("chunks");const request=store.openCursor();request.onsuccess=()=>{const cursor=request.result;if(cursor){if(cursor.value.recordingKey===recordingKey)cursor.delete();cursor.continue();}};tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error);});
+  db.close();
+}
+
 export function PhoneLiveStudio({ isDirector = false, teacherMode = false, lessonUnitId = "", topicTitle = "", subtopicTitle = "", initialCaption = "", onRecordingReady }: { isDirector?: boolean; teacherMode?: boolean; lessonUnitId?: string; topicTitle?: string; subtopicTitle?: string; initialCaption?: string; onRecordingReady?: (file:File,thumbnail:File|null,autoTitle:string,autoCaption:string)=>void }) {
   const [state, setState] = useState(initialState);
   const [busy, setBusy] = useState(false);
@@ -59,6 +84,9 @@ export function PhoneLiveStudio({ isDirector = false, teacherMode = false, lesso
   const [featureSettingsBusy, setFeatureSettingsBusy] = useState(false);
   const [recording, setRecording] = useState(false);
   const [recordingPaused, setRecordingPaused] = useState(false);
+  const [recordingRecoveryReady,setRecordingRecoveryReady]=useState(false);
+  const wakeLockRef=useRef<WakeLockSentinel|null>(null);
+  const recordingKeyRef=useRef("mc-recording-"+(lessonUnitId||"studio"));
   const [recordSeconds, setRecordSeconds] = useState(0);
   const [recordingUrl, setRecordingUrl] = useState("");
   const [recordingName, setRecordingName] = useState("");
@@ -121,6 +149,24 @@ export function PhoneLiveStudio({ isDirector = false, teacherMode = false, lesso
   const stateRef = useRef(state);
   const overlayRef = useRef({ logoPosition, ticker, tickerOn, adOn, adKind, musicOn, programmeMode, silenceSeconds, logoMotionOn, brandTextOn, topicText, brandMotionOn, tickerMotionOn, motionSpeed, motionStyle, silenceCardOn, silenceMessage, silenceSubtext, chromaOn, chromaColor, chromaTolerance, chromaSoftness });
   useEffect(()=>{lessonOverlayRef.current={topicTitle,subtopicTitle,questions:lessonQuestions};},[topicTitle,subtopicTitle,lessonQuestions]);
+  useEffect(()=>{
+    let active=true;
+    void readRecordingChunks(recordingKeyRef.current).then(chunks=>{
+      if(active&&chunks.length){setRecordingRecoveryReady(true);setNotice("A previous interrupted recording was recovered from this phone. Download it or save it to the lesson.");}
+    }).catch(()=>undefined);
+    return()=>{active=false;};
+  },[lessonUnitId]);
+  useEffect(()=>{
+    if(!recording)return;
+    const requestLock=async()=>{
+      try{if("wakeLock" in navigator&&!wakeLockRef.current)wakeLockRef.current=await navigator.wakeLock.request("screen");}catch{/* Screen wake lock is optional on this device. */}
+    };
+    void requestLock();
+    const onVisible=()=>{if(document.visibilityState==="visible"&&recording)void requestLock();};
+    document.addEventListener("visibilitychange",onVisible);
+    return()=>{document.removeEventListener("visibilitychange",onVisible);void wakeLockRef.current?.release().catch(()=>undefined);wakeLockRef.current=null;};
+  },[recording]);
+
   useEffect(()=>{
     const image=new Image();image.onload=()=>{logoRef.current=image;};image.src="/brand/logo.jpg";
     return()=>{if(logoRef.current===image)logoRef.current=null;};
@@ -621,9 +667,12 @@ export function PhoneLiveStudio({ isDirector = false, teacherMode = false, lesso
     const mime=["video/webm;codecs=vp9,opus","video/webm;codecs=vp8,opus","video/webm"].find(t=>MediaRecorder.isTypeSupported(t));
     const recorder=new MediaRecorder(finalStream,mime?{mimeType:mime}:undefined);
     chunksRef.current=[];
-    recorder.ondataavailable=e=>{if(e.data.size)chunksRef.current.push(e.data);};
-    recorder.onstop=()=>{
-      const blob=new Blob(chunksRef.current,{type:recorder.mimeType||"video/webm"});
+    void clearRecordingChunks(recordingKeyRef.current).catch(()=>undefined);
+    let chunkIndex=0;
+    recorder.ondataavailable=e=>{if(e.data.size){chunksRef.current.push(e.data);void saveRecordingChunk(recordingKeyRef.current,chunkIndex++,e.data).catch(()=>setNotice("Phone storage could not preserve a recording segment. Keep the studio open and save the video soon."));}};
+    recorder.onstop=async()=>{
+      const persisted=await readRecordingChunks(recordingKeyRef.current).catch(()=>[]);
+      const blob=new Blob(persisted.length?persisted:chunksRef.current,{type:recorder.mimeType||"video/webm"});
       const url=URL.createObjectURL(blob);setRecordingUrl(old=>{if(old)URL.revokeObjectURL(old);return url;});
       const filename="Mathematics-Clinic-"+new Date().toISOString().replace(/[:.]/g,"-")+".webm";
       setRecordingName(filename);
@@ -635,7 +684,9 @@ export function PhoneLiveStudio({ isDirector = false, teacherMode = false, lesso
       const autoTitle=[meta.subtopicTitle,meta.topicTitle,...questionTitles,"Mathematics Clinic"].filter(Boolean).join(" | ").slice(0,100);
       if(thumbnailContext&&canvas){thumbnailContext.drawImage(canvas,0,0,1280,720);const thumbUrl=thumbnailCanvas.toDataURL("image/jpeg",.88);setThumbnailUrl(thumbUrl);thumbnailCanvas.toBlob(thumb=>{const thumbFile=thumb?new File([thumb],filename.replace(/\.webm$/,"-thumbnail.jpg"),{type:"image/jpeg"}):null;onRecordingReady?.(new File([blob],filename,{type:blob.type||"video/webm"}),thumbFile,autoTitle,autoCaption);},"image/jpeg",.88);}
       else onRecordingReady?.(new File([blob],filename,{type:blob.type||"video/webm"}),null,autoTitle,autoCaption);
-      setNotice("Recording finished and saved in this page. Tap Download recording to save it to your phone.");
+      setNotice("Recording recovered and assembled. Download it or save it to the lesson before leaving this page.");
+      setRecordingRecoveryReady(false);
+      void clearRecordingChunks(recordingKeyRef.current).catch(()=>undefined);
       videoStream.getTracks().forEach(t=>t.stop());canvasStreamRef.current=null;
     };
     recorder.start(1000);recorderRef.current=recorder;setRecordSeconds(0);setRecording(true);setRecordingPaused(false);setNotice("Recording the finished programme locally on this phone.");
@@ -803,7 +854,7 @@ export function PhoneLiveStudio({ isDirector = false, teacherMode = false, lesso
       {role==="host"?<button className={button} onClick={()=>updateState({micMuted:!state.micMuted})}>{state.micMuted?"Unmute microphone":"Mute microphone"}</button>:null}
       {role==="host"?<button className={button} onClick={()=>updateState({onBreak:!state.onBreak})}>{state.onBreak?"Return to camera":"Short break screen"}</button>:null}
       {role==="host"?(!recording?<button className={button+" bg-clinic text-white"} onClick={startRecording}>Start local recording</button>:<><button className={button} onClick={recordingPaused?resumeRecording:pauseRecording}>{recordingPaused?"Resume recording":"Pause recording"}</button><button className={button+" bg-red-700 text-white"} onClick={stopRecording}>Stop recording · {Math.floor(recordSeconds/60)}:{String(recordSeconds%60).padStart(2,"0")}</button></>):null}
-      {role==="host"&&recordingUrl?<a className={button+" inline-flex items-center"} href={recordingUrl} download={recordingName}>Download recording to phone</a>:null}
+      {role==="host"&&recordingUrl?<a className={button+" inline-flex items-center"} href={recordingUrl} download={recordingName}>Download recording to phone</a>:null}{role==="host"&&recordingRecoveryReady&&!recordingUrl?<button className={button+" bg-clinic text-white"} onClick={async()=>{const parts=await readRecordingChunks(recordingKeyRef.current);if(!parts.length){setRecordingRecoveryReady(false);return;}const blob=new Blob(parts,{type:"video/webm"});const file=new File([blob],"Mathematics-Clinic-recovered-"+Date.now()+".webm",{type:blob.type});const url=URL.createObjectURL(blob);setRecordingUrl(url);setRecordingName(file.name);onRecordingReady?.(file,null,"Mathematics Clinic recovered recording","Recovered recording · Mathematics Clinic");setNotice("Recovered recording is ready. Save it to the lesson or download it.");}}>Recover interrupted recording</button>:null}
       {role==="host"&&thumbnailUrl?<div className="sm:col-span-2"><p className="mb-1 text-xs font-semibold">Automatically generated video thumbnail</p><img src={thumbnailUrl} alt="Generated Mathematics Clinic video thumbnail" className="w-full max-w-md rounded-xl border border-line"/><a className={button+" mt-2 inline-flex"} href={thumbnailUrl} download={recordingName.replace(/\.webm$/,"-thumbnail.jpg")}>Download thumbnail</a></div>:null}
     </div>
     {role==="host" ? <div className="mt-4 grid gap-3 sm:grid-cols-2">
