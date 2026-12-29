@@ -130,7 +130,7 @@ Deno.serve(async (req: Request) => {
     const file = form.get("file");
     if (!(file instanceof File)) return json({ error: "Choose a profile picture to upload." }, 400);
     if (!["image/jpeg", "image/png", "image/webp"].includes(file.type) || file.size < 1 || file.size > 8 * 1024 * 1024) {
-      return json({ error: "Choose a JPEG, PNG or WebP image up to 8 MB." }, 413);
+      return json({ error: "Choose a JPEG, PNG or WebP image up to 4 MB." }, 413);
     }
     const { data: identity, error: identityError } = await admin.from("mc_clinic_auth_identities")
       .select("clinic_id").eq("user_id", user.id).maybeSingle();
@@ -315,7 +315,7 @@ Deno.serve(async (req: Request) => {
       await admin.from("mc_lesson_video_upload_jobs").delete().eq("id",job.id).eq("user_id",user.id);
       throw sessionError;
     }
-    return json({ok:true,job_id:job.id,file_name:job.drive_file_name,next_offset:0,chunk_size:8*1024*1024});
+    return json({ok:true,job_id:job.id,file_name:job.drive_file_name,next_offset:0,chunk_size:4*1024*1024});
   }
 
   if (action === "upload_lesson_video_chunk") {
@@ -324,7 +324,7 @@ Deno.serve(async (req: Request) => {
     const offset=Number(form.get("offset"));
     const total=Number(form.get("total"));
     const file=form.get("file");
-    if(!jobId||!Number.isSafeInteger(offset)||offset<0||!Number.isSafeInteger(total)||total<1||!(file instanceof File)||file.size<1||file.size>8*1024*1024)
+    if(!jobId||!Number.isSafeInteger(offset)||offset<0||!Number.isSafeInteger(total)||total<1||!(file instanceof File)||file.size<1||file.size>4*1024*1024)
       return json({error:"A valid lesson-video upload chunk of up to 8 MB is required."},400);
     const {data:job,error:jobError}=await admin.from("mc_lesson_video_upload_jobs")
       .select("id,user_id,drive_uploaded_bytes,total_bytes,mime_type,status")
