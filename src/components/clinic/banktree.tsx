@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Btn, Card, Field, Area } from "@/components/clinic/chrome";
 import { MultiScan, SingleScan } from "@/components/clinic/scan";
 import { useClinic } from "@/lib/clinic/store";
-import { supabase } from "@/lib/auth/supabase-client";
+import { supabase, supabaseUrl, supabasePublishableKey } from "@/lib/auth/supabase-client";
 import { getMyClinicStaffAccess } from "@/lib/clinic/backend-auth";
 import { createCloudQuestion, listCloudQuestions, reviewCloudQuestion, submitCloudQuestion, updateCloudQuestion, reviseCloudQuestion, getQuestionBankSettings, setWrittenSolutionPrice, setWrittenSolutionRelease, saveCloudWrittenSolution, submitCloudWrittenSolution, reviewCloudWrittenSolution, saveCloudVideoSolution, type CloudQuestion, type CloudVideoSolution } from "@/lib/clinic/question-bank";
 import { CHOICES, LEVELS, type Choice, type Level } from "@/lib/clinic/types";
@@ -18,6 +18,52 @@ const BAND: Record<Level, string> = {
 
 function ytOf(id: string) {
   return id ? `https://www.youtube.com/embed/${id}` : "";
+}
+
+
+const tusB64=(value:string)=>btoa(String.fromCharCode(...new TextEncoder().encode(value)));
+async function uploadLessonDraftResumable(file:File,objectPath:string,onProgress:(percent:number)=>void){
+  if(!supabase)throw new Error("Secure storage is unavailable.");
+  const {data:{session},error}=await supabase.auth.getSession();
+  if(error||!session?.access_token)throw new Error("Sign in again before saving this video.");
+  const endpoint="https://"+new URL(supabaseUrl).hostname.replace(".supabase.co","")+".storage.supabase.co/storage/v1/upload/resumable";
+  const fingerprint="mc-lesson-tus:"+session.user.id+":"+file.name+":"+file.size+":"+file.lastModified;
+  const headers={Authorization:"Bearer "+session.access_token,apikey:supabasePublishableKey,"Tus-Resumable":"1.0.0"};
+  let uploadUrl=localStorage.getItem(fingerprint)||"";
+  if(uploadUrl){
+    const head=await fetch(uploadUrl,{method:"HEAD",headers});
+    if(!head.ok){localStorage.removeItem(fingerprint);uploadUrl="";}
+    else{
+      let offset=Number(head.headers.get("Upload-Offset")||0);
+      while(offset<file.size){
+        const part=file.slice(offset,Math.min(offset+6*1024*1024,file.size));
+        const response=await fetch(uploadUrl,{method:"PATCH",headers:{...headers,"Content-Type":"application/offset+octet-stream","Upload-Offset":String(offset)},body:part});
+        if(!response.ok)throw new Error("Video transfer paused at "+Math.floor(offset/file.size*100)+"%. Retry when your connection returns.");
+        offset=Number(response.headers.get("Upload-Offset")||offset+part.size);
+        onProgress(Math.min(100,Math.round(offset/file.size*100)));
+      }
+      localStorage.removeItem(fingerprint);return;
+    }
+  }
+  const metadata=[["bucketName","mc-lesson-video-drafts"],["objectName",objectPath],["contentType",file.type||"video/webm"],["cacheControl","3600"]].map(([k,v])=>k+" "+tusB64(v)).join(",");
+  const create=await fetch(endpoint,{method:"POST",headers:{...headers,"Upload-Length":String(file.size),"Upload-Metadata":metadata},body:null});
+  if(create.status!==201)throw new Error("Could not start secure video storage ("+create.status+").");
+  const location=create.headers.get("Location");
+  if(!location)throw new Error("Secure storage did not return a resumable upload address.");
+  uploadUrl=new URL(location,endpoint).toString();localStorage.setItem(fingerprint,uploadUrl);
+  let offset=0;
+  while(offset<file.size){
+    const part=file.slice(offset,Math.min(offset+6*1024*1024,file.size));
+    const response=await fetch(uploadUrl,{method:"PATCH",headers:{...headers,"Content-Type":"application/offset+octet-stream","Upload-Offset":String(offset)},body:part});
+    if(!response.ok)throw new Error("Video transfer paused at "+Math.floor(offset/file.size*100)+"%. Retry when your connection returns.");
+    offset=Number(response.headers.get("Upload-Offset")||offset+part.size);
+    onProgress(Math.min(100,Math.round(offset/file.size*100)));
+  }
+  localStorage.removeItem(fingerprint);
+}
+function localDateTimeValue(date:Date){
+  const local=new Date(date.getTime()-date.getTimezoneOffset()*60000);
+  return local.toISOString().slice(0,16);
 }
 
 export function LessonsScreen() {
@@ -783,6 +829,11 @@ function LessonUnitsPanel({topicId,topicTitle,parentTopicTitle,selectedLevel,can
   const [audio,setAudio]=useState<File|null>(null);
   const [audioUrl,setAudioUrl]=useState("");
   const [busy,setBusy]=useState(false);
+  const [scheduledAt,setScheduledAt]=useState(()=>localDateTimeValue(new Date(Date.now()+60*60*1000)));
+  const [draftUploadProgress,setDraftUploadProgress]=useState(0);
+  const [uploadJobId,setUploadJobId]=useState("");
+  const [uploadJobStatus,setUploadJobStatus]=useState("");
+  const [uploadJobProgress,setUploadJobProgress]=useState(0);
   const [error,setError]=useState("");
   const [message,setMessage]=useState("");
   const load=useCallback(async()=>{
@@ -896,6 +947,50 @@ function LessonUnitsPanel({topicId,topicTitle,parentTopicTitle,selectedLevel,can
       if(result.error)throw result.error;
       await load();setSelected(result.data as LessonUnit);setMessage(videoFile?"Video uploaded and lesson content saved. Publish it when ready.":"Lesson content saved. Publish it when ready.");setAudio(null);setVideoFile(null);setThumbnailFile(null);setYoutube(youtubeId||"");
     }catch(e){setError(e instanceof Error?e.message:"Could not save lesson.");}
+    finally{setBusy(false);}
+  };
+  const saveAndScheduleVideo=async()=>{
+    if(!supabase||!videoFile)return;
+    setBusy(true);setError("");setMessage("");setDraftUploadProgress(0);
+    try{
+      const {data:auth,error:authError}=await supabase.auth.getUser();
+      if(authError||!auth.user)throw new Error("Please sign in again.");
+      const scheduledDate=new Date(scheduledAt);
+      if(!Number.isFinite(scheduledDate.getTime())||scheduledDate.getTime()<Date.now()-30000)throw new Error("Choose a future date and time, or choose now for immediate upload.");
+      if(!audienceRoles.length||!academicLevels.length)throw new Error("Choose at least one audience and one academic level.");
+      const unitType=kind;const lessonNo=unitType==="lesson"?Number(number):null;
+      if(unitType==="lesson"&&(!Number.isInteger(lessonNo)||!lessonNo||lessonNo<1))throw new Error("Enter a valid lesson number.");
+      const basePayload={topic_id:topicId,unit_type:unitType,lesson_number:lessonNo,title:title.trim()||(unitType==="introduction"?"Introduction":"Lesson "+lessonNo),youtube_video_id:null,video_url:video.trim()||null,audio_path:selected?.audio_path||null,audio_position:audioPosition,classwork_title:classworkTitle.trim()||"Try This",classwork_content:classwork,caption:caption.trim(),audience_roles:audienceRoles,academic_levels:academicLevels,content_kind:contentKind,sort_order:unitType==="introduction"?0:(lessonNo||1)*100,created_by:auth.user.id};
+      const existingId=selected?.id&&!selected.id.startsWith("virtual:")?selected.id:null;
+      const saved=existingId
+        ?await supabase.from("mc_lesson_units").update(basePayload).eq("id",existingId).select("*").single()
+        :await supabase.from("mc_lesson_units").insert(basePayload).select("*").single();
+      if(saved.error)throw saved.error;
+      const unit=saved.data as LessonUnit;
+      setSelected(unit);
+      const safeName=videoFile.name.replace(/[^a-zA-Z0-9._-]/g,"-");
+      const videoPath=auth.user.id+"/"+unit.id+"/"+videoFile.size+"-"+safeName;
+      await uploadLessonDraftResumable(videoFile,videoPath,setDraftUploadProgress);
+      let thumbPath:string|null=null;
+      if(thumbnailFile){
+        thumbPath=auth.user.id+"/"+unit.id+"/"+crypto.randomUUID()+"-thumbnail.jpg";
+        const thumbUpload=await supabase.storage.from("mc-lesson-video-drafts").upload(thumbPath,thumbnailFile,{contentType:"image/jpeg",upsert:false});
+        if(thumbUpload.error)throw thumbUpload.error;
+      }
+      const job=await supabase.from("mc_lesson_video_upload_jobs").insert({
+        user_id:auth.user.id,lesson_unit_id:unit.id,source_path:videoPath,thumbnail_path:thumbPath,
+        title:(title.trim()||unit.title||topicTitle).slice(0,100),caption:caption.trim(),
+        tags:["Mathematics Clinic",parentTopicTitle,topicTitle].filter(Boolean),
+        audience_roles:audienceRoles,academic_levels:academicLevels,content_kind:contentKind,
+        scheduled_at:scheduledDate.toISOString(),total_bytes:videoFile.size,mime_type:videoFile.type||"video/webm",status:"queued"
+      }).select("id,status,progress_percent,scheduled_at").single();
+      if(job.error)throw job.error;
+      setUploadJobId(String(job.data.id));setUploadJobStatus(String(job.data.status));setUploadJobProgress(0);
+      setMessage("Video safely stored. Automatic YouTube upload is scheduled for "+scheduledDate.toLocaleString()+". You can leave this page.");
+      setVideoFile(null);setThumbnailFile(null);
+      await load();
+      setYoutube("");
+    }catch(e){setError(e instanceof Error?e.message:"Could not save and schedule this video.");}
     finally{setBusy(false);}
   };
   const publish=async(unit:LessonUnit)=>{
@@ -1042,7 +1137,15 @@ function LessonUnitsPanel({topicId,topicTitle,parentTopicTitle,selectedLevel,can
         <label className="text-xs text-muted sm:col-span-2">Classwork heading<input className="mt-1 w-full rounded-lg border border-line bg-card p-2 text-sm" value={classworkTitle} onChange={e=>setClassworkTitle(e.target.value)}/></label>
         <label className="text-xs text-muted sm:col-span-2">Classwork / Try This<textarea className="mt-1 min-h-28 w-full rounded-lg border border-line bg-card p-3 text-sm" value={classwork} onChange={e=>setClasswork(e.target.value)} placeholder="Write the classwork questions and instructions for this lesson."/></label>
       </div>
-      <div className="mt-3 flex flex-wrap gap-2"><Btn disabled={busy} onClick={()=>void save()}>{busy?"Saving…":"Save lesson"}</Btn>{selected?.id&&!selected.id.startsWith("virtual:")?<><Btn tone="ghost" disabled={busy} onClick={()=>void publish(selected)}>{selected.is_published?"Unpublish":"Publish"}</Btn><Btn tone="miss" disabled={busy} onClick={()=>void remove(selected)}>Delete</Btn></>:null}</div>
+      {videoFile?<div className="sm:col-span-2 rounded-xl border border-clinic/30 p-3">
+          <p className="text-sm font-bold">Save recording and schedule automatic YouTube upload</p>
+          <p className="mt-1 text-xs text-muted">The recording is transferred to private Mathematics Clinic storage first. The server then uploads it at the selected time, even when this page is closed. Keep this tab open only while the first storage transfer completes.</p>
+          <label className="mt-2 block text-xs font-semibold">Upload date and time<input className="mt-1 w-full rounded-lg border border-line bg-card p-2 text-sm" type="datetime-local" value={scheduledAt} min={localDateTimeValue(new Date())} onChange={e=>setScheduledAt(e.target.value)}/></label>
+          {draftUploadProgress>0&&draftUploadProgress<100?<div className="mt-2"><div className="h-2 overflow-hidden rounded bg-mist"><div className="h-full bg-clinic" style={{width:draftUploadProgress+"%"}}/></div><p className="mt-1 text-xs">{draftUploadProgress}% transferred to secure storage</p></div>:null}
+          <Btn disabled={busy} onClick={()=>void saveAndScheduleVideo()}>{busy?"Saving recording…":"Save recording & schedule upload"}</Btn>
+        </div>:null}
+        {uploadJobId?<div className="sm:col-span-2 rounded-xl border border-line p-3"><p className="text-sm font-semibold">YouTube upload status · {uploadJobStatus||"queued"}</p><div className="mt-2 h-2 overflow-hidden rounded bg-mist"><div className="h-full bg-clinic" style={{width:uploadJobProgress+"%"}}/></div><p className="mt-1 text-xs">{uploadJobProgress}% complete</p></div>:null}
+        <div className="mt-3 flex flex-wrap gap-2"><Btn disabled={busy} onClick={()=>void save()}>{busy?"Saving…":"Save lesson"}</Btn>{selected?.id&&!selected.id.startsWith("virtual:")?<><Btn tone="ghost" disabled={busy} onClick={()=>void publish(selected)}>{selected.is_published?"Unpublish":"Publish"}</Btn><Btn tone="miss" disabled={busy} onClick={()=>void remove(selected)}>Delete</Btn></>:null}</div>
     </details>:null}
   </section>;
 }
