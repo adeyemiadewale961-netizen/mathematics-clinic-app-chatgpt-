@@ -1,123 +1,48 @@
-import { useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { Btn, Card } from "@/components/clinic/chrome";
-import {
-  FORMULA_PRACTICE_QUESTIONS,
-  FORMULA_PRACTICE_TOPICS,
-  FORMULA_PRACTICE_QUESTION_COUNT,
-} from "@/lib/clinic/formula-practice-bank";
-
+import { supabase } from "@/lib/auth/supabase-client";
 type Mode = "general" | "topic";
-
+type FormulaQuestion = { id:string; topic:string; formulaName:string; formula:string; prompt:string; options:string[] };
+type FormulaAnswer = { is_correct:boolean; correct_option:string; explanation:string; correct_formula_questions:number; rank:number };
 export function FormulaPracticeScreen() {
-  const [mode, setMode] = useState<Mode>("general");
-  const [topic, setTopic] = useState(FORMULA_PRACTICE_TOPICS[0] ?? "");
-  const [topicSearch, setTopicSearch] = useState("");
-  const [started, setStarted] = useState(false);
-  const [cursor, setCursor] = useState(0);
-  const [selected, setSelected] = useState<number | null>(null);
-  const [score, setScore] = useState(0);
-  const [answered, setAnswered] = useState(0);
-
-  const paper = useMemo(() => {
-    const pool = mode === "topic"
-      ? FORMULA_PRACTICE_QUESTIONS.filter((question) => question.topic === topic)
-      : FORMULA_PRACTICE_QUESTIONS;
-    return pool;
-  }, [mode, topic]);
-  const question = paper[cursor];
-
-  const begin = () => {
-    setCursor(0);
-    setSelected(null);
-    setScore(0);
-    setAnswered(0);
-    setStarted(true);
-  };
-  const choose = (index: number) => {
-    if (selected !== null || !question) return;
-    setSelected(index);
-    setAnswered((value) => value + 1);
-    if (index === question.correctIndex) setScore((value) => value + 1);
-  };
-  const next = () => {
-    setCursor((value) => value + 1);
-    setSelected(null);
-  };
-  const finish = () => {
-    setStarted(false);
-    setCursor(0);
-    setSelected(null);
-  };
-
-  if (!started) {
-    return <div className="space-y-3">
-      <Card>
-        <p className="text-xs font-extrabold uppercase tracking-wide text-clinic">Formula practice bank</p>
-        <h2 className="mt-1 font-display text-2xl font-extrabold text-navy">Practise your mathematics formulas</h2>
-        <p className="mt-2 text-sm text-muted">{FORMULA_PRACTICE_QUESTION_COUNT.toLocaleString()} multiple-choice questions, organised across {FORMULA_PRACTICE_TOPICS.length} Senior Secondary Mathematics topic groups.</p>
-        <div className="mt-4 grid grid-cols-2 gap-2">
-          <button type="button" onClick={() => setMode("general")} className={"min-h-12 rounded-xl px-3 text-sm font-bold " + (mode === "general" ? "bg-navy text-white" : "border border-line bg-card text-ink")}>General Practice</button>
-          <button type="button" onClick={() => setMode("topic")} className={"min-h-12 rounded-xl px-3 text-sm font-bold " + (mode === "topic" ? "bg-navy text-white" : "border border-line bg-card text-ink")}>Select a Topic</button>
-        </div>
-        {mode === "topic" ? <>
-          <label className="mt-4 block text-sm font-semibold" htmlFor="formula-practice-topic-search">Search formula topics</label>
-          <input id="formula-practice-topic-search" value={topicSearch} onChange={(event)=>setTopicSearch(event.target.value)} placeholder="Type a formula topic" className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-3 text-sm"/>
-          <div className="mt-2 max-h-64 space-y-1 overflow-y-auto">
-            {FORMULA_PRACTICE_TOPICS.filter((item)=>item.toLowerCase().includes(topicSearch.trim().toLowerCase())).map((item) => <button key={item} type="button" onClick={()=>setTopic(item)} className={"flex min-h-11 w-full items-center justify-between rounded-lg border px-3 py-2 text-left text-sm "+(topic===item?"border-clinic bg-clinic/10 font-bold text-clinic":"border-line bg-card text-ink")}><span>{item}</span><span className="ml-2 shrink-0 text-xs text-muted">{FORMULA_PRACTICE_QUESTIONS.filter((q) => q.topic === item).length} questions</span></button>)}
-          </div>
-          <p className="mt-2 text-xs text-muted">Selected: {topic}</p>
-        </> : null}
-        <div className="mt-3 rounded-xl bg-mist p-3">
-          <p className="text-sm font-semibold text-navy">{mode === "general" ? "All formula topics" : topic}</p>
-          <p className="mt-1 text-xs text-muted">{paper.length.toLocaleString()} questions available in this practice set. You can stop and return to practise again.</p>
-        </div>
-        <Btn className="mt-4 w-full" tone="clinic" disabled={!paper.length} onClick={begin}>Start {mode === "general" ? "General" : "Topic"} Practice</Btn>
-      </Card>
-      <Card>
-        <h3 className="font-semibold text-navy">All formula topics</h3>
-        <p className="mt-1 text-xs text-muted">Browse the complete list in one continuous view.</p>
-        <div className="mt-2 space-y-1">{FORMULA_PRACTICE_TOPICS.map((item) => <button key={item} type="button" onClick={()=>{setTopic(item);setMode("topic");}} className="flex min-h-10 w-full items-center justify-between border-b border-line py-2 text-left text-sm font-medium text-ink"><span>{item}</span><span className="text-xs text-muted">{FORMULA_PRACTICE_QUESTIONS.filter((q) => q.topic === item).length}</span></button>)}</div>
-      </Card>
-    </div>;
-  }
-
-  if (!question) {
-    return <Card>
-      <p className="text-xs font-extrabold uppercase tracking-wide text-clinic">Practice completed</p>
-      <h2 className="mt-2 font-display text-2xl font-extrabold text-navy">Well done!</h2>
-      <p className="mt-2 text-sm">Your score is {score} out of {answered} questions.</p>
-      <p className="mt-1 text-xs text-muted">{paper.length} questions were available in this set.</p>
-      <Btn className="mt-4 w-full" onClick={finish}>Return to formula topics</Btn>
-    </Card>;
-  }
-
-  return <div className="space-y-3">
-    <div className="flex items-center justify-between gap-2">
-      <p className="text-xs font-extrabold uppercase tracking-wide text-clinic">{question.topic}</p>
-      <p className="text-xs font-semibold text-muted">Question {cursor + 1} of {paper.length}</p>
-    </div>
-    <div className="h-2 overflow-hidden rounded-full bg-mist"><div className="h-full rounded-full bg-clinic" style={{ width: ((cursor + 1) / paper.length * 100) + "%" }} /></div>
-    <Card>
-      <p className="text-xs font-semibold text-muted">{question.formulaName}</p>
-      <h2 className="mt-2 text-lg font-bold leading-relaxed text-navy">{question.prompt}</h2>
-      <div className="mt-4 space-y-2">
-        {question.options.map((option, index) => {
-          const correct = index === question.correctIndex;
-          const chosen = selected === index;
-          const style = selected === null ? "border-line bg-card" : correct ? "border-clinic bg-clinic/10 text-clinic" : chosen ? "border-miss bg-miss/10 text-miss" : "border-line bg-card opacity-70";
-          return <button key={index} type="button" disabled={selected !== null} onClick={() => choose(index)} className={"min-h-12 w-full rounded-xl border px-3 py-3 text-left text-sm font-semibold " + style}>
-            <span className="mr-2 font-extrabold">{String.fromCharCode(65 + index)}.</span>{option}
-            {selected !== null && correct ? <span className="float-right">✓</span> : null}
-          </button>;
-        })}
-      </div>
-      {selected !== null ? <div className="mt-4 rounded-xl bg-mist p-3">
-        <p className={"text-sm font-extrabold " + (selected === question.correctIndex ? "text-clinic" : "text-miss")}>{selected === question.correctIndex ? "Correct!" : "Not quite. Review the correct answer."}</p>
-        <p className="mt-2 text-xs font-bold text-navy">Formula: {question.formula}</p>
-        <p className="mt-1 whitespace-pre-wrap text-sm leading-relaxed text-ink">{question.explanation}</p>
-        <Btn className="mt-3 w-full" onClick={next}>{cursor === paper.length - 1 ? "See my result" : "Next question"}</Btn>
-      </div> : null}
-    </Card>
-    <div className="flex items-center justify-between text-xs text-muted"><span>Score: {score}/{answered}</span><button type="button" className="font-semibold underline" onClick={finish}>Exit practice</button></div>
-  </div>;
+  const [mode,setMode]=useState<Mode>("general"),[topic,setTopic]=useState(""),[topicSearch,setTopicSearch]=useState("");
+  const [topics,setTopics]=useState<string[]>([]),[topicCounts,setTopicCounts]=useState<Record<string,number>>({}),[questionCount,setQuestionCount]=useState(0);
+  const [catalogLoading,setCatalogLoading]=useState(true),[started,setStarted]=useState(false),[loading,setLoading]=useState(false),[error,setError]=useState("");
+  const [paper,setPaper]=useState<FormulaQuestion[]>([]),[cursor,setCursor]=useState(0),[selected,setSelected]=useState<number|null>(null);
+  const [answerResult,setAnswerResult]=useState<FormulaAnswer|null>(null),[score,setScore]=useState(0),[answered,setAnswered]=useState(0),[answerBusy,setAnswerBusy]=useState(false);
+  useEffect(()=>{let active=true;void(async()=>{if(!supabase){if(active){setError("Secure formula practice is unavailable. Please sign in again.");setCatalogLoading(false);}return;}
+    try{const {data,error:invokeError}=await supabase.functions.invoke("student-ranks",{body:{action:"formula_catalog"}});
+      if(invokeError||data?.ok!==true||!Array.isArray(data.topics))throw new Error(data?.error||invokeError?.message||"Formula topics could not be loaded.");
+      if(!active)return;setTopics(data.topics);setTopic(data.topics[0]??"");setTopicCounts(data.topic_counts??{});setQuestionCount(Number(data.question_count??0));setError("");
+    }catch(cause){if(active)setError(cause instanceof Error?cause.message:"Formula topics could not be loaded.");}finally{if(active)setCatalogLoading(false);}})();return()=>{active=false;};},[]);
+  const question=paper[cursor];
+  const begin=async()=>{if(!supabase){setError("Secure formula practice is unavailable. Please sign in again.");return;}setLoading(true);setError("");
+    try{const {data,error:invokeError}=await supabase.functions.invoke("student-ranks",{body:{action:"formula_paper",mode,topic}});
+      if(invokeError||data?.ok!==true||!Array.isArray(data.questions)||!data.questions.length)throw new Error(data?.error||invokeError?.message||"A formula practice paper could not be prepared.");
+      setPaper(data.questions as FormulaQuestion[]);setCursor(0);setSelected(null);setAnswerResult(null);setScore(0);setAnswered(0);setStarted(true);
+    }catch(cause){setError(cause instanceof Error?cause.message:"A formula practice paper could not be prepared.");}finally{setLoading(false);}};
+  const choose=async(index:number)=>{if(selected!==null||answerBusy||!question||!supabase)return;setAnswerBusy(true);setError("");
+    try{const {data,error:invokeError}=await supabase.functions.invoke("student-ranks",{body:{action:"formula_answer",question_id:question.id,choice_index:index}});
+      if(invokeError||data?.ok!==true||typeof data.is_correct!=="boolean")throw new Error(data?.error||invokeError?.message||"Your answer could not be checked securely.");
+      setSelected(index);setAnswerResult(data as FormulaAnswer);setAnswered(v=>v+1);if(data.is_correct)setScore(v=>v+1);
+    }catch(cause){setError(cause instanceof Error?cause.message:"Your answer could not be checked securely.");}finally{setAnswerBusy(false);}};
+  const next=()=>{setCursor(v=>v+1);setSelected(null);setAnswerResult(null);};
+  const finish=()=>{setStarted(false);setPaper([]);setCursor(0);setSelected(null);setAnswerResult(null);};
+  if(!started)return <div className="space-y-3"><Card>
+    <p className="text-xs font-extrabold uppercase tracking-wide text-clinic">Formula practice bank</p><h2 className="mt-1 font-display text-2xl font-extrabold text-navy">Practise your mathematics formulas</h2>
+    <p className="mt-2 text-sm text-muted">{questionCount.toLocaleString()} multiple-choice questions, organised across {topics.length} Senior Secondary Mathematics topic groups. Answers are checked securely by the Clinic server.</p>
+    <div className="mt-4 grid grid-cols-2 gap-2"><button type="button" onClick={()=>setMode("general")} className={"min-h-12 rounded-xl px-3 text-sm font-bold "+(mode==="general"?"bg-navy text-white":"border border-line bg-card text-ink")}>General Practice</button><button type="button" onClick={()=>setMode("topic")} className={"min-h-12 rounded-xl px-3 text-sm font-bold "+(mode==="topic"?"bg-navy text-white":"border border-line bg-card text-ink")}>Select a Topic</button></div>
+    {mode==="topic"?<><label className="mt-4 block text-sm font-semibold" htmlFor="formula-practice-topic-search">Search formula topics</label><input id="formula-practice-topic-search" value={topicSearch} onChange={e=>setTopicSearch(e.target.value)} placeholder="Type a formula topic" className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-3 text-sm"/><div className="mt-2 max-h-64 space-y-1 overflow-y-auto">{topics.filter(x=>x.toLowerCase().includes(topicSearch.trim().toLowerCase())).map(item=><button key={item} type="button" onClick={()=>setTopic(item)} className={"flex min-h-11 w-full items-center justify-between rounded-lg border px-3 py-2 text-left text-sm "+(topic===item?"border-clinic bg-clinic/10 font-bold text-clinic":"border-line bg-card text-ink")}><span>{item}</span><span className="ml-2 shrink-0 text-xs text-muted">{Number(topicCounts[item]??0)} questions</span></button>)}</div><p className="mt-2 text-xs text-muted">Selected: {topic}</p></>:null}
+    <div className="mt-3 rounded-xl bg-mist p-3"><p className="text-sm font-semibold text-navy">{mode==="general"?"All formula topics":topic}</p><p className="mt-1 text-xs text-muted">{mode==="general"?questionCount.toLocaleString():Number(topicCounts[topic]??0)} questions available in this practice set.</p></div>
+    {error?<p role="alert" className="mt-3 text-sm text-miss">{error}</p>:null}
+    <Btn className="mt-4 w-full" tone="clinic" disabled={catalogLoading||loading||!questionCount||(mode==="topic"&&!topic)} onClick={()=>void begin()}>{loading?"Preparing questions…":catalogLoading?"Loading formula topics…":"Start "+(mode==="general"?"General":"Topic")+" Practice"}</Btn>
+  </Card><Card><h3 className="font-semibold text-navy">All formula topics</h3><p className="mt-1 text-xs text-muted">Browse the complete list in one continuous view.</p><div className="mt-2 space-y-1">{topics.map(item=><button key={item} type="button" onClick={()=>{setTopic(item);setMode("topic");}} className="flex min-h-10 w-full items-center justify-between border-b border-line py-2 text-left text-sm font-medium text-ink"><span>{item}</span><span className="text-xs text-muted">{Number(topicCounts[item]??0)}</span></button>)}</div></Card></div>;
+  if(!question)return <Card><p className="text-xs font-extrabold uppercase tracking-wide text-clinic">Practice completed</p><h2 className="mt-2 font-display text-2xl font-extrabold text-navy">Well done!</h2><p className="mt-2 text-sm">Your score is {score} out of {answered} questions.</p><p className="mt-1 text-xs text-muted">Your unique correctly answered formula questions are recorded securely for your Student Rank progress.</p>{answerResult?<p className="mt-1 text-xs text-muted">Your verified total is {answerResult.correct_formula_questions} correct formula questions.</p>:null}<Btn className="mt-4 w-full" onClick={finish}>Return to formula topics</Btn></Card>;
+  return <div className="space-y-3"><div className="flex items-center justify-between gap-2"><p className="text-xs font-extrabold uppercase tracking-wide text-clinic">{question.topic}</p><p className="text-xs font-semibold text-muted">Question {cursor+1} of {paper.length}</p></div>
+    <div className="h-2 overflow-hidden rounded-full bg-mist"><div className="h-full rounded-full bg-clinic" style={{width:((cursor+1)/paper.length*100)+"%"}}/></div>
+    <Card><p className="text-xs font-semibold text-muted">{question.formulaName}</p><h2 className="mt-2 text-lg font-bold leading-relaxed text-navy">{question.prompt}</h2>
+      <div className="mt-4 space-y-2">{question.options.map((option,index)=>{const chosen=selected===index;const style=selected===null?"border-line bg-card":chosen?(answerResult?.is_correct?"border-clinic bg-clinic/10 text-clinic":"border-miss bg-miss/10 text-miss"):"border-line bg-card opacity-70";return <button key={index} type="button" disabled={selected!==null||answerBusy} onClick={()=>void choose(index)} className={"min-h-12 w-full rounded-xl border px-3 py-3 text-left text-sm font-semibold "+style}><span className="mr-2 font-extrabold">{String.fromCharCode(65+index)}.</span>{option}{chosen&&answerResult?.is_correct?<span className="float-right">✓</span>:null}</button>;})}</div>
+      {answerBusy?<p className="mt-3 text-xs text-muted">Checking your answer securely…</p>:null}{error?<p role="alert" className="mt-3 text-sm text-miss">{error}</p>:null}
+      {selected!==null&&answerResult?<div className="mt-4 rounded-xl bg-mist p-3"><p className={"text-sm font-extrabold "+(answerResult.is_correct?"text-clinic":"text-miss")}>{answerResult.is_correct?"Correct!":"Not quite. Review the correct answer."}</p><p className="mt-2 text-xs font-bold text-navy">Correct answer: {answerResult.correct_option}</p><p className="mt-1 whitespace-pre-wrap text-sm leading-relaxed text-ink">{answerResult.explanation}</p><p className="mt-2 text-xs font-semibold text-muted">Verified correct formula questions: {answerResult.correct_formula_questions}</p><Btn className="mt-3 w-full" onClick={next}>{cursor===paper.length-1?"See my result":"Next question"}</Btn></div>:null}
+    </Card><div className="flex items-center justify-between text-xs text-muted"><span>Score: {score}/{answered}</span><button type="button" className="font-semibold underline" onClick={finish}>Exit practice</button></div></div>;
 }
