@@ -57,15 +57,20 @@ Deno.serve(async (request: Request) => {
   if (!enabled.teacher_links_enabled && body.action !== "relationship_settings") return json({ error: "Teacher–student mentoring has been temporarily disabled by the Director." }, 403);
   if (body.action === "capacity_status") {
     if (own.account_role !== "teacher") return json({ error: "Only teachers have mentee capacity settings." }, 403);
-    const [{ data: profile }, { data: requests }, { data: rank }, { data: earnedCapacity }, { count }] = await Promise.all([
+    const [{ data: profile }, { data: requests }, { data: rank }, { data: earnedCapacity }, { count }, { data: completedRows, error: completedError }] = await Promise.all([
       admin.from("mc_teacher_profiles").select("status,application_submitted_at").eq("user_id", userId).maybeSingle(),
       admin.from("mc_teacher_capacity_requests").select("id,requested_capacity,amount_ngn,payment_status,status,admin_note,created_at").eq("teacher_user_id", userId).order("created_at", { ascending: false }).limit(5),
       admin.rpc("mc_teacher_rank", { p_user_id: userId }),
       admin.rpc("mc_teacher_earned_mentee_capacity", { p_user_id: userId }),
       admin.from("mc_teacher_student_links").select("id", { count: "exact", head: true }).eq("teacher_clinic_id", own.clinic_id).eq("status", "active"),
+      admin.from("mc_competition_entries").select("competition_id,mc_competition_stages!inner(status)").eq("user_id", userId),
     ]);
-    const { count: completedCompetitions } = await admin.from("mc_competition_entries").select("competition_id", { count: "exact", head: true }).eq("user_id", userId);
-    return json({ ok: true, rank: Number(rank ?? 1), active_mentees: count ?? 0, capacity: Number(earnedCapacity ?? 2), completed_competitions: completedCompetitions ?? 0, credentials_submitted: Boolean(profile?.application_submitted_at), application_status: profile?.status ?? "not_submitted", requests: requests ?? [] });
+    if (completedError) return json({ error: "Your completed competition history could not be checked." }, 503);
+    const completedCompetitions = [...new Set((completedRows ?? []).filter((row: Record<string, unknown>) => {
+      const stage = row.mc_competition_stages as Record<string, unknown> | null;
+      return stage?.status === "completed";
+    }).map((row: Record<string, unknown>) => String(row.competition_id)))].length;
+    return json({ ok: true, rank: Number(rank ?? 1), active_mentees: count ?? 0, capacity: Number(earnedCapacity ?? 2), completed_competitions: completedCompetitions, credentials_submitted: Boolean(profile?.application_submitted_at), application_status: profile?.status ?? "not_submitted", requests: requests ?? [] });
   }
   if (body.action === "request_capacity_expansion") {
     if (own.account_role !== "teacher" || !await approvedTeacher(own.clinic_id)) return json({ error: "Only approved teachers can request a capacity increase." }, 403);
