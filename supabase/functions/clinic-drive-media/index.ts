@@ -288,12 +288,16 @@ Deno.serve(async (req: Request) => {
     const uploadUrl=started.headers.get("Location");
     if(!started.ok||!uploadUrl)return json({error:"Google Drive could not start the resumable lesson-video upload."},502);
     const {data:job,error:jobError}=await admin.from("mc_lesson_video_upload_jobs").insert({
-      user_id:user.id,lesson_unit_id:lessonUnitId,source_path:null,storage_backend:"google_drive",drive_upload_url:uploadUrl,
-      drive_uploaded_bytes:0,drive_file_name:fileName,title,caption,tags,audience_roles:["student","parent","teacher"],
+      user_id:user.id,lesson_unit_id:lessonUnitId,source_path:null,storage_backend:"google_drive",drive_uploaded_bytes:0,drive_file_name:fileName,title,caption,tags,audience_roles:["student","parent","teacher"],
       academic_levels:[1,2,3],content_kind:"lesson",scheduled_at:scheduledAt.toISOString(),status:"staging",
       total_bytes:totalBytes,uploaded_bytes:0,progress_percent:0,mime_type:mimeType
     }).select("id,drive_uploaded_bytes,drive_file_name").single();
     if(jobError)throw jobError;
+    const {error:sessionError}=await admin.from("mc_lesson_video_drive_sessions").insert({job_id:job.id,user_id:user.id,upload_url:uploadUrl});
+    if(sessionError){
+      await admin.from("mc_lesson_video_upload_jobs").delete().eq("id",job.id).eq("user_id",user.id);
+      throw sessionError;
+    }
     return json({ok:true,job_id:job.id,file_name:job.drive_file_name,next_offset:0,chunk_size:8*1024*1024});
   }
 
@@ -306,14 +310,16 @@ Deno.serve(async (req: Request) => {
     if(!jobId||!Number.isSafeInteger(offset)||offset<0||!Number.isSafeInteger(total)||total<1||!(file instanceof File)||file.size<1||file.size>8*1024*1024)
       return json({error:"A valid lesson-video upload chunk of up to 8 MB is required."},400);
     const {data:job,error:jobError}=await admin.from("mc_lesson_video_upload_jobs")
-      .select("id,user_id,drive_upload_url,drive_uploaded_bytes,total_bytes,mime_type,status")
+      .select("id,user_id,drive_uploaded_bytes,total_bytes,mime_type,status")
       .eq("id",jobId).eq("user_id",user.id).maybeSingle();
     if(jobError)throw jobError;
-    if(!job||job.status!=="staging"||!job.drive_upload_url)return json({error:"This Drive staging upload is not active."},404);
+    if(!job||job.status!=="staging")return json({error:"This Drive staging upload is not active."},404);
+    const {data:session,error:sessionError}=await admin.from("mc_lesson_video_drive_sessions").select("upload_url").eq("job_id",jobId).eq("user_id",user.id).maybeSingle();
+    if(sessionError||!session?.upload_url)return json({error:"The private Drive upload session is unavailable. Contact an administrator to resume safely."},409);
     if(offset!==Number(job.drive_uploaded_bytes)||total!==Number(job.total_bytes))return json({error:"Upload offset mismatch. Resume from the saved offset.",next_offset:Number(job.drive_uploaded_bytes)},409);
     const end=offset+file.size-1;
     if(end>=total)return json({error:"Chunk exceeds the declared video size."},400);
-    const uploaded=await fetch(job.drive_upload_url,{method:"PUT",headers:{"Content-Type":job.mime_type,"Content-Range":"bytes "+offset+"-"+end+"/"+total},body:file});
+    const uploaded=await fetch(session.upload_url,{method:"PUT",headers:{"Content-Type":job.mime_type,"Content-Range":"bytes "+offset+"-"+end+"/"+total},body:file});
     if(uploaded.status===308){
       const range=uploaded.headers.get("Range")||"";
       const match=range.match(/bytes=0-(\d+)/);
@@ -326,10 +332,11 @@ Deno.serve(async (req: Request) => {
     const saved=await uploaded.json().catch(()=>null) as {id?:string;name?:string;size?:string}|null;
     if(!saved?.id||Number(saved.size??total)!==total)return json({error:"Google Drive did not confirm the complete lesson video. The temporary upload has been retained."},502);
     const {error:completeError}=await admin.from("mc_lesson_video_upload_jobs").update({
-      drive_file_id:saved.id,drive_file_name:saved.name??job.drive_file_name,drive_upload_url:null,
+      drive_file_id:saved.id,drive_file_name:saved.name??job.drive_file_name,
       drive_uploaded_bytes:total,storage_backend:"google_drive",status:"queued",updated_at:new Date().toISOString()
     }).eq("id",jobId).eq("status","staging");
     if(completeError)throw completeError;
+    await admin.from("mc_lesson_video_drive_sessions").delete().eq("job_id",jobId).eq("user_id",user.id);
     return json({ok:true,completed:true,job_id:jobId,drive_file_id:saved.id,file_name:saved.name??null,next_step:"scheduled_youtube_upload"});
   }
 
