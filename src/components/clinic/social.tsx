@@ -1443,7 +1443,7 @@ export function ProfileScreen() {
             </div>
           </Card>
           <div className="space-y-2">
-            {entry("Personal information", "View and edit your name, contact and academic details.", "details")}
+            {entry("Personal information", "View and edit your name and contact details.", "details")}
             {entry("Change phone number", "Update the number used for competition invitations. Account password and Clinic PIN are required.", "phone")}
             {entry("Recovery email", "Add or change the email address used for PIN recovery. Your current PIN is required.", "email")}
             {me.role === "student" ? entry("Link Parents", "Request a verified link to your parent or guardian.", "link-parents") : null}
