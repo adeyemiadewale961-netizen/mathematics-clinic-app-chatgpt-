@@ -433,7 +433,7 @@ function ManagedLessonsScreen({ isDirector = false, canManage = false }: { isDir
           {isDirector ? <div className="mt-2 flex flex-wrap items-center gap-2 text-xs"><Btn tone="ghost" disabled={savingTopic===item.id} onClick={()=>void toggleTopicPublished(item)}>{item.is_published ? "Hide topic" : "Show topic"}</Btn>{[1,2,3].map(n=><label key={n} className="flex items-center gap-1"><input type="checkbox" checked={topicLevels.some(x=>x.topic_id===item.id && x.academic_level===n)} onChange={e=>void toggleTopicLevel(item.id,n,e.target.checked)}/>L{n}</label>)}</div> : null}
         </div>;
       })}
-      {children.length===0 && chosen.parent_topic_id ? <LessonUnitsPanel topicId={chosen.id} topicTitle={chosen.title} selectedLevel={selectedLevel} canEdit={canManage} canUnlockSolutions={me?.role === "student"} /> : null}
+      {children.length===0 && chosen.parent_topic_id ? <LessonUnitsPanel topicId={chosen.id} topicTitle={chosen.title} parentTopicTitle={parentTopic?.title||""} selectedLevel={selectedLevel} canEdit={canManage} canUnlockSolutions={me?.role === "student"} /> : null}
 
     </>}
     {error?<p role="alert" className="text-sm text-miss">{error}</p>:null}
@@ -748,7 +748,7 @@ type LessonUnit = {
   classwork_title: string; classwork_content: string; sort_order: number; is_published: boolean; audio_position?: "before"|"after";
   caption?: string | null; audience_roles?: string[] | null; academic_levels?: number[] | null; content_kind?: "lesson" | "classwork";
 };
-function LessonUnitsPanel({topicId,topicTitle,selectedLevel,canEdit,canUnlockSolutions}:{topicId:string;topicTitle:string;selectedLevel:number;canEdit:boolean;canUnlockSolutions:boolean}) {
+function LessonUnitsPanel({topicId,topicTitle,parentTopicTitle,selectedLevel,canEdit,canUnlockSolutions}:{topicId:string;topicTitle:string;parentTopicTitle:string;selectedLevel:number;canEdit:boolean;canUnlockSolutions:boolean}) {
   const push=useClinic(s=>s.push);
   const me=useClinic(s=>s.me());
   const [units,setUnits]=useState<LessonUnit[]>([]);
@@ -983,7 +983,7 @@ function LessonUnitsPanel({topicId,topicTitle,selectedLevel,canEdit,canUnlockSol
     </div>:<div className="space-y-3">
       <Btn tone="ghost" onClick={()=>setSelected(null)}>← Back to lessons</Btn>
       <h5 className="text-lg font-extrabold">{selected.title}</h5>
-      {canEdit?<div className="rounded-xl border border-clinic/30 p-3"><div className="flex items-center justify-between gap-2"><div><p className="text-sm font-semibold">Go live from this lesson</p><p className="text-xs text-muted">Open the phone studio here without leaving the selected lesson.</p></div><Btn onClick={()=>setShowLiveStudio(v=>!v)}>{showLiveStudio?"Close live studio":"Open live studio"}</Btn></div>{showLiveStudio?<div className="mt-3"><PhoneLiveStudio /></div>:null}</div>:null}
+      {canEdit?<div className="rounded-xl border border-clinic/30 p-3"><div className="flex items-center justify-between gap-2"><div><p className="text-sm font-semibold">Go live from this lesson</p><p className="text-xs text-muted">Open the phone studio here without leaving the selected lesson.</p></div><Btn onClick={()=>setShowLiveStudio(v=>!v)}>{showLiveStudio?"Close live studio":"Open live studio"}</Btn></div>{showLiveStudio?<div className="mt-3"><PhoneLiveStudio lessonUnitId={selected?.id||""} topicTitle={parentTopicTitle} subtopicTitle={topicTitle} initialCaption={caption} /></div>:null}</div>:null}
       {selected&&!canEdit&&!selected.is_published?null:<div className="grid gap-3 lg:grid-cols-[minmax(0,1.6fr)_minmax(280px,1fr)]">
       <div className="space-y-3">
         {audioPosition==="before"&&selected.audio_path&&audioUrl?<div className="rounded-xl border border-line bg-card p-3"><p className="mb-2 text-sm font-semibold">Audio attachment</p><audio controls preload="metadata" className="w-full" src={audioUrl}/></div>:null}
