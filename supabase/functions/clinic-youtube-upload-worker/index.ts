@@ -80,7 +80,7 @@ Deno.serve(async(req:Request)=>{
       const response=await fetch(uploadUrl,{method:"PUT",headers:{Authorization:"Bearer "+accessToken,"Content-Type":job.mime_type||"video/webm","Content-Range":"bytes "+offset+"-"+end+"/"+job.total_bytes},body:bytes});
       if(response.status===308){
         const range=response.headers.get("Range")||"";
-        const match=range.match(/bytes=0-(\\d+)/);
+        const match=range.match(/bytes=0-(\d+)/);
         offset=match?Number(match[1])+1:end+1;
         const percent=Math.min(99.99,offset/Number(job.total_bytes)*100);
         const {error:updateError}=await admin.from("mc_lesson_video_upload_jobs").update({uploaded_bytes:offset,progress_percent:Number(percent.toFixed(2)),status:"uploading",retry_count:0,last_error:null,updated_at:new Date().toISOString()}).eq("id",job.id);
@@ -121,7 +121,7 @@ Deno.serve(async(req:Request)=>{
     if(activeJobId){
       const {data:current}=await admin.from("mc_lesson_video_upload_jobs").select("retry_count").eq("id",activeJobId).maybeSingle();
       const retries=(Number(current?.retry_count)||0)+1;
-      const expiredSession=/\\((404|410)\\)/.test(message);
+      const expiredSession=/\((404|410)\)/.test(message);
       await admin.from("mc_lesson_video_upload_jobs").update({retry_count:retries,last_error:message,status:retries>=8?"failed":"uploading",...(expiredSession?{youtube_upload_url:null,uploaded_bytes:0,progress_percent:0,youtube_video_id:null}:{}),updated_at:new Date().toISOString()}).eq("id",activeJobId);
       if(retries>=8){
         const {data:failedJob}=await admin.from("mc_lesson_video_upload_jobs").select("user_id,title,lesson_unit_id").eq("id",activeJobId).maybeSingle();
