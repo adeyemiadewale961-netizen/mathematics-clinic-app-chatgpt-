@@ -40,6 +40,7 @@ Deno.serve(async(req:Request)=>{
   const serviceKey=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")||"";
   if(!supabaseUrl||!serviceKey)return json({error:"Worker is not configured."},503);
   const admin=createClient(supabaseUrl,serviceKey,{auth:{persistSession:false,autoRefreshToken:false}});
+  let activeJobId="";
   try{
     const body=await req.json().catch(()=>({})) as Record<string,unknown>;
     const supplied=String(body.worker_token||"");
@@ -51,6 +52,7 @@ Deno.serve(async(req:Request)=>{
     if(jobError)throw jobError;
     const job=jobs?.[0];
     if(!job)return json({ok:true,processed:false,message:"No scheduled video uploads are due."});
+    activeJobId=String(job.id);
     const now=new Date().toISOString();
     await admin.from("mc_lesson_video_upload_jobs").update({status:"uploading",started_at:job.started_at||now,last_error:null,updated_at:now}).eq("id",job.id);
     const accessToken=await refreshYoutubeToken(admin);
@@ -106,8 +108,11 @@ Deno.serve(async(req:Request)=>{
     return json({ok:true,processed:true,job_id:job.id,youtube_video_id:videoId,progress_percent:100});
   }catch(error){
     const message=error instanceof Error?error.message:"Scheduled YouTube upload failed.";
-    const {data:current}=await admin.from("mc_lesson_video_upload_jobs").select("id,retry_count").in("status",["queued","uploading"]).order("scheduled_at").limit(1).maybeSingle();
-    if(current)await admin.from("mc_lesson_video_upload_jobs").update({retry_count:(Number(current.retry_count)||0)+1,last_error:message,status:"uploading",updated_at:new Date().toISOString()}).eq("id",current.id);
+    if(activeJobId){
+      const {data:current}=await admin.from("mc_lesson_video_upload_jobs").select("retry_count").eq("id",activeJobId).maybeSingle();
+      const retries=(Number(current?.retry_count)||0)+1;
+      await admin.from("mc_lesson_video_upload_jobs").update({retry_count:retries,last_error:message,status:retries>=8?"failed":"uploading",updated_at:new Date().toISOString()}).eq("id",activeJobId);
+    }
     return json({ok:false,error:message},500);
   }
 });
