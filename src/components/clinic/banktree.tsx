@@ -898,9 +898,9 @@ function LessonUnitsPanel({topicId,topicTitle,parentTopicTitle,selectedLevel,can
   },[selected?.source_video_path]);
   useEffect(()=>{
     let active=true;
-    if(!selected?.id||selected.id.startsWith("virtual:")||!supabase){setUploadJobId("");setUploadJobStatus("");return;}
+    if(!selected?.id||selected.id.startsWith("virtual:")||!supabase){setUploadJobId("");setUploadJobStatus("");setUploadJobError("");return;}
     void supabase.from("mc_lesson_video_upload_jobs").select("id,status,progress_percent,last_error").eq("lesson_unit_id",selected.id).order("created_at",{ascending:false}).limit(1).maybeSingle().then(({data,error})=>{
-      if(active&&!error&&data){setUploadJobId(String(data.id));setUploadJobStatus(String(data.status));setUploadJobProgress(Number(data.progress_percent)||0);setUploadJobError(String(data.last_error||""));setUploadJobError(String(data.last_error||""));}
+      if(active&&!error&&data){setUploadJobId(String(data.id));setUploadJobStatus(String(data.status));setUploadJobProgress(Number(data.progress_percent)||0);setUploadJobError(String(data.last_error||""));}
     });
     return()=>{active=false;};
   },[selected?.id]);
@@ -911,7 +911,7 @@ function LessonUnitsPanel({topicId,topicTitle,parentTopicTitle,selectedLevel,can
     const refresh=async()=>{
       const {data,error}=await supabase!.from("mc_lesson_video_upload_jobs").select("status,progress_percent,last_error,youtube_video_id").eq("id",uploadJobId).maybeSingle();
       if(!active||error||!data)return;
-      setUploadJobStatus(String(data.status));setUploadJobProgress(Number(data.progress_percent)||0);
+      setUploadJobStatus(String(data.status));setUploadJobProgress(Number(data.progress_percent)||0);setUploadJobError(String(data.last_error||""));
       if((data.status==="completed"||data.status==="failed")&&lastUploadNotice.current!==uploadJobId+":"+data.status){
         lastUploadNotice.current=uploadJobId+":"+data.status;
         const message=data.status==="completed"?"Your Mathematics Clinic lesson has finished uploading to YouTube.":("The scheduled YouTube upload needs attention: "+(data.last_error||"Please retry the upload."));
