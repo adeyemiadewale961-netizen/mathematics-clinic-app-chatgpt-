@@ -5,6 +5,7 @@ import { loadDirectorYoutubeVideos, type DirectorYoutubeVideo } from "@/lib/clin
 import { SSS3_MATHEMATICS_CURRICULUM } from "@/lib/clinic/sss3-mathematics-curriculum";
 import { DirectorLessonUnitStudio } from "@/components/clinic/lesson-unit-studio";
 import { PhoneLiveStudio } from "@/components/clinic/phone-live-studio";
+import { LessonYoutubeLiveSession } from "@/components/clinic/lesson-youtube-live-session";
 
 type Topic = { id: string; title: string; description?: string | null; parent_topic_id: string | null; sort_order: number; is_published: boolean };
 type LessonVideo = { id: string; youtube_video_id: string; title: string; is_published: boolean };
@@ -22,11 +23,14 @@ const publishedDate = (value: string | null) => value ? new Date(value).toLocale
 
 
 type LessonUnitUpload={id:string;title:string;unit_type:"introduction"|"lesson";lesson_number:number|null;topic_id:string;youtube_video_id:string|null};
-type LessonUploadJob={id:string;title:string;status:string;progress_percent:number;youtube_video_id:string|null;last_error:string|null;scheduled_at:string;drive_file_name:string|null;drive_uploaded_bytes:number;drive_file_id:string|null;total_bytes:number;original_file_name:string|null};
+type LessonUploadJob={id:string;title:string;status:string;target_kind:string;counseling_video_id:string|null;progress_percent:number;youtube_video_id:string|null;last_error:string|null;scheduled_at:string;drive_file_name:string|null;drive_uploaded_bytes:number;drive_file_id:string|null;total_bytes:number;original_file_name:string|null};
 function LessonVideoDriveUploader(){
   const [units,setUnits]=useState<LessonUnitUpload[]>([]);
   const [jobs,setJobs]=useState<LessonUploadJob[]>([]);
   const [unitId,setUnitId]=useState("");
+  const [targetKind,setTargetKind]=useState<"lesson"|"counseling">("lesson");
+  const [counselingTopics,setCounselingTopics]=useState<string[]>([]);
+  const [counselingAudienceRoles,setCounselingAudienceRoles]=useState<string[]>(["student","parent","teacher"]);
   const [title,setTitle]=useState("");
   const [caption,setCaption]=useState("");
   const [file,setFile]=useState<File|null>(null);
@@ -42,7 +46,7 @@ function LessonVideoDriveUploader(){
     if(!supabase)return;
     const [unitResult,jobResult]=await Promise.all([
       supabase.from("mc_lesson_units").select("id,title,unit_type,lesson_number,topic_id,youtube_video_id").order("sort_order"),
-      supabase.from("mc_lesson_video_upload_jobs").select("id,title,status,progress_percent,youtube_video_id,last_error,scheduled_at,drive_file_name,drive_uploaded_bytes,drive_file_id,total_bytes,original_file_name").order("created_at",{ascending:false}).limit(20)
+      supabase.from("mc_lesson_video_upload_jobs").select("id,title,status,target_kind,counseling_video_id,progress_percent,youtube_video_id,last_error,scheduled_at,drive_file_name,drive_uploaded_bytes,drive_file_id,total_bytes,original_file_name").order("created_at",{ascending:false}).limit(20)
     ]);
     if(unitResult.error)throw unitResult.error;if(jobResult.error)throw jobResult.error;
     setUnits((unitResult.data??[]) as LessonUnitUpload[]);
@@ -71,22 +75,29 @@ function LessonVideoDriveUploader(){
     setNotice("Video safely staged in Google Drive. The scheduled YouTube worker will transfer it and remove the temporary Drive copy only after successful lesson linking.");
   };
   const savePastedLink=async()=>{
-    if(!supabase||!unitId) return;
-    const id=youtubeId(pastedUrl);
-    if(!id){setNotice("Paste a valid YouTube video URL.");return;}
+    if(!supabase||(targetKind==="lesson"&&!unitId)||(targetKind==="counseling"&&!counselingTopics.length))return;
+    const id=youtubeId(pastedUrl);if(!id){setNotice("Paste a valid YouTube video URL.");return;}
     setBusy(true);setNotice("");
     try{
-      const {error}=await supabase.from("mc_lesson_units").update({youtube_video_id:id,video_url:"https://www.youtube.com/watch?v="+id}).eq("id",unitId);
-      if(error)throw error;
-      setPastedUrl("");await refresh();setNotice("YouTube lesson link saved.");
+      if(targetKind==="lesson"){
+        const {error}=await supabase.from("mc_lesson_units").update({youtube_video_id:id,video_url:"https://www.youtube.com/watch?v="+id}).eq("id",unitId);if(error)throw error;
+      }else{
+        const {data:auth}=await supabase.auth.getUser();if(!auth.user)throw new Error("Sign in again before adding a Counseling video.");
+        const {data:existing,error:existingError}=await supabase.from("mc_lesson_videos").select("id").eq("youtube_video_id",id).maybeSingle();if(existingError)throw existingError;
+        let videoId=existing?.id;
+        if(!videoId){const {data:created,error}=await supabase.from("mc_lesson_videos").insert({youtube_video_id:id,title:title.trim()||"Mathematics Clinic Counseling video",description:caption,created_by:auth.user.id,updated_by:auth.user.id,is_published:false}).select("id").single();if(error)throw error;videoId=created.id;}
+        const rows=counselingTopics.flatMap(topic_key=>counselingAudienceRoles.map(audience_role=>({video_id:videoId,topic_key,audience_role})));
+        const {error:linkError}=await supabase.from("mc_counseling_video_topics").upsert(rows,{onConflict:"video_id,topic_key,audience_role"});if(linkError)throw linkError;
+      }
+      setPastedUrl("");await refresh();setNotice(targetKind==="lesson"?"YouTube lesson link saved.":"Counseling YouTube video linked to the selected categories.");
     }catch(e){setNotice(e instanceof Error?e.message:"The YouTube link could not be saved.");}
     finally{setBusy(false);}
   };
   const begin=async()=>{
-    if(!supabase||!file||!unitId||title.trim().length<3){setNotice("Choose an empty lesson, a video file and a title.");return;}
+    if(!supabase||!file||(targetKind==="lesson"&&!unitId)||(targetKind==="counseling"&&(!counselingTopics.length||!counselingAudienceRoles.length))||title.trim().length<3){setNotice("Choose the video target, required lesson or Counseling categories, a video file and a title.");return;}
     setBusy(true);setProgress(0);setNotice("Creating a temporary Google Drive upload…");
     try{
-      const form=new FormData();form.set("action","start_lesson_video_upload");form.set("lesson_unit_id",unitId);form.set("title",title.trim());form.set("caption",caption);form.set("mime_type",file.type||"video/mp4");form.set("total_bytes",String(file.size));form.set("original_file_name",file.name);form.set("tags","Mathematics Clinic, Mathematics, Lesson");
+      const form=new FormData();form.set("action","start_lesson_video_upload");form.set("target_kind",targetKind);form.set("lesson_unit_id",unitId);form.set("counseling_topic_keys",counselingTopics.join(","));form.set("counseling_audience_roles",counselingAudienceRoles.join(","));form.set("title",title.trim());form.set("caption",caption);form.set("mime_type",file.type||"video/mp4");form.set("total_bytes",String(file.size));form.set("original_file_name",file.name);form.set("tags","Mathematics Clinic, Mathematics, Lesson");
       if(scheduledAt)form.set("scheduled_at",new Date(scheduledAt).toISOString());
       const {data,error}=await supabase.functions.invoke("clinic-drive-media",{body:form});
       if(error)throw new Error(error.message||"Google Drive could not start the upload.");
@@ -120,31 +131,31 @@ function LessonVideoDriveUploader(){
   const available=units.filter(unit=>!unit.youtube_video_id);
   const visibleJobs=jobs.filter(job=>jobFilter==="pending"?["queued","uploading","staging"].includes(job.status):job.status===jobFilter);
   return <Card>
-    <h4 className="font-semibold">Lesson video · Google Drive to YouTube</h4>
-    <p className="mt-1 text-xs text-muted">Videos are staged temporarily in Google Drive. Supabase stores only upload details and progress. After YouTube confirms the upload and the lesson is linked, the temporary Drive video is deleted automatically.</p>
-    <label className="mt-3 block text-xs font-semibold">Lesson unit<select className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-3 text-sm" value={unitId} onChange={e=>setUnitId(e.target.value)}><option value="">Choose an empty lesson</option>{available.map(unit=><option key={unit.id} value={unit.id}>{unit.title} · {unit.unit_type==="introduction"?"Introduction":"Lesson "+unit.lesson_number}</option>)}</select></label>
+    <h4 className="font-semibold">Lesson & Counseling video studio · Google Drive to YouTube</h4>
+    <p className="mt-1 text-xs text-muted">Academic and Counseling videos use the same private Google Drive staging queue. Supabase stores upload metadata only. The temporary Drive copy is deleted only after YouTube confirms upload and the target link is saved.</p>
+    <label className="mt-3 block text-xs font-semibold">Video destination<select className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-3 text-sm" value={targetKind} onChange={e=>{setTargetKind(e.target.value as "lesson"|"counseling");setUnitId("");setFile(null);setSourceChoice(null);}}><option value="lesson">Academic lesson</option><option value="counseling">Counseling video</option></select></label>
+    {targetKind==="lesson"?<label className="mt-3 block text-xs font-semibold">Lesson unit<select className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-3 text-sm" value={unitId} onChange={e=>setUnitId(e.target.value)}><option value="">Choose an empty lesson</option>{available.map(unit=><option key={unit.id} value={unit.id}>{unit.title} · {unit.unit_type==="introduction"?"Introduction":"Lesson "+unit.lesson_number}</option>)}</select></label>:<section className="mt-3 rounded-xl border border-line p-3"><b className="text-sm">Counseling categories</b>{COUNSELING_TOPICS.map(topic=><label key={topic.key} className="flex items-center gap-2 py-1 text-sm"><input type="checkbox" checked={counselingTopics.includes(topic.key)} onChange={e=>setCounselingTopics(current=>e.target.checked?[...current,topic.key]:current.filter(x=>x!==topic.key))}/>{topic.label}</label>)}<b className="mt-2 block text-sm">Show to</b>{(["student","parent","teacher"] as const).map(role=><label key={role} className="mr-3 inline-flex items-center gap-1 py-1 text-xs"><input type="checkbox" checked={counselingAudienceRoles.includes(role)} onChange={e=>setCounselingAudienceRoles(current=>e.target.checked?[...current,role]:current.filter(x=>x!==role))}/>{role}</label>)}</section>}
     <label className="mt-2 block text-xs font-semibold">Video title<input className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-3 text-sm" value={title} onChange={e=>setTitle(e.target.value)} placeholder="Lesson title"/></label>
     <label className="mt-2 block text-xs font-semibold">Description / caption<textarea className="mt-1 w-full rounded-xl border border-line bg-card p-3 text-sm" rows={2} value={caption} onChange={e=>setCaption(e.target.value)} placeholder="Optional lesson description"/></label>
     <div className="mt-4 rounded-2xl border border-line p-3">
-      <div className="flex items-center justify-between"><h5 className="font-semibold">Lesson video or live session</h5><span className="text-xs text-muted">＋ Add</span></div>
-      <p className="mt-1 text-xs text-muted">Choose how to add the video. The selected content stays attached to this lesson.</p>
+      <div className="flex items-center justify-between"><h5 className="font-semibold">{targetKind==="counseling"?"Counseling video or live session":"Lesson video or live session"}</h5><span className="text-xs text-muted">＋ Add</span></div>
+      <p className="mt-1 text-xs text-muted">Choose how to add the video. The selected content stays attached to its destination.</p>
       <div className="mt-3 grid grid-cols-2 gap-2">
         {([["link","Paste YouTube link"],["record","Record with phone"],["live","Go Live with phone"],["phone","Choose from phone"],["obs","Go Live with OBS"]] as const).map(([key,label])=><button key={key} type="button" onClick={()=>setSourceChoice(key)} className={`rounded-xl border px-3 py-3 text-sm font-semibold ${sourceChoice===key?"border-clinic bg-clinic/10 text-clinic":"border-line"}`}>{label}</button>)}
       </div>
-      {sourceChoice==="link"?<div className="mt-3 space-y-2"><input className="min-h-11 w-full rounded-xl border border-line bg-card px-3 text-sm" value={pastedUrl} onChange={e=>setPastedUrl(e.target.value)} placeholder="Paste YouTube video URL"/><Btn className="w-full" disabled={busy||!unitId||!pastedUrl.trim()} onClick={()=>void savePastedLink()}>Save video link</Btn></div>:null}
-      {sourceChoice==="record"?<div className="mt-3"><PhoneLiveStudio isDirector lessonUnitId={unitId} recordingKey={unitId} initialCaption={caption} onRecordingReady={(recorded,_thumbnail,autoTitle,autoCaption)=>{setFile(recorded);setTitle(autoTitle||title||"Mathematics Clinic lesson");setCaption(autoCaption||caption);setSourceChoice("phone");setNotice("Phone recording is ready. Stage it to private Google Drive, then the YouTube worker will upload it.");}}/></div>:null}
+      {sourceChoice==="link"?<div className="mt-3 space-y-2"><input className="min-h-11 w-full rounded-xl border border-line bg-card px-3 text-sm" value={pastedUrl} onChange={e=>setPastedUrl(e.target.value)} placeholder="Paste YouTube video URL"/><Btn className="w-full" disabled={busy||(targetKind==="lesson"&&!unitId)||(targetKind==="counseling"&&!counselingTopics.length)||!pastedUrl.trim()} onClick={()=>void savePastedLink()}>Save video link</Btn></div>:null}
+      {sourceChoice==="record"?<div className="mt-3"><PhoneLiveStudio isDirector lessonUnitId={unitId} recordingKey={targetKind+"-"+(unitId||counselingTopics.join("-"))} initialCaption={caption} onRecordingReady={(recorded,_thumbnail,autoTitle,autoCaption)=>{setFile(recorded);setTitle(autoTitle||title||"Mathematics Clinic lesson");setCaption(autoCaption||caption);setSourceChoice("phone");setNotice("Phone recording is ready. Stage it to private Google Drive, then the YouTube worker will upload it.");}}/></div>:null}
       {sourceChoice==="phone"?<label className="mt-3 block rounded-xl border border-dashed border-clinic p-3 text-sm font-semibold">＋ Choose a video from this phone<input className="mt-2 block w-full text-sm" type="file" accept="video/*" disabled={busy} onChange={e=>setFile(e.target.files?.[0]??null)}/></label>:null}
-      {sourceChoice==="live"?<div className="mt-3"><p className="mb-2 rounded-xl bg-mist p-3 text-xs">Phone Studio provides an in-app phone live room and a recoverable local recording. You can save the recording to Drive and publish it to YouTube after the session. This phone room is not itself a direct YouTube broadcast.</p><PhoneLiveStudio isDirector lessonUnitId={unitId} recordingKey={unitId+"-live"} initialCaption={caption} onRecordingReady={(recorded,_thumbnail,autoTitle,autoCaption)=>{setFile(recorded);setTitle(autoTitle||title||"Mathematics Clinic live session");setCaption(autoCaption||caption);setSourceChoice("phone");setNotice("Live-session backup recording is ready to stage in Google Drive.");}}/></div>:null}
-      {sourceChoice==="obs"?<div className="mt-3 rounded-xl bg-mist p-3 text-sm">OBS live setup: use the Mathematics Clinic stream configuration. OBS must record a local backup while streaming; upload that recording to Drive and retain it until the YouTube replay is verified.</div>:null}
+      {sourceChoice==="live"||sourceChoice==="obs"?<div className="mt-3"><LessonYoutubeLiveSession lessonUnitId={unitId} targetKind={targetKind} counselingTopicKeys={counselingTopics} title={title} caption={caption}/></div>:null}
       {file?<p className="mt-2 text-xs text-muted">{file.name} · {(file.size/1048576).toFixed(1)} MB</p>:null}
     </div>
     <label className="mt-2 block text-xs font-semibold">YouTube upload time (Nigeria time; leave blank for now)<input className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-3 text-sm" type="datetime-local" value={scheduledAt} onChange={e=>setScheduledAt(e.target.value)}/></label>
-    <Btn className="mt-3 w-full" disabled={busy||!file||!unitId||title.trim().length<3} onClick={()=>void begin()}>{busy?"Uploading to temporary Google Drive…":"Stage video in Google Drive & queue YouTube upload"}</Btn>
+    <Btn className="mt-3 w-full" disabled={busy||!file||(targetKind==="lesson"&&!unitId)||(targetKind==="counseling"&&!counselingTopics.length)||title.trim().length<3} onClick={()=>void begin()}>{busy?"Uploading to temporary Google Drive…":"Stage video in private Google Drive & queue YouTube upload"}</Btn>
     {busy?<div className="mt-2 h-2 overflow-hidden rounded-full bg-mist"><div className="h-full bg-clinic" style={{width:progress+"%"}}/></div>:null}
     {notice?<p role="status" className="mt-2 rounded-lg bg-mist p-2 text-xs">{notice}</p>:null}
     <div className="mt-4 space-y-2"><div className="flex items-center justify-between"><h5 className="text-sm font-semibold">Upload notification centre</h5><Btn tone="ghost" disabled={busy} onClick={()=>void refresh()}>Refresh</Btn></div>
       <div className="grid grid-cols-3 gap-1">{([{value:"pending",label:"Pending"},{value:"completed",label:"Successful"},{value:"failed",label:"Failed"}] as const).map(tab=><button key={tab.value} type="button" onClick={()=>setJobFilter(tab.value)} className={"rounded-lg border px-2 py-2 text-xs font-semibold "+(jobFilter===tab.value?"border-clinic bg-clinic/10":"border-line")}>{tab.label} ({jobs.filter(job=>tab.value==="pending"?["queued","uploading","staging"].includes(job.status):job.status===tab.value).length})</button>)}</div>
-      {visibleJobs.map(job=><div key={job.id} className="rounded-lg border border-line p-2"><div className="flex items-center justify-between gap-2"><span className="text-sm font-semibold">{job.title}</span><span className="text-xs">{job.status}</span></div><p className="text-xs text-muted">{job.progress_percent}% · {job.youtube_video_id?"YouTube ID: "+job.youtube_video_id:job.last_error||job.drive_file_name||"Waiting for worker"}</p>{job.status==="staging"?<Btn className="mt-2" tone="ghost" disabled={busy||!file} onClick={()=>void resume(job)}>Resume Drive upload</Btn>:null}{job.status==="failed"&&job.drive_file_id?<Btn className="mt-2" tone="ghost" disabled={busy} onClick={()=>void retryJob(job)}>Retry YouTube upload from Drive</Btn>:null}</div>)}
+      {visibleJobs.map(job=><div key={job.id} className="rounded-lg border border-line p-2"><div className="flex items-center justify-between gap-2"><span className="text-sm font-semibold">{job.target_kind==="counseling"?"Counseling · ":"Lesson · "}{job.title}</span><span className="text-xs">{job.status}</span></div><p className="text-xs text-muted">{job.progress_percent}% · {job.youtube_video_id?"YouTube ID: "+job.youtube_video_id:job.last_error||job.drive_file_name||"Waiting for worker"}</p>{job.status==="staging"?<Btn className="mt-2" tone="ghost" disabled={busy||!file} onClick={()=>void resume(job)}>Resume Drive upload</Btn>:null}{job.status==="failed"&&job.drive_file_id?<Btn className="mt-2" tone="ghost" disabled={busy} onClick={()=>void retryJob(job)}>Retry YouTube upload from Drive</Btn>:null}</div>)}
       {!visibleJobs.length?<p className="text-xs text-muted">No {jobFilter==="pending"?"pending":jobFilter==="completed"?"successful":"failed"} lesson uploads.</p>:null}
     </div>
   </Card>;
