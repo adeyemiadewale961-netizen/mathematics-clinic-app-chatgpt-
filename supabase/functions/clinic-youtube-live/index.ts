@@ -100,6 +100,22 @@ Deno.serve(async(req:Request)=>{
       if(!response.ok)return json({error:result?.error?.message||"YouTube could not apply the generated thumbnail ("+response.status+")."},502);
       return json({ok:true,video_id:videoId,thumbnail:result.items?.[0]||null});
     }
+    if(action==="update_video_metadata"){
+      const videoId=String(body.video_id||"").trim();
+      const title=String(body.title||"").trim().slice(0,100);
+      const description=String(body.description||"").slice(0,5000);
+      const tags=Array.isArray(body.tags)?body.tags.map((tag)=>String(tag).trim()).filter(Boolean).slice(0,30):[];
+      if(!/^[A-Za-z0-9_-]{11}$/.test(videoId)||title.length<3)return json({error:"A valid YouTube video and title are required."},400);
+      const access=await getAccessToken();if(!access)return json({error:"Connect the official YouTube channel first."},409);
+      const current=await youtubeFetch("videos?part=snippet&id="+encodeURIComponent(videoId),"GET",undefined,access.accessToken);
+      const existing=current.items?.[0];if(!existing)return json({error:"The YouTube video could not be found on the connected channel."},404);
+      const snippet=existing.snippet||{};
+      const updated=await youtubeFetch("videos?part=snippet","PUT",{
+        id:videoId,
+        snippet:{title,description,tags,categoryId:String(snippet.categoryId||"27"),...(snippet.defaultLanguage?{defaultLanguage:snippet.defaultLanguage}:{}),...(snippet.defaultAudioLanguage?{defaultAudioLanguage:snippet.defaultAudioLanguage}:{})}
+      },access.accessToken);
+      return json({ok:true,video_id:videoId,title:updated.snippet?.title||title});
+    }
     if(action==="upload_start"){
       const title=String(body.title||"").trim().slice(0,100);
       const description=String(body.description||"").slice(0,5000);
