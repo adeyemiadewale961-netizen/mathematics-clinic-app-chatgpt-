@@ -2813,7 +2813,10 @@ function InviteBox() {
 export function ParentScreen() {
   const me = useClinic((s) => s.me());
   const setTab = useClinic((s) => s.setTab);
-  const [parentSection, setParentSection] = useState<"parent" | "children">("parent");
+  const [parentSection, setParentSection] = useState<"parent" | "children" | "teachers">("parent");
+  const [linkedTeachers, setLinkedTeachers] = useState<Record<string, unknown>[]>([]);
+  const [teacherTasks, setTeacherTasks] = useState<Record<string, unknown>[]>([]);
+  const [teacherSummaryMessage, setTeacherSummaryMessage] = useState("Loading your children's teachers…");
   const [activeChildId, setActiveChildId] = useState("");
   const [newChildClinicId, setNewChildClinicId] = useState("");
   const [familyRequests, setFamilyRequests] = useState<{id:string;other_name:string;other_clinic_id:string;status:string;created_at:string;can_accept?:boolean}[]>([]);
@@ -2852,6 +2855,27 @@ export function ParentScreen() {
     });
     return () => { active = false; };
   }, [me?.id, me?.role]);
+  useEffect(() => {
+    if (me?.role !== "parent" || parentSection !== "teachers" || !supabase) return;
+    let active = true;
+    const refresh = async () => {
+      const [teachersResult, tasksResult] = await Promise.all([
+        supabase!.functions.invoke("clinic-mentor-links", { body: { action: "parent_list_teachers" } }),
+        supabase!.functions.invoke("clinic-mentor-links", { body: { action: "parent_list_tasks" } }),
+      ]);
+      if (!active) return;
+      if (teachersResult.error || !teachersResult.data?.ok || tasksResult.error || !tasksResult.data?.ok) {
+        setTeacherSummaryMessage(teachersResult.data?.error || tasksResult.data?.error || "Teacher information is temporarily unavailable.");
+        return;
+      }
+      setLinkedTeachers(Array.isArray(teachersResult.data.teachers) ? teachersResult.data.teachers : []);
+      setTeacherTasks(Array.isArray(tasksResult.data.tasks) ? tasksResult.data.tasks : []);
+      setTeacherSummaryMessage("");
+    };
+    void refresh();
+    const timer = window.setInterval(() => void refresh(), 20000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [me?.id, me?.role, parentSection]);
   useEffect(() => {
     if (me?.role !== "parent" || !secureChildren.length || !supabase) return;
     let active = true;
@@ -2915,7 +2939,8 @@ export function ParentScreen() {
         <p className="text-sm text-muted">Linking a child is free. There is no child limit and no monthly child fee. You see progress, not their PIN. Coin requests from a child wait for your accept.</p>
         <div className="mt-3 flex gap-2 border-b border-line pb-2" role="tablist" aria-label="Parent account sections">
           <button type="button" role="tab" aria-selected={parentSection === "parent"} onClick={() => setParentSection("parent")} className={`rounded-xl px-4 py-2 text-sm font-semibold ${parentSection === "parent" ? "bg-clinic text-white" : "bg-paper text-ink"}`}>Parent</button>
-          <button type="button" role="tab" aria-selected={parentSection === "children"} onClick={() => setParentSection("children")} className={`rounded-xl px-4 py-2 text-sm font-semibold ${parentSection === "children" ? "bg-clinic text-white" : "bg-paper text-ink"}`}>Children ({orderedChildren.length})</button>
+          <button type="button" role="tab" aria-selected={parentSection === "children"} onClick={() => setParentSection("children")} className={`rounded-xl px-4 py-2 text-sm font-semibold ${parentSection === "children" ? "bg-clinic text-white" : "bg-paper text-ink"}`}>My Children ({orderedChildren.length})</button>
+          <button type="button" role="tab" aria-selected={parentSection === "teachers"} onClick={() => setParentSection("teachers")} className={`rounded-xl px-4 py-2 text-sm font-semibold ${parentSection === "teachers" ? "bg-clinic text-white" : "bg-paper text-ink"}`}>My Children's Teachers</button>
         </div>
         {parentSection === "children" ? <div className="mt-3 border-t border-line pt-3">
           <p className="font-semibold">Children linked to this parent account</p>
@@ -2989,6 +3014,31 @@ export function ParentScreen() {
               </div>
             );
           })}
+        </div> : null}
+        {parentSection === "teachers" ? <div className="mt-4 border-t border-line pt-3">
+          <p className="font-semibold">My Children's Teachers</p>
+          <p className="mt-1 text-sm text-muted">All teachers with an active connection to any of your linked children appear here. Tasks assigned by those teachers are shown below.</p>
+          {teacherSummaryMessage ? <p role="status" className="mt-2 text-sm text-muted">{teacherSummaryMessage}</p> : null}
+          {!teacherSummaryMessage && linkedTeachers.length === 0 ? <p className="mt-3 text-sm text-muted">No teachers are linked to your children yet.</p> : null}
+          {linkedTeachers.map((teacher) => (
+            <div key={String(teacher.clinic_id)} className="mt-3 rounded-xl border border-line p-3">
+              <p className="font-semibold">{String(teacher.full_name)} · {String(teacher.clinic_id)}</p>
+              <p className="mt-1 text-xs text-muted">Linked to:</p>
+              {Array.isArray(teacher.children) ? (teacher.children as Record<string, unknown>[]).map((child) => <p key={String(child.clinic_id)} className="mt-1 text-sm">{String(child.full_name)} · {String(child.clinic_id)}</p>) : null}
+            </div>
+          ))}
+          <div className="mt-4 border-t border-line pt-3">
+            <p className="font-semibold">Tasks from your children's teachers</p>
+            {!teacherSummaryMessage && teacherTasks.length === 0 ? <p className="mt-2 text-sm text-muted">No teacher-assigned tasks yet.</p> : null}
+            {teacherTasks.map((task) => (
+              <div key={String(task.id)} className="mt-2 rounded-xl border border-line p-3">
+                <p className="font-semibold">{String(task.title ?? "Teacher task")}</p>
+                <p className="mt-1 text-xs text-muted">Teacher: {String(task.teacher_name)} · Child: {String(task.child_name)} · {new Date(String(task.created_at)).toLocaleString()}</p>
+                {task.instructions ? <p className="mt-2 whitespace-pre-wrap text-sm">{String(task.instructions)}</p> : null}
+                <p className="mt-2 text-xs font-semibold">{task.completed_at ? "Completed" : "Awaiting completion"}</p>
+              </div>
+            ))}
+          </div>
         </div> : null}
         {parentSection === "parent" ? <div className="mt-4 border-t border-line pt-3">
           <p className="font-semibold">Parent account</p>
