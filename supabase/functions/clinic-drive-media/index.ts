@@ -280,14 +280,16 @@ Deno.serve(async (req: Request) => {
 
   if (action === "start_lesson_live_backup") {
     if (!staff) return json({error:"Only authorised lesson administrators can save a live backup."},403);
+    const targetKind=String(form.get("target_kind")??"lesson");
     const lessonUnitId=String(form.get("lesson_unit_id")??"").trim();
+    const counselingTopicKeys=String(form.get("counseling_topic_keys")??"").split(",").map(x=>x.trim()).filter(Boolean);
     const broadcastId=String(form.get("broadcast_id")??"").trim();
     const fileName=String(form.get("file_name")??"live-backup.webm").trim().slice(0,255);
     const mimeType=String(form.get("mime_type")??"").toLowerCase();
     const totalBytes=Number(form.get("total_bytes"));
-    if(!lessonUnitId||!broadcastId||!["video/mp4","video/webm","video/quicktime"].includes(mimeType)||!Number.isSafeInteger(totalBytes)||totalBytes<1||totalBytes>256*1024*1024*1024)return json({error:"A lesson, live broadcast, supported local backup file and valid size are required."},400);
-    const {data:live,error:liveError}=await admin.from("mc_youtube_live_sessions").select("lesson_unit_id,status").eq("broadcast_id",broadcastId).maybeSingle();
-    if(liveError||!live||live.lesson_unit_id!==lessonUnitId)return json({error:"The selected YouTube live session does not belong to this lesson."},404);
+    if(!["lesson","counseling"].includes(targetKind)||((targetKind==="lesson")&&!lessonUnitId)||((targetKind==="counseling")&&!counselingTopicKeys.length)||!broadcastId||!["video/mp4","video/webm","video/quicktime"].includes(mimeType)||!Number.isSafeInteger(totalBytes)||totalBytes<1||totalBytes>256*1024*1024*1024)return json({error:"A lesson or Counseling target, live broadcast, supported local backup file and valid size are required."},400);
+    const {data:live,error:liveError}=await admin.from("mc_youtube_live_sessions").select("lesson_unit_id,status,target_kind,counseling_topic_keys").eq("broadcast_id",broadcastId).maybeSingle();
+    if(liveError||!live||live.target_kind!==targetKind||(targetKind==="lesson"&&live.lesson_unit_id!==lessonUnitId)||(targetKind==="counseling"&&counselingTopicKeys.some(key=>!(live.counseling_topic_keys??[]).includes(key))))return json({error:"The selected YouTube live session does not belong to this target."},404);
     const token=await driveToken(admin);
     const folder=await ensureDriveFolder(token,"Lesson Live Backups",DRIVE_ROOT_FOLDER_ID);
     const safeName=fileName.replace(/[^A-Za-z0-9._-]+/g,"_").slice(-160);
@@ -297,7 +299,7 @@ Deno.serve(async (req: Request) => {
     });
     const uploadUrl=started.headers.get("Location");
     if(!started.ok||!uploadUrl)return json({error:"Google Drive could not start the live-backup upload."},502);
-    const {data:backup,error:backupError}=await admin.from("mc_lesson_live_backups").insert({user_id:user.id,lesson_unit_id:lessonUnitId,broadcast_id:broadcastId,file_name:safeName,mime_type:mimeType,total_bytes:totalBytes,status:"staging"}).select("id").single();
+    const {data:backup,error:backupError}=await admin.from("mc_lesson_live_backups").insert({user_id:user.id,lesson_unit_id:targetKind==="lesson"?lessonUnitId:null,target_kind:targetKind,counseling_topic_keys:targetKind==="counseling"?counselingTopicKeys:[],broadcast_id:broadcastId,file_name:safeName,mime_type:mimeType,total_bytes:totalBytes,status:"staging"}).select("id").single();
     if(backupError||!backup)return json({error:"The private live-backup record could not be created."},503);
     const {error:sessionError}=await admin.from("mc_lesson_live_backup_sessions").insert({backup_id:backup.id,user_id:user.id,upload_url:uploadUrl});
     if(sessionError){await admin.from("mc_lesson_live_backups").delete().eq("id",backup.id);throw sessionError;}
@@ -340,9 +342,11 @@ Deno.serve(async (req: Request) => {
     if(backupError)throw backupError;
     if(!backup||backup.status==="deleted")return json({ok:true,deleted:false});
     if(!backup.drive_file_id||backup.status!=="stored")return json({error:"The Google Drive live backup is not fully stored yet. Keep the local recording."},409);
-    const {data:live}=await admin.from("mc_youtube_live_sessions").select("status").eq("broadcast_id",broadcastId).maybeSingle();
-    const {data:unit}=await admin.from("mc_lesson_units").select("youtube_video_id").eq("id",backup.lesson_unit_id).maybeSingle();
-    if(live?.status!=="complete"||unit?.youtube_video_id!==broadcastId)return json({error:"The YouTube replay has not yet been verified and linked. The Drive backup will be retained."},409);
+    const {data:live}=await admin.from("mc_youtube_live_sessions").select("status,target_kind").eq("broadcast_id",broadcastId).maybeSingle();
+    let replayLinked=false;
+    if(live?.target_kind==="lesson"){const {data:unit}=await admin.from("mc_lesson_units").select("youtube_video_id").eq("id",backup.lesson_unit_id).maybeSingle();replayLinked=unit?.youtube_video_id===broadcastId;}
+    else if(live?.target_kind==="counseling"){const {data:video}=await admin.from("mc_lesson_videos").select("id").eq("youtube_video_id",broadcastId).maybeSingle();replayLinked=!!video?.id;}
+    if(live?.status!=="complete"||!replayLinked)return json({error:"The YouTube replay has not yet been verified and linked. The Drive backup will be retained."},409);
     const token=await driveToken(admin);
     const removed=await fetch("https://www.googleapis.com/drive/v3/files/"+encodeURIComponent(backup.drive_file_id),{method:"DELETE",headers:{Authorization:"Bearer "+token}});
     if(!removed.ok&&removed.status!==404)return json({error:"The verified YouTube replay is linked, but Google Drive has not confirmed backup deletion. Retry cleanup later."},502);
