@@ -29,7 +29,7 @@ async function uploadLessonDraftResumable(file:File,objectPath:string,onProgress
   if(error||!session?.access_token)throw new Error("Sign in again before saving this video.");
   const endpoint="https://"+new URL(supabaseUrl).hostname.replace(".supabase.co","")+".storage.supabase.co/storage/v1/upload/resumable";
   const fingerprint="mc-lesson-tus:"+session.user.id+":"+file.name+":"+file.size+":"+file.lastModified;
-  const headers={Authorization:"Bearer "+session.access_token,apikey:supabasePublishableKey,"Tus-Resumable":"1.0.0"};
+  const headers={Authorization:"Bearer "+session.access_token,apikey:supabasePublishableKey,"Tus-Resumable":"1.0.0","x-upsert":"true"};
   let uploadUrl=localStorage.getItem(fingerprint)||"";
   if(uploadUrl){
     const head=await fetch(uploadUrl,{method:"HEAD",headers});
