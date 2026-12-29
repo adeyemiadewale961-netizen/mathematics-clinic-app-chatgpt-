@@ -85,7 +85,7 @@ export function TeacherApplicationScreen() {
         teaches_mathematics: teachesMathematics, solve_difficult_questions_opt_in: solveToEarn,
         lapel_microphone_owned: lapelMic, gear_checklist: gearChecklist,
       });
-      setMessage("Application profile saved. Reference: " + result.reference_id + ". Your teacher stage updates automatically as you progress.");
+      setMessage("Application profile saved. Reference: " + result.reference_id + ". Your teacher rank updates automatically as you progress.");
       await refresh();
     } catch (error) { setMessage(error instanceof Error ? error.message : "Application could not be saved."); }
     finally { setBusy(false); }
