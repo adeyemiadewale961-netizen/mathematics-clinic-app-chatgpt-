@@ -56,9 +56,27 @@ Deno.serve(async (req: Request) => {
         return json({ ok: true, role: "parent", rank: children > 0 ? 2 : 1, linked_children: children });
       }
       if (account.account_role === "teacher") {
-        const { data, error } = await db.rpc("mc_teacher_rank", { p_user_id: userId });
-        if (error) throw error;
-        return json({ ok: true, role: "teacher", rank: Number(data ?? 1) });
+        const [{ data: rank, error: rankError }, { data: settings, error: settingsError },
+          { data: profile, error: profileError }, { data: competitionEntries, error: entriesError },
+          { data: localAttempts, error: attemptsError }] = await Promise.all([
+          db.rpc("mc_teacher_rank", { p_user_id: userId }),
+          db.from("mc_teacher_rank_settings").select("rank2_requires_competition_participation,rank3_requires_credentials_submission,rank4_requires_director_approval").eq("singleton", true).maybeSingle(),
+          db.from("mc_teacher_profiles").select("application_submitted_at,status").eq("user_id", userId).maybeSingle(),
+          db.from("mc_competition_entries").select("id").eq("user_id", userId).limit(1),
+          db.from("mc_local_competition_attempts").select("id").eq("user_id", userId).limit(1),
+        ]);
+        if (rankError || settingsError || profileError || entriesError || attemptsError) throw new Error("Your teacher rank evidence could not be loaded.");
+        return json({
+          ok: true, role: "teacher", rank: Number(rank ?? 1),
+          teacher_progress: {
+            rank2_requires_competition_participation: settings?.rank2_requires_competition_participation !== false,
+            competition_participated: Boolean(competitionEntries?.length || localAttempts?.length),
+            rank3_requires_credentials_submission: settings?.rank3_requires_credentials_submission !== false,
+            credentials_submitted: Boolean(profile?.application_submitted_at),
+            rank4_requires_director_approval: settings?.rank4_requires_director_approval !== false,
+            director_approved: profile?.status === "approved",
+          },
+        });
       }
       return json({ ok: true, role: account.account_role, rank: null });
     }
