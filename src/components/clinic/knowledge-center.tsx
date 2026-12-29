@@ -205,6 +205,12 @@ export function KnowledgeAdminScreen() {
   const [levels,setLevels]=useState("1,2,3");
   const [busy,setBusy]=useState(false);
   const [note,setNote]=useState("");
+  const [rank2Competition,setRank2Competition]=useState(true);
+  const [rank3Credentials,setRank3Credentials]=useState(true);
+  const [rank4Approval,setRank4Approval]=useState(true);
+  const [tutorialCompetitionMinimum,setTutorialCompetitionMinimum]=useState("3");
+  const [rankSettingsNote,setRankSettingsNote]=useState("");
+
   const refresh=useCallback(async()=>{
     if(!supabase)return;
     const [a,b,c]=await Promise.all([
@@ -213,6 +219,13 @@ export function KnowledgeAdminScreen() {
       supabase.from("mc_clinic_formulas").select("*").order("section_number").order("sort_order")
     ]);
     setFacts((a.data??[]) as Fact[]);setMessages((b.data??[]) as BannerMessage[]);setFormulas((c.data??[]) as Formula[]);
+    const {data:rankData}=await supabase.functions.invoke("teacher-tutorial-sessions",{body:{action:"admin_rank_settings"}});
+    if(rankData?.ok){
+      setRank2Competition(rankData.rank_settings?.rank2_requires_competition_participation!==false);
+      setRank3Credentials(rankData.rank_settings?.rank3_requires_credentials_submission!==false);
+      setRank4Approval(rankData.rank_settings?.rank4_requires_director_approval!==false);
+      setTutorialCompetitionMinimum(String(rankData.tutorial_settings?.minimum_completed_competitions??3));
+    }
   },[]);
   useEffect(()=>{void refresh();},[refresh]);
   if(me?.role!=="lead")return <Card>Director access only.</Card>;
@@ -252,6 +265,22 @@ export function KnowledgeAdminScreen() {
     }catch(e){setNote(e instanceof Error?e.message:"Could not publish this item.");}
     finally{setBusy(false);}
   };
+  const saveRankSettings=async()=>{
+    if(!supabase)return;
+    setBusy(true);setRankSettingsNote("");
+    try{
+      const {data,error}=await supabase.functions.invoke("teacher-tutorial-sessions",{body:{
+        action:"admin_update_rank_settings",
+        rank2_requires_competition_participation:rank2Competition,
+        rank3_requires_credentials_submission:rank3Credentials,
+        rank4_requires_director_approval:rank4Approval,
+        minimum_completed_competitions:Number(tutorialCompetitionMinimum)
+      }});
+      if(error||!data?.ok)throw new Error(data?.error||"Teacher rank settings could not be saved.");
+      setRankSettingsNote("Teacher rank and tutorial eligibility rules saved.");
+    }catch(e){setRankSettingsNote(e instanceof Error?e.message:"Settings could not be saved.");}
+    finally{setBusy(false);}
+  };
   const deactivate=async(table:string,id:string)=>{
     if(!supabase)return;setBusy(true);
     const {error}=await supabase.from(table).update({active:false,updated_at:new Date().toISOString()}).eq("id",id);
@@ -260,6 +289,17 @@ export function KnowledgeAdminScreen() {
   return <div className="space-y-3">
     <h2 className="font-display text-2xl font-extrabold text-navy">Knowledge & Notification Studio</h2>
     <p className="text-sm text-muted">Manage student knowledge pop-ups, the six-second swipeable home banner, scheduled messages and the formula library.</p>
+    <Card>
+      <h3 className="font-bold">Teacher Rank & Tutorial Eligibility Rules</h3>
+      <p className="mt-1 text-xs text-muted">These rules apply to teacher accounts only. Parents and students do not have ranks. You can change the progression conditions here.</p>
+      <label className="mt-3 flex items-center gap-2 text-sm"><input type="checkbox" checked={rank2Competition} onChange={e=>setRank2Competition(e.target.checked)}/> Rank 2 requires competition participation</label>
+      <label className="mt-2 flex items-center gap-2 text-sm"><input type="checkbox" checked={rank3Credentials} onChange={e=>setRank3Credentials(e.target.checked)}/> Rank 3 requires credentials/application submission</label>
+      <label className="mt-2 flex items-center gap-2 text-sm"><input type="checkbox" checked={rank4Approval} onChange={e=>setRank4Approval(e.target.checked)}/> Rank 4 requires Director approval</label>
+      <label className="mt-3 block text-sm font-semibold">Completed teacher competitions required to activate tutorials<Field className="mt-1" type="number" min="1" max="1000" value={tutorialCompetitionMinimum} onChange={e=>setTutorialCompetitionMinimum(e.target.value)}/></label>
+      <p className="mt-1 text-xs text-muted">Tutorial access also requires registration for difficult-question solving, unless the Director grants a paid override.</p>
+      <Btn className="mt-3 w-full" disabled={busy||!Number.isInteger(Number(tutorialCompetitionMinimum))||Number(tutorialCompetitionMinimum)<1||Number(tutorialCompetitionMinimum)>1000} onClick={()=>void saveRankSettings()}>Save teacher rank rules</Btn>
+      {rankSettingsNote?<p role="status" className="mt-2 text-xs text-muted">{rankSettingsNote}</p>:null}
+    </Card>
     <div className="grid grid-cols-3 gap-1">{(["fact","message","formula"] as const).map(x=><button key={x} onClick={()=>setKind(x)} className={"rounded-xl px-2 py-2 text-xs font-bold "+(kind===x?"bg-navy text-white":"bg-mist text-ink")}>{x==="fact"?"Do You Know":x==="message"?"Banner":"Formula"}</button>)}</div>
     {kind==="formula"?<><label className="flex items-center gap-2 rounded-xl border border-clinic/30 bg-clinic/5 p-3 text-sm font-semibold"><input type="checkbox" checked={isMostImportant} onChange={e=>setIsMostImportant(e.target.checked)} className="size-4"/> Mark as a Most important formula</label><Field value={code} onChange={e=>setCode(e.target.value)} placeholder="FM-017" aria-label="Permanent formula ID"/><select className="w-full rounded-xl border border-line bg-card p-3" value={section} onChange={e=>setSection(e.target.value)}>{SECTIONS.map((s,i)=><option key={s} value={i+1}>Section {i+1}: {s}</option>)}</select><Field value={topic} onChange={e=>setTopic(e.target.value)} placeholder="Lesson topic"/><Field value={subtopic} onChange={e=>setSubtopic(e.target.value)} placeholder="Subtopic (optional)"/></>:null}
     {kind!=="message"?<Field value={title} onChange={e=>setTitle(e.target.value)} placeholder={kind==="fact"?"Do You Know? heading":"Formula name"} aria-label="Title"/>:<select className="w-full rounded-xl border border-line bg-card p-3" value={title} onChange={e=>setTitle(e.target.value)}><option value="">Motivation</option><option value="Notification">Notification</option></select>}
