@@ -56,9 +56,9 @@ comment on table public.mc_teacher_rank_settings is
 create or replace function public.mc_teacher_stage(p_user_id uuid default auth.uid())
 returns smallint
 language sql stable security definer set search_path=public
-as $
+as $$
   select public.mc_teacher_rank(p_user_id);
-$;
+$$;
 revoke all on function public.mc_teacher_stage(uuid) from public,anon;
 grant execute on function public.mc_teacher_stage(uuid) to authenticated,service_role;
 comment on function public.mc_teacher_stage(uuid) is
