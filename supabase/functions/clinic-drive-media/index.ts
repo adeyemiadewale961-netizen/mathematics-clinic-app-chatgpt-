@@ -671,6 +671,30 @@ Deno.serve(async (req: Request) => {
     return json({ asset, already_archived: false }, 201);
   }
 
+  if (action === "register_lesson_voice_asset") {
+    if(!staff)return json({error:"Only authorised lesson administrators can attach voice notes to lessons."},403);
+    const lessonUnitId=String(form.get("lesson_unit_id")??"").trim();
+    const driveFileId=String(form.get("drive_file_id")??"").trim();
+    const {data:voice,error:voiceError}=await admin.from("mc_chat_voice_drive_assets").select("drive_file_id,file_name,mime_type,size_bytes,owner_user_id").eq("drive_file_id",driveFileId).maybeSingle();
+    if(voiceError||!voice||voice.owner_user_id!==user.id)return json({error:"The private Google Drive voice note could not be verified as your upload."},404);
+    const {data:unit,error:unitError}=await admin.from("mc_lesson_units").select("id").eq("id",lessonUnitId).maybeSingle();
+    if(unitError||!unit)return json({error:"The target lesson unit could not be found."},404);
+    const {data:asset,error:saveError}=await admin.from("mc_lesson_unit_voice_assets").upsert({owner_user_id:user.id,lesson_unit_id:lessonUnitId,drive_file_id:voice.drive_file_id,file_name:voice.file_name,mime_type:voice.mime_type,size_bytes:voice.size_bytes},{onConflict:"drive_file_id"}).select("id,drive_file_id,file_name,mime_type,size_bytes").single();
+    if(saveError||!asset)return json({error:"The voice note reached Google Drive but its lesson attachment record could not be saved."},503);
+    return json({asset});
+  }
+
+  if (action === "get_lesson_voice_asset") {
+    if(!staff)return json({error:"Only authorised lesson administrators can retrieve lesson voice notes."},403);
+    const assetId=String(form.get("asset_id")??"").trim();
+    const {data:asset,error:assetError}=await admin.from("mc_lesson_unit_voice_assets").select("drive_file_id,mime_type,lesson_unit_id").eq("id",assetId).maybeSingle();
+    if(assetError||!asset)return json({error:"The lesson voice note could not be found."},404);
+    const token=await driveToken(admin);
+    const response=await fetch("https://www.googleapis.com/drive/v3/files/"+encodeURIComponent(asset.drive_file_id)+"?alt=media",{headers:{Authorization:"Bearer "+token}});
+    if(!response.ok||!response.body)return json({error:"Google Drive could not retrieve the lesson voice note."},502);
+    return new Response(response.body,{headers:{...corsHeaders,"Content-Type":asset.mime_type||"audio/webm","Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"}});
+  }
+
   if (action === "upload_chat_voice") {
     const file = form.get("file");
     if (!(file instanceof File)) return json({ error: "A voice-note file is required." }, 400);
