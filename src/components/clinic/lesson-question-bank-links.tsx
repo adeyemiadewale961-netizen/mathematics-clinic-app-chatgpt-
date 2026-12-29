@@ -12,8 +12,8 @@ const youtubeEmbedUrl = (value: string) => {
   return id ? "https://www.youtube-nocookie.com/embed/" + id : value;
 };
 
-export function LessonQuestionBankLinks({ lessonUnitId, topicTitle = "", subtopicTitle = "", canEdit, canUnlockSolutions, onSelectedQuestionsChange }: {
-  lessonUnitId: string; topicTitle?: string; subtopicTitle?: string; canEdit: boolean; canUnlockSolutions: boolean; onSelectedQuestionsChange?: (prompts: string[]) => void;
+export function LessonQuestionBankLinks({ lessonUnitId, topicId = "", topicTitle = "", subtopicTitle = "", canEdit, canUnlockSolutions, onSelectedQuestionsChange }: {
+  lessonUnitId: string; topicId?: string; topicTitle?: string; subtopicTitle?: string; canEdit: boolean; canUnlockSolutions: boolean; onSelectedQuestionsChange?: (prompts: string[]) => void;
 }) {
   const [questions, setQuestions] = useState<BankQuestion[]>([]);
   const [bankTopicOptions, setBankTopicOptions] = useState<string[]>([]);
@@ -27,6 +27,8 @@ export function LessonQuestionBankLinks({ lessonUnitId, topicTitle = "", subtopi
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [aiQuestion,setAiQuestion]=useState<{prompt:string;options:string[];correct_answer:string;method:string;difficulty:string}|null>(null);
+  const [aiQuestionBusy,setAiQuestionBusy]=useState(false);
 
   useEffect(() => {
     let active = true;
@@ -67,11 +69,40 @@ export function LessonQuestionBankLinks({ lessonUnitId, topicTitle = "", subtopi
   useEffect(()=>{if(canEdit)setQuestionTopicFilter(subtopicTitle||topicTitle);},[subtopicTitle,topicTitle,canEdit]);
   useEffect(()=>{if(!onSelectedQuestionsChange)return;onSelectedQuestionsChange(questions.filter(q=>selected.includes(q.id)).map(q=>q.prompt));},[questions,selected,onSelectedQuestionsChange]);
 
-  const visibleQuestions = useMemo(()=>questions.filter((question)=>
-    canEdit
-      ? (!questionTopicFilter || question.topic===questionTopicFilter || question.subtopic===questionTopicFilter || (question.additional_topics??[]).includes(questionTopicFilter))
-      : links.some((link)=>link.question_id===question.id)
-  ),[questions,links,canEdit,questionTopicFilter]);
+  const visibleQuestions = useMemo(()=>questions.filter((question)=>{
+    const scoped=(!topicTitle&&!subtopicTitle)||question.topic===topicTitle||question.subtopic===subtopicTitle||(question.additional_topics??[]).includes(topicTitle)||(question.additional_topics??[]).includes(subtopicTitle);
+    const manualFilter=!questionTopicFilter||question.topic===questionTopicFilter||question.subtopic===questionTopicFilter||(question.additional_topics??[]).includes(questionTopicFilter);
+    return canEdit?(scoped||manualFilter):links.some((link)=>link.question_id===question.id);
+  }),[questions,links,canEdit,questionTopicFilter,topicTitle,subtopicTitle]);
+  const generateAiQuestion=async()=>{
+    if(!supabase)return;setAiQuestionBusy(true);setError("");setNotice("");setAiQuestion(null);
+    try{
+      let level=3;
+      if(topicId){const {data:levelRows}=await supabase.from("mc_lesson_topic_levels").select("academic_level").eq("topic_id",topicId).order("academic_level").limit(1);if(levelRows?.[0]?.academic_level)level=Number(levelRows[0].academic_level);}
+      const {data,error}=await supabase.functions.invoke("clinic-gemini",{body:{systemInstruction:"You are a careful Nigerian mathematics examiner. Generate one original, unambiguous multiple-choice mathematics question for the specified topic and subtopic. Calculate the answer exactly. Return only valid JSON with keys prompt, options (four strings), correct_answer (A, B, C or D), method, difficulty. No markdown fences.",prompt:"Create one original Level "+level+" Mathematics Clinic question. Topic: "+topicTitle+". Subtopic: "+subtopicTitle+". It must assess this subtopic directly, use clear age-appropriate language, have exactly four plausible options, exactly one correct answer, and a concise worked method. Return strict JSON only."}});
+      if(error)throw error;if(data?.error)throw new Error(String(data.error));
+      const raw=String(data?.text??"").trim().replace(/^\`\`\`(?:json)?/i,"").replace(/\`\`\`$/,"").trim();
+      const parsed=JSON.parse(raw);
+      if(typeof parsed.prompt!=="string"||!parsed.prompt.trim()||!Array.isArray(parsed.options)||parsed.options.length!==4||parsed.options.some((option:unknown)=>typeof option!=="string"||!option.trim())||!["A","B","C","D"].includes(String(parsed.correct_answer)))throw new Error("AI did not return a complete four-option question with a correct answer.");
+      setAiQuestion({prompt:parsed.prompt.trim(),options:parsed.options.map((option:string)=>option.trim()),correct_answer:String(parsed.correct_answer),method:typeof parsed.method==="string"?parsed.method.trim():"",difficulty:typeof parsed.difficulty==="string"?parsed.difficulty:"medium"});
+    }catch(e){setError(e instanceof Error?e.message:"AI could not generate a question for this subtopic.");}
+    finally{setAiQuestionBusy(false);}
+  };
+  const addAiQuestionToLesson=async()=>{
+    if(!supabase||!aiQuestion||!lessonUnitId)return;setAiQuestionBusy(true);setError("");setNotice("");
+    try{
+      const {data:created,error:createError}=await supabase.functions.invoke("question-bank",{body:{action:"create_question",question:{level:3,topic:topicTitle,subtopic:subtopicTitle,prompt:aiQuestion.prompt,options:aiQuestion.options,correct_answer:aiQuestion.correct_answer,method:aiQuestion.method,difficulty:aiQuestion.difficulty,source_kind:"manual",tags:["ai_generated","lesson"]}}});
+      if(createError)throw createError;if(created?.error)throw new Error(String(created.error));const questionId=String(created?.question?.id??"");if(!questionId)throw new Error("The AI question draft could not be created.");
+      const {data:submitted,error:submitError}=await supabase.functions.invoke("question-bank",{body:{action:"submit_question",question_id:questionId}});if(submitError)throw submitError;if(submitted?.error)throw new Error(String(submitted.error));
+      const {data:reviewed,error:reviewError}=await supabase.functions.invoke("question-bank",{body:{action:"review_question",question_id:questionId,decision:"approved",note:"AI-generated question reviewed and approved by the Global Director for this lesson."}});if(reviewError)throw reviewError;if(reviewed?.error)throw new Error(String(reviewed.error));
+      const {data:auth}=await supabase.auth.getUser();if(!auth.user)throw new Error("Sign in again before attaching the generated question.");
+      const {data:link,error:linkError}=await supabase.from("mc_lesson_unit_questions").insert({lesson_unit_id:lessonUnitId,question_id:questionId,is_classwork:false,sort_order:links.length+1,created_by:auth.user.id}).select("id,question_id,is_classwork,sort_order").single();if(linkError)throw linkError;
+      const createdQuestion:BankQuestion={id:questionId,level:3,topic:topicTitle,subtopic:subtopicTitle,additional_topics:[],prompt:aiQuestion.prompt,options:aiQuestion.options,exam_type:null,exam_year:null};
+      setQuestions(current=>[createdQuestion,...current]);setSelected(current=>[...current,questionId]);setLinks(current=>[...current,link]);setAiQuestion(null);setNotice("AI-generated question was reviewed, approved and attached to this lesson.");
+    }catch(e){setError(e instanceof Error?e.message:"The AI question could not be approved and attached.");}
+    finally{setAiQuestionBusy(false);}
+  };
+
   const unlockWritten = async (questionId: string) => {
     setBusy(true);setError("");setNotice("");
     try {
@@ -149,8 +180,9 @@ export function LessonQuestionBankLinks({ lessonUnitId, topicTitle = "", subtopi
           {canEdit&&selected.includes(question.id)?<label className="ml-6 mt-2 flex items-center gap-2 text-xs"><input type="checkbox" checked={classwork.includes(question.id)} onChange={(event)=>setClasswork((current)=>event.target.checked?[...current,question.id]:current.filter((id)=>id!==question.id))}/> Set as free classwork</label>:null}
         </div>;
       })}
-      {!visibleQuestions.length?<p className="text-sm text-muted">No approved Question Bank questions match this topic yet.</p>:null}
+      {!visibleQuestions.length?<div className="rounded-xl border border-dashed border-line p-3"><p className="text-sm text-muted">No approved Question Bank questions match this topic and subtopic yet.</p>{canEdit?<Btn className="mt-2" tone="ghost" disabled={aiQuestionBusy} onClick={()=>void generateAiQuestion()}>{aiQuestionBusy?"Generating question…":"Generate a question with AI"}</Btn>:null}</div>:null}
     </div>
+    {aiQuestion?<div className="mt-3 rounded-xl border border-clinic p-3"><p className="text-xs font-semibold text-clinic">AI-GENERATED QUESTION · REVIEW BEFORE ADDING</p><p className="mt-2 text-sm font-semibold">{aiQuestion.prompt}</p><ul className="mt-2 space-y-1 text-sm">{aiQuestion.options.map((option,index)=><li key={index}>{String.fromCharCode(65+index)}. {option}</li>)}</ul><p className="mt-2 text-xs text-muted">Proposed answer: {aiQuestion.correct_answer} · {aiQuestion.method}</p><div className="mt-3 flex flex-wrap gap-2"><Btn disabled={aiQuestionBusy} onClick={()=>void addAiQuestionToLesson()}>Approve and add to this lesson</Btn><Btn tone="ghost" disabled={aiQuestionBusy} onClick={()=>setAiQuestion(null)}>Discard</Btn></div></div>:null}
     {canEdit?<Btn className="mt-3" disabled={busy||!lessonUnitId} onClick={()=>void save()}>{lessonUnitId?"Save selected questions":"Save the lesson first to attach questions"}</Btn>:null}
   </section>;
 }
