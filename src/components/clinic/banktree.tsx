@@ -33,6 +33,20 @@ export function LessonsScreen() {
   const [topicId, setTopicId] = useState<string | null>(null);
   const [subId, setSubId] = useState<string | null>(null);
   useEffect(() => {
+    try {
+      const raw=localStorage.getItem("mc-legacy-lesson-target");
+      if(!raw)return;
+      const [wantedTopic,wantedSub]=raw.split("|");
+      const match=topics.find(item=>item.id===wantedTopic);
+      if(match){
+        setLevel(match.level);
+        setTopicId(match.id);
+        if(wantedSub&&match.subs.some(item=>item.id===wantedSub))setSubId(wantedSub);
+      }
+      localStorage.removeItem("mc-legacy-lesson-target");
+    } catch {/* The regular Lessons navigation remains available. */}
+  },[topics]);
+  useEffect(() => {
     const onLessonBack = (event: Event) => {
       if (subId) { event.preventDefault(); setSubId(null); return; }
       if (topicId) { event.preventDefault(); setTopicId(null); return; }
