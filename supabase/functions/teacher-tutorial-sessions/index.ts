@@ -46,11 +46,10 @@ Deno.serve(async (req: Request) => {
     if (accountError) throw accountError;
     if (!account || account.account_role !== "teacher" || account.account_status !== "active") throw new Error("An active teacher account is required.");
     if (!account.profile_photo_drive_id) throw new Error("A Mathematics Clinic profile photo is compulsory for every teacher. Upload your face photo in Profile before applying or scheduling tutorials.");
-    const { data: profile, error: profileError } = await admin.from("mc_teacher_profiles").select("status,approved_teaching_level").eq("user_id", user.id).maybeSingle();
-    if (profileError) throw profileError;
-    const level = Number(profile?.approved_teaching_level);
-    if (profile?.status !== "approved" || ![1,2,3].includes(level)) throw new Error("Only Director-approved teachers with one approved teaching level can schedule a class.");
-    return { clinicId: identity.clinic_id, fullName: String(account.full_name ?? "Mathematics Clinic Teacher"), level };
+    const { data: stage, error: stageError } = await admin.rpc("mc_teacher_stage", { p_user_id: user.id });
+    if (stageError) throw stageError;
+    if (Number(stage ?? 1) < 4) throw new Error("Teacher tutorials are available only to Stage 4 teachers approved by the Global Director.");
+    return { clinicId: identity.clinic_id, fullName: String(account.full_name ?? "Mathematics Clinic Teacher"), stage: Number(stage) };
   };
   const joinFeeMap = async (rows: Array<{id:string;currency_code:string;country_code:string}>) => {
     const currencyCodes = [...new Set(rows.map((item) => item.currency_code))];
@@ -316,23 +315,7 @@ Deno.serve(async (req: Request) => {
         teacher_display_name: session.teacher_display_name, teacher_clinic_id: session.teacher_clinic_id, access_mode: session.access_mode });
     }
 
-    if (action === "request_level") {
-      const teacher = await teacherContext();
-      const requestedLevel = Number(body.requested_level);
-      const reason = clean(body.reason, 2000);
-      if (![1,2,3].includes(requestedLevel) || requestedLevel === teacher.level || reason.length < 10) {
-        return json({ error: "Choose another teaching level and provide a reason of at least 10 characters." }, 400);
-      }
-      const { data: existing, error: existingError } = await admin.from("mc_teacher_level_requests")
-        .select("id").eq("teacher_user_id", user.id).eq("status", "pending").maybeSingle();
-      if (existingError) throw existingError;
-      if (existing) return json({ error: "You already have a pending level request. Customer Care will review it." }, 409);
-      const { data: request, error } = await admin.from("mc_teacher_level_requests").insert({
-        teacher_user_id: user.id, current_level: teacher.level, requested_level: requestedLevel, reason,
-      }).select("id,status").single();
-      if (error) throw error;
-      return json({ ok: true, request });
-    }
+    if (action === "request_level") return json({ error: "Teacher teaching levels have been replaced by the four-stage teacher progression." }, 410);
 
     if (action === "create_session") {
       const teacher = await teacherContext();
@@ -348,7 +331,7 @@ Deno.serve(async (req: Request) => {
       const startsAt = new Date(String(body.starts_at ?? ""));
       if (title.length < 3 || topic.length < 2) return json({ error: "Enter a class title and topic." }, 400);
       if (!Number.isSafeInteger(coinPrice) || coinPrice < 0 || coinPrice > 100000) return json({ error: "Set a valid student access price in purchased coins (0 means free)." }, 400);
-      if (level !== teacher.level) return json({ error: "Your class must use your single Director-approved teaching level." }, 403);
+      if (![1,2,3].includes(level)) return json({ error: "Choose a valid student group for this tutorial." }, 400);
       if (!Number.isFinite(startsAt.getTime()) || startsAt.getTime() < Date.now() - 60_000) return json({ error: "Choose a valid start time. Classes may start immediately or at a future time." }, 400);
       if (body.ownership_agreed !== true) return json({ error: "Accept the class recording and attribution agreement before payment." }, 400);
       const currencyCode = clean(body.currency_code || "NGN", 3).toUpperCase();
