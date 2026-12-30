@@ -29,7 +29,7 @@ Deno.serve(async (request: Request) => {
   const admin = createClient(url, service, { auth: { persistSession: false, autoRefreshToken: false } });
 
   // Only Director/Manager/Admin/Lead staff may see every member's phone number.
-  // Ordinary members can see and call staff only. There is no member-to-member calling directory.
+  // Ordinary members see staff and only the peer roles currently enabled by the Director.
   const { data: grants, error: grantsError } = await admin
     .from("user_roles")
     .select("role, branch_id")
@@ -93,7 +93,7 @@ Deno.serve(async (request: Request) => {
     .filter((account) =>
       typeof account.phone === "string" &&
       account.phone.trim().length > 0 &&
-      (canCallAllMembers || ["director", "manager", "admin", "lead", "lead_admin", "customer_care"].includes(String(account.account_role).toLowerCase()) || allowedPeerRoles.has(String(account.account_role).toLowerCase()) || (isCustomerCare && customerCareEnabled && ["parent", "teacher", "student"].includes(String(account.account_role).toLowerCase())))
+      (canCallAllMembers || ["director", "manager", "admin", "lead", "lead_admin"].includes(String(account.account_role).toLowerCase()) || String(account.account_role).toLowerCase() === "customer_care" || allowedPeerRoles.has(String(account.account_role).toLowerCase()) || (isCustomerCare && customerCareEnabled && ["parent", "teacher", "student"].includes(String(account.account_role).toLowerCase())))
     )
     .map((account) => {
       const accountRole = String(account.account_role).toLowerCase();
