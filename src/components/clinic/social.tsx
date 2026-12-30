@@ -2336,7 +2336,7 @@ export function AssocScreen({ id }: { id: string }) {
   const [broadcast, setBroadcast] = useState<ClinicLiveBroadcast | null>(null);
   const [roomSettings, setRoomSettings] = useState<ChatRoomSettings | null>(null);
   const [meetings,setMeetings]=useState<ChatRoomMeeting[]>([]);
-  const [roomView,setRoomView]=useState<"chat"|"meeting"|"live">("chat");
+  const [roomView,setRoomView]=useState<"chat"|"meeting"|"audio"|"video">("chat");
   const [meetingPurpose,setMeetingPurpose]=useState("");
   const [meetingAt,setMeetingAt]=useState("");
   const [meetingLeader,setMeetingLeader]=useState("");
@@ -2717,9 +2717,9 @@ Mathematics Clinic: https://adeyemiadewale961-netizen.github.io/mathematics-clin
       <div className="flex shrink-0 gap-2 border-b border-line py-2" role="tablist" aria-label="Room sections">
         <button type="button" role="tab" aria-selected={roomView==="chat"} onClick={()=>setRoomView("chat")} className={`rounded-full px-3 py-2 text-xs font-bold ${roomView==="chat"?"bg-navy text-white":"border border-line bg-card text-ink"}`}>Chat</button>
         <button type="button" role="tab" aria-selected={roomView==="meeting"} onClick={()=>setRoomView("meeting")} className={`rounded-full px-3 py-2 text-xs font-bold ${roomView==="meeting"?"bg-navy text-white":"border border-line bg-card text-ink"}`}>Next meeting{meetings.length?" ("+meetings.length+")":""}</button>
-        <button type="button" role="tab" aria-selected={roomView==="live"} disabled={!conversationId} onClick={()=>setRoomView("live")} className={`rounded-full px-3 py-2 text-xs font-bold ${roomView==="live"?"bg-red-700 text-white":"border border-red-300 bg-card text-red-700"} disabled:opacity-40`}>Live video</button>
+        {isManagement?<><button type="button" role="tab" aria-selected={roomView==="audio"} disabled={!conversationId} onClick={()=>setRoomView("audio")} className={`rounded-full px-3 py-2 text-xs font-bold ${roomView==="audio"?"bg-emerald-700 text-white":"border border-emerald-300 bg-card text-emerald-700"} disabled:opacity-40`}><Phone className="mr-1 inline size-3"/>Audio call</button><button type="button" role="tab" aria-selected={roomView==="video"} disabled={!conversationId} onClick={()=>setRoomView("video")} className={`rounded-full px-3 py-2 text-xs font-bold ${roomView==="video"?"bg-red-700 text-white":"border border-red-300 bg-card text-red-700"} disabled:opacity-40"><Video className="mr-1 inline size-3"/>Video call</button></>:null}
       </div>
-      {roomView==="live" ? <LiveChatRoom conversationId={conversationId} title={assoc?.title || (id==="student"?"Student Math Room":id==="parent"?"Parent Math Room":id==="teacher"?"Teacher Math Room":"Mathematics Clinic chat")} onLeave={()=>setRoomView("chat")} /> : roomView==="meeting" ? <section className="min-h-0 flex-1 space-y-3 overflow-y-auto py-3">
+      {(roomView==="audio"||roomView==="video")&&isManagement ? <LiveChatRoom conversationId={conversationId} mode={roomView} title={assoc?.title || (id==="student"?"Student Math Room":id==="parent"?"Parent Math Room":id==="teacher"?"Teacher Math Room":"Mathematics Clinic chat")} onLeave={()=>setRoomView("chat")} /> : roomView==="meeting" ? <section className="min-h-0 flex-1 space-y-3 overflow-y-auto py-3">
         {meetings.length ? meetings.map((meeting,index)=><article key={meeting.id} className="rounded-2xl border border-line bg-card p-3">
           <p className="text-xs font-extrabold uppercase tracking-wide text-clinic">{index===0?"NEXT MEETING":"UPCOMING MEETING"}</p>
           <h3 className="mt-1 text-lg font-bold text-ink">{meeting.purpose}</h3>
