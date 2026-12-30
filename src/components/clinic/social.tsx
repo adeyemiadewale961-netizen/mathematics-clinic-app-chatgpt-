@@ -2407,7 +2407,9 @@ export function AssocScreen({ id }: { id: string }) {
   const [userId, setUserId] = useState("");
   const [text, setText] = useState("");
   const [voiceClip, setVoiceClip] = useState<{ data: string; seconds: number } | null>(null);
-  const [fileDrafts,setFileDrafts]=useState<File[]>([]);\n  const [attachmentMenuOpen,setAttachmentMenuOpen]=useState(false);\n  const [attachmentCategory,setAttachmentCategory]=useState<"all"|"images"|"videos"|"audio"|"documents">("all");
+  const [fileDrafts,setFileDrafts]=useState<File[]>([]);
+  const [attachmentMenuOpen,setAttachmentMenuOpen]=useState(false);
+  const [attachmentCategory,setAttachmentCategory]=useState<"all"|"images"|"videos"|"audio"|"documents">("all");
   const [chatAttachments,setChatAttachments]=useState<Record<string,ChatAttachment[]>>({});
   const filePicker=useRef<HTMLInputElement|null>(null);
   const [loading, setLoading] = useState(true);
