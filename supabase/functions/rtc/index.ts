@@ -9,7 +9,53 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
   status, headers: { ...corsHeaders, "Content-Type": "application/json", "Cache-Control": "no-store" },
 });
 const roomPattern = /^[A-Za-z0-9_-]{8,128}$/;
-const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{12}$/i;
+const managementRoles = new Set(["director", "admin", "lead", "lead_admin", "manager"]);
+const customerRoles = new Set(["parent", "teacher", "student"]);
+const careAllowlist = new Set((Deno.env.get("CARE_STAFF_USER_IDS") ?? "").split(",").map(v => v.trim()).filter(Boolean));
+
+async function roleFor(admin: ReturnType<typeof createClient>, userId: string): Promise<string> {
+  const { data: grants, error } = await admin.from("user_roles").select("role,branch_id").eq("user_id", userId);
+  if (error) throw new Error("Call role lookup failed");
+  const global = (grants ?? []).find((g: {role:string;branch_id:string|null}) => g.branch_id == null && managementRoles.has(String(g.role).toLowerCase()));
+  if (global) return String(global.role).toLowerCase();
+  if ((grants ?? []).some((g: {role:string;branch_id:string|null}) => g.branch_id == null && String(g.role).toLowerCase() === "customer_care")) return "customer_care";
+  const { data: identity, error: identityError } = await admin.from("mc_clinic_identity_links").select("clinic_id").eq("user_id", userId).maybeSingle();
+  if (identityError) throw new Error("Call role lookup failed");
+  if (identity?.clinic_id) {
+    const { data: account, error: accountError } = await admin.from("mc_clinic_accounts").select("account_role").eq("clinic_id", identity.clinic_id).maybeSingle();
+    if (accountError) throw new Error("Call role lookup failed");
+    if (account?.account_role) return String(account.account_role).toLowerCase();
+  }
+  return careAllowlist.has(userId) ? "customer_care" : "unknown";
+}
+
+async function callPermissionAllows(admin: ReturnType<typeof createClient>, callerId: string, calleeId: string | null, answeredById: string | null): Promise<boolean> {
+  const { data: settings, error } = await admin.from("mc_app_settings")
+    .select("counselor_calls_enabled,call_customer_care_enabled,call_admin_to_admin_enabled,call_admin_to_global_director_enabled,call_parent_to_parent_enabled,call_teacher_to_teacher_enabled,call_student_to_student_enabled,call_parent_to_student_enabled,call_parent_to_teacher_enabled,call_teacher_to_student_enabled")
+    .eq("id", true).maybeSingle();
+  if (error || !settings) return false;
+  const callerRole = await roleFor(admin, callerId);
+  const targetId = calleeId ?? answeredById;
+  if (!targetId) return false;
+  const targetRole = await roleFor(admin, targetId);
+  const callerCare = callerRole === "customer_care" || careAllowlist.has(callerId);
+  const targetCare = targetRole === "customer_care" || careAllowlist.has(targetId);
+  const customerCareEnabled = Boolean(settings.call_customer_care_enabled && settings.counselor_calls_enabled);
+  if (calleeId == null && customerRoles.has(callerRole) && (targetCare || managementRoles.has(targetRole))) return customerCareEnabled;
+  if ((callerCare && customerRoles.has(targetRole)) || (targetCare && customerRoles.has(callerRole))) return customerCareEnabled;
+  if (managementRoles.has(callerRole) && managementRoles.has(targetRole)) {
+    return targetRole === "director" ? Boolean(settings.call_admin_to_global_director_enabled) : Boolean(settings.call_admin_to_admin_enabled);
+  }
+  const pair = new Set([callerRole, targetRole]);
+  if (callerRole === "parent" && targetRole === "parent") return Boolean(settings.call_parent_to_parent_enabled);
+  if (callerRole === "teacher" && targetRole === "teacher") return Boolean(settings.call_teacher_to_teacher_enabled);
+  if (callerRole === "student" && targetRole === "student") return Boolean(settings.call_student_to_student_enabled);
+  if (pair.has("parent") && pair.has("student")) return Boolean(settings.call_parent_to_student_enabled);
+  if (pair.has("parent") && pair.has("teacher")) return Boolean(settings.call_parent_to_teacher_enabled);
+  if (pair.has("teacher") && pair.has("student")) return Boolean(settings.call_teacher_to_student_enabled);
+  return false;
+}
 
 Deno.serve(async (request: Request) => {
   if (request.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
@@ -43,11 +89,48 @@ Deno.serve(async (request: Request) => {
     const callId = room.slice(5);
     if (!uuidPattern.test(callId)) return json({ error: "Invalid private Customer Care room" }, 400);
     const { data: call, error } = await admin.from("care_live_calls")
-      .select("caller_user_id,answered_by_user_id")
-      .eq("id", callId).eq("status", "answered").maybeSingle();
+      .select("caller_user_id,callee_user_id,answered_by_user_id,status")
+      .eq("id", callId).maybeSingle();
     if (error) return json({ error: "Call authorization is unavailable" }, 500);
     if (!call || (call.caller_user_id !== userId && call.answered_by_user_id !== userId)) {
-      return json({ error: "This Customer Care call has not been answered by you or is not assigned to your account" }, 403);
+      return json({ error: "This private call is not assigned to your account" }, 403);
+    }
+    if (call.status !== "answered" && !(body.op === "leave" && call.status === "ended")) {
+      return json({ error: "This call is not active" }, 403);
+    }
+    if (call.status === "answered") {
+      try {
+        if (!await callPermissionAllows(admin, call.caller_user_id, call.callee_user_id, call.answered_by_user_id)) {
+          return json({ error: "This call permission has been disabled by the Global Director" }, 423);
+        }
+      } catch { return json({ error: "Call permissions could not be verified" }, 503); }
+    }
+  }
+
+  // Paid live lessons use a private, booking-bound room with exactly two
+  // participants: the learner and the Director-assigned teacher.
+  if (room.startsWith("live-")) {
+    const bookingId = room.slice(5);
+    if (!uuidPattern.test(bookingId)) return json({ error: "Invalid private live-class room" }, 400);
+    const { data: booking, error } = await admin.from("mc_live_session_bookings")
+      .select("customer_user_id,learner_user_id,assigned_teacher_user_id,booking_status,payment_status,media_mode")
+      .eq("id", bookingId).maybeSingle();
+    if (error) return json({ error: "Live-class authorization is unavailable" }, 500);
+    if (!booking || booking.booking_status !== "in_progress" || booking.payment_status !== "paid") {
+      return json({ error: "This live lesson is not currently active and paid." }, 409);
+    }
+    const learnerId = booking.learner_user_id ?? booking.customer_user_id;
+    if (userId !== learnerId && userId !== booking.assigned_teacher_user_id) {
+      return json({ error: "Only the booked learner and assigned teacher can join this live lesson." }, 403);
+    }
+    if (booking.media_mode === "video" && userId === booking.assigned_teacher_user_id) {
+      const { data: profile, error: profileError } = await admin.from("mc_teacher_profiles")
+        .select("lapel_microphone_owned,lapel_microphone_verified_at")
+        .eq("user_id", userId).maybeSingle();
+      if (profileError) return json({ error: "Teacher video-equipment verification is unavailable." }, 500);
+      if (!profile?.lapel_microphone_owned || !profile.lapel_microphone_verified_at) {
+        return json({ error: "Live-video lessons require a Director-verified teacher lapel microphone." }, 403);
+      }
     }
   }
 
@@ -64,7 +147,8 @@ Deno.serve(async (request: Request) => {
     const { data: existing, error: existingError } = await admin.from("rtc_room_members")
       .select("user_id").eq("room_id", room).eq("user_id", userId).maybeSingle();
     if (existingError) return json({ error: "Call signaling is unavailable" }, 500);
-    if (!existing && (count ?? 0) >= 8) return json({ error: "This audio room is full (maximum 8 participants)" }, 409);
+    const roomLimit = room.startsWith("live-") ? 2 : 8;
+    if (!existing && (count ?? 0) >= roomLimit) return json({ error: `This call is full (maximum ${roomLimit} participants)` }, 409);
 
     const now = new Date().toISOString();
     const { error: upsertError } = await admin.from("rtc_room_members").upsert({
