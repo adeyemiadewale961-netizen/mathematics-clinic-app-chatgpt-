@@ -33,7 +33,7 @@ Deno.serve(async req=>{
    const range=req.headers.get("Content-Range")||"";
    const rangeParts=range.startsWith("bytes ")?range.slice(6).split("/") : [];
    const bounds=rangeParts[0]?.split("-")||[];
-   if(rangeParts.length!==2||bounds.length!==2||![...bounds,rangeParts[1]].every(x=>/^\\d+$/.test(x)))return reply({error:"A valid upload byte range is required."},400);
+   if(rangeParts.length!==2||bounds.length!==2||![...bounds,rangeParts[1]].every(x=>x.length>0&&Number.isSafeInteger(Number(x))&&Number(x)>=0))return reply({error:"A valid upload byte range is required."},400);
    const start=Number(bounds[0]),end=Number(bounds[1]),total=Number(rangeParts[1]);
    const chunk=new Uint8Array(await req.arrayBuffer());
    if(!chunk.length||chunk.length>4*1024*1024||end-start+1!==chunk.length||total<1)return reply({error:"Upload chunk size or range is invalid."},413);
