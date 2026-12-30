@@ -23,6 +23,8 @@ export function LessonUnitVideoSource({ unitId, title, caption, onLinked }: {
   const [source, setSource] = useState<Source | null>(null);
   const [link, setLink] = useState("");
   const [file, setFile] = useState<File | null>(null);
+  const [uploadTitle, setUploadTitle] = useState(title);
+  const [uploadCaption, setUploadCaption] = useState(caption);
   const [scheduledAt, setScheduledAt] = useState("");
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState(0);
@@ -56,8 +58,8 @@ export function LessonUnitVideoSource({ unitId, title, caption, onLinked }: {
       start.set("action", "start_lesson_video_upload");
       start.set("target_kind", "lesson");
       start.set("lesson_unit_id", unitId);
-      start.set("title", title.trim() || "Mathematics Clinic lesson");
-      start.set("caption", caption || "");
+      start.set("title", uploadTitle.trim() || title.trim() || "Mathematics Clinic lesson");
+      start.set("caption", uploadCaption || caption || "");
       start.set("mime_type", file.type || "video/mp4");
       start.set("total_bytes", String(file.size));
       start.set("original_file_name", file.name);
@@ -111,10 +113,10 @@ export function LessonUnitVideoSource({ unitId, title, caption, onLinked }: {
       </button>)}
     </div> : null}
     {source === "link" ? <div className="mt-3"><input className={input} value={link} onChange={e => setLink(e.target.value)} placeholder="Paste YouTube video URL"/><Btn className="mt-2 w-full" disabled={busy || !link.trim()} onClick={() => void saveLink()}>Save YouTube link to this lesson</Btn></div> : null}
-    {source === "record" ? <div className="mt-3"><PhoneLiveStudio isDirector lessonUnitId={unitId} recordingKey={"lesson-"+unitId} initialCaption={caption} onRecordingReady={recorded => { setFile(recorded); setSource("phone"); setNotice("Your phone recording is ready. Review it, then stage it to Google Drive."); }}/></div> : null}
+    {source === "record" ? <div className="mt-3"><PhoneLiveStudio isDirector lessonUnitId={unitId} recordingKey={"lesson-"+unitId} initialCaption={uploadCaption} onRecordingReady={(recorded, thumbnail, autoTitle, autoCaption) => { setFile(recorded); setUploadTitle(autoTitle || title); setUploadCaption(autoCaption || caption); setSource("phone"); setNotice("Your phone recording is ready. Review its lesson title and description, then stage it to Google Drive."); }}/></div> : null}
     {source === "phone" ? <div className="mt-3 rounded-xl border border-dashed border-clinic p-3"><label className="block text-sm font-semibold">Choose a video from this phone<input className="mt-2 block w-full text-sm" type="file" accept="video/*" disabled={busy} onChange={e => setFile(e.target.files?.[0] ?? null)}/></label></div> : null}
     {source === "live" || source === "obs" ? <div className="mt-3"><LessonYoutubeLiveSession lessonUnitId={unitId} initialMode={source === "obs" ? "obs" : "phone"} title={title} caption={caption}/></div> : null}
-    {file ? <div className="mt-3 rounded-xl bg-mist p-3"><p className="break-all text-xs font-semibold">{file.name} · {(file.size / 1048576).toFixed(1)} MB</p><label className="mt-2 block text-xs font-semibold">YouTube upload time (Nigeria time; leave blank to upload now)<input className={input} type="datetime-local" value={scheduledAt} onChange={e => setScheduledAt(e.target.value)}/></label><Btn className="mt-3 w-full" disabled={busy} onClick={() => void stageVideo()}>{busy ? "Uploading to private Google Drive…" : scheduledAt ? "Schedule YouTube upload" : "Upload now and queue YouTube"}</Btn>{busy ? <div className="mt-2 h-2 overflow-hidden rounded-full bg-card"><div className="h-full bg-clinic" style={{ width: progress + "%" }}/></div> : null}</div> : null}
+    {file ? <div className="mt-3 rounded-xl bg-mist p-3"><p className="break-all text-xs font-semibold">{file.name} · {(file.size / 1048576).toFixed(1)} MB</p><label className="mt-2 block text-xs font-semibold">Video title<input className={input} maxLength={100} value={uploadTitle} onChange={e => setUploadTitle(e.target.value)}/></label><label className="mt-2 block text-xs font-semibold">Video description<textarea className={input+" min-h-20"} maxLength={5000} value={uploadCaption} onChange={e => setUploadCaption(e.target.value)}/></label><label className="mt-2 block text-xs font-semibold">YouTube upload time (Nigeria time; leave blank to upload now)<input className={input} type="datetime-local" value={scheduledAt} onChange={e => setScheduledAt(e.target.value)}/></label><Btn className="mt-3 w-full" disabled={busy} onClick={() => void stageVideo()}>{busy ? "Uploading to private Google Drive…" : scheduledAt ? "Schedule YouTube upload" : "Upload now and queue YouTube"}</Btn>{busy ? <div className="mt-2 h-2 overflow-hidden rounded-full bg-card"><div className="h-full bg-clinic" style={{ width: progress + "%" }}/></div> : null}</div> : null}
     {error ? <p role="alert" className="mt-2 text-xs text-miss">{error}</p> : null}
     {notice ? <p role="status" className="mt-2 rounded-lg bg-mist p-2 text-xs">{notice}</p> : null}
   </section>;
