@@ -2151,6 +2151,7 @@ export function DirectoryScreen() {
   const [clinicContacts, setClinicContacts] = useState<ClinicDirectoryContact[]>([]);
   const [contactsState, setContactsState] = useState<"loading" | "ready" | "error">("loading");
   const [contactsError, setContactsError] = useState("");
+  const [selectedContact, setSelectedContact] = useState<string | null>(null);
   useEffect(() => {
     let active = true;
     void getClinicDirectory().then((result) => {
@@ -2186,13 +2187,21 @@ export function DirectoryScreen() {
           {contactRows.length === 0 ? <p className="mt-2 text-sm text-muted">{needle ? "No registered contact matches that search." : "No available Clinic contacts have added a phone number yet."}</p> : null}
           <div className="mt-2 space-y-2">
             {contactRows.map((contact) => (
-              <div key={contact.clinic_id} className="flex items-center gap-3 rounded-xl border border-line p-3">
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-semibold">{contact.full_name}</p>
-                  <p className="text-xs text-muted">{contact.clinic_id} · {contact.role}{contact.state ? ` · ${contact.state}` : ""}</p>
-                  <p className="mt-1 text-sm tabular-nums">{contact.phone}</p>
-                </div>
-                <a className="rounded-xl border border-clinic px-3 py-2 text-sm font-semibold text-clinic" href={`tel:${contact.phone.replace(/[^0-9+]/g, "")}`} aria-label={`Call ${contact.full_name}`}>Call</a>
+              <div key={contact.clinic_id} className="rounded-xl border border-line p-3">
+                <button type="button" className="flex w-full items-center gap-3 text-left" onClick={() => setSelectedContact(selectedContact===contact.clinic_id?null:contact.clinic_id)}>
+                  {contact.profile_photo_url?<img src={contact.profile_photo_url} alt="" className="size-12 rounded-full object-cover"/>:<span className="flex size-12 items-center justify-center rounded-full bg-mist font-bold text-clinic">{contact.full_name.slice(0,1)}</span>}
+                  <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold">{contact.full_name}</span><span className="block text-xs text-muted">{contact.clinic_id} · {contact.role}{contact.state ? ` · ${contact.state}` : ""}</span><span className="mt-1 block text-sm tabular-nums">{contact.phone}</span></span>
+                  <span className="text-xs font-bold text-clinic">{selectedContact===contact.clinic_id?"Close":"View profile"}</span>
+                </button>
+                {selectedContact===contact.clinic_id?<div className="mt-3 grid grid-cols-2 gap-2 rounded-lg bg-mist p-3 text-xs">
+                  <p><b>Gender:</b> {contact.gender||"Not provided"}</p><p><b>Age:</b> {contact.age??"Not provided"}</p>
+                  <p><b>Academic level:</b> {contact.academic_level??"Not provided"}</p><p><b>Track:</b> {contact.academic_track||"Not provided"}</p>
+                  <p><b>State:</b> {contact.state||"Not provided"}</p><p><b>Country:</b> {contact.country||"Not provided"}</p>
+                  {contact.email?<p className="col-span-2 break-all"><b>Email:</b> {contact.email}</p>:null}
+                  {contact.created_at?<p className="col-span-2"><b>Registered:</b> {new Date(contact.created_at).toLocaleDateString("en-NG")}</p>:null}
+                  <p className="col-span-2 text-muted">Private PIN and authentication details are never displayed.</p>
+                </div>:null}
+                <div className="mt-2 flex gap-2"><a className="rounded-xl border border-clinic px-3 py-2 text-sm font-semibold text-clinic" href={`tel:${contact.phone.replace(/[^0-9+]/g, "")}`} aria-label={`Call ${contact.full_name}`}>Phone call</a><button type="button" className="rounded-xl border border-line px-3 py-2 text-sm font-semibold" onClick={() => push({name:"assoc",id:"student"})}>Open chat room</button></div>
               </div>
             ))}
           </div>
