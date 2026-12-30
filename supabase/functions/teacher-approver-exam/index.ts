@@ -180,12 +180,10 @@ Deno.serve(async req=>{
    const token=await access();
    const current=await yt("videos?part=snippet,status&id="+encodeURIComponent(v.youtube_video_id),token);
    const item=current.items?.[0];if(!item)return reply({error:"The YouTube video could not be found on the connected channel."},404);
-   const status={...item.status,privacyStatus:decision==="approve"?"public":"private",selfDeclaredMadeForKids:false,embeddable:true};
-   await yt("videos?part=status",token,"PUT",{id:v.youtube_video_id,status});
    const now=new Date().toISOString();
-   const {error}=await admin.from("mc_teacher_demo_videos").update({youtube_privacy_status:decision==="approve"?"public":"private",publication_status:decision==="approve"?"approved_public":"rejected",director_decision:decision==="approve"?"approved":"rejected",director_decided_by:user.id,director_decided_at:now,published_at:decision==="approve"?now:null,customer_visible:decision==="approve",reviewed_by:user.id,reviewed_at:now}).eq("id",id);
+   const {error}=await admin.from("mc_teacher_demo_videos").update({youtube_privacy_status:item.status?.privacyStatus||"public",publication_status:decision==="approve"?"approved_public":"rejected",director_decision:decision==="approve"?"approved":"rejected",director_decided_by:user.id,director_decided_at:now,published_at:decision==="approve"?now:null,customer_visible:decision==="approve",reviewed_by:user.id,reviewed_at:now}).eq("id",id);
    if(error)throw error;
-   return reply({ok:true,privacy_status:decision==="approve"?"public":"private",customer_visible:decision==="approve",video_url:"https://www.youtube.com/watch?v="+v.youtube_video_id});
+   return reply({ok:true,privacy_status:item.status?.privacyStatus||"public",customer_visible:decision==="approve",video_url:"https://www.youtube.com/watch?v="+v.youtube_video_id});
   }
   if(action==="get_staff"){
    if(!isDirector)return reply({error:"Only the Global Director can list assigned examination staff."},403);
