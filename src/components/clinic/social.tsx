@@ -1713,9 +1713,13 @@ type ClinicSecurityNotice = {
 
 // Generic browser speech is intentionally muted until the approved Mathematics Clinic voice is integrated.
 export function NoticeScreen() {
+  const me = useClinic((s) => s.me());
   const push = useClinic((s) => s.push);
   const [announcements, setAnnouncements] = useState<Record<string, unknown>[]>([]);
   const [uploadJobs,setUploadJobs]=useState<Array<{id:string;title:string;status:string;progress_percent:number;youtube_video_id:string|null;last_error:string|null;scheduled_at:string;drive_file_name:string|null;drive_uploaded_bytes:number;drive_file_id:string|null;total_bytes:number;original_file_name:string|null}>>([]);
+  const [liveBackups,setLiveBackups]=useState<Array<{id:string;broadcast_id:string;file_name:string;mime_type:string;total_bytes:number;uploaded_bytes:number;status:string;last_error:string|null;target_kind:string;created_at:string;drive_file_id:string|null;verified_at:string|null;deleted_at:string|null}>>([]);
+  const [liveBackupTarget,setLiveBackupTarget]=useState("");
+  const [liveBackupFile,setLiveBackupFile]=useState<File|null>(null);
   const [uploadBusy,setUploadBusy]=useState(false);
   const [uploadFilter,setUploadFilter]=useState<"pending"|"completed"|"failed">("pending");
   const [resumeTarget,setResumeTarget]=useState("");
@@ -1743,6 +1747,37 @@ export function NoticeScreen() {
   }, [selected.length]);
 
   const loadUploadJobs=useCallback(async()=>{if(!supabase)return;const {data,error}=await supabase.from("mc_lesson_video_upload_jobs").select("id,title,status,progress_percent,youtube_video_id,last_error,scheduled_at,drive_file_name,drive_uploaded_bytes,drive_file_id,total_bytes,original_file_name").order("created_at",{ascending:false}).limit(50);if(!error)setUploadJobs((data??[]) as typeof uploadJobs);},[]);
+
+  const loadLiveBackups=useCallback(async()=>{
+    if(!supabase||!me||!["director","lead","lead_admin","admin","manager"].includes(me.role))return;
+    const form=new FormData();form.set("action","list_lesson_live_backups");
+    const {data,error}=await supabase.functions.invoke("clinic-drive-media",{body:form});
+    if(error)throw error;if(data?.error)throw new Error(String(data.error));
+    setLiveBackups(Array.isArray(data?.backups)?data.backups:[]);
+  },[me?.id,me?.role]);
+
+  const resumeLiveBackup=async(backup:typeof liveBackups[number])=>{
+    if(!supabase||!liveBackupFile||liveBackupTarget!==backup.id)return;
+    const safeName=liveBackupFile.name.replace(/[^A-Za-z0-9._-]+/g,"_").slice(-160);
+    if(safeName!==backup.file_name||liveBackupFile.size!==Number(backup.total_bytes)){
+      setUploadMessage("Choose the same original local live recording, with the same filename and file size, to resume this backup safely.");return;
+    }
+    setUploadBusy(true);setUploadMessage("");
+    try{
+      let offset=Number(backup.uploaded_bytes)||0;const total=liveBackupFile.size;const chunkSize=4*1024*1024;
+      while(offset<total){
+        const chunk=liveBackupFile.slice(offset,Math.min(offset+chunkSize,total));
+        const form=new FormData();form.set("action","upload_lesson_live_backup_chunk");form.set("backup_id",backup.id);form.set("offset",String(offset));form.set("total",String(total));form.set("file",chunk,liveBackupFile.name);
+        const {data,error}=await supabase.functions.invoke("clinic-drive-media",{body:form});
+        if(error)throw error;
+        if(data?.error){if(Number.isSafeInteger(data.next_offset))offset=Number(data.next_offset);throw new Error(String(data.error));}
+        offset=Number(data?.next_offset??total);
+      }
+      setUploadMessage("Live recording backup has been resumed and verified in private Google Drive. It will be retained until the YouTube replay is verified and linked.");
+      setLiveBackupFile(null);setLiveBackupTarget("");await loadLiveBackups();
+    }catch(e){setUploadMessage(e instanceof Error?e.message:"The live backup could not resume. Keep the original recording and retry.");await loadLiveBackups().catch(()=>undefined);}
+    finally{setUploadBusy(false);}
+  };
 
   const resumeLessonUpload=async(job:typeof uploadJobs[number])=>{
     if(!supabase||!resumeFile||resumeTarget!==job.id)return;
@@ -1784,10 +1819,10 @@ export function NoticeScreen() {
   }, []);
 
   useEffect(() => {
-    void loadAnnouncements(); void loadSecurityNotices(); void loadUploadJobs();
-    const refresh = window.setInterval(() => { void loadAnnouncements(); void loadSecurityNotices(); void loadUploadJobs(); }, 30000);
+    void loadAnnouncements(); void loadSecurityNotices(); void loadUploadJobs(); void loadLiveBackups().catch(error=>setUploadMessage(error instanceof Error?error.message:"Live backup status could not load."));
+    const refresh = window.setInterval(() => { void loadAnnouncements(); void loadSecurityNotices(); void loadUploadJobs(); void loadLiveBackups().catch(()=>undefined); }, 30000);
     return () => { window.clearInterval(refresh); if (holdTimer.current !== null) window.clearTimeout(holdTimer.current); };
-  }, [loadAnnouncements, loadSecurityNotices, loadUploadJobs]);
+  }, [loadAnnouncements, loadSecurityNotices, loadUploadJobs, loadLiveBackups]);
 
   const classify = (notice: Record<string, unknown>) => {
     const category = String(notice.category ?? "").toLowerCase().replace(/[\\s-]+/g, "_");
@@ -1833,8 +1868,9 @@ export function NoticeScreen() {
   ] as const;
   const filtered = activeTab === "uploads" ? [] : activeTab === "all" ? inbox : activeTab === "important" ? inbox.filter((item) => item.important) : inbox.filter((item) => item.group === activeTab);
   const unread = inbox.filter((item) => !item.read_at).length;
-  const uploadCounts={pending:uploadJobs.filter(job=>["queued","uploading","staging"].includes(job.status)).length,completed:uploadJobs.filter(job=>job.status==="completed").length,failed:uploadJobs.filter(job=>job.status==="failed").length};
+  const uploadCounts={pending:uploadJobs.filter(job=>["queued","uploading","staging"].includes(job.status)).length+liveBackups.filter(backup=>["staging","stored"].includes(backup.status)).length,completed:uploadJobs.filter(job=>job.status==="completed").length+liveBackups.filter(backup=>backup.status==="deleted").length,failed:uploadJobs.filter(job=>job.status==="failed").length+liveBackups.filter(backup=>backup.status==="failed").length};
   const visibleUploadJobs=uploadJobs.filter(job=>uploadFilter==="pending"?["queued","uploading","staging"].includes(job.status):job.status===uploadFilter);
+  const visibleLiveBackups=liveBackups.filter(backup=>uploadFilter==="pending"?["staging","stored"].includes(backup.status):uploadFilter==="completed"?backup.status==="deleted":backup.status==="failed");
   const keyOf = (item: { source: string; id: string }) => item.source + ":" + item.id;
   const selectedItems = inbox.filter((item) => selected.includes(keyOf(item)));
   const allFilteredSelected = filtered.length > 0 && filtered.every((item) => selected.includes(keyOf(item)));
@@ -1887,7 +1923,7 @@ export function NoticeScreen() {
             className={`shrink-0 rounded-full border px-3 py-2 text-xs font-bold ${activeTab === tab.id ? "border-navy bg-navy text-white" : "border-line bg-card text-ink"}`}>{tab.label} <span className="ml-1 opacity-75">{count}</span></button>;
         })}
       </div>
-      {activeTab==="uploads"?<section className="space-y-3 rounded-2xl border border-line bg-card p-3"><div className="grid grid-cols-3 gap-2"><div className="rounded-lg bg-mist p-2 text-center"><b className="block text-lg">{uploadCounts.pending}</b><span className="text-[10px]">Pending</span></div><div className="rounded-lg bg-mist p-2 text-center"><b className="block text-lg">{uploadCounts.completed}</b><span className="text-[10px]">Successful</span></div><div className="rounded-lg bg-mist p-2 text-center"><b className="block text-lg">{uploadCounts.failed}</b><span className="text-[10px]">Failed</span></div></div><div className="grid grid-cols-3 gap-1">{([{value:"pending",label:"Pending"},{value:"completed",label:"Successful"},{value:"failed",label:"Failed"}] as const).map(tab=><button key={tab.value} type="button" onClick={()=>setUploadFilter(tab.value)} className={"rounded-lg border p-2 text-xs font-semibold "+(uploadFilter===tab.value?"border-clinic bg-clinic/10":"border-line")}>{tab.label} ({uploadCounts[tab.value]})</button>)}</div><div className="flex justify-end"><Btn tone="ghost" disabled={uploadBusy} onClick={()=>void loadUploadJobs()}>Refresh uploads</Btn></div>{visibleUploadJobs.map(job=><div key={job.id} className="rounded-xl border border-line p-3"><div className="flex items-center justify-between gap-2"><b className="text-sm">{job.title}</b><span className="text-xs font-semibold uppercase">{job.status}</span></div><p className="mt-1 text-xs text-muted">{job.progress_percent}% · {job.youtube_video_id?"YouTube video verified":job.last_error||job.drive_file_name||"Waiting for scheduled worker"}</p>{job.status==="staging"?<div className="mt-2 space-y-2"><input className="block w-full text-xs" type="file" accept="video/mp4,video/webm,video/quicktime" onChange={e=>{setResumeTarget(job.id);setResumeFile(e.target.files?.[0]??null);}}/><Btn className="w-full" tone="ghost" disabled={uploadBusy||!resumeFile||resumeTarget!==job.id} onClick={()=>void resumeLessonUpload(job)}>Resume Drive upload</Btn></div>:null}{job.status==="failed"&&job.drive_file_id?<Btn className="mt-2" tone="ghost" disabled={uploadBusy} onClick={async()=>{setUploadBusy(true);setUploadMessage("");try{const form=new FormData();form.set("action","retry_lesson_video_youtube_upload");form.set("job_id",job.id);const {data,error}=await supabase!.functions.invoke("clinic-drive-media",{body:form});if(error)throw error;if(data?.error)throw new Error(String(data.error));setUploadMessage("Retry queued for "+job.title);await loadUploadJobs();}catch(e){setUploadMessage(e instanceof Error?e.message:"Retry failed.");}finally{setUploadBusy(false);}}}>Retry from Google Drive</Btn>:null}{["queued","uploading"].includes(job.status)?<p className="mt-2 text-[11px] text-muted">The scheduled YouTube worker continues this upload automatically.</p>:null}</div>)}{!visibleUploadJobs.length?<p className="text-sm text-muted">No {uploadFilter==="pending"?"pending":uploadFilter==="completed"?"successful":"failed"} uploads.</p>:null}{uploadMessage?<p role="status" className="text-xs text-muted">{uploadMessage}</p>:null}</section>:null}
+      {activeTab==="uploads"?<section className="space-y-3 rounded-2xl border border-line bg-card p-3"><div className="grid grid-cols-3 gap-2"><div className="rounded-lg bg-mist p-2 text-center"><b className="block text-lg">{uploadCounts.pending}</b><span className="text-[10px]">Pending</span></div><div className="rounded-lg bg-mist p-2 text-center"><b className="block text-lg">{uploadCounts.completed}</b><span className="text-[10px]">Successful</span></div><div className="rounded-lg bg-mist p-2 text-center"><b className="block text-lg">{uploadCounts.failed}</b><span className="text-[10px]">Failed</span></div></div><div className="grid grid-cols-3 gap-1">{([{value:"pending",label:"Pending"},{value:"completed",label:"Successful"},{value:"failed",label:"Failed"}] as const).map(tab=><button key={tab.value} type="button" onClick={()=>setUploadFilter(tab.value)} className={"rounded-lg border p-2 text-xs font-semibold "+(uploadFilter===tab.value?"border-clinic bg-clinic/10":"border-line")}>{tab.label} ({uploadCounts[tab.value]})</button>)}</div><div className="flex justify-end"><Btn tone="ghost" disabled={uploadBusy} onClick={()=>void loadUploadJobs()}>Refresh uploads</Btn></div>{visibleUploadJobs.map(job=><div key={job.id} className="rounded-xl border border-line p-3"><div className="flex items-center justify-between gap-2"><b className="text-sm">{job.title}</b><span className="text-xs font-semibold uppercase">{job.status}</span></div><p className="mt-1 text-xs text-muted">{job.progress_percent}% · {job.youtube_video_id?"YouTube video verified":job.last_error||job.drive_file_name||"Waiting for scheduled worker"}</p>{job.status==="staging"?<div className="mt-2 space-y-2"><input className="block w-full text-xs" type="file" accept="video/mp4,video/webm,video/quicktime" onChange={e=>{setResumeTarget(job.id);setResumeFile(e.target.files?.[0]??null);}}/><Btn className="w-full" tone="ghost" disabled={uploadBusy||!resumeFile||resumeTarget!==job.id} onClick={()=>void resumeLessonUpload(job)}>Resume Drive upload</Btn></div>:null}{job.status==="failed"&&job.drive_file_id?<Btn className="mt-2" tone="ghost" disabled={uploadBusy} onClick={async()=>{setUploadBusy(true);setUploadMessage("");try{const form=new FormData();form.set("action","retry_lesson_video_youtube_upload");form.set("job_id",job.id);const {data,error}=await supabase!.functions.invoke("clinic-drive-media",{body:form});if(error)throw error;if(data?.error)throw new Error(String(data.error));setUploadMessage("Retry queued for "+job.title);await loadUploadJobs();}catch(e){setUploadMessage(e instanceof Error?e.message:"Retry failed.");}finally{setUploadBusy(false);}}}>Retry from Google Drive</Btn>:null}{["queued","uploading"].includes(job.status)?<p className="mt-2 text-[11px] text-muted">The scheduled YouTube worker continues this upload automatically.</p>:null}</div>)}{visibleLiveBackups.map(backup=><div key={"live-"+backup.id} className="rounded-xl border border-line p-3"><div className="flex items-center justify-between gap-2"><b className="text-sm">{backup.target_kind==="counseling"?"Counseling live backup":"Lesson live backup"}</b><span className="text-xs font-semibold uppercase">{backup.status==="stored"?"Drive backup stored":backup.status==="deleted"?"Verified":backup.status}</span></div><p className="mt-1 text-xs text-muted">{backup.file_name} · {Math.min(100,Math.round(Number(backup.uploaded_bytes)/Math.max(1,Number(backup.total_bytes))*100))}% · {backup.status==="stored"?"Waiting for YouTube replay verification and lesson linking":backup.status==="deleted"?"YouTube replay verified; temporary Drive backup safely cleaned":backup.last_error||backup.broadcast_id}</p>{backup.status==="staging"?<div className="mt-2 space-y-2"><input className="block w-full text-xs" type="file" accept="video/mp4,video/webm,video/quicktime" onChange={e=>{setLiveBackupTarget(backup.id);setLiveBackupFile(e.target.files?.[0]??null);}}/><Btn className="w-full" tone="ghost" disabled={uploadBusy||!liveBackupFile||liveBackupTarget!==backup.id} onClick={()=>void resumeLiveBackup(backup)}>Resume live backup to Drive</Btn></div>:null}{backup.status==="failed"?<p className="mt-2 text-xs text-miss">{backup.last_error||"Live backup requires attention. Keep the original local recording."}</p>:null}</div>)}{!visibleUploadJobs.length&&!visibleLiveBackups.length?<p className="text-sm text-muted">No {uploadFilter==="pending"?"pending":uploadFilter==="completed"?"successful":"failed"} uploads.</p>:null}{uploadMessage?<p role="status" className="text-xs text-muted">{uploadMessage}</p>:null}</section>:null}
       {filtered.length > 0 ? <div className="sticky top-0 z-10 flex flex-wrap items-center gap-2 rounded-xl border border-line bg-card p-2 shadow-sm">
         <span className="mr-auto text-xs font-bold">{selected.length ? `${selected.length} selected` : "Hold a notification to select it"}</span>
         <Btn tone="ghost" disabled={busy} onClick={() => setSelected(allFilteredSelected ? [] : Array.from(new Set([...selected, ...filtered.map(keyOf)])))}>{allFilteredSelected ? "Unselect all" : "Select all"}</Btn>
