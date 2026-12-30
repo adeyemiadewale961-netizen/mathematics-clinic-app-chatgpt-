@@ -278,6 +278,15 @@ Deno.serve(async (req: Request) => {
     return json({ok:true,job_id:jobId,status:"queued"});
   }
 
+  if (action === "list_lesson_live_backups") {
+    if (!staff) return json({error:"Only authorised lesson administrators can view live backup uploads."},403);
+    const {data,error}=await admin.from("mc_lesson_live_backups")
+      .select("id,broadcast_id,file_name,mime_type,total_bytes,uploaded_bytes,status,last_error,target_kind,created_at,drive_file_id,verified_at,deleted_at")
+      .order("created_at",{ascending:false}).limit(50);
+    if(error)throw error;
+    return json({ok:true,backups:data??[]});
+  }
+
   if (action === "start_lesson_live_backup") {
     if (!staff) return json({error:"Only authorised lesson administrators can save a live backup."},403);
     const targetKind=String(form.get("target_kind")??"lesson");
