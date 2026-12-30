@@ -101,7 +101,7 @@ Deno.serve(async req=>{
    const {error}=await admin.from("mc_teacher_demo_video_reviews").upsert({demo_video_id:id,reviewer_user_id:user.id,rating,comment:String(body.comment||"").trim().slice(0,3000)||null,updated_at:new Date().toISOString()},{onConflict:"demo_video_id,reviewer_user_id"});if(error)throw error;
    const {data:all}=await admin.from("mc_teacher_demo_video_reviews").select("rating").eq("demo_video_id",id);
    const total=(all||[]).length,positive=(all||[]).filter((r:any)=>["good","very_good"].includes(r.rating)).length,negative=total-positive,passed=total>0&&positive/total>=2/3;
-   await admin.from("mc_teacher_demo_videos").update({positive_vote_count:positive,negative_vote_count:negative,teacher_review_threshold_met:passed,publication_status:passed?"teacher_review_passed":"awaiting_teacher_review"}).eq("id",id);
+   await admin.from("mc_teacher_demo_videos").update({positive_vote_count:positive,negative_vote_count:negative,teacher_review_threshold_met:passed,publication_status:passed?"awaiting_director_confirmation":"awaiting_teacher_review"}).eq("id",id);
    return reply({ok:true,total,positive,negative,threshold_met:passed});
   }
   if(action==="comment"){
