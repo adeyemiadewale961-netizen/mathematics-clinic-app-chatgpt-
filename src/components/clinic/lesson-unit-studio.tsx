@@ -144,7 +144,7 @@ export function DirectorLessonUnitStudio({topics}:{topics:Topic[]}){
    <div className="flex items-center justify-between"><div><p className="text-xs text-muted">Dedicated lesson editor</p><h5 className="font-semibold">{displayName(unit)}</h5></div><Btn tone="ghost" onClick={()=>{setSelectedId("");setUnit(null);}}>← Unit list</Btn></div>
    <label className="block text-xs font-semibold">Lesson title<input className={field} value={unit.title} onChange={e=>patch({title:e.target.value})}/></label>
    {renderBlocks("before_video")}
-   <section className="rounded-xl border border-line p-3"><div className="flex items-center justify-between"><b>Video</b><span className="text-xs text-muted">＋ Add source in Video Studio above</span></div>
+   <section className="rounded-xl border border-line p-3"><div className="flex items-center justify-between"><b>Video</b><span className="text-xs text-muted">Add or record below</span></div>
     {unit.youtube_video_id?<div className="mt-2 aspect-video overflow-hidden rounded-lg bg-black"><iframe className="h-full w-full" src={"https://www.youtube-nocookie.com/embed/"+unit.youtube_video_id} title={unit.title} allowFullScreen/></div>:<p className="mt-2 rounded-lg bg-mist p-4 text-sm text-muted">No video linked yet. Use the video source box above to attach a YouTube link or upload.</p>}
     <label className="mt-2 block text-xs font-semibold">Video URL / YouTube link<input className={field} value={unit.video_url??""} onChange={e=>patch({video_url:e.target.value,youtube_video_id:(e.target.value.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?v=|embed\/|shorts\/))([A-Za-z0-9_-]{11})/)??[])[1]??unit.youtube_video_id})} placeholder="https://youtu.be/…"/></label>
    </section>
