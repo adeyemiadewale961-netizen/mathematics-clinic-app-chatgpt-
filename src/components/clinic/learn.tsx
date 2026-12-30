@@ -128,7 +128,7 @@ function ClinicLiveViewer({ audience }: { audience: ClinicLiveAudience }) {
   return (
     <div className={"overflow-hidden rounded-2xl border-4 " + (connected ? "border-green-500" : "border-red-500") + " bg-card"}>
       <div className="flex items-center justify-between gap-2 px-3 py-2"><p className="truncate text-sm font-bold text-navy">{broadcast.title}</p><span className={"shrink-0 rounded-full px-2 py-1 text-[10px] font-black text-white " + (connected ? "bg-green-600" : "bg-red-600")}>{connected ? "CONNECTED" : "NO DATA CONNECTION"}</span></div>
-      <iframe className="aspect-video w-full bg-black" title={broadcast.title} src={"https://www.youtube-nocookie.com/embed/" + broadcast.youtube_video_id + "?autoplay=1&mute=0&playsinline=1"} allow="autoplay; encrypted-media; picture-in-picture" allowFullScreen />
+      <iframe className="aspect-video w-full bg-black" title={broadcast.title} src={"https://www.youtube-nocookie.com/embed/" + broadcast.youtube_video_id + "?autoplay=1&mute=1&playsinline=1"} allow="autoplay; encrypted-media; picture-in-picture" allowFullScreen />
       <p className="px-3 py-2 text-xs font-semibold text-clinic">Mathematics Clinic is live</p>
       {!connected ? <p className="px-3 pb-3 text-xs text-miss">Your connection has dropped. The frame will turn green again when your data connection returns.</p> : null}
     </div>
