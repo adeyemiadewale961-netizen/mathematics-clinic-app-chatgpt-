@@ -2919,7 +2919,7 @@ function InviteBox() {
 export function ParentScreen() {
   const me = useClinic((s) => s.me());
   const setTab = useClinic((s) => s.setTab);
-  const [parentSection, setParentSection] = useState<"parent" | "children" | "teachers">("parent");
+  const [parentSection, setParentSection] = useState<"parent" | "children" | "teachers" | "examinations">("parent");
   const [linkedTeachers, setLinkedTeachers] = useState<Record<string, unknown>[]>([]);
   const [teacherTasks, setTeacherTasks] = useState<Record<string, unknown>[]>([]);
   const [teacherSummaryMessage, setTeacherSummaryMessage] = useState("Loading your children's teachers…");
@@ -3046,6 +3046,7 @@ export function ParentScreen() {
         <div className="mt-3 flex gap-2 border-b border-line pb-2" role="tablist" aria-label="Parent account sections">
           <button type="button" role="tab" aria-selected={parentSection === "parent"} onClick={() => setParentSection("parent")} className={`rounded-xl px-4 py-2 text-sm font-semibold ${parentSection === "parent" ? "bg-clinic text-white" : "bg-paper text-ink"}`}>Parent</button>
           <button type="button" role="tab" aria-selected={parentSection === "children"} onClick={() => setParentSection("children")} className={`rounded-xl px-4 py-2 text-sm font-semibold ${parentSection === "children" ? "bg-clinic text-white" : "bg-paper text-ink"}`}>My Children ({orderedChildren.length})</button>
+          <button type="button" role="tab" aria-selected={parentSection === "examinations"} onClick={() => setParentSection("examinations")} className="rounded-xl bg-paper px-4 py-2 text-sm font-semibold text-ink">Teacher Examinations</button>
           <button type="button" role="tab" aria-selected={parentSection === "teachers"} onClick={() => setParentSection("teachers")} className={`rounded-xl px-4 py-2 text-sm font-semibold ${parentSection === "teachers" ? "bg-clinic text-white" : "bg-paper text-ink"}`}>My Children's Teachers</button>
         </div>
         {parentSection === "children" ? <div className="mt-3 border-t border-line pt-3">
@@ -3228,7 +3229,15 @@ export function ParentScreen() {
           ))}
           <p className="mt-2 text-xs text-muted">Accepting a request does not charge you or add coins. A verified Paystack purchase and direct child-wallet credit are still required.</p>
         </div> : null}
+        {parentSection === "examinations" ? <ParentTeacherExamLibrary /> : null}
       </Card>
     </div>
   );
+}
+
+function ParentTeacherExamLibrary(){
+ const [videos,setVideos]=useState<Array<{id:string;youtube_video_id:string;teacher_name:string;slot:number;submitted_at:string}>>([]);
+ const [message,setMessage]=useState("Loading approved Mathematics Clinic videos…");
+ useEffect(()=>{let active=true;const load=async()=>{if(!supabase){setMessage("Mathematics Clinic connection unavailable.");return;}const {data,error}=await supabase.functions.invoke("teacher-approver-exam",{body:{action:"customer_library"}});if(!active)return;if(error||!data?.ok){setMessage(data?.error||error?.message||"The video library is temporarily unavailable.");return;}setVideos(data.videos||[]);setMessage(data.videos?.length?"":"No approved Teacher Approver Examination videos are available yet.");};void load();return()=>{active=false;};},[]);
+ return <div className="mt-3 border-t border-line pt-3"><h3 className="font-semibold">Mathematics Clinic teacher examinations</h3><p className="mt-1 text-xs text-muted">Approved videos are played here inside the app. They are not added to student accounts or student lesson feeds.</p>{message?<p className="mt-2 text-sm text-muted">{message}</p>:null}{videos.map(v=><div key={v.id} className="mt-3 rounded-xl border border-line p-3"><p className="font-semibold text-sm">Teacher Approver Examination · {v.teacher_name}</p><p className="text-xs text-muted">Video {v.slot}</p><div className="mt-2 aspect-video overflow-hidden rounded-lg bg-black"><iframe className="size-full" src={"https://www.youtube-nocookie.com/embed/"+v.youtube_video_id} title="Mathematics Clinic Teacher Approver Examination" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowFullScreen/></div></div>)}</div>;
 }
