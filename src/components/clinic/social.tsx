@@ -320,7 +320,7 @@ function RemoteCallAudio({ stream }: { stream: MediaStream }) {
   return <audio ref={audio} autoPlay playsInline className="hidden" />;
 }
 
-export function CallScreen({ id = "class", requestId, autoJoin = false, initialMode }: { id?: string; requestId?: string; autoJoin?: boolean; initialMode?: "audio" | "video" }) {
+export function CallScreen({ id = "class", requestId, autoJoin = false, initialMode, onEnd }: { id?: string; requestId?: string; autoJoin?: boolean; initialMode?: "audio" | "video"; onEnd?: () => void }) {
   const me = useClinic((s) => s.me());
   const [level, setLevel] = useState(0);
   const [muted, setMuted] = useState(false);
@@ -471,8 +471,8 @@ export function CallScreen({ id = "class", requestId, autoJoin = false, initialM
 
   return (
     <Card>
-      <h2 className="font-display text-3xl text-navy">{requestId ? `Private Customer Care ${mediaMode} call` : `Clinic ${mediaMode} call`}</h2>
-      <p className="mt-1 text-sm text-muted">{requestId ? "A private internet call between the assigned learner and Customer Care staff. Call media travels directly between devices when the networks allow it." : "Join the Mathematics Clinic peer-to-peer calling room. Allow microphone and, for video, camera access."}</p>
+      <h2 className="font-display text-3xl text-navy">{requestId ? `Private ${id === "staff" ? "management" : "Customer Care"} ${mediaMode} call` : `Clinic ${mediaMode} call`}</h2>
+      <p className="mt-1 text-sm text-muted">{requestId ? "A private internet call. Audio and video travel directly between devices when the networks allow it; secure signalling only coordinates the connection." : "Join the Mathematics Clinic peer-to-peer calling room. Allow microphone and, for video, camera access."}</p>
       {!joined ? <div className="mt-3 flex gap-2"><Btn tone={mediaMode === "audio" ? "clinic" : "ghost"} onClick={() => setMediaMode("audio")}><Mic className="mr-1 inline size-4"/>Audio</Btn><Btn tone={mediaMode === "video" ? "clinic" : "ghost"} onClick={() => setMediaMode("video")}><Video className="mr-1 inline size-4"/>Video</Btn></div> : null}
       <div className="mt-4 h-2 overflow-hidden rounded-full bg-mist" aria-label="Microphone level">
         <div className="h-full bg-clinic transition-[width]" style={{ width: `${muted ? 0 : Math.min(100, level)}%` }} />
@@ -487,7 +487,7 @@ export function CallScreen({ id = "class", requestId, autoJoin = false, initialM
             }}><span className="inline-flex items-center gap-2">{muted ? <MicOff className="size-4" /> : <Mic className="size-4" />}{muted ? "Unmute" : "Mute"}</span></Btn>
             {requestId ? <Btn tone="ghost" disabled={recording} onClick={startRecording}><span className="inline-flex items-center gap-2"><Circle className="size-4 text-miss" />Record</span></Btn> : null}
             {recording ? <Btn tone="miss" onClick={stopRecording}><span className="inline-flex items-center gap-2"><Circle className="size-4" />Stop recording · {recordSeconds}s</span></Btn> : null}
-            <Btn tone="miss" onClick={leave}><span className="inline-flex items-center gap-2"><PhoneOff className="size-4" />End call</span></Btn>
+            <Btn tone="miss" onClick={() => { leave(); onEnd?.(); }}><span className="inline-flex items-center gap-2"><PhoneOff className="size-4" />End call</span></Btn>
           </>
         )}
       </div>
@@ -842,7 +842,7 @@ export function CounselorScreen() {
         </Card>
         </>
       )}
-      {activeCall?.status === "answered" ? <Card><div className="flex items-center justify-between"><p className="font-semibold">Live Customer Care call</p><Btn tone="miss" onClick={() => void act("end", activeCall.id)}><span className="inline-flex items-center gap-2"><PhoneOff className="size-4" />End call</span></Btn></div><CallScreen id="care" requestId={activeCall.id} autoJoin initialMode={activeCall.mediaMode} /></Card> : null}
+      {activeCall?.status === "answered" ? <Card><div className="flex items-center justify-between"><p className="font-semibold">Live Customer Care call</p><Btn tone="miss" onClick={() => void act("end", activeCall.id)}><span className="inline-flex items-center gap-2"><PhoneOff className="size-4" />End call</span></Btn></div><CallScreen id="care" requestId={activeCall.id} autoJoin initialMode={activeCall.mediaMode} onEnd={() => void act("end", activeCall.id)} /></Card> : null}
       {error ? <p role="alert" className="text-sm text-miss">{error}</p> : null}
       {!careStaff && <p className="text-xs text-muted">When calling is enabled, calls use Wi-Fi or mobile data, not normal telephone airtime. Your network may charge for data usage.</p>}
     </div>
