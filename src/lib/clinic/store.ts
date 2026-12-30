@@ -213,6 +213,7 @@ type Actions = {
   push: (screen: Screen) => void;
   pop: () => void;
   closeLessonPlayer: () => void;
+  resumeLessonPlayer: () => void;
   tickPaper: () => void;
   startSession: (mode: Session["mode"], level: Level, count: number) => string | null;
   answer: (choice: Choice) => { correct: boolean; done: boolean } | null;
@@ -668,6 +669,18 @@ export const useClinic = create<Data & Actions>()(
         }
         if (stack.length < 2) return;
         set({ stacks: { ...get().stacks, [tab]: stack.slice(0, -1) } });
+      },
+      resumeLessonPlayer: () => {
+        const lesson = get().lessonHold;
+        if (!lesson) return;
+        const stack = get().stacks[lesson.tab];
+        const top = stack[stack.length - 1];
+        set({
+          activeTab: lesson.tab,
+          stacks: top?.name === "video" && top.youtubeId === lesson.screen.youtubeId
+            ? get().stacks
+            : { ...get().stacks, [lesson.tab]: [...stack, lesson.screen] },
+        });
       },
       closeLessonPlayer: () => {
         const lesson = get().lessonHold;
