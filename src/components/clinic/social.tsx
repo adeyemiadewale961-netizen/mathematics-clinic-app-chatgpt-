@@ -2201,7 +2201,7 @@ export function DirectoryScreen() {
                   {contact.created_at?<p className="col-span-2"><b>Registered:</b> {new Date(contact.created_at).toLocaleDateString("en-NG")}</p>:null}
                   <p className="col-span-2 text-muted">Private PIN and authentication details are never displayed.</p>
                 </div>:null}
-                <div className="mt-2 flex gap-2"><a className="rounded-xl border border-clinic px-3 py-2 text-sm font-semibold text-clinic" href={`tel:${contact.phone.replace(/[^0-9+]/g, "")}`} aria-label={`Call ${contact.full_name}`}>Phone call</a><button type="button" className="rounded-xl border border-line px-3 py-2 text-sm font-semibold" onClick={() => push({name:"assoc",id:"student"})}>Open chat room</button></div>
+                <div className="mt-2 flex gap-2"><a className="rounded-xl border border-clinic px-3 py-2 text-sm font-semibold text-clinic" href={`tel:${contact.phone.replace(/[^0-9+]/g, "")}`} aria-label={`Call ${contact.full_name}`}>Phone call</a></div>
               </div>
             ))}
           </div>
