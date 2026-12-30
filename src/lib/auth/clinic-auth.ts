@@ -433,6 +433,7 @@ export async function updateMyClinicPhone(phone: string, accountPassword: string
 
 export type ClinicDirectoryContact = {
   user_id?: string | null;
+  can_call?: boolean;
   clinic_id: string;
   full_name: string;
   salutation?: "Mr" | "Miss" | "Mrs" | "";
