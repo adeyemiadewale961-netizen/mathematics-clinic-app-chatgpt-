@@ -17,7 +17,7 @@ type Grant={id:number;user_id:string;role:string;branch_id:string|null};
 type Staff={user_id:string;account:{full_name:string;email:string|null;phone:string|null;account_status:string;state:string|null}|null;grants:Grant[]};
 type Audit={id:number;action:string;target_type:string;target_id:string|null;details:Record<string,unknown>;created_at:string};
 type Competition={id:string;title:string;competition_tier:string;state_code:string|null;status:string;current_stage:number;scheduled_start:string|null;timezone:string};
-type Tab="overview"|"people"|"branches"|"staff"|"permissions"|"settings"|"finance"|"pro"|"payroll"|"competitions"|"lessons"|"questionBank"|"featureAccess"|"audit"|"ai"|"story"|"security"|"multiplication"|"holiday"|"tutorialSafety"|"videoSafety";
+type Tab="overview"|"people"|"branches"|"staff"|"permissions"|"settings"|"finance"|"pro"|"payroll"|"competitions"|"lessons"|"questionBank"|"featureAccess"|"audit"|"ai"|"story"|"security"|"multiplication"|"holiday"|"tutorialSafety"|"videoSafety"|"monitoring";
 type DirectoryAccount={clinic_id:string;role:"student"|"teacher"|"parent";full_name:string;photo_url:string|null;has_profile_photo:boolean;state:string|null;country:string|null};
 type AdminPermission={permission_key:string;department_key:string;display_name:string;description:string;sensitive:boolean;active:boolean};
 type AdminPermissionGrant={id:number;user_id:string;permission_key:string;granted_at:string;grant_note:string|null};
@@ -77,6 +77,35 @@ function TutorialSafetyReports(){
    <label className="block text-xs text-muted">Administrator review note<textarea className="mt-1 w-full rounded-xl border border-line bg-card p-2 text-sm text-main" rows={2} value={notes[report.id]??report.review_note??""} onChange={e=>setNotes(v=>({...v,[report.id]:e.target.value}))} placeholder="Record what you checked and any follow-up."/></label>
    <div className="flex flex-wrap gap-2"><Btn tone="paper" disabled={!!busy} onClick={()=>void review(report.id,"reviewed")}>Mark reviewed</Btn><Btn tone="ghost" disabled={!!busy} onClick={()=>void review(report.id,"false_positive")}>False positive</Btn><Btn tone="miss" disabled={!!busy} onClick={()=>void review(report.id,"action_required")}>Action required</Btn><Btn tone="ghost" disabled={!!busy} onClick={()=>void review(report.id,"closed")}>Close</Btn></div>
   </Card>)}
+ </div>;
+}
+
+
+function DirectorMonitoringControls(){
+ const [settings,setSettings]=useState<Record<string,boolean>>({uploaded:true,live:true,streams:true});
+ const [loading,setLoading]=useState(true),[busy,setBusy]=useState(""),[error,setError]=useState("");
+ const labels:Record<string,string>={uploaded:"Uploaded videos",live:"Live sessions",streams:"Streams and broadcasts"};
+ const refresh=useCallback(async()=>{
+  if(!supabase)throw new Error("Mathematics Clinic is not connected.");
+  const {data,error:invokeError}=await supabase.functions.invoke("video-safety-monitor",{body:{action:"monitoring_settings"}});
+  if(invokeError||data?.ok!==true)throw new Error(data?.error||invokeError?.message||"Monitoring settings could not be loaded.");
+  setSettings(data.settings||{uploaded:true,live:true,streams:true});
+ },[]);
+ useEffect(()=>{let active=true;void refresh().catch(e=>{if(active)setError(e instanceof Error?e.message:"Monitoring settings could not be loaded.");}).finally(()=>{if(active)setLoading(false);});return()=>{active=false;};},[refresh]);
+ const toggle=async(key:string)=>{
+  if(!supabase)return;setBusy(key);setError("");
+  try{
+   const {data,error:invokeError}=await supabase.functions.invoke("video-safety-monitor",{body:{action:"monitoring_settings",monitoring_key:key,enabled:!settings[key]}});
+   if(invokeError||data?.ok!==true)throw new Error(data?.error||invokeError?.message||"Monitoring setting could not be saved.");
+   setSettings(data.settings);
+  }catch(e){setError(e instanceof Error?e.message:"Monitoring setting could not be saved.");}
+  finally{setBusy("");}
+ };
+ return <div className="space-y-3">
+  <Card><h3 className="font-semibold">Monitoring</h3><p className="mt-1 text-xs text-muted">Turn each monitoring area on or off independently. Changes apply to new monitoring checks; they do not delete previous reports or reverse actions already taken.</p></Card>
+  {error?<p role="alert" className="rounded-xl bg-miss/10 p-3 text-sm text-miss">{error}</p>:null}
+  {Object.entries(labels).map(([key,label])=><Card key={key}><div className="flex items-center justify-between gap-3"><div><p className="font-semibold text-sm">{label}</p><p className="text-xs text-muted">{settings[key]?"Monitoring is on":"Monitoring is off"}</p></div><Btn tone={settings[key]?"paper":"ghost"} disabled={loading||!!busy} onClick={()=>void toggle(key)}>{busy===key?"Saving…":settings[key]?"Turn off":"Turn on"}</Btn></div></Card>)}
+  {loading?<p className="text-xs text-muted">Loading Monitoring settings…</p>:null}
  </div>;
 }
 
@@ -313,7 +342,7 @@ export function DirectorControlPanel(){
  },[tab,invoke]);
  useEffect(()=>{if(tab!=="permissions"||loading)return;let cancelled=false;void invoke("admin_permissions").then(d=>{if(!cancelled){setPermissionCatalog(d.permissions||[]);setPermissionGrants(d.grants||[]);}}).catch(e=>{if(!cancelled)setError(e instanceof Error?e.message:"Unable to load department permissions.");});return()=>{cancelled=true;};},[tab,loading,invoke]);
  const run=async(work:()=>Promise<unknown>,message:string)=>{setSaving(true);setError("");setNotice("");try{await work();setNotice(message);await refresh();}catch(e){setError(e instanceof Error?e.message:"Operation failed.");}finally{setSaving(false);}};
- const tabs: [Tab,string][] = ([["people","Students, parents & teachers"],["branches","Branches"],["staff","Staff & roles"],["permissions","Department permissions"],["settings","App controls"],["finance","Finance"],["pro","Free / Pro plan"],["payroll","Payroll"],["competitions","Competitions"],["lessons","Lessons"],["questionBank","Question Bank"],["featureAccess","Relationships & feature access"],["audit","Audit history"],["security","Security & recovery"],["ai","Director AI"],["story","Story Studio"],["multiplication","Multiplication table"],["holiday","Holiday"],["tutorialSafety","Tutorial safety reports"],["videoSafety","All video safety reports"]] as [Tab,string][]).sort((a,b)=>a[1].localeCompare(b[1]));
+ const tabs: [Tab,string][] = ([["people","Students, parents & teachers"],["branches","Branches"],["staff","Staff & roles"],["permissions","Department permissions"],["settings","App controls"],["finance","Finance"],["pro","Free / Pro plan"],["payroll","Payroll"],["competitions","Competitions"],["lessons","Lessons"],["questionBank","Question Bank"],["featureAccess","Relationships & feature access"],["audit","Audit history"],["security","Security & recovery"],["ai","Director AI"],["story","Story Studio"],["multiplication","Multiplication table"],["holiday","Holiday"],["tutorialSafety","Tutorial safety reports"],["videoSafety","All video safety reports"],["monitoring","Monitoring"]] as [Tab,string][]).sort((a,b)=>a[1].localeCompare(b[1]));
  return <div className="space-y-3">
   <div className="flex items-start justify-between gap-2"><div>{tab==="overview"?<><h2 className="font-display text-2xl text-navy">Director Mathematics Clinic</h2><p className="text-xs text-muted">DMC · choose a department</p></>:<><Btn tone="ghost" onClick={()=>openTab("overview")}>← Director home</Btn><h2 className="mt-2 font-display text-2xl text-navy">{tabs.find(([id])=>id===tab)?.[1]||"Director room"}</h2></>}</div><Btn tone="ghost" onClick={()=>void refresh()} disabled={loading||saving}>Refresh</Btn></div>
   {tab==="overview"?<div className="flex flex-col gap-2">{tabs.map(([id,label])=><button key={id} onClick={()=>openTab(id)} className="min-h-24 rounded-xl border border-line bg-card p-4 text-left text-sm font-semibold shadow-sm"><span className="block">{label}</span><span className="mt-2 block text-xs font-normal text-muted">Open {label.toLowerCase()} room →</span></button>)}</div>:null}
@@ -338,6 +367,7 @@ export function DirectorControlPanel(){
   </Card></>:null}
   {!loading&&tab==="tutorialSafety"?<TutorialSafetyReports/>:null}
   {!loading&&tab==="videoSafety"?<SharedVideoSafetyReports/>:null}
+  {!loading&&tab==="monitoring"?<DirectorMonitoringControls/>:null}
   {!loading&&tab==="finance"?<Card><h3 className="font-semibold">Earned-coin usage & practice settings</h3><p className="mt-1 text-xs text-muted">Coin sales are disabled. This panel controls earned-coin spending and learning rewards only. Paid services and future subscriptions will have separate pricing.</p><div className="mt-3 rounded-xl border border-line p-3"><div className="flex items-center justify-between gap-3"><div><b className="text-sm">Enable earned-coin spending</b><p className="text-xs text-muted">This affects coin deductions for configured activities; it does not sell or purchase coins. Keep disabled until each permitted use is reviewed.</p></div><input type="checkbox" checked={coinChargingEnabled} disabled={saving} onChange={e=>void run(()=>invoke("set_coin_charging",{enabled:e.target.checked}),e.target.checked?"Coin charging enabled.":"Coin charging disabled; balances and fee settings preserved.")}/></div><div className="mt-3 border-t border-line pt-3"><label className="flex items-center justify-between gap-3 text-sm"><span>Enable lesson watch-hour rewards</span><input type="checkbox" checked={lessonRewardsEnabled} disabled={saving} onChange={e=>setLessonRewardsEnabled(e.target.checked)}/></label><label className="mt-2 block text-xs text-muted">Coins earned per verified watch hour<input type="number" min="0" max="10000" step="1" className="mt-1 w-full rounded-xl border border-line bg-card p-2 text-sm text-main" value={lessonRewardRate} onChange={e=>setLessonRewardRate(e.target.value)}/></label><Btn className="mt-2 w-full" disabled={saving||!Number.isInteger(Number(lessonRewardRate))||Number(lessonRewardRate)<0||Number(lessonRewardRate)>10000} onClick={()=>void run(()=>invoke("update_lesson_watch_rewards",{enabled:lessonRewardsEnabled,coins_per_hour:Number(lessonRewardRate)}),"Lesson watch-hour reward settings saved.")}>Save lesson rewards</Btn><p className="mt-2 text-xs text-muted">Verified watch time is measured by the server. This reward remains available even while coin charges are switched off.</p></div></div>
    <div className="mt-3 grid grid-cols-2 gap-2">
     {([["points_required_per_conversion","Points required per conversion"],["coins_per_conversion","Coins per conversion"],["practice_coin_cost","Practice cost (coins)"],["practice_question_count","Questions per practice"],["practice_daily_limit","Daily practice limit (blank = unlimited)"]] as [string,string][]).map(([key,label])=><label key={key} className="text-xs text-muted">{label}<input type="number" min="0" className="mt-1 w-full rounded-xl border border-line bg-card p-2 text-sm text-main" value={String(financeDraft[key]??"")} onChange={e=>setFinanceDraft(v=>({...v,[key]:e.target.value}))}/></label>)}
