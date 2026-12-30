@@ -936,3 +936,32 @@ export function CoinDesk() {
     </div>
   );
 }
+
+
+export function FavouritesScreen() {
+  const me=useClinic(s=>s.me());
+  const push=useClinic(s=>s.push);
+  const [rows,setRows]=useState<Array<{id:string;youtube_video_id:string;title:string;content_type:string;source_url:string|null;subtopic_title:string|null;created_at:string}>>([]);
+  const [loading,setLoading]=useState(true);
+  const [error,setError]=useState("");
+  const load=useCallback(async()=>{
+    if(!supabase||!me){setRows([]);setLoading(false);return;}
+    setLoading(true);setError("");
+    const {data,error}=await supabase.from("mc_lesson_video_favourites").select("id,youtube_video_id,title,content_type,source_url,subtopic_title,created_at").eq("user_id",me.id).order("created_at",{ascending:false});
+    if(error)setError(error.message);else setRows((data||[]) as typeof rows);
+    setLoading(false);
+  },[me?.id]);
+  useEffect(()=>{void load();},[load]);
+  const remove=async(id:string)=>{
+    if(!supabase)return;
+    const {error}=await supabase.from("mc_lesson_video_favourites").delete().eq("id",id);
+    if(error)setError(error.message);else setRows(items=>items.filter(x=>x.id!==id));
+  };
+  return <div className="space-y-3">
+    <div><h2 className="font-display text-2xl text-navy">My Favourites</h2><p className="text-sm text-muted">Your saved lessons, tutorials and counselling videos, in one place.</p></div>
+    {loading?<Card><p className="text-sm text-muted">Loading your favourites…</p></Card>:null}
+    {error?<p role="alert" className="text-sm text-miss">{error}</p>:null}
+    {!loading&&!rows.length?<Card><p className="font-semibold">No favourites saved yet.</p><p className="mt-1 text-sm text-muted">Open a video and tap Add to Favourites. It will appear here.</p></Card>:null}
+    {rows.map(row=><Card key={row.id}><div className="flex items-start justify-between gap-3"><div className="min-w-0"><p className="text-xs font-semibold uppercase tracking-wide text-clinic">{row.content_type}</p><p className="font-semibold">{row.title}</p>{row.subtopic_title?<p className="text-xs text-muted">{row.subtopic_title}</p>:null}</div><Btn tone="ghost" onClick={()=>void remove(row.id)}>Remove</Btn></div><div className="mt-3 flex flex-wrap gap-2"><Btn onClick={()=>push({name:"video",youtubeId:row.youtube_video_id,title:row.title})}>Watch</Btn><a className="inline-flex min-h-10 items-center rounded-xl border border-line px-3 text-sm font-semibold" href={row.source_url||("https://www.youtube.com/watch?v="+row.youtube_video_id)} target="_blank" rel="noreferrer">Open video</a></div></Card>)}
+  </div>;
+}
