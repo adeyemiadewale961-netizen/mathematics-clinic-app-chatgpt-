@@ -320,11 +320,11 @@ function RemoteCallAudio({ stream }: { stream: MediaStream }) {
   return <audio ref={audio} autoPlay playsInline className="hidden" />;
 }
 
-export function CallScreen({ id = "class", requestId, autoJoin = false }: { id?: string; requestId?: string; autoJoin?: boolean }) {
+export function CallScreen({ id = "class", requestId, autoJoin = false, initialMode }: { id?: string; requestId?: string; autoJoin?: boolean; initialMode?: "audio" | "video" }) {
   const me = useClinic((s) => s.me());
   const [level, setLevel] = useState(0);
   const [muted, setMuted] = useState(false);
-  const [mediaMode, setMediaMode] = useState<"audio" | "video">(id === "video" ? "video" : "audio");
+  const [mediaMode, setMediaMode] = useState<"audio" | "video">(initialMode ?? (id === "video" ? "video" : "audio"));
   const [elapsed, setElapsed] = useState(0);
   const [joined, setJoined] = useState(false);
   const [connecting, setConnecting] = useState(false);
@@ -537,8 +537,9 @@ export function CounselorScreen() {
   const me = useClinic((s) => s.me());
   const [careStaff, setCareStaff] = useState(false);
   const [callsEnabled, setCallsEnabled] = useState(false);
-  const [incoming, setIncoming] = useState<Array<{ id: string; callerUserId: string; status: string; createdAt: string }>>([]);
-  const [activeCall, setActiveCall] = useState<{ id: string; status: string } | null>(null);
+  const [requestedMediaMode, setRequestedMediaMode] = useState<"audio" | "video">("audio");
+  const [incoming, setIncoming] = useState<Array<{ id: string; callerUserId: string; status: string; createdAt: string; mediaMode: "audio" | "video" }>>([]);
+  const [activeCall, setActiveCall] = useState<{ id: string; status: string; mediaMode: "audio" | "video" } | null>(null);
   const [busy, setBusy] = useState(false);
   const [silenced, setSilenced] = useState(false);
   const [ringEnabled, setRingEnabled] = useState(false);
@@ -700,18 +701,18 @@ export function CounselorScreen() {
   };
   const video = films.length ? films[Math.floor(Date.now() / 60000) % films.length] : null;
 
-  const act = async (op: "dial" | "answer" | "decline" | "end", id?: string) => {
+  const act = async (op: "dial" | "answer" | "decline" | "end", id?: string, mediaMode?: "audio" | "video") => {
     setBusy(true); setError("");
     try {
       if (!supabase) throw new Error("Please sign in again.");
       const { data, error: invokeError } = await supabase.functions.invoke("care-live", {
-        body: { op, ...(id ? { id } : {}) },
+        body: { op, ...(id ? { id } : {}), ...(op === "dial" ? { media_mode: mediaMode ?? requestedMediaMode } : {}) },
       });
       if (invokeError) throw new Error(invokeError.message || "Call action failed");
-      const result = data as { id?: string; status?: string; error?: string };
+      const result = data as { id?: string; status?: string; mediaMode?: "audio" | "video"; error?: string };
       if (result.error) throw new Error(result.error);
-      if (op === "dial" && result.id) setActiveCall({ id: result.id, status: "ringing" });
-      if (op === "answer" && id) setActiveCall({ id, status: "answered" });
+      if (op === "dial" && result.id) setActiveCall({ id: result.id, status: "ringing", mediaMode: result.mediaMode ?? requestedMediaMode });
+      if (op === "answer" && id) setActiveCall((current) => ({ id, status: "answered", mediaMode: current?.mediaMode ?? mediaMode ?? "audio" }));
       if (op === "end" || op === "decline") setActiveCall(null);
     } catch (e) { setError(e instanceof Error ? e.message : "Customer Care call failed"); }
     finally { setBusy(false); }
@@ -724,7 +725,7 @@ export function CounselorScreen() {
         if (!supabase) return;
         const { data: responseData, error: invokeError } = await supabase.functions.invoke("care-live", { method: "GET" });
         if (invokeError || !responseData) return;
-        const data = responseData as { staff?: boolean; callsEnabled?: boolean; calls?: typeof incoming; call?: { id: string; status: string } | null };
+        const data = responseData as { staff?: boolean; callsEnabled?: boolean; calls?: typeof incoming; call?: { id: string; status: string; mediaMode?: "audio" | "video" } | null };
         if (stopped) return;
         setCareStaff(Boolean(data.staff));
         setCallsEnabled(Boolean(data.callsEnabled));
@@ -737,12 +738,12 @@ export function CounselorScreen() {
             if (!silenced && navigator.vibrate) navigator.vibrate([500, 250, 500, 250, 800]);
           }
           const answered = calls.find((c) => c.status === "answered");
-          if (answered && !activeCall) setActiveCall({ id: answered.id, status: "answered" });
+          if (answered && !activeCall) setActiveCall({ id: answered.id, status: "answered", mediaMode: answered.mediaMode ?? "audio" });
         } else {
           const call = data.call ?? null;
           setActiveCall((current) => {
             if (!call) return null;
-            return current?.id === call.id ? { id: call.id, status: call.status } : call;
+            return current?.id === call.id ? { id: call.id, status: call.status, mediaMode: call.mediaMode ?? current.mediaMode } : { id: call.id, status: call.status, mediaMode: call.mediaMode ?? "audio" };
           });
         }
       } catch { /* retry on next poll */ }
@@ -797,7 +798,7 @@ export function CounselorScreen() {
           </div>
           {ringingCalls.length === 0 ? <p className="mt-3 rounded-xl bg-mist p-3 text-sm text-muted">No incoming calls right now.</p> : ringingCalls.map((call) => (
             <div key={call.id} className="mt-3 rounded-2xl border border-line p-4" aria-live="assertive">
-              <p className="font-semibold">Incoming call · {call.callerUserId}</p><p className="mt-1 text-xs text-muted">Ringing since {new Date(call.createdAt).toLocaleTimeString()}</p>
+              <p className="font-semibold">Incoming {call.mediaMode} call · {call.callerUserId}</p><p className="mt-1 text-xs text-muted">Ringing since {new Date(call.createdAt).toLocaleTimeString()}</p>
               <p className="mt-3 text-center text-xs text-muted">Swipe a call control upward, or tap to answer/reject</p>
               <div className="mt-3 flex items-center justify-around gap-4">
                 <SwipeCallButton tone="reject" label="Reject call" disabled={busy} action={() => void act("decline", call.id)} />
@@ -806,7 +807,7 @@ export function CounselorScreen() {
               <div className="mt-2 flex justify-around text-xs font-semibold"><span className="text-red-600">Reject</span><span className="text-green-700">Answer</span></div>
             </div>
           ))}
-          {answeredCalls.map((call) => <div key={call.id} className="mt-3 rounded-xl bg-mist p-3"><p className="text-sm font-semibold">Connected call · {call.callerUserId}</p><Btn className="mt-2" onClick={() => setActiveCall({ id: call.id, status: "answered" })}>Open call</Btn></div>)}
+          {answeredCalls.map((call) => <div key={call.id} className="mt-3 rounded-xl bg-mist p-3"><p className="text-sm font-semibold">Connected call · {call.callerUserId}</p><Btn className="mt-2" onClick={() => setActiveCall({ id: call.id, status: "answered", mediaMode: call.mediaMode ?? "audio" })}>Open call</Btn></div>)}
           <p className="mt-3 text-xs text-muted">Keep this screen open to receive live ringing alerts. Background/closed-app ringing requires production push-notification setup.</p>
         </Card> : <Card><h3 className="font-semibold">Calling is locked</h3><p className="mt-1 text-sm text-muted">Calling remains disabled until the Director has connected and verified the clinic calling service.</p></Card>}
         </>
@@ -835,12 +836,13 @@ export function CounselorScreen() {
           <div className="mt-4 border-t border-line pt-3">
             <h4 className="font-semibold">Call a counselor</h4>
             <p className="mt-1 text-sm text-muted">{callsEnabled ? "Calling is enabled by the Director." : "Calls are locked for now. The Director can enable them after the calling service is connected."}</p>
-            <Btn className="mt-2 w-full" tone="ghost" disabled={!callsEnabled} onClick={() => void act("dial")}>{callsEnabled ? "Call a counselor" : "Calling locked for now"}</Btn>
+            <div className="mt-3 flex gap-2"><Btn tone={requestedMediaMode === "audio" ? "clinic" : "ghost"} disabled={!callsEnabled} onClick={() => setRequestedMediaMode("audio")}><Mic className="mr-1 inline size-4"/>Audio</Btn><Btn tone={requestedMediaMode === "video" ? "clinic" : "ghost"} disabled={!callsEnabled} onClick={() => setRequestedMediaMode("video")}><Video className="mr-1 inline size-4"/>Video</Btn></div>
+            <Btn className="mt-2 w-full" tone="ghost" disabled={!callsEnabled} onClick={() => void act("dial", undefined, requestedMediaMode)}>{callsEnabled ? `Call a counselor · ${requestedMediaMode}` : "Calling locked for now"}</Btn>
           </div>
         </Card>
         </>
       )}
-      {activeCall?.status === "answered" ? <Card><div className="flex items-center justify-between"><p className="font-semibold">Live Customer Care call</p><Btn tone="miss" onClick={() => void act("end", activeCall.id)}><span className="inline-flex items-center gap-2"><PhoneOff className="size-4" />End call</span></Btn></div><CallScreen id="care" requestId={activeCall.id} autoJoin /></Card> : null}
+      {activeCall?.status === "answered" ? <Card><div className="flex items-center justify-between"><p className="font-semibold">Live Customer Care call</p><Btn tone="miss" onClick={() => void act("end", activeCall.id)}><span className="inline-flex items-center gap-2"><PhoneOff className="size-4" />End call</span></Btn></div><CallScreen id="care" requestId={activeCall.id} autoJoin initialMode={activeCall.mediaMode} /></Card> : null}
       {error ? <p role="alert" className="text-sm text-miss">{error}</p> : null}
       {!careStaff && <p className="text-xs text-muted">When calling is enabled, calls use Wi-Fi or mobile data, not normal telephone airtime. Your network may charge for data usage.</p>}
     </div>
