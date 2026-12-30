@@ -336,6 +336,23 @@ function ManagedLessonsScreen({ isDirector = false, canManage = false }: { isDir
   const [savingTopic,setSavingTopic]=useState<string | null>(null);
   const [expandedDefinitions,setExpandedDefinitions]=useState<string[]>([]);
   const [watchCounts,setWatchCounts]=useState<Record<string,number>>({});
+  const [completedTopicIds,setCompletedTopicIds]=useState<Record<string,number>>({});
+  useEffect(()=>{
+    let active=true;
+    const refresh=async()=>{
+      if(!supabase||!me)return;
+      const {data,error}=await supabase.rpc("mc_get_my_completed_lesson_topic_ids");
+      if(!active||error)return;
+      const totals:Record<string,number>={};
+      for(const row of (data||[]) as Array<{topic_id:string;completed_video_count:number}>)
+        totals[row.topic_id]=(totals[row.topic_id]||0)+Number(row.completed_video_count||0);
+      setCompletedTopicIds(totals);
+    };
+    void refresh();
+    window.addEventListener("mc-lesson-watch-updated",refresh);
+    window.addEventListener("focus",refresh);
+    return()=>{active=false;window.removeEventListener("mc-lesson-watch-updated",refresh);window.removeEventListener("focus",refresh);};
+  },[me?.id]);
   useEffect(()=>{
     let active=true;
     const refresh=async()=>{
@@ -490,7 +507,7 @@ function ManagedLessonsScreen({ isDirector = false, canManage = false }: { isDir
       <div className="space-y-2">
         <p className="text-sm font-semibold text-muted">All Topics</p>
         {allCurriculumTopics.map((item,index)=><button key={item.id} type="button" className="w-full rounded-xl border border-line bg-card px-4 py-3 text-left" onClick={()=>{setSelectedTopic(item.id);}}>
-          <span className="font-bold">{index+1}. {item.title}</span>
+          <span className="flex items-center gap-2 font-bold">{index+1}. {item.title}{completedTopicIds[item.id]>0?<span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-clinic px-1 text-[11px] text-white">1</span>:null}</span>
         </button>)}
         {!allCurriculumTopics.length?<p className="rounded-xl border border-line p-3 text-sm text-muted">No published topics are available for this level yet.</p>:null}
       </div>
@@ -498,12 +515,12 @@ function ManagedLessonsScreen({ isDirector = false, canManage = false }: { isDir
       <Btn tone="ghost" onClick={()=>{const parent=visible.find(x=>x.id===chosen.parent_topic_id);setSelectedTopic(parent?.id??"");}}>Back</Btn>
       <div className="rounded-xl border border-clinic/30 bg-clinic/10 px-4 py-3">
         <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-muted">Topic</p>
-        <h3 className="mt-1 flex items-start gap-3 text-xl font-extrabold text-ink"><span className="shrink-0 rounded-lg bg-slate-900 px-2 py-1 text-sm font-extrabold text-white">{curriculumNumber(chosen)}</span><span>{chosen.title}</span></h3>
+        <h3 className="mt-1 flex items-start gap-3 text-xl font-extrabold text-ink"><span className="shrink-0 rounded-lg bg-slate-900 px-2 py-1 text-sm font-extrabold text-white">{curriculumNumber(chosen)}</span><span>{chosen.title}</span>{completedTopicIds[chosen.id]>0?<span className="inline-flex h-6 min-w-6 items-center justify-center rounded-full bg-clinic px-1 text-xs text-white">1</span>:null}</h3>
       </div>{definition(chosen)}
       {children.map(item=>{
         const grandchildren=visible.filter(child=>child.parent_topic_id===item.id);
         return <div key={item.id} className="rounded-xl border border-line bg-card px-4 py-3 text-left shadow-sm">
-          <button type="button" className="w-full text-left" onClick={()=>setSelectedTopic(item.id)}><span className="flex items-start gap-3"><b className="w-9 shrink-0 rounded-lg bg-slate-900 px-2 py-1 text-center text-xs font-extrabold text-white">{curriculumNumber(item)}</b><span className="font-medium text-ink">{item.title}</span></span><span className="mt-2 block text-xs font-semibold text-muted">{grandchildren.length?"Open subtopics":"Open lesson"}</span></button>
+          <button type="button" className="w-full text-left" onClick={()=>setSelectedTopic(item.id)}><span className="flex items-start gap-3"><b className="w-9 shrink-0 rounded-lg bg-slate-900 px-2 py-1 text-center text-xs font-extrabold text-white">{curriculumNumber(item)}</b><span className="font-medium text-ink">{item.title}</span>{completedTopicIds[item.id]>0?<span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-clinic px-1 text-[11px] text-white">1</span>:null}</span><span className="mt-2 block text-xs font-semibold text-muted">{grandchildren.length?"Open subtopics":"Open lesson"}</span></button>
           {definition(item)}
           {isDirector ? <div className="mt-2 flex flex-wrap items-center gap-2 text-xs"><Btn tone="ghost" disabled={savingTopic===item.id} onClick={()=>void toggleTopicPublished(item)}>{item.is_published ? "Hide topic" : "Show topic"}</Btn>{[1,2,3].map(n=><label key={n} className="flex items-center gap-1"><input type="checkbox" checked={topicLevels.some(x=>x.topic_id===item.id && x.academic_level===n)} onChange={e=>void toggleTopicLevel(item.id,n,e.target.checked)}/>L{n}</label>)}</div> : null}
         </div>;
