@@ -10,7 +10,7 @@ async function addPermanentOverlay(file:File):Promise<Blob>{
  try{
   await new Promise<void>((resolve,reject)=>{video.onloadedmetadata=()=>resolve();video.onerror=()=>reject(new Error("The selected video could not be decoded."));});
   const logo=new Image();logo.crossOrigin="anonymous";logo.src="/brand/logo.jpg";await new Promise<void>((resolve,reject)=>{logo.onload=()=>resolve();logo.onerror=()=>reject(new Error("The official Mathematics Clinic logo could not be loaded. No video was uploaded."));});
-  const stream=canvas.captureStream(30);const capture=(video as HTMLVideoElement&{captureStream?:()=>MediaStream}).captureStream?.();if(capture)capture.getAudioTracks().forEach(t=>stream.addTrack(t));
+  const stream=canvas.captureStream(30);const capture=(video as HTMLVideoElement&{captureStream?:()=>MediaStream}).captureStream?.();if(!capture||capture.getAudioTracks().length===0)throw new Error("The selected recording has no capturable audio track. Please use a recording with sound so the teacher voice is preserved.");capture.getAudioTracks().forEach(t=>stream.addTrack(t));
   const mime=["video/webm;codecs=vp9,opus","video/webm;codecs=vp8,opus","video/webm"].find(x=>MediaRecorder.isTypeSupported(x));if(!mime)throw new Error("This browser cannot create the branded video format required for upload.");
   const recorder=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:2500000});const chunks:BlobPart[]=[];
   const done=new Promise<Blob>((resolve,reject)=>{recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data);};recorder.onerror=()=>reject(new Error("The branded video conversion failed."));recorder.onstop=()=>resolve(new Blob(chunks,{type:"video/webm"}));});
