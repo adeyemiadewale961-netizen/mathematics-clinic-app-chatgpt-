@@ -708,7 +708,7 @@ export function ReviewScreen({ sessionId }: { sessionId: string }) {
   );
 }
 
-type YouTubePlayerInstance = { getCurrentTime: () => number; getDuration: () => number; destroy: () => void };
+type YouTubePlayerInstance = { getCurrentTime: () => number; getDuration: () => number; loadVideoById: (videoId: string) => void; destroy: () => void };
 type YouTubePlayerApi = {
   Player: new (element: HTMLElement, options: { videoId: string; playerVars?: Record<string, string | number>; events?: { onStateChange?: (event: { data: number }) => void } }) => YouTubePlayerInstance;
   PlayerState: { PLAYING: number; ENDED: number };
@@ -727,7 +727,7 @@ function loadYouTubePlayerApi(): Promise<YouTubePlayerApi> {
   });
 }
 
-export function VideoScreen({ youtubeId, title, audioOverrideEnabled = false }: { youtubeId: string; title: string; audioOverrideEnabled?: boolean }) {
+export function VideoScreen({ youtubeId, title, audioOverrideEnabled = false, queue = [] }: { youtubeId: string; title: string; audioOverrideEnabled?: boolean; queue?: {youtubeId:string;title:string}[] }) {
   const me = useClinic((s) => s.me());
   const consent = useClinic((s) => s.youtubeConsent);
   const setFlag = useClinic((s) => s.setFlag);
@@ -739,6 +739,7 @@ export function VideoScreen({ youtubeId, title, audioOverrideEnabled = false }: 
   const [subscriptionError, setSubscriptionError] = useState("");
   const [checkingSubscription, setCheckingSubscription] = useState(false);
   const [watchCount, setWatchCount] = useState(0);
+  const [playerTitle,setPlayerTitle]=useState(title);
   const [trackingAvailable, setTrackingAvailable] = useState(false);
   const [watchStatus, setWatchStatus] = useState("");
   const playerMount = useRef<HTMLDivElement | null>(null);
@@ -766,6 +767,7 @@ export function VideoScreen({ youtubeId, title, audioOverrideEnabled = false }: 
     let watchTimer: number | null = null;
     let watchSessionId: string | null = null;
     let sessionStarting = false;
+    let activeVideoId = youtubeId;
     const sendProgress = (ended = false, isPlaying = true) => {
       if (!player || !watchSessionId || !supabase) return;
       const duration = Math.floor(player.getDuration());
@@ -782,7 +784,7 @@ export function VideoScreen({ youtubeId, title, audioOverrideEnabled = false }: 
         if (typeof result.watch_count === "number") setWatchCount(result.watch_count);
         if ((result.coins_awarded ?? 0) > 0) setWatchStatus("80% reached — lesson coin reward earned.");
         if (result.completed) {
-          markWatched(youtubeId);
+          markWatched(activeVideoId);
           setWatchStatus("Completed watch #"+String(result.watch_count ?? watchCount+1)+" — +"+String(result.points_awarded ?? 0)+" points.");
           window.dispatchEvent(new Event("mc-lesson-watch-updated"));
         }
@@ -797,7 +799,7 @@ export function VideoScreen({ youtubeId, title, audioOverrideEnabled = false }: 
           if (event.data === api.PlayerState.PLAYING) {
             if (!watchSessionId && !sessionStarting) {
               sessionStarting = true;
-              void supabase!.rpc("mc_start_lesson_watch_session", { p_youtube_video_id: youtubeId }).then(({ data, error }) => {
+              void supabase!.rpc("mc_start_lesson_watch_session", { p_youtube_video_id: activeVideoId }).then(({ data, error }) => {
                 if (!error && active && data) { watchSessionId = String(data); setTrackingAvailable(true); }
                 sessionStarting = false;
               }, () => { sessionStarting = false; });
@@ -807,13 +809,29 @@ export function VideoScreen({ youtubeId, title, audioOverrideEnabled = false }: 
           } else {
             sendProgress(false, true);
             if (watchTimer !== null) { window.clearInterval(watchTimer); watchTimer = null; }
-            if (event.data === api.PlayerState.ENDED) sendProgress(true, false);
+            if (event.data === api.PlayerState.ENDED) {
+              sendProgress(true, false);
+              const currentIndex=queue.findIndex(item=>item.youtubeId===activeVideoId);
+              const next=currentIndex>=0?queue[currentIndex+1]:undefined;
+              if(next&&player){
+                window.setTimeout(()=>{
+                  if(!active)return;
+                  activeVideoId=next.youtubeId;
+                  watchSessionId=null;
+                  sessionStarting=false;
+                  setPlayerTitle(next.title);
+                  setWatchCount(0);
+                  setWatchStatus("Next lesson: "+next.title);
+                  player?.loadVideoById(next.youtubeId);
+                },1100);
+              }
+            }
           }
         } },
       });
     }).then(() => undefined, () => undefined);
     return () => { active = false; if (watchTimer !== null) window.clearInterval(watchTimer); player?.destroy(); };
-  }, [consent, online, youtubeId, title, audioOverrideEnabled, me?.id, markWatched]);
+  }, [consent, online, youtubeId, title, audioOverrideEnabled, me?.id, markWatched, queue]);
   useEffect(() => {
     if (!consent || !online) return;
     let active = true; setCheckingSubscription(true);
@@ -830,7 +848,7 @@ export function VideoScreen({ youtubeId, title, audioOverrideEnabled = false }: 
       </div></Card>
   );
   return (
-    <div className="space-y-3"><h2 className="font-display text-2xl text-navy">{title}</h2>
+    <div className="space-y-3"><h2 className="font-display text-2xl text-navy">{playerTitle}</h2>
       <Card>
         {checkingSubscription ? <p className="text-sm text-muted">Checking your YouTube subscription…</p> : null}
         {subscription?.subscribed ? <p className="text-sm font-semibold text-clinic">Thank you for subscribing to Mathematics Clinic Nigeria.</p> : null}
