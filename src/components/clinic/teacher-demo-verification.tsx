@@ -21,10 +21,16 @@ async function addPermanentOverlay(file:File):Promise<Blob>{
 async function uploadExamVideo(slot:number,file:File){
  const branded=await addPermanentOverlay(file);const mime="video/webm";
  const session=await call("create_upload",{slot,mime_type:mime,size:branded.size});
- const response=await fetch(session.upload_url,{method:"PUT",headers:{Authorization:"Bearer "+session.access_token,"Content-Type":mime,"Content-Range":"bytes 0-"+(branded.size-1)+"/"+branded.size},body:branded});
- if(!response.ok)throw new Error("YouTube upload did not complete ("+response.status+"). Please retry; the video has not been marked submitted.");
- const uploaded=await response.json().catch(()=>({}));const videoId=String(uploaded.id||"");if(!/^[A-Za-z0-9_-]{11}$/.test(videoId))throw new Error("YouTube did not return a confirmed video ID. Please contact the Director before retrying.");
- return call("register_upload",{slot,video_id:videoId,mime_type:mime,size:branded.size,overlay_verified:true});
+ let videoId="";
+ for(let offset=0;offset<branded.size;offset+=session.chunk_size){
+  const end=Math.min(branded.size,offset+session.chunk_size)-1;
+  const chunk=branded.slice(offset,end+1,mime);
+  const {data,error}=await supabase!.functions.invoke("teacher-approver-exam",{body:chunk,headers:{"x-mc-upload-session":session.session_id,"Content-Range":"bytes "+offset+"-"+end+"/"+branded.size,"Content-Type":mime}});
+  if(error||!data?.ok)throw new Error(data?.error||error?.message||"The YouTube upload stopped. Keep this page open and retry.");
+  if(data.complete)videoId=String(data.video_id||"");
+ }
+ if(!/^[A-Za-z0-9_-]{11}$/.test(videoId))throw new Error("YouTube did not confirm the complete video upload. Please retry.");
+ return call("register_upload",{slot,video_id:videoId,session_id:session.session_id,mime_type:mime,size:branded.size,overlay_verified:true});
 }
 export function TeacherDemoSubmission(){
  const [assignment,setAssignment]=useState<any>(null),[videos,setVideos]=useState<any[]>([]),[files,setFiles]=useState<Record<number,File|null>>({}),[busy,setBusy]=useState(0),[message,setMessage]=useState("");
