@@ -8,7 +8,7 @@ async function invoke(action:string,fields:Record<string,string>={},file?:File){
  if(!supabase)throw new Error("Mathematics Clinic connection unavailable.");
  const body=new FormData();body.set("action",action);for(const [k,v] of Object.entries(fields))body.set(k,v);if(file)body.set("file",file);
  const {data,error}=await supabase.functions.invoke("clinic-drive-media",{body});
- if(error||!data?.ok){let message=data?.error||error?.message||"Request failed.";try{if(error&&"context" in error){const response=(error as {context?:Response}).context;if(response){const detail=await response.clone().json().catch(()=>null);message=detail?.error||message;}}}catch{}throw new Error(message);}
+ if(error||!data?.ok){let message=data?.error||error?.message||"Request failed.";try{if(error&&"context" in error){const response=(error as {context?:Response}).context;if(response){const detail=await response.clone().json().catch(()=>null);message=detail?.error||message;}}}catch{/* ignore malformed error payload */}throw new Error(message);}
  return data;
 }
 const wat=(value:string)=>new Date(value).toLocaleString("en-NG",{timeZone:"Africa/Lagos"});
