@@ -291,7 +291,11 @@ export function PhoneLiveStudio({ isDirector = false, teacherMode = false, lesso
     const sendSafetySample=async(payload:Record<string,unknown>)=>{
       const {data,error}=await supabase!.functions.invoke("video-safety-monitor",{body:{action:"analyze_segment",source_kind:"phone_studio",source_id:code,title:"Mathematics Clinic Phone Live Studio",elapsed_ms:Math.max(0,Date.now()-safetyStartedAtRef.current),...payload}});
       if(error||data?.ok!==true)console.warn("Phone live safety sample was not accepted; the next sample will retry.");
-      if(data?.flagged===true){setNotice("AI safety alert: a possible violation was detected. The Director has been notified. End this phone live session while the report is reviewed.");setLiveStatus("Safety concern detected · Director review required");}
+      if(data?.flagged===true){
+        setNotice("AI detected a potential safety violation. The phone live broadcast has been stopped and the Global Director has been notified for review.");
+        await stopPhoneLive();
+        setLiveStatus("Stopped for safeguarding review");
+      }
     };
     const frameCanvas=canvasRef.current;
     const captureSafetyFrame=()=>{
