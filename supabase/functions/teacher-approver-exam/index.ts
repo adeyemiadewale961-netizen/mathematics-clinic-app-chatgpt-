@@ -35,7 +35,7 @@ Deno.serve(async req=>{
    if(!match)return reply({error:"A valid upload byte range is required."},400);
    const start=Number(match[1]),end=Number(match[2]),total=Number(match[3]);
    const chunk=new Uint8Array(await req.arrayBuffer());
-   if(!chunk.length||chunk.length>8*1024*1024||end-start+1!==chunk.length||total<1)return reply({error:"Upload chunk size or range is invalid."},413);
+   if(!chunk.length||chunk.length>4*1024*1024||end-start+1!==chunk.length||total<1)return reply({error:"Upload chunk size or range is invalid."},413);
    const {data:session,error:sessionError}=await admin.from("mc_teacher_demo_upload_sessions").select("*").eq("id",uploadSessionId).eq("user_id",user.id).maybeSingle();
    if(sessionError||!session||session.state!=="uploading"||new Date(session.expires_at).getTime()<Date.now())return reply({error:"This YouTube upload session is invalid or expired."},410);
    if(start!==Number(session.uploaded_bytes)||total!==Number(session.total_bytes)||end>=total)return reply({error:"Upload chunks must be sent in order without gaps."},409);
@@ -96,7 +96,7 @@ Deno.serve(async req=>{
    const uploadUrl=response.headers.get("Location");if(!uploadUrl)return reply({error:"YouTube did not return an upload session."},502);
    const {data:session,error:sessionError}=await admin.from("mc_teacher_demo_upload_sessions").insert({user_id:user.id,slot,upload_url:uploadUrl,mime_type:mime,total_bytes:size}).select("id").single();
    if(sessionError||!session)return reply({error:"YouTube upload started, but its secure session could not be saved."},503);
-   return reply({ok:true,session_id:session.id,title,privacy_status:"private",chunk_size:8*1024*1024});
+   return reply({ok:true,session_id:session.id,title,privacy_status:"private",chunk_size:4*1024*1024});
   }
   if(action==="register_upload"){
    if(!isTeacher)return reply({error:"Only an active teacher can register an examination upload."},403);
