@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { Mic, MicOff, Phone, PhoneOff, Circle, Download, ShieldAlert, RefreshCw, Send, MessageCircle, Radio, Video, VideoOff, CalendarDays, Trash2, Check, CheckCheck, ArrowLeft, XCircle } from "lucide-react";
+import { Mic, MicOff, Phone, PhoneOff, Circle, Download, ShieldAlert, RefreshCw, Send, MessageCircle, Radio, Video, CalendarDays, Trash2, Check, CheckCheck, ArrowLeft, XCircle } from "lucide-react";
 import { Area, Btn, Card, Field, Shown, useSensitive } from "@/components/clinic/chrome";
 import { audioContext, playNotification } from "@/lib/clinic/audio";
 import { P2PRoom, type PeerInfo } from "@/lib/multiplayer/p2p";
@@ -324,7 +324,7 @@ export function CallScreen({ id = "class", requestId, autoJoin = false }: { id?:
   const me = useClinic((s) => s.me());
   const [level, setLevel] = useState(0);
   const [muted, setMuted] = useState(false);
-  const [mediaMode, setMediaMode] = useState<"audio" | "video">("audio");
+  const [mediaMode, setMediaMode] = useState<"audio" | "video">(id === "video" ? "video" : "audio");
   const [elapsed, setElapsed] = useState(0);
   const [joined, setJoined] = useState(false);
   const [connecting, setConnecting] = useState(false);
@@ -384,10 +384,10 @@ export function CallScreen({ id = "class", requestId, autoJoin = false }: { id?:
   }, [recording]);
 
   useEffect(() => {
-    if (!joined) return;
+    if (!joined || !peers.some((peer) => peer.connectionState === "connected")) return;
     const timer = window.setInterval(() => setElapsed((value) => value + 1), 1000);
     return () => window.clearInterval(timer);
-  }, [joined]);
+  }, [joined, peers]);
 
   const leave = () => {
     stopRecording();
