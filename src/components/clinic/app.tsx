@@ -407,7 +407,7 @@ function Screens() {
     case "review":
       return <ReviewScreen sessionId={screen.sessionId} />;
     case "video":
-      return <VideoScreen youtubeId={screen.youtubeId} title={screen.title} audioOverrideEnabled={screen.audioOverrideEnabled} />;
+      return <VideoScreen youtubeId={screen.youtubeId} title={screen.title} audioOverrideEnabled={screen.audioOverrideEnabled} queue={screen.queue} />;
     case "competitions":
       return <CompeteHome />;
     case "comp":
