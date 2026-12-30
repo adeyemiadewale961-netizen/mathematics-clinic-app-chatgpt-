@@ -14,7 +14,32 @@ Deno.serve(async(req:Request)=>{
  const {data:auth,error:authError}=await authClient.auth.getUser(bearer);if(authError||!auth.user)return json({error:"Your session has expired."},401);
  const admin=createClient(url,service,{auth:{persistSession:false,autoRefreshToken:false}});
  const body=await req.json().catch(()=>null) as Record<string,unknown>|null;if(!body)return json({error:"Valid JSON required."},400);
+
  const action=clean(body.action,30);
+ const {data:directorAccess}=await admin.from("user_roles").select("id").eq("user_id",auth.user.id).eq("role","director").is("branch_id",null).maybeSingle();
+ if(action==="monitoring_settings"){
+  if(!directorAccess)return json({error:"Global Director access required."},403);
+  const {data:settings,error:settingsError}=await admin.from("mc_video_monitoring_settings").select("monitoring_key,enabled");
+  if(settingsError)return json({error:"Monitoring settings could not be loaded."},503);
+  const defaults={uploaded:true,live:true,streams:true};
+  const current={...defaults,...Object.fromEntries((settings??[]).map((item:{monitoring_key:string;enabled:boolean})=>[item.monitoring_key,item.enabled]))};
+  if(body.enabled!==undefined){
+   const key=clean(body.monitoring_key,30);
+   if(!["uploaded","live","streams"].includes(key)||typeof body.enabled!=="boolean")return json({error:"Choose Uploaded, Live or Streams and a valid on/off value."},400);
+   const {error:saveError}=await admin.from("mc_video_monitoring_settings").upsert({monitoring_key:key,enabled:body.enabled,updated_by:auth.user.id,updated_at:new Date().toISOString()},{onConflict:"monitoring_key"});
+   if(saveError)return json({error:"The Monitoring setting could not be saved."},503);
+   current[key]=body.enabled;
+  }
+  return json({ok:true,settings:current});
+ }
+ if(action==="analyze_segment"){
+  const kind=clean(body.source_kind,40);
+  const group=["recorded_tutorial","lesson_upload","counseling_upload","advert_video"].includes(kind)?"uploaded":["live_tutorial","live_lesson","live_counseling"].includes(kind)?"live":kind==="phone_studio"?"streams":"";
+  if(group){
+   const {data:setting}=await admin.from("mc_video_monitoring_settings").select("enabled").eq("monitoring_key",group).maybeSingle();
+   if(setting?.enabled===false)return json({ok:true,monitoring_disabled:true,source_kind:kind});
+  }
+
  if(action==="analyze_segment"){
   const kind=clean(body.source_kind,40),sourceId=clean(body.source_id,120),title=clean(body.title,120),topic=clean(body.topic,180);
   const allowed=["live_tutorial","live_lesson","live_counseling","recorded_tutorial","lesson_upload","counseling_upload","phone_studio","advert_video","other_app_video"];

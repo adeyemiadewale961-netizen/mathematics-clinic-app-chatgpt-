@@ -47,6 +47,9 @@ async function setThumbnail(admin:ReturnType<typeof createClient>,path:string,vi
   if(!response.ok){const result=await response.json().catch(()=>({}));throw new Error(result?.error?.message||"YouTube thumbnail update failed.");}
 }
 async function scanDriveVideoSafety(admin:ReturnType<typeof createClient>,driveAccess:string,job:Record<string,any>){
+    const {data:monitoring}=await admin.from("mc_video_monitoring_settings").select("enabled").eq("monitoring_key","uploaded").maybeSingle();
+    if(monitoring?.enabled===false)return {flagged:false,reportId:null as string|null};
+
   const apiKey=Deno.env.get("GEMINI_API_KEY")||Deno.env.get("GOOGLE_API_KEY")||"";
   if(!apiKey)throw new Error("GEMINI_API_KEY is required before any lesson or Counseling video can be published.");
   if(job.storage_backend!=="google_drive"||!job.drive_file_id)throw new Error("The full source video is not available in private Google Drive for safety scanning.");
