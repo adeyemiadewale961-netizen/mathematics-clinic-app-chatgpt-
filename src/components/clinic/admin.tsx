@@ -1195,7 +1195,7 @@ function CallPermissionsControl() {
     setSaving(false);
   };
   const rows:Array<[keyof ClinicCallPermissions,string,string]>=[
-    ["customerCare","Customer Care ↔ customer","Allow customers to call Customer Care."],
+    ["customerCare","Customer Care ↔ customer","Allow Customer Care to call customers and customers to call Customer Care."],
     ["adminToAdmin","Admin ↔ admin","Allow authorised management accounts to call one another."],
     ["adminToGlobalDirector","Admin ↔ Global Director","Allow administrators to call the Global Director."],
     ["parentToParent","Parent ↔ parent","OFF initially."],
