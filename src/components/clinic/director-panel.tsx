@@ -97,6 +97,12 @@ function SharedVideoSafetyReports(){
   try{
    const {data,error:invokeError}=await supabase.functions.invoke("video-safety-monitor",{body:{action:"admin_review",report_id:reportId,review_status:status,review_note:notes[reportId]??""}});
    if(invokeError||data?.ok!==true)throw new Error(data?.error||invokeError?.message||"Review could not be saved.");
+   const current=reports.find(item=>item.id===reportId);
+   if(status==="false_positive"&&current?.source_kind==="recorded_tutorial"){
+    const form=new FormData();form.set("action","release_tutorial_recording_after_safety_review");form.set("report_id",reportId);
+    const {data:release,error:releaseError}=await supabase.functions.invoke("clinic-drive-media",{body:form});
+    if(releaseError||release?.ok!==true)throw new Error(release?.error||releaseError?.message||"The report was cleared, but the tutorial recording remains private and could not be released.");
+   }
    await refresh();
   }catch(e){setError(e instanceof Error?e.message:"Review could not be saved.");}
   finally{setBusy("");}
