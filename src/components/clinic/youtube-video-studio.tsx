@@ -100,7 +100,7 @@ export function YouTubeVideoStudio() {
       if(flagged)throw new Error("Potential safety violation detected.");
       setScannedFile(file);setSafetyStatus("passed");setSafetyMessage("Full video scan passed. Upload is now enabled for this exact file.");
     }catch(error){
-      if(timer)clearInterval(timer);video.pause();stopped=true;if(recorder&&recorder.state!=="inactive")try{recorder.stop();}catch{}
+      if(timer)clearInterval(timer);video.pause();stopped=true;if(recorder&&recorder.state!=="inactive")try{recorder.stop();}catch(stopError){console.warn("Safety audio recorder cleanup failed.",stopError);}
       const message=error instanceof Error?error.message:"Video safety scan failed.";
       if(flagged){setSafetyStatus("blocked");setSafetyMessage(message);}else{setSafetyStatus("failed");setSafetyMessage(message+" Upload remains locked.");}
     }finally{
