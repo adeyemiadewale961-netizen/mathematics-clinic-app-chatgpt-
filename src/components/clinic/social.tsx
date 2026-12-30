@@ -734,7 +734,7 @@ export function CounselorScreen() {
           const ringing = calls.find((c) => c.status === "ringing");
           if (ringing && lastRing.current !== ringing.id) {
             lastRing.current = ringing.id;
-            if (!silenced && "Notification" in window && Notification.permission === "granted") new Notification("Incoming Customer Care call", { body: `Learner ${ringing.callerUserId} is calling.` });
+            if (!silenced && "Notification" in window && Notification.permission === "granted") new Notification("Incoming Mathematics Clinic call", { body: `Account ${ringing.callerUserId} is calling.` });
             if (!silenced && navigator.vibrate) navigator.vibrate([500, 250, 500, 250, 800]);
           }
           const answered = calls.find((c) => c.status === "answered");
@@ -793,7 +793,7 @@ export function CounselorScreen() {
         </Card>
         {callsEnabled ? <Card>
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div><h3 className="font-semibold">Incoming student calls</h3><p className="mt-1 text-xs text-muted">Calls appear here as soon as a learner dials.</p></div>
+            <div><h3 className="font-semibold">Incoming calls</h3><p className="mt-1 text-xs text-muted">Customer Care and authorised management calls appear here.</p></div>
             <div className="flex gap-2"><Btn tone="ghost" onClick={() => { setRingEnabled(true); setSilenced(false); const AudioCtor = window.AudioContext; if (AudioCtor) { ringAudio.current ??= new AudioCtor(); void ringAudio.current.resume(); } }}>{ringEnabled ? "Ringing enabled" : "Enable ringtone"}</Btn><Btn tone="ghost" onClick={() => setSilenced((v) => !v)}>{silenced ? "Unmute alerts" : "Silence ringing"}</Btn></div>
           </div>
           {ringingCalls.length === 0 ? <p className="mt-3 rounded-xl bg-mist p-3 text-sm text-muted">No incoming calls right now.</p> : ringingCalls.map((call) => (
@@ -2238,8 +2238,7 @@ export function DirectoryScreen() {
           {contactRows.length === 0 ? <p className="mt-2 text-sm text-muted">{needle ? "No registered contact matches that search." : "No available Clinic contacts have added a phone number yet."}</p> : null}
           <div className="mt-2 space-y-2">
             {contactRows.map((contact) => {
-              const targetIsStaff = staffRoles.includes(contact.role.toLowerCase());
-              const canCall = canCallManagement && targetIsStaff && Boolean(contact.user_id) && contact.user_id !== me?.id;
+              const canCall = Boolean(contact.can_call && contact.user_id && contact.user_id !== me?.id);
               return <div key={contact.clinic_id} className="rounded-xl border border-line p-3">
                 <button type="button" className="flex w-full items-center gap-3 text-left" onClick={() => setSelectedContact(selectedContact===contact.clinic_id?null:contact.clinic_id)}>
                   {contact.profile_photo_url?<img src={contact.profile_photo_url} alt="" className="size-12 rounded-full object-cover"/>:<span className="flex size-12 items-center justify-center rounded-full bg-mist font-bold text-clinic">{contact.full_name.slice(0,1)}</span>}
