@@ -802,7 +802,7 @@ export function CounselorScreen() {
               <p className="mt-3 text-center text-xs text-muted">Swipe a call control upward, or tap to answer/reject</p>
               <div className="mt-3 flex items-center justify-around gap-4">
                 <SwipeCallButton tone="reject" label="Reject call" disabled={busy} action={() => void act("decline", call.id)} />
-                <SwipeCallButton tone="answer" label="Answer call" disabled={busy} action={() => void act("answer", call.id)} />
+                <SwipeCallButton tone="answer" label="Answer call" disabled={busy} action={() => void act("answer", call.id, call.mediaMode)} />
               </div>
               <div className="mt-2 flex justify-around text-xs font-semibold"><span className="text-red-600">Reject</span><span className="text-green-700">Answer</span></div>
             </div>
