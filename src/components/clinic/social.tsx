@@ -2391,6 +2391,7 @@ type AssociationMessage = {
   read_receipts?: { readers: { user_id: string; name: string; read_at: string }[]; recipient_count: number };
 };
 type ChatAttachment = { id:string; message_id:string; room_id:string; sender_user_id:string; storage_path:string; file_name:string; mime_type:string; size_bytes:number; signedUrl?:string };
+type SavedClinicContact = {id:string;contact_user_id:string|null;clinic_id:string|null;display_name:string;phone:string};
 
 export function AssocScreen({ id }: { id: string }) {
   const me = useClinic((s) => s.me());
@@ -2417,7 +2418,13 @@ export function AssocScreen({ id }: { id: string }) {
   const [broadcast, setBroadcast] = useState<ClinicLiveBroadcast | null>(null);
   const [roomSettings, setRoomSettings] = useState<ChatRoomSettings | null>(null);
   const [meetings,setMeetings]=useState<ChatRoomMeeting[]>([]);
-  const [roomView,setRoomView]=useState<"chat"|"meeting"|"audio"|"video">("chat");
+  const [roomView,setRoomView]=useState<"chat"|"meeting"|"audio"|"video"|"contacts">("chat");
+  const [savedContacts,setSavedContacts]=useState<SavedClinicContact[]>([]);
+  const [directoryContacts,setDirectoryContacts]=useState<ClinicDirectoryContact[]>([]);
+  const [contactSearch,setContactSearch]=useState("");
+  const [newContactName,setNewContactName]=useState("");
+  const [newContactPhone,setNewContactPhone]=useState("");
+  const [contactsBusy,setContactsBusy]=useState(false);
   const [meetingPurpose,setMeetingPurpose]=useState("");
   const [meetingAt,setMeetingAt]=useState("");
   const [meetingLeader,setMeetingLeader]=useState("");
@@ -2572,6 +2579,44 @@ export function AssocScreen({ id }: { id: string }) {
     || (roomSettings.student_chat_mode==="scheduled" && studentNow>=String(roomSettings.student_chat_start).slice(0,5) && studentNow<String(roomSettings.student_chat_end).slice(0,5));
   const canCompose=(roomSettings?.chat_enabled!==false || Boolean(roomSettings?.can_manage)) && studentChatOpen;
 
+  const loadContacts = async () => {
+    if(!supabase)return;
+    setContactsBusy(true);
+    try{
+      const [saved,directory]=await Promise.all([
+        supabase.from("mc_saved_contacts").select("id,contact_user_id,clinic_id,display_name,phone").order("display_name"),
+        getClinicDirectory()
+      ]);
+      if(saved.error)throw saved.error;
+      setSavedContacts((saved.data??[]) as SavedClinicContact[]);
+      if(directory.ok)setDirectoryContacts(directory.contacts);
+      else setError(directory.error);
+    }catch(cause){setError(cause instanceof Error?cause.message:"Contacts could not be loaded.");}
+    finally{setContactsBusy(false);}
+  };
+  const saveContact = async (contact:{contact_user_id?:string|null;clinic_id?:string|null;display_name:string;phone:string}) => {
+    if(!supabase)return;
+    const name=contact.display_name.trim(),phone=contact.phone.trim();
+    if(!name||!phone){setError("A contact name and phone number are required.");return;}
+    setContactsBusy(true);setError("");
+    const result=await supabase.from("mc_saved_contacts").upsert({owner_user_id:userId,contact_user_id:contact.contact_user_id??null,clinic_id:contact.clinic_id??null,display_name:name,phone},{onConflict:contact.contact_user_id?"owner_user_id,contact_user_id":"owner_user_id,phone"});
+    setContactsBusy(false);
+    if(result.error){setError(result.error.message);return;}
+    setNewContactName("");setNewContactPhone("");await loadContacts();
+  };
+  const importPhoneContacts = async () => {
+    const picker=(navigator as Navigator & {contacts?:{select:(properties:string[],options:{multiple:boolean})=>Promise<Array<{name?:string[];tel?:string[]}>>}}).contacts;
+    if(!picker){setError("This browser does not support direct phone-contact selection. Use Add phone contact below, or open this page in a supported Android Chrome browser.");return;}
+    try{
+      const picked=await picker.select(["name","tel"],{multiple:true});
+      for(const item of picked){const name=item.name?.[0]?.trim()??"",phone=item.tel?.[0]?.trim()??"";if(name&&phone)await saveContact({display_name:name,phone});}
+      await loadContacts();
+    }catch(cause){if(cause instanceof Error&&cause.name!=="AbortError")setError(cause.message);}
+  };
+  const filteredDirectoryContacts=directoryContacts.filter(contact=>{
+    const query=contactSearch.trim().toLowerCase();
+    return !query||[contact.full_name,contact.clinic_id,contact.phone,contact.role].some(value=>String(value??"").toLowerCase().includes(query));
+  }).slice(0,60);
   const scheduleRoomMeeting = async () => {
     if(!supabase||!conversationId||!meetingPurpose.trim()||!meetingAt||!meetingLeader.trim())return;
     setMeetingBusy(true);setError("");
