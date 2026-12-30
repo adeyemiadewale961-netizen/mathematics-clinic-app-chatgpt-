@@ -2599,7 +2599,7 @@ export function AssocScreen({ id }: { id: string }) {
     const name=contact.display_name.trim(),phone=contact.phone.trim();
     if(!name||!phone){setError("A contact name and phone number are required.");return;}
     setContactsBusy(true);setError("");
-    const result=await supabase.from("mc_saved_contacts").upsert({owner_user_id:userId,contact_user_id:contact.contact_user_id??null,clinic_id:contact.clinic_id??null,display_name:name,phone},{onConflict:contact.contact_user_id?"owner_user_id,contact_user_id":"owner_user_id,phone"});
+    const result=await supabase.from("mc_saved_contacts").insert({owner_user_id:userId,contact_user_id:contact.contact_user_id??null,clinic_id:contact.clinic_id??null,display_name:name,phone});
     setContactsBusy(false);
     if(result.error){setError(result.error.message);return;}
     setNewContactName("");setNewContactPhone("");await loadContacts();
@@ -2830,12 +2830,8 @@ Mathematics Clinic: https://adeyemiadewale961-netizen.github.io/mathematics-clin
       <div className="border-b border-line pb-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-2"><button type="button" onClick={pop} aria-label="Go back" title="Back" className="grid size-10 shrink-0 place-items-center rounded-full border border-line bg-card text-ink shadow-sm"><ArrowLeft className="size-5"/></button><h2 className="font-display text-2xl text-navy">{isStaffDirect ? "Private management chat" : isManagersRoom ? (id.startsWith("managers:") ? "Managers Association — Department Room" : "Managers Association · General Room") : isMathRoom ? "Math Room" : assoc?.title}</h2></div>
-          <div className="flex flex-wrap items-center gap-1">
+          <div className="flex shrink-0 items-center gap-1">
             {isMathRoom && isManagement ? <select aria-label="Choose Math Room" value={id} onChange={(event) => push({ name: "assoc", id: event.target.value })} className="rounded-full border border-line bg-card px-2 py-1 text-[11px] text-ink"><option value="student">Student Math Room</option><option value="parent">Parent Math Room</option><option value="teacher">Teacher Math Room</option></select> : null}
-            {roomSettings?.can_manage ? <>
-              <button type="button" onClick={() => void setAnonymity()} className={`rounded-full border px-2 py-1 text-[11px] font-bold ${roomSettings.anonymous_mode ? "border-amber-600 bg-amber-200 text-amber-950 dark:bg-amber-900 dark:text-amber-50" : "border-line bg-card text-ink"}`}>{roomSettings.anonymous_mode ? "Anonymous: ON" : "Anonymous: OFF"}</button>
-              <button type="button" onClick={() => void setPinning()} className="rounded-full border border-line bg-card px-2 py-1 text-[11px] font-semibold text-ink">{roomSettings.pinning_enabled ? "Pins: ON" : "Pins: OFF"}</button>
-            </> : null}
           </div>
         </div>
         {roomSettings?.anonymous_mode ? <div className="mt-2 rounded-lg border-2 border-amber-600 bg-amber-100 px-3 py-2 text-xs font-bold tracking-wide text-amber-950 dark:border-amber-300 dark:bg-amber-950 dark:text-amber-50">ANONYMOUS MODE IS ON · New messages stay anonymous even after this mode is turned off.</div> : null}
