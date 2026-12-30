@@ -740,6 +740,7 @@ export function VideoScreen({ youtubeId, title, audioOverrideEnabled = false, qu
   const [checkingSubscription, setCheckingSubscription] = useState(false);
   const [watchCount, setWatchCount] = useState(0);
   const [playerTitle,setPlayerTitle]=useState(title);
+  const [currentVideoId,setCurrentVideoId]=useState(youtubeId);
   const [favouriteSaved,setFavouriteSaved]=useState(false);
   const [favouriteError,setFavouriteError]=useState("");
   const [trackingAvailable, setTrackingAvailable] = useState(false);
@@ -771,6 +772,7 @@ export function VideoScreen({ youtubeId, title, audioOverrideEnabled = false, qu
     let sessionStarting = false;
     let activeVideoId = youtubeId;
     setPlayerTitle(title);
+    setCurrentVideoId(youtubeId);
     const sendProgress = (ended = false, isPlaying = true) => {
       if (!player || !watchSessionId || !supabase) return;
       const duration = Math.floor(player.getDuration());
@@ -823,6 +825,8 @@ export function VideoScreen({ youtubeId, title, audioOverrideEnabled = false, qu
                   watchSessionId=null;
                   sessionStarting=false;
                   setPlayerTitle(next.title);
+                  setCurrentVideoId(next.youtubeId);
+                  setFavouriteSaved(false);
                   setWatchCount(0);
                   setWatchStatus("Next lesson: "+next.title);
                   player?.loadVideoById(next.youtubeId);
@@ -865,7 +869,7 @@ export function VideoScreen({ youtubeId, title, audioOverrideEnabled = false, qu
       {!online ? <Card><p className="font-semibold text-navy">You are offline.</p><p className="mt-1 text-sm text-muted">Your lesson topics and subtopics remain available. Connect to the internet to stream this YouTube lesson.</p></Card> : <div className={full ? "fixed inset-0 z-30 bg-ink p-3" : ""}>
         <div ref={playerMount} className={full ? "h-full w-full rounded-2xl" : "aspect-video w-full rounded-2xl"} />
         <>{trackingAvailable?<p className="mt-2 text-xs font-semibold text-clinic">{watchCount>0?"Watched "+watchCount+" "+(watchCount===1?"time":"times"):"Not fully watched yet"}</p>:null}{watchStatus?<p role="status" className="text-xs font-semibold text-clinic">{watchStatus}</p>:trackingAvailable?<p className="text-xs text-muted">80% is required for the coin reward. The watch count and points are recorded only when the video finishes.</p>:null}</>
-        <div className="mt-3 flex flex-wrap items-center gap-2"><Btn tone="ghost" onClick={()=>void (async()=>{try{if(!supabase)throw new Error("Favourites are temporarily unavailable.");const {data:auth}=await supabase.auth.getUser();if(!auth.user)throw new Error("Please sign in to save favourites.");const {error}=await supabase.from("mc_lesson_video_favourites").upsert({user_id:auth.user.id,youtube_video_id:youtubeId,title:playerTitle,content_type:"video",source_url:"https://www.youtube.com/watch?v="+youtubeId},{onConflict:"user_id,youtube_video_id"});if(error)throw error;setFavouriteSaved(true);setFavouriteError("");}catch(e){setFavouriteError(e instanceof Error?e.message:"Could not save this favourite.");}})()}>{favouriteSaved?"♥ Saved to Favourites":"♡ Add to Favourites"}</Btn>{favouriteError?<span className="text-xs text-miss">{favouriteError}</span>:null}</div>\n        <Btn className="mt-3" tone="paper" onClick={() => { setFull((value) => !value); const orientation = screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> }; if (!full) void orientation.lock?.("landscape").then(() => undefined, () => undefined); else void orientation.unlock?.(); }}>
+        <div className="mt-3 flex flex-wrap items-center gap-2"><Btn tone="ghost" onClick={()=>void (async()=>{try{if(!supabase)throw new Error("Favourites are temporarily unavailable.");const {data:auth}=await supabase.auth.getUser();if(!auth.user)throw new Error("Please sign in to save favourites.");const {error}=await supabase.from("mc_lesson_video_favourites").upsert({user_id:auth.user.id,youtube_video_id:currentVideoId,title:playerTitle,content_type:"video",source_url:"https://www.youtube.com/watch?v="+currentVideoId},{onConflict:"user_id,youtube_video_id"});if(error)throw error;setFavouriteSaved(true);setFavouriteError("");}catch(e){setFavouriteError(e instanceof Error?e.message:"Could not save this favourite.");}})()}>{favouriteSaved?"♥ Saved to Favourites":"♡ Add to Favourites"}</Btn>{favouriteError?<span className="text-xs text-miss">{favouriteError}</span>:null}</div>\n        <Btn className="mt-3" tone="paper" onClick={() => { setFull((value) => !value); const orientation = screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> }; if (!full) void orientation.lock?.("landscape").then(() => undefined, () => undefined); else void orientation.unlock?.(); }}>
           {full ? "Leave wide screen" : "Wide screen"}
         </Btn>
       </div>}
