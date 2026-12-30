@@ -48,6 +48,14 @@ Deno.serve(async req=>{
    const {data:videos}=await admin.from("mc_teacher_demo_videos").select("id,slot,file_name,submitted_at,review_status,youtube_video_id,youtube_url,publication_status").eq("teacher_user_id",user.id).order("slot");
    return reply({ok:true,assignment:profile,videos:videos||[]});
   }
+  if(action==="customer_library"){
+   if(String(account?.account_role||"").toLowerCase()!=="parent"||account?.account_status!=="active")return reply({error:"This examination library is available to verified parent/customer accounts only."},403);
+   const {data:videos,error}=await admin.from("mc_teacher_demo_videos").select("id,slot,teacher_user_id,youtube_video_id,youtube_url,submitted_at").eq("publication_status","approved_public").eq("customer_visible",true).eq("youtube_privacy_status","public").not("youtube_video_id","is",null).order("published_at",{ascending:false}).limit(100);
+   if(error)throw error;
+   const ids=[...new Set((videos||[]).map((v:any)=>v.teacher_user_id))];
+   const {data:profiles}=ids.length?await admin.from("mc_teacher_profiles").select("user_id,display_name").in("user_id",ids):{data:[]};
+   return reply({ok:true,videos:(videos||[]).map((v:any)=>({...v,teacher_name:(profiles||[]).find((p:any)=>p.user_id===v.teacher_user_id)?.display_name||"Mathematics Clinic teacher"}))});
+  }
   if(action==="create_upload"){
    if(!isTeacher)return reply({error:"Only an active teacher can submit this examination."},403);
    const slot=Number(body.slot),mime=String(body.mime_type||""),size=Number(body.size||0);
