@@ -145,6 +145,38 @@ Deno.serve(async req=>{
    try{const token=await access();const posted=await yt("commentThreads?part=snippet",token,"POST",{snippet:{videoId:v.youtube_video_id,topLevelComment:{snippet:{textOriginal:comment}}}});await admin.from("mc_teacher_demo_video_comments").update({youtube_comment_id:posted?.id||null,youtube_sync_status:"synced",youtube_sync_error:null}).eq("id",c.id);return reply({ok:true,comment_id:c.id,youtube_synced:true});}
    catch(e){await admin.from("mc_teacher_demo_video_comments").update({youtube_sync_status:"failed",youtube_sync_error:String(e).slice(0,500)}).eq("id",c.id);return reply({ok:true,comment_id:c.id,youtube_synced:false,sync_error:e instanceof Error?e.message:"YouTube comment sync failed"});}
   }
+  if(action==="direct_approval_queue"){
+   if(!isPublisher)return reply({error:"Only the Global Director or an assigned publication administrator can approve trusted teachers."},403);
+   const {data:profiles,error}=await admin.from("mc_teacher_profiles").select("user_id,display_name,qualification,subjects,years_experience,highest_degree,course_of_study,state_of_residence,application_submitted_at,created_at,status").eq("status","pending").order("created_at",{ascending:false}).limit(300);
+   if(error)throw error;
+   const ids=(profiles||[]).map((p:any)=>p.user_id);
+   const {data:identities}=ids.length?await admin.from("mc_clinic_auth_identities").select("user_id,clinic_id").in("user_id",ids):{data:[]};
+   const clinicIds=(identities||[]).map((i:any)=>i.clinic_id);
+   const {data:accounts}=clinicIds.length?await admin.from("mc_clinic_accounts").select("clinic_id,full_name,account_role,account_status").in("clinic_id",clinicIds):{data:[]};
+   const queue=(profiles||[]).map((p:any)=>{const identity=(identities||[]).find((i:any)=>i.user_id===p.user_id);const account=(accounts||[]).find((a:any)=>a.clinic_id===identity?.clinic_id);return {...p,clinic_id:identity?.clinic_id||null,full_name:account?.full_name||p.display_name,account_role:account?.account_role||null,account_status:account?.account_status||null};}).filter((p:any)=>p.account_role==="teacher"&&["pending_review","active"].includes(p.account_status));
+   return reply({ok:true,teachers:queue});
+  }
+  if(action==="approve_trusted_teacher"){
+   if(!isPublisher)return reply({error:"Only the Global Director or an assigned publication administrator can approve a trusted teacher."},403);
+   const teacherId=String(body.teacher_user_id||"");
+   if(!/^[0-9a-f-]{36}$/i.test(teacherId))return reply({error:"Choose a valid teacher application."},400);
+   const {data:identity}=await admin.from("mc_clinic_auth_identities").select("clinic_id").eq("user_id",teacherId).maybeSingle();
+   if(!identity?.clinic_id)return reply({error:"The teacher account identity could not be found."},404);
+   const {data:teacherAccount}=await admin.from("mc_clinic_accounts").select("clinic_id,account_role,account_status,gender,salutation").eq("clinic_id",identity.clinic_id).maybeSingle();
+   if(teacherAccount?.account_role!=="teacher"||!["pending_review","active"].includes(String(teacherAccount.account_status||"")))return reply({error:"Only a pending or active teacher account can use direct trusted approval."},409);
+   if(teacherAccount.account_status==="pending_review"&&(!teacherAccount.gender||!teacherAccount.salutation))return reply({error:"The teacher must complete the required account profile before approval."},409);
+   const {data:profile}=await admin.from("mc_teacher_profiles").select("status").eq("user_id",teacherId).maybeSingle();
+   if(!profile)return reply({error:"Teacher application profile not found."},404);
+   if(profile.status!=="pending")return reply({error:"This teacher application is no longer pending."},409);
+   const now=new Date().toISOString();
+   const {error:profileError}=await admin.from("mc_teacher_profiles").update({status:"approved",approved_by:user.id,approved_at:now,demo_assignment_status:"approved",demo_reviewed_by:user.id,demo_reviewed_at:now,updated_at:now}).eq("user_id",teacherId).eq("status","pending");
+   if(profileError)throw profileError;
+   if(teacherAccount.account_status==="pending_review"){
+    const {error:accountError}=await admin.from("mc_clinic_accounts").update({account_status:"active",updated_at:now}).eq("clinic_id",identity.clinic_id).eq("account_status","pending_review");
+    if(accountError){await admin.from("mc_teacher_profiles").update({status:"pending",approved_by:null,approved_at:null,demo_assignment_status:"not_assigned",demo_reviewed_by:null,demo_reviewed_at:null,updated_at:new Date().toISOString()}).eq("user_id",teacherId);throw accountError;}
+   }
+   return reply({ok:true,teacher_user_id:teacherId,approval_method:"trusted_direct",approved_at:now,message:"Trusted teacher approved directly. The examination videos and teacher-review steps were waived."});
+  }
   if(action==="director_dashboard"){
    if(!isPublisher)return reply({error:"Only the Global Director or an assigned publication administrator can view this dashboard."},403);
    const {data:videos,error}=await admin.from("mc_teacher_demo_videos").select("id,teacher_user_id,slot,submitted_at,youtube_video_id,youtube_url,youtube_privacy_status,publication_status,positive_vote_count,negative_vote_count,teacher_review_threshold_met,director_decision,overlay_verified").not("youtube_video_id","is",null).order("submitted_at",{ascending:false}).limit(300);if(error)throw error;
