@@ -332,7 +332,7 @@ function ManagedLessonsScreen({ isDirector = false, canManage = false }: { isDir
   const [showAllTopics,setShowAllTopics]=useState(true);
   const [error,setError]=useState("");
   const [catalogueOffline,setCatalogueOffline]=useState(false);
-  const [directorToolsOpen,setDirectorToolsOpen]=useState(false);
+  const [directorToolsOpen,setDirectorToolsOpen]=useState(isDirector);
   const [savingTopic,setSavingTopic]=useState<string | null>(null);
   const [expandedDefinitions,setExpandedDefinitions]=useState<string[]>([]);
   const [watchCounts,setWatchCounts]=useState<Record<string,number>>({});
