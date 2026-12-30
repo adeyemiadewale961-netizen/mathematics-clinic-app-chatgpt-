@@ -4,7 +4,7 @@ import { DirectorAccessGate } from "@/components/clinic/director-access-gate";
 import { Shell } from "@/components/clinic/chrome";
 import { AssignmentScreens, CompDetail, CompeteHome, VideoVoteScreen } from "@/components/clinic/compete";
 import { Away, Gate, LockGate, restoreVerifiedClinicSession } from "@/components/clinic/gate";
-import { CoinDesk, HomeScreen, LiveScreen, PracticeSetup, ReviewScreen, SessionScreen, VideoScreen } from "@/components/clinic/learn";
+import { CoinDesk, FavouritesScreen, HomeScreen, LiveScreen, PracticeSetup, ReviewScreen, SessionScreen, VideoScreen } from "@/components/clinic/learn";
 import { MultiplicationChallenge } from "@/components/clinic/multiplication";
 import { WorkflowDesk } from "@/components/clinic/workflow-desk";
 import {
@@ -468,6 +468,8 @@ function Screens() {
       return <BankDesk />;
     case "lessons":
       return <LessonsScreen />;
+    case "favourites":
+      return <FavouritesScreen />;
     case "live":
       return <LiveScreen />;
     case "research":
