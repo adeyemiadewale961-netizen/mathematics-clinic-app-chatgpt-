@@ -80,6 +80,7 @@ function emptyStacks(): Stacks {
   return {
     home: [{ name: "home" }],
     lessons: [{ name: "lessons" }],
+    favourites: [{ name: "favourites" }],
     progress: [{ name: "progress" }],
     more: [{ name: "more" }],
     difficult: [{ name: "difficult-assignment" }],
