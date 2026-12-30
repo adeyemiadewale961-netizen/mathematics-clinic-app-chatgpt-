@@ -10,6 +10,7 @@ import { getMyClinicStaffAccess, giftClinicCoins, listClinicDriveMedia, loadAdmi
 import { clinicYoutubeVideoId, loadClinicLiveBroadcast, saveClinicLiveBroadcast } from "@/lib/clinic/live-broadcast";
 import { StudentAdviceAdmin } from "@/components/clinic/student-advice";
 import { PhoneLiveStudio } from "@/components/clinic/phone-live-studio";
+import { AssignedExamPublicationDesk } from "@/components/clinic/teacher-demo-verification";
 
 
 function LiveBroadcastControl() {
@@ -1218,9 +1219,9 @@ export function AdminScreen() {
   const [options, setOptions] = useState("10,20,30,40,50");
   const [correct, setCorrect] = useState<Choice>("C");
   const [level, setLevel] = useState<Level>(2);
-  const [deskSection, setDeskSection] = useState<"controls"|"questionBank"|"finance"|"media"|"people"|"multiplication"|"security"|"claimSpace"|"live"|"advice">("controls");
+  const [deskSection, setDeskSection] = useState<"controls"|"questionBank"|"finance"|"media"|"people"|"multiplication"|"security"|"claimSpace"|"live"|"advice"|"examination">("controls");
   const [deskSectionOpen, setDeskSectionOpen] = useState(false);
-  const deskSections = [["controls","App controls"], ...(directorAccess ? [["live","Live session"] as const] : []), ...((directorAccess || ["lead","admin","lead_admin"].includes(me?.role??"")) ? [["advice","Advice requests"] as const] : []),["people","People & safety"],["security","PIN recovery"],["questionBank","Question Bank"],["media","Media & adverts"], ...(directorAccess ? [["multiplication","Multiplication"] as const] : []),["finance","Finance"], ...(directorAccess ? [["claimSpace","Claim Space"] as const] : [])] as const;
+  const deskSections = [["controls","App controls"], ...(directorAccess ? [["live","Live session"] as const] : []), ...((directorAccess || ["lead","admin","lead_admin"].includes(me?.role??"")) ? [["advice","Advice requests"] as const] : []),...( ["admin","lead_admin","manager"].includes(me?.role??"") ? [["examination","Teacher Approver Examination"] as const] : []),["people","People & safety"],["security","PIN recovery"],["questionBank","Question Bank"],["media","Media & adverts"], ...(directorAccess ? [["multiplication","Multiplication"] as const] : []),["finance","Finance"], ...(directorAccess ? [["claimSpace","Claim Space"] as const] : [])] as const;
   const alphabeticFeatures = [...FEATURES].sort((a,b) => a.label.localeCompare(b.label));
   const alphabeticDeskSections = [...deskSections].sort((a,b) => a[1].localeCompare(b[1]));
 
@@ -1260,6 +1261,7 @@ export function AdminScreen() {
         <Btn className="mt-3 w-full" onClick={() => window.location.assign("https://mqykebttvxfwrtcyfpdf.supabase.co/functions/v1/google-drive-oauth")}>Connect Google Drive</Btn>
       </Card></div> : null}
       {directorAccess ? <div hidden={!deskSectionOpen || deskSection !== "live"} className="space-y-4"><LiveBroadcastControl /><PhoneLiveStudio isDirector /></div> : null}
+      {["admin","lead_admin","manager"].includes(me.role) ? <div hidden={!deskSectionOpen || deskSection !== "examination"}><AssignedExamPublicationDesk /></div> : null}
       {directorAccess || ["lead","admin","lead_admin"].includes(me.role) ? <div hidden={!deskSectionOpen || deskSection !== "advice"}><StudentAdviceAdmin /></div> : null}
       <div hidden={!deskSectionOpen || deskSection !== "media"}>{lead ? <DriveMediaReview /> : null}</div>
 
