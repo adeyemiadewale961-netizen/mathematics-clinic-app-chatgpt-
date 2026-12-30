@@ -19,7 +19,6 @@ Deno.serve(async req=>{
   admin.from("user_roles").select("role,branch_id").eq("user_id",user.id),
   admin.from("mc_clinic_auth_identities").select("clinic_id").eq("user_id",user.id).maybeSingle()
  ]);
- const roleNames=(roles||[]).map((r:any)=>String(r.role).toLowerCase());
  const isDirector=(roles||[]).some((r:any)=>String(r.role).toLowerCase()==="director"&&r.branch_id==null);
  const isStaff=(roles||[]).some((r:any)=>["admin","lead_admin","lead","manager"].includes(String(r.role).toLowerCase())&&r.branch_id==null);
  const {data:account}=identity?.clinic_id?await admin.from("mc_clinic_accounts").select("account_role,account_status").eq("clinic_id",identity.clinic_id).maybeSingle():{data:null};
@@ -107,7 +106,6 @@ Deno.serve(async req=>{
    if(!uploadSession||uploadSession.state!=="complete"||uploadSession.youtube_video_id!==videoId||Number(uploadSession.slot)!==slot)return reply({error:"The upload session does not confirm this video."},409);
    const {data:p}=await admin.from("mc_teacher_profiles").select("status,demo_assignment_status,demo_deadline_at").eq("user_id",user.id).maybeSingle();
    if(p?.status!=="approved"||p.demo_assignment_status!=="assigned"||!p.demo_deadline_at||Date.now()>new Date(p.demo_deadline_at).getTime())return reply({error:"The examination deadline has passed or the assignment is inactive."},410);
-   const {data:existing}=await admin.from("mc_teacher_demo_videos").select("id").eq("teacher_user_id",user.id).eq("slot",slot).maybeSingle();
    const values={teacher_user_id:user.id,slot,drive_file_id:null,file_name:"Teacher Approver Examination "+slot,mime_type:String(body.mime_type||"video/mp4"),size_bytes:Number(body.size||1),submitted_at:new Date().toISOString(),review_status:"pending",youtube_video_id:videoId,youtube_url:"https://www.youtube.com/watch?v="+videoId,youtube_watch_url:"https://www.youtube.com/watch?v="+videoId,youtube_privacy_status:"unlisted",publication_status:"awaiting_teacher_review",overlay_verified:true,overlay_version:"mc-logo-top-v1",upload_completed_at:new Date().toISOString(),customer_visible:false,director_decision:"pending"};
    const {error}=await admin.from("mc_teacher_demo_videos").upsert(values,{onConflict:"teacher_user_id,slot"});if(error)throw error;
    const {data:rows}=await admin.from("mc_teacher_demo_videos").select("slot").eq("teacher_user_id",user.id);
