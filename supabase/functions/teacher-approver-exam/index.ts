@@ -146,7 +146,7 @@ Deno.serve(async req=>{
    catch(e){await admin.from("mc_teacher_demo_video_comments").update({youtube_sync_status:"failed",youtube_sync_error:String(e).slice(0,500)}).eq("id",c.id);return reply({ok:true,comment_id:c.id,youtube_synced:false,sync_error:e instanceof Error?e.message:"YouTube comment sync failed"});}
   }
   if(action==="direct_approval_queue"){
-   if(!isPublisher)return reply({error:"Only the Global Director or an assigned publication administrator can approve trusted teachers."},403);
+   if(!isDirector&&!isStaff)return reply({error:"Only the Global Director or an authorised global administrator can approve trusted teachers."},403);
    const {data:profiles,error}=await admin.from("mc_teacher_profiles").select("user_id,display_name,qualification,subjects,years_experience,highest_degree,course_of_study,state_of_residence,application_submitted_at,created_at,status").eq("status","pending").order("created_at",{ascending:false}).limit(300);
    if(error)throw error;
    const ids=(profiles||[]).map((p:any)=>p.user_id);
@@ -157,7 +157,7 @@ Deno.serve(async req=>{
    return reply({ok:true,teachers:queue});
   }
   if(action==="approve_trusted_teacher"){
-   if(!isPublisher)return reply({error:"Only the Global Director or an assigned publication administrator can approve a trusted teacher."},403);
+   if(!isDirector&&!isStaff)return reply({error:"Only the Global Director or an authorised global administrator can approve a trusted teacher."},403);
    const teacherId=String(body.teacher_user_id||"");
    if(!/^[0-9a-f-]{36}$/i.test(teacherId))return reply({error:"Choose a valid teacher application."},400);
    const {data:identity}=await admin.from("mc_clinic_auth_identities").select("clinic_id").eq("user_id",teacherId).maybeSingle();
