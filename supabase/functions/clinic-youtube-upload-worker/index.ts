@@ -46,6 +46,59 @@ async function setThumbnail(admin:ReturnType<typeof createClient>,path:string,vi
   const response=await fetch("https://www.googleapis.com/upload/youtube/v3/thumbnails/set?videoId="+encodeURIComponent(videoId),{method:"POST",headers:{Authorization:"Bearer "+accessToken,"Content-Type":"image/jpeg"},body:bytes});
   if(!response.ok){const result=await response.json().catch(()=>({}));throw new Error(result?.error?.message||"YouTube thumbnail update failed.");}
 }
+async function scanDriveVideoSafety(admin:ReturnType<typeof createClient>,driveAccess:string,job:Record<string,any>){
+  const apiKey=Deno.env.get("GEMINI_API_KEY")||Deno.env.get("GOOGLE_API_KEY")||"";
+  if(!apiKey)throw new Error("GEMINI_API_KEY is required before any lesson or Counseling video can be published.");
+  if(job.storage_backend!=="google_drive"||!job.drive_file_id)throw new Error("The full source video is not available in private Google Drive for safety scanning.");
+  const mime=String(job.mime_type||"video/webm");
+  if(!["video/mp4","video/webm","video/quicktime"].includes(mime))throw new Error("This video format cannot be safely scanned. Convert it to MP4 or WebM before upload.");
+  const source=await fetch("https://www.googleapis.com/drive/v3/files/"+encodeURIComponent(String(job.drive_file_id))+"?alt=media",{headers:{Authorization:"Bearer "+driveAccess}});
+  if(!source.ok||!source.body)throw new Error("The complete original video could not be read from private Google Drive ("+source.status+").");
+  const start=await fetch("https://generativelanguage.googleapis.com/upload/v1beta/files",{method:"POST",headers:{"x-goog-api-key":apiKey,"X-Goog-Upload-Protocol":"resumable","X-Goog-Upload-Command":"start","X-Goog-Upload-Header-Content-Length":String(job.total_bytes),"X-Goog-Upload-Header-Content-Type":mime,"Content-Type":"application/json"},body:JSON.stringify({file:{display_name:"Mathematics Clinic safety review "+String(job.id)}})});
+  if(!start.ok)throw new Error("Gemini could not start the private video safety scan ("+start.status+").");
+  const uploadUrl=start.headers.get("x-goog-upload-url");
+  if(!uploadUrl)throw new Error("Gemini did not return a secure resumable video scan URL.");
+  const uploaded=await fetch(uploadUrl,{method:"POST",headers:{"x-goog-upload-offset":"0","x-goog-upload-command":"upload, finalize","Content-Length":String(job.total_bytes)},body:source.body});
+  if(!uploaded.ok)throw new Error("Gemini could not receive the complete source video ("+uploaded.status+").");
+  const file=await uploaded.json().catch(()=>({}));
+  const fileName=String(file?.file?.name||"");
+  const fileUri=String(file?.file?.uri||"");
+  if(!fileName||!fileUri)throw new Error("Gemini did not confirm the uploaded source video.");
+  try{
+    let state=String(file?.file?.state||"");
+    for(let attempt=0;state==="PROCESSING"&&attempt<30;attempt++){
+      await new Promise(resolve=>setTimeout(resolve,2000));
+      const poll=await fetch("https://generativelanguage.googleapis.com/v1beta/"+fileName,{headers:{"x-goog-api-key":apiKey}});
+      if(!poll.ok)throw new Error("Gemini video processing status could not be checked.");
+      const current=await poll.json().catch(()=>({}));state=String(current?.state||"");
+      if(state==="FAILED")throw new Error("Gemini could not process this video for safety review.");
+    }
+    if(state!=="ACTIVE")throw new Error("The video safety scan did not finish. Publication remains on hold.");
+    const model=Deno.env.get("GEMINI_SAFETY_MODEL")||"gemini-2.5-flash";
+    const review=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+model+":generateContent?key="+encodeURIComponent(apiKey),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({contents:[{role:"user",parts:[
+      {fileData:{mimeType:mime,fileUri}},
+      {text:"Perform a complete safety review of this entire Mathematics Clinic video, not just its opening. Identify visible nudity or sexual activity, sexual language, threats, severe abuse or targeted harassment. Do not flag ordinary educational content or neutral discussion. Do not infer age or identity. If possible child sexual exploitation is suspected, flag other_safety_concern and use only the summary 'Urgent child-safety review required'. Return JSON only: {flagged:boolean,category:'nudity_or_sexual_content'|'sexual_language'|'abusive_or_harassing_language'|'other_safety_concern',confidence:number,summary:string,elapsed_ms:number}. If a concern is found, elapsed_ms must be the approximate video timestamp in milliseconds."}
+    ]}],generationConfig:{temperature:0,maxOutputTokens:500,responseMimeType:"application/json"}})});
+    const result=await review.json().catch(()=>({}));
+    if(!review.ok)throw new Error("Gemini full-video safety analysis failed ("+review.status+").");
+    const output=result?.candidates?.[0]?.content?.parts?.map((part:{text?:string})=>part.text||"").join("")||"";
+    let finding:Record<string,unknown>;try{finding=JSON.parse(output)}catch{throw new Error("Gemini returned an unreadable full-video safety result.");}
+    const confidence=Math.min(1,Math.max(0,Number(finding.confidence)||0));
+    const flagged=finding.flagged===true&&confidence>=0.72;
+    if(!flagged)return {flagged:false,reportId:null as string|null};
+    const category=["nudity_or_sexual_content","sexual_language","abusive_or_harassing_language","other_safety_concern"].includes(String(finding.category))?String(finding.category):"other_safety_concern";
+    const elapsed=Math.max(0,Math.min(Number(job.total_duration_ms)||86400000,Number(finding.elapsed_ms)||0));
+    const kind=job.target_kind==="counseling"?"counseling_upload":"lesson_upload";
+    const {data:report,error:reportError}=await admin.from("mc_video_safety_reports").insert({source_kind:kind,source_id:String(job.id),owner_user_id:job.user_id,reported_by_user_id:job.user_id,title:String(job.title||"Mathematics Clinic video"),topic:job.target_kind==="counseling"?"Counseling":"Lesson",elapsed_ms:elapsed,occurred_at:new Date().toISOString(),category,confidence,summary:String(finding.summary||"Potential video safety concern detected.").slice(0,1200),model_name:model}).select("id").single();
+    if(reportError||!report)throw new Error("The safety concern was detected but the Director report could not be saved.");
+    const {data:directors}=await admin.from("user_roles").select("user_id").in("role",["director","admin","lead","lead_admin"]).is("branch_id",null);
+    const recipients=[...new Set((directors??[]).map((row:{user_id:string})=>row.user_id))];
+    if(recipients.length)await admin.from("mc_notifications").insert(recipients.map(user_id=>({user_id,category:"Important",title:"Video upload blocked by AI safety scan",body:String(job.title||"Mathematics Clinic video")+" · possible safety concern at "+Math.floor(elapsed/60000)+":"+String(Math.floor(elapsed/1000)%60).padStart(2,"0"),payload:{type:"video_safety_report",report_id:report.id,source_kind:kind,source_id:String(job.id),lesson_timestamp:Math.floor(elapsed/60000)+":"+String(Math.floor(elapsed/1000)%60).padStart(2,"0"),category},is_important:true,idempotency_key:"video-safety:"+report.id+":"+user_id})));
+    return {flagged:true,reportId:String(report.id)};
+  }finally{
+    await fetch("https://generativelanguage.googleapis.com/v1beta/"+fileName,{method:"DELETE",headers:{"x-goog-api-key":apiKey}}).catch(()=>undefined);
+  }
+}
 Deno.serve(async(req:Request)=>{
   if(req.method==="OPTIONS")return new Response("ok",{headers:{"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"content-type, apikey","Access-Control-Allow-Methods":"POST, OPTIONS"}});
   if(req.method!=="POST")return json({error:"POST required"},405);
@@ -68,6 +121,18 @@ Deno.serve(async(req:Request)=>{
     activeJobId=String(job.id);
     const now=new Date().toISOString();
     await admin.from("mc_lesson_video_upload_jobs").update({status:"uploading",started_at:job.started_at||now,last_error:null,updated_at:now}).eq("id",job.id);
+    if(job.video_safety_status!=="passed"){
+      if(job.video_safety_status==="blocked")return json({ok:true,processed:false,blocked:true,job_id:job.id});
+      await admin.from("mc_lesson_video_upload_jobs").update({video_safety_status:"scanning",updated_at:new Date().toISOString()}).eq("id",job.id);
+      const driveAccess=await refreshDriveToken(admin);
+      const safety=await scanDriveVideoSafety(admin,driveAccess,job as Record<string,any>);
+      if(safety.flagged){
+        await admin.from("mc_lesson_video_upload_jobs").update({status:"failed",video_safety_status:"blocked",video_safety_report_id:safety.reportId,last_error:"AI safety scan detected a potential policy violation. Director review is required before any resubmission.",updated_at:new Date().toISOString()}).eq("id",job.id);
+        return json({ok:true,processed:true,blocked:true,job_id:job.id,report_id:safety.reportId});
+      }
+      const {error:safetyUpdateError}=await admin.from("mc_lesson_video_upload_jobs").update({video_safety_status:"passed",video_safety_scanned_at:new Date().toISOString(),updated_at:new Date().toISOString()}).eq("id",job.id);
+      if(safetyUpdateError)throw new Error("The video passed scanning but its safety clearance could not be saved. YouTube publication remains on hold.");
+    }
     const accessToken=await refreshYoutubeToken(admin);
     let uploadUrl=String(job.youtube_upload_url||"");
     let videoId=String(job.youtube_video_id||"");
