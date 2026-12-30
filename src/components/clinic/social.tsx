@@ -1911,14 +1911,14 @@ export function NoticeScreen() {
         <div><div className="flex items-center gap-2"><h2 className="font-display text-3xl text-navy">Notifications</h2>{unread > 0 ? <span className="inline-flex min-w-7 items-center justify-center rounded-full bg-red-600 px-2 py-1 text-xs font-extrabold text-white">{unread > 99 ? "99+" : unread}</span> : null}</div><p className="mt-1 text-xs text-muted">{unread ? `${unread} unread notification${unread === 1 ? "" : "s"}` : "You are all caught up."}</p></div>
         <div className="flex items-center gap-2">
           
-          <Btn tone="ghost" onClick={() => { void loadAnnouncements(); void loadSecurityNotices(); void loadUploadJobs(); }} disabled={announcementLoading || securityState === "loading"} aria-label="Refresh notifications"><RefreshCw size={16} className={announcementLoading || securityState === "loading" ? "animate-spin" : ""} /></Btn>
+          <Btn tone="ghost" onClick={() => { void loadAnnouncements(); void loadSecurityNotices(); void loadUploadJobs(); void loadLiveBackups().catch(()=>undefined); }} disabled={announcementLoading || securityState === "loading"} aria-label="Refresh notifications"><RefreshCw size={16} className={announcementLoading || securityState === "loading" ? "animate-spin" : ""} /></Btn>
         </div>
       </div>
       {announcementError ? <p role="alert" className="text-sm text-miss">{announcementError}</p> : null}
       {securityState === "error" ? <p role="alert" className="text-sm text-miss">{securityError}</p> : null}
       <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1" role="tablist" aria-label="Notification categories">
         {tabs.map((tab) => {
-          const count = tab.id === "uploads" ? uploadJobs.length : tab.id === "all" ? inbox.length : tab.id === "important" ? inbox.filter((item) => item.important).length : inbox.filter((item) => item.group === tab.id).length;
+          const count = tab.id === "uploads" ? uploadJobs.length + liveBackups.length : tab.id === "all" ? inbox.length : tab.id === "important" ? inbox.filter((item) => item.important).length : inbox.filter((item) => item.group === tab.id).length;
           return <button key={tab.id} type="button" role="tab" aria-selected={activeTab === tab.id} onClick={() => { setActiveTab(tab.id); setSelected([]); }}
             className={`shrink-0 rounded-full border px-3 py-2 text-xs font-bold ${activeTab === tab.id ? "border-navy bg-navy text-white" : "border-line bg-card text-ink"}`}>{tab.label} <span className="ml-1 opacity-75">{count}</span></button>;
         })}
