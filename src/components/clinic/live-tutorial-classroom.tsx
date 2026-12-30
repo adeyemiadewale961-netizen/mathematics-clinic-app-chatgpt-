@@ -162,6 +162,11 @@ export function LiveTutorialClassroom({ sessionId, title, isTeacher, onLeave }: 
                     body: { action: "analyze_segment", source_kind: "live_tutorial", source_id: sessionId, title, audio_base64: btoa(binary), audio_mime_type: audioMime.split(";")[0], elapsed_ms: Math.max(0, Date.now() - safetyStartedAt - 10000) },
                   });
                   if (moderationError || moderation?.ok !== true) console.warn("Tutorial audio safety review will retry on the next segment.");
+                  if (moderation?.flagged === true) {
+                    setError("AI detected a potential safety violation. The classroom has been stopped and the Global Director has been notified for review.");
+                    setStatus("Classroom stopped for safeguarding review.");
+                    await room?.disconnect();
+                  }
                 } catch { /* Safety review retries with the next short audio segment. */ }
               };
               safetyAudioRecorder.start(10000);
@@ -200,6 +205,11 @@ export function LiveTutorialClassroom({ sessionId, title, isTeacher, onLeave }: 
                   body: { action: "analyze_segment", source_kind: "live_tutorial", source_id: sessionId, title, image_base64: dataUrl.split(",")[1] ?? "", image_mime_type: "image/jpeg", elapsed_ms: Math.max(0, Date.now() - safetyStartedAt) },
                 });
                 if (moderationError || moderation?.ok !== true) console.warn("Tutorial video safety review will retry on the next frame.");
+                if (moderation?.flagged === true) {
+                  setError("AI detected a potential safety violation. The classroom has been stopped and the Global Director has been notified for review.");
+                  setStatus("Classroom stopped for safeguarding review.");
+                  await room?.disconnect();
+                }
               } catch { /* Safety review retries with the next frame. */ }
             }, "image/jpeg", 0.55);
           }, 10000);
