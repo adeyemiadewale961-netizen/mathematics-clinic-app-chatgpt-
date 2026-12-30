@@ -3,9 +3,9 @@ import { Camera, CameraOff, LoaderCircle, Mic, MicOff, PhoneOff, Video, Users } 
 import { Btn, Card } from "@/components/clinic/chrome";
 import { supabase } from "@/lib/auth/supabase-client";
 
-type Props = { conversationId: string; title: string; onLeave: () => void };
+type Props = { conversationId: string; title: string; onLeave: () => void; mode: "audio" | "video" };
 
-export function LiveChatRoom({ conversationId, title, onLeave }: Props) {
+export function LiveChatRoom({ conversationId, title, onLeave, mode }: Props) {
   const stageRef = useRef<HTMLDivElement>(null);
   const roomRef = useRef<any>(null);
   const elements = useRef(new Map<string, HTMLElement>());
@@ -15,7 +15,7 @@ export function LiveChatRoom({ conversationId, title, onLeave }: Props) {
   const [cameraOn,setCameraOn]=useState(false);
   const [micOn,setMicOn]=useState(false);
   const [busy,setBusy]=useState(false);
-  const [people,setPeople]=useState<Array<{id:string;name:string}>>([]);
+  const [people,setPeople]=useState<Array<{id:string;name:string}>>([]);\n  const [elapsed,setElapsed]=useState(0);\n  const joinedAt=useRef<number|null>(null);
 
   useEffect(()=>{
     let cancelled=false,room:any=null,sdk:any=null;
@@ -53,7 +53,7 @@ export function LiveChatRoom({ conversationId, title, onLeave }: Props) {
     const connect=async()=>{
       try{
         if(!supabase)throw new Error("Mathematics Clinic is not connected.");
-        const {data,error:tokenError}=await supabase.functions.invoke("clinic-chat-live",{body:{room_id:conversationId}});
+        const {data,error:tokenError}=await supabase.functions.invoke("clinic-chat-live",{body:{room_id:conversationId, media_mode:mode}});
         if(tokenError||data?.ok!==true||!data?.url||!data?.token)throw new Error(data?.error||"Live video access could not be issued.");
         if(cancelled)return;
         const sdkUrl="https://esm.sh/livekit-client@2.26.3?bundle";
@@ -70,7 +70,7 @@ export function LiveChatRoom({ conversationId, title, onLeave }: Props) {
         room.on(sdk.RoomEvent.Disconnected,()=>{setConnected(false);setStatus("You have been disconnected from the live room.");});
         await room.connect(data.url,data.token);
         if(cancelled){await room.disconnect();return;}
-        setConnected(true);refreshPeople();
+        setConnected(true);joinedAt.current=Date.now();refreshPeople();
         try{await room.localParticipant.setCameraEnabled(true);setCameraOn(true);}catch{setStatus("Connected. Camera permission was not granted; you can still listen and speak.");}
         try{await room.localParticipant.setMicrophoneEnabled(true);setMicOn(true);}catch{setStatus("Connected. Microphone permission was not granted; you can still watch.");}
         for(const publication of room.localParticipant.trackPublications.values())if(publication.track)attach(publication.track,room.localParticipant);
@@ -80,9 +80,9 @@ export function LiveChatRoom({ conversationId, title, onLeave }: Props) {
     };
     void connect();
     return()=>{cancelled=true;roomRef.current=null;try{room?.removeAllListeners?.();void room?.disconnect?.();}catch{/* Room cleanup must not prevent DOM cleanup. */}for(const node of elements.current.values())node.remove();elements.current.clear();};
-  },[conversationId]);
+  },[conversationId,mode]);
 
-  const toggleCamera=async()=>{
+  useEffect(()=>{if(!connected)return;const t=window.setInterval(()=>{if(joinedAt.current)setElapsed(Math.floor((Date.now()-joinedAt.current)/1000));},1000);return()=>window.clearInterval(t);},[connected]);\n  const durationLabel=`${String(Math.floor(elapsed/3600)).padStart(2,"0")}:${String(Math.floor(elapsed%3600/60)).padStart(2,"0")}:${String(elapsed%60).padStart(2,"0")}`;\n  const toggleCamera=async()=>{
     const p=roomRef.current?.localParticipant;if(!p)return;setBusy(true);setError("");
     try{await p.setCameraEnabled(!cameraOn);setCameraOn(!cameraOn);}catch(e){setError(e instanceof Error?e.message:"Camera could not be changed.");}finally{setBusy(false);}
   };
@@ -93,15 +93,15 @@ export function LiveChatRoom({ conversationId, title, onLeave }: Props) {
   const leave=async()=>{setBusy(true);try{await roomRef.current?.disconnect?.();roomRef.current=null;onLeave();}finally{setBusy(false);}};
   return <div className="min-h-0 flex-1 space-y-3 overflow-y-auto py-3">
     <Card className="border-clinic/40">
-      <div className="flex items-center gap-2"><Video className="size-5 text-clinic"/><div className="min-w-0 flex-1"><h3 className="truncate text-lg font-extrabold text-navy">{title}</h3><p className="text-xs text-muted">Mathematics Clinic group video · LiveKit</p></div><span className={"rounded-full px-2 py-1 text-[10px] font-extrabold "+(connected?"bg-emerald-100 text-emerald-800":"bg-amber-100 text-amber-900")}>{connected?"LIVE ROOM":"CONNECTING"}</span></div>
-      <p className="mt-2 text-xs font-semibold text-muted">{status}</p>
+      <div className="flex items-center gap-2"><Video className="size-5 text-clinic"/><div className="min-w-0 flex-1"><h3 className="truncate text-lg font-extrabold text-navy">{title}</h3><p className="text-xs text-muted">Mathematics Clinic {mode} call · LiveKit</p></div><span className={"rounded-full px-2 py-1 text-[10px] font-extrabold "+(connected?"bg-emerald-100 text-emerald-800":"bg-amber-100 text-amber-900")}>{connected?"LIVE ROOM":"CONNECTING"}</span></div>
+      <p className="mt-2 text-xs font-semibold text-muted">{status}</p>\n      {connected?<p className="mt-1 text-sm font-extrabold tabular-nums text-clinic">Connected time · {durationLabel}</p>:null}
       <div ref={stageRef} className="mt-3 grid min-h-56 grid-cols-1 gap-2 bg-slate-950 p-2 sm:grid-cols-2" aria-label="Live chat video participants">
         {!connected?<div className="flex min-h-52 items-center justify-center gap-2 text-sm text-white"><LoaderCircle className="size-5 animate-spin"/>Connecting…</div>:null}
       </div>
       <div className="mt-3 flex flex-wrap gap-2">
         <Btn tone={cameraOn?"clinic":"paper"} disabled={!connected||busy} onClick={()=>void toggleCamera()}>{cameraOn?<Camera className="size-4"/>:<CameraOff className="size-4"/>}{cameraOn?"Camera on":"Camera off"}</Btn>
         <Btn tone={micOn?"clinic":"paper"} disabled={!connected||busy} onClick={()=>void toggleMic()}>{micOn?<Mic className="size-4"/>:<MicOff className="size-4"/>}{micOn?"Mic on":"Mic off"}</Btn>
-        <Btn tone="miss" disabled={busy} onClick={()=>void leave()}><PhoneOff className="size-4"/>Leave live video</Btn>
+        <Btn tone="miss" disabled={busy} onClick={()=>void leave()}><PhoneOff className="size-4"/>End call</Btn>
       </div>
       <div className="mt-3 flex items-center gap-2 text-xs text-muted"><Users className="size-4"/>{people.length} connected participant{people.length===1?"":"s"}</div>
       {error?<p className="mt-2 rounded-lg bg-red-50 p-2 text-xs font-semibold text-red-800">{error}</p>:null}
