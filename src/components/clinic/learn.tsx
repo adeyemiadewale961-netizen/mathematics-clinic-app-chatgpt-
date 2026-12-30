@@ -727,7 +727,7 @@ function loadYouTubePlayerApi(): Promise<YouTubePlayerApi> {
   });
 }
 
-export function VideoScreen({ youtubeId, title, audioOverrideEnabled = false, queue = [] }: { youtubeId: string; title: string; audioOverrideEnabled?: boolean; queue?: {youtubeId:string;title:string}[] }) {
+export function VideoScreen({ youtubeId, title, audioOverrideEnabled = false, queue }: { youtubeId: string; title: string; audioOverrideEnabled?: boolean; queue?: {youtubeId:string;title:string}[] }) {
   const me = useClinic((s) => s.me());
   const consent = useClinic((s) => s.youtubeConsent);
   const setFlag = useClinic((s) => s.setFlag);
@@ -770,6 +770,7 @@ export function VideoScreen({ youtubeId, title, audioOverrideEnabled = false, qu
     let watchSessionId: string | null = null;
     let sessionStarting = false;
     let activeVideoId = youtubeId;
+    setPlayerTitle(title);
     const sendProgress = (ended = false, isPlaying = true) => {
       if (!player || !watchSessionId || !supabase) return;
       const duration = Math.floor(player.getDuration());
@@ -813,8 +814,8 @@ export function VideoScreen({ youtubeId, title, audioOverrideEnabled = false, qu
             if (watchTimer !== null) { window.clearInterval(watchTimer); watchTimer = null; }
             if (event.data === api.PlayerState.ENDED) {
               sendProgress(true, false);
-              const currentIndex=queue.findIndex(item=>item.youtubeId===activeVideoId);
-              const next=currentIndex>=0?queue[currentIndex+1]:undefined;
+              const currentIndex=queue?.findIndex(item=>item.youtubeId===activeVideoId)??-1;
+              const next=currentIndex>=0?queue?.[currentIndex+1]:undefined;
               if(next&&player){
                 window.setTimeout(()=>{
                   if(!active)return;
