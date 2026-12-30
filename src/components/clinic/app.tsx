@@ -387,6 +387,25 @@ function ResearchVideoLockOverlay({ lock, onEnded }: { lock: ResearchVideoLock; 
 function Screens() {
   const active = useClinic((s) => s.activeTab);
   const stacks = useClinic((s) => s.stacks);
+  const lessonHold = useClinic((s) => s.lessonHold);
+  const closeLessonPlayer = useClinic((s) => s.closeLessonPlayer);
+  const screen = stacks[active][stacks[active].length - 1] ?? { name: "home" as const };
+  return <>
+    <ScreenContent />
+    {lessonHold ? <VideoScreen
+      youtubeId={lessonHold.screen.youtubeId}
+      title={lessonHold.screen.title}
+      audioOverrideEnabled={lessonHold.screen.audioOverrideEnabled}
+      queue={lessonHold.screen.queue}
+      minimized={screen.name !== "video"}
+      onClose={closeLessonPlayer}
+    /> : null}
+  </>;
+}
+
+function ScreenContent() {
+  const active = useClinic((s) => s.activeTab);
+  const stacks = useClinic((s) => s.stacks);
   const screen = stacks[active][stacks[active].length - 1] ?? { name: "home" as const };
 
   switch (screen.name) {
@@ -407,7 +426,7 @@ function Screens() {
     case "review":
       return <ReviewScreen sessionId={screen.sessionId} />;
     case "video":
-      return <VideoScreen youtubeId={screen.youtubeId} title={screen.title} audioOverrideEnabled={screen.audioOverrideEnabled} queue={screen.queue} />;
+      return null;
     case "competitions":
       return <CompeteHome />;
     case "comp":
