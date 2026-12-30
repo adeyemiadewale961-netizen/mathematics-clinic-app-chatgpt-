@@ -79,8 +79,15 @@ Deno.serve(async(req:Request)=>{
  if(action==="admin_review"){
   const id=clean(body.report_id,64),status=clean(body.review_status,30);
   if(!/^[0-9a-f-]{36}$/i.test(id)||!["reviewed","false_positive","action_required","closed"].includes(status))return json({error:"Invalid review outcome."},400);
+  const {data:existing,error:existingError}=await admin.from("mc_video_safety_reports").select("id,source_kind,source_id").eq("id",id).maybeSingle();
+  if(existingError||!existing)return json({error:"Safety report could not be found."},404);
   const {data,error}=await admin.from("mc_video_safety_reports").update({review_status:status,review_note:clean(body.review_note,1000),reviewed_by:auth.user.id,reviewed_at:new Date().toISOString()}).eq("id",id).select("id,review_status,review_note,reviewed_at").maybeSingle();
-  if(error||!data)return json({error:"Report review could not be saved."},503);return json({ok:true,report:data});
+  if(error||!data)return json({error:"Report review could not be saved."},503);
+  if(status==="false_positive"&&["lesson_upload","counseling_upload"].includes(String(existing.source_kind))){
+   const {error:releaseError}=await admin.from("mc_lesson_video_upload_jobs").update({status:"queued",video_safety_status:"passed",video_safety_scanned_at:new Date().toISOString(),last_error:null,updated_at:new Date().toISOString()}).eq("id",existing.source_id).eq("video_safety_status","blocked");
+   if(releaseError)return json({error:"The report was reviewed, but the blocked upload could not be released. Please retry the Director review action."},503);
+  }
+  return json({ok:true,report:data});
  }
  return json({error:"Unknown video safety action."},400);
 });
