@@ -21,6 +21,17 @@ export async function loadClinicLiveBroadcast(audience: ClinicLiveAudience): Pro
   return data as ClinicLiveBroadcast | null;
 }
 
+export async function loadVisibleClinicLiveBroadcast(audience: ClinicLiveAudience): Promise<ClinicLiveBroadcast | null> {
+  if (audience === "all") return loadClinicLiveBroadcast("all");
+  const [specific, general] = await Promise.all([
+    loadClinicLiveBroadcast(audience),
+    loadClinicLiveBroadcast("all"),
+  ]);
+  if (specific?.is_live && specific.youtube_video_id) return specific;
+  if (general?.is_live && general.youtube_video_id) return general;
+  return specific ?? general;
+}
+
 export async function loadClinicLiveBroadcasts(): Promise<ClinicLiveBroadcast[]> {
   if (!supabase) return [];
   const { data, error } = await supabase.from("mc_chat_live_broadcast").select(columns);
