@@ -145,6 +145,7 @@ export function LiveScreen() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const director = String(me?.role) === "director";
+  const connected = useClinicLiveConnection(audience);
 
   useEffect(() => {
     let active = true;
@@ -181,7 +182,7 @@ export function LiveScreen() {
     finally { setBusy(false); }
   };
 
-  if (!director) return <div className="space-y-3"><PhoneLiveViewer /></div>;
+  if (!director) return <div className="space-y-3"><ClinicLiveViewer audience={clinicAudienceForRole(me?.role)} /><PhoneLiveViewer /></div>;
 
   return (
     <div className="space-y-3">
@@ -193,11 +194,12 @@ export function LiveScreen() {
           <option value="student">Students</option>
           <option value="parent">Parents</option>
           <option value="teacher">Teachers</option>
+          <option value="all">All Mathematics Clinic accounts</option>
         </select>
         <p className="mt-2 text-xs text-muted">Only members of the selected audience will see and join this live meeting.</p>
       </Card>
       {broadcast?.is_live && broadcast.youtube_video_id ? (
-        <Card><p className="font-bold text-clinic">LIVE NOW · {audience}</p><p className="mt-1 text-sm">{broadcast.title}</p><iframe className="mt-3 aspect-video w-full rounded-2xl" title="Live meeting" src={`https://www.youtube-nocookie.com/embed/${broadcast.youtube_video_id}?autoplay=1&mute=1&playsinline=1`} allow="autoplay; encrypted-media; picture-in-picture" allowFullScreen /></Card>
+        <div className={"overflow-hidden rounded-2xl border-4 " + (connected ? "border-green-500" : "border-red-500") + " bg-card"}><div className="flex items-center justify-between gap-2 px-3 py-2"><p className="font-bold text-clinic">LIVE NOW · {audience}</p><span className={"rounded-full px-2 py-1 text-[10px] font-black text-white " + (connected ? "bg-green-600" : "bg-red-600")}>{connected ? "CONNECTED" : "NO DATA CONNECTION"}</span></div><p className="font-bold text-clinic">LIVE NOW · {audience}</p><p className="mt-1 text-sm">{broadcast.title}</p><iframe className="mt-3 aspect-video w-full rounded-2xl" title="Live meeting" src={`https://www.youtube-nocookie.com/embed/${broadcast.youtube_video_id}?autoplay=1&mute=1&playsinline=1`} allow="autoplay; encrypted-media; picture-in-picture" allowFullScreen /></div>
       ) : (
         <Card><p className="font-semibold">No {audience} live meeting now.</p>{broadcast?.scheduled_at ? <p className="mt-1 text-sm text-muted">Next meeting: {new Date(broadcast.scheduled_at).toLocaleString([], { weekday: "long", hour: "numeric", minute: "2-digit" })}</p> : null}</Card>
       )}
@@ -346,6 +348,7 @@ function HomeDashboard() {
           <button type="button" className="text-[11px] font-semibold text-muted underline underline-offset-2" onClick={() => { void navigator.clipboard?.writeText(compactId(me.id)); }}>Copy number</button>
         </div>
       </div>
+      <ClinicLiveBanner audience={clinicAudienceForRole(me.role)} />
       {recallTarget ? (
         <div className="rounded-2xl border border-clinic/40 bg-card px-4 py-3" onTouchStart={(event) => { recallTouchStart.current = event.touches[0]?.clientX ?? null; }} onTouchEnd={(event) => { const start = recallTouchStart.current; const end = event.changedTouches[0]?.clientX; if (start !== null && end !== undefined && Math.abs(end - start) > 65) dismissRecall(); recallTouchStart.current = null; }}>
           <div className="flex items-center justify-between gap-3">
