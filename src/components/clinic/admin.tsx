@@ -1261,7 +1261,7 @@ export function AdminScreen() {
         <Btn className="mt-3 w-full" onClick={() => window.location.assign("https://mqykebttvxfwrtcyfpdf.supabase.co/functions/v1/google-drive-oauth")}>Connect Google Drive</Btn>
       </Card></div> : null}
       {directorAccess ? <div hidden={!deskSectionOpen || deskSection !== "live"} className="space-y-4"><LiveBroadcastControl /><PhoneLiveStudio isDirector /></div> : null}
-      {["admin","lead_admin","manager"].includes(me.role) ? <div hidden={!deskSectionOpen || deskSection !== "examination"}><AssignedExamPublicationDesk /></div> : null}
+      {["admin","lead_admin","manager"].includes(me.role) ? <div hidden={!deskSectionOpen || deskSection !== "examination"}><AssignedExamPublicationDesk isGlobalDirector={directorAccess} /></div> : null}
       {directorAccess || ["lead","admin","lead_admin"].includes(me.role) ? <div hidden={!deskSectionOpen || deskSection !== "advice"}><StudentAdviceAdmin /></div> : null}
       <div hidden={!deskSectionOpen || deskSection !== "media"}>{lead ? <DriveMediaReview /> : null}</div>
 
