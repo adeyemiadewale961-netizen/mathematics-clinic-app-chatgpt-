@@ -2725,6 +2725,7 @@ export function AssocScreen({ id }: { id: string }) {
       if (message.voice_path.includes("/drive:")) await deleteClinicChatVoice(message.voice_path);
       else await supabase.storage.from("mc-chat-voice").remove([message.voice_path]);
     }
+    if(forEveryone){const files=chatAttachments[message.id]??[];if(files.length)await supabase.storage.from("mc-quick-share").remove(files.map(file=>file.storage_path));}
     setSelectedMessageId(null); await refresh();
   };
 
@@ -2798,7 +2799,7 @@ export function AssocScreen({ id }: { id: string }) {
   const deleteSelectedMessages = async () => {
     if (!supabase || !selectedMessageIds.length) return;
     const selected = messages.filter((item) => selectedMessageIds.includes(item.id));
-    const textOnly = selected.filter((item) => !item.voice_path);
+    const textOnly = selected.filter((item) => !item.voice_path && !(chatAttachments[item.id]?.length));
     if (!textOnly.length) { setError("Multi-select deletion is currently limited to text-only messages. Use the individual message menu for voice notes."); return; }
     for (const message of textOnly) {
       const forEveryone = message.sender_user_id === userId || Boolean(roomSettings?.can_manage);
@@ -2807,7 +2808,7 @@ export function AssocScreen({ id }: { id: string }) {
     }
     const skipped = selected.length - textOnly.length;
     leaveMultiSelect(); await refresh();
-    if (skipped) setError(skipped + " voice note(s) were kept; use their individual menu to delete safely.");
+    if (skipped) setError(skipped + " message(s) with voice notes or files were kept; use their individual menu to delete safely.");
   };
   const shareSelectedMessages = async () => {
     const selected = messages.filter((item) => selectedMessageIds.includes(item.id));
