@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { Mic, MicOff, Phone, PhoneOff, Circle, Download, ShieldAlert, RefreshCw, Send, MessageCircle, Radio, Video, CalendarDays, Trash2, Check, CheckCheck, ArrowLeft, XCircle } from "lucide-react";
+import { Mic, MicOff, Phone, PhoneOff, Circle, Download, ShieldAlert, RefreshCw, Send, MessageCircle, Radio, Video, CalendarDays, Trash2, Check, CheckCheck, ArrowLeft, XCircle, Paperclip } from "lucide-react";
 import { Area, Btn, Card, Field, Shown, useSensitive } from "@/components/clinic/chrome";
 import { audioContext, playNotification } from "@/lib/clinic/audio";
 import { P2PRoom, type PeerInfo } from "@/lib/multiplayer/p2p";
@@ -2390,6 +2390,7 @@ type AssociationMessage = {
   highlighted?: boolean;
   read_receipts?: { readers: { user_id: string; name: string; read_at: string }[]; recipient_count: number };
 };
+type ChatAttachment = { id:string; message_id:string; room_id:string; sender_user_id:string; storage_path:string; file_name:string; mime_type:string; size_bytes:number; signedUrl?:string };
 
 export function AssocScreen({ id }: { id: string }) {
   const me = useClinic((s) => s.me());
@@ -2405,6 +2406,9 @@ export function AssocScreen({ id }: { id: string }) {
   const [userId, setUserId] = useState("");
   const [text, setText] = useState("");
   const [voiceClip, setVoiceClip] = useState<{ data: string; seconds: number } | null>(null);
+  const [fileDrafts,setFileDrafts]=useState<File[]>([]);
+  const [chatAttachments,setChatAttachments]=useState<Record<string,ChatAttachment[]>>({});
+  const filePicker=useRef<HTMLInputElement|null>(null);
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
   const [sendFailed, setSendFailed] = useState(false);
@@ -2471,6 +2475,7 @@ export function AssocScreen({ id }: { id: string }) {
     const rows = (Array.isArray(data) ? data : []) as AssociationMessage[];
     // Voice notes remain unloaded until a member chooses to listen or download them.
     setMessages(rows);
+    if(rows.length){const attachmentResult=await client.from("mc_chat_attachments").select("id,message_id,room_id,sender_user_id,storage_path,file_name,mime_type,size_bytes").eq("room_id",roomId).in("message_id",rows.map(row=>row.id));if(!attachmentResult.error){const grouped:Record<string,ChatAttachment[]>={};const items=(attachmentResult.data??[]) as ChatAttachment[];const signed=items.length?await client.storage.from("mc-quick-share").createSignedUrls(items.map(item=>item.storage_path),3600):{data:[]};items.forEach((item,index)=>{const next={...item,signedUrl:signed.data?.[index]?.signedUrl};(grouped[item.message_id]??=[]).push(next);});setChatAttachments(grouped);}}else setChatAttachments({});
     await client.rpc("mc_mark_chat_room_read", { p_room_id: roomId });
     const receiptResult = await client.rpc("mc_get_chat_message_receipts", { p_room_id: roomId });
     if (!receiptResult.error) setReceiptRows(Array.isArray(receiptResult.data) ? receiptResult.data as typeof receiptRows : []);
