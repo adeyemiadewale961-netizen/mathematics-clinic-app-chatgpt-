@@ -20,9 +20,17 @@ Deno.serve(async(req:Request)=>{
   const allowed=["live_tutorial","live_lesson","live_counseling","recorded_tutorial","lesson_upload","counseling_upload","phone_studio","advert_video","other_app_video"];
   if(!allowed.includes(kind)||!sourceId)return json({error:"A supported video source and source ID are required."},400);
   const {data:roles}=await admin.from("user_roles").select("role,branch_id").eq("user_id",auth.user.id);
-  const roleNames=(roles??[]).map((r:{role:string})=>r.role);
   const isGlobalStaff=(roles??[]).some((r:{role:string;branch_id?:string|null})=>["director","admin","lead","lead_admin"].includes(r.role)&&r.branch_id==null);
-  if(!isGlobalStaff&&!roleNames.includes("teacher"))return json({error:"Only authorised Clinic staff may submit moderation samples."},403);
+  if(kind==="live_tutorial"){
+   const {data:session,error:sessionError}=await admin.from("mc_teacher_tutorial_sessions")
+    .select("id,teacher_user_id,title,topic,session_status,live_started_at")
+    .eq("id",sourceId).maybeSingle();
+   if(sessionError)return json({error:"The live tutorial session could not be verified."},503);
+   if(!session||session.teacher_user_id!==auth.user.id||session.session_status!=="live"||!session.live_started_at)
+    return json({error:"Only the teacher who owns an active live tutorial may submit its safety samples."},403);
+  }else if(!isGlobalStaff){
+   return json({error:"Only authorised global staff may submit moderation samples for this video source."},403);
+  }
   const image=typeof body.image_base64==="string"?body.image_base64.replace(/^data:image\/[\w.+-]+;base64,/,""):"";
   const audio=typeof body.audio_base64==="string"?body.audio_base64.replace(/^data:audio\/[\w.+-]+;base64,/,""):"";
   const transcript=clean(body.transcript,3000),elapsed=Math.max(0,Math.min(86400000,Number(body.elapsed_ms)||0));
