@@ -740,9 +740,13 @@ export function CounselorScreen() {
           const answered = calls.find((c) => c.status === "answered");
           if (answered && !activeCall) setActiveCall({ id: answered.id, status: "answered", mediaMode: answered.mediaMode ?? "audio" });
         } else {
+          const calls = data.calls ?? [];
+          setIncoming(calls);
+          const answered = calls.find((item) => item.status === "answered");
+          if (answered && !activeCall) setActiveCall({ id: answered.id, status: "answered", mediaMode: answered.mediaMode ?? "audio" });
           const call = data.call ?? null;
           setActiveCall((current) => {
-            if (!call) return null;
+            if (!call) return current?.status === "ringing" ? null : current;
             return current?.id === call.id ? { id: call.id, status: call.status, mediaMode: call.mediaMode ?? current.mediaMode } : { id: call.id, status: call.status, mediaMode: call.mediaMode ?? "audio" };
           });
         }
@@ -774,6 +778,16 @@ export function CounselorScreen() {
         <div className={`mb-1 flex items-center gap-2 text-xs font-bold ${careBroadcast.is_live ? "text-red-600" : "text-clinic"}`}>{careBroadcast.is_live ? "LIVE NOW" : "FEATURED VIDEO"} · {careBroadcast.title}</div>
         <iframe className="aspect-video max-h-[38dvh] w-full rounded-xl bg-black" title={careBroadcast.title} src={`https://www.youtube-nocookie.com/embed/${careBroadcast.youtube_video_id}${careBroadcast.is_live ? "?autoplay=1&mute=1&playsinline=1" : "?playsinline=1"}`} allow="autoplay; encrypted-media; picture-in-picture" allowFullScreen />
       </section> : null}
+      {!careStaff && ringingCalls.length > 0 ? <Card>
+        <h3 className="font-semibold">Incoming Clinic call</h3>
+        {ringingCalls.map((call) => <div key={call.id} className="mt-3 rounded-2xl border border-line p-4">
+          <p className="font-semibold">Incoming {call.mediaMode} call · {call.callerUserId}</p>
+          <div className="mt-3 flex items-center justify-around gap-4">
+            <SwipeCallButton tone="reject" label="Reject call" disabled={busy} action={() => void act("decline",call.id)} />
+            <SwipeCallButton tone="answer" label="Answer call" disabled={busy} action={() => void act("answer",call.id,call.mediaMode)} />
+          </div>
+        </div>)}
+      </Card> : null}
       {careStaff ? (
         <>
         <Card>
