@@ -20,6 +20,7 @@ Deno.serve(async(req:Request)=>{
   const allowed=["live_tutorial","live_lesson","live_counseling","recorded_tutorial","lesson_upload","counseling_upload","phone_studio","advert_video","other_app_video"];
   if(!allowed.includes(kind)||!sourceId)return json({error:"A supported video source and source ID are required."},400);
   const {data:roles}=await admin.from("user_roles").select("role,branch_id").eq("user_id",auth.user.id);
+  let verifiedSessionStartedAt=0;
   const isGlobalStaff=(roles??[]).some((r:{role:string;branch_id?:string|null})=>["director","admin","lead","lead_admin"].includes(r.role)&&r.branch_id==null);
   if(kind==="live_tutorial"){
    const {data:session,error:sessionError}=await admin.from("mc_teacher_tutorial_sessions")
@@ -28,12 +29,14 @@ Deno.serve(async(req:Request)=>{
    if(sessionError)return json({error:"The live tutorial session could not be verified."},503);
    if(!session||session.teacher_user_id!==auth.user.id||session.session_status!=="live"||!session.live_started_at)
     return json({error:"Only the teacher who owns an active live tutorial may submit its safety samples."},403);
+   verifiedSessionStartedAt=Date.parse(session.live_started_at);
   }else if(!isGlobalStaff){
    return json({error:"Only authorised global staff may submit moderation samples for this video source."},403);
   }
   const image=typeof body.image_base64==="string"?body.image_base64.replace(/^data:image\/[\w.+-]+;base64,/,""):"";
   const audio=typeof body.audio_base64==="string"?body.audio_base64.replace(/^data:audio\/[\w.+-]+;base64,/,""):"";
-  const transcript=clean(body.transcript,3000),elapsed=Math.max(0,Math.min(86400000,Number(body.elapsed_ms)||0));
+  const transcript=clean(body.transcript,3000),clientElapsed=Math.max(0,Math.min(86400000,Number(body.elapsed_ms)||0));
+  const elapsed=verifiedSessionStartedAt?Math.max(0,Math.min(86400000,Date.now()-verifiedSessionStartedAt)):clientElapsed;
   if((!image||image.length>1800000)&&(!audio||audio.length>1500000)&&!transcript)return json({error:"Provide a small frame, audio segment or speech transcript."},400);
   const im=clean(body.image_mime_type||"image/jpeg",40),am=clean(body.audio_mime_type||"audio/webm",60).split(";")[0];
   if(image&&!["image/jpeg","image/png","image/webp"].includes(im))return json({error:"Unsupported image format."},400);
@@ -58,7 +61,7 @@ Deno.serve(async(req:Request)=>{
    if(!flagged)return json({ok:true,flagged:false,source_kind:kind,source_id:sourceId,model});
    const cats=["nudity_or_sexual_content","sexual_language","abusive_or_harassing_language","other_safety_concern"];
    const category=cats.includes(String(finding.category))?String(finding.category):"other_safety_concern";
-   const {data:report,error}=await admin.from("mc_video_safety_reports").insert({source_kind:kind,source_id:sourceId,owner_user_id:typeof body.owner_user_id==="string"?body.owner_user_id:null,reported_by_user_id:auth.user.id,title,topic,elapsed_ms:elapsed,occurred_at:new Date().toISOString(),category,confidence:Math.min(1,Math.max(0,confidence)),summary:clean(finding.summary||"Potential video safety concern detected."),transcript_excerpt:clean(finding.transcript_excerpt,500),model_name:model}).select("id,source_kind,source_id,elapsed_ms,occurred_at,category,confidence,summary,review_status").single();
+   const {data:report,error}=await admin.from("mc_video_safety_reports").insert({source_kind:kind,source_id:sourceId,owner_user_id:auth.user.id,reported_by_user_id:auth.user.id,title,topic,elapsed_ms:elapsed,occurred_at:new Date().toISOString(),category,confidence:Math.min(1,Math.max(0,confidence)),summary:clean(finding.summary||"Potential video safety concern detected."),transcript_excerpt:clean(finding.transcript_excerpt,500),model_name:model}).select("id,source_kind,source_id,elapsed_ms,occurred_at,category,confidence,summary,review_status").single();
    if(error)return json({error:"The concern was detected but the Director report could not be saved."},503);
    const {data:directors}=await admin.from("user_roles").select("user_id").in("role",["director","admin","lead","lead_admin"]).is("branch_id",null);
    const recipients=[...new Set((directors??[]).map((r:{user_id:string})=>r.user_id))];
