@@ -1068,7 +1068,7 @@ Deno.serve(async (req: Request) => {
   }
   if (action === "my_advert_videos") {
     const { data: items, error } = await admin.from("mc_drive_media")
-      .select("id,file_name,mime_type,size_bytes,review_status,review_note,created_at")
+      .select("id,file_name,mime_type,size_bytes,review_status,review_note,video_safety_status,video_safety_report_id,created_at")
       .eq("owner_user_id", user.id).eq("media_kind", "advert_video")
       .order("created_at", { ascending: false }).limit(30);
     if (error) return json({ error: "Could not load your submitted videos." }, 500);
@@ -1090,7 +1090,7 @@ Deno.serve(async (req: Request) => {
   }
   if (action === "list") {
     if (!staff) return json({error:"Administrator access required."},403);
-    const {data:items,error}=await admin.from("mc_drive_media").select("id,owner_user_id,media_kind,file_name,mime_type,size_bytes,related_advert_id,review_status,created_at,reviewed_by,reviewed_at,review_note").order("created_at",{ascending:false}).limit(200);
+    const {data:items,error}=await admin.from("mc_drive_media").select("id,owner_user_id,media_kind,file_name,mime_type,size_bytes,related_advert_id,review_status,video_safety_status,video_safety_report_id,created_at,reviewed_by,reviewed_at,review_note").order("created_at",{ascending:false}).limit(200);
     if(error) return json({error:"Could not load media review queue."},500);
     return json({media:items??[]});
   }
@@ -1100,6 +1100,9 @@ Deno.serve(async (req: Request) => {
     const status=String(form.get("review_status")??"");
     const note=String(form.get("review_note")??"").trim().slice(0,1000);
     if(!mediaId || !["approved","rejected"].includes(status)) return json({error:"A valid media ID and review decision are required."},400);
+    const {data:before,error:beforeError}=await admin.from("mc_drive_media").select("id,media_kind,video_safety_status").eq("id",mediaId).maybeSingle();
+    if(beforeError||!before)return json({error:"Media record not found."},404);
+    if(status==="approved"&&before.media_kind==="advert_video"&&before.video_safety_status!=="passed")return json({error:"This advert video cannot be approved until its complete AI safety scan passes. Current scan status: "+String(before.video_safety_status)+"."},409);
     const {data,error}=await admin.from("mc_drive_media").update({review_status:status,reviewed_by:user.id,reviewed_at:new Date().toISOString(),review_note:note||null}).eq("id",mediaId).select("id,review_status,reviewed_by,reviewed_at,review_note").maybeSingle();
     if(error) return json({error:"Could not save media review."},500);
     if(!data) return json({error:"Media record not found."},404);
@@ -1135,7 +1138,7 @@ Deno.serve(async (req: Request) => {
       (audience === "tp" && (role === "teacher" || role === "parent" || staff));
     if (!audienceAllowed) return json({ error: "This advert is not available to your account." }, 403);
     const { data: media } = await admin.from("mc_drive_media")
-      .select("drive_file_id,mime_type,file_name")
+      .select("id,owner_user_id,drive_file_id,mime_type,file_name,size_bytes,video_safety_status")
       .eq("related_advert_id", advertId)
       .eq("media_kind", "advert_video")
       .eq("review_status", "approved")
@@ -1143,6 +1146,20 @@ Deno.serve(async (req: Request) => {
       .limit(1).maybeSingle();
     if (!media) return json({ error: "No approved advert video is available yet." }, 404);
     const token = await driveToken(admin);
+    if(media.video_safety_status!=="passed"){
+      try{
+        const safety=await scanPrivateDriveVideo(admin,token,{fileId:media.drive_file_id,mimeType:media.mime_type,size:Number(media.size_bytes),sourceId:media.id,ownerId:media.owner_user_id,title:"Approved advert · "+media.file_name,topic:"Advert playback",sourceKind:"advert_video"});
+        if(safety.flagged){
+          await admin.from("mc_drive_media").update({review_status:"rejected",video_safety_status:"blocked",video_safety_report_id:safety.reportId,review_note:"AI safety review blocked this video before playback."}).eq("id",media.id);
+          return json({error:"This advert video was blocked by its AI safety scan. The Global Director has been notified."},409);
+        }
+        const {error:safetyUpdateError}=await admin.from("mc_drive_media").update({video_safety_status:"passed",video_safety_scanned_at:new Date().toISOString()}).eq("id",media.id);
+        if(safetyUpdateError)throw safetyUpdateError;
+      }catch(scanError){
+        await admin.from("mc_drive_media").update({video_safety_status:"failed"}).eq("id",media.id);
+        return json({error:(scanError instanceof Error?scanError.message:"Advert safety scan failed.")+" Playback remains blocked until scanning succeeds."},503);
+      }
+    }
     const response = await fetch(`https://www.googleapis.com/drive/v3/files/${media.drive_file_id}?alt=media`, {
       headers: { Authorization: `Bearer ${token}` },
     });
