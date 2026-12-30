@@ -5,6 +5,7 @@ import { useClinic } from "@/lib/clinic/store";
 import { supabase } from "@/lib/auth/supabase-client";
 import { AdviceRequestMenu } from "@/components/clinic/student-advice";
 import { StudentAccountCreator } from "@/components/clinic/student-account-creator";
+import { TeacherDemoSubmission } from "@/components/clinic/teacher-demo-verification";
 
 type LinkRequest = { id: string; other_name: string; other_clinic_id: string; can_accept: boolean; created_at: string };
 type Member = { id: string; clinic_id: string; full_name: string; academic_level: number | null; linked_at: string };
@@ -89,6 +90,7 @@ export function TeacherHub() {
 
   return <div className="space-y-3">
     <AdviceRequestMenu />
+    {teacher ? <TeacherDemoSubmission/> : null}
     <div className="flex items-center gap-2"><Users className="size-6 text-clinic"/><div><h2 className="font-display text-3xl text-navy">{teacher ? "Students / Mentees" : "Teachers / Mentors"}</h2><p className="text-xs text-muted">{teacher ? "Connect with students who have confirmed you as their mentor." : "Connect with teachers who can guide and support your learning."}</p></div></div>{teacher?<StudentAccountCreator/>:null}
     {teacher && capacityInfo ? <Card>
       <div className="flex items-center justify-between gap-2"><p className="font-semibold">Teacher Rank {capacityInfo.rank}</p><span className="text-sm font-bold">{capacityInfo.active_mentees} / {capacityInfo.capacity}</span></div>
