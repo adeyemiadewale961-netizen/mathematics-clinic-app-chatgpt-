@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { Mic, MicOff, Phone, PhoneOff, Circle, Download, ShieldAlert, RefreshCw, Send, MessageCircle, Radio, Video, CalendarDays, Trash2, Check, CheckCheck, ArrowLeft, XCircle } from "lucide-react";
+import { Mic, MicOff, Phone, PhoneOff, Circle, Download, ShieldAlert, RefreshCw, Send, MessageCircle, Radio, Video, VideoOff, CalendarDays, Trash2, Check, CheckCheck, ArrowLeft, XCircle } from "lucide-react";
 import { Area, Btn, Card, Field, Shown, useSensitive } from "@/components/clinic/chrome";
 import { audioContext, playNotification } from "@/lib/clinic/audio";
 import { P2PRoom, type PeerInfo } from "@/lib/multiplayer/p2p";
@@ -324,6 +324,8 @@ export function CallScreen({ id = "class", requestId, autoJoin = false }: { id?:
   const me = useClinic((s) => s.me());
   const [level, setLevel] = useState(0);
   const [muted, setMuted] = useState(false);
+  const [mediaMode, setMediaMode] = useState<"audio" | "video">("audio");
+  const [elapsed, setElapsed] = useState(0);
   const [joined, setJoined] = useState(false);
   const [connecting, setConnecting] = useState(false);
   const [error, setError] = useState("");
@@ -381,6 +383,12 @@ export function CallScreen({ id = "class", requestId, autoJoin = false }: { id?:
     return () => window.clearInterval(timer);
   }, [recording]);
 
+  useEffect(() => {
+    if (!joined) return;
+    const timer = window.setInterval(() => setElapsed((value) => value + 1), 1000);
+    return () => window.clearInterval(timer);
+  }, [joined]);
+
   const leave = () => {
     stopRecording();
     if (animation.current !== null) cancelAnimationFrame(animation.current);
@@ -395,6 +403,7 @@ export function CallScreen({ id = "class", requestId, autoJoin = false }: { id?:
     setConnecting(false);
     setLevel(0);
     setMuted(false);
+    setElapsed(0);
   };
 
   useEffect(() => () => {
@@ -410,7 +419,7 @@ export function CallScreen({ id = "class", requestId, autoJoin = false }: { id?:
     setConnecting(true);
     try {
       if (!navigator.mediaDevices?.getUserMedia) throw new Error("This device or browser does not support microphone calls.");
-      const media = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false });
+      const media = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: mediaMode === "video" ? { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } } : false });
       stream.current = media;
       if (!supabase) throw new Error("Please sign in again to make a call.");
       const { data: authData, error: authError } = await supabase.auth.getUser();
@@ -462,8 +471,9 @@ export function CallScreen({ id = "class", requestId, autoJoin = false }: { id?:
 
   return (
     <Card>
-      <h2 className="font-display text-3xl text-navy">{requestId ? "Private Customer Care call" : "Audio class"}</h2>
-      <p className="mt-1 text-sm text-muted">{requestId ? "This is a private internet audio call between the assigned learner and Customer Care staff. It uses mobile data or Wi-Fi, not normal airtime." : "Join the live audio room to speak with other signed-in participants. Allow microphone access when prompted."}</p>
+      <h2 className="font-display text-3xl text-navy">{requestId ? `Private Customer Care ${mediaMode} call` : `Clinic ${mediaMode} call`}</h2>
+      <p className="mt-1 text-sm text-muted">{requestId ? "A private internet call between the assigned learner and Customer Care staff. Call media travels directly between devices when the networks allow it." : "Join the Mathematics Clinic peer-to-peer calling room. Allow microphone and, for video, camera access."}</p>
+      {!joined ? <div className="mt-3 flex gap-2"><Btn tone={mediaMode === "audio" ? "clinic" : "ghost"} onClick={() => setMediaMode("audio")}><Mic className="mr-1 inline size-4"/>Audio</Btn><Btn tone={mediaMode === "video" ? "clinic" : "ghost"} onClick={() => setMediaMode("video")}><Video className="mr-1 inline size-4"/>Video</Btn></div> : null}
       <div className="mt-4 h-2 overflow-hidden rounded-full bg-mist" aria-label="Microphone level">
         <div className="h-full bg-clinic transition-[width]" style={{ width: `${muted ? 0 : Math.min(100, level)}%` }} />
       </div>
@@ -488,16 +498,23 @@ export function CallScreen({ id = "class", requestId, autoJoin = false }: { id?:
       {error ? <p role="alert" className="mt-3 text-sm text-miss">{error}</p> : null}
       {joined ? <div className="mt-4 rounded-2xl bg-mist p-3">
         <p className="text-sm font-semibold">{peers.length + 1} participant{peers.length === 0 ? "" : "s"} in this call</p>
-        <p className="mt-1 text-xs text-muted">You · {muted ? "Microphone muted" : "Microphone on"}</p>
+        <p className="mt-1 text-xs text-muted">Connected · {String(Math.floor(elapsed / 3600)).padStart(2,"0")}:{String(Math.floor(elapsed % 3600 / 60)).padStart(2,"0")}:{String(elapsed % 60).padStart(2,"0")} · {muted ? "Microphone muted" : "Microphone on"}</p>
+        {mediaMode === "video" && stream.current ? <video autoPlay muted playsInline ref={(node) => { if (node && stream.current) node.srcObject = stream.current; }} className="mt-3 aspect-video w-full rounded-xl bg-black object-cover"/> : null}
         {peers.map((peer) => <div key={peer.id} className="mt-2 flex items-center justify-between text-sm">
           <span>{peer.name}</span>
           <span className="text-xs text-muted">{peer.connectionState === "connected" ? "Connected" : peer.connectionState}</span>
         </div>)}
-        {Object.entries(remoteStreams).map(([id, remote]) => <RemoteCallAudio key={id} stream={remote} />)}
+        {Object.entries(remoteStreams).map(([id, remote]) => mediaMode === "video" ? <RemoteCallVideo key={id} stream={remote} label={peers.find((peer) => peer.id === id)?.name || "Participant"}/> : <RemoteCallAudio key={id} stream={remote} />)}
         {peers.length === 0 ? <p className="mt-2 text-xs text-muted">Waiting for another participant to join…</p> : null}
       </div> : null}
     </Card>
   );
+}
+
+function RemoteCallVideo({ stream, label }: { stream: MediaStream; label: string }) {
+  const video = useRef<HTMLVideoElement | null>(null);
+  useEffect(() => { if (video.current) { video.current.srcObject = stream; void video.current.play().catch(() => undefined); } }, [stream]);
+  return <div className="mt-3 overflow-hidden rounded-xl bg-black"><video ref={video} autoPlay playsInline className="aspect-video w-full object-cover"/><p className="bg-slate-900 px-3 py-2 text-xs font-semibold text-white">{label}</p></div>;
 }
 
 function SwipeCallButton({ action, label, tone, disabled = false }: { action: () => void; label: string; tone: "answer" | "reject"; disabled?: boolean }) {
