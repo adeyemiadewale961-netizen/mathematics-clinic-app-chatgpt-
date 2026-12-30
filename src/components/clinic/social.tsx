@@ -411,7 +411,8 @@ export function CallScreen({ id = "class", requestId, autoJoin = false, initialM
     if (recorder.current && recorder.current.state !== "inactive") recorder.current.stop();
     room.current?.close();
     stream.current?.getTracks().forEach((track) => track.stop());
-  }, []);
+    if (requestId && supabase) void supabase.functions.invoke("care-live", { body: { op: "end", id: requestId } }).catch(() => undefined);
+  }, [requestId]);
 
   const join = async () => {
     if (!me || connecting || joined) return;
