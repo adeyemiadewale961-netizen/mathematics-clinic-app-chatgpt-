@@ -26,6 +26,7 @@ import {
   Flag,
   Forward,
   HeartHandshake,
+  Heart,
   Home,
   Lock,
   LogOut,
@@ -199,6 +200,7 @@ export function Charge({
 const ICONS: Record<TabId, typeof Home> = {
   home: Home,
   lessons: BookOpen,
+  favourites: Heart,
   progress: BarChart3,
   more: LayoutGrid,
   difficult: ClipboardCheck,
