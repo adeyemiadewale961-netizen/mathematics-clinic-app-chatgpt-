@@ -1218,7 +1218,30 @@ function LessonUnitsPanel({topicId,topicTitle,parentTopicTitle,selectedLevel,can
         <div className="flex flex-wrap gap-2">
           <Btn tone="ghost" onClick={()=>void toggleFullscreen()}>Full screen</Btn>
           <Btn tone="ghost" onClick={()=>void shareLesson()}>Share lesson</Btn>
-          {selectedId?<Btn onClick={()=>{const available=units.filter(unit=>(canEdit||unit.is_published)&&Boolean(unit.youtube_video_id));const start=available.findIndex(unit=>unit.id===selected.id);const sequence=available.slice(Math.max(0,start)).map(unit=>({youtubeId:unit.youtube_video_id!,title:unit.title}));push({name:"video",youtubeId:selectedId,title:selected.title,queue:sequence});}}>Play lessons in order</Btn>:null}
+          {selectedId?<Btn onClick={()=>void (async()=>{try{
+            if(!supabase)throw new Error("The lesson sequence service is unavailable.");
+            const [topicResult,unitResult,levelResult]=await Promise.all([
+              supabase.from("mc_lesson_topics").select("id,parent_topic_id,sort_order,is_published").eq("is_published",true).order("sort_order"),
+              supabase.from("mc_lesson_units").select("id,topic_id,title,youtube_video_id,sort_order,lesson_number,unit_type,is_published,audience_roles,academic_levels").eq("is_published",true),
+              supabase.from("mc_lesson_topic_levels").select("topic_id,academic_level").eq("academic_level",selectedLevel)
+            ]);
+            if(topicResult.error)throw topicResult.error;if(unitResult.error)throw unitResult.error;if(levelResult.error)throw levelResult.error;
+            const topicRows=(topicResult.data||[]) as Array<{id:string;parent_topic_id:string|null;sort_order:number;is_published:boolean}>;
+            const eligibleTopicIds=new Set((levelResult.data||[]).map((row:{topic_id:string})=>row.topic_id));
+            const childrenByParent=new Map<string|null,typeof topicRows>();
+            for(const topic of topicRows){const key=topic.parent_topic_id||null;childrenByParent.set(key,[...(childrenByParent.get(key)||[]),topic]);}
+            const orderedTopicIds:string[]=[];
+            const visit=(parent:string|null)=>{for(const child of childrenByParent.get(parent)||[]){orderedTopicIds.push(child.id);visit(child.id);}};
+            visit(null);
+            const role=me?.role==="lead"?"director":String(me?.role||"student");
+            const orderedUnits=(unitResult.data||[]) as Array<{id:string;topic_id:string;title:string;youtube_video_id:string|null;sort_order:number;lesson_number:number|null;unit_type:string;is_published:boolean;audience_roles:string[]|null;academic_levels:number[]|null}>;
+            const sequence=orderedTopicIds.filter(id=>canEdit||eligibleTopicIds.has(id)).flatMap(id=>orderedUnits.filter(unit=>unit.topic_id===id&&(canEdit||((unit.audience_roles||["student","parent","teacher"]).includes(role)&&(unit.academic_levels||[1,2,3]).includes(selectedLevel)))).sort((a,b)=>a.sort_order-b.sort_order||(a.lesson_number||0)-(b.lesson_number||0))).filter(unit=>Boolean(unit.youtube_video_id));
+            const start=sequence.findIndex(unit=>unit.id===selected.id);
+            const nextUnits=start>=0?sequence.slice(start):units.filter(unit=>(canEdit||unit.is_published)&&Boolean(unit.youtube_video_id)).map(unit=>({id:unit.id,title:unit.title,youtube_video_id:unit.youtube_video_id}));
+            const queue=nextUnits.map(unit=>({youtubeId:unit.youtube_video_id!,title:unit.title}));
+            if(!queue.length)throw new Error("There are no published videos in this learning sequence yet.");
+            push({name:"video",youtubeId:selectedId,title:selected.title,queue});
+          }catch(e){setError(e instanceof Error?e.message:"The lesson sequence could not be prepared.");}})()}>Play lessons in order</Btn>:null}
           {selectedId&&me?<Btn tone="ghost" onClick={()=>void (async()=>{try{const {data:auth}=await supabase!.auth.getUser();if(!auth.user)throw new Error("Please sign in again.");const {error}=await supabase!.from("mc_lesson_video_favourites").upsert({user_id:auth.user.id,youtube_video_id:selectedId,title:selected.title,content_type:selected.content_kind||"lesson",source_url:"https://www.youtube.com/watch?v="+selectedId,topic_id:topicId,subtopic_title:topicTitle},{onConflict:"user_id,youtube_video_id"});if(error)throw error;setMessage("Added to your Favourites.");}catch(e){setError(e instanceof Error?e.message:"Could not save this favourite.");}})()}>♡ Add to Favourites</Btn>:null}
         </div>
         {selected.caption?<div className="rounded-xl border border-line bg-card p-3"><p className="text-[10px] font-bold uppercase tracking-wide text-muted">{selected.content_kind==="classwork"?"Classwork caption":"Lesson caption"}</p><p className="mt-1 whitespace-pre-wrap text-sm">{selected.caption}</p></div>:null}
