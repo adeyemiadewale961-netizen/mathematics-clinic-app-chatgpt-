@@ -148,6 +148,25 @@ Deno.serve(async (req: Request) => {
     ["director","admin","lead","lead_admin","manager"].includes(r.role) && r.branch_id == null)
     || ["director","admin","lead","lead_admin","manager"].includes(String(linkedAccount?.account_role ?? "").toLowerCase());
 
+  if(action==="release_tutorial_recording_after_safety_review"){
+    const {data:director}=await admin.from("user_roles").select("id").eq("user_id",user.id).eq("role","director").is("branch_id",null).maybeSingle();
+    if(!director)return json({error:"Only the Global Director can release a reviewed tutorial recording."},403);
+    const reportId=String(form.get("report_id")??"").trim();
+    const {data:report,error:reportError}=await admin.from("mc_video_safety_reports").select("id,source_kind,source_id,review_status").eq("id",reportId).maybeSingle();
+    if(reportError||!report||report.source_kind!=="recorded_tutorial"||report.review_status!=="false_positive")return json({error:"Only a recorded-tutorial report already marked false positive by the Global Director can be released."},409);
+    const {data:upload,error:uploadError}=await admin.from("mc_teacher_tutorial_recording_uploads").select("id,session_id,teacher_user_id,drive_file_id,status,video_safety_status").eq("session_id",report.source_id).maybeSingle();
+    if(uploadError||!upload||!upload.drive_file_id||upload.video_safety_status!=="blocked")return json({error:"The blocked tutorial recording could not be verified for release."},404);
+    const token=await driveToken(admin);
+    const permission=await fetch("https://www.googleapis.com/drive/v3/files/"+encodeURIComponent(upload.drive_file_id)+"/permissions",{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},body:JSON.stringify({type:"anyone",role:"reader"})});
+    if(!permission.ok&&permission.status!==409)return json({error:"The video was reviewed, but Google Drive could not enable class-link viewing. It remains private."},502);
+    const now=new Date().toISOString();
+    const {error:updateError}=await admin.from("mc_teacher_tutorial_recording_uploads").update({status:"stored",video_safety_status:"passed",video_safety_scanned_at:now}).eq("id",upload.id).eq("video_safety_status","blocked");
+    if(updateError)return json({error:"Google Drive permission was enabled, but the recording clearance record could not be saved. Contact support before sharing the link."},503);
+    const {error:sessionError}=await admin.from("mc_teacher_tutorial_sessions").update({recording_drive_file_id:upload.drive_file_id,recording_status:"stored",session_status:"completed",live_ended_at:now,updated_at:now}).eq("id",upload.session_id).eq("teacher_user_id",upload.teacher_user_id);
+    if(sessionError)return json({error:"The recording was cleared, but its class link could not be updated. Contact support before sharing the link."},503);
+    return json({ok:true,released:true,session_id:upload.session_id});
+  }
+
   // Keep global administrators informed about every Learning Video upload result.
   // Notification failures are logged but never conceal the original upload result.
   async function notifyMediaAdmins(title: string, message: string, severity: "success" | "critical", mediaId?: string) {
