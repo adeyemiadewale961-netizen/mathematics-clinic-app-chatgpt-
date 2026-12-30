@@ -2166,32 +2166,62 @@ export function NotificationDetailScreen({ id, source = "announcement" }: { id: 
 }
 
 export function DirectoryScreen() {
+  const me = useClinic((s) => s.me());
   const [query, setQuery] = useState("");
   const [clinicContacts, setClinicContacts] = useState<ClinicDirectoryContact[]>([]);
   const [contactsState, setContactsState] = useState<"loading" | "ready" | "error">("loading");
   const [contactsError, setContactsError] = useState("");
   const [selectedContact, setSelectedContact] = useState<string | null>(null);
+  const [activeCall, setActiveCall] = useState<{id:string;mediaMode:"audio"|"video"}|null>(null);
+  const [callBusy, setCallBusy] = useState(false);
+  const [callError, setCallError] = useState("");
+  const staffRoles = ["director","admin","lead","lead_admin","manager"];
+  const canCallManagement = staffRoles.includes(me?.role ?? "");
   useEffect(() => {
     let active = true;
     void getClinicDirectory().then((result) => {
       if (!active) return;
-      if (result.ok) {
-        setClinicContacts(result.contacts);
-        setContactsState("ready");
-      } else {
-        setContactsError(result.error);
-        setContactsState("error");
-      }
+      if (result.ok) { setClinicContacts(result.contacts); setContactsState("ready"); }
+      else { setContactsError(result.error); setContactsState("error"); }
     });
     return () => { active = false; };
   }, []);
+  useEffect(() => {
+    if (!activeCall || !supabase) return;
+    let active = true;
+    const poll = async () => {
+      const { data, error } = await supabase!.functions.invoke("care-live", { method: "GET" });
+      if (!active || error || !data) return;
+      const current = data as {call?:{id:string;status:string}|null};
+      if (!current.call || current.call.id !== activeCall.id) setActiveCall(null);
+    };
+    const timer = window.setInterval(() => void poll(), 2000);
+    void poll();
+    return () => { active = false; window.clearInterval(timer); };
+  }, [activeCall?.id]);
+  const startDirectCall = async (contact: ClinicDirectoryContact, mediaMode: "audio"|"video") => {
+    if (!contact.user_id || !supabase) { setCallError("This account is not linked to a secure call identity yet."); return; }
+    setCallBusy(true); setCallError("");
+    try {
+      const { data, error } = await supabase.functions.invoke("care-live", { body: { op:"dial", callee_user_id:contact.user_id, media_mode:mediaMode } });
+      if (error) throw new Error(error.message || "The call could not be started.");
+      if (data?.error) throw new Error(String(data.error));
+      if (!data?.id) throw new Error("The call invitation was not created.");
+      setActiveCall({id:String(data.id),mediaMode:data.mediaMode === "video" ? "video" : mediaMode});
+    } catch (error) { setCallError(error instanceof Error ? error.message : "The call could not be started."); }
+    finally { setCallBusy(false); }
+  };
+  const endDirectCall = async () => {
+    const callId = activeCall?.id;
+    if (callId && supabase) await supabase.functions.invoke("care-live", { body:{op:"end",id:callId} });
+    setActiveCall(null);
+  };
   const needle = query.trim().toLowerCase();
-  const compactNeedle = needle.replace(/\s+/g, "");
+  const compactNeedle = needle.replace(/\\s+/g, "");
   const contactRows = clinicContacts.filter((contact) =>
-    !needle ||
-    contact.full_name.toLowerCase().includes(needle) ||
+    !needle || contact.full_name.toLowerCase().includes(needle) ||
     contact.clinic_id.toLowerCase().includes(compactNeedle) ||
-    contact.phone.replace(/\s+/g, "").includes(compactNeedle)
+    contact.phone.replace(/\\s+/g, "").includes(compactNeedle)
   );
   return (
     <div className="space-y-3">
@@ -2200,13 +2230,17 @@ export function DirectoryScreen() {
       <Field value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Name, Clinic ID, or phone number" aria-label="Search Clinic contacts" />
       {contactsState === "loading" ? <p className="text-sm text-muted">Loading registered contacts…</p> : null}
       {contactsState === "error" ? <p role="alert" className="text-sm text-miss">{contactsError}</p> : null}
+      {callError ? <p role="alert" className="text-sm text-miss">{callError}</p> : null}
+      {activeCall ? <CallScreen id="staff" requestId={activeCall.id} autoJoin initialMode={activeCall.mediaMode} onEnd={() => void endDirectCall()} /> : null}
       {contactsState === "ready" ? (
         <Card>
           <p className="font-semibold">Registered Clinic contacts · {clinicContacts.length}</p>
           {contactRows.length === 0 ? <p className="mt-2 text-sm text-muted">{needle ? "No registered contact matches that search." : "No available Clinic contacts have added a phone number yet."}</p> : null}
           <div className="mt-2 space-y-2">
-            {contactRows.map((contact) => (
-              <div key={contact.clinic_id} className="rounded-xl border border-line p-3">
+            {contactRows.map((contact) => {
+              const targetIsStaff = staffRoles.includes(contact.role.toLowerCase());
+              const canCall = canCallManagement && targetIsStaff && Boolean(contact.user_id) && contact.user_id !== me?.id;
+              return <div key={contact.clinic_id} className="rounded-xl border border-line p-3">
                 <button type="button" className="flex w-full items-center gap-3 text-left" onClick={() => setSelectedContact(selectedContact===contact.clinic_id?null:contact.clinic_id)}>
                   {contact.profile_photo_url?<img src={contact.profile_photo_url} alt="" className="size-12 rounded-full object-cover"/>:<span className="flex size-12 items-center justify-center rounded-full bg-mist font-bold text-clinic">{contact.full_name.slice(0,1)}</span>}
                   <span className="min-w-0 flex-1"><span className="block truncate text-sm font-semibold">{contact.full_name}</span><span className="block text-xs text-muted">{contact.clinic_id} · {contact.role}{contact.state ? ` · ${contact.state}` : ""}</span><span className="mt-1 block text-sm tabular-nums">{contact.phone}</span></span>
@@ -2220,16 +2254,19 @@ export function DirectoryScreen() {
                   {contact.created_at?<p className="col-span-2"><b>Registered:</b> {new Date(contact.created_at).toLocaleDateString("en-NG")}</p>:null}
                   <p className="col-span-2 text-muted">Private PIN and authentication details are never displayed.</p>
                 </div>:null}
+                {canCall ? <div className="mt-2 grid grid-cols-2 gap-2">
+                  <Btn tone="ghost" disabled={callBusy || Boolean(activeCall)} onClick={() => void startDirectCall(contact,"audio")}><Phone className="mr-1 inline size-4"/>Audio call</Btn>
+                  <Btn tone="ghost" disabled={callBusy || Boolean(activeCall)} onClick={() => void startDirectCall(contact,"video")}><Video className="mr-1 inline size-4"/>Video call</Btn>
+                </div> : null}
                 <div className="mt-2 flex gap-2"><a className="rounded-xl border border-clinic px-3 py-2 text-sm font-semibold text-clinic" href={`tel:${contact.phone.replace(/[^0-9+]/g, "")}`} aria-label={`Call ${contact.full_name}`}>Phone call</a></div>
-              </div>
-            ))}
+              </div>;
+            })}
           </div>
         </Card>
       ) : null}
     </div>
   );
 }
-
 export function InspectorScreen({ userId }: { userId: string }) {
   const people = useClinic((s) => s.people);
   const attempts = useClinic((s) => s.attempts);
