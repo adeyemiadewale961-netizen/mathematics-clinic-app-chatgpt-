@@ -438,6 +438,7 @@ export type ClinicDirectoryContact = {
   phone: string;
   role: string;
   state: string | null;
+  email?: string | null; gender?: string | null; age?: number | null; academic_level?: number | null; country?: string | null; profile_photo_url?: string | null; academic_track?: string | null; created_at?: string | null;
 };
 
 /** Loads callable phone numbers for active, signed-in Mathematics Clinic members. */
