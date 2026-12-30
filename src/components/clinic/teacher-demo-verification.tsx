@@ -19,7 +19,7 @@ async function addPermanentOverlay(file:File):Promise<Blob>{
  }finally{video.pause();URL.revokeObjectURL(sourceUrl);}
 }
 async function uploadExamVideo(slot:number,file:File){
- const branded=await addPermanentOverlay(file);const mime=branded.type||"video/webm";
+ const branded=await addPermanentOverlay(file);const mime="video/webm";
  const session=await call("create_upload",{slot,mime_type:mime,size:branded.size});
  const response=await fetch(session.upload_url,{method:"PUT",headers:{Authorization:"Bearer "+session.access_token,"Content-Type":mime,"Content-Range":"bytes 0-"+(branded.size-1)+"/"+branded.size},body:branded});
  if(!response.ok)throw new Error("YouTube upload did not complete ("+response.status+"). Please retry; the video has not been marked submitted.");
