@@ -38,6 +38,7 @@ export function LiveTutorialClassroom({ sessionId, title, isTeacher, onLeave }: 
     let recordingFinish: Promise<void> | null = null;
     let safetyFrameTimer: number | null = null;
     let safetyAudioRecorder: MediaRecorder | null = null;
+    const safetyStartedAt = Date.now();
 
     const attach = (track: any, participant: any) => {
       if (!stageRef.current || !sdk) return;
@@ -157,10 +158,15 @@ export function LiveTutorialClassroom({ sessionId, title, isTeacher, onLeave }: 
                   const bytes = new Uint8Array(await event.data.arrayBuffer());
                   let binary = "";
                   for (let offset = 0; offset < bytes.length; offset += 0x8000) binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
-                  const { data: moderation, error: moderationError } = await client.functions.invoke("tutorial-safety-monitor", {
-                    body: { action: "analyze_segment", session_id: sessionId, audio_base64: btoa(binary), audio_mime_type: audioMime.split(";")[0], segment_duration_ms: 10000 },
+                  const { data: moderation, error: moderationError } = await client.functions.invoke("video-safety-monitor", {
+                    body: { action: "analyze_segment", source_kind: "live_tutorial", source_id: sessionId, title, audio_base64: btoa(binary), audio_mime_type: audioMime.split(";")[0], elapsed_ms: Math.max(0, Date.now() - safetyStartedAt - 10000) },
                   });
                   if (moderationError || moderation?.ok !== true) console.warn("Tutorial audio safety review will retry on the next segment.");
+                  if (moderation?.flagged === true) {
+                    setError("AI detected a potential safety violation. The classroom has been stopped and the Global Director has been notified for review.");
+                    setStatus("Classroom stopped for safeguarding review.");
+                    await room?.disconnect();
+                  }
                 } catch { /* Safety review retries with the next short audio segment. */ }
               };
               safetyAudioRecorder.start(10000);
@@ -195,10 +201,15 @@ export function LiveTutorialClassroom({ sessionId, title, isTeacher, onLeave }: 
                   reader.onerror = () => reject(new Error("Frame encoding failed."));
                   reader.readAsDataURL(blob);
                 });
-                const { data: moderation, error: moderationError } = await client.functions.invoke("tutorial-safety-monitor", {
-                  body: { action: "analyze_segment", session_id: sessionId, image_base64: dataUrl.split(",")[1] ?? "", image_mime_type: "image/jpeg" },
+                const { data: moderation, error: moderationError } = await client.functions.invoke("video-safety-monitor", {
+                  body: { action: "analyze_segment", source_kind: "live_tutorial", source_id: sessionId, title, image_base64: dataUrl.split(",")[1] ?? "", image_mime_type: "image/jpeg", elapsed_ms: Math.max(0, Date.now() - safetyStartedAt) },
                 });
                 if (moderationError || moderation?.ok !== true) console.warn("Tutorial video safety review will retry on the next frame.");
+                if (moderation?.flagged === true) {
+                  setError("AI detected a potential safety violation. The classroom has been stopped and the Global Director has been notified for review.");
+                  setStatus("Classroom stopped for safeguarding review.");
+                  await room?.disconnect();
+                }
               } catch { /* Safety review retries with the next frame. */ }
             }, "image/jpeg", 0.55);
           }, 10000);

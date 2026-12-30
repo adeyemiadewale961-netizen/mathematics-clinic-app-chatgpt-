@@ -159,6 +159,9 @@ export function PhoneLiveStudio({ isDirector = false, teacherMode = false, lesso
   const liveStreamRef = useRef<MediaStream | null>(null);
   const liveHostIdRef = useRef("");
   const pendingHostIceRef = useRef<Map<string, RTCIceCandidateInit[]>>(new Map());
+  const safetyFrameTimerRef=useRef<number|null>(null);
+  const safetyAudioRecorderRef=useRef<MediaRecorder|null>(null);
+  const safetyStartedAtRef=useRef(0);
   const stateRef = useRef(state);
   const overlayRef = useRef({ logoPosition, ticker, tickerOn, adOn, adKind, musicOn, programmeMode, silenceSeconds, logoMotionOn, brandTextOn, topicText, brandMotionOn, tickerMotionOn, motionSpeed, motionStyle, silenceCardOn, silenceMessage, silenceSubtext, chromaOn, chromaColor, chromaTolerance, chromaSoftness });
   useEffect(()=>{
@@ -257,6 +260,9 @@ export function PhoneLiveStudio({ isDirector = false, teacherMode = false, lesso
       if (supabase) await supabase.removeChannel(channel);
     }
     liveChannelRef.current = null;
+    if(safetyFrameTimerRef.current!==null){window.clearInterval(safetyFrameTimerRef.current);safetyFrameTimerRef.current=null;}
+    const safetyRecorder=safetyAudioRecorderRef.current;safetyAudioRecorderRef.current=null;
+    if(safetyRecorder&&safetyRecorder.state!=="inactive")safetyRecorder.stop();
     livePeersRef.current.forEach(peer => peer.close());
     livePeersRef.current.clear();
     pendingHostIceRef.current.clear();
@@ -281,6 +287,38 @@ export function PhoneLiveStudio({ isDirector = false, teacherMode = false, lesso
     const audioTracks = audioDestinationRef.current.stream.getAudioTracks().map(track => track.clone());
     liveStreamRef.current = new MediaStream([...videoStream.getVideoTracks(), ...audioTracks]);
     liveHostIdRef.current = hostId;
+    safetyStartedAtRef.current=Date.now();
+    const sendSafetySample=async(payload:Record<string,unknown>)=>{
+      const {data,error}=await supabase!.functions.invoke("video-safety-monitor",{body:{action:"analyze_segment",source_kind:"phone_studio",source_id:code,title:"Mathematics Clinic Phone Live Studio",elapsed_ms:Math.max(0,Date.now()-safetyStartedAtRef.current),...payload}});
+      if(error||data?.ok!==true)console.warn("Phone live safety sample was not accepted; the next sample will retry.");
+      if(data?.flagged===true){
+        setNotice("AI detected a potential safety violation. The phone live broadcast has been stopped and the Global Director has been notified for review.");
+        await stopPhoneLive();
+        setLiveStatus("Stopped for safeguarding review");
+      }
+    };
+    const frameCanvas=canvasRef.current;
+    const captureSafetyFrame=()=>{
+      if(!frameCanvas)return;
+      try{void sendSafetySample({image_base64:frameCanvas.toDataURL("image/jpeg",0.5).split(",")[1]||"",image_mime_type:"image/jpeg"});}
+      catch(error){console.warn("Phone live safety frame capture failed.",error);}
+    };
+    captureSafetyFrame();
+    safetyFrameTimerRef.current=window.setInterval(captureSafetyFrame,10000);
+    try{
+      const safetyAudioStream=new MediaStream(audioTracks);
+      const audioMime=["audio/webm;codecs=opus","audio/webm","audio/ogg"].find(type=>MediaRecorder.isTypeSupported(type));
+      if(audioMime){
+        const audioRecorder=new MediaRecorder(safetyAudioStream,{mimeType:audioMime,audioBitsPerSecond:32000});
+        safetyAudioRecorderRef.current=audioRecorder;
+        audioRecorder.ondataavailable=async event=>{
+          if(!event.data.size)return;
+          try{const bytes=new Uint8Array(await event.data.arrayBuffer());let binary="";for(let offset=0;offset<bytes.length;offset+=0x8000)binary+=String.fromCharCode(...bytes.subarray(offset,offset+0x8000));await sendSafetySample({audio_base64:btoa(binary),audio_mime_type:audioMime.split(";")[0],elapsed_ms:Math.max(0,Date.now()-safetyStartedAtRef.current-10000)});}
+          catch(error){console.warn("Phone live audio safety review failed.",error);}
+        };
+        audioRecorder.start(10000);
+      }
+    }catch(error){console.warn("Phone live audio safety monitoring could not start.",error);setNotice("Warning: live audio safety monitoring could not start on this browser.");}
     const channel = supabase.channel("mc-phone-live-" + code, { config: { private: true, broadcast: { self: false } } });
     const send = (payload: Record<string, unknown>) => void channel.send({ type: "broadcast", event: "signal", payload });
     const createPeer = async (viewerId: string) => {
