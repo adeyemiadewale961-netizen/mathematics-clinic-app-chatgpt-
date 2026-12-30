@@ -1901,6 +1901,8 @@ export function screenTitle(screen: Screen) {
       return "Question bank";
     case "videos":
       return "Video votes";
+    case "favourites":
+      return "Favourites";
     case "ttt":
       return "Time / Task Timetable";
     default:
