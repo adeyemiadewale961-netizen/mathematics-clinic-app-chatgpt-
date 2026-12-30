@@ -866,7 +866,7 @@ export function VideoScreen({ youtubeId, title, audioOverrideEnabled = false, qu
   return (
     <div className={minimized?"fixed bottom-[calc(env(safe-area-inset-bottom)+5.25rem)] right-3 z-[95] w-[min(17rem,calc(100vw-1.5rem))] overflow-hidden rounded-2xl border border-line bg-card shadow-2xl":"space-y-3"}>
       {minimized ? <div className="flex items-center justify-between gap-2 bg-navy px-3 py-2 text-white"><p className="min-w-0 truncate text-xs font-bold">Now playing · {playerTitle}</p><button type="button" aria-label="Close video player" className="flex size-8 shrink-0 items-center justify-center rounded-full bg-white/15" onClick={onClose}><span aria-hidden="true">×</span></button></div> : <h2 className="font-display text-2xl text-navy">{playerTitle}</h2>}
-      {!minimized ? <Card>
+      <div className={minimized?"hidden":""}><Card>
         {checkingSubscription ? <p className="text-sm text-muted">Checking your YouTube subscription…</p> : null}
         {subscription?.subscribed ? <p className="text-sm font-semibold text-clinic">Thank you for subscribing to Mathematics Clinic Nigeria.</p> : null}
         {subscription?.reminder_due ? <p className="text-sm font-semibold text-navy">{subscription.reminder}</p> : null}
@@ -875,7 +875,7 @@ export function VideoScreen({ youtubeId, title, audioOverrideEnabled = false, qu
           <Btn tone="ghost" onClick={() => void connectYoutubeSubscriptionAccount().catch((error: unknown) => setSubscriptionError(error instanceof Error ? error.message : "Google connection failed."))}>Connect Google to check subscription</Btn>
           <a className="inline-flex min-h-10 items-center rounded-2xl bg-clinic px-3 text-xs font-semibold text-paper" href="https://www.youtube.com/@mathematicsclinicnigeria" target="_blank" rel="noreferrer">Subscribe on YouTube</a>
         </div> : null}
-      </Card> : null}
+      </Card></div>
       {!online ? <Card><p className="font-semibold text-navy">You are offline.</p><p className="mt-1 text-sm text-muted">Connect to the internet to stream this YouTube lesson.</p></Card> : <div className={full&&!minimized ? "fixed inset-0 z-30 bg-ink p-3" : minimized ? "w-full bg-black" : ""}>
         <div ref={playerMount} className={full&&!minimized ? "h-full w-full rounded-2xl" : "aspect-video w-full rounded-2xl"} />
         {!minimized ? <>{trackingAvailable?<p className="mt-2 text-xs font-semibold text-clinic">{watchCount>0?"Watched "+watchCount+" "+(watchCount===1?"time":"times"):"Not fully watched yet"}</p>:null}{watchStatus?<p role="status" className="text-xs font-semibold text-clinic">{watchStatus}</p>:trackingAvailable?<p className="text-xs text-muted">80% is required for the coin reward. The watch count and points are recorded only when the video finishes.</p>:null}</> : null}
