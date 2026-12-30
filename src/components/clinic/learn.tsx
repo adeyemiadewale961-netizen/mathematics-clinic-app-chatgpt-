@@ -33,11 +33,107 @@ import { HomeKnowledgeTicker } from "@/components/clinic/knowledge-center";
 import { YouTubeSmartSkills } from "@/components/clinic/youtube-smart-skills";
 import { LocalCompetitionDesk } from "@/components/clinic/compete";
 import { TeacherHub } from "@/components/clinic/teacher-hub";
-import { loadClinicLiveBroadcast, saveClinicLiveBroadcast, watchClinicLiveBroadcast, clinicYoutubeVideoId, type ClinicLiveAudience, type ClinicLiveBroadcast } from "@/lib/clinic/live-broadcast";
+import { loadClinicLiveBroadcast, loadVisibleClinicLiveBroadcast, saveClinicLiveBroadcast, watchClinicLiveBroadcast, clinicYoutubeVideoId, type ClinicLiveAudience, type ClinicLiveBroadcast } from "@/lib/clinic/live-broadcast";
 import { listClinicNotifications } from "@/lib/clinic/workflows";
 import { PhoneLiveViewer } from "@/components/clinic/phone-live-studio";
 import { compactId } from "@/lib/clinic/cloud";
 
+
+function clinicAudienceForRole(role: string | undefined): ClinicLiveAudience {
+  if (role === "parent") return "parent";
+  if (role === "teacher") return "teacher";
+  if (role === "student") return "student";
+  return "all";
+}
+
+function useClinicLiveConnection(audience: ClinicLiveAudience) {
+  const [connected, setConnected] = useState(() => typeof navigator === "undefined" ? false : navigator.onLine);
+  useEffect(() => {
+    let active = true;
+    let checking = false;
+    const check = async () => {
+      if (!navigator.onLine) { if (active) setConnected(false); return; }
+      if (checking) return;
+      checking = true;
+      try {
+        await loadClinicLiveBroadcast(audience);
+        if (active) setConnected(true);
+      } catch {
+        if (active) setConnected(false);
+      } finally { checking = false; }
+    };
+    const offline = () => setConnected(false);
+    const online = () => { void check(); };
+    void check();
+    const timer = window.setInterval(() => void check(), 12000);
+    window.addEventListener("offline", offline);
+    window.addEventListener("online", online);
+    window.addEventListener("focus", online);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      window.removeEventListener("offline", offline);
+      window.removeEventListener("online", online);
+      window.removeEventListener("focus", online);
+    };
+  }, [audience]);
+  return connected;
+}
+
+function ClinicLiveBanner({ audience }: { audience: ClinicLiveAudience }) {
+  const push = useClinic((state) => state.push);
+  const [broadcast, setBroadcast] = useState<ClinicLiveBroadcast | null>(null);
+  const connected = useClinicLiveConnection(audience);
+  useEffect(() => {
+    let active = true;
+    const refresh = () => void loadVisibleClinicLiveBroadcast(audience)
+      .then((value) => { if (active) setBroadcast(value); })
+      .catch(() => undefined);
+    void refresh();
+    const stop = watchClinicLiveBroadcast(() => { void refresh(); });
+    const timer = window.setInterval(refresh, 30000);
+    return () => { active = false; stop(); window.clearInterval(timer); };
+  }, [audience]);
+  if (!broadcast?.is_live || !broadcast.youtube_video_id) return null;
+  const border = connected ? "border-green-500" : "border-red-500";
+  return (
+    <div role="button" tabIndex={0} aria-label="Open Mathematics Clinic live broadcast" onClick={() => push({ name: "live" })} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); push({ name: "live" }); } }} className={"overflow-hidden rounded-2xl border-4 " + border + " bg-card text-left shadow-md"}>
+      <div className="relative aspect-video w-full bg-black">
+        <iframe title="Mathematics Clinic live preview" className="pointer-events-none h-full w-full" src={"https://www.youtube-nocookie.com/embed/" + broadcast.youtube_video_id + "?autoplay=1&mute=1&playsinline=1&controls=0&rel=0"} allow="autoplay; encrypted-media; picture-in-picture" loading="lazy" />
+        <div className="absolute left-3 top-3 flex items-center gap-2 rounded-full bg-red-600 px-3 py-1 text-xs font-black text-white"><span className="size-2 rounded-full bg-white" /> LIVE</div>
+        <div className={"absolute bottom-3 right-3 rounded-full px-2.5 py-1 text-[10px] font-extrabold text-white " + (connected ? "bg-green-600" : "bg-red-600")}>{connected ? "CONNECTED" : "CONNECTION LOST"}</div>
+      </div>
+      <div className="px-4 py-3"><p className="font-display text-lg font-bold text-navy">Mathematics Clinic is live</p><p className="mt-0.5 text-xs text-muted">{connected ? "Touch to join the live programme." : "Your data connection is unavailable. Reconnect to watch."}</p></div>
+    </div>
+  );
+}
+
+function ClinicLiveViewer({ audience }: { audience: ClinicLiveAudience }) {
+  const [broadcast, setBroadcast] = useState<ClinicLiveBroadcast | null>(null);
+  const [loading, setLoading] = useState(true);
+  const connected = useClinicLiveConnection(audience);
+  useEffect(() => {
+    let active = true;
+    const refresh = () => void loadVisibleClinicLiveBroadcast(audience)
+      .then((value) => { if (active) setBroadcast(value); })
+      .catch(() => undefined)
+      .finally(() => { if (active) setLoading(false); });
+    void refresh();
+    const stop = watchClinicLiveBroadcast(() => { void refresh(); });
+    const timer = window.setInterval(refresh, 30000);
+    return () => { active = false; stop(); window.clearInterval(timer); };
+  }, [audience]);
+  if (loading && !broadcast) return <Card><p className="text-sm text-muted">Checking Mathematics Clinic live status…</p></Card>;
+  if (!broadcast?.is_live || !broadcast.youtube_video_id) return <Card><p className="font-semibold text-navy">Mathematics Clinic is not live right now.</p><p className="mt-1 text-sm text-muted">When a live programme starts for your account, it will appear here and on your home banner.</p></Card>;
+  return (
+    <div className={"overflow-hidden rounded-2xl border-4 " + (connected ? "border-green-500" : "border-red-500") + " bg-card"}>
+      <div className="flex items-center justify-between gap-2 px-3 py-2"><p className="truncate text-sm font-bold text-navy">{broadcast.title}</p><span className={"shrink-0 rounded-full px-2 py-1 text-[10px] font-black text-white " + (connected ? "bg-green-600" : "bg-red-600")}>{connected ? "CONNECTED" : "NO DATA CONNECTION"}</span></div>
+      <iframe className="aspect-video w-full bg-black" title={broadcast.title} src={"https://www.youtube-nocookie.com/embed/" + broadcast.youtube_video_id + "?autoplay=1&mute=0&playsinline=1"} allow="autoplay; encrypted-media; picture-in-picture" allowFullScreen />
+      <p className="px-3 py-2 text-xs font-semibold text-clinic">Mathematics Clinic is live</p>
+      {!connected ? <p className="px-3 pb-3 text-xs text-miss">Your connection has dropped. The frame will turn green again when your data connection returns.</p> : null}
+    </div>
+  );
+}
 
 export function LiveScreen() {
   const me = useClinic((s) => s.me());
