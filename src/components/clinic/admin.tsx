@@ -1156,6 +1156,68 @@ function DirectorAccountRegistration() {
   </Card>;
 }
 
+type ClinicCallPermissions = {
+  customerCare:boolean;
+  adminToAdmin:boolean;
+  adminToGlobalDirector:boolean;
+  parentToParent:boolean;
+  teacherToTeacher:boolean;
+  studentToStudent:boolean;
+  parentToStudent:boolean;
+  parentToTeacher:boolean;
+  teacherToStudent:boolean;
+};
+
+function CallPermissionsControl() {
+  const [permissions,setPermissions]=useState<ClinicCallPermissions|null>(null);
+  const [loading,setLoading]=useState(true);
+  const [saving,setSaving]=useState(false);
+  const [message,setMessage]=useState("");
+  useEffect(()=>{
+    let active=true;
+    void (async()=>{
+      if(!supabase){if(active){setMessage("Secure calling settings are unavailable.");setLoading(false);}return;}
+      const {data,error}=await supabase.functions.invoke("care-live",{body:{op:"get_permissions"}});
+      if(!active)return;
+      if(error||data?.error){setMessage(data?.error||error?.message||"Calling settings could not be loaded.");setLoading(false);return;}
+      setPermissions(data.permissions as ClinicCallPermissions);
+      setLoading(false);
+    })();
+    return ()=>{active=false;};
+  },[]);
+  const update=async(key:keyof ClinicCallPermissions,value:boolean)=>{
+    if(!permissions||saving||!supabase)return;
+    const next={...permissions,[key]:value};
+    setSaving(true);setMessage("");
+    const {data,error}=await supabase.functions.invoke("care-live",{body:{op:"set_permissions",permissions:next}});
+    if(error||data?.error){setMessage(data?.error||error?.message||"The permission was not saved.");}
+    else {setPermissions(next);setMessage("Calling permission saved.");}
+    setSaving(false);
+  };
+  const rows:Array<[keyof ClinicCallPermissions,string,string]>=[
+    ["customerCare","Customer Care ↔ customer","Allow customers to call Customer Care."],
+    ["adminToAdmin","Admin ↔ admin","Allow authorised management accounts to call one another."],
+    ["adminToGlobalDirector","Admin ↔ Global Director","Allow administrators to call the Global Director."],
+    ["parentToParent","Parent ↔ parent","OFF initially."],
+    ["teacherToTeacher","Teacher ↔ teacher","OFF initially."],
+    ["studentToStudent","Student ↔ student","OFF initially."],
+    ["parentToStudent","Parent ↔ student","OFF initially."],
+    ["parentToTeacher","Parent ↔ teacher","OFF initially."],
+    ["teacherToStudent","Teacher ↔ student","OFF initially."],
+  ];
+  return <Card>
+    <h3 className="font-semibold">Audio and video call permissions</h3>
+    <p className="mt-1 text-xs text-muted">These switches control both audio and video calls. Changes are saved and enforced by the secure calling service, not just hidden in the interface.</p>
+    {loading?<p className="mt-3 text-sm text-muted">Loading live calling permissions…</p>:null}
+    {permissions? <div className="mt-3 space-y-2">{rows.map(([key,label,description])=><label key={key} className="flex items-center justify-between gap-3 rounded-xl border border-line p-3">
+      <span className="min-w-0"><span className="block text-sm font-semibold">{label}</span><span className="block text-xs text-muted">{description}</span></span>
+      <input type="checkbox" className="size-5 shrink-0 accent-clinic" checked={permissions[key]} disabled={saving} onChange={event=>void update(key,event.target.checked)} aria-label={`Enable ${label}`}/>
+    </label>)}</div>:null}
+    {message?<p role="status" className="mt-2 text-xs text-muted">{message}</p>:null}
+    {saving?<p className="mt-1 text-xs text-muted">Saving securely…</p>:null}
+  </Card>;
+}
+
 export function AdminScreen() {
   const me = useClinic((s) => s.me());
   const hidden = useClinic((s) => s.hidden);
@@ -1242,6 +1304,7 @@ export function AdminScreen() {
           <h2 className="font-display text-3xl text-navy">Lead desk</h2>
           {directorAccess ? <div className="mb-4"><SupabaseUsageMonitor /></div> : null}
           {directorAccess ? <div className="mb-4"><DirectorAccountRegistration /></div> : null}
+          {directorAccess ? <div className="mb-4"><CallPermissionsControl /></div> : null}
           {directorAccess ? <Card><h3 className="font-semibold">Director Management Centre</h3><p className="mt-1 text-sm text-muted">The Director has a separate protected management area for global administration, security, finance and audit history.</p><Btn className="mt-3 w-full" onClick={() => push({ name: "dmc" })}>Open Director Management Centre</Btn></Card> : null}
           <p className="text-sm text-muted">Manage which features are available and review clinic content.</p>
           <div className="flex flex-col gap-2" aria-label="Lead desk departments">
