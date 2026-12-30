@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { BookOpen, GraduationCap, Home, Users, Trophy, ClipboardCheck, MessageCircle, HeartHandshake, Megaphone, Bell, BarChart3, CalendarClock, FlaskConical, LayoutGrid } from "lucide-react";
+import { BookOpen, GraduationCap, Home, Users, Trophy, ClipboardCheck, MessageCircle, HeartHandshake, Heart, Megaphone, Bell, BarChart3, CalendarClock, FlaskConical, LayoutGrid } from "lucide-react";
 import { TABS, DEFAULT_MAIN_TABS, type TabId } from "@/lib/clinic/types";
 import { getMyClinicStaffAccess, loadSignedInClinicPerson } from "@/lib/clinic/backend-auth";
 import { supabase } from "@/lib/auth/supabase-client";
@@ -367,7 +367,7 @@ export function DirectorRolePreview({ children }: { children: ReactNode }) {
   const roleAudit = active === "director" ? [] : switchAudit.filter((entry) => entry.target_role === active);
 
   const navIcons: Record<TabId, typeof Home> = {
-    home: Home, more: LayoutGrid, formula: BookOpen, lessons: BookOpen, difficult: ClipboardCheck, competitions: Trophy,
+    home: Home, more: LayoutGrid, formula: BookOpen, lessons: BookOpen, favourites: Heart, difficult: ClipboardCheck, competitions: Trophy,
     assignments: ClipboardCheck, chat: MessageCircle, counselor: HeartHandshake,
     sponsor: Megaphone, guide: BookOpen, notifications: Bell, progress: BarChart3,
     leaderboard: Trophy, ttt: CalendarClock, parents: Users, mentees: Users, research: FlaskConical,
