@@ -31,9 +31,10 @@ Deno.serve(async req=>{
  try{
   if(uploadSessionId){
    const range=req.headers.get("Content-Range")||"";
-   const match=range.match(/^bytes (\\d+)-(\\d+)\\/(\\d+)$/);
-   if(!match)return reply({error:"A valid upload byte range is required."},400);
-   const start=Number(match[1]),end=Number(match[2]),total=Number(match[3]);
+   const rangeParts=range.startsWith("bytes ")?range.slice(6).split("/") : [];
+   const bounds=rangeParts[0]?.split("-")||[];
+   if(rangeParts.length!==2||bounds.length!==2||![...bounds,rangeParts[1]].every(x=>/^\\d+$/.test(x)))return reply({error:"A valid upload byte range is required."},400);
+   const start=Number(bounds[0]),end=Number(bounds[1]),total=Number(rangeParts[1]);
    const chunk=new Uint8Array(await req.arrayBuffer());
    if(!chunk.length||chunk.length>4*1024*1024||end-start+1!==chunk.length||total<1)return reply({error:"Upload chunk size or range is invalid."},413);
    const {data:session,error:sessionError}=await admin.from("mc_teacher_demo_upload_sessions").select("*").eq("id",uploadSessionId).eq("user_id",user.id).maybeSingle();
