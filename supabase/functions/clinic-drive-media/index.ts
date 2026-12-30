@@ -28,7 +28,11 @@ async function driveToken(admin: ReturnType<typeof createClient>) {
   return getAccessToken(await decryptToken(data.refresh_token_ciphertext, data.encryption_iv, Deno.env.get("GOOGLE_TOKEN_ENCRYPTION_KEY")!));
 }
 
-async function scanPrivateDriveVideo(admin:ReturnType<typeof createClient>,driveAccess:string,args:{fileId:string;mimeType:string;size:number;sourceId:string;ownerId:string;title:string;topic:string;sourceKind:"recorded_tutorial"|"advert_video"|"live_lesson"|"live_counseling"}){
+async function scanPrivateDriveVideo(admin:ReturnType<typeof createClient>,driveAccess:string,args:{
+  const group=args.sourceKind==="live_lesson"||args.sourceKind==="live_counseling"?"live":"uploaded";
+  const {data:monitoring}=await admin.from("mc_video_monitoring_settings").select("enabled").eq("monitoring_key",group).maybeSingle();
+  if(monitoring?.enabled===false)return {flagged:false,reportId:null as string|null};
+fileId:string;mimeType:string;size:number;sourceId:string;ownerId:string;title:string;topic:string;sourceKind:"recorded_tutorial"|"advert_video"|"live_lesson"|"live_counseling"}){
   const apiKey=Deno.env.get("GEMINI_API_KEY")||Deno.env.get("GOOGLE_API_KEY")||"";
   if(!apiKey)throw new Error("Gemini safety review is not configured. The video remains private.");
   if(!["video/mp4","video/webm"].includes(args.mimeType))throw new Error("This tutorial video format cannot be scanned safely. The recording remains private.");
