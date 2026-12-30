@@ -56,7 +56,17 @@ export function LessonYoutubeLiveSession({lessonUnitId="",targetKind="lesson",co
   if(!session)return;
   if(!backupStored){setError("Upload and verify the local encoder recording in Google Drive before linking the live replay.");return;}
   setBusy(true);setError("");setNotice("");
-  try{const data=await call("link_completed_lesson",{broadcast_id:session.broadcast_id});const cleanup=new FormData();cleanup.set("action","delete_lesson_live_backup");cleanup.set("broadcast_id",session.broadcast_id);const {data:removed,error:cleanupError}=await supabase!.functions.invoke("clinic-drive-media",{body:cleanup});if(cleanupError||removed?.error)throw new Error(String(removed?.error||cleanupError?.message||"Drive backup cleanup is pending."));setNotice("YouTube replay processed and verified. Video "+data.video_id+" is linked; the verified temporary Drive backup has been removed.");}
+  try{
+   const safetyForm=new FormData();safetyForm.set("action","scan_lesson_live_backup");safetyForm.set("backup_id",backupId);
+   const {data:safety,error:safetyError}=await supabase!.functions.invoke("clinic-drive-media",{body:safetyForm});
+   if(safetyError||safety?.error)throw new Error(String(safety?.error||safetyError?.message||"The live backup safety scan could not finish."));
+   if(safety?.flagged===true||safety?.video_safety_status!=="passed")throw new Error("AI safety review detected a possible concern. The live replay is not linked into Mathematics Clinic, and the Drive backup is being retained for Director review.");
+   const data=await call("link_completed_lesson",{broadcast_id:session.broadcast_id});
+   const cleanup=new FormData();cleanup.set("action","delete_lesson_live_backup");cleanup.set("broadcast_id",session.broadcast_id);
+   const {data:removed,error:cleanupError}=await supabase!.functions.invoke("clinic-drive-media",{body:cleanup});
+   if(cleanupError||removed?.error)throw new Error(String(removed?.error||cleanupError?.message||"Drive backup cleanup is pending."));
+   setNotice("YouTube replay passed the full AI safety scan, was verified and linked. The temporary Drive backup has been removed.");
+  }
   catch(e){setError(e instanceof Error?e.message:"YouTube replay is not ready to link.");}
   finally{setBusy(false);}
  };
