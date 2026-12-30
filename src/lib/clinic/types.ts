@@ -5,6 +5,7 @@ export type SubAdmin = "counselor" | "evaluator" | "creator";
 export type TabId =
   | "home"
   | "lessons"
+  | "favourites"
   | "progress"
   | "more"
   | "difficult"
@@ -129,6 +130,7 @@ export type Screen =
   | { name: "mentees" }
   | { name: "bank" }
   | { name: "lessons" }
+  | { name: "favourites" }
   | { name: "live" }
   | { name: "research" }
   | { name: "progress" }
@@ -433,6 +435,7 @@ export type BankVote = { managerId: string; pass: boolean };
 export const TABS: { id: TabId; label: string; feature: FeatureId; root: Screen }[] = [
   { id: "home", label: "Home", feature: "nav.home", root: { name: "home" } },
   { id: "lessons", label: "Lessons", feature: "nav.lessons", root: { name: "lessons" } },
+  { id: "favourites", label: "Favourites", feature: "nav.lessons", root: { name: "favourites" } },
   { id: "difficult", label: "Submit Difficult Assignment", feature: "nav.difficult", root: { name: "difficult-assignment" } },
   { id: "competitions", label: "Competition", feature: "nav.competitions", root: { name: "competitions" } },
   { id: "assignments", label: "Tasks", feature: "nav.assignments", root: { name: "assignments" } },
