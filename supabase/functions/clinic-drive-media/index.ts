@@ -28,19 +28,19 @@ async function driveToken(admin: ReturnType<typeof createClient>) {
   return getAccessToken(await decryptToken(data.refresh_token_ciphertext, data.encryption_iv, Deno.env.get("GOOGLE_TOKEN_ENCRYPTION_KEY")!));
 }
 
-async function scanPrivateDriveVideo(admin:ReturnType<typeof createClient>,driveAccess:string,args:{fileId:string;mimeType:string;size:number;sourceId:string;ownerId:string;title:string;topic:string}){
+async function scanPrivateDriveVideo(admin:ReturnType<typeof createClient>,driveAccess:string,args:{fileId:string;mimeType:string;size:number;sourceId:string;ownerId:string;title:string;topic:string;sourceKind:"recorded_tutorial"|"advert_video"}){
   const apiKey=Deno.env.get("GEMINI_API_KEY")||Deno.env.get("GOOGLE_API_KEY")||"";
-  if(!apiKey)throw new Error("Gemini safety review is not configured. The tutorial recording remains private.");
+  if(!apiKey)throw new Error("Gemini safety review is not configured. The video remains private.");
   if(!["video/mp4","video/webm"].includes(args.mimeType))throw new Error("This tutorial video format cannot be scanned safely. The recording remains private.");
   const source=await fetch("https://www.googleapis.com/drive/v3/files/"+encodeURIComponent(args.fileId)+"?alt=media",{headers:{Authorization:"Bearer "+driveAccess}});
-  if(!source.ok||!source.body)throw new Error("The complete private tutorial recording could not be read from Google Drive.");
-  const started=await fetch("https://generativelanguage.googleapis.com/upload/v1beta/files",{method:"POST",headers:{"x-goog-api-key":apiKey,"X-Goog-Upload-Protocol":"resumable","X-Goog-Upload-Command":"start","X-Goog-Upload-Header-Content-Length":String(args.size),"X-Goog-Upload-Header-Content-Type":args.mimeType,"Content-Type":"application/json"},body:JSON.stringify({file:{display_name:"Mathematics Clinic recorded tutorial safety review "+args.sourceId}})});
-  if(!started.ok)throw new Error("Gemini could not start the tutorial recording safety scan.");
+  if(!source.ok||!source.body)throw new Error("The complete private video could not be read from Google Drive.");
+  const started=await fetch("https://generativelanguage.googleapis.com/upload/v1beta/files",{method:"POST",headers:{"x-goog-api-key":apiKey,"X-Goog-Upload-Protocol":"resumable","X-Goog-Upload-Command":"start","X-Goog-Upload-Header-Content-Length":String(args.size),"X-Goog-Upload-Header-Content-Type":args.mimeType,"Content-Type":"application/json"},body:JSON.stringify({file:{display_name:"Mathematics Clinic recorded video safety review "+args.sourceId}})});
+  if(!started.ok)throw new Error("Gemini could not start the video safety scan.");
   const uploadUrl=started.headers.get("x-goog-upload-url");if(!uploadUrl)throw new Error("Gemini did not return a secure video scan upload URL.");
   const uploaded=await fetch(uploadUrl,{method:"POST",headers:{"x-goog-upload-offset":"0","x-goog-upload-command":"upload, finalize","Content-Length":String(args.size)},body:source.body});
-  if(!uploaded.ok)throw new Error("Gemini could not receive the complete tutorial recording.");
+  if(!uploaded.ok)throw new Error("Gemini could not receive the complete video.");
   const file=await uploaded.json().catch(()=>({}));const fileName=String(file?.file?.name||""),fileUri=String(file?.file?.uri||"");
-  if(!fileName||!fileUri)throw new Error("Gemini did not confirm the complete tutorial recording.");
+  if(!fileName||!fileUri)throw new Error("Gemini did not confirm the complete video.");
   try{
     let state=String(file?.file?.state||"");
     for(let attempt=0;state==="PROCESSING"&&attempt<30;attempt++){
@@ -48,9 +48,9 @@ async function scanPrivateDriveVideo(admin:ReturnType<typeof createClient>,drive
       const poll=await fetch("https://generativelanguage.googleapis.com/v1beta/"+fileName,{headers:{"x-goog-api-key":apiKey}});
       if(!poll.ok)throw new Error("Gemini tutorial processing status could not be checked.");
       const current=await poll.json().catch(()=>({}));state=String(current?.state||"");
-      if(state==="FAILED")throw new Error("Gemini could not process the tutorial recording.");
+      if(state==="FAILED")throw new Error("Gemini could not process the video.");
     }
-    if(state!=="ACTIVE")throw new Error("The tutorial recording safety scan did not finish. It remains private.");
+    if(state!=="ACTIVE")throw new Error("The video safety scan did not finish. It remains private.");
     const model=Deno.env.get("GEMINI_SAFETY_MODEL")||"gemini-2.5-flash";
     const review=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+model+":generateContent?key="+encodeURIComponent(apiKey),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({contents:[{role:"user",parts:[
       {fileData:{mimeType:args.mimeType,fileUri}},
@@ -64,12 +64,12 @@ async function scanPrivateDriveVideo(admin:ReturnType<typeof createClient>,drive
     const categories=["nudity_or_sexual_content","sexual_language","abusive_or_harassing_language","other_safety_concern"];
     const category=categories.includes(String(finding.category))?String(finding.category):"other_safety_concern";
     const elapsed=Math.max(0,Math.min(86400000,Number(finding.elapsed_ms)||0));
-    const {data:report,error}=await admin.from("mc_video_safety_reports").insert({source_kind:"recorded_tutorial",source_id:args.sourceId,owner_user_id:args.ownerId,reported_by_user_id:args.ownerId,title:args.title,topic:args.topic,elapsed_ms:elapsed,occurred_at:new Date().toISOString(),category,confidence,summary:String(finding.summary||"Potential video safety concern detected.").slice(0,1200),model_name:model}).select("id").single();
+    const {data:report,error}=await admin.from("mc_video_safety_reports").insert({source_kind:args.sourceKind,source_id:args.sourceId,owner_user_id:args.ownerId,reported_by_user_id:args.ownerId,title:args.title,topic:args.topic,elapsed_ms:elapsed,occurred_at:new Date().toISOString(),category,confidence,summary:String(finding.summary||"Potential video safety concern detected.").slice(0,1200),model_name:model}).select("id").single();
     if(error||!report)throw new Error("The tutorial safety concern was detected but the Director report could not be saved.");
     const {data:directors}=await admin.from("user_roles").select("user_id").in("role",["director","admin","lead","lead_admin"]).is("branch_id",null);
     const recipients=[...new Set((directors??[]).map((row:{user_id:string})=>row.user_id))];
     const minute=Math.floor(elapsed/60000),second=String(Math.floor(elapsed/1000)%60).padStart(2,"0");
-    if(recipients.length)await admin.from("mc_notifications").insert(recipients.map(user_id=>({user_id,category:"Important",title:"Recorded tutorial safety alert",body:args.title+" · "+minute+":"+second+" · Director review required",payload:{type:"video_safety_report",report_id:report.id,source_kind:"recorded_tutorial",source_id:args.sourceId,lesson_timestamp:minute+":"+second,category},is_important:true,idempotency_key:"video-safety:"+report.id+":"+user_id})));
+    if(recipients.length)await admin.from("mc_notifications").insert(recipients.map(user_id=>({user_id,category:"Important",title:args.sourceKind==="advert_video"?"Advert video safety alert":"Recorded tutorial safety alert",body:args.title+" · "+minute+":"+second+" · Director review required",payload:{type:"video_safety_report",report_id:report.id,source_kind:args.sourceKind,source_id:args.sourceId,lesson_timestamp:minute+":"+second,category},is_important:true,idempotency_key:"video-safety:"+report.id+":"+user_id})));
     return {flagged:true,reportId:String(report.id)};
   }finally{
     await fetch("https://generativelanguage.googleapis.com/v1beta/"+fileName,{method:"DELETE",headers:{"x-goog-api-key":apiKey}}).catch(()=>undefined);
@@ -594,7 +594,7 @@ Deno.serve(async (req: Request) => {
     await admin.from("mc_teacher_tutorial_recording_uploads").update({video_safety_status:"scanning",uploaded_bytes:fileSize,file_size_bytes:fileSize,drive_file_id:saved.id,updated_at:new Date().toISOString()}).eq("id",uploadId).eq("status","uploading");
     let safety:{flagged:boolean;reportId:string|null};
     try{
-      safety=await scanPrivateDriveVideo(admin,token,{fileId:saved.id,mimeType:upload.mime_type,size:fileSize,sourceId:sessionId,ownerId:user.id,title:String(sessionForScan.title||"Teacher tutorial"),topic:String(sessionForScan.topic||"")});
+      safety=await scanPrivateDriveVideo(admin,token,{fileId:saved.id,mimeType:upload.mime_type,size:fileSize,sourceId:sessionId,ownerId:user.id,title:String(sessionForScan.title||"Teacher tutorial"),topic:String(sessionForScan.topic||""),sourceKind:"recorded_tutorial"});
     }catch(scanError){
       const message=scanError instanceof Error?scanError.message:"Tutorial safety scan failed.";
       await admin.from("mc_teacher_tutorial_recording_uploads").update({status:"failed",video_safety_status:"failed",updated_at:new Date().toISOString()}).eq("id",uploadId);
@@ -1028,12 +1028,29 @@ Deno.serve(async (req: Request) => {
         if (kind === "advert_video") await notifyMediaAdmins("Learning Video upload failed", `Google Drive did not confirm the video upload (HTTP ${upload.status}). The student was not given an approval link.`, "critical");
         return json({error:"Google Drive upload failed."},502);
       }
-      const {data:media,error} = await admin.from("mc_drive_media").insert({owner_user_id:user.id,media_kind:kind,drive_file_id:savedDrive.id,file_name:savedDrive.name??name,mime_type:savedDrive.mimeType??file.type,size_bytes:Number(savedDrive.size??file.size),related_advert_id:advertId}).select("id,file_name,mime_type,size_bytes,review_status,created_at").single();
+      const {data:media,error} = await admin.from("mc_drive_media").insert({owner_user_id:user.id,media_kind:kind,drive_file_id:savedDrive.id,file_name:savedDrive.name??name,mime_type:savedDrive.mimeType??file.type,size_bytes:Number(savedDrive.size??file.size),related_advert_id:advertId,video_safety_status:kind==="advert_video"?"scanning":"not_scanned"}).select("id,file_name,mime_type,size_bytes,review_status,created_at,video_safety_status").single();
       if (error) {
         if (kind === "advert_video") await notifyMediaAdmins("Learning Video upload needs attention", "The video reached Google Drive, but Mathematics Clinic could not save its review record. The original file was kept in Drive for administrator recovery.", "critical");
         return json({error:"File uploaded but its review record could not be saved. The original Drive file was kept; contact an administrator to recover it before retrying."},500);
       }
-      if (kind === "advert_video") await notifyMediaAdmins("Learning Video received", "A new Learning Video has finished uploading to Google Drive and is awaiting administrator review.", "success", media.id);
+      if(kind==="advert_video"){
+        try{
+          const safety=await scanPrivateDriveVideo(admin,token,{fileId:savedDrive.id,mimeType:savedDrive.mimeType??file.type,size:Number(savedDrive.size??file.size),sourceId:media.id,ownerId:user.id,title:"Student Learning Video · "+(savedDrive.name??name),topic:"Advert submission",sourceKind:"advert_video"});
+          if(safety.flagged){
+            await admin.from("mc_drive_media").update({review_status:"rejected",video_safety_status:"blocked",video_safety_report_id:safety.reportId,review_note:"AI safety review detected a potential policy concern."}).eq("id",media.id);
+            await notifyMediaAdmins("Learning Video rejected by AI safety review","A submitted Learning Video was blocked before administrator approval. Review its timestamped safety report in the Director video safety desk.","critical",media.id);
+            return json({media:{...media,review_status:"rejected",video_safety_status:"blocked"},safety_blocked:true},201);
+          }
+          const {error:safetyUpdateError}=await admin.from("mc_drive_media").update({video_safety_status:"passed",video_safety_scanned_at:new Date().toISOString()}).eq("id",media.id);
+          if(safetyUpdateError)throw safetyUpdateError;
+          media.video_safety_status="passed";
+        }catch(scanError){
+          await admin.from("mc_drive_media").update({video_safety_status:"failed"}).eq("id",media.id);
+          await notifyMediaAdmins("Learning Video safety scan needs attention","A submitted Learning Video could not complete its AI safety scan. It remains pending and cannot be approved until the scan succeeds.","critical",media.id);
+          return json({error:(scanError instanceof Error?scanError.message:"AI video safety scan failed.")+" The video remains pending and cannot be approved."},503);
+        }
+        await notifyMediaAdmins("Learning Video received","A new Learning Video passed the AI safety scan and is awaiting administrator content approval.","success",media.id);
+      }
       return json({media},201);
     } catch (error) {
       if (kind === "advert_video") await notifyMediaAdmins("Learning Video upload failed", "The upload stopped before Mathematics Clinic could confirm a saved video. Please check the Drive connection and upload logs.", "critical");
