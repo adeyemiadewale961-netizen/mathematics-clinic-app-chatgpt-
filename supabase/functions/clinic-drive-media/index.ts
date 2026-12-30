@@ -148,6 +148,19 @@ Deno.serve(async (req: Request) => {
     ["director","admin","lead","lead_admin","manager"].includes(r.role) && r.branch_id == null)
     || ["director","admin","lead","lead_admin","manager"].includes(String(linkedAccount?.account_role ?? "").toLowerCase());
 
+  if(action==="release_live_backup_after_safety_review"){
+    const {data:director}=await admin.from("user_roles").select("id").eq("user_id",user.id).eq("role","director").is("branch_id",null).maybeSingle();
+    if(!director)return json({error:"Only the Global Director can clear a blocked live backup."},403);
+    const reportId=String(form.get("report_id")??"").trim();
+    const {data:report,error:reportError}=await admin.from("mc_video_safety_reports").select("id,source_kind,source_id,review_status").eq("id",reportId).maybeSingle();
+    if(reportError||!report||!["live_lesson","live_counseling"].includes(String(report.source_kind))||report.review_status!=="false_positive")return json({error:"Only a live-backup report already marked false positive by the Global Director can be cleared."},409);
+    const {data:backup,error:backupError}=await admin.from("mc_lesson_live_backups").select("id,broadcast_id,video_safety_status,status").eq("broadcast_id",report.source_id).maybeSingle();
+    if(backupError||!backup||backup.status!=="stored"||backup.video_safety_status!=="blocked")return json({error:"The blocked live backup could not be verified."},404);
+    const {error:updateError}=await admin.from("mc_lesson_live_backups").update({video_safety_status:"passed",video_safety_scanned_at:new Date().toISOString()}).eq("id",backup.id).eq("video_safety_status","blocked");
+    if(updateError)return json({error:"The live backup could not be cleared. Retry the Director review action."},503);
+    return json({ok:true,released:true,broadcast_id:backup.broadcast_id});
+  }
+
   if(action==="release_tutorial_recording_after_safety_review"){
     const {data:director}=await admin.from("user_roles").select("id").eq("user_id",user.id).eq("role","director").is("branch_id",null).maybeSingle();
     if(!director)return json({error:"Only the Global Director can release a reviewed tutorial recording."},403);
