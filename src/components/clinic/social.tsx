@@ -485,16 +485,16 @@ export function CallScreen({ id = "class", requestId, autoJoin = false, initialM
               setMuted(next);
               stream.current?.getAudioTracks().forEach((track) => { track.enabled = !next; });
             }}><span className="inline-flex items-center gap-2">{muted ? <MicOff className="size-4" /> : <Mic className="size-4" />}{muted ? "Unmute" : "Mute"}</span></Btn>
-            {requestId ? <Btn tone="ghost" disabled={recording} onClick={startRecording}><span className="inline-flex items-center gap-2"><Circle className="size-4 text-miss" />Record</span></Btn> : null}
+            {requestId && id !== "staff" ? <Btn tone="ghost" disabled={recording} onClick={startRecording}><span className="inline-flex items-center gap-2"><Circle className="size-4 text-miss" />Record</span></Btn> : null}
             {recording ? <Btn tone="miss" onClick={stopRecording}><span className="inline-flex items-center gap-2"><Circle className="size-4" />Stop recording · {recordSeconds}s</span></Btn> : null}
             <Btn tone="miss" onClick={() => { leave(); onEnd?.(); }}><span className="inline-flex items-center gap-2"><PhoneOff className="size-4" />End call</span></Btn>
           </>
         )}
       </div>
-      {requestId && joined ? <p className="mt-2 text-xs text-muted">Recording rate: {me?.role === "student" ? "1 coin per second for students" : "Free for Customer Care staff"}. Student coin deduction is not activated until secure wallet billing is connected.</p> : null}
+      {requestId && id !== "staff" && joined ? <p className="mt-2 text-xs text-muted">Recording rate: {me?.role === "student" ? "1 coin per second for students" : "Free for Customer Care staff"}. Student coin deduction is not activated until secure wallet billing is connected.</p> : null}
       {recording ? <p className="mt-2 text-xs font-semibold text-miss">Recording · {recordSeconds} seconds</p> : null}
       {recordedUrl ? <a className="mt-2 inline-flex items-center gap-2 text-sm font-semibold text-clinic underline" href={recordedUrl} download={`mathematics-clinic-call-${Date.now()}.webm`}><Download className="size-4" />Download call recording</a> : null}
-      {requestId ? <p className="mt-2 text-xs text-muted">Recording is optional. Obtain the other participant's consent before recording.</p> : null}
+      {requestId && id !== "staff" ? <p className="mt-2 text-xs text-muted">Recording is optional. Obtain the other participant's consent before recording.</p> : null}
       {error ? <p role="alert" className="mt-3 text-sm text-miss">{error}</p> : null}
       {joined ? <div className="mt-4 rounded-2xl bg-mist p-3">
         <p className="text-sm font-semibold">{peers.length + 1} participant{peers.length === 0 ? "" : "s"} in this call</p>
@@ -746,7 +746,7 @@ export function CounselorScreen() {
           if (answered && !activeCall) setActiveCall({ id: answered.id, status: "answered", mediaMode: answered.mediaMode ?? "audio" });
           const call = data.call ?? null;
           setActiveCall((current) => {
-            if (!call) return current?.status === "ringing" ? null : current;
+            if (!call) return current && calls.some((item) => item.id === current.id) ? current : null;
             return current?.id === call.id ? { id: call.id, status: call.status, mediaMode: call.mediaMode ?? current.mediaMode } : { id: call.id, status: call.status, mediaMode: call.mediaMode ?? "audio" };
           });
         }
@@ -2189,9 +2189,7 @@ export function DirectoryScreen() {
   const [activeCall, setActiveCall] = useState<{id:string;mediaMode:"audio"|"video"}|null>(null);
   const [callBusy, setCallBusy] = useState(false);
   const [callError, setCallError] = useState("");
-  const staffRoles = ["director","admin","lead","lead_admin","manager"];
-  const canCallManagement = staffRoles.includes(me?.role ?? "");
-  useEffect(() => {
+    useEffect(() => {
     let active = true;
     void getClinicDirectory().then((result) => {
       if (!active) return;
