@@ -76,12 +76,13 @@ export function HomeKnowledgeTicker() {
     ];
     const mixed:Array<{kind:"formula"|"message"|"advert";id:string;label:string;body:string;detail:string;sub:string;seconds:number}>=[];
     for(let i=0;i<Math.max(formulaItems.length,messageItems.length);i++){
-      if(i%2===0){if(messageItems[i])mixed.push(messageItems[i]);if(formulaItems[i])mixed.push(formulaItems[i]);}
-      else{if(formulaItems[i])mixed.push(formulaItems[i]);if(messageItems[i])mixed.push(messageItems[i]);}
+      // Put a saved formula first so Home opens with mathematics, then rotate through notices and adverts.
+      if(formulaItems[i])mixed.push(formulaItems[i]);
+      if(messageItems[i])mixed.push(messageItems[i]);
     }
     return mixed;
   },[formulas,messages,adverts]);
-  useEffect(()=>{if(items.length<2)return;const timer=window.setTimeout(()=>{setDirection(1);setIndex(n=>(n+1)%items.length);},12000);return()=>window.clearTimeout(timer);},[items,index]);
+  useEffect(()=>{if(items.length<2)return;const timer=window.setTimeout(()=>{setDirection(1);setIndex(n=>(n+1)%items.length);},6000);return()=>window.clearTimeout(timer);},[items,index]);
   if(!items.length)return <div className="overflow-hidden rounded-xl border border-line bg-mist px-3 py-2 text-center text-sm font-semibold text-navy">Let inspiration find expression. Keep learning, keep growing.</div>;
   const item=items[index%items.length];
   const frameColor=(value:string)=>/trigonometry/i.test(value)?"#7c3aed":/geometry|mensuration/i.test(value)?"#0891b2":/statistics|probability/i.test(value)?"#16a34a":/calculus|advanced/i.test(value)?"#ea580c":/algebra/i.test(value)?"#2563eb":"#c026d3";
