@@ -103,6 +103,11 @@ function SharedVideoSafetyReports(){
     const {data:release,error:releaseError}=await supabase.functions.invoke("clinic-drive-media",{body:form});
     if(releaseError||release?.ok!==true)throw new Error(release?.error||releaseError?.message||"The report was cleared, but the tutorial recording remains private and could not be released.");
    }
+   if(status==="false_positive"&&(current?.source_kind==="live_lesson"||current?.source_kind==="live_counseling")){
+    const form=new FormData();form.set("action","release_live_backup_after_safety_review");form.set("report_id",reportId);
+    const {data:release,error:releaseError}=await supabase.functions.invoke("clinic-drive-media",{body:form});
+    if(releaseError||release?.ok!==true)throw new Error(release?.error||releaseError?.message||"The report was cleared, but the live backup remains held.");
+   }
    await refresh();
   }catch(e){setError(e instanceof Error?e.message:"Review could not be saved.");}
   finally{setBusy("");}
