@@ -2390,7 +2390,7 @@ type AssociationMessage = {
   highlighted?: boolean;
   read_receipts?: { readers: { user_id: string; name: string; read_at: string }[]; recipient_count: number };
 };
-type ChatAttachment = { id:string; message_id:string; room_id:string; sender_user_id:string; storage_path:string; file_name:string; mime_type:string; size_bytes:number; signedUrl?:string };
+type ChatAttachment = { id:string; message_id:string; room_id:string; sender_user_id:string; storage_path:string; file_name:string; mime_type:string; size_bytes:number; signedUrl?:string|null };
 type SavedClinicContact = {id:string;contact_user_id:string|null;clinic_id:string|null;display_name:string;phone:string|null};
 
 export function AssocScreen({ id }: { id: string }) {
