@@ -1078,9 +1078,9 @@ Deno.serve(async (req: Request) => {
     const mediaId = String(form.get("media_id") ?? "").trim();
     if (!mediaId) return json({ error: "Video reference is required." }, 400);
     const { data: media } = await admin.from("mc_drive_media")
-      .select("drive_file_id,mime_type,file_name,review_status,owner_user_id,media_kind")
+      .select("drive_file_id,mime_type,file_name,review_status,owner_user_id,media_kind,video_safety_status")
       .eq("id", mediaId).maybeSingle();
-    if (!media || media.owner_user_id !== user.id || media.media_kind !== "advert_video" || media.review_status !== "approved") {
+    if (!media || media.owner_user_id !== user.id || media.media_kind !== "advert_video" || media.review_status !== "approved" || media.video_safety_status !== "passed") {
       return json({ error: "Only your own approved video can be shared." }, 403);
     }
     const token = await driveToken(admin);
