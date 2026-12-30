@@ -2698,19 +2698,37 @@ export function AssocScreen({ id }: { id: string }) {
   };
 
   const sendMessage = async () => {
-    if (!supabase || sending || (!text.trim() && !voiceClip) || !conversationId) return;
+    if (!supabase || sending || (!text.trim() && !voiceClip && !fileDrafts.length) || !conversationId) return;
     setSending(true); setError(""); setSendFailed(false);
     let uploadedPath: string | null = null;
+    const uploadedFiles:string[]=[];
     try {
       if (voiceClip) { const blob=await (await fetch(voiceClip.data)).blob(); const saved=await uploadClinicChatVoice(blob); uploadedPath=conversationId+"/"+userId+"/drive:"+saved.drive_file_id; }
+      const uploadedMeta:Array<{storage_path:string;file_name:string;mime_type:string;size_bytes:number}> = [];
+      for(const file of fileDrafts){
+        const safeName=file.name.replaceAll("/","_").replaceAll("\\","_").slice(-120)||"shared-file";
+        const path=conversationId+"/"+userId+"/"+crypto.randomUUID()+"_"+safeName;
+        const upload=await supabase.storage.from("mc-quick-share").upload(path,file,{upsert:false,contentType:file.type||"application/octet-stream"});
+        if(upload.error)throw upload.error;
+        uploadedFiles.push(path);
+        uploadedMeta.push({storage_path:path,file_name:file.name,mime_type:file.type||"application/octet-stream",size_bytes:file.size});
+      }
+      const messageBody=text.trim()||(uploadedMeta.length===1?"Shared a file: "+uploadedMeta[0].file_name:"Shared "+uploadedMeta.length+" files");
       const result=(isStaffDirect||isManagersRoom)
-        ? await supabase.rpc("mc_send_staff_chat_message",{p_conversation_id:conversationId,p_body:text.trim(),p_voice_path:uploadedPath,p_voice_seconds:voiceClip?.seconds??null,p_idempotency_key:"staff-chat:"+crypto.randomUUID()})
-        : await supabase.rpc("mc_send_association_message",{p_association_id:id,p_body:text.trim(),p_voice_path:uploadedPath,p_voice_seconds:voiceClip?.seconds??null,p_idempotency_key:"association-message:"+crypto.randomUUID()});
+        ? await supabase.rpc("mc_send_staff_chat_message",{p_conversation_id:conversationId,p_body:messageBody,p_voice_path:uploadedPath,p_voice_seconds:voiceClip?.seconds??null,p_idempotency_key:"staff-chat:"+crypto.randomUUID()})
+        : await supabase.rpc("mc_send_association_message",{p_association_id:id,p_body:messageBody,p_voice_path:uploadedPath,p_voice_seconds:voiceClip?.seconds??null,p_idempotency_key:"association-message:"+crypto.randomUUID()});
       if(result.error)throw result.error;
       if(result.data&&typeof result.data==="object"&&"error" in result.data&&result.data.error)throw new Error(String(result.data.error));
-      setText("");setVoiceClip(null);await clearChatVoiceDraft(conversationId+":"+userId).catch(()=>undefined);await refresh();
+      const messageId=String(result.data?.id??"");
+      if(uploadedMeta.length){
+        if(!messageId)throw new Error("The message was sent but the attachment reference was not returned.");
+        const attached=await supabase.from("mc_chat_attachments").insert(uploadedMeta.map(item=>({message_id:messageId,room_id:conversationId,sender_user_id:userId,...item})));
+        if(attached.error)throw attached.error;
+      }
+      setText("");setVoiceClip(null);setFileDrafts([]);if(filePicker.current)filePicker.current.value="";await clearChatVoiceDraft(conversationId+":"+userId).catch(()=>undefined);await refresh();
     } catch(cause) {
       if(uploadedPath){if(uploadedPath.includes("/drive:"))await deleteClinicChatVoice(uploadedPath).catch(()=>undefined);else await supabase.storage.from("mc-chat-voice").remove([uploadedPath]);}
+      if(uploadedFiles.length)await supabase.storage.from("mc-quick-share").remove(uploadedFiles).catch(()=>undefined);
       const e=cause as {message?:string;code?:string;details?:string};
       setSendFailed(true); setError([e?.message,e?.code?"Code "+e.code:"",e?.details].filter(Boolean).join(" · ")||"Your message could not be sent. Check your connection and try again.");
     } finally {setSending(false);}
