@@ -739,7 +739,9 @@ export function VideoScreen({ youtubeId, title, audioOverrideEnabled = false, qu
   const [subscriptionError, setSubscriptionError] = useState("");
   const [checkingSubscription, setCheckingSubscription] = useState(false);
   const [watchCount, setWatchCount] = useState(0);
-  const [playerTitle,setPlayerTitle]=useState(title);\n  const [favouriteSaved,setFavouriteSaved]=useState(false);\n  const [favouriteError,setFavouriteError]=useState("");
+  const [playerTitle,setPlayerTitle]=useState(title);
+  const [favouriteSaved,setFavouriteSaved]=useState(false);
+  const [favouriteError,setFavouriteError]=useState("");
   const [trackingAvailable, setTrackingAvailable] = useState(false);
   const [watchStatus, setWatchStatus] = useState("");
   const playerMount = useRef<HTMLDivElement | null>(null);
