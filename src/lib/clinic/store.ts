@@ -212,6 +212,7 @@ type Actions = {
   setTab: (tab: TabId) => void;
   push: (screen: Screen) => void;
   pop: () => void;
+  closeLessonPlayer: () => void;
   tickPaper: () => void;
   startSession: (mode: Session["mode"], level: Level, count: number) => string | null;
   answer: (choice: Choice) => { correct: boolean; done: boolean } | null;
@@ -659,25 +660,24 @@ export const useClinic = create<Data & Actions>()(
         }
         const lesson = get().lessonHold;
         const onLesson = Boolean(lesson && tab === lesson.tab && top?.name === "video" && top.youtubeId === lesson.screen.youtubeId);
-        if (lesson && !onLesson) {
-          const base = get().stacks[lesson.tab].filter((screen) => !(screen.name === "video" && screen.youtubeId === lesson.screen.youtubeId));
-          set({
-            activeTab: lesson.tab,
-            stacks: { ...get().stacks, [lesson.tab]: [...base, lesson.screen] },
-          });
-          get().flash("Back to the lesson. It is still open.");
-          return;
-        }
         if (onLesson) {
-          if (stack.length < 2) {
-            set({ lessonHold: null });
-            return;
-          }
-          set({ lessonHold: null, stacks: { ...get().stacks, [tab]: stack.slice(0, -1) } });
+          if (stack.length < 2) return;
+          // Keep the lesson player mounted globally; Back minimises it instead of stopping playback.
+          set({ stacks: { ...get().stacks, [tab]: stack.slice(0, -1) } });
           return;
         }
         if (stack.length < 2) return;
         set({ stacks: { ...get().stacks, [tab]: stack.slice(0, -1) } });
+      },
+      closeLessonPlayer: () => {
+        const lesson = get().lessonHold;
+        if (!lesson) return;
+        const stack = get().stacks[lesson.tab];
+        const nextStack = stack.filter((item) => !(item.name === "video" && item.youtubeId === lesson.screen.youtubeId));
+        set({
+          lessonHold: null,
+          stacks: { ...get().stacks, [lesson.tab]: nextStack.length ? nextStack : [{ name: "lessons" }] },
+        });
       },
       tickPaper: () => {
         const session = get().sessions.find((s) => s.id === get().liveId);
