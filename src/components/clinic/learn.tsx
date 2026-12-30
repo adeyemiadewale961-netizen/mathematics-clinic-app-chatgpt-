@@ -967,7 +967,9 @@ export function FavouritesScreen() {
   const load=useCallback(async()=>{
     if(!supabase||!me){setRows([]);setLoading(false);return;}
     setLoading(true);setError("");
-    const {data,error}=await supabase.from("mc_lesson_video_favourites").select("id,youtube_video_id,title,content_type,source_url,subtopic_title,created_at").eq("user_id",me.id).order("created_at",{ascending:false});
+    const {data:auth}=await supabase.auth.getUser();
+    if(!auth.user){setRows([]);setLoading(false);return;}
+    const {data,error}=await supabase.from("mc_lesson_video_favourites").select("id,youtube_video_id,title,content_type,source_url,subtopic_title,created_at").eq("user_id",auth.user.id).order("created_at",{ascending:false});
     if(error)setError(error.message);else setRows((data||[]) as typeof rows);
     setLoading(false);
   },[me?.id]);
