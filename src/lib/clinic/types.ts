@@ -99,7 +99,7 @@ export type Screen =
   | { name: "practice" }
   | { name: "session" }
   | { name: "review"; sessionId: string }
-  | { name: "video"; youtubeId: string; title: string; audioOverrideEnabled?: boolean }
+  | { name: "video"; youtubeId: string; title: string; audioOverrideEnabled?: boolean; queue?: { youtubeId: string; title: string }[] }
   | { name: "competitions" }
   | { name: "comp"; kind: CompKind }
   | { name: "assignments" }
