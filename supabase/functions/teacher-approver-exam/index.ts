@@ -12,8 +12,9 @@ Deno.serve(async req=>{
  const userClient=createClient(url,anon,{global:{headers:{Authorization:"Bearer "+bearer}},auth:{persistSession:false,autoRefreshToken:false}});
  const {data:{user},error:userError}=await userClient.auth.getUser(bearer);if(userError||!user)return reply({error:"Your session could not be verified."},401);
  const admin=createClient(url,service,{auth:{persistSession:false,autoRefreshToken:false}});
- const body=await req.json().catch(()=>null);if(!body||typeof body!=="object")return reply({error:"Invalid request."},400);
- const action=String(body.action||"");
+ const uploadSessionId=req.headers.get("x-mc-upload-session")||"";
+ const body=uploadSessionId?{}:await req.json().catch(()=>null);if(!uploadSessionId&&(!body||typeof body!=="object"))return reply({error:"Invalid request."},400);
+ const action=String(body?.action||"");
  const [{data:roles},{data:identity}] = await Promise.all([
   admin.from("user_roles").select("role,branch_id").eq("user_id",user.id),
   admin.from("mc_clinic_auth_identities").select("clinic_id").eq("user_id",user.id).maybeSingle()
@@ -28,6 +29,31 @@ Deno.serve(async req=>{
  const access=async()=>{const {data,error}=await admin.from("mc_youtube_live_connection").select("refresh_token_ciphertext,encryption_iv").eq("singleton",true).maybeSingle();if(error||!data)throw new Error("The official Mathematics Clinic YouTube channel is not connected.");const refresh=await decrypt(data.refresh_token_ciphertext,data.encryption_iv,enc);const res=await fetch("https://oauth2.googleapis.com/token",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:new URLSearchParams({client_id:clientId,client_secret:clientSecret,refresh_token:refresh,grant_type:"refresh_token"})});const d=await res.json().catch(()=>({}));if(!res.ok||!d.access_token)throw new Error(d.error_description||"Could not refresh the official YouTube connection.");return String(d.access_token);};
  const yt=async(path:string,token:string,method="GET",payload?:unknown)=>{const r=await fetch("https://www.googleapis.com/youtube/v3/"+path,{method,headers:{Authorization:"Bearer "+token,"Content-Type":"application/json"},...(payload===undefined?{}:{body:JSON.stringify(payload)})});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d?.error?.message||"YouTube request failed ("+r.status+").");return d;};
  try{
+  if(uploadSessionId){
+   const range=req.headers.get("Content-Range")||"";
+   const match=range.match(/^bytes (\\d+)-(\\d+)\\/(\\d+)$/);
+   if(!match)return reply({error:"A valid upload byte range is required."},400);
+   const start=Number(match[1]),end=Number(match[2]),total=Number(match[3]);
+   const chunk=new Uint8Array(await req.arrayBuffer());
+   if(!chunk.length||chunk.length>8*1024*1024||end-start+1!==chunk.length||total<1)return reply({error:"Upload chunk size or range is invalid."},413);
+   const {data:session,error:sessionError}=await admin.from("mc_teacher_demo_upload_sessions").select("*").eq("id",uploadSessionId).eq("user_id",user.id).maybeSingle();
+   if(sessionError||!session||session.state!=="uploading"||new Date(session.expires_at).getTime()<Date.now())return reply({error:"This YouTube upload session is invalid or expired."},410);
+   if(start!==Number(session.uploaded_bytes)||total!==Number(session.total_bytes)||end>=total)return reply({error:"Upload chunks must be sent in order without gaps."},409);
+   const channelToken=await access();
+   const pushed=await fetch(session.upload_url,{method:"PUT",headers:{Authorization:"Bearer "+channelToken,"Content-Type":session.mime_type,"Content-Range":range},body:chunk});
+   if(pushed.status===308){
+    const nextRange=pushed.headers.get("Range")||"";
+    const nextOffset=nextRange?Number(nextRange.split("-").pop())+1:end+1;
+    const {error:updateError}=await admin.from("mc_teacher_demo_upload_sessions").update({uploaded_bytes:nextOffset}).eq("id",uploadSessionId).eq("uploaded_bytes",start);
+    if(updateError)throw updateError;
+    return reply({ok:true,complete:false,uploaded_bytes:nextOffset,total_bytes:total});
+   }
+   const uploaded=await pushed.json().catch(()=>({}));
+   if(!pushed.ok||!uploaded.id){await admin.from("mc_teacher_demo_upload_sessions").update({state:"failed"}).eq("id",uploadSessionId);return reply({error:uploaded?.error?.message||"YouTube did not complete the upload."},502);}
+   const {error:updateError}=await admin.from("mc_teacher_demo_upload_sessions").update({uploaded_bytes:total,youtube_video_id:uploaded.id,state:"complete"}).eq("id",uploadSessionId).eq("uploaded_bytes",start);
+   if(updateError)throw updateError;
+   return reply({ok:true,complete:true,video_id:uploaded.id,uploaded_bytes:total});
+  }
   if(action==="assign_challenge"){
    if(!isDirector)return reply({error:"Only the Global Director can issue a Teacher Approver Examination."},403);
    const teacherId=String(body.teacher_user_id||"");const hours=Number(body.deadline_hours);const qs=Array.isArray(body.questions)?body.questions:[];
@@ -68,12 +94,16 @@ Deno.serve(async req=>{
    const response=await fetch("https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status&notifySubscribers=false",{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json; charset=UTF-8","X-Upload-Content-Length":String(size),"X-Upload-Content-Type":mime},body:JSON.stringify({snippet:{title,description,tags:["Mathematics Clinic","Teacher Approver Examination"],categoryId:"27"},status:{privacyStatus:"private",selfDeclaredMadeForKids:false,embeddable:true}})});
    if(!response.ok)return reply({error:(await response.json().catch(()=>({})))?.error?.message||"YouTube could not prepare the private upload."},502);
    const uploadUrl=response.headers.get("Location");if(!uploadUrl)return reply({error:"YouTube did not return an upload session."},502);
-   return reply({ok:true,upload_url:uploadUrl,access_token:token,title,privacy_status:"private"});
+   const {data:session,error:sessionError}=await admin.from("mc_teacher_demo_upload_sessions").insert({user_id:user.id,slot,upload_url:uploadUrl,mime_type:mime,total_bytes:size}).select("id").single();
+   if(sessionError||!session)return reply({error:"YouTube upload started, but its secure session could not be saved."},503);
+   return reply({ok:true,session_id:session.id,title,privacy_status:"private",chunk_size:8*1024*1024});
   }
   if(action==="register_upload"){
    if(!isTeacher)return reply({error:"Only an active teacher can register an examination upload."},403);
-   const slot=Number(body.slot),videoId=String(body.video_id||""),overlay=body.overlay_verified===true;
-   if(!Number.isInteger(slot)||slot<1||slot>3||! /^[A-Za-z0-9_-]{11}$/.test(videoId)||!overlay)return reply({error:"A completed YouTube upload and verified permanent Mathematics Clinic video overlay are required."},400);
+   const slot=Number(body.slot),videoId=String(body.video_id||""),overlay=body.overlay_verified===true,sessionId=String(body.session_id||"");
+   if(!Number.isInteger(slot)||slot<1||slot>3||! /^[A-Za-z0-9_-]{11}$/.test(videoId)||!overlay||!sessionId)return reply({error:"A completed YouTube upload and verified permanent Mathematics Clinic video overlay are required."},400);
+   const {data:uploadSession}=await admin.from("mc_teacher_demo_upload_sessions").select("id,slot,youtube_video_id,state").eq("id",sessionId).eq("user_id",user.id).maybeSingle();
+   if(!uploadSession||uploadSession.state!=="complete"||uploadSession.youtube_video_id!==videoId||Number(uploadSession.slot)!==slot)return reply({error:"The upload session does not confirm this video."},409);
    const {data:p}=await admin.from("mc_teacher_profiles").select("status,demo_assignment_status,demo_deadline_at").eq("user_id",user.id).maybeSingle();
    if(p?.status!=="approved"||p.demo_assignment_status!=="assigned"||!p.demo_deadline_at||Date.now()>new Date(p.demo_deadline_at).getTime())return reply({error:"The examination deadline has passed or the assignment is inactive."},410);
    const {data:existing}=await admin.from("mc_teacher_demo_videos").select("id").eq("teacher_user_id",user.id).eq("slot",slot).maybeSingle();
