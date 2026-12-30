@@ -2760,7 +2760,7 @@ export function AssocScreen({ id }: { id: string }) {
         uploadedFiles.push(path);
         uploadedMeta.push({storage_path:path,file_name:file.name,mime_type:file.type||"application/octet-stream",size_bytes:file.size});
       }
-      const messageBody=text.trim()||(uploadedMeta.length===1?"Shared a file: "+uploadedMeta[0].file_name:"Shared "+uploadedMeta.length+" files");
+      const messageBody=text.trim()||(uploadedMeta.length===1?"Shared a file: "+uploadedMeta[0].file_name:uploadedMeta.length>1?"Shared "+uploadedMeta.length+" files":"");
       const result=(isStaffDirect||isManagersRoom)
         ? await supabase.rpc("mc_send_staff_chat_message",{p_conversation_id:conversationId,p_body:messageBody,p_voice_path:uploadedPath,p_voice_seconds:voiceClip?.seconds??null,p_idempotency_key:"staff-chat:"+crypto.randomUUID()})
         : await supabase.rpc("mc_send_association_message",{p_association_id:id,p_body:messageBody,p_voice_path:uploadedPath,p_voice_seconds:voiceClip?.seconds??null,p_idempotency_key:"association-message:"+crypto.randomUUID()});
