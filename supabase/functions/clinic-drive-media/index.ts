@@ -28,7 +28,7 @@ async function driveToken(admin: ReturnType<typeof createClient>) {
   return getAccessToken(await decryptToken(data.refresh_token_ciphertext, data.encryption_iv, Deno.env.get("GOOGLE_TOKEN_ENCRYPTION_KEY")!));
 }
 
-async function scanPrivateDriveVideo(admin:ReturnType<typeof createClient>,driveAccess:string,args:{fileId:string;mimeType:string;size:number;sourceId:string;ownerId:string;title:string;topic:string;sourceKind:"recorded_tutorial"|"advert_video"}){
+async function scanPrivateDriveVideo(admin:ReturnType<typeof createClient>,driveAccess:string,args:{fileId:string;mimeType:string;size:number;sourceId:string;ownerId:string;title:string;topic:string;sourceKind:"recorded_tutorial"|"advert_video"|"live_lesson"|"live_counseling"}){
   const apiKey=Deno.env.get("GEMINI_API_KEY")||Deno.env.get("GOOGLE_API_KEY")||"";
   if(!apiKey)throw new Error("Gemini safety review is not configured. The video remains private.");
   if(!["video/mp4","video/webm"].includes(args.mimeType))throw new Error("This tutorial video format cannot be scanned safely. The recording remains private.");
@@ -54,7 +54,7 @@ async function scanPrivateDriveVideo(admin:ReturnType<typeof createClient>,drive
     const model=Deno.env.get("GEMINI_SAFETY_MODEL")||"gemini-2.5-flash";
     const review=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+model+":generateContent?key="+encodeURIComponent(apiKey),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({contents:[{role:"user",parts:[
       {fileData:{mimeType:args.mimeType,fileUri}},
-      {text:"Review the complete recorded Mathematics Clinic teacher tutorial for visible nudity or sexual activity, sexual language, threats, severe abuse or targeted harassment. Do not flag normal teaching, neutral discussion or educational diagrams. Do not infer age or identity. If possible child sexual exploitation is suspected, flag other_safety_concern and use only the summary 'Urgent child-safety review required'. Return JSON only: {flagged:boolean,category:'nudity_or_sexual_content'|'sexual_language'|'abusive_or_harassing_language'|'other_safety_concern',confidence:number,summary:string,elapsed_ms:number}. If a concern is found, elapsed_ms is its approximate video timestamp in milliseconds."}
+      {text:"Review the complete Mathematics Clinic video for visible nudity or sexual activity, sexual language, threats, severe abuse or targeted harassment. Do not flag normal teaching, neutral discussion or educational diagrams. Do not infer age or identity. If possible child sexual exploitation is suspected, flag other_safety_concern and use only the summary 'Urgent child-safety review required'. Return JSON only: {flagged:boolean,category:'nudity_or_sexual_content'|'sexual_language'|'abusive_or_harassing_language'|'other_safety_concern',confidence:number,summary:string,elapsed_ms:number}. If a concern is found, elapsed_ms is its approximate video timestamp in milliseconds."}
     ]}],generationConfig:{temperature:0,maxOutputTokens:500,responseMimeType:"application/json"}})});
     const result=await review.json().catch(()=>({}));if(!review.ok)throw new Error("Gemini full tutorial safety analysis failed.");
     const output=result?.candidates?.[0]?.content?.parts?.map((part:{text?:string})=>part.text||"").join("")||"";
@@ -348,7 +348,7 @@ Deno.serve(async (req: Request) => {
   if (action === "list_lesson_live_backups") {
     if (!staff) return json({error:"Only authorised lesson administrators can view live backup uploads."},403);
     const {data,error}=await admin.from("mc_lesson_live_backups")
-      .select("id,broadcast_id,file_name,mime_type,total_bytes,uploaded_bytes,status,last_error,target_kind,created_at,drive_file_id,verified_at,deleted_at")
+      .select("id,broadcast_id,file_name,mime_type,total_bytes,uploaded_bytes,status,last_error,target_kind,created_at,drive_file_id,verified_at,deleted_at,video_safety_status,video_safety_report_id,video_safety_scanned_at")
       .order("created_at",{ascending:false}).limit(50);
     if(error)throw error;
     return json({ok:true,backups:data??[]});
@@ -411,6 +411,31 @@ Deno.serve(async (req: Request) => {
     return json({ok:true,completed:true,backup_id:backupId,drive_file_id:saved.id});
   }
 
+  if(action==="scan_lesson_live_backup"){
+    if(!staff)return json({error:"Only authorised lesson administrators can scan a live backup."},403);
+    const backupId=String(form.get("backup_id")??"").trim();
+    const {data:backup,error:backupError}=await admin.from("mc_lesson_live_backups").select("id,user_id,broadcast_id,drive_file_id,file_name,mime_type,total_bytes,status,target_kind,video_safety_status").eq("id",backupId).eq("user_id",user.id).maybeSingle();
+    if(backupError||!backup||backup.status!=="stored"||!backup.drive_file_id)return json({error:"The complete private live backup could not be verified."},404);
+    if(backup.video_safety_status==="blocked")return json({ok:true,flagged:true,video_safety_status:"blocked",report_id:null});
+    if(backup.video_safety_status==="passed")return json({ok:true,flagged:false,video_safety_status:"passed"});
+    await admin.from("mc_lesson_live_backups").update({video_safety_status:"scanning"}).eq("id",backup.id);
+    try{
+      const token=await driveToken(admin);
+      const safety=await scanPrivateDriveVideo(admin,token,{fileId:backup.drive_file_id,mimeType:backup.mime_type,size:Number(backup.total_bytes),sourceId:backup.broadcast_id,ownerId:backup.user_id,title:backup.target_kind==="counseling"?"Mathematics Clinic Counseling live replay":"Mathematics Clinic lesson live replay",topic:backup.target_kind==="counseling"?"Counseling":"Lesson",sourceKind:backup.target_kind==="counseling"?"live_counseling":"live_lesson"});
+      if(safety.flagged){
+        await admin.from("mc_lesson_live_backups").update({video_safety_status:"blocked",video_safety_report_id:safety.reportId}).eq("id",backup.id);
+        await notifyMediaAdmins("Live video backup blocked by AI safety review","A lesson or Counseling live backup was blocked before it could be linked inside Mathematics Clinic. Review the timestamped report in the Director video safety desk.","critical",backup.id);
+        return json({ok:true,flagged:true,video_safety_status:"blocked",report_id:safety.reportId});
+      }
+      const {error:updateError}=await admin.from("mc_lesson_live_backups").update({video_safety_status:"passed",video_safety_scanned_at:new Date().toISOString()}).eq("id",backup.id);
+      if(updateError)throw updateError;
+      return json({ok:true,flagged:false,video_safety_status:"passed"});
+    }catch(scanError){
+      await admin.from("mc_lesson_live_backups").update({video_safety_status:"failed"}).eq("id",backup.id);
+      return json({error:(scanError instanceof Error?scanError.message:"Live video safety scan failed.")+" The backup remains in Drive and cannot be linked or deleted."},503);
+    }
+  }
+
   if (action === "delete_lesson_live_backup") {
     if (!staff) return json({error:"Only authorised lesson administrators can clean up a live backup."},403);
     const broadcastId=String(form.get("broadcast_id")??"").trim();
@@ -418,6 +443,8 @@ Deno.serve(async (req: Request) => {
     if(backupError)throw backupError;
     if(!backup||backup.status==="deleted")return json({ok:true,deleted:false});
     if(!backup.drive_file_id||backup.status!=="stored")return json({error:"The Google Drive live backup is not fully stored yet. Keep the local recording."},409);
+    const {data:safetyGate}=await admin.from("mc_lesson_live_backups").select("video_safety_status").eq("id",backup.id).maybeSingle();
+    if(safetyGate?.video_safety_status!=="passed")return json({error:"The live backup cannot be deleted until its complete AI safety scan passes and the replay is linked."},409);
     const {data:live}=await admin.from("mc_youtube_live_sessions").select("status,target_kind").eq("broadcast_id",broadcastId).maybeSingle();
     let replayLinked=false;
     if(live?.target_kind==="lesson"){const {data:unit}=await admin.from("mc_lesson_units").select("youtube_video_id").eq("id",backup.lesson_unit_id).maybeSingle();replayLinked=unit?.youtube_video_id===broadcastId;}
