@@ -92,12 +92,12 @@ Deno.serve(async req=>{
    const token=await access();
    const title="Teacher Approver Examination";
    const description="Mathematics Clinic Teacher Approver Examination. Submitted for teacher assessment and final authorised review. Official Mathematics Clinic branding is embedded in the video.";
-   const response=await fetch("https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status&notifySubscribers=false",{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json; charset=UTF-8","X-Upload-Content-Length":String(size),"X-Upload-Content-Type":mime},body:JSON.stringify({snippet:{title,description,tags:["Mathematics Clinic","Teacher Approver Examination"],categoryId:"27"},status:{privacyStatus:"private",selfDeclaredMadeForKids:false,embeddable:true}})});
+   const response=await fetch("https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status&notifySubscribers=false",{method:"POST",headers:{Authorization:"Bearer "+token,"Content-Type":"application/json; charset=UTF-8","X-Upload-Content-Length":String(size),"X-Upload-Content-Type":mime},body:JSON.stringify({snippet:{title,description,tags:["Mathematics Clinic","Teacher Approver Examination"],categoryId:"27"},status:{privacyStatus:"unlisted",selfDeclaredMadeForKids:false,embeddable:true}})});
    if(!response.ok)return reply({error:(await response.json().catch(()=>({})))?.error?.message||"YouTube could not prepare the private upload."},502);
    const uploadUrl=response.headers.get("Location");if(!uploadUrl)return reply({error:"YouTube did not return an upload session."},502);
    const {data:session,error:sessionError}=await admin.from("mc_teacher_demo_upload_sessions").insert({user_id:user.id,slot,upload_url:uploadUrl,mime_type:mime,total_bytes:size}).select("id").single();
    if(sessionError||!session)return reply({error:"YouTube upload started, but its secure session could not be saved."},503);
-   return reply({ok:true,session_id:session.id,title,privacy_status:"private",chunk_size:4*1024*1024});
+   return reply({ok:true,session_id:session.id,title,privacy_status:"unlisted",chunk_size:4*1024*1024});
   }
   if(action==="register_upload"){
    if(!isTeacher)return reply({error:"Only an active teacher can register an examination upload."},403);
@@ -108,7 +108,7 @@ Deno.serve(async req=>{
    const {data:p}=await admin.from("mc_teacher_profiles").select("status,demo_assignment_status,demo_deadline_at").eq("user_id",user.id).maybeSingle();
    if(p?.status!=="approved"||p.demo_assignment_status!=="assigned"||!p.demo_deadline_at||Date.now()>new Date(p.demo_deadline_at).getTime())return reply({error:"The examination deadline has passed or the assignment is inactive."},410);
    const {data:existing}=await admin.from("mc_teacher_demo_videos").select("id").eq("teacher_user_id",user.id).eq("slot",slot).maybeSingle();
-   const values={teacher_user_id:user.id,slot,drive_file_id:null,file_name:"Teacher Approver Examination "+slot,mime_type:String(body.mime_type||"video/mp4"),size_bytes:Number(body.size||1),submitted_at:new Date().toISOString(),review_status:"pending",youtube_video_id:videoId,youtube_url:"https://www.youtube.com/watch?v="+videoId,youtube_watch_url:"https://www.youtube.com/watch?v="+videoId,youtube_privacy_status:"private",publication_status:"awaiting_teacher_review",overlay_verified:true,overlay_version:"mc-logo-top-v1",upload_completed_at:new Date().toISOString(),customer_visible:false,director_decision:"pending"};
+   const values={teacher_user_id:user.id,slot,drive_file_id:null,file_name:"Teacher Approver Examination "+slot,mime_type:String(body.mime_type||"video/mp4"),size_bytes:Number(body.size||1),submitted_at:new Date().toISOString(),review_status:"pending",youtube_video_id:videoId,youtube_url:"https://www.youtube.com/watch?v="+videoId,youtube_watch_url:"https://www.youtube.com/watch?v="+videoId,youtube_privacy_status:"unlisted",publication_status:"awaiting_teacher_review",overlay_verified:true,overlay_version:"mc-logo-top-v1",upload_completed_at:new Date().toISOString(),customer_visible:false,director_decision:"pending"};
    const {error}=await admin.from("mc_teacher_demo_videos").upsert(values,{onConflict:"teacher_user_id,slot"});if(error)throw error;
    const {data:rows}=await admin.from("mc_teacher_demo_videos").select("slot").eq("teacher_user_id",user.id);
    if((rows||[]).length===3)await admin.from("mc_teacher_profiles").update({demo_assignment_status:"submitted"}).eq("user_id",user.id);
