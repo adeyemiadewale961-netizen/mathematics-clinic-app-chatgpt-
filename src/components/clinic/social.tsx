@@ -2747,6 +2747,7 @@ export function AssocScreen({ id }: { id: string }) {
     setSending(true); setError(""); setSendFailed(false);
     let uploadedPath: string | null = null;
     const uploadedFiles:string[]=[];
+    let attachmentsCommitted=false;
     try {
       if (voiceClip) { const blob=await (await fetch(voiceClip.data)).blob(); const saved=await uploadClinicChatVoice(blob); uploadedPath=conversationId+"/"+userId+"/drive:"+saved.drive_file_id; }
       const uploadedMeta:Array<{storage_path:string;file_name:string;mime_type:string;size_bytes:number}> = [];
@@ -2769,11 +2770,12 @@ export function AssocScreen({ id }: { id: string }) {
         if(!messageId)throw new Error("The message was sent but the attachment reference was not returned.");
         const attached=await supabase.from("mc_chat_attachments").insert(uploadedMeta.map(item=>({message_id:messageId,room_id:conversationId,sender_user_id:userId,...item})));
         if(attached.error)throw attached.error;
+        attachmentsCommitted=true;
       }
       setText("");setVoiceClip(null);setFileDrafts([]);if(filePicker.current)filePicker.current.value="";await clearChatVoiceDraft(conversationId+":"+userId).catch(()=>undefined);await refresh();
     } catch(cause) {
       if(uploadedPath){if(uploadedPath.includes("/drive:"))await deleteClinicChatVoice(uploadedPath).catch(()=>undefined);else await supabase.storage.from("mc-chat-voice").remove([uploadedPath]);}
-      if(uploadedFiles.length)await supabase.storage.from("mc-quick-share").remove(uploadedFiles).catch(()=>undefined);
+      if(uploadedFiles.length&&!attachmentsCommitted)await supabase.storage.from("mc-quick-share").remove(uploadedFiles).catch(()=>undefined);
       const e=cause as {message?:string;code?:string;details?:string};
       setSendFailed(true); setError([e?.message,e?.code?"Code "+e.code:"",e?.details].filter(Boolean).join(" · ")||"Your message could not be sent. Check your connection and try again.");
     } finally {setSending(false);}
