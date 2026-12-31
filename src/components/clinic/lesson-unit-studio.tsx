@@ -16,7 +16,6 @@ const displayName=(unit:Unit)=>unit.unit_type==="introduction"?"Introduction":"L
 export function DirectorLessonUnitStudio({topics}:{topics:Topic[]}){
  const [academicLevel,setAcademicLevel]=useState<1|2|3>(1);
  const [levelTopicIds,setLevelTopicIds]=useState<string[]>([]);
- const [sectionId,setSectionId]=useState("");
  const [topicId,setTopicId]=useState("");
  const [subtopicId,setSubtopicId]=useState("");
  const [units,setUnits]=useState<Unit[]>([]);
@@ -41,11 +40,9 @@ export function DirectorLessonUnitStudio({topics}:{topics:Topic[]}){
  const autoCaptionRef=useRef("");
  const autoQuestionTitleRef=useRef("");
  const levelTopics=useMemo(()=>topics.filter(t=>levelTopicIds.includes(t.id)),[topics,levelTopicIds]);
- const sections=useMemo(()=>levelTopics.filter(t=>t.parent_topic_id===null),[levelTopics]);
- const sectionTopics=useMemo(()=>levelTopics.filter(t=>t.parent_topic_id===sectionId),[levelTopics,sectionId]);
- const subtopics=useMemo(()=>levelTopics.filter(t=>t.parent_topic_id===topicId),[levelTopics,topicId]);
- useEffect(()=>{let active=true;setSectionId("");setTopicId("");setSubtopicId("");setSelectedId("");setUnit(null);if(!supabase){setLevelTopicIds([]);return;}void supabase.from("mc_lesson_topic_levels").select("topic_id").eq("academic_level",academicLevel).then(({data,error})=>{if(!active)return;if(error){setError(error.message);setLevelTopicIds([]);return;}setLevelTopicIds((data??[]).map((row:{topic_id:string})=>row.topic_id));});return()=>{active=false;};},[academicLevel]);
- useEffect(()=>{setTopicId("");setSubtopicId("");setSelectedId("");setUnit(null);},[sectionId]);
+ const rootTopics=useMemo(()=>levelTopics.filter(t=>t.parent_topic_id===null),[levelTopics]);
+ const subtopics=useMemo(()=>topics.filter(t=>t.parent_topic_id===topicId),[topics,topicId]);
+ useEffect(()=>{let active=true;setTopicId("");setSubtopicId("");setSelectedId("");setUnit(null);if(!supabase){setLevelTopicIds([]);return;}void supabase.from("mc_lesson_topic_levels").select("topic_id").eq("academic_level",academicLevel).then(({data,error})=>{if(!active)return;if(error){setError(error.message);setLevelTopicIds([]);return;}setLevelTopicIds((data??[]).map((row:{topic_id:string})=>row.topic_id));});return()=>{active=false;};},[academicLevel]);
  useEffect(()=>{setSubtopicId("");setSelectedId("");setUnit(null);},[topicId]);
  const reload=async(id=subtopicId)=>{
   if(!supabase||!id){setUnits([]);setSelectedId("");setUnit(null);return;}
@@ -145,10 +142,9 @@ export function DirectorLessonUnitStudio({topics}:{topics:Topic[]}){
  return <Card>
   <div><h4 className="font-semibold">Lesson units and dedicated editor</h4><p className="mt-1 text-xs text-muted">Select the academic level first, then move through section, topic and subtopic. Only the chosen subtopic's Introduction and numbered lessons will appear.</p></div>
   <div className="mt-3 grid grid-cols-3 gap-2">{([1,2,3] as const).map(level=><button key={level} type="button" onClick={()=>setAcademicLevel(level)} className={"rounded-xl border px-3 py-3 text-sm font-bold "+(academicLevel===level?"border-clinic bg-clinic/10 text-clinic":"border-line bg-card")}>Level {level}</button>)}</div>
-  <label className="mt-3 block text-xs font-semibold">Section<select className={field} value={sectionId} onChange={e=>setSectionId(e.target.value)}><option value="">Choose a section</option>{sections.map(t=><option key={t.id} value={t.id}>{t.title}</option>)}</select></label>
-  <label className="mt-3 block text-xs font-semibold">Topic<select className={field} value={topicId} onChange={e=>setTopicId(e.target.value)} disabled={!sectionId}><option value="">Choose a topic</option>{sectionTopics.map(t=><option key={t.id} value={t.id}>{t.title}</option>)}</select></label>
+  <label className="mt-3 block text-xs font-semibold">Topic<select className={field} value={topicId} onChange={e=>setTopicId(e.target.value)}><option value="">Choose a topic</option>{rootTopics.map(t=><option key={t.id} value={t.id}>{t.title}</option>)}</select></label>
   <label className="mt-3 block text-xs font-semibold">Subtopic<select className={field} value={subtopicId} onChange={e=>{setSubtopicId(e.target.value);setSelectedId("");setUnit(null);}} disabled={!topicId}><option value="">Choose a subtopic</option>{subtopics.map(t=><option key={t.id} value={t.id}>{t.title}</option>)}</select></label>
-  {!levelTopicIds.length?<p className="mt-3 rounded-xl bg-mist p-3 text-sm text-muted">No curriculum entries are assigned to Level {academicLevel} yet.</p>:null}
+  {!rootTopics.length?<p className="mt-3 rounded-xl bg-mist p-3 text-sm text-muted">No topics are assigned to Level {academicLevel} yet. Choose another level or assign topics in Curriculum & video tools.</p>:null}
   {!unit&&subtopics.length?<div className="mt-3"><p className="mb-2 text-xs font-semibold">Subtopics</p><div className="grid grid-cols-1 gap-2 sm:grid-cols-2">{subtopics.map(t=><button key={t.id} type="button" onClick={()=>{setSubtopicId(t.id);setSelectedId("");setUnit(null);}} className={"rounded-xl border p-3 text-left text-sm font-semibold "+(subtopicId===t.id?"border-clinic bg-clinic/10":"border-line")}>{t.title}<span className="mt-1 block text-xs font-normal text-muted">Open lesson units</span></button>)}</div></div>:null}
   {subtopicId&&!unit?<div className="mt-3 space-y-2">
    <div className="flex gap-2"><Btn tone="ghost" disabled={saving||units.some(x=>x.unit_type==="introduction")} onClick={()=>void addUnit("introduction")}>＋ Introduction</Btn><Btn disabled={saving} onClick={()=>void addUnit("lesson")}>＋ Add lesson</Btn></div>
