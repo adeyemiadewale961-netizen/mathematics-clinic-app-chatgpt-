@@ -6,92 +6,49 @@ import { supabase } from "@/lib/auth/supabase-client";
 import { broadcastClinicNotification } from "@/lib/clinic/workflows";
 
 type Formula = { id:string; section_number:number; section_title:string; topic:string; subtopic:string|null; title:string; expression:string; explanation:string|null; active:boolean; show_in_banner:boolean; is_most_important:boolean; sort_order:number };
-type Advert = { id:string; sponsor:string; message:string; audience:string; duration_days:number; priority:number; status:string; youtube_video_id:string|null; created_at:string };
-type BannerMessage = { id:string; message:string; message_type:"motivation"|"notification"; audience_roles:string[]; academic_levels:number[]; display_seconds:number; schedule_mode:"anytime"|"scheduled"; starts_at:string|null; ends_at:string|null; active:boolean; priority:number };
 type Fact = { id:string; title:string; body:string; explanation:string|null; audience_roles:string[]; academic_levels:number[]; active:boolean; starts_at:string|null; ends_at:string|null; priority:number };
 type TutorialAccessRequest = { id:string; teacher_user_id:string; completed_competitions:number; solve_difficult_questions_opt_in:boolean; teacher_note:string; requested_at:string; teacher:{clinic_id:string;full_name:string} };
 const SECTIONS = ["Introduction to Algebraic Expressions","Algebra","Trigonometry","Geometry and Mensuration","Statistics and Probability","Calculus — A-Level / Advanced Level","Additional Topics — WAEC Extension"];
 const ROLES = ["student","teacher","parent"];
 const dayKey = () => new Intl.DateTimeFormat("en-CA",{timeZone:"Africa/Lagos"}).format(new Date());
-const BUILT_IN_MOTIVATION = [
-  { id: "time", label: "Time", body: "Time is one of your greatest resources. Use each study session wisely, begin now, and let today's effort make tomorrow easier." },
-  { id: "endurance", label: "Endurance", body: "Great progress takes patience. When a topic feels difficult, slow down, practise again, and keep moving forward one step at a time." },
-  { id: "perseverance", label: "Never give up", body: "A wrong answer is not the end of your story; it is a clue showing you what to learn next. Do not give up—try another method and keep going." },
-  { id: "study", label: "Study", body: "Study with purpose: understand the idea, work through examples, ask questions, and practise without rushing. Small lessons learned well become strong knowledge." },
-  { id: "consistency", label: "Consistency", body: "You do not have to do everything in one day. A little focused study every day builds confidence, skill, and lasting success." },
-];
 
 export function HomeKnowledgeTicker() {
   const me = useClinic(s=>s.me());
   const [formulas,setFormulas] = useState<Formula[]>([]);
-  const [messages,setMessages] = useState<BannerMessage[]>([]);
-  const [adverts,setAdverts] = useState<Advert[]>([]);
   const [index,setIndex] = useState(0);
   const [direction,setDirection] = useState(1);
   const swipeStart=useRef<number|null>(null);
   const suppressClick=useRef(false);
   useEffect(()=>{
-    if(!supabase || !me) return;
+    if(!supabase || !me || me.role==="parent") return;
     let live=true;
     const load=async()=>{
-      const now=new Date().toISOString();
-      const [formulaResult,m,a]=await Promise.all([
-        supabase!.functions.invoke("clinic-formula-library",{body:{action:"list"}}),
-        supabase!.from("mc_motivational_messages").select("*").eq("active",true).order("priority",{ascending:false}).order("created_at",{ascending:false}).limit(100),
-        supabase!.from("mc_adverts").select("id,sponsor,message,audience,duration_days,priority,status,youtube_video_id,created_at").eq("status","published").order("priority",{ascending:false}).order("created_at",{ascending:false}).limit(50)
-      ]);
+      const formulaResult=await supabase!.functions.invoke("clinic-formula-library",{body:{action:"list"}});
       if(!live)return;
       if(!formulaResult.error&&formulaResult.data?.ok){
         setFormulas(((formulaResult.data.formulas??[]) as Formula[]).filter(item=>item.show_in_banner));
       }else{
         const fallback=await supabase!.from("mc_clinic_formulas").select("*").eq("active",true).eq("show_in_banner",true).order("sort_order");
-        if(!fallback.error)setFormulas((fallback.data??[]) as Formula[]);
+        if(live&&!fallback.error)setFormulas((fallback.data??[]) as Formula[]);
       }
-      if(!m.error)setMessages(((m.data??[]) as BannerMessage[]).filter(x=>
-        (x.audience_roles??ROLES).includes(me.role) &&
-        (me.role!=="student" || (x.academic_levels??[1,2,3]).includes(Number(me.level))) &&
-        (x.schedule_mode!=="scheduled" || (!!x.starts_at && new Date(x.starts_at)<=new Date(now))) &&
-        (!x.ends_at || new Date(x.ends_at)>new Date(now))
-      ));
-      if(!a.error)setAdverts(((a.data??[]) as Advert[]).filter(x=>{
-        const audienceOk=me.role==="lead"||x.audience==="all"||x.audience===me.role||(me.role==="student"&&["students","ts","sp"].includes(x.audience))||(me.role==="teacher"&&["teachers","tp","ts"].includes(x.audience))||(me.role==="parent"&&["parents","tp","sp"].includes(x.audience));
-        return audienceOk&&new Date(x.created_at).getTime()+Math.max(1,x.duration_days)*86400000>Date.now();
-      }));
     };
     void load();
-    const channel=supabase.channel("mc-home-knowledge-"+me.role)
+    const channel=supabase.channel("mc-home-formulas-"+me.role)
       .on("postgres_changes",{event:"*",schema:"public",table:"mc_clinic_formulas"},()=>void load())
-      .on("postgres_changes",{event:"*",schema:"public",table:"mc_motivational_messages"},()=>void load())
-      .on("postgres_changes",{event:"*",schema:"public",table:"mc_adverts"},()=>void load())
       .subscribe();
     return()=>{live=false;void supabase?.removeChannel(channel);};
-  },[me?.id,me?.role,me?.level]);
-  const items=useMemo(()=>{
-    // Parents receive practical app guidance, never formula banners. Students and teachers retain formula banners.
-    const formulaItems=me?.role==="parent"?[]:formulas.map(f=>({kind:"formula" as const,id:f.id,label:f.title,body:f.expression,detail:f.explanation||"",sub:f.topic+" · "+(f.subtopic||f.section_title),seconds:12}));
-    const messageItems=[
-      ...adverts.map(ad=>({kind:"advert" as const,id:ad.id,label:ad.sponsor,body:ad.message,detail:ad.youtube_video_id?"Video available":"",sub:"Clinic advert",seconds:12})),
-      ...messages.map(m=>({kind:"message" as const,id:m.id,label:m.message_type==="notification"?"Clinic notice":"Motivation",body:m.message,detail:"",sub:"Mathematics Clinic",seconds:12})),
-      ...(me?.role==="parent"?[]:BUILT_IN_MOTIVATION.map(m=>({kind:"message" as const,id:"built-in-"+m.id,label:"Motivation · "+m.label,body:m.body,detail:"",sub:"Keep learning. Keep growing.",seconds:8})))
-    ];
-    const mixed:Array<{kind:"formula"|"message"|"advert";id:string;label:string;body:string;detail:string;sub:string;seconds:number}>=[];
-    for(let i=0;i<Math.max(formulaItems.length,messageItems.length);i++){
-      if(i%2===0){if(messageItems[i])mixed.push(messageItems[i]);if(formulaItems[i])mixed.push(formulaItems[i]);}
-      else{if(formulaItems[i])mixed.push(formulaItems[i]);if(messageItems[i])mixed.push(messageItems[i]);}
-    }
-    return mixed;
-  },[formulas,messages,adverts]);
-  useEffect(()=>{if(items.length<2)return;const timer=window.setTimeout(()=>{setDirection(1);setIndex(n=>(n+1)%items.length);},12000);return()=>window.clearTimeout(timer);},[items,index]);
-  if(!items.length)return <div className="overflow-hidden rounded-xl border border-line bg-mist px-3 py-2 text-center text-sm font-semibold text-navy">Let inspiration find expression. Keep learning, keep growing.</div>;
-  const item=items[index%items.length];
+  },[me?.id,me?.role]);
+  useEffect(()=>{if(formulas.length<2)return;const timer=window.setTimeout(()=>{setDirection(1);setIndex(n=>(n+1)%formulas.length);},12000);return()=>window.clearTimeout(timer);},[formulas,index]);
+  if(me?.role==="parent"||!formulas.length)return null;
+  const item=formulas[index%formulas.length];
   const frameColor=(value:string)=>/trigonometry/i.test(value)?"#7c3aed":/geometry|mensuration/i.test(value)?"#0891b2":/statistics|probability/i.test(value)?"#16a34a":/calculus|advanced/i.test(value)?"#ea580c":/algebra/i.test(value)?"#2563eb":"#c026d3";
-  const frame=item.kind==="formula"?frameColor(item.sub):item.kind==="advert"?"#0f766e":"#64748b";
-  const move=(step:number)=>{setDirection(step);setIndex(n=>(n+step+items.length)%items.length);};
-  return <><style>{`@keyframes mc-banner-enter-next{from{opacity:0;transform:translateX(28px)}to{opacity:1;transform:translateX(0)}}@keyframes mc-banner-enter-prev{from{opacity:0;transform:translateX(-28px)}to{opacity:1;transform:translateX(0)}}.mc-banner-next{animation:mc-banner-enter-next .28s ease-out}.mc-banner-prev{animation:mc-banner-enter-prev .28s ease-out}`}</style><button type="button" style={{borderColor:frame,borderWidth:5,boxShadow:"0 0 0 3px #ffffff, 0 0 0 7px #f59e0b, 0 12px 28px rgba(15,23,42,.24)"}} className="mc-knowledge-banner mx-auto flex min-h-[220px] w-full max-w-full flex-col justify-center overflow-hidden rounded-2xl bg-white p-3 text-left touch-pan-y select-none shadow-xl" onPointerDown={e=>{swipeStart.current=e.clientX;suppressClick.current=false;}} onPointerUp={e=>{if(swipeStart.current===null)return;const delta=e.clientX-swipeStart.current;swipeStart.current=null;if(Math.abs(delta)>40){suppressClick.current=true;move(delta<0?1:-1);}}} onPointerCancel={()=>{swipeStart.current=null;}} aria-label="Swipe left for the next message or right for the previous message">
-    <div key={item.kind+item.id} className={direction>0?"mc-banner-next":"mc-banner-prev"}>
-      <div className="flex items-center gap-2"><span className="shrink-0 rounded-full bg-clinic/10 px-2 py-1 text-[10px] font-extrabold uppercase text-clinic">{item.kind==="formula"?"Formula":item.kind==="advert"?"Advert":"Clinic message"}</span><span className="min-w-0 flex-1 truncate text-xs font-bold text-navy">{item.sub}</span><span className="shrink-0 text-[10px] text-muted">{items.length>1?"Swipe to browse":"Mathematics Clinic"}</span></div>
-      <p className="mc-knowledge-copy mt-1 text-sm font-black leading-snug text-slate-950 [text-shadow:0_0_0.35px_currentColor]">{item.label}</p><p className="mc-knowledge-copy mt-1 whitespace-normal break-words text-sm font-black leading-snug text-slate-950 [text-shadow:0_0_0.45px_currentColor]">{item.body}</p>{item.detail?<p className="mc-knowledge-detail mt-1 whitespace-pre-wrap text-xs font-semibold leading-snug text-slate-700">{item.detail}</p>:null}
-      <div className="mt-1 flex items-center justify-between gap-2"><p className="min-w-0 truncate text-[10px] font-semibold text-muted">{item.label}</p><div className="flex shrink-0 items-center gap-1" aria-label={`Message ${index+1} of ${items.length}`}>{items.map((entry,i)=><span key={entry.kind+entry.id} className={`h-1.5 rounded-full ${i===index?"w-4 bg-clinic":"w-1.5 bg-clinic/30"}`}/>)}</div></div>
+  const frame=frameColor(item.topic+" "+item.section_title);
+  const move=(step:number)=>{setDirection(step);setIndex(n=>(n+step+formulas.length)%formulas.length);};
+  return <><style>{`@keyframes mc-banner-enter-next{from{opacity:0;transform:translateX(28px)}to{opacity:1;transform:translateX(0)}}@keyframes mc-banner-enter-prev{from{opacity:0;transform:translateX(-28px)}to{opacity:1;transform:translateX(0)}}.mc-banner-next{animation:mc-banner-enter-next .28s ease-out}.mc-banner-prev{animation:mc-banner-enter-prev .28s ease-out}`}</style><button type="button" style={{borderColor:frame,borderWidth:5,boxShadow:"0 0 0 3px #ffffff, 0 0 0 7px #f59e0b, 0 12px 28px rgba(15,23,42,.24)"}} className="mc-knowledge-banner mx-auto flex min-h-[220px] w-full max-w-full flex-col justify-center overflow-hidden rounded-2xl bg-white p-3 text-left touch-pan-y select-none shadow-xl" onPointerDown={e=>{swipeStart.current=e.clientX;suppressClick.current=false;}} onPointerUp={e=>{if(swipeStart.current===null)return;const delta=e.clientX-swipeStart.current;swipeStart.current=null;if(Math.abs(delta)>40){suppressClick.current=true;move(delta<0?1:-1);}}} onPointerCancel={()=>{swipeStart.current=null;}} aria-label="Swipe left for the next formula or right for the previous formula">
+    <div key={item.id} className={direction>0?"mc-banner-next":"mc-banner-prev"}>
+      <div className="flex items-center gap-2"><span className="shrink-0 rounded-full bg-clinic/10 px-2 py-1 text-[10px] font-extrabold uppercase text-clinic">Formula</span><span className="min-w-0 flex-1 truncate text-xs font-bold text-navy">{item.topic} · {item.subtopic||item.section_title}</span><span className="shrink-0 text-[10px] text-muted">{formulas.length>1?"Swipe to browse":"Mathematics Clinic"}</span></div>
+      <p className="mc-knowledge-copy mt-1 text-sm font-black leading-snug text-slate-950 [text-shadow:0_0_0.35px_currentColor]">{item.title}</p><p className="mc-knowledge-copy mt-1 whitespace-normal break-words text-sm font-black leading-snug text-slate-950 [text-shadow:0_0_0.45px_currentColor]">{item.expression}</p>{item.explanation?<p className="mc-knowledge-detail mt-1 whitespace-pre-wrap text-xs font-semibold leading-snug text-slate-700">{item.explanation}</p>:null}
+      <div className="mt-1 flex items-center justify-between gap-2"><p className="min-w-0 truncate text-[10px] font-semibold text-muted">{item.id}</p><div className="flex shrink-0 items-center gap-1" aria-label={`Formula ${index+1} of ${formulas.length}`}>{formulas.map((entry,i)=><span key={entry.id} className={`h-1.5 rounded-full ${i===index?"w-4 bg-clinic":"w-1.5 bg-clinic/30"}`}/>)}</div></div>
     </div>
   </button></>;
 }
