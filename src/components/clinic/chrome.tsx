@@ -400,7 +400,11 @@ export function Shell({ children }: { children: ReactNode }) {
   }, []);
   const progressReminder = (me?.role === "teacher" && progressReminderDay === "Mon")
     || ((me?.role === "student" || me?.role === "parent") && progressReminderDay === "Sun");
-  const stack = stacks[activeTab];
+  // Persisted navigation can be incomplete after an app update or interrupted storage write.
+  // Always provide a safe root stack so the entire app can still open and recover.
+  const stack = Array.isArray(stacks?.[activeTab]) && stacks[activeTab].length
+    ? stacks[activeTab]
+    : [{ name: activeTab === "home" ? "home" as const : "home" as const }];
   const screen = stack[stack.length - 1] ?? { name: "home" as const };
   const atRoot = stack.length < 2;
   const title = screenTitle(screen);
