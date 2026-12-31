@@ -35,7 +35,7 @@ export function CompeteHome() {
     setBusy(true);
     try {
       const result = await listCompetitions();
-      setCompetitions(result.competitions);
+      setCompetitions(Array.isArray(result?.competitions) ? result.competitions : []);
       setError("");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Competition schedules could not be loaded.");
@@ -126,9 +126,9 @@ export function LocalCompetitionDesk() {
   const refresh = useCallback(async () => {
     try {
       const result = await listLocalCompetitionInvitations();
-      setRooms(result.hosted_competitions ?? []);
-      setInvitations(result.invitations ?? []);
-      setRecentPeople(result.recent_opponents ?? []);
+      setRooms(Array.isArray(result?.hosted_competitions) ? result.hosted_competitions : []);
+      setInvitations(Array.isArray(result?.invitations) ? result.invitations : []);
+      setRecentPeople(Array.isArray(result?.recent_opponents) ? result.recent_opponents : []);
     } catch (cause) {
       setMessage(cause instanceof Error ? cause.message : "Local Competition invitations could not be loaded.");
     }
@@ -234,7 +234,7 @@ export function LocalCompetitionDesk() {
   };
   const loadResults = async (competitionId: string) => {
     setLoadingResults(competitionId); setMessage("");
-    try { const result = await listLocalCompetitionResults(competitionId); setResultsByCompetition((current) => ({ ...current, [competitionId]: result.leaderboard })); }
+    try { const result = await listLocalCompetitionResults(competitionId); setResultsByCompetition((current) => ({ ...current, [competitionId]: Array.isArray(result?.leaderboard) ? result.leaderboard : [] })); }
     catch (cause) { setMessage(cause instanceof Error ? cause.message : "Competition results could not be loaded."); }
     finally { setLoadingResults(null); }
   };
