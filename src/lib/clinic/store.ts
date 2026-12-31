@@ -1751,8 +1751,28 @@ export const useClinic = create<Data & Actions>()(
     }),
     {
       name: "mats-clinic-v1",
-      version: 5,
-      migrate: (persistedState) => ({ ...(persistedState as Data), films: [], banners: [], lessonTopics: seedLessonTopics(), uploadsSuspended: true, focusNavigation: false, stacks: { ...emptyStacks(), ...((persistedState as Partial<Data>).stacks ?? {}) } }),
+      version: 6,
+      migrate: (persistedState) => {
+        const saved = persistedState as Partial<Data>;
+        const stacks = emptyStacks();
+        const savedStacks = saved.stacks as Partial<Stacks> | undefined;
+        for (const tab of Object.keys(stacks) as TabId[]) {
+          const candidate = savedStacks?.[tab];
+          if (Array.isArray(candidate) && candidate.length > 0) stacks[tab] = candidate;
+        }
+        const activeTab = saved.activeTab && stacks[saved.activeTab]?.length ? saved.activeTab : "home";
+        return {
+          ...saved,
+          films: [],
+          banners: [],
+          lessonTopics: seedLessonTopics(),
+          uploadsSuspended: true,
+          focusNavigation: false,
+          activeTab,
+          stacks,
+          recallTarget: null,
+        };
+      },
       storage: createJSONStorage(() => (typeof window === "undefined" ? memory : localStorage)),
       skipHydration: true,
       partialize: (state) => {
