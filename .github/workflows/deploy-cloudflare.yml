@@ -43,9 +43,18 @@ jobs:
             echo "::notice::Cloudflare deployment skipped. Add CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID as repository Actions secrets to enable live deployment."
           fi
 
-      - name: Build and deploy to Cloudflare
+      - name: Build production assets
         if: steps.credentials.outputs.configured == 'true'
-        run: npm run deploy
+        run: npm run build
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+      - name: Gradual blue-green deployment
+        if: steps.credentials.outputs.configured == 'true'
+        run: node scripts/deploy-cloudflare-gradual.mjs
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          MC_PRODUCTION_URL: ${{ vars.MC_PRODUCTION_URL }}
+          GITHUB_SHA: ${{ github.sha }}
