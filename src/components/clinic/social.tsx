@@ -21,15 +21,11 @@ const CLINIC_DRIVE_VOICE_NOTES_ENABLED = false;
 
 export function ChatHome() {
   const me = useClinic((state) => state.me());
-  const push = useClinic((state) => state.push);
-  useEffect(() => {
-    if (!me) return;
-    const managementRoles = ["director", "lead", "lead_admin", "admin", "manager"];
-    if (managementRoles.includes(me.role)) push({ name: "assoc", id: "student" });
-    else if (me.role === "student" || me.role === "teacher" || me.role === "parent") push({ name: "assoc", id: me.role });
-    else push({ name: "associations" });
-  }, [me?.id, me?.role, push]);
-  return <div className="rounded-2xl border border-line bg-card p-5 text-center text-sm text-muted">Opening your Math Room…</div>;
+  const managementRoles = ["director", "lead", "lead_admin", "admin", "manager"];
+  if (!me) return <div className="rounded-2xl border border-line bg-card p-5 text-center text-sm text-muted">Sign in to open your Math Room.</div>;
+  if (managementRoles.includes(me.role)) return <AssocScreen id="student" />;
+  if (me.role === "student" || me.role === "teacher" || me.role === "parent") return <AssocScreen id={me.role} />;
+  return <AssociationsScreen />;
 }
 
 export function RoomScreen({ id }: { id: string }) {
