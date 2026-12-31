@@ -140,7 +140,7 @@ export function DirectorLessonUnitStudio({topics}:{topics:Topic[]}){
  const applySuggestion=()=>{if(aiSuggestion)patch({caption:aiSuggestion});setAiSuggestion("");};
  const reorder=(index:number,direction:-1|1)=>moveBlock(index,direction);
  return <Card>
-  <div><h4 className="font-semibold">Lesson units and dedicated editor</h4><p className="mt-1 text-xs text-muted">Select the academic level first, then move through section, topic and subtopic. Only the chosen subtopic's Introduction and numbered lessons will appear.</p></div>
+  <div><h4 className="font-semibold">Lesson units and dedicated editor</h4><p className="mt-1 text-xs text-muted">Select the academic level, then choose a topic and subtopic. Only the chosen subtopic's Introduction and numbered lessons will appear.</p></div>
   <div className="mt-3 grid grid-cols-3 gap-2">{([1,2,3] as const).map(level=><button key={level} type="button" onClick={()=>setAcademicLevel(level)} className={"rounded-xl border px-3 py-3 text-sm font-bold "+(academicLevel===level?"border-clinic bg-clinic/10 text-clinic":"border-line bg-card")}>Level {level}</button>)}</div>
   <label className="mt-3 block text-xs font-semibold">Topic<select className={field} value={topicId} onChange={e=>setTopicId(e.target.value)}><option value="">Choose a topic</option>{rootTopics.map(t=><option key={t.id} value={t.id}>{t.title}</option>)}</select></label>
   <label className="mt-3 block text-xs font-semibold">Subtopic<select className={field} value={subtopicId} onChange={e=>{setSubtopicId(e.target.value);setSelectedId("");setUnit(null);}} disabled={!topicId}><option value="">Choose a subtopic</option>{subtopics.map(t=><option key={t.id} value={t.id}>{t.title}</option>)}</select></label>
