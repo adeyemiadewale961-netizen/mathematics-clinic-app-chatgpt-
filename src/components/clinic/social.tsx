@@ -17,7 +17,7 @@ import { useClinic } from "@/lib/clinic/store";
 
 // Voice notes are stored privately in Google Drive and delivered through the authenticated clinic-drive-media function.
 // Enable the chat recorder for controlled end-to-end testing of the existing Drive upload and playback path.
-const CLINIC_DRIVE_VOICE_NOTES_ENABLED = false;
+const CLINIC_DRIVE_VOICE_NOTES_ENABLED = true;
 
 export function ChatHome() {
   const me = useClinic((state) => state.me());
@@ -2943,15 +2943,7 @@ Mathematics Clinic: https://adeyemiadewale961-netizen.github.io/mathematics-clin
         <p className="font-extrabold">Room rules</p>
         This room is for mathematics and other academic discussions, research questions, and respectful learning. Students may also receive moral guidance and teaching from authorised teachers, parents, administrators and invited elders. Abuse, insults, harassment, vulgar language and unrelated advertising are not allowed. Serious or repeated violations may lead to suspension, blocking or account removal, and a parent or guardian may be contacted.
       </div> : null}
-      {!broadcast?.youtube_video_id ? (
-        <p className="shrink-0 text-xs text-muted">{broadcast?.scheduled_at && new Date(broadcast.scheduled_at).getTime() > Date.now() ? `Next live meeting: ${new Date(broadcast.scheduled_at).toLocaleString([], { weekday: "long", hour: "numeric", minute: "2-digit" })}` : "No live video or session now."}</p>
-      ) : null}
-      {broadcast?.youtube_video_id ? (
-        <section className="shrink-0 border-b border-line pb-2">
-          <div className={`mb-1 flex items-center gap-2 text-xs font-bold ${broadcast.is_live ? "text-red-600" : "text-clinic"}`}>{broadcast.is_live ? <><span className="size-2 animate-pulse rounded-full bg-red-600" /> LIVE NOW</> : "FEATURED VIDEO"} · {broadcast.title}</div>
-          <iframe className="aspect-video max-h-[38dvh] w-full rounded-xl bg-black" title={broadcast.title} src={`https://www.youtube-nocookie.com/embed/${broadcast.youtube_video_id}${broadcast.is_live ? "?autoplay=1&mute=1&playsinline=1" : "?playsinline=1"}`} allow="autoplay; encrypted-media; picture-in-picture" allowFullScreen />
-        </section>
-      ) : null}
+      {broadcast?.youtube_video_id ? <p className="shrink-0 rounded-lg border border-line bg-card px-3 py-2 text-[11px] text-muted">{broadcast.is_live ? "A Mathematics Clinic live programme is running. Open Learning to watch; this room is reserved for chat." : "A featured Mathematics Clinic video is available in Learning. This room is reserved for chat."}</p> : null}
       <div className="min-h-0 flex-1 space-y-1.5 overflow-y-auto py-2">
         {loading ? <p className="text-center text-sm text-muted">Loading messages…</p> : null}
         {!loading && messages.length === 0 ? <p className="pt-10 text-center text-sm text-muted">No messages yet. Start the conversation.</p> : null}
@@ -2994,7 +2986,7 @@ Mathematics Clinic: https://adeyemiadewale961-netizen.github.io/mathematics-clin
         <button type="button" disabled={!canCompose||!roomSettings?.file_upload_enabled||sending} onClick={()=>setAttachmentMenuOpen(open=>!open)} aria-label="Attach files" title="Share images, videos, audio, documents and other files" className={"grid size-11 shrink-0 place-items-center rounded-xl border-2 "+(roomSettings?.file_upload_enabled?"border-blue-500 bg-blue-600 text-white":"border-neutral-800 bg-neutral-950 text-white opacity-50")}><Paperclip className="size-5"/></button>
         {CLINIC_DRIVE_VOICE_NOTES_ENABLED && voiceClip ? <div className="min-w-0 flex-1 rounded-xl border border-line bg-card p-2 text-xs font-semibold"><p>Voice note ready · {voiceClip.seconds}s</p><audio controls preload="metadata" src={voiceClip.data} className="mt-2 w-full"/></div> : <textarea disabled={!canCompose} value={text} onChange={(event) => setText(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.shiftKey) { event.preventDefault(); void sendMessage(); } }} placeholder="Write your message…" aria-label="Message" rows={2} className="min-h-14 max-h-36 min-w-0 flex-1 resize-y rounded-xl border-2 border-line bg-card px-3 py-3 text-base text-ink outline-none focus:border-clinic focus:ring-2 focus:ring-clinic/20" />}
         {roomSettings?.speech_to_text_enabled!==false ? <div className="flex flex-col items-center border-b-2 border-clinic pb-1"><SpeechToTextButton onTranscript={(words) => setText((current) => current ? current + " " + words : words)} /></div> : null}
-        {!text.trim()&&!voiceClip ? <ChatVoiceRecorder disabled={!canCompose || !CLINIC_DRIVE_VOICE_NOTES_ENABLED} draftKey={conversationId+":"+userId} onReady={(data,seconds)=>setVoiceClip({data,seconds})}/> : <Btn className="size-12 shrink-0 px-0 !bg-amber-400 !text-slate-950 shadow-md ring-2 ring-amber-200 hover:!bg-amber-300" disabled={!canCompose||sending||(!text.trim()&&!voiceClip&&!fileDrafts.length)} onClick={()=>void sendMessage()} aria-label={sendFailed?"Retry sending message":"Send message"}>{sending?<RefreshCw className="size-5 animate-spin"/>:<Send className="size-5"/>}</Btn>}
+        {!text.trim()&&!voiceClip ? <ChatVoiceRecorder disabled={!canCompose || !CLINIC_DRIVE_VOICE_NOTES_ENABLED || roomSettings?.voice_enabled===false} draftKey={conversationId+":"+userId} onReady={(data,seconds)=>setVoiceClip({data,seconds})}/> : <Btn className="size-12 shrink-0 px-0 !bg-amber-400 !text-slate-950 shadow-md ring-2 ring-amber-200 hover:!bg-amber-300" disabled={!canCompose||sending||(!text.trim()&&!voiceClip&&!fileDrafts.length)} onClick={()=>void sendMessage()} aria-label={sendFailed?"Retry sending message":"Send message"}>{sending?<RefreshCw className="size-5 animate-spin"/>:<Send className="size-5"/>}</Btn>}
       </div>
       {roomSettings?.file_upload_enabled ? <p className="mt-1 rounded-lg border border-emerald-400 bg-emerald-50 px-3 py-2 text-xs font-bold text-emerald-900">File uploads are enabled by the admin.</p> : <p className="mt-1 rounded-lg border border-amber-400 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-950">File upload is locked by the admin.</p>}
       </>}
