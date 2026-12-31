@@ -107,10 +107,11 @@ export function LessonUnitVideoSource({ unitId, title, caption, onLinked }: {
       <div><b className="text-sm">Add video to this lesson</b><p className="mt-1 text-xs text-muted">Choose how you want to teach this unit.</p></div>
       <button type="button" aria-label={open ? "Close video sources" : "Add lesson video"} onClick={() => setOpen(value => !value)} className="grid size-11 shrink-0 place-items-center rounded-full border-2 border-clinic text-2xl font-bold text-clinic">{open ? "×" : "＋"}</button>
     </div>
-    {open ? <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
-      {choices.map(([key, label, description]) => <button type="button" key={key} onClick={() => { setSource(key); setError(""); setNotice(""); }} className={"rounded-xl border p-3 text-left " + (source === key ? "border-clinic bg-clinic/10" : "border-line bg-card")}>
-        <b className="block text-sm">{label}</b><span className="mt-1 block text-xs text-muted">{description}</span>
-      </button>)}
+    {open ? <div className="mt-3">
+      <div role="tablist" aria-label="Video source" className="flex gap-2 overflow-x-auto pb-2">
+        {choices.map(([key, label]) => <button type="button" role="tab" aria-selected={source===key} key={key} onClick={() => { setSource(key); setError(""); setNotice(""); }} className={"shrink-0 rounded-xl border px-3 py-3 text-xs font-bold " + (source === key ? "border-clinic bg-clinic/10 text-clinic" : "border-line bg-card")}>{label}</button>)}
+      </div>
+      {source ? <p className="rounded-lg bg-mist p-2 text-xs text-muted">{choices.find(([key])=>key===source)?.[2]}</p> : <p className="rounded-lg bg-mist p-2 text-xs text-muted">Select one video method above. Only that method's controls will appear.</p>}
     </div> : null}
     {source === "link" ? <div className="mt-3"><input className={input} value={link} onChange={e => setLink(e.target.value)} placeholder="Paste YouTube video URL"/><Btn className="mt-2 w-full" disabled={busy || !link.trim()} onClick={() => void saveLink()}>Save YouTube link to this lesson</Btn></div> : null}
     {source === "record" ? <div className="mt-3"><PhoneLiveStudio isDirector lessonUnitId={unitId} recordingKey={"lesson-"+unitId} initialCaption={uploadCaption} onRecordingReady={(recorded, thumbnail, autoTitle, autoCaption) => { setFile(recorded); setUploadTitle(autoTitle || title); setUploadCaption(autoCaption || caption); setSource("phone"); setNotice("Your phone recording is ready. Review its lesson title and description, then stage it to Google Drive."); }}/></div> : null}
