@@ -1,0 +1,36 @@
+name: Validate Academic and Counselling Lessons
+
+on:
+  pull_request:
+    branches:
+      - supabase-only-no-grok-no-vercel
+    paths:
+      - "src/components/clinic/lesson-admin.tsx"
+      - "src/components/clinic/lesson-unit-studio.tsx"
+      - "src/components/clinic/lesson-unit-video-source.tsx"
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/validate-academic-counselling.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Type-check application
+        run: npm run typecheck
+      - name: Build production application
+        run: npm run build
