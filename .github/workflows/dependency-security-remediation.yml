@@ -1,4 +1,5 @@
 # Re-verify production deployments against the audited dependency lockfile.
+# Keep npm's lockfile synchronized with patched transitive dependency overrides.
 name: Dependency security remediation
 on:
   push:
