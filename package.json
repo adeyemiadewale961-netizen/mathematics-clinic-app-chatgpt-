@@ -101,5 +101,5 @@
     "@cloudflare/vite-plugin": "^1.72.1",
     "wrangler": "^4.172.1"
   },
-  "description": "Mathematics Clinic application"
+  "description": "Mathematics Clinic learning platform"
 }
