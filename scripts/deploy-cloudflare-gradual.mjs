@@ -57,6 +57,9 @@ try {
   const status = parseJson(statusRaw, "deployment status");
   const active = collectActiveVersions(status).sort((a, b) => b.percentage - a.percentage);
   previousVersion = active[0]?.id ?? null;
+  if (!previousVersion) {
+    throw new Error("Could not identify the currently active production version from Wrangler deployment status. Refusing to replace production traffic without a known rollback target.");
+  }
 
   process.env.WRANGLER_OUTPUT_FILE_PATH = outputFile;
   command(["versions", "upload", "--name", workerName, "--message", `Mathematics Clinic canary ${process.env.GITHUB_SHA ?? randomUUID()}`, "--tag", `mc-${(process.env.GITHUB_SHA ?? randomUUID()).slice(0, 12)}`]);
