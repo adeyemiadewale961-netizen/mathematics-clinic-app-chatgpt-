@@ -7,6 +7,7 @@ import { broadcastClinicNotification } from "@/lib/clinic/workflows";
 
 type Formula = { id:string; section_number:number; section_title:string; topic:string; subtopic:string|null; title:string; expression:string; explanation:string|null; active:boolean; show_in_banner:boolean; is_most_important:boolean; sort_order:number };
 type Fact = { id:string; title:string; body:string; explanation:string|null; audience_roles:string[]; academic_levels:number[]; active:boolean; starts_at:string|null; ends_at:string|null; priority:number };
+type BannerMessage = { id:string; message:string; message_type:string; schedule_mode:string; display_seconds:number };
 type TutorialAccessRequest = { id:string; teacher_user_id:string; completed_competitions:number; solve_difficult_questions_opt_in:boolean; teacher_note:string; requested_at:string; teacher:{clinic_id:string;full_name:string} };
 const SECTIONS = ["Introduction to Algebraic Expressions","Algebra","Trigonometry","Geometry and Mensuration","Statistics and Probability","Calculus — A-Level / Advanced Level","Additional Topics — WAEC Extension"];
 const ROLES = ["student","teacher","parent"];
