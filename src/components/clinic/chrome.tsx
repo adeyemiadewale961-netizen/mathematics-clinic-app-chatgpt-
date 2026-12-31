@@ -754,7 +754,9 @@ export function Shell({ children }: { children: ReactNode }) {
             className="screen-zoom flex-1 px-3 py-4"
             style={{ touchAction: "pan-y" }}
             onPointerDown={(event) => {
+              if (event.pointerType === "mouse" && event.button !== 0) return;
               start.current = { x: event.clientX, y: event.clientY, lock: null };
+              try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* Pointer capture is optional in older WebViews. */ }
             }}
             onPointerMove={(event) => {
               if (!start.current) return;
@@ -776,6 +778,23 @@ export function Shell({ children }: { children: ReactNode }) {
               if (mainRef.current) mainRef.current.style.transform = "";
             }}
             onPointerCancel={() => {
+              start.current = null;
+              if (mainRef.current) mainRef.current.style.transform = "";
+            }}
+            onTouchStart={(event) => {
+              const touch = event.changedTouches[0];
+              if (touch) start.current = { x: touch.clientX, y: touch.clientY, lock: null };
+            }}
+            onTouchEnd={(event) => {
+              const touch = event.changedTouches[0];
+              if (!touch || !start.current) return;
+              const dx = touch.clientX - start.current.x;
+              const dy = touch.clientY - start.current.y;
+              if (Math.abs(dx) > 56 && Math.abs(dx) > Math.abs(dy) * 1.25) goTab(dx > 0 ? -1 : 1);
+              start.current = null;
+              if (mainRef.current) mainRef.current.style.transform = "";
+            }}
+            onTouchCancel={() => {
               start.current = null;
               if (mainRef.current) mainRef.current.style.transform = "";
             }}
