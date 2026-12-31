@@ -1,10 +1,10 @@
 /**
  * Canonical SSS3 Academic Lessons curriculum.
  *
- * The six NERDC/WAEC sections and their 41 topics/subtopics are transcribed
- * from the curriculum supplied by the Director. The five foundational topics
- * retain only subtopics explicitly supplied by the Director; no curriculum
- * content is invented here.
+ * The seven sections and 46 topics are transcribed from the curriculum
+ * supplied by the Director: five foundational topics in Section 1 and 41
+ * topics across Sections 2–7. Only supplied subtopics are included; no
+ * curriculum content is invented here.
  */
 export type Sss3CurriculumTopic = {
   number: number;

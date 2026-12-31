@@ -267,6 +267,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const previousTab = useRef<TabId>(activeTab);
   const exitHintTimer = useRef<number | null>(null);
   const start = useRef<{ x: number; y: number; lock: "x" | "y" | null } | null>(null);
+  const touchStart = useRef<{ x: number; y: number } | null>(null);
   const hold = useRef<number | null>(null);
   const theme = useClinic((s) => s.theme);
   const logo = theme === "soft" ? `${import.meta.env.BASE_URL}brand/logo-dark.jpg` : `${import.meta.env.BASE_URL}brand/logo.jpg`;
@@ -754,7 +755,9 @@ export function Shell({ children }: { children: ReactNode }) {
             className="screen-zoom flex-1 px-3 py-4"
             style={{ touchAction: "pan-y" }}
             onPointerDown={(event) => {
+              if (event.pointerType === "mouse" && event.button !== 0) return;
               start.current = { x: event.clientX, y: event.clientY, lock: null };
+              try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* Pointer capture is optional in older WebViews. */ }
             }}
             onPointerMove={(event) => {
               if (!start.current) return;
@@ -773,9 +776,30 @@ export function Shell({ children }: { children: ReactNode }) {
                 else if (dx < -56) goTab(1);
               }
               start.current = null;
+              touchStart.current = null;
               if (mainRef.current) mainRef.current.style.transform = "";
             }}
             onPointerCancel={() => {
+              start.current = null;
+              if (mainRef.current) mainRef.current.style.transform = "";
+            }}
+            onTouchStart={(event) => {
+              const touch = event.changedTouches[0];
+              if (touch) touchStart.current = { x: touch.clientX, y: touch.clientY };
+            }}
+            onTouchEnd={(event) => {
+              const touch = event.changedTouches[0];
+              const origin = touchStart.current;
+              touchStart.current = null;
+              if (!touch || !origin) return;
+              const dx = touch.clientX - origin.x;
+              const dy = touch.clientY - origin.y;
+              if (Math.abs(dx) > 56 && Math.abs(dx) > Math.abs(dy) * 1.25) goTab(dx > 0 ? -1 : 1);
+              start.current = null;
+              if (mainRef.current) mainRef.current.style.transform = "";
+            }}
+            onTouchCancel={() => {
+              touchStart.current = null;
               start.current = null;
               if (mainRef.current) mainRef.current.style.transform = "";
             }}

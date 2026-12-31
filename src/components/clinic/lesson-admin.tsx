@@ -24,13 +24,13 @@ const publishedDate = (value: string | null) => value ? new Date(value).toLocale
 
 type LessonUnitUpload={id:string;title:string;unit_type:"introduction"|"lesson";lesson_number:number|null;topic_id:string;youtube_video_id:string|null};
 type LessonUploadJob={id:string;title:string;status:string;target_kind:string;counseling_video_id:string|null;progress_percent:number;youtube_video_id:string|null;last_error:string|null;scheduled_at:string;drive_file_name:string|null;drive_uploaded_bytes:number;drive_file_id:string|null;total_bytes:number;original_file_name:string|null};
-function LessonVideoDriveUploader(){
+function LessonVideoDriveUploader({mode="academic",audienceRole="student"}:{mode?:"academic"|"counseling";audienceRole?:"student"|"parent"|"teacher"}){
   const [units,setUnits]=useState<LessonUnitUpload[]>([]);
   const [jobs,setJobs]=useState<LessonUploadJob[]>([]);
   const [unitId,setUnitId]=useState("");
-  const [targetKind,setTargetKind]=useState<"lesson"|"counseling">("lesson");
+  const [targetKind,setTargetKind]=useState<"lesson"|"counseling">(mode==="counseling"?"counseling":"lesson");
   const [counselingTopics,setCounselingTopics]=useState<string[]>([]);
-  const [counselingAudienceRoles,setCounselingAudienceRoles]=useState<string[]>(["student","parent","teacher"]);
+  const [counselingAudienceRoles,setCounselingAudienceRoles]=useState<string[]>([audienceRole]);
   const [title,setTitle]=useState("");
   const [caption,setCaption]=useState("");
   const [captionSuggestion,setCaptionSuggestion]=useState("");
@@ -145,8 +145,49 @@ function LessonVideoDriveUploader(){
   return <Card>
     <h4 className="font-semibold">Lesson & Counseling video studio · Google Drive to YouTube</h4>
     <p className="mt-1 text-xs text-muted">Academic and Counseling videos use the same private Google Drive staging queue. Supabase stores upload metadata only. The temporary Drive copy is deleted only after YouTube confirms upload and the target link is saved.</p>
-    <label className="mt-3 block text-xs font-semibold">Video destination<select className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-3 text-sm" value={targetKind} onChange={e=>{setTargetKind(e.target.value as "lesson"|"counseling");setUnitId("");setFile(null);setSourceChoice(null);setSourcePickerOpen(false);}}><option value="lesson">Academic lesson</option><option value="counseling">Counseling video</option></select></label>
-    {targetKind==="lesson"?<label className="mt-3 block text-xs font-semibold">Lesson unit<select className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-3 text-sm" value={unitId} onChange={e=>setUnitId(e.target.value)}><option value="">Choose an empty lesson</option>{available.map(unit=><option key={unit.id} value={unit.id}>{unit.title} · {unit.unit_type==="introduction"?"Introduction":"Lesson "+unit.lesson_number}</option>)}</select></label>:<section className="mt-3 rounded-xl border border-line p-3"><b className="text-sm">Counseling categories</b>{COUNSELING_TOPICS.map(topic=><label key={topic.key} className="flex items-center gap-2 py-1 text-sm"><input type="checkbox" checked={counselingTopics.includes(topic.key)} onChange={e=>setCounselingTopics(current=>e.target.checked?[...current,topic.key]:current.filter(x=>x!==topic.key))}/>{topic.label}</label>)}<b className="mt-2 block text-sm">Show to</b>{(["student","parent","teacher"] as const).map(role=><label key={role} className="mr-3 inline-flex items-center gap-1 py-1 text-xs"><input type="checkbox" checked={counselingAudienceRoles.includes(role)} onChange={e=>setCounselingAudienceRoles(current=>e.target.checked?[...current,role]:current.filter(x=>x!==role))}/>{role}</label>)}</section>}
+    {mode==="academic"?<label className="mt-3 block text-xs font-semibold">Video destination<select className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-3 text-sm" value={targetKind} onChange={e=>{setTargetKind(e.target.value as "lesson"|"counseling");setUnitId("");setFile(null);setSourceChoice(null);setSourcePickerOpen(false);}}><option value="lesson">Academic lesson</option><option value="counseling">Counseling video</option></select></label>:<p className="mt-3 rounded-lg bg-mist p-3 text-sm font-semibold">Counselling audience: {audienceRole}</p>}
+    {targetKind === "lesson" ? (
+      <label className="mt-3 block text-xs font-semibold">
+        Lesson unit
+        <select className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-3 text-sm" value={unitId} onChange={(event) => setUnitId(event.target.value)}>
+          <option value="">Choose an empty lesson</option>
+          {available.map((unit) => (
+            <option key={unit.id} value={unit.id}>
+              {unit.title} · {unit.unit_type === "introduction" ? "Introduction" : "Lesson " + unit.lesson_number}
+            </option>
+          ))}
+        </select>
+      </label>
+    ) : (
+      <section className="mt-3 rounded-xl border border-line p-3">
+        <b className="text-sm">Counseling categories</b>
+        {COUNSELING_TOPICS.map((topic) => (
+          <label key={topic.key} className="flex items-center gap-2 py-1 text-sm">
+            <input
+              type="checkbox"
+              checked={counselingTopics.includes(topic.key)}
+              onChange={(event) => setCounselingTopics((current) => event.target.checked ? [...current, topic.key] : current.filter((item) => item !== topic.key))}
+            />
+            {topic.label}
+          </label>
+        ))}
+        {mode === "academic" ? (
+          <div>
+            <b className="mt-2 block text-sm">Show to</b>
+            {(["student", "parent", "teacher"] as const).map((role) => (
+              <label key={role} className="mr-3 inline-flex items-center gap-1 py-1 text-xs">
+                <input
+                  type="checkbox"
+                  checked={counselingAudienceRoles.includes(role)}
+                  onChange={(event) => setCounselingAudienceRoles((current) => event.target.checked ? [...current, role] : current.filter((item) => item !== role))}
+                />
+                {role}
+              </label>
+            ))}
+          </div>
+        ) : null}
+      </section>
+    )}
     <label className="mt-2 block text-xs font-semibold">Video title<input className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-3 text-sm" value={title} onChange={e=>setTitle(e.target.value)} placeholder="Lesson title"/></label>
     <label className="mt-2 block text-xs font-semibold">Description / caption<textarea className="mt-1 w-full rounded-xl border border-line bg-card p-3 text-sm" rows={2} value={caption} onChange={e=>setCaption(e.target.value)} placeholder="Optional lesson description"/></label>
     <div className="mt-2"><Btn tone="ghost" disabled={captionAiBusy} onClick={()=>void improveVideoCaption()}>{captionAiBusy?"Improving caption…":"Ask AI to improve caption"}</Btn>{captionSuggestion?<div className="mt-2 rounded-xl border border-clinic p-3"><p className="text-xs font-semibold text-clinic">AI SUGGESTION · NOT APPLIED</p><p className="mt-2 text-sm">{captionSuggestion}</p><Btn className="mt-2" onClick={()=>{setCaption(captionSuggestion);setCaptionSuggestion("");}}>Use this caption</Btn><Btn className="mt-2 ml-2" tone="ghost" onClick={()=>setCaptionSuggestion("")}>Discard</Btn></div>:null}</div>
@@ -450,10 +491,27 @@ export function DirectorLessonAdmin() {
     if (error) throw error;
   }, published ? "Lesson published." : "Lesson moved back to draft.");
 
+  const [mainArea,setMainArea]=useState<"academic"|"counseling">("academic");
+  const [counselingAudience,setCounselingAudience]=useState<"parent"|"teacher"|"student">("parent");
+  const [academicArea,setAcademicArea]=useState<"lessons"|"tools">("lessons");
   return <div className="space-y-3">
-    <LessonVideoDriveUploader />
-    <DirectorLessonUnitStudio topics={topics} />
-    <div><h3 className="font-semibold">Lesson and curriculum desk</h3><p className="mt-1 text-xs text-muted">Browse the actual Mathematics Clinic YouTube uploads, preview them, select a lesson, and assign topics, levels and associations. Nothing is published until you publish it.</p></div>
+    <div className="grid grid-cols-2 gap-2 rounded-2xl border border-line bg-card p-2">
+      <button type="button" onClick={()=>setMainArea("academic")} className={"rounded-xl px-3 py-3 text-sm font-bold "+(mainArea==="academic"?"bg-navy text-white":"bg-mist text-ink")}>Academic Lessons</button>
+      <button type="button" onClick={()=>setMainArea("counseling")} className={"rounded-xl px-3 py-3 text-sm font-bold "+(mainArea==="counseling"?"bg-navy text-white":"bg-mist text-ink")}>Counselling Lessons</button>
+    </div>
+    {mainArea==="counseling"?<section className="space-y-3">
+      <div><h3 className="font-semibold">Counselling Lessons</h3><p className="mt-1 text-xs text-muted">Separate from the academic curriculum. Choose the audience first.</p></div>
+      <div className="grid grid-cols-3 gap-2">
+        {(["parent","teacher","student"] as const).map(role=><button key={role} type="button" onClick={()=>setCounselingAudience(role)} className={"rounded-xl border px-2 py-3 text-xs font-bold capitalize "+(counselingAudience===role?"border-clinic bg-clinic/10 text-clinic":"border-line bg-card")}>{role} Counselling</button>)}
+      </div>
+      <LessonVideoDriveUploader key={counselingAudience} mode="counseling" audienceRole={counselingAudience}/>
+    </section>:<>
+      <div><h3 className="font-semibold">Academic Lessons</h3><p className="mt-1 text-xs text-muted">Choose a level, then a topic, subtopic and lesson unit. Video options are opened from the selected lesson's ＋ control.</p></div>
+      <div className="grid grid-cols-2 gap-2">
+        <button type="button" onClick={()=>setAcademicArea("lessons")} className={"rounded-xl border px-3 py-3 text-sm font-bold "+(academicArea==="lessons"?"border-clinic bg-clinic/10 text-clinic":"border-line bg-card")}>Lesson builder</button>
+        <button type="button" onClick={()=>setAcademicArea("tools")} className={"rounded-xl border px-3 py-3 text-sm font-bold "+(academicArea==="tools"?"border-clinic bg-clinic/10 text-clinic":"border-line bg-card")}>Curriculum & video tools</button>
+      </div>
+      {academicArea==="lessons"?<DirectorLessonUnitStudio topics={topics}/>:<div className="space-y-3"><LessonVideoDriveUploader mode="academic"/>    <div><h3 className="font-semibold">Lesson and curriculum desk</h3><p className="mt-1 text-xs text-muted">Browse the actual Mathematics Clinic YouTube uploads, preview them, select a lesson, and assign topics, levels and associations. Nothing is published until you publish it.</p></div>
     {error ? <p role="alert" className="rounded-xl border border-miss/30 p-3 text-sm text-miss">{error}</p> : null}
     {notice ? <p role="status" className="rounded-xl border border-line p-3 text-sm">{notice}</p> : null}
     {isDirector ? <Card>
@@ -544,6 +602,7 @@ export function DirectorLessonAdmin() {
       </div>)}
       <h4 className="mt-4 font-semibold">YouTube lessons ({videos.length})</h4>
       {videos.map((video) => <div key={video.id} className="flex items-center justify-between gap-2 border-t border-line py-2"><span className="min-w-0 text-sm">{video.title}<span className="block truncate text-xs text-muted">{video.youtube_video_id} · {video.is_published ? "Published" : "Draft"}</span></span><Btn tone={video.is_published ? "ghost" : "paper"} disabled={busy} onClick={() => void togglePublished("video", video.id, !video.is_published)}>{video.is_published ? "Unpublish" : "Publish"}</Btn></div>)}
-    </Card>
+    </Card></div>}
+    </>}
   </div>;
 }

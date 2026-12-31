@@ -21,15 +21,11 @@ const CLINIC_DRIVE_VOICE_NOTES_ENABLED = false;
 
 export function ChatHome() {
   const me = useClinic((state) => state.me());
-  const push = useClinic((state) => state.push);
-  useEffect(() => {
-    if (!me) return;
-    const managementRoles = ["director", "lead", "lead_admin", "admin", "manager"];
-    if (managementRoles.includes(me.role)) push({ name: "assoc", id: "student" });
-    else if (me.role === "student" || me.role === "teacher" || me.role === "parent") push({ name: "assoc", id: me.role });
-    else push({ name: "associations" });
-  }, [me?.id, me?.role, push]);
-  return <div className="rounded-2xl border border-line bg-card p-5 text-center text-sm text-muted">Opening your Math Room…</div>;
+  const managementRoles = ["director", "lead", "lead_admin", "admin", "manager"];
+  if (!me) return <div className="rounded-2xl border border-line bg-card p-5 text-center text-sm text-muted">Sign in to open your Math Room.</div>;
+  if (managementRoles.includes(me.role)) return <AssocScreen id="student" />;
+  if (me.role === "student" || me.role === "teacher" || me.role === "parent") return <AssocScreen id={me.role} />;
+  return <AssociationsScreen />;
 }
 
 export function RoomScreen({ id }: { id: string }) {
@@ -2397,6 +2393,11 @@ export function AssocScreen({ id }: { id: string }) {
   const me = useClinic((s) => s.me());
   const push = useClinic((s) => s.push);
   const pop = useClinic((s) => s.pop);
+  const stackDepth = useClinic((s) => s.stacks[s.activeTab]?.length ?? 1);
+  const goBack = () => {
+    if (stackDepth > 1) pop();
+    else window.dispatchEvent(new Event("backbutton"));
+  };
   const isStaffDirect = id.startsWith("staff:");
   const isManagersRoom = id === "managers" || id.startsWith("managers:");
   const isMathRoom = id === "student" || id === "teacher" || id === "parent";
@@ -2841,7 +2842,7 @@ Mathematics Clinic: https://adeyemiadewale961-netizen.github.io/mathematics-clin
     <div className="flex h-[calc(100dvh-190px)] min-h-[420px] flex-col">
       <div className="border-b border-line pb-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex min-w-0 items-center gap-2"><button type="button" onClick={pop} aria-label="Go back" title="Back" className="grid size-10 shrink-0 place-items-center rounded-full border border-line bg-card text-ink shadow-sm"><ArrowLeft className="size-5"/></button><h2 className="font-display text-2xl text-navy">{isStaffDirect ? "Private management chat" : isManagersRoom ? (id.startsWith("managers:") ? "Managers Association — Department Room" : "Managers Association · General Room") : isMathRoom ? "Math Room" : assoc?.title}</h2></div>
+          <div className="flex min-w-0 items-center gap-2"><button type="button" onClick={goBack} aria-label="Go back" title="Back" className="grid size-10 shrink-0 place-items-center rounded-full border border-line bg-card text-ink shadow-sm"><ArrowLeft className="size-5"/></button><h2 className="font-display text-2xl text-navy">{isStaffDirect ? "Private management chat" : isManagersRoom ? (id.startsWith("managers:") ? "Managers Association — Department Room" : "Managers Association · General Room") : isMathRoom ? "Math Room" : assoc?.title}</h2></div>
           <div className="flex shrink-0 items-center gap-1">
             {isMathRoom && isManagement ? <select aria-label="Choose Math Room" value={id} onChange={(event) => push({ name: "assoc", id: event.target.value })} className="rounded-full border border-line bg-card px-2 py-1 text-[11px] text-ink"><option value="student">Student Math Room</option><option value="parent">Parent Math Room</option><option value="teacher">Teacher Math Room</option></select> : null}
           </div>
