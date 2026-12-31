@@ -4,6 +4,7 @@ import { TABS, DEFAULT_MAIN_TABS, type TabId } from "@/lib/clinic/types";
 import { getMyClinicStaffAccess, loadSignedInClinicPerson } from "@/lib/clinic/backend-auth";
 import { supabase } from "@/lib/auth/supabase-client";
 import { useClinic } from "@/lib/clinic/store";
+import { DirectorAccountSignup } from "@/components/clinic/director-account-signup";
 
 type PreviewRole = "director" | "student" | "parent" | "teacher";
 type SwitchAudit = { id: number; target_clinic_id: string; target_role: string; action: string; created_at: string; full_name?: string; account_status?: string };
@@ -47,6 +48,7 @@ export function DirectorRolePreview({ children }: { children: ReactNode }) {
   const [checked, setChecked] = useState(false);
   const [active, setActive] = useState<PreviewRole>("director");
   const [clinicId, setClinicId] = useState("");
+  const [showSignup, setShowSignup] = useState(false);
   const [switching, setSwitching] = useState(false);
   const [switchError, setSwitchError] = useState("");
   const [switchAudit, setSwitchAudit] = useState<SwitchAudit[]>([]);
@@ -419,10 +421,9 @@ export function DirectorRolePreview({ children }: { children: ReactNode }) {
                 type="button"
                 role="tab"
                 aria-selected={selected}
-                onClick={async () => {
-                  if (tab.id === "director") { setActive("director"); setClinicId(""); }
-                  else if ((tab.id === "student" || tab.id === "parent" || tab.id === "teacher") && savedMembers[tab.id]) await reopenMember(tab.id);
-                  else { setActive(tab.id); setClinicId(""); setSwitchError(""); }
+                onClick={() => {
+                  if (tab.id === "director") { setActive("director"); setClinicId(""); setShowSignup(false); }
+                  else { setActive(tab.id); setClinicId(""); setSwitchError(""); setShowSignup(false); }
                 }}
                 className={`flex min-h-14 min-w-[76px] shrink-0 snap-start flex-col items-center justify-center gap-1 rounded-xl px-2 py-2 text-xs font-bold transition ${selected ? "bg-clinic text-white shadow" : "border border-line bg-mist text-ink"}`}
               >
@@ -441,6 +442,15 @@ export function DirectorRolePreview({ children }: { children: ReactNode }) {
             <input aria-label={active + " Clinic ID"} value={clinicId} onChange={(event) => setClinicId(event.target.value)} placeholder={"Enter " + active + " Clinic ID"} autoCapitalize="characters" autoCorrect="off" enterKeyHint="go" className="min-h-12 w-full min-w-0 flex-1 rounded-xl border border-line bg-card px-3 py-3 text-base" />
             <button type="submit" disabled={switching || !clinicId.trim()} className="min-h-12 w-full rounded-xl bg-clinic px-4 py-3 text-sm font-bold text-white disabled:opacity-50 sm:w-auto">{switching ? "Opening…" : "Open " + active}</button>
           </form>
+          <button type="button" onClick={() => { setShowSignup(value => !value); setSwitchError(""); }} className="w-full rounded-xl border border-clinic/40 bg-card px-4 py-3 text-sm font-bold text-clinic">
+            {showSignup ? "Close sign-up form" : "Sign up a new " + active + " account"}
+          </button>
+          {showSignup ? <DirectorAccountSignup
+            key={active}
+            role={active}
+            onCancel={() => setShowSignup(false)}
+            onOpenCreated={(newClinicId) => { setShowSignup(false); setClinicId(newClinicId); void switchAccount(newClinicId, active); }}
+          /> : null}
           {switchError ? <p role="alert" className="rounded-lg bg-red-500/10 p-2 text-xs text-red-700">{switchError}</p> : null}
           <details className="rounded-xl border border-line bg-card px-3 py-2" open={roleAudit.length > 0}>
             <summary className="cursor-pointer text-sm font-bold text-navy">Previously opened {active} accounts ({roleAudit.length})</summary>
