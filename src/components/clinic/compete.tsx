@@ -116,6 +116,8 @@ export function LocalCompetitionDesk() {
   const [loadingResults, setLoadingResults] = useState<string|null>(null);
   const [selectedTopicIds, setSelectedTopicIds] = useState<string[]>([]);
   const [contacts, setContacts] = useState<Record<string, string>>({});
+  const [selectedPhoneContacts, setSelectedPhoneContacts] = useState<Record<string, Array<{name:string;phone:string}>>>({});
+  const [recentOpponentSearch, setRecentOpponentSearch] = useState("");
   const [contactPickerBusy, setContactPickerBusy] = useState<string | null>(null);
   const [linkedCompetitionId, setLinkedCompetitionId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -190,24 +192,33 @@ export function LocalCompetitionDesk() {
     try {
       const picker = (navigator as Navigator & { contacts?: { select: (properties: string[], options: { multiple: boolean }) => Promise<Array<{ name?: string[]; tel?: string[] }>> } }).contacts;
       if (!picker) throw new Error("Your browser does not provide the phone contact picker. Enter the number manually or use the SMS app.");
-      const selected = await picker.select(["name", "tel"], { multiple: false });
-      const person = selected[0];
-      const phone = person?.tel?.find((value) => value.trim());
-      if (!phone) throw new Error("The selected contact has no phone number.");
-      setContacts((current) => ({ ...current, [competitionId]: phone }));
-      setMessage("Selected " + (person.name?.[0] ?? "contact") + ". Checking Mathematics Clinic registration when you invite.");
+      const selected = await picker.select(["name", "tel"], { multiple: true });
+      const people = selected.flatMap((person) => {
+        const phone = person.tel?.find((value) => value.trim());
+        return phone ? [{ name: person.name?.[0]?.trim() || phone, phone }] : [];
+      });
+      if (!people.length) throw new Error("The selected contacts have no phone numbers.");
+      setSelectedPhoneContacts((current) => {
+        const existing = current[competitionId] ?? [];
+        const merged = [...existing];
+        for (const person of people) if (!merged.some((item) => item.phone.replace(/\\D/g, "") === person.phone.replace(/\\D/g, ""))) merged.push(person);
+        return { ...current, [competitionId]: merged };
+      });
+      setContacts((current) => ({ ...current, [competitionId]: people[0].phone }));
+      setMessage(people.length + " phone contact(s) selected. Invite each person from the selected list.");
     } catch (cause) {
       if (cause instanceof Error && cause.name !== "AbortError") setMessage(cause.message || "Contact selection was cancelled.");
     } finally { setContactPickerBusy(null); }
   };
-  const invite = async (competitionId: string) => {
-    const contact = (contacts[competitionId] ?? "").trim();
+  const invite = async (competitionId: string, selectedContact?: string) => {
+    const contact = (selectedContact ?? (contacts[competitionId] ?? "")).trim();
     if (!contact) return;
     setBusy(true); setMessage("");
     try {
       const result = await inviteFriendToLocalCompetition(competitionId, contact);
       setMessage("Invitation sent to " + result.friend.full_name + " (" + result.friend.clinic_id + ").");
       setContacts((current) => ({ ...current, [competitionId]: "" }));
+      setSelectedPhoneContacts((current) => ({ ...current, [competitionId]: (current[competitionId] ?? []).filter((item) => item.phone !== contact) }));
       await refresh();
     } catch (cause) {
       const reason = cause instanceof Error ? cause.message : "Friend invitation could not be sent.";
@@ -302,8 +313,9 @@ export function LocalCompetitionDesk() {
             <Btn className="mt-2 w-full" tone="ghost" disabled={loadingResults===id} onClick={() => void loadResults(id)}>{loadingResults===id ? "Loading leaderboard…" : "View participants and leaderboard"}</Btn>
             {resultsByCompetition[id] ? <div className="mt-2 rounded-lg border border-line p-2"><p className="text-xs font-bold">Competition leaderboard</p>{resultsByCompetition[id].length ? resultsByCompetition[id].map((row,index)=><div key={String(row.user_id)} className="flex items-center justify-between gap-2 border-b border-line py-2 text-xs last:border-0"><span>{index===0?"🥇 1st":index===1?"🥈 2nd":index===2?"🥉 3rd":(index+1)+". "+""} {String(row.full_name)} · {String(row.clinic_id)}</span><strong>{String(row.score)} points</strong></div>) : <p className="mt-1 text-xs text-muted">No accepted participants yet.</p>}</div> : null}
             <Field value={contacts[id] ?? ""} onChange={(event) => setContacts((current) => ({ ...current, [id]: event.target.value }))} placeholder="Friend's phone number or Clinic ID" aria-label="Friend phone number or Clinic ID" />
-            <div className="mt-2 flex flex-wrap gap-2"><Btn tone="paper" disabled={busy || contactPickerBusy===id} onClick={() => void pickPhoneContact(id)}>{contactPickerBusy===id ? "Opening contacts…" : "Select phone contact"}</Btn><Btn disabled={busy || !(contacts[id] ?? "").trim()} onClick={() => void invite(id)}>Check & invite</Btn></div>
-            {recentPeople.length ? <div className="mt-3 rounded-lg border border-line p-2"><p className="text-xs font-bold">Friends you have competed with</p>{recentPeople.map((person) => <button type="button" key={String(person.clinic_id)} className="mt-2 mr-2 rounded-full border border-line px-3 py-1 text-xs" onClick={() => setContacts((current) => ({ ...current, [id]: String(person.clinic_id) }))}>{String(person.full_name ?? "Friend")} · {String(person.clinic_id)}</button>)}</div> : null}
+            <div className="mt-2 flex flex-wrap gap-2"><Btn tone="paper" disabled={busy || contactPickerBusy===id} onClick={() => void pickPhoneContact(id)}>{contactPickerBusy===id ? "Opening contacts…" : "Choose from phone contacts"}</Btn><Btn disabled={busy || !(contacts[id] ?? "").trim()} onClick={() => void invite(id)}>Check & invite</Btn></div>
+            {(selectedPhoneContacts[id] ?? []).length ? <div className="mt-3 rounded-lg border border-line p-2"><p className="text-xs font-bold">Selected phone contacts</p>{(selectedPhoneContacts[id] ?? []).map((person) => <div key={person.phone} className="mt-2 flex items-center justify-between gap-2 rounded-lg bg-paper p-2"><span className="min-w-0 text-xs"><strong>{person.name}</strong><span className="block text-muted">{person.phone}</span></span><div className="flex shrink-0 gap-1"><Btn disabled={busy} onClick={() => void invite(id, person.phone)}>Invite</Btn><Btn tone="ghost" disabled={busy} onClick={() => setSelectedPhoneContacts((current) => ({ ...current, [id]: (current[id] ?? []).filter((item) => item.phone !== person.phone) }))}>Remove</Btn></div></div>)}</div> : null}
+            {recentPeople.length ? <div className="mt-3 rounded-lg border border-line p-2"><p className="text-xs font-bold">People you have competed with before</p><Field value={recentOpponentSearch} onChange={(event) => setRecentOpponentSearch(event.target.value)} placeholder="Search former competitors by name or Clinic ID" aria-label="Search former competitors" />{recentPeople.filter((person) => (String(person.full_name ?? "") + " " + String(person.clinic_id ?? "")).toLowerCase().includes(recentOpponentSearch.trim().toLowerCase())).map((person) => <button type="button" key={String(person.clinic_id)} className="mt-2 mr-2 rounded-full border border-line px-3 py-1 text-xs" onClick={() => setContacts((current) => ({ ...current, [id]: String(person.clinic_id) }))}>{String(person.full_name ?? "Friend")} · {String(person.clinic_id)}</button>)}{!recentPeople.some((person) => (String(person.full_name ?? "") + " " + String(person.clinic_id ?? "")).toLowerCase().includes(recentOpponentSearch.trim().toLowerCase())) ? <p className="mt-2 text-xs text-muted">No former competitors match this search.</p> : null}</div> : null}
             {roomInvites.map((item) => {
               const friend = item.invitee as Record<string, unknown> | null;
               return <p key={String(item.id)} className="mt-2 text-xs text-muted">{String(friend?.full_name ?? "Friend")} · {String(item.status)}</p>;
