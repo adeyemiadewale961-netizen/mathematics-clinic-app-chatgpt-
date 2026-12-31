@@ -100,5 +100,6 @@
     "typescript-eslint": "^8.56.1",
     "@cloudflare/vite-plugin": "^1.72.1",
     "wrangler": "^4.172.1"
-  }
+  },
+  "description": "Mathematics Clinic application"
 }
