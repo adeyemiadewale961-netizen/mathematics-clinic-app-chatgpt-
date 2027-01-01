@@ -624,7 +624,7 @@ export function Shell({ children }: { children: ReactNode }) {
           <style>{`@keyframes mc-progress-blink { 0%, 49% { background-color: #2563eb; color: #ffffff; } 50%, 100% { background-color: transparent; color: inherit; } } .mc-progress-blink { animation: mc-progress-blink 1s steps(1,end) infinite; }`}</style>
           {!competitionFocusLock ? <header className="sticky top-0 z-20 border-b border-line bg-bar px-3 pt-2 pb-2 text-white">
             <div className="flex flex-col gap-2">
-              <div className="flex min-w-0 items-center gap-2">
+              <div className="order-1 flex min-w-0 items-center gap-2">
                 <button aria-label="Mathematics Clinic settings" className="size-9 shrink-0 overflow-hidden rounded-xl bg-card"
                   onPointerDown={() => { staffTriggered.current = false; hold.current = window.setTimeout(() => { staffTriggered.current = true; setStaffHint(true); }, 2000); }}
                   onPointerUp={() => { if (hold.current) window.clearTimeout(hold.current); }}
@@ -663,7 +663,7 @@ export function Shell({ children }: { children: ReactNode }) {
               {shown("header.points") ? <span className="text-xs font-semibold tabular-nums">{me?.points ?? 0} pts</span> : null}
               {shown("header.coins") ? <button className="inline-flex items-center gap-1 text-xs font-semibold text-clinic tabular-nums" onClick={() => push({ name: "coins" })}><Coins className="size-4" />{me?.coins ?? 0}</button> : null}
             </div>
-            <div className="mt-2 flex items-center gap-2">
+            <div className="order-4 mt-2 flex items-center gap-1 overflow-x-auto whitespace-nowrap [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
               {backNeeded || tabFocused || (focusNavigation && activeTab !== "home" && atRoot) ? (
                 <button
                   className="inline-flex size-9 shrink-0 items-center justify-center rounded-full bg-white/15 text-white"
