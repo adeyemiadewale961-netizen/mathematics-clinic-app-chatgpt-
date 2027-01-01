@@ -17,7 +17,7 @@ import { useClinic } from "@/lib/clinic/store";
 
 // Voice notes are stored privately in Google Drive and delivered through the authenticated clinic-drive-media function.
 // Enable the chat recorder for controlled end-to-end testing of the existing Drive upload and playback path.
-const CLINIC_DRIVE_VOICE_NOTES_ENABLED = true;
+const CLINIC_DRIVE_VOICE_NOTES_ENABLED = false;
 
 export function ChatHome() {
   const me = useClinic((state) => state.me());
