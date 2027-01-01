@@ -495,9 +495,10 @@ export function DirectorLessonAdmin() {
   const [counselingAudience,setCounselingAudience]=useState<"parent"|"teacher"|"student">("parent");
   const [academicArea,setAcademicArea]=useState<"lessons"|"tools">("lessons");
   return <div className="space-y-3">
+    <div><h2 className="font-semibold text-lg">Video Lessons</h2><p className="mt-1 text-xs text-muted">Choose Academic Lessons or Counselling.</p></div>
     <div className="grid grid-cols-2 gap-2 rounded-2xl border border-line bg-card p-2">
       <button type="button" onClick={()=>setMainArea("academic")} className={"rounded-xl px-3 py-3 text-sm font-bold "+(mainArea==="academic"?"bg-navy text-white":"bg-mist text-ink")}>Academic Lessons</button>
-      <button type="button" onClick={()=>setMainArea("counseling")} className={"rounded-xl px-3 py-3 text-sm font-bold "+(mainArea==="counseling"?"bg-navy text-white":"bg-mist text-ink")}>Counselling Lessons</button>
+      <button type="button" onClick={()=>setMainArea("counseling")} className={"rounded-xl px-3 py-3 text-sm font-bold "+(mainArea==="counseling"?"bg-navy text-white":"bg-mist text-ink")}>Counselling</button>
     </div>
     {mainArea==="counseling"?<section className="space-y-3">
       <div><h3 className="font-semibold">Counselling Lessons</h3><p className="mt-1 text-xs text-muted">Separate from the academic curriculum. Choose the audience first.</p></div>
