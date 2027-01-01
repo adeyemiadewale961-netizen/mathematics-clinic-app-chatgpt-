@@ -9,6 +9,7 @@ import { CHOICES, LEVELS, type Choice, type Level } from "@/lib/clinic/types";
 import { DirectorLessonAdmin } from "@/components/clinic/lesson-admin";
 import { LessonQuestionBankLinks } from "@/components/clinic/lesson-question-bank-links";
 import { PhoneLiveStudio } from "@/components/clinic/phone-live-studio";
+import { PhoneLiveViewer } from "@/components/clinic/phone-live-studio";
 import { LessonVideoPostEditor } from "@/components/clinic/lesson-video-post-editor";
 
 const BAND: Record<Level, string> = {
@@ -1222,6 +1223,7 @@ function LessonUnitsPanel({topicId,topicTitle,parentTopicTitle,selectedLevel,can
         <div ref={playerFrame} className="overflow-hidden rounded-xl border-2 border-clinic bg-black">
           {selectedId?<iframe className="aspect-video max-h-[46vh] w-full" title={selected.title} src={"https://www.youtube-nocookie.com/embed/"+selectedId+"?rel=0&playsinline=1&modestbranding=1"} sandbox="allow-scripts allow-same-origin allow-presentation" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowFullScreen/>:selected.video_url?<video className="aspect-video max-h-[46vh] w-full bg-black" controls playsInline src={selected.video_url}/>:<div className="flex aspect-video max-h-[46vh] items-center justify-center text-sm text-white">Video will appear here when added.</div>}
         </div>
+        {!canEdit?<PhoneLiveViewer/>:null}
         {canEdit?<div className="rounded-xl border-2 border-clinic bg-card p-3">
           <button type="button" onClick={()=>setShowAddMediaChoices(v=>!v)} className="flex min-h-16 w-full items-center justify-center gap-3 rounded-xl bg-clinic px-4 py-3 text-lg font-extrabold text-white shadow-lg">
             <span className="text-4xl leading-none">＋</span><span>{showAddMediaChoices?"Close video options":"Add video / lesson content"}</span>
