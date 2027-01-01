@@ -35,6 +35,7 @@ export function LessonUnitVideoSource({ unitId, title, caption, onLinked }: {
   const [audioBlob, setAudioBlob] = useState<Blob | null>(null);
   const [anonymisedAudio, setAnonymisedAudio] = useState<Blob | null>(null);
   const [speakerCount, setSpeakerCount] = useState(0);
+  const [voiceStyle, setVoiceStyle] = useState<"balanced" | "strong" | "gentle">("balanced");
   const [audioPreview, setAudioPreview] = useState("");
   const [imagePrompt, setImagePrompt] = useState("");
   const [generatedImages, setGeneratedImages] = useState<string[]>([]);
@@ -105,7 +106,7 @@ export function LessonUnitVideoSource({ unitId, title, caption, onLinked }: {
       if(!Array.isArray(segments)||segments.length===0) throw new Error("No speaker timeline returned. Keep the original and retry.");
       const speakers=[...new Set(segments.map(item=>item.speaker))];
       if(speakers.length<2) throw new Error("Only one speaker was detected. Please check the recording.");
-      const rates=[0.78,1.22,0.87,1.14,0.82,1.18,0.92,1.08];
+      const rates = voiceStyle === "strong" ? [0.68,1.34,0.76,1.27,0.72,1.30,0.83,1.19] : voiceStyle === "gentle" ? [0.90,1.10,0.94,1.07,0.88,1.12,0.96,1.04] : [0.78,1.22,0.87,1.14,0.82,1.18,0.92,1.08];
       const sorted=[...segments].sort((a,b)=>a.start-b.start);
       for(const item of sorted) if(!Number.isFinite(item.start)||!Number.isFinite(item.end)||item.start<0||item.end<=item.start) throw new Error("Speaker timestamps were invalid. Original audio is unchanged.");
       const audioContext=new AudioContext();
@@ -293,7 +294,7 @@ export function LessonUnitVideoSource({ unitId, title, caption, onLinked }: {
       <div className="flex flex-wrap gap-2"><Btn disabled={audioRecording || busy} onClick={() => void startPictureAudio()}>Record interview audio</Btn><Btn tone="miss" disabled={!audioRecording} onClick={stopPictureAudio}>Stop recording</Btn></div>
       {audioRecording ? <p className="text-xs font-semibold text-miss">Recording interview…</p> : null}
       {audioPreview ? <audio controls className="w-full" src={audioPreview}/> : null}
-      {audioBlob ? <Btn className="w-full" disabled={busy || audioRecording} onClick={() => void anonymisePictureAudio()}>{busy ? "Processing speakers…" : "Identify speakers and disguise each voice"}</Btn> : null}
+      {audioBlob ? <div className="space-y-2"><label className="block text-xs font-semibold">Voice disguise strength<select className={input} value={voiceStyle} onChange={event => {setVoiceStyle(event.target.value as "balanced" | "strong" | "gentle");setAnonymisedAudio(null);}}><option value="gentle">Gentle — light disguise</option><option value="balanced">Balanced — recommended</option><option value="strong">Strong — more noticeable disguise</option></select></label><Btn className="w-full" disabled={busy || audioRecording} onClick={() => void anonymisePictureAudio()}>{busy ? "Processing speakers…" : "Identify speakers and disguise each voice"}</Btn></div> : null}
       {anonymisedAudio ? <div className="rounded-lg border border-clinic/40 p-2"><p className="mb-2 text-xs font-semibold">{speakerCount} speakers · disguised audio preview</p><audio controls className="w-full" src={URL.createObjectURL(anonymisedAudio)}/></div> : null}
       <label className="block text-xs font-semibold">Describe the YouTube landscape image<input className={input} value={imagePrompt} onChange={e => setImagePrompt(e.target.value)} placeholder="A respectful documentary-style image about school discipline and student welfare"/></label>
       <Btn className="w-full" disabled={busy || !imagePrompt.trim()} onClick={() => void generatePicture()}>Generate another image with Gemini</Btn>
