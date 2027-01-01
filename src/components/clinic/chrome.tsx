@@ -346,8 +346,14 @@ export function Shell({ children }: { children: ReactNode }) {
     return ()=>{active=false;window.clearInterval(timer);window.removeEventListener("mc-chat-unread-updated",onUpdated);};
   },[me?.id]);
 
+  const [switchRoleFilter, setSwitchRoleFilter] = useState<string | null>(null);
   useEffect(() => {
-    const openSwitcher = () => setSwitcher(true);
+    const openSwitcher = (event: Event) => {
+      const role = (event as CustomEvent<{role?:string}>).detail?.role;
+      setSwitchRoleFilter(role || null);
+      setSwitchTarget(null);setSwitchPin("");setSwitchPinVisible(false);
+      setSwitcher(true);
+    };
     window.addEventListener("mc-open-account-switcher", openSwitcher);
     return () => window.removeEventListener("mc-open-account-switcher", openSwitcher);
   }, []);
@@ -917,9 +923,9 @@ export function Shell({ children }: { children: ReactNode }) {
             <header className="flex shrink-0 items-center justify-between border-b border-line bg-bar px-4 py-3 text-white">
               <div>
                 <p className="text-xs font-semibold uppercase tracking-wide text-white/70">Mathematics Clinic</p>
-                <h2 className="text-xl font-bold">{switchTarget ? "Confirm account" : "Switch account"}</h2>
+                <h2 className="text-xl font-bold">{switchTarget ? "Confirm account" : switchRoleFilter ? "Choose "+switchRoleFilter+" account" : "Switch account"}</h2>
               </div>
-              <button type="button" aria-label="Close account switcher" className="inline-flex size-11 items-center justify-center rounded-xl bg-white/10" onClick={() => { setSwitcher(false); setSwitchTarget(null); setSwitchPin(""); setSwitchPinVisible(false); }}>
+              <button type="button" aria-label="Close account switcher" className="inline-flex size-11 items-center justify-center rounded-xl bg-white/10" onClick={() => { setSwitcher(false); setSwitchTarget(null); setSwitchPin(""); setSwitchPinVisible(false); setSwitchRoleFilter(null); }}>
                 <X className="size-6" />
               </button>
             </header>
@@ -979,8 +985,8 @@ export function Shell({ children }: { children: ReactNode }) {
                   <p className="mb-2 text-sm text-muted">Choose the saved account you want to open. You will confirm it on the next screen.</p>
                   <p className="mb-4 rounded-xl bg-mist px-3 py-3 text-sm font-semibold text-ink">Currently using: {me?.role ? `${me.role[0].toUpperCase()}${me.role.slice(1)} account` : "Clinic account"}</p>
                   <ul className="space-y-3">
-                    {knownAccounts.length === 0 ? <li className="rounded-xl bg-mist p-4 text-sm text-muted">No saved Clinic accounts are recorded on this phone yet. Close this screen and use the sign-in page to access another account.</li> : null}
-                    {knownAccounts.map((account) => {
+                    {knownAccounts.filter(account=>!switchRoleFilter||account.role?.toLowerCase()===switchRoleFilter).length === 0 ? <li className="rounded-xl bg-mist p-4 text-sm text-muted">No saved {switchRoleFilter || "Clinic"} accounts are recorded on this phone yet. Sign in to that account once, then it will appear here for quick access.</li> : null}
+                    {knownAccounts.filter(account=>!switchRoleFilter||account.role?.toLowerCase()===switchRoleFilter).map((account) => {
                       const isActive = account.id === me?.id;
                       return (
                         <li key={account.id}>
