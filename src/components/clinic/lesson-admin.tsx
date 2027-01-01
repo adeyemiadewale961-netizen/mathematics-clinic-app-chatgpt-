@@ -11,7 +11,6 @@ type Topic = { id: string; title: string; description?: string | null; parent_to
 type LessonVideo = { id: string; youtube_video_id: string; title: string; is_published: boolean };
 type Channel = { id: string; title: string; handle: string; thumbnail: string | null };
 type VideoManager = { user_id: string; display_name: string; role: string; is_assigned: boolean };
-const LEVELS = [{ value: 1, label: "Level 1 · Primary" }, { value: 2, label: "Level 2 · Junior Secondary" }, { value: 3, label: "Level 3 · Senior Secondary" }];
 const COUNSELING_TOPICS = [{ key: "academics", label: "ACADEMICS" }, { key: "morals", label: "MORALS" }, { key: "school_life", label: "SCHOOL LIFE" }, { key: "home_life", label: "HOME LIFE" }, { key: "street_life", label: "STREET LIFE" }];
 const AUDIENCES = [{ value: "student", label: "Students" }, { value: "student-teacher", label: "Student–Teacher" }, { value: "teacher", label: "Teachers" }, { value: "parent", label: "Parents" }, { value: "pta", label: "Parent–Teacher" }];
 const youtubeId = (value: string) => {
