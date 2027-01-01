@@ -79,7 +79,7 @@ export function DirectorLessonUnitStudio({topics}:{topics:Topic[]}){
    const next=Math.max(0,...units.map(x=>x.lesson_number??0))+1;
    const title=kind==="introduction"?"Introduction":"Lesson "+next;
    const parentTopic=topics.find(item=>item.id===subtopicId);
-   const {data,error}=await supabase.from("mc_lesson_units").insert({topic_id:subtopicId,unit_type:kind,lesson_number:kind==="introduction"?null:next,title,sort_order:(units.length+1)*100,is_published:false,caption:"",academic_levels:parentTopic?.academic_levels?.length?parentTopic.academic_levels:[academicLevel],audience_roles:parentTopic?.audience_roles??[]}).select("id").single();
+   const {data,error}=await supabase.from("mc_lesson_units").insert({topic_id:subtopicId,unit_type:kind,lesson_number:kind==="introduction"?null:next,title,sort_order:(units.length+1)*100,is_published:false,caption:"",academic_levels:parentTopic?(parentTopic.academic_levels??[]):[academicLevel],audience_roles:parentTopic?(parentTopic.audience_roles??[]):[]}).select("id").single();
    if(error)throw error;
    await reload(subtopicId);setSelectedId(data.id);setNotice(title+" created. Open it to edit the lesson content.");
   }catch(e){setError(e instanceof Error?e.message:"Could not create lesson unit.");}
