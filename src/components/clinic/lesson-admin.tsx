@@ -7,7 +7,7 @@ import { DirectorLessonUnitStudio } from "@/components/clinic/lesson-unit-studio
 import { PhoneLiveStudio } from "@/components/clinic/phone-live-studio";
 import { LessonYoutubeLiveSession } from "@/components/clinic/lesson-youtube-live-session";
 
-type Topic = { id: string; title: string; description?: string | null; parent_topic_id: string | null; sort_order: number; is_published: boolean };
+type Topic = { id: string; title: string; description?: string | null; parent_topic_id: string | null; sort_order: number; is_published: boolean; academic_levels:number[]; audience_roles:string[] };
 type LessonVideo = { id: string; youtube_video_id: string; title: string; is_published: boolean };
 type Channel = { id: string; title: string; handle: string; thumbnail: string | null };
 type VideoManager = { user_id: string; display_name: string; role: string; is_assigned: boolean };
@@ -248,7 +248,7 @@ export function DirectorLessonAdmin() {
   const refresh = useCallback(async () => {
     if (!supabase) return;
     const [topicResult, videoResult] = await Promise.all([
-      supabase.from("mc_lesson_topics").select("id,title,description,parent_topic_id,sort_order,is_published").order("title"),
+      supabase.from("mc_lesson_topics").select("id,title,description,parent_topic_id,sort_order,is_published,academic_levels,audience_roles").order("title"),
       supabase.from("mc_lesson_videos").select("id,youtube_video_id,title,is_published").order("created_at", { ascending: false }),
     ]);
     if (topicResult.error) throw topicResult.error;
@@ -349,12 +349,9 @@ export function DirectorLessonAdmin() {
     const { data: auth } = await supabase.auth.getUser();
     if (!auth.user) throw new Error("Sign in again before managing lessons.");
     const { data, error } = await supabase.from("mc_lesson_topics")
-      .insert({ title, description: topicDescription.trim(), parent_topic_id: parentTopicId || null, created_by: auth.user.id })
+      .insert({ title, description: topicDescription.trim(), parent_topic_id: parentTopicId || null, created_by: auth.user.id, academic_levels: levels, audience_roles: [] })
       .select("id").single();
     if (error) throw error;
-    const links = levels.map((academic_level) => ({ topic_id: data.id, academic_level }));
-    const { error: levelError } = await supabase.from("mc_lesson_topic_levels").insert(links);
-    if (levelError) throw levelError;
     setTopicTitle(""); setTopicDescription(""); setParentTopicId(""); setLevels([1]);
   }, "Topic created. Publish it when it is ready for learners.");
 
@@ -363,9 +360,9 @@ export function DirectorLessonAdmin() {
     if (!db) throw new Error("Secure database connection unavailable.");
     const { data: auth } = await db.auth.getUser();
     if (!auth.user) throw new Error("Sign in again before importing the curriculum.");
-    const { data: rows, error: rowsError } = await db.from("mc_lesson_topics").select("id,title,parent_topic_id");
+    const { data: rows, error: rowsError } = await db.from("mc_lesson_topics").select("id,title,parent_topic_id,academic_levels");
     if (rowsError) throw rowsError;
-    const existing = (rows ?? []) as Array<{id:string;title:string;parent_topic_id:string|null}>;
+    const existing = (rows ?? []) as Array<{id:string;title:string;parent_topic_id:string|null;academic_levels:number[]}>;
     const { data: levels, error: levelsError } = await db.from("mc_lesson_topic_levels").select("topic_id").eq("academic_level",3);
     if (levelsError) throw levelsError;
     const linked = new Set((levels ?? []).map((row:{topic_id:string})=>row.topic_id));
@@ -374,13 +371,13 @@ export function DirectorLessonAdmin() {
       const normalizedTitle = title.trim().toLocaleUpperCase();
       let found = existing.find((row)=>row.title.trim().toLocaleUpperCase()===normalizedTitle && row.parent_topic_id===parentId);
       if (!found) {
-        const {data,error}=await db.from("mc_lesson_topics").insert({title,parent_topic_id:parentId,description:"",created_by:auth.user!.id,sort_order:sortOrder,is_published:true}).select("id,title,parent_topic_id").single();
+        const {data,error}=await db.from("mc_lesson_topics").insert({title,parent_topic_id:parentId,description:"",created_by:auth.user!.id,sort_order:sortOrder,is_published:true,academic_levels:[3],audience_roles:[]}).select("id,title,parent_topic_id").single();
         if(error) throw error;
-        found=data as {id:string;title:string;parent_topic_id:string|null};
+        found=data as {id:string;title:string;parent_topic_id:string|null;academic_levels:number[]};
         existing.push(found); created++;
       }
       if(!linked.has(found.id)) {
-        const {error}=await db.from("mc_lesson_topic_levels").insert({topic_id:found.id,academic_level:3});
+        const {error}=await db.from("mc_lesson_topics").update({academic_levels:[...new Set([...(found.academic_levels??[]),3])] }).eq("id",found.id);
         if(error) throw error;
         linked.add(found.id);
       }
