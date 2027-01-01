@@ -456,7 +456,8 @@ function ManagedLessonsScreen({ isDirector = false, canManage = false }: { isDir
   if(!me)return null;
   const maxLevel=me.role==="student"?me.level:3;
   const allowedLevels=[1,2,3].filter(n=>n<=maxLevel);
-  // Each academic level has its own root curriculum. Level 1 and 2 roots are topics; Level 3 roots are sections. Include descendants of only the selected level roots so one level never leaks into another.\n  const selectedRootIds=new Set(topicLevels.filter(x=>x.academic_level===selectedLevel).map(x=>x.topic_id).filter(id=>topics.some(topic=>topic.id===id&&!topic.parent_topic_id)));
+  // Each academic level has its own root curriculum. Level 1 and 2 roots are topics; Level 3 roots are sections. Include descendants of only the selected level roots so one level never leaks into another.
+  const selectedRootIds=new Set(topicLevels.filter(x=>x.academic_level===selectedLevel).map(x=>x.topic_id).filter(id=>topics.some(topic=>topic.id===id&&!topic.parent_topic_id)));
   const visibleIds=new Set<string>();
   const includeDescendants=(parentId:string)=>{for(const child of topics.filter(topic=>topic.parent_topic_id===parentId)){visibleIds.add(child.id);includeDescendants(child.id);}};
   for(const rootId of selectedRootIds){visibleIds.add(rootId);includeDescendants(rootId);}
@@ -504,7 +505,7 @@ function ManagedLessonsScreen({ isDirector = false, canManage = false }: { isDir
     {expandedDefinitions.includes(item.id)?<p className="mt-2 rounded-lg bg-mist p-3 text-sm">{item.description}</p>:null}
   </div>:null;
   return <div className="space-y-3 touch-pan-y">
-    <div className="flex items-center justify-between gap-2"><h2 className="font-display text-3xl text-navy">{me.role==="student"?"Lessons":"Academic Lessons"}</h2>{canManage ? <Btn onClick={()=>setDirectorToolsOpen(v=>!v)}>{directorToolsOpen ? "Close lesson tools" : isDirector ? "+ Director tools" : "+ Lesson manager tools"}</Btn> : null}</div>
+    <div className="flex items-center justify-between gap-2"><h2 className="font-display text-3xl text-navy">{me.role==="student"?"Lessons":isDirector?"Video Lessons":"Academic Lessons"}</h2>{canManage ? <Btn onClick={()=>setDirectorToolsOpen(v=>!v)}>{directorToolsOpen ? "Close lesson tools" : isDirector ? "+ Director tools" : "+ Lesson manager tools"}</Btn> : null}</div>
     {isDirector && directorToolsOpen ? <div className="space-y-2 rounded-xl border border-clinic p-3"><p className="text-sm font-semibold">Director controls</p><p className="text-xs text-muted">Manage the curriculum here, without leaving the Lessons tab.</p><DirectorLessonAdmin /></div> : null}
 
     {!chosen?<>
