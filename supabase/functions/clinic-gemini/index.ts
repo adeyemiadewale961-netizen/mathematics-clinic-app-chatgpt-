@@ -58,13 +58,14 @@ Deno.serve(async (req: Request) => {
     error: "Gemini is not configured. Add GEMINI_API_KEY as an Edge Function secret.",
   }), { status: 503, headers: { ...corsHeaders, "Content-Type": "application/json" } });
 
-  let body: { prompt?: unknown; systemInstruction?: unknown; model?: unknown; mode?: unknown };
+  let body: { prompt?: unknown; systemInstruction?: unknown; model?: unknown; mode?: unknown; audioBase64?: unknown; audioMimeType?: unknown };
   try { body = await req.json(); } catch {
     return new Response(JSON.stringify({ error: "A valid JSON body is required." }), {
       status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   }
-  if (typeof body.prompt !== "string" || !body.prompt.trim() || body.prompt.length > 20000) {
+  const diarizeMode = body.mode === "diarize";
+  if (!diarizeMode && (typeof body.prompt !== "string" || !body.prompt.trim() || body.prompt.length > 20000)) {
     return new Response(JSON.stringify({ error: "prompt must be a non-empty string of at most 20,000 characters." }), {
       status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
@@ -77,14 +78,20 @@ Deno.serve(async (req: Request) => {
   }
 
   const imageMode = body.mode === "image";
-  if (body.mode !== undefined && body.mode !== "text" && !imageMode) return new Response(JSON.stringify({ error: "mode must be text or image." }), { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+  if (body.mode !== undefined && body.mode !== "text" && !imageMode && !diarizeMode) return new Response(JSON.stringify({ error: "mode must be text or image." }), { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+  if (diarizeMode && (typeof body.audioBase64 !== "string" || body.audioBase64.length < 100 || body.audioBase64.length > 18_000_000 || typeof body.audioMimeType !== "string" || !["audio/wav", "audio/mpeg", "audio/mp3", "audio/ogg"].includes(body.audioMimeType))) {
+    return new Response(JSON.stringify({ error: "A supported WAV, MP3 or OGG audio recording under the processing limit is required." }), { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+  }
   const model = typeof body.model === "string" && /^[a-zA-Z0-9.-]{1,80}$/.test(body.model)
     ? body.model : imageMode ? "gemini-2.5-flash-image" : (Deno.env.get("GEMINI_MODEL") ?? "gemini-2.5-flash");
+  const diarizePrompt = "Listen to this interview audio and perform speaker diarization. Return ONLY valid JSON, no markdown, with shape {\\"segments\\":[{\\"start\\":0.0,\\"end\\":1.2,\\"speaker\\":\\"S1\\",\\"confidence\\":0.9}],\\"speakers\\":[{\\"id\\":\\"S1\\",\\"description\\":\\"brief audible voice description\\"}]}. Use stable IDs S1, S2, etc. Split the entire recording into consecutive speech turns, preserve speaker identity consistently, use seconds, no overlapping segments, and do not infer real names, gender, school identity or other personal identity. Include every audible speech turn. If uncertain, retain the most likely speaker and lower confidence. Do not include silence. Audio transcription is not required.";
   const payload: Record<string, unknown> = {
-    contents: [{ role: "user", parts: [{ text: body.prompt }] }],
+    contents: [{ role: "user", parts: diarizeMode
+      ? [{ text: diarizePrompt }, { inlineData: { mimeType: body.audioMimeType, data: body.audioBase64 } }]
+      : [{ text: body.prompt }] }],
     generationConfig: imageMode
       ? { temperature: 0.7, responseModalities: ["TEXT", "IMAGE"], imageConfig: { aspectRatio: "16:9" } }
-      : { temperature: 0.3, maxOutputTokens: 4096 },
+      : { temperature: 0.1, maxOutputTokens: diarizeMode ? 8192 : 4096 },
   };
   if (typeof body.systemInstruction === "string" && body.systemInstruction.trim()) {
     payload.systemInstruction = { parts: [{ text: body.systemInstruction }] };
@@ -110,6 +117,13 @@ Deno.serve(async (req: Request) => {
       mime_type: imagePart.inlineData?.mimeType ?? imagePart.inline_data?.mime_type ?? "image/png",
       data: imagePart.inlineData?.data ?? imagePart.inline_data?.data,
     } : null;
+    if (diarizeMode) {
+      const cleaned = text.replace(/^\x60\x60\x60(?:json)?\s*/i, "").replace(/\s*\x60\x60\x60$/, "").trim();
+      let parsed: unknown;
+      try { parsed = JSON.parse(cleaned); } catch { return new Response(JSON.stringify({ error: "Gemini could not reliably separate the speakers in this recording. Please retry with a clearer recording." }), { status: 422, headers: { ...corsHeaders, "Content-Type": "application/json" } }); }
+      if (!parsed || typeof parsed !== "object" || !Array.isArray((parsed as { segments?: unknown }).segments) || !Array.isArray((parsed as { speakers?: unknown }).speakers)) return new Response(JSON.stringify({ error: "Speaker analysis returned an invalid result. Please retry." }), { status: 422, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+      return new Response(JSON.stringify({ diarization: parsed, model }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    }
     if (imageMode && !image?.data) return new Response(JSON.stringify({ error: text || "Gemini did not return an image. Try a clearer prompt." }), { status: 502, headers: { ...corsHeaders, "Content-Type": "application/json" } });
     return new Response(JSON.stringify({ text, model, image }), {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
