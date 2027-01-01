@@ -854,7 +854,13 @@ function LessonUnitsPanel({topicId,topicTitle,parentTopicTitle,selectedLevel,can
   const mediaRecorder=useRef<MediaRecorder|null>(null);
   const recordingStream=useRef<MediaStream|null>(null);
   const recordingChunks=useRef<Blob[]>([]);
+  const discardRecording=useRef(false);
+  const analyserRef=useRef<AnalyserNode|null>(null);
+  const waveformFrame=useRef<number|null>(null);
   const [recording,setRecording]=useState(false);
+  const [recordingPaused,setRecordingPaused]=useState(false);
+  const [recordingSeconds,setRecordingSeconds]=useState(0);
+  const [waveform,setWaveform]=useState<number[]>(Array(36).fill(3));
   const [audioPosition,setAudioPosition]=useState<"before"|"after">("after");
   const playerFrame=useRef<HTMLDivElement|null>(null);
   const [kind,setKind]=useState<"introduction"|"lesson">("introduction");
@@ -1164,27 +1170,33 @@ function LessonUnitsPanel({topicId,topicTitle,parentTopicTitle,selectedLevel,can
     }catch(e){setError(e instanceof Error?e.message:"Gemini could not generate the caption.");}
     finally{setGeminiBusy(false);}
   };
+  const recordingLabel=()=>[parentTopicTitle,topicTitle,selected?.unit_type==="introduction"||kind==="introduction"?"Introduction":"Lesson "+(selected?.lesson_number||number||"1")].filter(Boolean).join(" - ").replace(/[^a-zA-Z0-9 _-]/g,"").replace(/\s+/g," ").trim();
   const startVoiceNote=async()=>{
     if(!navigator.mediaDevices?.getUserMedia||typeof MediaRecorder==="undefined"){setError("Voice recording is not supported by this browser.");return;}
     try{
       const stream=await navigator.mediaDevices.getUserMedia({audio:true});
-      recordingStream.current=stream;recordingChunks.current=[];
-      const recorder=new MediaRecorder(stream);
-      mediaRecorder.current=recorder;
+      recordingStream.current=stream;recordingChunks.current=[];discardRecording.current=false;setRecordingSeconds(0);setRecordingPaused(false);setWaveform(Array(36).fill(3));
+      const AudioCtor=window.AudioContext||(window as typeof window & {webkitAudioContext?:typeof AudioContext}).webkitAudioContext;
+      if(AudioCtor){const context=new AudioCtor();const analyser=context.createAnalyser();analyser.fftSize=128;context.createMediaStreamSource(stream).connect(analyser);analyserRef.current=analyser;const samples=new Uint8Array(analyser.frequencyBinCount);const draw=()=>{if(!analyserRef.current)return;analyserRef.current.getByteTimeDomainData(samples);setWaveform(Array.from({length:36},(_,i)=>Math.max(3,Math.min(30,Math.abs(samples[Math.floor(i*samples.length/36)]-128)*.48)));waveformFrame.current=requestAnimationFrame(draw);};draw();}
+      const recorder=new MediaRecorder(stream);mediaRecorder.current=recorder;
       recorder.ondataavailable=event=>{if(event.data.size)recordingChunks.current.push(event.data);};
       recorder.onstop=()=>{
+        const wasCancelled=discardRecording.current;
         const blob=new Blob(recordingChunks.current,{type:recorder.mimeType||"audio/webm"});
         const ext=blob.type.includes("ogg")?"ogg":blob.type.includes("mp4")?"m4a":"webm";
-        setAudio(new File([blob],"lesson-voice-note-"+Date.now()+"."+ext,{type:blob.type}));
-        stream.getTracks().forEach(track=>track.stop());
-        recordingStream.current=null;mediaRecorder.current=null;setRecording(false);
-        setMessage("Voice note recorded. Save lesson to store it securely.");
+        if(!wasCancelled&&blob.size){const base=recordingLabel();setAudio(new File([blob],base+"."+ext,{type:blob.type}));setMessage("Recording marked and attached. Save the lesson to store it securely.");}
+        else if(wasCancelled){setAudio(null);setMessage("Recording cancelled and discarded.");}
+        stream.getTracks().forEach(track=>track.stop());recordingStream.current=null;mediaRecorder.current=null;analyserRef.current=null;if(waveformFrame.current!==null)cancelAnimationFrame(waveformFrame.current);waveformFrame.current=null;setRecording(false);setRecordingPaused(false);setWaveform(Array(36).fill(3));
       };
-      recorder.start();setRecording(true);setError("");setMessage("Recording voice note…");
+      recorder.start(250);setRecording(true);setError("");setMessage("Recording audio…");
     }catch(error){setError(error instanceof Error?error.message:"Microphone access was not granted.");}
   };
+  const pauseVoiceNote=()=>{if(mediaRecorder.current?.state==="recording"){mediaRecorder.current.pause();setRecordingPaused(true);}};
+  const continueVoiceNote=()=>{if(mediaRecorder.current?.state==="paused"){mediaRecorder.current.resume();setRecordingPaused(false);}};
   const stopVoiceNote=()=>{if(mediaRecorder.current&&mediaRecorder.current.state!=="inactive")mediaRecorder.current.stop();};
-  useEffect(()=>()=>{if(mediaRecorder.current&&mediaRecorder.current.state!=="inactive")mediaRecorder.current.stop();recordingStream.current?.getTracks().forEach(track=>track.stop());},[]);
+  const cancelVoiceNote=()=>{discardRecording.current=true;if(mediaRecorder.current&&mediaRecorder.current.state!=="inactive")mediaRecorder.current.stop();else{recordingStream.current?.getTracks().forEach(track=>track.stop());setRecording(false);setRecordingPaused(false);setWaveform(Array(36).fill(3));}};
+  useEffect(()=>{if(!recording||recordingPaused)return;const timer=window.setInterval(()=>setRecordingSeconds(value=>value+1),1000);return()=>window.clearInterval(timer);},[recording,recordingPaused]);
+  useEffect(()=>()=>{if(waveformFrame.current!==null)cancelAnimationFrame(waveformFrame.current);if(mediaRecorder.current&&mediaRecorder.current.state!=="inactive")mediaRecorder.current.stop();recordingStream.current?.getTracks().forEach(track=>track.stop());},[]);
   const shareLesson=async()=>{
     const url=window.location.href;
     const data={title:selected?.title||topicTitle,text:"Mathematics Clinic lesson: "+(selected?.title||topicTitle),url};
@@ -1232,8 +1244,12 @@ function LessonUnitsPanel({topicId,topicTitle,parentTopicTitle,selectedLevel,can
           <p className="text-sm font-bold">Audio attachment for this lesson</p>
           <label className="block text-xs text-muted">Position<select className="mt-1 w-full rounded-lg border border-line bg-card p-2 text-sm" value={audioPosition} onChange={e=>setAudioPosition(e.target.value as "before"|"after")}><option value="before">Play before the video</option><option value="after">Play after the video</option></select></label>
           <label className="block text-xs font-semibold">Choose audio file (MP3, M4A, WAV, OGG, AAC)<input className="mt-1 block w-full text-sm" type="file" accept="audio/*" onChange={e=>setAudio(e.target.files?.[0]||null)}/></label>
-          <div className="flex flex-wrap gap-2">{recording?<Btn tone="miss" onClick={stopVoiceNote}>Stop voice recording</Btn>:<Btn tone="paper" onClick={()=>void startVoiceNote()}>Record audio explanation</Btn>}{audio?<Btn tone="ghost" onClick={()=>setAudio(null)}>Remove audio</Btn>:null}</div>
-          {audio?<p className="text-xs text-clinic">{audio.name} · ready to save with this lesson</p>:selected.audio_path?<p className="text-xs text-muted">An audio attachment is already saved to this lesson.</p>:<p className="text-xs text-muted">Attach a separate audio explanation to this Introduction or numbered lesson.</p>}
+          {recording?<div className="rounded-xl border border-clinic/30 bg-mist p-3 space-y-3">
+            <div className="flex items-center justify-between text-sm"><span className="font-semibold text-clinic">{recordingPaused?"Paused":"Recording · microphone level"}</span><span className="font-mono tabular-nums">{Math.floor(recordingSeconds/60).toString().padStart(2,"0")}:{(recordingSeconds%60).toString().padStart(2,"0")}</span></div>
+            <div className="flex h-12 items-center justify-center gap-[3px]" role="img" aria-label="Live microphone waveform">{waveform.map((height,index)=><span key={index} className="w-1 rounded-full bg-clinic transition-[height] duration-75" style={{height:height+"px"}}/>)}</div>
+            <div className="flex flex-wrap gap-2">{recordingPaused?<Btn tone="paper" onClick={continueVoiceNote}>Continue</Btn>:<Btn tone="paper" onClick={pauseVoiceNote}>Pause</Btn>}<Btn onClick={stopVoiceNote}>Mark recording</Btn><Btn tone="miss" onClick={cancelVoiceNote}>Cancel</Btn></div>
+          </div>:<div className="flex flex-wrap gap-2"><Btn tone="paper" onClick={()=>void startVoiceNote()}>Record audio explanation</Btn>{audio?<Btn tone="ghost" onClick={()=>setAudio(null)}>Remove audio</Btn>:null}</div>}
+          {audio?<p className="text-xs text-clinic">{audio.name} · ready to save with this lesson</p>:selected.audio_path?<p className="text-xs text-muted">An audio attachment is already saved to this lesson.</p>:<p className="text-xs text-muted">Attach an audio file or record an explanation. Mark keeps the recording; Cancel discards it.</p>}
         </div>:null}
         {!canEdit?<PhoneLiveViewer/>:null}
         {canEdit?<div className="rounded-xl border-2 border-clinic bg-card p-3">
