@@ -462,6 +462,10 @@ function ManagedLessonsScreen({ isDirector = false, canManage = false }: { isDir
   const includeDescendants=(parentId:string)=>{for(const child of topics.filter(topic=>topic.parent_topic_id===parentId)){visibleIds.add(child.id);includeDescendants(child.id);}};
   for(const rootId of selectedRootIds){visibleIds.add(rootId);includeDescendants(rootId);}
   const visible=topics.filter(x=>visibleIds.has(x.id) && (isDirector || x.is_published !== false));
+  const openTopicAudience=(item:ManagedTopic)=>{setAudienceTarget(item);setAudienceSelection([...(item.academic_levels??topicLevels.filter(x=>x.topic_id===item.id).map(x=>x.academic_level)).map(x=>"level_"+x),...(item.audience_roles??[]).filter(x=>x==="teacher"||x==="parent")]);};
+  const beginTopicAudienceHold=(item:ManagedTopic)=>{suppressAudienceClick.current=false;if(audienceHoldTimer.current)clearTimeout(audienceHoldTimer.current);audienceHoldTimer.current=setTimeout(()=>{suppressAudienceClick.current=true;openTopicAudience(item);},650);};
+  const endTopicAudienceHold=()=>{if(audienceHoldTimer.current){clearTimeout(audienceHoldTimer.current);audienceHoldTimer.current=null;}};
+  const saveTopicAudience=async()=>{if(!isDirector||!supabase||!audienceTarget)return;setError("");setSavingTopic(audienceTarget.id);try{const academic_levels=audienceSelection.filter(x=>x.startsWith("level_")).map(x=>Number(x.slice(6))).filter(x=>[1,2,3].includes(x));const audience_roles=audienceSelection.filter(x=>x==="teacher"||x==="parent");const {error}=await supabase.from("mc_lesson_topics").update({academic_levels,audience_roles}).eq("id",audienceTarget.id);if(error)throw error;setTopics(old=>old.map(item=>item.id===audienceTarget.id?{...item,academic_levels,audience_roles}:item));setTopicLevels(old=>[...old.filter(item=>item.topic_id!==audienceTarget.id),...academic_levels.map(academic_level=>({topic_id:audienceTarget.id,academic_level}))]);setAudienceTarget(null);}catch(e){setError(e instanceof Error?e.message:"Audience settings could not be saved.");}finally{setSavingTopic(null);}};
   const chosen=visible.find(x=>x.id===selectedTopic);
   const curriculumNumber=(item:ManagedTopic):string=>{
     const parts:number[]=[];
@@ -482,24 +486,6 @@ function ManagedLessonsScreen({ isDirector = false, canManage = false }: { isDir
   const linked=chosen?videoTopics.filter(x=>x.topic_id===chosen.id).map(x=>videos.find(v=>v.id===x.video_id)).filter((x):x is ManagedVideo=>Boolean(x)):[];
   const parentTopic=chosen?.parent_topic_id?visible.find(x=>x.id===chosen.parent_topic_id):undefined;
   const linkedQuestions=chosen && parentTopic ? questions.filter(q=>q.topic===parentTopic.title && q.subtopic===chosen.title && q.bankStatus!=="draft" && (q.level<=selectedLevel || (q.crossLevels??[]).includes(selectedLevel as 1|2|3))) : [];
-  const toggleTopicPublished = async (item: ManagedTopic) => {
-    if (!isDirector || !supabase) return;
-    setSavingTopic(item.id);
-    const { error: saveError } = await supabase.from("mc_lesson_topics").update({ is_published: !item.is_published }).eq("id", item.id);
-    if (saveError) setError(saveError.message);
-    else setTopics(old => old.map(topic => topic.id === item.id ? { ...topic, is_published: !item.is_published } : topic));
-    setSavingTopic(null);
-  };
-  const toggleTopicLevel = async (topicId: string, academicLevel: number, checked: boolean) => {
-    if (!isDirector || !supabase) return;
-    setSavingTopic(topicId);
-    const result = checked
-      ? await supabase.from("mc_lesson_topic_levels").upsert({ topic_id: topicId, academic_level: academicLevel }, { onConflict: "topic_id,academic_level" })
-      : await supabase.from("mc_lesson_topic_levels").delete().eq("topic_id", topicId).eq("academic_level", academicLevel);
-    if (result.error) setError(result.error.message);
-    else setTopicLevels(old => checked ? [...old.filter(x => !(x.topic_id === topicId && x.academic_level === academicLevel)), { topic_id: topicId, academic_level: academicLevel }] : old.filter(x => !(x.topic_id === topicId && x.academic_level === academicLevel)));
-    setSavingTopic(null);
-  };
   const definition=(item:ManagedTopic)=>item.description?.trim()?<div className="mt-2">
     <button type="button" className="text-xs font-semibold underline" onClick={()=>setExpandedDefinitions(old=>old.includes(item.id)?old.filter(id=>id!==item.id):[...old,item.id])}>{expandedDefinitions.includes(item.id)?"Hide definition of terminologies":"Show definition of terminologies"}</button>
     {expandedDefinitions.includes(item.id)?<p className="mt-2 rounded-lg bg-mist p-3 text-sm">{item.description}</p>:null}
@@ -514,7 +500,7 @@ function ManagedLessonsScreen({ isDirector = false, canManage = false }: { isDir
       </div>
       <div className="space-y-2">
         <p className="text-sm font-semibold text-muted">{selectedLevel===3 ? "Sections" : "Topics"}</p>
-        {allCurriculumTopics.map((item,index)=><button key={item.id} type="button" className="w-full rounded-xl border border-line bg-card px-4 py-3 text-left" onClick={()=>{setSelectedTopic(item.id);}}>
+        {allCurriculumTopics.map((item,index)=><button key={item.id} type="button" className="w-full rounded-xl border border-line bg-card px-4 py-3 text-left" onPointerDown={isDirector?()=>beginTopicAudienceHold(item):undefined} onPointerUp={endTopicAudienceHold} onPointerLeave={endTopicAudienceHold} onContextMenu={isDirector?e=>{e.preventDefault();openTopicAudience(item);}:undefined} onClick={()=>{if(suppressAudienceClick.current){suppressAudienceClick.current=false;return;}setSelectedTopic(item.id);}}>
           <span className="flex items-center gap-2 font-bold">{index+1}. {item.title}{completedTopicIds[item.id]>0?<span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-clinic px-1 text-[11px] text-white">1</span>:null}</span>
         </button>)}
         {!allCurriculumTopics.length?<p className="rounded-xl border border-line p-3 text-sm text-muted">No published topics are available for this level yet.</p>:null}
@@ -528,14 +514,15 @@ function ManagedLessonsScreen({ isDirector = false, canManage = false }: { isDir
       {children.map(item=>{
         const grandchildren=visible.filter(child=>child.parent_topic_id===item.id);
         return <div key={item.id} className="rounded-xl border border-line bg-card px-4 py-3 text-left shadow-sm">
-          <button type="button" className="w-full text-left" onClick={()=>setSelectedTopic(item.id)}><span className="flex items-start gap-3"><b className="w-9 shrink-0 rounded-lg bg-slate-900 px-2 py-1 text-center text-xs font-extrabold text-white">{curriculumNumber(item)}</b><span className="font-medium text-ink">{item.title}</span>{completedTopicIds[item.id]>0?<span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-clinic px-1 text-[11px] text-white">1</span>:null}</span><span className="mt-2 block text-xs font-semibold text-muted">{grandchildren.length ? (chosen.parent_topic_id ? "Open subtopics" : "Open topics") : "Open lesson"}</span></button>
+          <button type="button" className="w-full text-left" onPointerDown={isDirector?()=>beginTopicAudienceHold(item):undefined} onPointerUp={endTopicAudienceHold} onPointerLeave={endTopicAudienceHold} onContextMenu={isDirector?e=>{e.preventDefault();openTopicAudience(item);}:undefined} onClick={()=>{if(suppressAudienceClick.current){suppressAudienceClick.current=false;return;}setSelectedTopic(item.id);}}><span className="flex items-start gap-3"><b className="w-9 shrink-0 rounded-lg bg-slate-900 px-2 py-1 text-center text-xs font-extrabold text-white">{curriculumNumber(item)}</b><span className="font-medium text-ink">{item.title}</span>{completedTopicIds[item.id]>0?<span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-clinic px-1 text-[11px] text-white">1</span>:null}</span><span className="mt-2 block text-xs font-semibold text-muted">{grandchildren.length ? (chosen.parent_topic_id ? "Open subtopics" : "Open topics") : "Open lesson"}</span></button>
           {definition(item)}
-          {isDirector ? <div className="mt-2 flex flex-wrap items-center gap-2 text-xs"><Btn tone="ghost" disabled={savingTopic===item.id} onClick={()=>void toggleTopicPublished(item)}>{item.is_published ? "Hide topic" : "Show topic"}</Btn>{[1,2,3].map(n=><label key={n} className="flex items-center gap-1"><input type="checkbox" checked={topicLevels.some(x=>x.topic_id===item.id && x.academic_level===n)} onChange={e=>void toggleTopicLevel(item.id,n,e.target.checked)}/>L{n}</label>)}</div> : null}
+
         </div>;
       })}
       {children.length===0 && chosen.parent_topic_id ? <LessonUnitsPanel topicId={chosen.id} topicTitle={chosen.title} parentTopicTitle={parentTopic?.title||""} selectedLevel={selectedLevel} canEdit={canManage} canUnlockSolutions={me?.role === "student"} /> : null}
 
     </>}
+    {audienceTarget&&isDirector?<div className="fixed inset-0 z-[130] flex items-center justify-center bg-black/60 p-4" role="dialog" aria-modal="true"><div className="w-full max-w-sm rounded-2xl border border-line bg-card p-4 shadow-xl"><div className="flex items-center justify-between gap-2"><div><p className="text-xs text-muted">Visibility settings</p><h3 className="font-semibold">{audienceTarget.title}</h3></div><button type="button" className="rounded-full px-3 py-1 text-xl" onClick={()=>setAudienceTarget(null)}>×</button></div><p className="mt-2 text-sm text-muted">Only the checked groups will see this topic or subtopic.</p><div className="mt-3 space-y-2">{([{value:"level_1",label:"Level 1"},{value:"level_2",label:"Level 2"},{value:"level_3",label:"Level 3"},{value:"teacher",label:"Teacher"},{value:"parent",label:"Parent"}]).map(option=><label key={option.value} className="flex items-center gap-3 rounded-lg border border-line p-3 text-sm"><input type="checkbox" checked={audienceSelection.includes(option.value)} onChange={e=>setAudienceSelection(current=>e.target.checked?[...current,option.value]:current.filter(x=>x!==option.value))}/>{option.label}</label>)}</div><div className="mt-3 flex gap-2"><Btn className="flex-1" disabled={savingTopic===audienceTarget.id} onClick={()=>void saveTopicAudience()}>{savingTopic===audienceTarget.id?"Saving…":"Save audience"}</Btn><Btn tone="ghost" onClick={()=>setAudienceTarget(null)}>Cancel</Btn></div></div></div>:null}
     {error?<p role="alert" className="text-sm text-miss">{error}</p>:null}
   </div>;
 }
