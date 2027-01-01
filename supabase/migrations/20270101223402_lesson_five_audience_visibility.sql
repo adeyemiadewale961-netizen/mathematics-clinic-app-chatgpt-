@@ -29,6 +29,26 @@ alter table public.mc_lesson_units
   add constraint mc_lesson_units_academic_levels_check check (academic_levels <@ array[1,2,3]::smallint[]),
   add constraint mc_lesson_units_audience_roles_check check (audience_roles <@ array['student','teacher','parent']::text[]);
 
+with recursive descendants as (
+  select id as ancestor_id, id as descendant_id from public.mc_lesson_topics
+  union all
+  select d.ancestor_id, child.id
+  from descendants d
+  join public.mc_lesson_topics child on child.parent_topic_id=d.descendant_id
+), inherited_roles as (
+  select d.ancestor_id,
+         array_agg(distinct role_name order by role_name)::text[] as roles
+  from descendants d
+  join public.mc_lesson_units u on u.topic_id=d.descendant_id
+  cross join lateral unnest(coalesce(u.audience_roles,'{}'::text[])) as role_name
+  where role_name in ('teacher','parent')
+  group by d.ancestor_id
+)
+update public.mc_lesson_topics t
+set audience_roles=coalesce(r.roles,'{}'::text[])
+from inherited_roles r
+where r.ancestor_id=t.id;
+
 create or replace function public.mc_sync_lesson_topic_level_links()
 returns trigger language plpgsql set search_path = '' as $$
 begin
