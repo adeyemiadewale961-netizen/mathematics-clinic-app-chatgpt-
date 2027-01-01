@@ -832,7 +832,6 @@ export function VideoScreen({ youtubeId, title, audioOverrideEnabled = false, qu
   const setFlag = useClinic((s) => s.setFlag);
   const markWatched = useClinic((s) => s.markWatched);
   const channel = useClinic((s) => s.channelSource);
-  const [full, setFull] = useState(false);
   const [online, setOnline] = useState(() => typeof navigator === "undefined" ? true : navigator.onLine);
   const [subscription, setSubscription] = useState<YoutubeSubscriptionResult | null>(null);
   const [subscriptionError, setSubscriptionError] = useState("");
@@ -848,6 +847,22 @@ export function VideoScreen({ youtubeId, title, audioOverrideEnabled = false, qu
   const [trackingAvailable, setTrackingAvailable] = useState(false);
   const [watchStatus, setWatchStatus] = useState("");
   const playerMount = useRef<HTMLDivElement | null>(null);
+  const canShareVideo = me?.role === "student" || me?.role === "teacher" || me?.role === "parent";
+  const shareVideo = async () => {
+    const url = "https://www.youtube.com/watch?v=" + currentVideoId;
+    const shareData = { title: playerTitle, text: "Watch this Mathematics Clinic lesson: " + playerTitle, url };
+    try {
+      if (navigator.share) await navigator.share(shareData);
+      else {
+        await navigator.clipboard.writeText(url);
+        setWatchStatus("Video link copied. You can paste it into a Mathematics Clinic room or any social app.");
+      }
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError") return;
+      setWatchStatus("Sharing is unavailable here. Copy the video link from YouTube to share it.");
+    }
+  };
+
   useEffect(()=>{autoPlayNextRef.current=autoPlayNext;try{localStorage.setItem("mc-video-autoplay-next-v1",autoPlayNext?"1":"0");}catch{/* Keep the current playback choice in memory. */}},[autoPlayNext]);
   useEffect(() => {
     const update = () => setOnline(navigator.onLine);
@@ -902,7 +917,7 @@ export function VideoScreen({ youtubeId, title, audioOverrideEnabled = false, qu
       if (!active || !playerMount.current) return;
       player = new api.Player(playerMount.current, {
         videoId: youtubeId,
-        playerVars: { autoplay: 1, playsinline: 1, rel: 0, mute: audioOverrideEnabled ? 0 : 1, enablejsapi: 1, origin: window.location.origin },
+        playerVars: { autoplay: 1, playsinline: 1, controls: 1, fs: 1, rel: 0, mute: audioOverrideEnabled ? 0 : 1, enablejsapi: 1, origin: window.location.origin },
         events: { onStateChange: (event) => {
           if (event.data === api.PlayerState.PLAYING) {
             if (!watchSessionId && !sessionStarting) {
@@ -975,14 +990,14 @@ export function VideoScreen({ youtubeId, title, audioOverrideEnabled = false, qu
           <a className="inline-flex min-h-10 items-center rounded-2xl bg-clinic px-3 text-xs font-semibold text-paper" href="https://www.youtube.com/@mathematicsclinicnigeria" target="_blank" rel="noreferrer">Subscribe on YouTube</a>
         </div> : null}
       </Card></div>
-      {!online ? <Card><p className="font-semibold text-navy">You are offline.</p><p className="mt-1 text-sm text-muted">Connect to the internet to stream this YouTube lesson.</p></Card> : <div className={full&&!minimized ? "fixed inset-0 z-30 bg-ink p-3" : minimized ? "w-full bg-black" : ""}>
-        <div ref={playerMount} className={full&&!minimized ? "h-full w-full rounded-2xl" : "aspect-video w-full rounded-2xl"} />
+      {!online ? <Card><p className="font-semibold text-navy">You are offline.</p><p className="mt-1 text-sm text-muted">Connect to the internet to stream this YouTube lesson.</p></Card> : <div className={minimized ? "w-full bg-black" : ""}>
+        <div ref={playerMount} className="aspect-video w-full rounded-2xl" />
         {!minimized ? <>{trackingAvailable?<p className="mt-2 text-xs font-semibold text-clinic">{watchCount>0?"Watched "+watchCount+" "+(watchCount===1?"time":"times"):"Not fully watched yet"}</p>:null}{watchStatus?<p role="status" className="text-xs font-semibold text-clinic">{watchStatus}</p>:trackingAvailable?<p className="text-xs text-muted">80% is required for the coin reward. The watch count and points are recorded only when the video finishes.</p>:null}</> : null}
       </div>}
       {minimized ? <div className="flex items-center justify-between gap-2 px-2 py-2"><button type="button" className="min-w-0 flex-1 truncate text-left text-xs font-semibold text-ink" onClick={resumeLessonPlayer}>{playerTitle} · Tap to return</button><button type="button" className="rounded-lg border border-line px-2 py-2 text-[10px] font-bold text-ink" onClick={()=>setAutoPlayNext(value=>!value)}>{autoPlayNext?"Next: ON":"Repeat: ON"}</button><button type="button" className="rounded-lg bg-clinic px-3 py-2 text-xs font-bold text-white" onClick={resumeLessonPlayer}>Open</button></div> : <>
         <div className="flex flex-wrap items-center gap-2"><Btn tone="ghost" onClick={()=>void (async()=>{try{if(!supabase)throw new Error("Favourites are temporarily unavailable.");const {data:auth}=await supabase.auth.getUser();if(!auth.user)throw new Error("Please sign in to save favourites.");const {error}=await supabase.from("mc_lesson_video_favourites").upsert({user_id:auth.user.id,youtube_video_id:currentVideoId,title:playerTitle,content_type:"video",source_url:"https://www.youtube.com/watch?v="+currentVideoId},{onConflict:"user_id,youtube_video_id"});if(error)throw error;setFavouriteSaved(true);setFavouriteError("");}catch(e){setFavouriteError(e instanceof Error?e.message:"Could not save this favourite.");}})()}>{favouriteSaved?"♥ Saved to Favourites":"♡ Add to Favourites"}</Btn>{favouriteError?<span className="text-xs text-miss">{favouriteError}</span>:null}</div>
         <div className="flex flex-wrap items-center gap-2"><label className="flex min-h-10 items-center gap-2 text-xs font-semibold text-ink"><input type="checkbox" checked={autoPlayNext} onChange={(event)=>setAutoPlayNext(event.target.checked)}/> Autoplay next lesson</label><span className="text-xs text-muted">{autoPlayNext?"Next lesson plays automatically.":"Current lesson repeats automatically."}</span></div>
-        <Btn tone="paper" onClick={() => { setFull((value) => !value); const orientation = screen.orientation as ScreenOrientation & { lock?: (o: string) => Promise<void> }; if (!full) void orientation.lock?.("landscape").then(() => undefined, () => undefined); else void orientation.unlock?.(); }}>{full ? "Leave wide screen" : "Wide screen"}</Btn>
+        {canShareVideo ? <Btn tone="paper" onClick={() => void shareVideo()}>Share video</Btn> : null}
       </>}
     </div>
   );
