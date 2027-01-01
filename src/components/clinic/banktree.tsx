@@ -870,6 +870,10 @@ function LessonUnitsPanel({topicId,topicTitle,parentTopicTitle,selectedLevel,can
   const [contentKind,setContentKind]=useState<"lesson"|"classwork">("lesson");
   const [geminiBusy,setGeminiBusy]=useState(false);
   const [showLiveStudio,setShowLiveStudio]=useState(false);
+  const [showAddMediaChoices,setShowAddMediaChoices]=useState(false);
+  const [showLessonEditor,setShowLessonEditor]=useState(false);
+  const youtubeInputRef=useRef<HTMLInputElement|null>(null);
+  const videoPickerRef=useRef<HTMLInputElement|null>(null);
   const [classworkTitle,setClassworkTitle]=useState("Try This");
   const [classwork,setClasswork]=useState("");
   const [audio,setAudio]=useState<File|null>(null);
@@ -1218,6 +1222,18 @@ function LessonUnitsPanel({topicId,topicTitle,parentTopicTitle,selectedLevel,can
         <div ref={playerFrame} className="overflow-hidden rounded-xl border-2 border-clinic bg-black">
           {selectedId?<iframe className="aspect-video max-h-[46vh] w-full" title={selected.title} src={"https://www.youtube-nocookie.com/embed/"+selectedId+"?rel=0&playsinline=1&modestbranding=1"} sandbox="allow-scripts allow-same-origin allow-presentation" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowFullScreen/>:selected.video_url?<video className="aspect-video max-h-[46vh] w-full bg-black" controls playsInline src={selected.video_url}/>:<div className="flex aspect-video max-h-[46vh] items-center justify-center text-sm text-white">Video will appear here when added.</div>}
         </div>
+        {canEdit?<div className="rounded-xl border-2 border-clinic bg-card p-3">
+          <button type="button" onClick={()=>setShowAddMediaChoices(v=>!v)} className="flex min-h-16 w-full items-center justify-center gap-3 rounded-xl bg-clinic px-4 py-3 text-lg font-extrabold text-white shadow-lg">
+            <span className="text-4xl leading-none">＋</span><span>{showAddMediaChoices?"Close video options":"Add video / lesson content"}</span>
+          </button>
+          {showAddMediaChoices?<div className="mt-3 grid gap-2 sm:grid-cols-2">
+            <button type="button" onClick={()=>{setShowLessonEditor(true);setShowAddMediaChoices(false);window.setTimeout(()=>youtubeInputRef.current?.focus(),80);}} className="rounded-xl border border-line p-3 text-left font-semibold">1. Paste YouTube link<span className="mt-1 block text-xs font-normal text-muted">Attach a video already on the channel.</span></button>
+            <button type="button" onClick={()=>{setShowLessonEditor(true);setShowAddMediaChoices(false);setShowLiveStudio(true);}} className="rounded-xl border border-line p-3 text-left font-semibold">2. Record with phone<span className="mt-1 block text-xs font-normal text-muted">Open the phone recording studio.</span></button>
+            <button type="button" onClick={()=>{setShowLessonEditor(true);setShowAddMediaChoices(false);setShowLiveStudio(true);}} className="rounded-xl border border-line p-3 text-left font-semibold">3. Go Live with phone<span className="mt-1 block text-xs font-normal text-muted">Open the live studio and connection setup.</span></button>
+            <button type="button" onClick={()=>{setShowLessonEditor(true);setShowAddMediaChoices(false);window.setTimeout(()=>videoPickerRef.current?.click(),80);}} className="rounded-xl border border-line p-3 text-left font-semibold">4. Choose from phone<span className="mt-1 block text-xs font-normal text-muted">Select an existing video file.</span></button>
+            <button type="button" onClick={()=>{setShowLessonEditor(true);setShowAddMediaChoices(false);setShowLiveStudio(true);}} className="rounded-xl border border-line p-3 text-left font-semibold sm:col-span-2">5. Go Live with OBS<span className="mt-1 block text-xs font-normal text-muted">Open live setup for an OBS stream.</span></button>
+          </div>:null}
+        </div>:null}
         <div className="flex flex-wrap gap-2">
           <Btn tone="ghost" onClick={()=>void toggleFullscreen()}>Full screen</Btn>
           <Btn tone="ghost" onClick={()=>void shareLesson()}>Share lesson</Btn>
@@ -1258,17 +1274,17 @@ function LessonUnitsPanel({topicId,topicTitle,parentTopicTitle,selectedLevel,can
         </div>
       </div>
     </div>}</div>}
-    {canEdit?<details className="rounded-lg border border-line p-3" open={!selected||!selected.id||selected.id.startsWith("virtual:")}>
+    {canEdit?<details className="rounded-lg border border-line p-3" open={showLessonEditor||!selected||!selected.id||selected.id.startsWith("virtual:")} onToggle={event=>{if(!(event.currentTarget as HTMLDetailsElement).open)setShowLessonEditor(false);}}>
       <summary className="cursor-pointer text-sm font-semibold">{selected?.id?"Edit selected lesson":"Create / edit lesson content"}</summary>
       <div className="mt-3 grid gap-2 sm:grid-cols-2">
         <label className="text-xs text-muted">Content type<select className="mt-1 w-full rounded-lg border border-line bg-card p-2 text-sm" value={kind} onChange={e=>{const v=e.target.value as "introduction"|"lesson";setKind(v);if(v==="introduction"){setNumber("");setTitle("Introduction");}else{const n=String(Math.max(0,...units.map(x=>x.lesson_number||0))+1);setNumber(n);setTitle("Lesson "+n);}}}><option value="introduction">Introduction</option><option value="lesson">Numbered lesson</option></select></label>
         {kind==="lesson"?<label className="text-xs text-muted">Lesson number<input className="mt-1 w-full rounded-lg border border-line bg-card p-2 text-sm" type="number" min="1" value={number} onChange={e=>setNumber(e.target.value)}/></label>:null}
         <label className="text-xs text-muted sm:col-span-2">Display title<input className="mt-1 w-full rounded-lg border border-line bg-card p-2 text-sm" value={title} onChange={e=>setTitle(e.target.value)}/></label>
-        <label className="text-xs text-muted sm:col-span-2">YouTube video URL or ID<input className="mt-1 w-full rounded-lg border border-line bg-card p-2 text-sm" value={youtube} onChange={e=>setYoutube(e.target.value)} placeholder="Paste the video already uploaded to your channel"/></label>
+        <label className="text-xs text-muted sm:col-span-2">YouTube video URL or ID<input className="mt-1 w-full rounded-lg border border-line bg-card p-2 text-sm" value={youtube} onChange={e=>setYoutube(e.target.value)} placeholder="Paste the video already uploaded to your channel" ref={youtubeInputRef}/></label>
         <div className="sm:col-span-2 rounded-xl border border-clinic/30 p-3">
           <p className="text-sm font-semibold">Record directly from this lesson</p>
           <p className="mt-1 text-xs text-muted">Record offline with your phone camera and microphone. The recording stays on this screen until you upload it.</p>
-          <div className="mt-2 flex flex-wrap gap-2"><Btn disabled={busy} onClick={()=>setShowLiveStudio(true)}>Open phone recording studio</Btn><label className="inline-flex min-h-10 items-center rounded-xl border border-line px-3 text-xs font-semibold">Choose video<input className="sr-only" type="file" accept="video/*" onChange={e=>setVideoFile(e.target.files?.[0]||null)}/></label>{videoFile?<Btn tone="ghost" onClick={()=>setVideoFile(null)}>Remove video</Btn>:null}</div>
+          <div className="mt-2 flex flex-wrap gap-2"><Btn disabled={busy} onClick={()=>setShowLiveStudio(true)}>Open phone recording studio</Btn><label className="inline-flex min-h-10 items-center rounded-xl border border-line px-3 text-xs font-semibold">Choose video<input ref={videoPickerRef} className="sr-only" type="file" accept="video/*" onChange={e=>setVideoFile(e.target.files?.[0]||null)}/></label>{videoFile?<Btn tone="ghost" onClick={()=>setVideoFile(null)}>Remove video</Btn>:null}</div>
           {videoFile?<p className="mt-2 text-xs text-clinic">{videoFile.name} · {(videoFile.size/1048576).toFixed(1)} MB · ready to upload</p>:null}{thumbnailFile?<p className="mt-1 text-xs text-clinic">Automatic thumbnail generated and will be applied to the YouTube video.</p>:null}
         </div>
         <label className="text-xs text-muted sm:col-span-2">Video thumbnail (you can replace it later)<input className="mt-1 block w-full text-sm" type="file" accept="image/jpeg,image/png" onChange={e=>setThumbnailFile(e.target.files?.[0]||null)}/></label>{savedThumbnailUrl?<img src={savedThumbnailUrl} alt="Saved Mathematics Clinic video thumbnail" className="max-h-40 rounded-lg object-contain"/>:null}{thumbnailFile?<p className="text-xs text-clinic">New thumbnail selected: {thumbnailFile.name}</p>:null}<label className="text-xs text-muted sm:col-span-2">Caption (shown with the video)<textarea className="mt-1 min-h-24 w-full rounded-lg border border-line bg-card p-3 text-sm" value={caption} onChange={e=>setCaption(e.target.value)} placeholder="Write a caption or generate one with Gemini."/></label>
