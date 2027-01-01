@@ -78,7 +78,7 @@ Deno.serve(async (req: Request) => {
   }
 
   const imageMode = body.mode === "image";
-  if (body.mode !== undefined && body.mode !== "text" && !imageMode && !diarizeMode) return new Response(JSON.stringify({ error: "mode must be text or image." }), { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+  if (body.mode !== undefined && body.mode !== "text" && !imageMode && !diarizeMode) return new Response(JSON.stringify({ error: "mode must be text, image or diarize." }), { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } });
   if (diarizeMode && (typeof body.audioBase64 !== "string" || body.audioBase64.length < 100 || body.audioBase64.length > 18_000_000 || typeof body.audioMimeType !== "string" || !["audio/wav", "audio/mpeg", "audio/mp3", "audio/ogg"].includes(body.audioMimeType))) {
     return new Response(JSON.stringify({ error: "A supported WAV, MP3 or OGG audio recording under the processing limit is required." }), { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } });
   }
