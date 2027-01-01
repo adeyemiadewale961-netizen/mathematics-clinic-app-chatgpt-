@@ -345,7 +345,8 @@ export function PhoneLiveStudio({ isDirector = false, teacherMode = false, lesso
     channel.on("broadcast", { event: "signal" }, async ({ payload }) => {
       const message = payload as { type?: string; to?: string; from?: string; viewerId?: string; name?: string; text?: string; sdp?: RTCSessionDescriptionInit; candidate?: RTCIceCandidateInit };
       if (message.type === "join" && typeof message.viewerId === "string") { await createPeer(message.viewerId); return; }
-      if(message.type==="comment"&&message.to===hostId&&typeof message.text==="string"){setLiveComments(items=>[...items.slice(-49),{id:Math.random().toString(36).slice(2),name:typeof message.name==="string"?message.name:"Clinic viewer",text:message.text.slice(0,500),at:Date.now()}]);return;}
+      const commentText=message.text;
+      if(message.type==="comment"&&message.to===hostId&&typeof commentText==="string"){setLiveComments(items=>[...items.slice(-49),{id:Math.random().toString(36).slice(2),name:typeof message.name==="string"?message.name:"Clinic viewer",text:commentText.slice(0,500),at:Date.now()}]);return;}
       if (message.to !== hostId || typeof message.from !== "string") return;
       const peer = livePeersRef.current.get(message.from);
       if (!peer) return;
@@ -1055,7 +1056,8 @@ export function PhoneLiveViewer() {
       channel.on("broadcast", { event: "signal" }, async ({ payload }) => {
         const message = payload as { type?: string; to?: string; from?: string; text?: string; sdp?: RTCSessionDescriptionInit; candidate?: RTCIceCandidateInit };
         if (message.to !== viewerId && message.to !== "all") return;
-        if(message.type==="host_comment"&&typeof message.text==="string"){setComments(items=>[...items.slice(-49),{id:Math.random().toString(36).slice(2),name:"Mathematics Clinic",text:message.text.slice(0,500)}]);return;}
+        const hostCommentText=message.text;
+        if(message.type==="host_comment"&&typeof hostCommentText==="string"){setComments(items=>[...items.slice(-49),{id:Math.random().toString(36).slice(2),name:"Mathematics Clinic",text:hostCommentText.slice(0,500)}]);return;}
         if (message.type === "limit") { setStatus("This phone live room has reached its four-viewer limit. Please try again later."); return; }
         if (message.type === "ended") { setStatus("The Director has ended this phone live session."); await leave(); return; }
         if (message.type === "offer" && message.sdp && message.from) {
