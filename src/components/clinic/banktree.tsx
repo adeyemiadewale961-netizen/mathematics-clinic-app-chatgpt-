@@ -306,10 +306,10 @@ export function LessonsScreen() {
 }
 
 
-type ManagedTopic = { id: string; title: string; parent_topic_id: string | null; description?: string | null; is_published?: boolean; sort_order?: number };
+type ManagedTopic = { id: string; title: string; parent_topic_id: string | null; description?: string | null; is_published?: boolean; sort_order?: number; academic_levels?:number[]; audience_roles?:string[] };
 type ManagedVideo = { id: string; youtube_video_id: string; title: string };
 type LessonCatalogueCache = { savedAt: number; topics: ManagedTopic[]; videos: ManagedVideo[]; topicLevels: Array<{topic_id:string;academic_level:number}>; videoTopics: Array<{video_id:string;topic_id:string}> };
-const LESSON_CATALOGUE_CACHE_KEY = "mc-published-lesson-catalogue-v1";
+const LESSON_CATALOGUE_CACHE_KEY = "mc-published-lesson-catalogue-v2";
 function readLessonCatalogueCache(): LessonCatalogueCache | null {
   try {
     const raw = localStorage.getItem(LESSON_CATALOGUE_CACHE_KEY);
