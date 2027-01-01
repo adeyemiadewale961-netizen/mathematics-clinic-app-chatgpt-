@@ -1214,6 +1214,7 @@ function LessonUnitsPanel({topicId,topicTitle,parentTopicTitle,selectedLevel,can
       <div className="space-y-3">
         {canEdit&&selected.source_video_path&&sourceVideoUrl?<LessonVideoPostEditor sourceUrl={sourceVideoUrl} onRenderedFile={file=>{setVideoFile(file);setMessage("Edited video copy is ready. Schedule it to replace the current YouTube lesson when the upload completes.");}}/>:null}
         {audioPosition==="before"&&selected.audio_path&&audioUrl?<div className="rounded-xl border border-line bg-card p-3"><p className="mb-2 text-sm font-semibold">Audio attachment</p><audio controls preload="metadata" className="w-full" src={audioUrl}/></div>:null}
+        {(selected.classwork_content||selected.classwork_title)?<div className="rounded-xl border border-clinic/30 bg-card p-4"><p className="text-[10px] font-bold uppercase tracking-wide text-muted">Lesson content · read before watching</p><h5 className="mt-1 font-bold">{selected.classwork_title||"Lesson content"}</h5><p className="mt-2 whitespace-pre-wrap text-sm">{selected.classwork_content}</p></div>:null}
         <div ref={playerFrame} className="overflow-hidden rounded-xl border-2 border-clinic bg-black">
           {selectedId?<iframe className="aspect-video max-h-[46vh] w-full" title={selected.title} src={"https://www.youtube-nocookie.com/embed/"+selectedId+"?rel=0&playsinline=1&modestbranding=1"} sandbox="allow-scripts allow-same-origin allow-presentation" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowFullScreen/>:selected.video_url?<video className="aspect-video max-h-[46vh] w-full bg-black" controls playsInline src={selected.video_url}/>:<div className="flex aspect-video max-h-[46vh] items-center justify-center text-sm text-white">Video will appear here when added.</div>}
         </div>
@@ -1252,7 +1253,6 @@ function LessonUnitsPanel({topicId,topicTitle,parentTopicTitle,selectedLevel,can
         {audio?<p className="rounded-lg bg-mist p-2 text-xs text-clinic">New voice note / audio attachment ready to save with this lesson.</p>:null}
       </div>
       <div className="flex flex-col items-end gap-3">
-        {(selected.classwork_content||selected.classwork_title)?<div className="max-w-[92%] self-end rounded-2xl rounded-br-sm bg-clinic px-4 py-3 text-white shadow-sm"><h5 className="font-bold">{selected.classwork_title||"Classwork"}</h5><p className="mt-2 whitespace-pre-wrap text-sm">{selected.classwork_content}</p></div>:null}
         <div className="w-full rounded-xl border border-line p-3">
           <LessonQuestionBankLinks lessonUnitId={selected.id.startsWith("virtual:")?"":selected.id} topicTitle={topicTitle} canEdit={canEdit} canUnlockSolutions={canUnlockSolutions}/>
         </div>
