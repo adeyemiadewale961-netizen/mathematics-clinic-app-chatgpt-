@@ -348,8 +348,8 @@ export function DirectorLessonAdmin() {
     const { data: auth } = await supabase.auth.getUser();
     if (!auth.user) throw new Error("Sign in again before managing lessons.");
     const parent = topics.find((item) => item.id === parentTopicId);
-    const assignedLevels = parent?.academic_levels?.length ? parent.academic_levels : levels;
-    const assignedRoles = parent?.audience_roles ?? [];
+    const assignedLevels = parent ? (parent.academic_levels ?? []) : levels;
+    const assignedRoles = parent ? (parent.audience_roles ?? []) : [];
     const { data, error } = await supabase.from("mc_lesson_topics")
       .insert({ title, description: topicDescription.trim(), parent_topic_id: parentTopicId || null, created_by: auth.user.id, academic_levels: assignedLevels, audience_roles: assignedRoles })
       .select("id").single();
