@@ -112,6 +112,7 @@ export function PhoneLiveStudio({ isDirector = false, teacherMode = false, lesso
   const [liveCode, setLiveCode] = useState("");
   const [liveViewers, setLiveViewers] = useState(0);
   const [liveStatus, setLiveStatus] = useState("Not broadcasting");
+  const [liveComments,setLiveComments]=useState<Array<{id:string;name:string;text:string;at:number}>>([]);
   const [outputOrientation, setOutputOrientation] = useState<"landscape" | "portrait">("landscape");
   const [dualCameraOn, setDualCameraOn] = useState(false);
   const [dualCameraSupported, setDualCameraSupported] = useState<boolean | null>(null);
@@ -272,6 +273,7 @@ export function PhoneLiveStudio({ isDirector = false, teacherMode = false, lesso
     setLiveCode("");
     setLiveViewers(0);
     setLiveStatus("Not broadcasting");
+    setLiveComments([]);
   }, []);
 
   const startPhoneLive = async () => {
@@ -343,6 +345,7 @@ export function PhoneLiveStudio({ isDirector = false, teacherMode = false, lesso
     channel.on("broadcast", { event: "signal" }, async ({ payload }) => {
       const message = payload as { type?: string; to?: string; from?: string; viewerId?: string; sdp?: RTCSessionDescriptionInit; candidate?: RTCIceCandidateInit };
       if (message.type === "join" && typeof message.viewerId === "string") { await createPeer(message.viewerId); return; }
+      if(message.type==="comment"&&message.to===hostId&&typeof message.text==="string"){setLiveComments(items=>[...items.slice(-49),{id:Math.random().toString(36).slice(2),name:typeof message.name==="string"?message.name:"Clinic viewer",text:message.text.slice(0,500),at:Date.now()}]);return;}
       if (message.to !== hostId || typeof message.from !== "string") return;
       const peer = livePeersRef.current.get(message.from);
       if (!peer) return;
@@ -930,6 +933,7 @@ export function PhoneLiveStudio({ isDirector = false, teacherMode = false, lesso
       {role==="host"&&state.cameraOn?<button className={button} onClick={()=>void switchCamera()}>Switch front/back</button>:null}
       {role==="host"&&state.cameraOn?<button className={button} onClick={()=>void toggleDualCamera()}>{dualCameraOn?"Turn off dual camera":"Use front + rear together"}</button>:null}
       {role==="host"&&state.cameraOn?<button className={button+" bg-clinic text-white"} onClick={()=>liveChannelRef.current?void stopPhoneLive():void startPhoneLive()}>{liveChannelRef.current?"Stop phone live":"Start phone live"}</button>:null}
+      {role==="host"&&liveCode?<div className="w-full rounded-xl border border-clinic/40 bg-card p-3"><p className="text-sm font-extrabold text-clinic">LIVE ROOM · CODE {liveCode}</p><p className="mt-1 text-xs text-muted">{liveStatus} · viewers are muted by default. Viewer comments appear below.</p><div className="mt-2 max-h-44 space-y-1 overflow-y-auto">{liveComments.length?liveComments.map(item=><p key={item.id} className="rounded-lg bg-mist px-2 py-1 text-xs"><b>{item.name}:</b> {item.text}</p>):<p className="text-xs text-muted">No comments yet.</p>}</div></div>:null}
       {role==="host"&&slides.length>0?<button className={button} onClick={()=>setSlideOn(true)}>SHOW selected slide</button>:null}
       {role==="host"&&slideOn?<button className={button} onClick={()=>setSlideOn(false)}>RETURN TO CAMERA</button>:null}
       {role==="host"?<button className={button} onClick={()=>updateState({micMuted:!state.micMuted})}>{state.micMuted?"Unmute microphone":"Mute microphone"}</button>:null}
@@ -1010,6 +1014,8 @@ export function PhoneLiveViewer() {
   const [status, setStatus] = useState("Enter the phone live room code.");
   const [joining, setJoining] = useState(false);
   const [joined, setJoined] = useState(false);
+  const [comment,setComment]=useState("");
+  const [comments,setComments]=useState<Array<{id:string;name:string;text:string}>>([]);
   const videoRef = useRef<HTMLVideoElement>(null);
   const channelRef = useRef<ReturnType<NonNullable<typeof supabase>["channel"]> | null>(null);
   const peerRef = useRef<RTCPeerConnection | null>(null);
@@ -1049,6 +1055,7 @@ export function PhoneLiveViewer() {
       channel.on("broadcast", { event: "signal" }, async ({ payload }) => {
         const message = payload as { type?: string; to?: string; from?: string; sdp?: RTCSessionDescriptionInit; candidate?: RTCIceCandidateInit };
         if (message.to !== viewerId && message.to !== "all") return;
+        if(message.type==="host_comment"&&typeof message.text==="string"){setComments(items=>[...items.slice(-49),{id:Math.random().toString(36).slice(2),name:"Mathematics Clinic",text:message.text.slice(0,500)}]);return;}
         if (message.type === "limit") { setStatus("This phone live room has reached its four-viewer limit. Please try again later."); return; }
         if (message.type === "ended") { setStatus("The Director has ended this phone live session."); await leave(); return; }
         if (message.type === "offer" && message.sdp && message.from) {
@@ -1111,6 +1118,7 @@ export function PhoneLiveViewer() {
       <video ref={videoRef} autoPlay playsInline controls className="block aspect-video w-full bg-black fullscreen:h-screen fullscreen:w-screen fullscreen:object-contain" />
       <button type="button" className="absolute bottom-2 right-2 rounded-lg bg-black/75 px-3 py-2 text-xs font-bold text-white" onClick={() => { const video=videoRef.current; if(!video)return; if(document.fullscreenElement===video) void document.exitFullscreen(); else void video.requestFullscreen().catch(()=>setStatus("Full-screen mode is unavailable in this browser.")); }}>Full screen</button>
     </div>
-    <p className="mt-2 text-[11px] text-muted">This free direct connection does not use a media subscription or relay server. Some mobile networks block direct peer connections; if that happens, use the existing OBS-to-YouTube option.</p>
+    <div className="mt-3 rounded-xl border border-line p-3"><p className="text-sm font-bold">Live comments</p><div className="mt-2 max-h-36 space-y-1 overflow-y-auto">{comments.map(item=><p key={item.id} className="rounded-lg bg-mist px-2 py-1 text-xs"><b>{item.name}:</b> {item.text}</p>)}</div><form className="mt-2 flex gap-2" onSubmit={event=>{event.preventDefault();const value=comment.trim();if(!value||!channelRef.current||!viewerIdRef.current)return;void channelRef.current.send({type:"broadcast",event:"signal",payload:{type:"comment",to:hostIdRef.current,from:viewerIdRef.current,name:"Clinic viewer",text:value.slice(0,500)}});setComment("");setStatus("Comment sent to the live host.");}}><input className={field+" mt-0 min-w-0 flex-1"} value={comment} onChange={event=>setComment(event.target.value)} maxLength={500} placeholder="Write a comment…"/><button className={button} type="submit" disabled={!joined||!comment.trim()}>Send</button></form></div>
+    <p className="mt-2 text-[11px] text-muted">Viewers join muted; they can comment without enabling their microphone. Direct peer streaming currently supports up to four viewers per host phone and depends on mobile network compatibility.</p>
   </Card>;
 }
