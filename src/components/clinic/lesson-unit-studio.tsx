@@ -133,7 +133,7 @@ export function DirectorLessonUnitStudio({topics}:{topics:Topic[]}){
  };
  const addVideoBlock=(youtubeId:string,url:string)=>{
   const block:Block={id:makeId(),kind:"video",title:"Lesson video "+(1+(unit?.content_blocks??[]).filter(x=>x.kind==="video").length),position:"before_video",youtube_video_id:youtubeId,video_url:url};
-  patch({content_blocks:[...(unit?.content_blocks??[]),block]});
+  patch({youtube_video_id:youtubeId,video_url:url,content_blocks:[...(unit?.content_blocks??[]),block]});
  };
  const stopVoice=()=>{if(recorder.current&&recorder.current.state!=="inactive")recorder.current.stop();};
  const toggleVoicePause=()=>{const media=recorder.current;if(!media)return;if(media.state==="recording"){media.pause();setRecordingPaused(true);setNotice("Voice recording paused. Resume when you are ready.");}else if(media.state==="paused"){media.resume();setRecordingPaused(false);setNotice("Voice recording resumed.");}};
@@ -145,7 +145,7 @@ export function DirectorLessonUnitStudio({topics}:{topics:Topic[]}){
  };
  useEffect(()=>()=>{Object.values(voiceUrlsRef.current).forEach(url=>URL.revokeObjectURL(url));},[]);
  const renderBlocks=(position:BlockPosition)=>{
-  const blocks=(unit?.content_blocks??[]).map((block,index)=>({block,index})).filter(({block})=>(block.position??"after_classwork")===position);
+  const blocks=(unit?.content_blocks??[]).map((block,index)=>({block,index})).filter(({block})=>block.kind!=="video"&&(block.position??"after_classwork")===position);
   if(!blocks.length)return null;
   return <section className="rounded-xl border border-dashed border-clinic p-3"><h6 className="text-xs font-semibold text-clinic">{position==="before_video"?"Before video":position==="after_video"?"After video":position==="after_classwork"?"After classwork":"End of lesson"}</h6>{blocks.map(({block,index})=><div key={block.id} className="mt-2 rounded-lg border border-line p-2"><div className="flex items-center justify-between gap-2"><b className="text-sm">{index+1}. {block.title}</b><div className="flex gap-1"><Btn tone="ghost" disabled={index===0} onClick={()=>reorder(index,-1)}>↑</Btn><Btn tone="ghost" disabled={index===(unit?.content_blocks?.length??0)-1} onClick={()=>reorder(index,1)}>↓</Btn><Btn tone="miss" onClick={()=>patch({content_blocks:(unit?.content_blocks??[]).filter(x=>x.id!==block.id)})}>Remove</Btn></div></div><label className="mt-2 block text-xs">Place in lesson<select className={field} value={block.position??"after_classwork"} onChange={e=>patch({content_blocks:(unit?.content_blocks??[]).map(x=>x.id===block.id?({...x,position:e.target.value as BlockPosition}):x)})}><option value="before_video">Before video</option><option value="after_video">After video</option><option value="after_classwork">After classwork</option><option value="end">End of lesson</option></select></label>{block.kind==="text"?<textarea className={field} rows={3} value={block.text??""} onChange={e=>patch({content_blocks:(unit?.content_blocks??[]).map(x=>x.id===block.id?({...x,text:e.target.value}):x)})}/>:<><p className="text-xs text-muted">Saved privately in Google Drive: {block.file_name} · {block.duration_seconds??0}s</p><div className="mt-2">{voiceUrls[block.id]?<audio controls className="w-full" src={voiceUrls[block.id]}/>:<Btn tone="ghost" onClick={()=>void playVoice(block)}>Load and play voice note</Btn>}</div></>}</div>)}</section>;
  };
