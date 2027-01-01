@@ -1177,7 +1177,7 @@ function LessonUnitsPanel({topicId,topicTitle,parentTopicTitle,selectedLevel,can
       const stream=await navigator.mediaDevices.getUserMedia({audio:true});
       recordingStream.current=stream;recordingChunks.current=[];discardRecording.current=false;setRecordingSeconds(0);setRecordingPaused(false);setWaveform(Array(36).fill(3));
       const AudioCtor=window.AudioContext||(window as typeof window & {webkitAudioContext?:typeof AudioContext}).webkitAudioContext;
-      if(AudioCtor){const context=new AudioCtor();const analyser=context.createAnalyser();analyser.fftSize=128;context.createMediaStreamSource(stream).connect(analyser);analyserRef.current=analyser;const samples=new Uint8Array(analyser.frequencyBinCount);const draw=()=>{if(!analyserRef.current)return;analyserRef.current.getByteTimeDomainData(samples);setWaveform(Array.from({length:36},(_,i)=>Math.max(3,Math.min(30,Math.abs(samples[Math.floor(i*samples.length/36)]-128)*.48)));waveformFrame.current=requestAnimationFrame(draw);};draw();}
+      if(AudioCtor){const context=new AudioCtor();const analyser=context.createAnalyser();analyser.fftSize=128;context.createMediaStreamSource(stream).connect(analyser);analyserRef.current=analyser;const samples=new Uint8Array(analyser.frequencyBinCount);const draw=()=>{if(!analyserRef.current)return;analyserRef.current.getByteTimeDomainData(samples);setWaveform(Array.from({length:36},(_,i)=>Math.max(3,Math.min(30,Math.abs(samples[Math.floor(i*samples.length/36)]-128)*.48))));waveformFrame.current=requestAnimationFrame(draw);};draw();}
       const recorder=new MediaRecorder(stream);mediaRecorder.current=recorder;
       recorder.ondataavailable=event=>{if(event.data.size)recordingChunks.current.push(event.data);};
       recorder.onstop=()=>{
