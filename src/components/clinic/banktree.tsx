@@ -514,7 +514,7 @@ function ManagedLessonsScreen({ isDirector = false, canManage = false }: { isDir
         {!allCurriculumTopics.length?<p className="rounded-xl border border-line p-3 text-sm text-muted">No published topics are available for this level yet.</p>:null}
       </div>
     </>:<>
-      <Btn tone="ghost" onClick={()=>{const parent=visible.find(x=>x.id===chosen.parent_topic_id);setSelectedTopic(parent?.id??"");}}>Back</Btn>
+      <div className="flex flex-wrap gap-2"><Btn tone="ghost" onClick={()=>{const parent=visible.find(x=>x.id===chosen.parent_topic_id);setSelectedTopic(parent?.id??"");}}>Back</Btn><Btn tone="ghost" onClick={()=>setSelectedTopic("")}>All Topics</Btn></div>
       <div className="rounded-xl border border-clinic/30 bg-clinic/10 px-4 py-3">
         <p className="text-[10px] font-bold uppercase tracking-[0.16em] text-muted">Topic</p>
         <h3 className="mt-1 flex items-start gap-3 text-xl font-extrabold text-ink"><span className="shrink-0 rounded-lg bg-slate-900 px-2 py-1 text-sm font-extrabold text-white">{curriculumNumber(chosen)}</span><span>{chosen.title}</span>{completedTopicIds[chosen.id]>0?<span className="inline-flex h-6 min-w-6 items-center justify-center rounded-full bg-clinic px-1 text-xs text-white">1</span>:null}</h3>
