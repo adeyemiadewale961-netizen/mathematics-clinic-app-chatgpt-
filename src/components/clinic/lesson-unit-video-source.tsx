@@ -107,10 +107,11 @@ export function LessonUnitVideoSource({ unitId, title, caption, onLinked }: {
       if(speakers.length<2) throw new Error("Only one speaker was detected. Please check the recording.");
       const rates=[0.78,1.22,0.87,1.14,0.82,1.18,0.92,1.08];
       const sorted=[...segments].sort((a,b)=>a.start-b.start);
-      for(const item of sorted) if(!Number.isFinite(item.start)||!Number.isFinite(item.end)||item.start<0||item.end<=item.start||item.end>decodedDuration(wav)+0.4) throw new Error("Speaker timestamps were invalid. Original audio is unchanged.");
+      for(const item of sorted) if(!Number.isFinite(item.start)||!Number.isFinite(item.end)||item.start<0||item.end<=item.start) throw new Error("Speaker timestamps were invalid. Original audio is unchanged.");
       const audioContext=new AudioContext();
       try {
         const original=await audioContext.decodeAudioData(await wav.arrayBuffer());
+        for(const item of sorted) if(item.end>original.duration+0.35) throw new Error("Speaker timestamps exceeded the recording. Original audio is unchanged.");
         const plan=sorted.map(item=>({item,rate:rates[speakers.indexOf(item.speaker)%rates.length],duration:(item.end-item.start)/(rates[speakers.indexOf(item.speaker)%rates.length])}));
         const total=plan.reduce((sum,item)=>sum+item.duration+0.03,0)+0.1;
         if(total>900) throw new Error("Interview is too long for in-browser voice processing. Split it into shorter recordings.");
