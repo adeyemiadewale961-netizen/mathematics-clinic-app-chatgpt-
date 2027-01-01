@@ -334,7 +334,7 @@ function ManagedLessonsScreen({ isDirector = false, canManage = false }: { isDir
   const [showAllTopics,setShowAllTopics]=useState(true);
   const [error,setError]=useState("");
   const [catalogueOffline,setCatalogueOffline]=useState(false);
-  const [directorToolsOpen,setDirectorToolsOpen]=useState(isDirector);
+  const [directorToolsOpen,setDirectorToolsOpen]=useState(false);
   const [savingTopic,setSavingTopic]=useState<string | null>(null);
   const [expandedDefinitions,setExpandedDefinitions]=useState<string[]>([]);
   const [watchCounts,setWatchCounts]=useState<Record<string,number>>({});
@@ -456,7 +456,10 @@ function ManagedLessonsScreen({ isDirector = false, canManage = false }: { isDir
   if(!me)return null;
   const maxLevel=me.role==="student"?me.level:3;
   const allowedLevels=[1,2,3].filter(n=>n<=maxLevel);
-  const visibleIds=new Set(topicLevels.filter(x=>x.academic_level<=selectedLevel).map(x=>x.topic_id));
+  // Each academic level has its own root curriculum. Level 1 and 2 roots are topics; Level 3 roots are sections. Include descendants of only the selected level roots so one level never leaks into another.\n  const selectedRootIds=new Set(topicLevels.filter(x=>x.academic_level===selectedLevel).map(x=>x.topic_id).filter(id=>topics.some(topic=>topic.id===id&&!topic.parent_topic_id)));
+  const visibleIds=new Set<string>();
+  const includeDescendants=(parentId:string)=>{for(const child of topics.filter(topic=>topic.parent_topic_id===parentId)){visibleIds.add(child.id);includeDescendants(child.id);}};
+  for(const rootId of selectedRootIds){visibleIds.add(rootId);includeDescendants(rootId);}
   const visible=topics.filter(x=>visibleIds.has(x.id) && (isDirector || x.is_published !== false));
   const chosen=visible.find(x=>x.id===selectedTopic);
   const curriculumNumber=(item:ManagedTopic):string=>{
