@@ -421,7 +421,7 @@ function ManagedLessonsScreen({ isDirector = false, canManage = false }: { isDir
       }
       if(!supabase) throw new Error("Lessons service is unavailable.");
       const [topicResult,levelResult,videoResult]=await Promise.all([
-        supabase.from("mc_lesson_topics").select("id,title,parent_topic_id,description,is_published,sort_order").eq("is_published",true).order("sort_order").order("title"),
+        supabase.from("mc_lesson_topics").select("id,title,parent_topic_id,description,is_published,sort_order,academic_levels,audience_roles").eq("is_published",true).order("sort_order").order("title"),
         supabase.from("mc_lesson_topic_levels").select("topic_id,academic_level"),
         supabase.from("mc_lesson_videos").select("id,youtube_video_id,title").eq("is_published",true).order("title")
       ]);
@@ -465,7 +465,8 @@ function ManagedLessonsScreen({ isDirector = false, canManage = false }: { isDir
   const visibleIds=new Set<string>();
   const includeDescendants=(parentId:string)=>{for(const child of topics.filter(topic=>topic.parent_topic_id===parentId)){visibleIds.add(child.id);includeDescendants(child.id);}};
   for(const rootId of selectedRootIds){visibleIds.add(rootId);includeDescendants(rootId);}
-  const visible=topics.filter(x=>visibleIds.has(x.id) && (isDirector || x.is_published !== false));
+  const canSeeTopicAudience=(item:ManagedTopic)=>{if(isDirector)return true;const role=String(me.role||"student");if(role==="student")return (item.academic_levels??topicLevels.filter(x=>x.topic_id===item.id).map(x=>x.academic_level)).includes(selectedLevel);if(role==="teacher"||role==="parent")return (item.audience_roles??[]).includes(role);return false;};
+  const visible=topics.filter(x=>visibleIds.has(x.id) && (isDirector || (x.is_published !== false && canSeeTopicAudience(x))));
   const openTopicAudience=(item:ManagedTopic)=>{setAudienceTarget(item);setAudienceSelection([...(item.academic_levels??topicLevels.filter(x=>x.topic_id===item.id).map(x=>x.academic_level)).map(x=>"level_"+x),...(item.audience_roles??[]).filter(x=>x==="teacher"||x==="parent")]);};
   const beginTopicAudienceHold=(item:ManagedTopic)=>{suppressAudienceClick.current=false;if(audienceHoldTimer.current)clearTimeout(audienceHoldTimer.current);audienceHoldTimer.current=setTimeout(()=>{suppressAudienceClick.current=true;openTopicAudience(item);},650);};
   const endTopicAudienceHold=()=>{if(audienceHoldTimer.current){clearTimeout(audienceHoldTimer.current);audienceHoldTimer.current=null;}};
