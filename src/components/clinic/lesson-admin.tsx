@@ -513,7 +513,7 @@ export function DirectorLessonAdmin() {
         <button type="button" onClick={()=>setAcademicArea("lessons")} className={"rounded-xl border px-3 py-3 text-sm font-bold "+(academicArea==="lessons"?"border-clinic bg-clinic/10 text-clinic":"border-line bg-card")}>Lesson builder</button>
         <button type="button" onClick={()=>setAcademicArea("tools")} className={"rounded-xl border px-3 py-3 text-sm font-bold "+(academicArea==="tools"?"border-clinic bg-clinic/10 text-clinic":"border-line bg-card")}>Curriculum & video tools</button>
       </div>
-      {academicArea==="lessons"?<DirectorLessonUnitStudio topics={topics}/>:<div className="space-y-3"><LessonVideoDriveUploader mode="academic"/>    <div><h3 className="font-semibold">Lesson and curriculum desk</h3><p className="mt-1 text-xs text-muted">Browse the actual Mathematics Clinic YouTube uploads, preview them, select a lesson, and assign topics, levels and associations. Nothing is published until you publish it.</p></div>
+      {academicArea==="lessons"?<DirectorLessonUnitStudio topics={topics}/>:<div className="space-y-3">    <div><h3 className="font-semibold">Lesson and curriculum desk</h3><p className="mt-1 text-xs text-muted">Browse the actual Mathematics Clinic YouTube uploads, preview them, select a lesson, and assign topics, levels and associations. Nothing is published until you publish it.</p></div>
     {error ? <p role="alert" className="rounded-xl border border-miss/30 p-3 text-sm text-miss">{error}</p> : null}
     {notice ? <p role="status" className="rounded-xl border border-line p-3 text-sm">{notice}</p> : null}
     {isDirector ? <Card>
