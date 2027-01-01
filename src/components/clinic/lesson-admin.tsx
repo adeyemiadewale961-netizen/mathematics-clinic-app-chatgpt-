@@ -6,6 +6,7 @@ import { SSS3_MATHEMATICS_CURRICULUM } from "@/lib/clinic/sss3-mathematics-curri
 import { DirectorLessonUnitStudio } from "@/components/clinic/lesson-unit-studio";
 import { PhoneLiveStudio } from "@/components/clinic/phone-live-studio";
 import { LessonYoutubeLiveSession } from "@/components/clinic/lesson-youtube-live-session";
+import { PictureVideoComposer } from "@/components/clinic/picture-video-composer";
 
 type Topic = { id: string; title: string; description?: string | null; parent_topic_id: string | null; sort_order: number; is_published: boolean; academic_levels:number[]; audience_roles:string[] };
 type LessonVideo = { id: string; youtube_video_id: string; title: string; is_published: boolean };
@@ -35,7 +36,7 @@ function LessonVideoDriveUploader({mode="academic",audienceRole="student"}:{mode
   const [captionSuggestion,setCaptionSuggestion]=useState("");
   const [captionAiBusy,setCaptionAiBusy]=useState(false);
   const [file,setFile]=useState<File|null>(null);
-  const [sourceChoice,setSourceChoice]=useState<"link"|"record"|"live"|"phone"|"obs"|null>(null);
+  const [sourceChoice,setSourceChoice]=useState<"link"|"record"|"live"|"phone"|"obs"|"picture"|null>(null);
   const [sourcePickerOpen,setSourcePickerOpen]=useState(false);
   const [pastedUrl,setPastedUrl]=useState("");
   const [scheduledAt,setScheduledAt]=useState("");
@@ -194,9 +195,10 @@ function LessonVideoDriveUploader({mode="academic",audienceRole="student"}:{mode
       <div className="flex items-center justify-between"><h5 className="font-semibold">{targetKind==="counseling"?"Counseling video or live session":"Lesson video or live session"}</h5><button type="button" aria-label="Add video source" onClick={()=>setSourcePickerOpen(value=>!value)} className="grid h-10 w-10 place-items-center rounded-full border border-clinic text-xl font-bold text-clinic">{sourcePickerOpen?"×":"＋"}</button></div>
       <p className="mt-1 text-xs text-muted">Choose how to add the video. The selected content stays attached to its destination.</p>
       {!sourceChoice&&!file?<div className="mt-3 rounded-xl border border-dashed border-line bg-mist p-5 text-center text-sm text-muted">No video selected yet. Press ＋ to choose a source.</div>:null}
-      {sourcePickerOpen?<div className="mt-3 grid grid-cols-2 gap-2">{([["link","Paste YouTube link"],["record","Record with phone"],["live","Go Live with phone"],["phone","Choose from phone"],["obs","Go Live with OBS"]] as const).map(([key,label])=><button key={key} type="button" onClick={()=>{setSourceChoice(key);setSourcePickerOpen(false);}} className={`rounded-xl border px-3 py-3 text-sm font-semibold ${sourceChoice===key?"border-clinic bg-clinic/10 text-clinic":"border-line"}`}>{label}</button>)}</div>:null}
+      {sourcePickerOpen?<div className="mt-3 grid grid-cols-2 gap-2">{([["link","Paste YouTube link"],["record","Record with phone"],["live","Go Live with phone"],["phone","Choose from phone"],["obs","Go Live with OBS"],["picture","Picture Video"]] as const).map(([key,label])=><button key={key} type="button" onClick={()=>{setSourceChoice(key);setSourcePickerOpen(false);}} className={`rounded-xl border px-3 py-3 text-sm font-semibold ${sourceChoice===key?"border-clinic bg-clinic/10 text-clinic":"border-line"}`}>{label}</button>)}</div>:null}
       {sourceChoice==="link"?<div className="mt-3 space-y-2"><input className="min-h-11 w-full rounded-xl border border-line bg-card px-3 text-sm" value={pastedUrl} onChange={e=>setPastedUrl(e.target.value)} placeholder="Paste YouTube video URL"/><Btn className="w-full" disabled={busy||(targetKind==="lesson"&&!unitId)||(targetKind==="counseling"&&!counselingTopics.length)||!pastedUrl.trim()} onClick={()=>void savePastedLink()}>Save video link</Btn></div>:null}
       {sourceChoice==="record"?<div className="mt-3"><PhoneLiveStudio isDirector lessonUnitId={unitId} recordingKey={targetKind+"-"+(unitId||counselingTopics.join("-"))} initialCaption={caption} onRecordingReady={(recorded,_thumbnail,autoTitle,autoCaption)=>{setFile(recorded);setTitle(autoTitle||title||"Mathematics Clinic lesson");setCaption(autoCaption||caption);setSourceChoice("phone");setNotice("Phone recording is ready. Stage it to private Google Drive, then the YouTube worker will upload it.");}}/></div>:null}
+      {sourceChoice==="picture"?<PictureVideoComposer title={title||"Mathematics Clinic counselling interview"} caption={caption} onReady={(ready,readyCaption)=>{setFile(ready);if(readyCaption)setCaption(readyCaption);setNotice("Picture video is ready. Confirm its title, caption and YouTube schedule, then stage it.");}}/>:null}
       {sourceChoice==="phone"?<label className="mt-3 block rounded-xl border border-dashed border-clinic p-3 text-sm font-semibold">＋ Choose a video from this phone<input className="mt-2 block w-full text-sm" type="file" accept="video/*" disabled={busy} onChange={e=>setFile(e.target.files?.[0]??null)}/></label>:null}
       {sourceChoice==="live"||sourceChoice==="obs"?<div className="mt-3"><LessonYoutubeLiveSession lessonUnitId={unitId} targetKind={targetKind} counselingTopicKeys={counselingTopics} initialMode={sourceChoice==="obs"?"obs":"phone"} title={title} caption={caption}/></div>:null}
       {file?<p className="mt-2 text-xs text-muted">{file.name} · {(file.size/1048576).toFixed(1)} MB</p>:null}
