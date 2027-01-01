@@ -222,17 +222,24 @@ export function LiveScreen() {
 
 export function HomeScreen() {
   const me = useClinic((s) => s.me());
-  const [section,setSection] = useState<"student"|"parent"|"teacher">("student");
-  const sections = me?.role === "student"
-    ? [{id:"student" as const,label:"Student Home"},{id:"parent" as const,label:"Parent"},{id:"teacher" as const,label:"Teacher"}]
-    : me?.role === "parent"
-      ? [{id:"student" as const,label:"Home"},{id:"parent" as const,label:"Parent"}]
-      : me?.role === "teacher"
-        ? [{id:"student" as const,label:"Home"},{id:"teacher" as const,label:"Teacher"}]
-        : [];
+  const isDirector = ["director","admin","lead","lead_admin","manager"].includes(String(me?.role));
+  const [section,setSection] = useState<"director"|"student"|"teacher"|"parent">("director");
+  const sections = isDirector
+    ? [{id:"director" as const,label:"Director"},{id:"student" as const,label:"Student"},{id:"teacher" as const,label:"Teacher"},{id:"parent" as const,label:"Parent"}]
+    : me?.role === "student"
+      ? [{id:"student" as const,label:"Student Home"},{id:"parent" as const,label:"Parent"},{id:"teacher" as const,label:"Teacher"}]
+      : me?.role === "parent"
+        ? [{id:"student" as const,label:"Home"},{id:"parent" as const,label:"Parent"}]
+        : me?.role === "teacher"
+          ? [{id:"student" as const,label:"Home"},{id:"teacher" as const,label:"Teacher"}]
+          : [];
+  const chooseSection=(id:"director"|"student"|"teacher"|"parent")=>{
+    setSection(id);
+    if(isDirector&&id!=="director")window.dispatchEvent(new CustomEvent("mc-open-account-switcher",{detail:{role:id}}));
+  };
   return <div className="space-y-3">
-    {sections.length ? <div className="grid grid-cols-3 gap-1 rounded-xl bg-mist p-1" aria-label="Home sections">
-      {sections.map(item=><button key={item.id} type="button" aria-pressed={section===item.id} onClick={()=>setSection(item.id)} className={"min-h-11 rounded-lg border-2 px-2 text-xs font-extrabold transition-colors "+(section===item.id?"border-clinic bg-clinic text-white shadow-md":"border-line bg-card text-ink")}>{item.label}</button>)}
+    {sections.length ? <div className={"grid gap-1 rounded-xl bg-mist p-1 "+(isDirector?"grid-cols-4":"grid-cols-3")} aria-label="Home account sections">
+      {sections.map(item=><button key={item.id} type="button" aria-pressed={section===item.id} onClick={()=>chooseSection(item.id)} className={"min-h-11 rounded-lg border-2 px-2 text-xs font-extrabold transition-colors "+(section===item.id?"border-clinic bg-clinic text-white shadow-md":"border-line bg-card text-ink")}>{item.label}</button>)}
     </div> : null}
     {section==="parent" ? <FamilyHub/> : section==="teacher" ? <TeacherHub/> : <HomeDashboard/>}
   </div>;
