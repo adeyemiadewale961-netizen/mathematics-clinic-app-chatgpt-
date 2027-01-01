@@ -58,7 +58,7 @@ Deno.serve(async (req: Request) => {
     error: "Gemini is not configured. Add GEMINI_API_KEY as an Edge Function secret.",
   }), { status: 503, headers: { ...corsHeaders, "Content-Type": "application/json" } });
 
-  let body: { prompt?: unknown; systemInstruction?: unknown; model?: unknown };
+  let body: { prompt?: unknown; systemInstruction?: unknown; model?: unknown; mode?: unknown };
   try { body = await req.json(); } catch {
     return new Response(JSON.stringify({ error: "A valid JSON body is required." }), {
       status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
@@ -76,11 +76,15 @@ Deno.serve(async (req: Request) => {
     });
   }
 
+  const imageMode = body.mode === "image";
+  if (body.mode !== undefined && body.mode !== "text" && !imageMode) return new Response(JSON.stringify({ error: "mode must be text or image." }), { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } });
   const model = typeof body.model === "string" && /^[a-zA-Z0-9.-]{1,80}$/.test(body.model)
-    ? body.model : (Deno.env.get("GEMINI_MODEL") ?? "gemini-2.5-flash");
+    ? body.model : imageMode ? "gemini-2.5-flash-image" : (Deno.env.get("GEMINI_MODEL") ?? "gemini-2.5-flash");
   const payload: Record<string, unknown> = {
     contents: [{ role: "user", parts: [{ text: body.prompt }] }],
-    generationConfig: { temperature: 0.3, maxOutputTokens: 4096 },
+    generationConfig: imageMode
+      ? { temperature: 0.7, responseModalities: ["TEXT", "IMAGE"], imageConfig: { aspectRatio: "16:9" } }
+      : { temperature: 0.3, maxOutputTokens: 4096 },
   };
   if (typeof body.systemInstruction === "string" && body.systemInstruction.trim()) {
     payload.systemInstruction = { parts: [{ text: body.systemInstruction }] };
@@ -99,8 +103,15 @@ Deno.serve(async (req: Request) => {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
     }
-    const text = result?.candidates?.[0]?.content?.parts?.map((part: { text?: string }) => part.text ?? "").join("") ?? "";
-    return new Response(JSON.stringify({ text, model }), {
+    const parts = result?.candidates?.[0]?.content?.parts ?? [];
+    const text = parts.map((part: { text?: string }) => part.text ?? "").join("");
+    const imagePart = imageMode ? parts.find((part: { inlineData?: { mimeType?: string; data?: string }; inline_data?: { mime_type?: string; data?: string } }) => part.inlineData?.data || part.inline_data?.data) : null;
+    const image = imagePart ? {
+      mime_type: imagePart.inlineData?.mimeType ?? imagePart.inline_data?.mime_type ?? "image/png",
+      data: imagePart.inlineData?.data ?? imagePart.inline_data?.data,
+    } : null;
+    if (imageMode && !image?.data) return new Response(JSON.stringify({ error: text || "Gemini did not return an image. Try a clearer prompt." }), { status: 502, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    return new Response(JSON.stringify({ text, model, image }), {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   } catch {
