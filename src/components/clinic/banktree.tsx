@@ -327,7 +327,7 @@ function ManagedLessonsScreen({ isDirector = false, canManage = false }: { isDir
   const [videos,setVideos]=useState<ManagedVideo[]>([]);
   const [topicLevels,setTopicLevels]=useState<Array<{topic_id:string;academic_level:number}>>([]);
   const [videoTopics,setVideoTopics]=useState<Array<{video_id:string;topic_id:string}>>([]);
-  const [selectedLevel,setSelectedLevel]=useState<number>(me?.level??1);
+  const [selectedLevel,setSelectedLevel]=useState<number>(()=>me?.role==="student"?(me.level??1):3);
   const [selectedTopic,setSelectedTopic]=useState("");
   const [showAllTopics,setShowAllTopics]=useState(true);
   const [error,setError]=useState("");
