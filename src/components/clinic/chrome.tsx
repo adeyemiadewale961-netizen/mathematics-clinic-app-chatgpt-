@@ -40,6 +40,8 @@ import {
   Smile,
   Trophy,
   VolumeX,
+  Moon,
+  Sun,
   X,
 } from "lucide-react";
 import { audioContext, playLock, playCorrect, playWrong } from "@/lib/clinic/audio";
@@ -56,21 +58,11 @@ import { DEFAULT_HIDDEN_TABS, DEFAULT_MAIN_TABS, DEFAULT_MORE_TABS } from "@/lib
 export function ThemeSwitch() {
   const theme = useClinic((s) => s.theme);
   const setLook = useClinic((s) => s.setLook);
+  const dark = theme === "soft";
   return (
-    <div className="flex gap-1 rounded-full bg-card p-1" role="group" aria-label="Theme">
-      <button
-        className={`min-h-9 rounded-full px-3 text-xs font-semibold transition-colors ${theme === "soft" ? "bg-black text-white ring-1 ring-white/20 shadow-sm" : "text-muted"}`}
-        onClick={() => setLook({ theme: "soft", themeChosen: true })}
-      >
-        Dark
-      </button>
-      <button
-        className={`min-h-9 rounded-full px-3 text-xs font-semibold transition-colors ${theme === "light" ? "bg-white text-black ring-1 ring-black/15 shadow-sm" : "text-muted"}`}
-        onClick={() => setLook({ theme: "light", themeChosen: true })}
-      >
-        Day
-      </button>
-    </div>
+    <button type="button" className="inline-flex size-9 shrink-0 items-center justify-center rounded-full border border-white/30 bg-white/10 text-white" aria-label={dark ? "Switch to light theme" : "Switch to dark theme"} title={dark ? "Light theme" : "Dark theme"} onClick={() => setLook({ theme: dark ? "light" : "soft", themeChosen: true })}>
+      {dark ? <Sun className="size-5" /> : <Moon className="size-5" />}
+    </button>
   );
 }
 
@@ -645,10 +637,11 @@ export function Shell({ children }: { children: ReactNode }) {
                   )}
                 </button>
                 <span className="min-w-0 whitespace-nowrap text-base font-extrabold tracking-tight">Mathematics Clinic</span>
-                <div className="ml-auto shrink-0"><ThemeSwitch /></div>
+
               </div>
-              <div className="flex items-center justify-end gap-2">
+              <div className="order-3 flex items-center justify-end gap-2">
                 <button type="button" className="inline-flex size-9 items-center justify-center rounded-full border border-white/30 bg-white/10 text-white" aria-label="Search Mathematics Clinic" title="Search" onClick={() => setGlobalSearchOpen(true)}><Search className="size-5" /></button>
+                <ThemeSwitch />
                 <button type="button" className={`relative inline-flex size-9 items-center justify-center rounded-full border ${activeTab === "notifications" ? "border-white bg-white text-red-700 shadow-sm" : unreadNotificationCount > 0 ? "border-red-400 bg-red-600 text-white" : "border-white/30 bg-white/10 text-white"}`} aria-label={unreadNotificationCount > 0 ? `Notifications, ${unreadNotificationCount} unread` : "Notifications"} title="Notifications" onClick={() => push({ name: "notifications" })}>
                   <Bell className="size-5" />
                   {unreadNotificationCount > 0 ? <span className="absolute -right-1 -top-1 min-w-4 rounded-full bg-white px-1 text-center text-[9px] font-black leading-4 text-red-700">{unreadNotificationCount > 99 ? "99+" : unreadNotificationCount}</span> : null}
@@ -658,14 +651,14 @@ export function Shell({ children }: { children: ReactNode }) {
                 </button>
               </div>
             </div>
-            <div className="mt-2 flex items-center gap-2">
+            <div className="order-2 mt-2 flex items-center gap-2">
               <button className="size-9 shrink-0 overflow-hidden rounded-full border border-white/30 bg-white/10" aria-label="Profile and account options" onClick={() => push({ name: "profile" })}>
                 <img src={me?.photo || logo} alt="" className="size-9 object-cover" />
               </button>
               <button className="min-w-0 flex-1 text-left leading-tight" onClick={() => push({ name: "profile" })}>
                 <span className="block truncate text-sm font-bold">{me?.fullName}</span>
                 <span className="mt-0.5 block truncate text-[11px] text-paper/80">{me?.id ? compactId(me.id) : ""}</span>
-                <span className="mt-0.5 block truncate text-[10px] font-semibold uppercase tracking-wide text-paper/70">{me?.role === "parent" ? "Parent Account" : me?.role === "teacher" ? "Teacher Account" : me?.role === "student" ? "Student Account" : me?.role ? `${me.role.replace(/_/g, " ")} Account` : "Clinic Account"}</span>
+
               </button>
               {shown("header.points") ? <span className="text-xs font-semibold tabular-nums">{me?.points ?? 0} pts</span> : null}
               {shown("header.coins") ? <button className="inline-flex items-center gap-1 text-xs font-semibold text-clinic tabular-nums" onClick={() => push({ name: "coins" })}><Coins className="size-4" />{me?.coins ?? 0}</button> : null}
@@ -681,7 +674,7 @@ export function Shell({ children }: { children: ReactNode }) {
                   <ChevronLeft className="size-5" />
                 </button>
               ) : null}
-              <p className="min-w-0 flex-1 truncate text-sm font-semibold">{title}</p>
+
               {focusNavigation && activeTab !== "home" ? (
                 <button
                   className="inline-flex min-h-9 items-center gap-1 rounded-full bg-white/15 px-3 text-xs font-bold text-white"
