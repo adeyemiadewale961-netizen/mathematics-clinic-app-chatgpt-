@@ -33,6 +33,8 @@ export function LessonUnitVideoSource({ unitId, title, caption, onLinked }: {
   const [filePreview, setFilePreview] = useState("");
   const [audioRecording, setAudioRecording] = useState(false);
   const [audioBlob, setAudioBlob] = useState<Blob | null>(null);
+  const [anonymisedAudio, setAnonymisedAudio] = useState<Blob | null>(null);
+  const [speakerCount, setSpeakerCount] = useState(0);
   const [audioPreview, setAudioPreview] = useState("");
   const [imagePrompt, setImagePrompt] = useState("");
   const [generatedImages, setGeneratedImages] = useState<string[]>([]);
@@ -55,6 +57,7 @@ export function LessonUnitVideoSource({ unitId, title, caption, onLinked }: {
   }, [audioBlob]);
 
   const startPictureAudio = async () => {
+    setAudioBlob(null); setAnonymisedAudio(null); setSpeakerCount(0);
     setError(""); setNotice("");
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
@@ -76,6 +79,51 @@ export function LessonUnitVideoSource({ unitId, title, caption, onLinked }: {
   const stopPictureAudio = () => {
     if (audioRecorder.current && audioRecorder.current.state !== "inactive") audioRecorder.current.stop();
     setAudioRecording(false);
+  };
+  const anonymisePictureAudio = async () => {
+    if (!supabase || !audioBlob) { setError("Record the interview first."); return; }
+    setBusy(true); setError(""); setNotice("Analysing speaker turns after recording…");
+    try {
+      const decoder = new AudioContext();
+      let wav: Blob;
+      try {
+        const decoded = await decoder.decodeAudioData(await audioBlob.arrayBuffer());
+        const mono = new AudioBuffer({ length: decoded.length, numberOfChannels: 1, sampleRate: decoded.sampleRate });
+        mono.copyToChannel(decoded.getChannelData(0), 0);
+        const bytes = new ArrayBuffer(44 + mono.length * 2); const view = new DataView(bytes);
+        const write = (offset: number, value: string) => { for (let i=0;i<value.length;i++) view.setUint8(offset+i,value.charCodeAt(i)); };
+        write(0,"RIFF"); view.setUint32(4,36+mono.length*2,true); write(8,"WAVE"); write(12,"fmt "); view.setUint32(16,16,true); view.setUint16(20,1,true); view.setUint16(22,1,true); view.setUint32(24,mono.sampleRate,true); view.setUint32(28,mono.sampleRate*2,true); view.setUint16(32,2,true); view.setUint16(34,16,true); write(36,"data"); view.setUint32(40,mono.length*2,true);
+        const samples=mono.getChannelData(0); for(let i=0;i<samples.length;i++){const v=Math.max(-1,Math.min(1,samples[i]));view.setInt16(44+i*2,v<0?v*32768:v*32767,true);}
+        wav=new Blob([bytes],{type:"audio/wav"});
+      } finally { await decoder.close().catch(() => undefined); }
+      if(wav.size>12*1024*1024) throw new Error("Recording is too large for automatic speaker analysis. Please split it into shorter interviews.");
+      const base64=await new Promise<string>((resolve,reject)=>{const reader=new FileReader();reader.onerror=()=>reject(new Error("Could not prepare audio."));reader.onload=()=>{const value=String(reader.result||"");const comma=value.indexOf(",");if(comma<0)reject(new Error("Audio encoding failed."));else resolve(value.slice(comma+1));};reader.readAsDataURL(wav);});
+      const {data,error:invokeError}=await supabase.functions.invoke("clinic-gemini",{body:{mode:"diarize",audioMimeType:"audio/wav",audioBase64:base64}});
+      if(invokeError) throw new Error(invokeError.message||"Speaker analysis failed.");
+      if(data?.error) throw new Error(String(data.error));
+      const segments=data?.diarization?.segments as Array<{start:number;end:number;speaker:string}>;
+      if(!Array.isArray(segments)||segments.length===0) throw new Error("No speaker timeline returned. Keep the original and retry.");
+      const speakers=[...new Set(segments.map(item=>item.speaker))];
+      if(speakers.length<2) throw new Error("Only one speaker was detected. Please check the recording.");
+      const rates=[0.78,1.22,0.87,1.14,0.82,1.18,0.92,1.08];
+      const sorted=[...segments].sort((a,b)=>a.start-b.start);
+      for(const item of sorted) if(!Number.isFinite(item.start)||!Number.isFinite(item.end)||item.start<0||item.end<=item.start||item.end>decodedDuration(wav)+0.4) throw new Error("Speaker timestamps were invalid. Original audio is unchanged.");
+      const audioContext=new AudioContext();
+      try {
+        const original=await audioContext.decodeAudioData(await wav.arrayBuffer());
+        const plan=sorted.map(item=>({item,rate:rates[speakers.indexOf(item.speaker)%rates.length],duration:(item.end-item.start)/(rates[speakers.indexOf(item.speaker)%rates.length])}));
+        const total=plan.reduce((sum,item)=>sum+item.duration+0.03,0)+0.1;
+        if(total>900) throw new Error("Interview is too long for in-browser voice processing. Split it into shorter recordings.");
+        const offline=new OfflineAudioContext(1,Math.ceil(total*24000),24000); let cursor=0;
+        for(const entry of plan){const start=Math.floor(entry.item.start*original.sampleRate);const end=Math.min(original.length,Math.ceil(entry.item.end*original.sampleRate));const length=end-start;if(length<=0)continue;const clip=offline.createBuffer(1,length,24000);const input=original.getChannelData(0);const output=clip.getChannelData(0);for(let i=0;i<length;i++){const index=Math.min(original.length-1,start+Math.floor(i*original.sampleRate/24000));output[i]=input[index];}const node=offline.createBufferSource();node.buffer=clip;node.playbackRate.value=entry.rate;const gain=offline.createGain();gain.gain.setValueAtTime(0,cursor);gain.gain.linearRampToValueAtTime(0.9,cursor+0.012);gain.gain.setValueAtTime(0.9,cursor+Math.max(0.013,entry.duration-0.015));gain.gain.linearRampToValueAtTime(0,cursor+entry.duration);node.connect(gain).connect(offline.destination);node.start(cursor);cursor+=entry.duration+0.03;}
+        const rendered=await offline.startRendering(); const dataBytes=new ArrayBuffer(44+rendered.length*2);const out=new DataView(dataBytes);
+        const writeOut=(offset:number,value:string)=>{for(let i=0;i<value.length;i++)out.setUint8(offset+i,value.charCodeAt(i));};
+        writeOut(0,"RIFF");out.setUint32(4,36+rendered.length*2,true);writeOut(8,"WAVE");writeOut(12,"fmt ");out.setUint32(16,16,true);out.setUint16(20,1,true);out.setUint16(22,1,true);out.setUint32(24,rendered.sampleRate,true);out.setUint32(28,rendered.sampleRate*2,true);out.setUint16(32,2,true);out.setUint16(34,16,true);writeOut(36,"data");out.setUint32(40,rendered.length*2,true);
+        const samples=rendered.getChannelData(0);for(let i=0;i<samples.length;i++){const v=Math.max(-1,Math.min(1,samples[i]));out.setInt16(44+i*2,v<0?v*32768:v*32767,true);}
+        setAnonymisedAudio(new Blob([dataBytes],{type:"audio/wav"}));setSpeakerCount(speakers.length);setNotice("Distinct voice disguises applied to detected speakers. Listen and review before use.");
+      } finally { await audioContext.close().catch(() => undefined); }
+    } catch(cause){setAnonymisedAudio(null);setError(cause instanceof Error?cause.message:"Speaker voice processing failed. Original recording is unchanged.");}
+    finally {setBusy(false);}
   };
   const generatePicture = async () => {
     if (!supabase || !imagePrompt.trim()) { setError("Describe the landscape image first."); return; }
@@ -109,7 +157,7 @@ export function LessonUnitVideoSource({ unitId, title, caption, onLinked }: {
     finally { setBusy(false); }
   };
   const renderPictureVideo = async () => {
-    if (!audioBlob || !selectedImage) { setError("Record the interview and select a generated image first."); return; }
+    if (!anonymisedAudio || !selectedImage) { setError("Record the interview and select a generated image first."); return; }
     setBusy(true); setError(""); setNotice("Combining the selected image with the recorded audio…");
     let context: AudioContext | null = null;
     let outputStream: MediaStream | null = null;
@@ -124,7 +172,7 @@ export function LessonUnitVideoSource({ unitId, title, caption, onLinked }: {
       paint.drawImage(image, (canvas.width - width) / 2, (canvas.height - height) / 2, width, height);
       const videoStream = canvas.captureStream(30);
       context = new AudioContext();
-      const buffer = await context.decodeAudioData(await audioBlob.arrayBuffer());
+      const buffer = await context.decodeAudioData(await anonymisedAudio.arrayBuffer());
       const sourceNode = context.createBufferSource(); sourceNode.buffer = buffer;
       const destination = context.createMediaStreamDestination(); sourceNode.connect(destination);
       outputStream = new MediaStream([...videoStream.getVideoTracks(), ...destination.stream.getAudioTracks()]);
@@ -244,12 +292,14 @@ export function LessonUnitVideoSource({ unitId, title, caption, onLinked }: {
       <div className="flex flex-wrap gap-2"><Btn disabled={audioRecording || busy} onClick={() => void startPictureAudio()}>Record interview audio</Btn><Btn tone="miss" disabled={!audioRecording} onClick={stopPictureAudio}>Stop recording</Btn></div>
       {audioRecording ? <p className="text-xs font-semibold text-miss">Recording interview…</p> : null}
       {audioPreview ? <audio controls className="w-full" src={audioPreview}/> : null}
+      {audioBlob ? <Btn className="w-full" disabled={busy || audioRecording} onClick={() => void anonymisePictureAudio()}>{busy ? "Processing speakers…" : "Identify speakers and disguise each voice"}</Btn> : null}
+      {anonymisedAudio ? <div className="rounded-lg border border-clinic/40 p-2"><p className="mb-2 text-xs font-semibold">{speakerCount} speakers · disguised audio preview</p><audio controls className="w-full" src={URL.createObjectURL(anonymisedAudio)}/></div> : null}
       <label className="block text-xs font-semibold">Describe the YouTube landscape image<input className={input} value={imagePrompt} onChange={e => setImagePrompt(e.target.value)} placeholder="A respectful documentary-style image about school discipline and student welfare"/></label>
       <Btn className="w-full" disabled={busy || !imagePrompt.trim()} onClick={() => void generatePicture()}>Generate another image with Gemini</Btn>
       {generatedImages.length ? <div className="grid grid-cols-2 gap-2">{generatedImages.map((url, index) => <button type="button" key={index} onClick={() => setSelectedImage(url)} className={"overflow-hidden rounded-lg border-2 text-left "+(selectedImage===url?"border-clinic":"border-line")}><img src={url} alt={"Generated landscape option "+(index+1)} className="aspect-video w-full object-cover"/><span className="block p-2 text-xs font-semibold">{selectedImage===url?"Selected":"Use image "+(index+1)}</span></button>)}</div> : null}
       <Btn tone="ghost" className="w-full" disabled={busy} onClick={() => void generatePictureCaption()}>Generate YouTube caption with Gemini</Btn>
       {aiCaption ? <textarea className={input+" min-h-28"} value={aiCaption} onChange={event => {setAiCaption(event.target.value);setUploadCaption(event.target.value);}}/> : null}
-      <Btn className="w-full" disabled={busy || !audioBlob || !selectedImage} onClick={() => void renderPictureVideo()}>Create video from selected image + interview audio</Btn>
+      <Btn className="w-full" disabled={busy || !anonymisedAudio || !selectedImage} onClick={() => void renderPictureVideo()}>Create video from selected image + interview audio</Btn>
       <p className="rounded-lg bg-mist p-2 text-xs text-muted">Speaker-by-speaker voice anonymisation is not yet connected. Do not publish an interview as anonymous until that privacy processing is added and checked.</p>
     </div> : null}
     {source === "link" ? <div className="mt-3"><input className={input} value={link} onChange={e => setLink(e.target.value)} placeholder="Paste YouTube video URL"/>{previewYoutubeId ? <div className="mt-2 aspect-video overflow-hidden rounded-lg bg-black"><iframe className="h-full w-full" src={"https://www.youtube-nocookie.com/embed/"+previewYoutubeId+"?controls=1"} title="YouTube lesson preview" allow="accelerometer; autoplay; encrypted-media; picture-in-picture" allowFullScreen/></div> : null}<Btn className="mt-2 w-full" disabled={busy || !link.trim()} onClick={() => void saveLink()}>Save YouTube link to this lesson</Btn></div> : null}
