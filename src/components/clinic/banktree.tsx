@@ -11,6 +11,7 @@ import { LessonQuestionBankLinks } from "@/components/clinic/lesson-question-ban
 import { PhoneLiveStudio } from "@/components/clinic/phone-live-studio";
 import { PhoneLiveViewer } from "@/components/clinic/phone-live-studio";
 import { LessonVideoPostEditor } from "@/components/clinic/lesson-video-post-editor";
+import { LessonYoutubeLiveSession } from "@/components/clinic/lesson-youtube-live-session";
 
 const BAND: Record<Level, string> = {
   1: "Level 1 · Basic 3 to Basic 6",
@@ -871,6 +872,7 @@ function LessonUnitsPanel({topicId,topicTitle,parentTopicTitle,selectedLevel,can
   const [contentKind,setContentKind]=useState<"lesson"|"classwork">("lesson");
   const [geminiBusy,setGeminiBusy]=useState(false);
   const [showLiveStudio,setShowLiveStudio]=useState(false);
+  const [showObsLive,setShowObsLive]=useState(false);
   const [showAddMediaChoices,setShowAddMediaChoices]=useState(false);
   const [showLessonEditor,setShowLessonEditor]=useState(false);
   const youtubeInputRef=useRef<HTMLInputElement|null>(null);
@@ -1240,8 +1242,9 @@ function LessonUnitsPanel({topicId,topicTitle,parentTopicTitle,selectedLevel,can
             <button type="button" onClick={()=>{setShowLessonEditor(true);setShowAddMediaChoices(false);setShowLiveStudio(true);}} className="min-h-16 rounded-lg border-2 border-clinic bg-clinic/10 p-2 text-center text-xs font-bold">2. Record on phone</button>
             <button type="button" onClick={()=>{setShowLessonEditor(true);setShowAddMediaChoices(false);setShowLiveStudio(true);}} className="min-h-16 rounded-lg border-2 border-clinic bg-clinic/10 p-2 text-center text-xs font-bold">3. Go Live on phone</button>
             <button type="button" onClick={()=>{setShowLessonEditor(true);setShowAddMediaChoices(false);window.setTimeout(()=>videoPickerRef.current?.click(),80);}} className="min-h-16 rounded-lg border-2 border-clinic bg-clinic/10 p-2 text-center text-xs font-bold">4. Choose from phone</button>
-            <button type="button" onClick={()=>{setShowLessonEditor(true);setShowAddMediaChoices(false);window.setTimeout(()=>youtubeInputRef.current?.focus(),80);setMessage("For OBS, stream to the connected YouTube channel, then paste the YouTube video link here. Direct OBS-to-Mathematics Clinic ingest is not enabled yet.");}} className="min-h-16 rounded-lg border-2 border-clinic bg-clinic/10 p-2 text-center text-xs font-bold">5. OBS → YouTube</button>
+            <button type="button" onClick={()=>{setShowAddMediaChoices(false);setShowObsLive(v=>!v);}} className="min-h-16 rounded-lg border-2 border-clinic bg-clinic/10 p-2 text-center text-xs font-bold">5. OBS Studio · Live inside this lesson</button>
           </div>:null}
+          {showObsLive?<div className="mt-3"><LessonYoutubeLiveSession lessonUnitId={selected.id.startsWith("virtual:")?"":selected.id} targetKind="lesson" initialMode="obs" title={selected.title+" · "+topicTitle} caption={caption||("Mathematics Clinic · "+parentTopicTitle+" · "+topicTitle+" · "+selected.title)}/>{selected.id.startsWith("virtual:")?<p className="mt-2 text-xs text-miss">Save this lesson first to create its permanent lesson record. Then reopen OBS so the broadcast is locked to this exact unit.</p>:null}</div>:null}
         </div>:null}
         <div className="flex flex-wrap gap-2">
           <Btn tone="ghost" onClick={()=>void toggleFullscreen()}>Full screen</Btn>
