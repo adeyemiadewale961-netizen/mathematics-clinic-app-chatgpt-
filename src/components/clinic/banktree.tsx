@@ -336,6 +336,10 @@ function ManagedLessonsScreen({ isDirector = false, canManage = false }: { isDir
   const [catalogueOffline,setCatalogueOffline]=useState(false);
   const [directorToolsOpen,setDirectorToolsOpen]=useState(false);
   const [savingTopic,setSavingTopic]=useState<string | null>(null);
+  const [audienceTarget,setAudienceTarget]=useState<ManagedTopic|null>(null);
+  const [audienceSelection,setAudienceSelection]=useState<string[]>([]);
+  const audienceHoldTimer=useRef<ReturnType<typeof setTimeout>|null>(null);
+  const suppressAudienceClick=useRef(false);
   const [expandedDefinitions,setExpandedDefinitions]=useState<string[]>([]);
   const [watchCounts,setWatchCounts]=useState<Record<string,number>>({});
   const [completedTopicIds,setCompletedTopicIds]=useState<Record<string,number>>({});
