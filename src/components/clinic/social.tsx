@@ -777,9 +777,15 @@ export function CounselorScreen() {
     const next = counselingVideos.find((item) => localStorage.getItem(watchedPrefix + item.id) !== "1") ?? counselingVideos[0];
     if (next) {
       setCallWaitingVideo({ id: next.id, title: next.title, youtube_video_id: next.youtube_video_id });
-      localStorage.setItem(watchedPrefix + next.id, "1");
     }
   }, [activeCall?.id, activeCall?.status, careStaff, counselingVideos, me?.id]);
+
+  useEffect(() => {
+    if (!activeCall || !callWaitingVideo || !me?.id) return;
+    const watchedKey = "mc-counselling-call-watched:" + me.id + ":" + callWaitingVideo.id;
+    const timer = window.setTimeout(() => localStorage.setItem(watchedKey, "1"), 30_000);
+    return () => window.clearTimeout(timer);
+  }, [activeCall?.id, callWaitingVideo?.id, me?.id]);
 
   const ringingCalls = incoming.filter((call) => call.status === "ringing");
   const answeredCalls = incoming.filter((call) => call.status === "answered");
