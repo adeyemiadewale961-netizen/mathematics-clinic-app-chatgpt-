@@ -118,7 +118,13 @@ html, body, #root, #app {
 }
 body {
   min-height: 100dvh;
-  overscroll-behavior-y: contain;
+  overscroll-behavior-y: none;
+}
+
+/* Treat the installed Clinic PWA as an app: block browser pull-to-refresh at the root.
+   Inner panels can still scroll normally; this does not trigger a document reload. */
+html, body, #root, #app {
+  overscroll-behavior-y: none;
 }
 :where(input, textarea, select, [contenteditable="true"], [contenteditable=""]) {
   scroll-margin-block: 1rem 45vh;
