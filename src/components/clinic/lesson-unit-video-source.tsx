@@ -279,10 +279,11 @@ export function LessonUnitVideoSource({ unitId, title, caption, onLinked }: {
   ];
 
   return <section className="rounded-xl border border-clinic/50 p-3">
-    <div className="flex items-center justify-between gap-2">
-      <div><b className="text-sm">Add video to this lesson</b><p className="mt-1 text-xs text-muted">Choose how you want to teach this unit.</p></div>
-      <button type="button" aria-label={open ? "Close video sources" : "Add lesson video"} onClick={() => setOpen(value => !value)} className="grid size-11 shrink-0 place-items-center rounded-full border-2 border-clinic text-2xl font-bold text-clinic">{open ? "×" : "＋"}</button>
-    </div>
+    <button type="button" aria-label={open ? "Close video sources" : "Add lesson video"} aria-expanded={open} onClick={() => setOpen(value => !value)} className="flex min-h-36 w-full flex-col items-center justify-center rounded-xl border-2 border-dashed border-clinic bg-clinic/5 px-4 py-5 text-center transition-colors hover:bg-clinic/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-clinic">
+      <span className="grid size-16 place-items-center rounded-full border-2 border-clinic bg-card text-5xl font-light leading-none text-clinic">{open ? "×" : "+"}</span>
+      <b className="mt-3 text-sm text-clinic">{open ? "Close video options" : "Add video lesson"}</b>
+      <span className="mt-1 text-xs text-muted">{open ? "Tap to hide the video options." : "Tap the large plus sign to add a video to this Introduction or lesson."}</span>
+    </button>
     {open ? <div className="mt-3">
       <div role="tablist" aria-label="Video source" className="flex gap-2 overflow-x-auto pb-2">
         {choices.map(([key, label]) => <button type="button" role="tab" aria-selected={source===key} key={key} onClick={() => { setSource(key); setError(""); setNotice(""); }} className={"shrink-0 rounded-xl border px-3 py-3 text-xs font-bold " + (source === key ? "border-clinic bg-clinic/10 text-clinic" : "border-line bg-card")}>{label}</button>)}
