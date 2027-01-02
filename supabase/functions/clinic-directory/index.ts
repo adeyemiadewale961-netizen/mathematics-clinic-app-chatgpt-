@@ -101,7 +101,7 @@ Deno.serve(async (request: Request) => {
       const customerTarget = ["parent", "teacher", "student"].includes(accountRole);
       return {
       user_id: userIdByClinicId.get(account.clinic_id) ?? null,
-      can_call: canCallAllMembers ? managementTarget || (isCustomerCare && customerCareEnabled && customerTarget) : isCustomerCare ? customerCareEnabled && customerTarget : allowedPeerRoles.has(accountRole),
+      can_call: canCallAllMembers ? managementTarget || (customerCareEnabled && customerTarget) : isCustomerCare ? customerCareEnabled && customerTarget : allowedPeerRoles.has(accountRole),
       clinic_id: account.clinic_id,
       full_name: account.full_name,
       phone: canCallAllMembers ? account.phone : "",
