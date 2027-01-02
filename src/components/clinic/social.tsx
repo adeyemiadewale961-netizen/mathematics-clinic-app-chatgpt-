@@ -808,6 +808,25 @@ export function CounselorScreen() {
         <h2 className="font-display text-3xl text-navy">Customer Care</h2>
         {careStaff ? <Btn tone="clinic" onClick={() => setShowCallDirectory((value) => !value)}><Phone className="mr-1 inline size-4"/>Call customer</Btn> : <div className="flex flex-wrap items-center justify-end gap-1"><Btn className="min-h-9 px-2 py-1 text-xs" tone={requestedMediaMode === "audio" ? "clinic" : "ghost"} disabled={Boolean(activeCall)} onClick={() => setRequestedMediaMode("audio")}><Mic className="mr-1 inline size-4"/>Audio</Btn><Btn className="min-h-9 px-2 py-1 text-xs" tone={requestedMediaMode === "video" ? "clinic" : "ghost"} disabled={Boolean(activeCall)} onClick={() => setRequestedMediaMode("video")}><Video className="mr-1 inline size-4"/>Video</Btn><Btn tone="clinic" disabled={busy || Boolean(activeCall)} onClick={() => void act("dial", undefined, requestedMediaMode)}><Phone className="mr-1 inline size-4"/>{activeCall ? "Call active" : "Call"}</Btn></div>}
       </div>
+      {careStaff ? <Card>
+        <div className="flex flex-wrap items-center justify-between gap-2"><div><h3 className="font-semibold">Incoming calls</h3><p className="mt-1 text-xs text-muted">Calls from customers appear here. Keep this screen open for ringing alerts.</p></div><div className="flex gap-2"><Btn tone="ghost" onClick={() => { setRingEnabled(true); setSilenced(false); const AudioCtor = window.AudioContext; if (AudioCtor) { ringAudio.current ??= new AudioCtor(); void ringAudio.current.resume(); } }}>{ringEnabled ? "Ringing enabled" : "Enable ringtone"}</Btn><Btn tone="ghost" onClick={() => setSilenced((value) => !value)}>{silenced ? "Unmute alerts" : "Silence ringing"}</Btn></div></div>
+        {ringingCalls.length === 0 ? <p className="mt-3 rounded-xl bg-mist p-3 text-sm text-muted">No incoming calls right now.</p> : ringingCalls.map((call) => <div key={call.id} className="mt-3 rounded-2xl border border-line p-4"><p className="font-semibold">Incoming {call.mediaMode} call · {call.callerUserId}</p><p className="mt-1 text-xs text-muted">Ringing since {new Date(call.createdAt).toLocaleTimeString()}</p><div className="mt-3 flex items-center justify-around gap-4"><SwipeCallButton tone="reject" label="Reject call" disabled={busy} action={() => void act("decline", call.id)}/><SwipeCallButton tone="answer" label="Answer call" disabled={busy} action={() => void act("answer", call.id, call.mediaMode)}/></div></div>)}
+        {answeredCalls.map((call) => <div key={call.id} className="mt-3 rounded-xl bg-mist p-3"><p className="text-sm font-semibold">Connected call · {call.callerUserId}</p><Btn className="mt-2" onClick={() => setActiveCall({ id: call.id, status: "answered", mediaMode: call.mediaMode ?? "audio" })}>Open call</Btn></div>)}
+      </Card> : null}
+      {!careStaff && ringingCalls.length > 0 ? <Card>
+        <h3 className="font-semibold">Incoming Clinic call</h3>
+        {ringingCalls.map((call) => <div key={call.id} className="mt-3 rounded-2xl border border-line p-4">
+          <p className="font-semibold">Incoming {call.mediaMode} call · {call.callerUserId}</p>
+          <div className="mt-3 flex items-center justify-around gap-4">
+            <SwipeCallButton tone="reject" label="Reject call" disabled={busy} action={() => void act("decline",call.id)} />
+            <SwipeCallButton tone="answer" label="Answer call" disabled={busy} action={() => void act("answer",call.id,call.mediaMode)} />
+          </div>
+        </div>)}
+      </Card> : null}
+      {careStaff && activeCall?.status === "ringing" ? <Card>
+        <div className="flex items-center justify-between gap-2"><div><p className="font-semibold">Calling customer…</p><p className="mt-1 text-xs text-muted">Waiting for the customer to answer your Mathematics Clinic call.</p></div><span className="text-xs font-bold text-clinic">RINGING</span></div>
+        <Btn className="mt-3" tone="miss" disabled={busy} onClick={() => void act("end", activeCall.id)}>Cancel call</Btn>
+      </Card> : null}
       {showCallDirectory && careStaff ? <Card>
         <div className="flex items-center justify-between gap-2"><h3 className="font-semibold">Call a customer</h3><Btn tone="ghost" onClick={() => setShowCallDirectory(false)}>Close</Btn></div>
         <p className="mt-1 text-xs text-muted">Choose a student, teacher or parent. Calls connect over the internet.</p>
@@ -825,25 +844,10 @@ export function CounselorScreen() {
         {activeCall.status === "ringing" ? <Btn className="mt-3" tone="miss" disabled={busy} onClick={() => void act("end", activeCall.id)}>Cancel call</Btn> : null}
       </Card> : null}
       {activeCall?.status === "answered" ? <CallScreen id="care" requestId={activeCall.id} autoJoin initialMode={activeCall.mediaMode} onEnd={() => void act("end", activeCall.id)} /> : null}
-      {careStaff ? <Card>
-        <div className="flex flex-wrap items-center justify-between gap-2"><div><h3 className="font-semibold">Incoming calls</h3><p className="mt-1 text-xs text-muted">Calls from customers appear here. Keep this screen open for ringing alerts.</p></div><div className="flex gap-2"><Btn tone="ghost" onClick={() => { setRingEnabled(true); setSilenced(false); const AudioCtor = window.AudioContext; if (AudioCtor) { ringAudio.current ??= new AudioCtor(); void ringAudio.current.resume(); } }}>{ringEnabled ? "Ringing enabled" : "Enable ringtone"}</Btn><Btn tone="ghost" onClick={() => setSilenced((value) => !value)}>{silenced ? "Unmute alerts" : "Silence ringing"}</Btn></div></div>
-        {ringingCalls.length === 0 ? <p className="mt-3 rounded-xl bg-mist p-3 text-sm text-muted">No incoming calls right now.</p> : ringingCalls.map((call) => <div key={call.id} className="mt-3 rounded-2xl border border-line p-4"><p className="font-semibold">Incoming {call.mediaMode} call · {call.callerUserId}</p><p className="mt-1 text-xs text-muted">Ringing since {new Date(call.createdAt).toLocaleTimeString()}</p><div className="mt-3 flex items-center justify-around gap-4"><SwipeCallButton tone="reject" label="Reject call" disabled={busy} action={() => void act("decline", call.id)}/><SwipeCallButton tone="answer" label="Answer call" disabled={busy} action={() => void act("answer", call.id, call.mediaMode)}/></div></div>)}
-        {answeredCalls.map((call) => <div key={call.id} className="mt-3 rounded-xl bg-mist p-3"><p className="text-sm font-semibold">Connected call · {call.callerUserId}</p><Btn className="mt-2" onClick={() => setActiveCall({ id: call.id, status: "answered", mediaMode: call.mediaMode ?? "audio" })}>Open call</Btn></div>)}
-      </Card> : null}
       {careBroadcast?.youtube_video_id ? <section className="border-b border-line pb-3">
         <div className={`mb-1 flex items-center gap-2 text-xs font-bold ${careBroadcast.is_live ? "text-red-600" : "text-clinic"}`}>{careBroadcast.is_live ? "LIVE NOW" : "FEATURED VIDEO"} · {careBroadcast.title}</div>
         <iframe className="aspect-video max-h-[38dvh] w-full rounded-xl bg-black" title={careBroadcast.title} src={`https://www.youtube-nocookie.com/embed/${careBroadcast.youtube_video_id}${careBroadcast.is_live ? "?autoplay=1&mute=1&playsinline=1" : "?playsinline=1"}`} allow="autoplay; encrypted-media; picture-in-picture" allowFullScreen />
       </section> : null}
-      {!careStaff && ringingCalls.length > 0 ? <Card>
-        <h3 className="font-semibold">Incoming Clinic call</h3>
-        {ringingCalls.map((call) => <div key={call.id} className="mt-3 rounded-2xl border border-line p-4">
-          <p className="font-semibold">Incoming {call.mediaMode} call · {call.callerUserId}</p>
-          <div className="mt-3 flex items-center justify-around gap-4">
-            <SwipeCallButton tone="reject" label="Reject call" disabled={busy} action={() => void act("decline",call.id)} />
-            <SwipeCallButton tone="answer" label="Answer call" disabled={busy} action={() => void act("answer",call.id,call.mediaMode)} />
-          </div>
-        </div>)}
-      </Card> : null}
       {careStaff ? (
         <>
         <Card>
