@@ -30,6 +30,13 @@ export function DirectorLessonUnitStudio({topics}:{topics:Topic[]}){
  const [recordingPaused,setRecordingPaused]=useState(false);
  const [voicePosition,setVoicePosition]=useState<BlockPosition>("after_classwork");
  const [recordingBusy,setRecordingBusy]=useState(false);
+ const [pendingVoiceBlob,setPendingVoiceBlob]=useState<Blob|null>(null);
+ const [pendingVoiceUrl,setPendingVoiceUrl]=useState("");
+ const [undoVoiceBlob,setUndoVoiceBlob]=useState<Blob|null>(null);
+ const [micLevel,setMicLevel]=useState(0);
+ const analyser=useRef<AnalyserNode|null>(null);
+ const micContext=useRef<AudioContext|null>(null);
+ const meterTimer=useRef<number|null>(null);
  const recorder=useRef<MediaRecorder|null>(null);
  const voiceStartedAtRef=useRef(0);
  const stream=useRef<MediaStream|null>(null);
@@ -107,27 +114,46 @@ export function DirectorLessonUnitStudio({topics}:{topics:Topic[]}){
  };
  const startVoice=async()=>{
   if(!navigator.mediaDevices?.getUserMedia||!("MediaRecorder" in window)){setError("Voice recording is not supported on this device/browser.");return;}
+  setError("");setNotice("");
   try{
-   const audio=await navigator.mediaDevices.getUserMedia({audio:true});stream.current=audio;chunks.current=[];
+   const audio=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
+   stream.current=audio;chunks.current=[];setPendingVoiceBlob(null);setUndoVoiceBlob(null);
+   const AudioCtor=window.AudioContext||(window as unknown as {webkitAudioContext?:typeof AudioContext}).webkitAudioContext;
+   if(AudioCtor){const context=new AudioCtor();micContext.current=context;const source=context.createMediaStreamSource(audio);const meter=context.createAnalyser();meter.fftSize=256;source.connect(meter);analyser.current=meter;}
    const media=new MediaRecorder(audio);recorder.current=media;voiceStartedAtRef.current=Date.now();
-   audio.getAudioTracks().forEach(track=>{track.addEventListener("mute",()=>{if(media.state==="recording"){media.pause();setRecordingPaused(true);setNotice("Recording paused because the microphone was interrupted. Resume only after the call or interruption ends.");}});track.addEventListener("ended",()=>{if(media.state!=="inactive"){media.stop();setError("The microphone ended unexpectedly. The partial voice note was saved if Google Drive completed the upload.");}});});
+   audio.getAudioTracks().forEach(track=>{track.addEventListener("mute",()=>{if(media.state==="recording"){media.pause();setRecordingPaused(true);setNotice("Microphone interrupted; recording paused. Resume when ready.");}});track.addEventListener("ended",()=>{if(media.state!=="inactive")media.stop();});});
    media.ondataavailable=e=>{if(e.data.size)chunks.current.push(e.data);};
-   media.onstop=async()=>{
-    setRecording(false);setRecordingPaused(false);setRecordingBusy(true);
-    try{
-     const blob=new Blob(chunks.current,{type:media.mimeType||"audio/webm"});
-     if(!blob.size)throw new Error("The voice note is empty.");
-     const saved=await uploadClinicChatVoice(blob);
-     const asset=await registerLessonVoiceAsset(unit?.id??"",saved.drive_file_id);
-     const block:Block={id:makeId(),kind:"voice",title:"Teacher voice note",position:voicePosition,drive_file_id:saved.drive_file_id,asset_id:asset.id,file_name:saved.file_name,duration_seconds:Math.max(1,Math.round((Date.now()-voiceStartedAtRef.current)/1000))};
-     setUnit(current=>current?({...current,content_blocks:[...(current.content_blocks??[]),block]}):current);
-     setNotice("Voice note saved privately to Google Drive. Save the lesson to attach it to this unit.");
-    }catch(e){setError(e instanceof Error?e.message:"Voice note upload failed.");}
-    finally{audio.getTracks().forEach(t=>t.stop());stream.current=null;setRecordingBusy(false);}
+   media.onstop=()=>{
+    setRecording(false);setRecordingPaused(false);setMicLevel(0);
+    const blob=new Blob(chunks.current,{type:media.mimeType||"audio/webm"});
+    if(!blob.size){setError("The voice note is empty. Check microphone permission and try again.");}
+    else{setPendingVoiceBlob(blob);setNotice("Recording marked. Play it back, then choose OK to attach it.");}
+    audio.getTracks().forEach(t=>t.stop());stream.current=null;
+    void micContext.current?.close().catch(()=>undefined);micContext.current=null;analyser.current=null;
    };
-   media.start(1000);setRecording(true);
+   media.start(250);setRecording(true);setNotice("Recording from your phone microphone…");
   }catch(e){setError(e instanceof Error?e.message:"Microphone permission was not granted.");}
  };
+ const acceptVoice=async()=>{
+  if(!pendingVoiceBlob||!unit)return;
+  setRecordingBusy(true);setError("");setNotice("Saving the approved voice note privately to Google Drive…");
+  try{
+   const saved=await uploadClinicChatVoice(pendingVoiceBlob);
+   const asset=await registerLessonVoiceAsset(unit.id,saved.drive_file_id);
+   const block:Block={id:makeId(),kind:"voice",title:"Teacher voice note",position:voicePosition,drive_file_id:saved.drive_file_id,asset_id:asset.id,file_name:saved.file_name,duration_seconds:Math.max(1,Math.round(pendingVoiceBlob.size/16000))};
+   setUnit(current=>current?({...current,content_blocks:[...(current.content_blocks??[]),block]}):current);
+   setUndoVoiceBlob(null);setPendingVoiceBlob(null);setNotice("Voice note attached. Save the lesson to keep it.");
+  }catch(e){setError(e instanceof Error?e.message:"Voice note upload failed. Your recording is still available to retry.");}
+  finally{setRecordingBusy(false);}
+ };
+ const cancelVoicePreview=()=>{if(pendingVoiceBlob){setUndoVoiceBlob(pendingVoiceBlob);setPendingVoiceBlob(null);setNotice("Recording cancelled. Tap Undo to restore it.");}};
+ useEffect(()=>{if(!pendingVoiceBlob){setPendingVoiceUrl("");return;}const url=URL.createObjectURL(pendingVoiceBlob);setPendingVoiceUrl(url);return()=>URL.revokeObjectURL(url);},[pendingVoiceBlob]);
+ useEffect(()=>{
+  if(!recording||recordingPaused||!analyser.current)return;
+  const data=new Uint8Array(analyser.current.fftSize);
+  meterTimer.current=window.setInterval(()=>{const meter=analyser.current;if(!meter)return;meter.getByteTimeDomainData(data);let sum=0;for(const value of data){const sample=(value-128)/128;sum+=sample*sample;}setMicLevel(Math.min(100,Math.round(Math.sqrt(sum/data.length)*260)));},80);
+  return()=>{if(meterTimer.current!==null){window.clearInterval(meterTimer.current);meterTimer.current=null;}};
+ },[recording,recordingPaused]);
  const attachAudioFile=async(file:File)=>{
   setRecordingBusy(true);setError("");setNotice("");
   try{
@@ -199,7 +225,7 @@ export function DirectorLessonUnitStudio({topics}:{topics:Topic[]}){
    <LessonQuestionBankLinks lessonUnitId={unit.id} topicId={topics.find(t=>t.id===unit.topic_id)?.parent_topic_id??unit.topic_id} topicTitle={topics.find(t=>t.id===topics.find(s=>s.id===unit.topic_id)?.parent_topic_id)?.title??""} subtopicTitle={topics.find(t=>t.id===unit.topic_id)?.title??""} onSelectedQuestionsChange={onQuestionsChange} canEdit={true} canUnlockSolutions={false}/>
    <section className="rounded-xl border border-line p-3"><b>Classwork / assignment</b><input className={field} value={unit.classwork_title??""} onChange={e=>patch({classwork_title:e.target.value})} placeholder="Classwork title"/><textarea className={field} rows={4} value={unit.classwork_content??""} onChange={e=>patch({classwork_content:e.target.value})} placeholder="Write instructions or assignment content…"/></section>
    {renderBlocks("after_classwork")}
-   <section className="rounded-xl border-2 border-sky-500/50 bg-sky-500/5 p-3"><div className="flex items-center justify-between gap-2"><b className="text-sky-700">Audio attachment</b><span className="text-xs text-muted">Record or choose audio</span></div><label className="mt-2 block text-xs">Place this audio<select className={field} value={voicePosition} onChange={e=>setVoicePosition(e.target.value as BlockPosition)}><option value="before_video">Before the video</option><option value="after_video">After the video</option><option value="after_classwork">After classwork</option><option value="end">At the end</option></select></label><div className="mt-2 flex flex-wrap gap-2"><Btn tone="ghost" disabled={recording||recordingBusy} onClick={()=>void startVoice()}>● Record with microphone</Btn><label className="inline-flex cursor-pointer items-center rounded-xl border border-sky-500 px-3 py-2 text-sm font-semibold text-sky-700">Choose from phone<input className="hidden" type="file" accept="audio/*" disabled={recordingBusy} onChange={e=>{const file=e.target.files?.[0];if(file)void attachAudioFile(file);e.currentTarget.value="";}}/></label></div>{recording?<div className="mt-2 flex gap-2"><Btn tone="ghost" onClick={toggleVoicePause}>{recordingPaused?"Resume recording":"Pause recording"}</Btn><Btn tone="miss" onClick={stopVoice}>Stop recording</Btn></div>:null}{recordingBusy?<p className="mt-2 text-xs text-muted">Saving audio to Google Drive…</p>:null}</section>
+   <section className="rounded-xl border-2 border-sky-500/50 bg-sky-500/5 p-3"><div className="flex items-center justify-between gap-2"><b className="text-sky-700">Audio attachment</b><span className="text-xs text-muted">Record or choose audio</span></div><label className="mt-2 block text-xs">Place this audio<select className={field} value={voicePosition} onChange={e=>setVoicePosition(e.target.value as BlockPosition)}><option value="before_video">Before the video</option><option value="after_video">After the video</option><option value="after_classwork">After classwork</option><option value="end">At the end</option></select></label><div className="mt-2 flex flex-wrap gap-2"><Btn tone="ghost" disabled={recording||recordingBusy||!!pendingVoiceBlob} onClick={()=>void startVoice()}>● Record with microphone</Btn><label className="inline-flex cursor-pointer items-center rounded-xl border border-sky-500 px-3 py-2 text-sm font-semibold text-sky-700">Choose from phone<input className="hidden" type="file" accept="audio/*" disabled={recordingBusy||!!pendingVoiceBlob} onChange={e=>{const file=e.target.files?.[0];if(file)void attachAudioFile(file);e.currentTarget.value="";}}/></label></div>{recording?<div className="mt-3 rounded-xl bg-mist p-3"><div className="flex items-center justify-between text-xs font-semibold"><span className="text-miss">● Recording from microphone</span><span>{micLevel}% input</span></div><div className="mt-2 flex h-10 items-center gap-1" aria-label="Live microphone waveform">{Array.from({length:24},(_,index)=><span key={index} className="flex-1 rounded-full bg-sky-500 transition-all" style={{height:Math.max(4,Math.min(38,4+micLevel*(0.25+((index*7)%11)/11)))+"px",opacity:Math.max(.25,micLevel/100)}}/>)}</div><p className="mt-1 text-[11px] text-muted">Speak into your phone. The waveform responds to microphone sound.</p><div className="mt-2 flex flex-wrap gap-2"><Btn tone="ghost" onClick={toggleVoicePause}>{recordingPaused?"Resume":"Pause"}</Btn><Btn tone="miss" onClick={stopVoice}>Mark · Stop</Btn></div></div>:null}{pendingVoiceBlob&&pendingVoiceUrl?<div className="mt-3 rounded-xl border border-sky-500/40 p-3"><b className="text-sm">Listen to your recording</b><audio controls preload="metadata" className="mt-2 w-full" src={pendingVoiceUrl}/><div className="mt-3 flex flex-wrap gap-2"><Btn disabled={recordingBusy} onClick={()=>void acceptVoice()}>OK · Attach recording</Btn><Btn tone="miss" disabled={recordingBusy} onClick={cancelVoicePreview}>Cancel</Btn></div></div>:null}{undoVoiceBlob&&!pendingVoiceBlob?<div className="mt-2"><Btn tone="ghost" onClick={()=>{setPendingVoiceBlob(undoVoiceBlob);setUndoVoiceBlob(null);setNotice("Recording restored. You can play it and attach it.");}}>Undo cancel</Btn></div>:null}{recordingBusy?<p className="mt-2 text-xs text-muted">Saving audio to Google Drive…</p>:null}</section>
    <section className="rounded-xl border border-line p-3"><div className="flex items-center justify-between"><b>Lesson sequence</b><Btn tone="ghost" onClick={addText}>＋ Add text</Btn></div><p className="mt-1 text-xs text-muted">Audio and video items appear in their selected positions above; change an item's position to move it immediately.</p></section>
    {renderBlocks("end")}
    <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={unit.is_published} onChange={e=>patch({is_published:e.target.checked})}/> Publish this lesson</label>
