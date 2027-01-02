@@ -623,8 +623,8 @@ export function Shell({ children }: { children: ReactNode }) {
         <div className="mx-auto flex min-h-dvh max-w-3xl flex-col bg-paper">
           <style>{`@keyframes mc-progress-blink { 0%, 49% { background-color: #2563eb; color: #ffffff; } 50%, 100% { background-color: transparent; color: inherit; } } .mc-progress-blink { animation: mc-progress-blink 1s steps(1,end) infinite; }`}</style>
           {!competitionFocusLock ? <header className="sticky top-0 z-20 border-b border-line bg-bar px-3 pt-2 pb-2 text-white">
-            <div className="flex flex-col gap-2">
-              <div className="order-1 flex min-w-0 items-center gap-2">
+            <div className="flex min-w-0 items-center justify-between gap-2">
+              <div className="flex min-w-0 items-center gap-2">
                 <button aria-label="Mathematics Clinic settings" className="size-9 shrink-0 overflow-hidden rounded-xl bg-card"
                   onPointerDown={() => { staffTriggered.current = false; hold.current = window.setTimeout(() => { staffTriggered.current = true; setStaffHint(true); }, 2000); }}
                   onPointerUp={() => { if (hold.current) window.clearTimeout(hold.current); }}
@@ -636,32 +636,30 @@ export function Shell({ children }: { children: ReactNode }) {
                     <img src={logo} alt="" className="size-9 bg-black object-cover" />
                   )}
                 </button>
-                <span className="min-w-0 whitespace-nowrap text-base font-extrabold tracking-tight">Mathematics Clinic</span>
-
+                <span className="whitespace-nowrap text-base font-extrabold tracking-tight">Mathematics Clinic</span>
               </div>
-              <div className="order-3 flex items-center justify-end gap-2">
-                <button type="button" className="inline-flex size-9 items-center justify-center rounded-full border border-white/30 bg-white/10 text-white" aria-label="Search Mathematics Clinic" title="Search" onClick={() => setGlobalSearchOpen(true)}><Search className="size-5" /></button>
+              <div className="shrink-0">
                 <ThemeSwitch />
-                <button type="button" className={`relative inline-flex size-9 items-center justify-center rounded-full border ${activeTab === "notifications" ? "border-white bg-white text-red-700 shadow-sm" : unreadNotificationCount > 0 ? "border-red-400 bg-red-600 text-white" : "border-white/30 bg-white/10 text-white"}`} aria-label={unreadNotificationCount > 0 ? `Notifications, ${unreadNotificationCount} unread` : "Notifications"} title="Notifications" onClick={() => push({ name: "notifications" })}>
-                  <Bell className="size-5" />
-                  {unreadNotificationCount > 0 ? <span className="absolute -right-1 -top-1 min-w-4 rounded-full bg-white px-1 text-center text-[9px] font-black leading-4 text-red-700">{unreadNotificationCount > 99 ? "99+" : unreadNotificationCount}</span> : null}
-                </button>
-                <button type="button" className="size-9 overflow-hidden rounded-full border border-white/40 bg-white/10" aria-label="Switch account" title="Switch account" onClick={() => setSwitcher(true)}>
-                  <img src={me?.photo || logo} alt="" className="size-9 object-cover" />
-                </button>
               </div>
             </div>
-            <div className="order-2 mt-2 flex items-center gap-2">
-              <button className="size-9 shrink-0 overflow-hidden rounded-full border border-white/30 bg-white/10" aria-label="Profile and account options" onClick={() => push({ name: "profile" })}>
+            <div className="mt-2 flex min-w-0 items-center gap-2 overflow-x-auto whitespace-nowrap [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+              <button className="size-9 shrink-0 overflow-hidden rounded-full border border-white/30 bg-white/10" aria-label="Profile and account options" title="Open profile" onClick={() => push({ name: "profile" })}>
                 <img src={me?.photo || logo} alt="" className="size-9 object-cover" />
               </button>
-              <button className="min-w-0 flex-1 text-left leading-tight" onClick={() => push({ name: "profile" })}>
-                <span className="block truncate text-sm font-bold">{me?.fullName}</span>
-                <span className="mt-0.5 block truncate text-[11px] text-paper/80">{me?.id ? compactId(me.id) : ""}</span>
-
+              <button className="shrink-0 text-left leading-tight" onClick={() => push({ name: "profile" })}>
+                <span className="block whitespace-nowrap text-sm font-bold">{me?.fullName}</span>
+                <span className="mt-0.5 block whitespace-nowrap text-[11px] text-paper/80">{me?.id ? compactId(me.id) : ""}</span>
               </button>
-              {shown("header.points") ? <span className="text-xs font-semibold tabular-nums">{me?.points ?? 0} pts</span> : null}
-              {shown("header.coins") ? <button className="inline-flex items-center gap-1 text-xs font-semibold text-clinic tabular-nums" onClick={() => push({ name: "coins" })}><Coins className="size-4" />{me?.coins ?? 0}</button> : null}
+              {shown("header.points") ? <span className="shrink-0 text-xs font-semibold tabular-nums">{me?.points ?? 0} pts</span> : null}
+              {shown("header.coins") ? <button className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-clinic tabular-nums" onClick={() => push({ name: "coins" })}><Coins className="size-4" />{me?.coins ?? 0}</button> : null}
+              <button type="button" className="inline-flex size-9 shrink-0 items-center justify-center rounded-full border border-white/30 bg-white/10 text-white" aria-label="Search Mathematics Clinic" title="Search" onClick={() => setGlobalSearchOpen(true)}><Search className="size-5" /></button>
+              <button type="button" className={`relative inline-flex size-9 shrink-0 items-center justify-center rounded-full border ${activeTab === "notifications" ? "border-white bg-white text-red-700 shadow-sm" : unreadNotificationCount > 0 ? "border-red-400 bg-red-600 text-white" : "border-white/30 bg-white/10 text-white"}`} aria-label={unreadNotificationCount > 0 ? `Notifications, ${unreadNotificationCount} unread` : "Notifications"} title="Notifications" onClick={() => push({ name: "notifications" })}>
+                <Bell className="size-5" />
+                {unreadNotificationCount > 0 ? <span className="absolute -right-1 -top-1 min-w-4 rounded-full bg-white px-1 text-center text-[9px] font-black leading-4 text-red-700">{unreadNotificationCount > 99 ? "99+" : unreadNotificationCount}</span> : null}
+              </button>
+              <button type="button" className="size-9 shrink-0 overflow-hidden rounded-full border border-white/40 bg-white/10" aria-label="Switch account" title="Switch account" onClick={() => setSwitcher(true)}>
+                <img src={me?.photo || logo} alt="" className="size-9 object-cover" />
+              </button>
             </div>
             <div className="order-4 mt-2 flex items-center gap-1 overflow-x-auto whitespace-nowrap [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
               {backNeeded || tabFocused || (focusNavigation && activeTab !== "home" && atRoot) ? (
