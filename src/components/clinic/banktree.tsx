@@ -994,7 +994,7 @@ function LessonUnitsPanel({topicId,topicTitle,parentTopicTitle,selectedLevel,can
   const enterStudentLandscape=()=>{
     if(me?.role!=="student")return;
     const orientation=(screen as any).orientation;
-    void (async()=>{try{if(!document.fullscreenElement)await document.documentElement.requestFullscreen?.();await orientation?.lock?.("landscape");}catch{/* Browser may not support automatic orientation locking. */}})();
+    void (async()=>{try{if(!document.fullscreenElement)await document.documentElement.requestFullscreen?.();}catch{/* Continue: some installed PWAs are already fullscreen. */}try{await orientation?.lock?.("landscape");}catch{/* Browser may not support automatic orientation locking. */}})();
   };
   const edit=(unit:LessonUnit)=>{
     if(me?.role==="student")enterStudentLandscape();
@@ -1221,7 +1221,7 @@ function LessonUnitsPanel({topicId,topicTitle,parentTopicTitle,selectedLevel,can
     const create=()=>{const YT=(window as any).YT;if(!active||!YT?.Player||!lessonPlayerMount.current)return;player=new YT.Player(lessonPlayerMount.current,{videoId:selectedId,playerVars:{autoplay:1,controls:1,fs:1,rel:0,playsinline:0,enablejsapi:1,origin:window.location.origin},events:{onReady:(event:any)=>{if(active)event.target.playVideo();},onStateChange:(event:any)=>{if(event.data===YT.PlayerState.ENDED){void(async()=>{try{await(screen as any).orientation?.lock?.("portrait");}catch{/* Keep the device's natural orientation. */}if(!active)return;event.target.seekTo(0,true);event.target.playVideo();})();}}}});lessonYoutubePlayer.current=player;};
     const YT=(window as any).YT;if(YT?.Player)create();else{const prior=(window as any).onYouTubeIframeAPIReady;(window as any).onYouTubeIframeAPIReady=()=>{prior?.();create();};if(!document.querySelector('script[src="https://www.youtube.com/iframe_api"]')){const script=document.createElement("script");script.src="https://www.youtube.com/iframe_api";script.async=true;document.head.appendChild(script);}}
     return()=>{active=false;lessonYoutubePlayer.current=null;try{player?.destroy?.();}catch{/* Player may not have finished initialising. */}};
-  },[me?.role,selectedId,selected?.video_url]);
+  },[me?.role,selected?.youtube_video_id,youtube,selected?.video_url]);
   const selectedId=selected?.youtube_video_id||embedId(youtube);
   return <section
     className="mt-4 space-y-3 rounded-xl border border-clinic border-t-4 border-t-black p-3"
@@ -1238,7 +1238,7 @@ function LessonUnitsPanel({topicId,topicTitle,parentTopicTitle,selectedLevel,can
     }}
     onPointerCancel={event=>{event.stopPropagation();swipeStart.current=null;}}
   >
-    <div><h4 className="font-bold">Lessons · {topicTitle}</h4><p className="text-xs text-muted">Each Introduction and numbered lesson has its own video, audio attachment and Try This classwork.</p></div>
+    {!(me?.role==="student"&&selected)?<div><h4 className="font-bold">Lessons · {topicTitle}</h4><p className="text-xs text-muted">Each Introduction and numbered lesson has its own video, audio attachment and Try This classwork.</p></div>:null}
     {error?<p role="alert" className="text-sm text-miss">{error}</p>:null}{message?<p role="status" className="text-sm text-clinic">{message}</p>:null}
     {!selected?<><div className="mb-2 text-xs text-muted">{canEdit?"Press and hold an individual lesson to choose its audience.":"Lessons shown here are selected for your account type."}</div><div className="flex flex-col gap-0 rounded-lg border-y-4 border-black">
       {units.filter(x=>canEdit||x.is_published).map(unit=><button key={unit.id} onPointerDown={canEdit?()=>beginUnitAudienceHold(unit):undefined} onPointerUp={endUnitAudienceHold} onPointerLeave={endUnitAudienceHold} onContextMenu={canEdit?e=>{e.preventDefault();if(typeof navigator!=="undefined"&&"vibrate" in navigator)navigator.vibrate?.(55);openUnitAudience(unit);}:undefined} onClick={()=>{if(suppressUnitAudienceClick.current){suppressUnitAudienceClick.current=false;return;}edit(unit);}} className={"w-full border-b-2 border-slate-300 px-3 py-3 text-left text-sm "+"bg-card text-ink"}><span className="block font-bold">{watchCounts[unit.youtube_video_id||""]>0?<span className="mr-2 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-clinic px-1 text-[11px] text-white">1</span>:null}{unit.unit_type==="introduction"?"Introduction":"Lesson "+unit.lesson_number}</span>{unit.youtube_video_id&&watchCounts[unit.youtube_video_id]>0?<span className="mt-1 block text-xs text-clinic">Completed once</span>:null}</button>)}
@@ -1319,8 +1319,8 @@ function LessonUnitsPanel({topicId,topicTitle,parentTopicTitle,selectedLevel,can
           {selectedId&&me?<Btn tone="ghost" onClick={()=>void (async()=>{try{const {data:auth}=await supabase!.auth.getUser();if(!auth.user)throw new Error("Please sign in again.");const {error}=await supabase!.from("mc_lesson_video_favourites").upsert({user_id:auth.user.id,youtube_video_id:selectedId,title:selected.title,content_type:selected.content_kind||"lesson",source_url:"https://www.youtube.com/watch?v="+selectedId,topic_id:topicId,subtopic_title:topicTitle},{onConflict:"user_id,youtube_video_id"});if(error)throw error;setMessage("Added to your Favourites.");}catch(e){setError(e instanceof Error?e.message:"Could not save this favourite.");}})()}>♡ Add to Favourites</Btn>:null}
         </div>
         {selected.caption?<div className="rounded-xl border border-line bg-card p-3"><p className="text-[10px] font-bold uppercase tracking-wide text-muted">{selected.content_kind==="classwork"?"Classwork caption":"Lesson caption"}</p><p className="mt-1 whitespace-pre-wrap text-sm">{selected.caption}</p></div>:null}
-        {audioPosition==="after"&&selected.audio_path&&audioUrl?<div className="rounded-xl border border-line bg-card p-3"><p className="mb-2 text-sm font-semibold">Audio attachment</p><audio controls preload="metadata" className="w-full" src={audioUrl}/></div>:null}
-        {selected.audio_path&&!audioUrl?<p className="text-xs text-muted">Loading secure audio attachment…</p>:null}
+        {me?.role!=="student"&&audioPosition==="after"&&selected.audio_path&&audioUrl?<div className="rounded-xl border border-line bg-card p-3"><p className="mb-2 text-sm font-semibold">Audio attachment</p><audio controls preload="metadata" className="w-full" src={audioUrl}/></div>:null}
+        {me?.role!=="student"&&selected.audio_path&&!audioUrl?<p className="text-xs text-muted">Loading secure audio attachment…</p>:null}
         {audio?<p className="rounded-lg bg-mist p-2 text-xs text-clinic">New voice note / audio attachment ready to save with this lesson.</p>:null}
       </>}
       </div>
