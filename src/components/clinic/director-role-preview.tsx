@@ -52,6 +52,9 @@ export function DirectorRolePreview({ children }: { children: ReactNode }) {
   const [switching, setSwitching] = useState(false);
   const [switchError, setSwitchError] = useState("");
   const [switchAudit, setSwitchAudit] = useState<SwitchAudit[]>([]);
+  const [directory, setDirectory] = useState<Array<{clinic_id:string;role:string;full_name:string}>>([]);
+  const [directoryLoading, setDirectoryLoading] = useState(false);
+  const [directorySearch, setDirectorySearch] = useState("");
   const [actingAs, setActingAs] = useState<{ clinicId: string; fullName: string; role: PreviewRole } | null>(null);
   const [savedMembers, setSavedMembers] = useState<Partial<Record<"student" | "parent" | "teacher", { clinicId: string; fullName: string; role: PreviewRole }>>>({});
   const memberSessions = useRef<Partial<Record<"student" | "parent" | "teacher", { session: { access_token: string; refresh_token: string }; snapshot: ReturnType<typeof useClinic.getState> }>>>({});
@@ -371,6 +374,24 @@ export function DirectorRolePreview({ children }: { children: ReactNode }) {
   // Keep the shared audit feed strictly separated by the selected account role.
   const roleAudit = active === "director" ? [] : switchAudit.filter((entry) => entry.target_role === active);
 
+  useEffect(() => {
+    if (!allowed || actingAs || active === "director" || !supabase) return;
+    let live = true;
+    setDirectoryLoading(true);
+    void supabase.functions.invoke("director-control", { body: { action: "accounts_directory" } })
+      .then(({ data, error }) => {
+        if (!live) return;
+        if (error || !Array.isArray(data?.accounts)) throw new Error(error?.message || "Account directory could not be loaded.");
+        setDirectory(data.accounts);
+      })
+      .catch((error) => { if (live) setSwitchError(error instanceof Error ? error.message : "Account directory could not be loaded."); })
+      .finally(() => { if (live) setDirectoryLoading(false); });
+    return () => { live = false; };
+  }, [allowed, actingAs, active]);
+
+  const visibleDirectory = directory.filter((person) => person.role === active)
+    .filter((person) => (person.clinic_id + " " + person.full_name).toLowerCase().includes(directorySearch.trim().toLowerCase()));
+
   const navIcons: Record<TabId, typeof Home> = {
     home: Home, more: LayoutGrid, formula: BookOpen, lessons: BookOpen, favourites: Heart, difficult: ClipboardCheck, competitions: Trophy,
     assignments: ClipboardCheck, chat: MessageCircle, counselor: HeartHandshake,
@@ -404,7 +425,7 @@ export function DirectorRolePreview({ children }: { children: ReactNode }) {
       {showRoleTabs ? <section className="rounded-2xl border border-clinic/30 bg-card p-3 shadow-sm">
         <div className="mb-2 flex items-center justify-between gap-2">
           <div>
-            <p className="text-sm font-bold text-navy">Account experience</p>
+            <p className="text-sm font-bold text-navy">Customer accounts</p>
             <p className="text-xs text-muted">{actingAs ? "Signed in as " + actingAs.fullName + " · " + actingAs.clinicId : "Global Director · switch into a real account"}</p>
           </div>
           <span className="rounded-full bg-clinic/10 px-2 py-1 text-[10px] font-bold text-clinic">{actingAs ? "ACCOUNT SESSION" : "DIRECTOR ACCESS"}</span>
@@ -437,17 +458,26 @@ export function DirectorRolePreview({ children }: { children: ReactNode }) {
           })}
         </div> : actingAs ? <div className="mb-2 inline-flex items-center rounded-full bg-clinic/10 px-3 py-2 text-xs font-bold capitalize text-clinic" aria-label={actingAs.role + " account tab"}>{actingAs.role} account</div> : null}
         {!actingAs && active !== "director" ? <div className="mt-3 space-y-3 rounded-xl border border-clinic/30 bg-mist p-3" role="tabpanel" aria-label={"Open " + active + " account"}>
-          <div>
-            <p className="text-sm font-bold text-navy">Open a real {active} account</p>
-            <p className="mt-1 text-xs leading-5 text-muted">Enter the Clinic ID below, or choose someone from your saved account history.</p>
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-sm font-bold text-navy">{active[0].toUpperCase()+active.slice(1)} accounts</p>
+            <button type="button" onClick={() => { setShowSignup(value => !value); setSwitchError(""); }} className="rounded-lg bg-clinic px-3 py-2 text-xs font-bold text-white">{showSignup ? "Close" : "+ Sign up"}</button>
+          </div>
+          {showSignup ? <DirectorAccountSignup key={active} role={active} onCancel={() => setShowSignup(false)} onOpenCreated={(newClinicId) => { setShowSignup(false); setClinicId(newClinicId); void switchAccount(newClinicId, active); }} /> : null}
+          <label className="block text-xs font-semibold text-muted">Search by name or Clinic ID
+            <input value={directorySearch} onChange={(event) => setDirectorySearch(event.target.value)} placeholder={"Search " + active + " name or Clinic ID"} className="mt-1 min-h-11 w-full rounded-xl border border-line bg-card px-3 py-2 text-sm" />
+          </label>
+          {directoryLoading ? <p className="text-xs text-muted">Loading accounts…</p> : null}
+          {!directoryLoading && visibleDirectory.length === 0 ? <p className="text-xs text-muted">No matching active {active} accounts.</p> : null}
+          <div className="max-h-64 space-y-2 overflow-y-auto">
+            {visibleDirectory.map((person) => <button key={person.clinic_id} type="button" disabled={switching} onClick={() => { setClinicId(person.clinic_id); void switchAccount(person.clinic_id, active); }} className="flex w-full items-center justify-between gap-2 rounded-lg border border-line bg-card p-3 text-left disabled:opacity-50">
+              <span><span className="block text-sm font-bold text-navy">{person.full_name}</span><span className="block text-xs text-muted">{person.clinic_id}</span></span><span className="text-xs font-semibold text-clinic">Preview →</span>
+            </button>)}
           </div>
           <form className="flex flex-col gap-2 sm:flex-row" onSubmit={(event) => { event.preventDefault(); if (clinicId.trim() && !switching) void switchAccount(); }}>
             <input aria-label={active + " Clinic ID"} value={clinicId} onChange={(event) => setClinicId(event.target.value)} placeholder={"Enter " + active + " Clinic ID"} autoCapitalize="characters" autoCorrect="off" enterKeyHint="go" className="min-h-12 w-full min-w-0 flex-1 rounded-xl border border-line bg-card px-3 py-3 text-base" />
             <button type="submit" disabled={switching || !clinicId.trim()} className="min-h-12 w-full rounded-xl bg-clinic px-4 py-3 text-sm font-bold text-white disabled:opacity-50 sm:w-auto">{switching ? "Opening…" : "Open " + active}</button>
           </form>
-          <button type="button" onClick={() => { setShowSignup(value => !value); setSwitchError(""); }} className="w-full rounded-xl border border-clinic/40 bg-card px-4 py-3 text-sm font-bold text-clinic">
-            {showSignup ? "Close sign-up form" : "Sign up a new " + active + " account"}
-          </button>
+
           {showSignup ? <DirectorAccountSignup
             key={active}
             role={active}
@@ -455,18 +485,7 @@ export function DirectorRolePreview({ children }: { children: ReactNode }) {
             onOpenCreated={(newClinicId) => { setShowSignup(false); setClinicId(newClinicId); void switchAccount(newClinicId, active); }}
           /> : null}
           {switchError ? <p role="alert" className="rounded-lg bg-red-500/10 p-2 text-xs text-red-700">{switchError}</p> : null}
-          <details className="rounded-xl border border-line bg-card px-3 py-2" open={roleAudit.length > 0}>
-            <summary className="cursor-pointer text-sm font-bold text-navy">Previously opened {active} accounts ({roleAudit.length})</summary>
-            <div className="mt-2 max-h-64 space-y-2 overflow-y-auto">
-              {roleAudit.length ? roleAudit.map((entry) => <button key={entry.target_clinic_id} type="button" disabled={switching} onClick={() => { const role = entry.target_role === "student" || entry.target_role === "parent" || entry.target_role === "teacher" ? entry.target_role : active; setActive(role); setClinicId(entry.target_clinic_id); setSwitchError(""); void switchAccount(entry.target_clinic_id, role); }} className="flex w-full items-center justify-between gap-2 rounded-lg border border-line bg-mist p-3 text-left disabled:opacity-50">
-                <span className="min-w-0">
-                  <span className="block break-words text-sm font-bold text-navy">{entry.target_clinic_id} — {entry.full_name || "Name unavailable"}</span>
-                  <span className="mt-0.5 block text-xs capitalize text-muted">{entry.target_role}{entry.account_status === "active" ? "" : " · " + (entry.account_status || "status unknown")}</span>
-                </span>
-                <span className="shrink-0 text-xs font-semibold text-clinic">Select</span>
-              </button>) : <p className="py-2 text-xs text-muted">No previously opened {active} accounts. Only {active} Clinic IDs will appear in this tab.</p>}
-            </div>
-          </details>
+
         </div> : null}
 
       </section> : null}
