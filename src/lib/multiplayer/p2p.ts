@@ -113,9 +113,10 @@ export function defaultIceServers(): RTCIceServer[] {
     // before relying on this for production traffic.
     servers.push({
       urls: [
-        "turn:openrelay.metered.ca:80",
-        "turn:openrelay.metered.ca:443",
+        "turn:openrelay.metered.ca:80?transport=udp",
+        "turn:openrelay.metered.ca:443?transport=udp",
         "turn:openrelay.metered.ca:443?transport=tcp",
+        "turns:openrelay.metered.ca:443?transport=tcp",
       ],
       username: "openrelayproject",
       credential: "openrelayproject",
@@ -326,6 +327,9 @@ export class P2PRoom {
     pc.onicecandidate = (e) => {
       if (e.candidate) void this.sendSignal(peerId, "ice", e.candidate.toJSON());
     };
+    pc.onicecandidateerror = (event) => {
+      this.reportError(new Error("ICE candidate error " + event.errorCode + ": " + (event.errorText || event.url || "network route unavailable")));
+    };
     pc.onconnectionstatechange = () => {
       slot.info.connectionState = pc.connectionState;
       if (pc.connectionState === "connecting" || pc.connectionState === "connected") {
@@ -351,8 +355,8 @@ export class P2PRoom {
         slot.makingOffer = true;
         await pc.setLocalDescription();
         await this.sendSignal(peerId, "offer", pc.localDescription!.toJSON());
-      } catch {
-        // A failed offer is retried on the next negotiationneeded.
+      } catch (cause) {
+        this.reportError(cause instanceof Error ? cause : new Error(String(cause)));
       } finally {
         slot.makingOffer = false;
       }
@@ -482,9 +486,8 @@ export class P2PRoom {
           if (!slot.ignoreOffer) console.warn("[p2p] addIceCandidate failed:", err);
         }
       }
-    } catch {
-      // Negotiation errors resolve on the next offer cycle; state is visible
-      // to the app via connectionState.
+    } catch (cause) {
+      this.reportError(cause instanceof Error ? cause : new Error(String(cause)));
     }
   }
 

@@ -392,18 +392,12 @@ export function CallScreen({ id = "class", requestId, autoJoin = false, initialM
   }, []);
 
   useEffect(() => {
-    if (!joined) return;
-    const connected = peers.some((peer) => peer.connectionState === "connected");
-    if (startedAt) {
-      const update = () => setElapsed(Math.max(0, Math.floor((Date.now() - new Date(startedAt).getTime()) / 1000)));
-      update();
-      const timer = window.setInterval(update, 1000);
-      return () => window.clearInterval(timer);
-    }
-    if (!connected) return;
+    // Count only time with a live peer connection. The server's answered_at
+    // timestamp can precede ICE/media connectivity by many seconds.
+    if (!callConnected) return;
     const timer = window.setInterval(() => setElapsed((value) => value + 1), 1000);
     return () => window.clearInterval(timer);
-  }, [joined, peers, startedAt]);
+  }, [callConnected]);
 
   const leave = () => {
     stopRecording();
@@ -885,11 +879,27 @@ export function CounselorScreen() {
   const ringingCalls = incoming.filter((call) => call.status === "ringing");
   const answeredCalls = incoming.filter((call) => call.status === "answered");
   useEffect(() => {
-    const ringtone = new Audio("/audio/ttt/multiplication-a.mp3");
+    const ringtone = new Audio();
     ringtone.preload = "auto";
     ringtone.loop = true;
     ringAudio.current = ringtone;
+    // Unlock audio during the next real user gesture so mobile browsers can
+    // play the incoming ring/ringback when a call arrives asynchronously.
+    const unlock = () => {
+      const audio = ringAudio.current;
+      if (!audio) return;
+      audio.muted = true;
+      void audio.play().then(() => {
+        audio.pause();
+        audio.currentTime = 0;
+        audio.muted = false;
+      }).catch(() => { audio.muted = false; });
+    };
+    window.addEventListener("pointerdown", unlock, { once: true, capture: true });
+    window.addEventListener("keydown", unlock, { once: true, capture: true });
     return () => {
+      window.removeEventListener("pointerdown", unlock, true);
+      window.removeEventListener("keydown", unlock, true);
       ringtone.pause();
       ringtone.currentTime = 0;
       if (ringAudio.current === ringtone) ringAudio.current = null;
@@ -899,9 +909,16 @@ export function CounselorScreen() {
     const ringtone = ringAudio.current;
     if (!ringtone) return;
     if (activeCall?.status === "ringing" && !silenced) {
+      // Use both audio tracks already stored in the Clinic backend. Both
+      // ends choose the same track for this call; the next call alternates.
+      const trackA = "https://mqykebttvxfwrtcyfpdf.supabase.co/storage/v1/object/public/mc-multiplication-music/multiplication-a.mp4";
+      const trackB = "https://mqykebttvxfwrtcyfpdf.supabase.co/storage/v1/object/public/mc-multiplication-music/multiplication-b.mp4";
+      const callNumber = Number.parseInt(activeCall.id.replace(/-/g, "").slice(-1), 16) || 0;
+      ringtone.src = callNumber % 2 === 0 ? trackA : trackB;
       ringtone.loop = true;
+      ringtone.load();
       void ringtone.play().catch(() => {
-        // Mobile browsers may block sound until the user has interacted with the app.
+        // The next user gesture unlocks audio on browsers that block autoplay.
       });
     } else {
       ringtone.pause();
