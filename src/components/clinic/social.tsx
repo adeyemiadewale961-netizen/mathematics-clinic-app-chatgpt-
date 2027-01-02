@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { Mic, MicOff, Phone, PhoneOff, Circle, Download, ShieldAlert, RefreshCw, Send, MessageCircle, Radio, Video, CalendarDays, Trash2, Check, CheckCheck, ArrowLeft, XCircle, Paperclip } from "lucide-react";
+import { Mic, MicOff, Phone, PhoneOff, Circle, Download, ShieldAlert, RefreshCw, Send, MessageCircle, Radio, Video, CalendarDays, Trash2, Check, CheckCheck, ArrowLeft, XCircle, Paperclip, Volume2, VolumeX } from "lucide-react";
 import { Area, Btn, Card, Field, Shown, useSensitive } from "@/components/clinic/chrome";
 import { audioContext, playNotification } from "@/lib/clinic/audio";
 import { P2PRoom, type PeerInfo } from "@/lib/multiplayer/p2p";
@@ -305,21 +305,24 @@ export function VoiceNote(props: { disabled: boolean; onSave: (voice: string, du
   return <ChatVoiceRecorder disabled={props.disabled || !CLINIC_DRIVE_VOICE_NOTES_ENABLED} draftKey={"clinic-voice-note:" + id} onReady={props.onSave}/>;
 }
 
-function RemoteCallAudio({ stream }: { stream: MediaStream }) {
+function RemoteCallAudio({ stream, speakerEnabled = true }: { stream: MediaStream; speakerEnabled?: boolean }) {
   const audio = useRef<HTMLAudioElement | null>(null);
   useEffect(() => {
     if (audio.current) {
       audio.current.srcObject = stream;
+      audio.current.volume = speakerEnabled ? 1 : 0.25;
       void audio.current.play().catch(() => {});
     }
-  }, [stream]);
+  }, [stream, speakerEnabled]);
   return <audio ref={audio} autoPlay playsInline className="hidden" />;
 }
 
-export function CallScreen({ id = "class", requestId, autoJoin = false, initialMode, startedAt, onEnd }: { id?: string; requestId?: string; autoJoin?: boolean; initialMode?: "audio" | "video"; startedAt?: string; onEnd?: () => void }) {
+export function CallScreen({ id = "class", requestId, autoJoin = false, initialMode, startedAt, onEnd, waiting = false, waitingVideo }: { id?: string; requestId?: string; autoJoin?: boolean; initialMode?: "audio" | "video"; startedAt?: string; onEnd?: () => void; waiting?: boolean; waitingVideo?: { title: string; youtube_video_id: string } | null }) {
   const me = useClinic((s) => s.me());
   const [level, setLevel] = useState(0);
   const [muted, setMuted] = useState(false);
+  const [speakerEnabled, setSpeakerEnabled] = useState(true);
+  const waitingFrame = useRef<HTMLIFrameElement | null>(null);
   const [mediaMode, setMediaMode] = useState<"audio" | "video">(initialMode ?? (id === "video" ? "video" : "audio"));
   const [elapsed, setElapsed] = useState(0);
   const [online, setOnline] = useState(typeof navigator === "undefined" ? true : navigator.onLine);
@@ -483,6 +486,46 @@ export function CallScreen({ id = "class", requestId, autoJoin = false, initialM
   }, [autoJoin, requestId, joined, connecting]);
 
   const callConnected = online && joined && peers.some((peer) => peer.connectionState === "connected");
+  useEffect(() => {
+    if (!requestId || id !== "care" || !waiting || !waitingVideo) return;
+    let disposed = false;
+    const say = () => {
+      waitingFrame.current?.contentWindow?.postMessage(JSON.stringify({ event: "command", func: "pauseVideo", args: [] }), "*");
+      if (!("speechSynthesis" in window)) { waitingFrame.current?.contentWindow?.postMessage(JSON.stringify({ event: "command", func: "playVideo", args: [] }), "*"); return; }
+      window.speechSynthesis.cancel();
+      const speech = new SpeechSynthesisUtterance("Please wait. You will be attended to shortly.");
+      speech.rate = 0.96;
+      speech.onend = () => { if (!disposed) waitingFrame.current?.contentWindow?.postMessage(JSON.stringify({ event: "command", func: "playVideo", args: [] }), "*"); };
+      window.speechSynthesis.speak(speech);
+    };
+    const first = window.setTimeout(say, 250);
+    const repeat = window.setInterval(say, 60_000);
+    return () => { disposed = true; window.clearTimeout(first); window.clearInterval(repeat); if ("speechSynthesis" in window) window.speechSynthesis.cancel(); };
+  }, [requestId, id, waiting, waitingVideo?.youtube_video_id]);
+  if (requestId && id === "care") {
+    const time = String(Math.floor(elapsed / 3600)).padStart(2, "0") + ":" + String(Math.floor(elapsed % 3600 / 60)).padStart(2, "0") + ":" + String(elapsed % 60).padStart(2, "0");
+    return (
+      <div className="fixed inset-x-0 bottom-0 top-[5.25rem] z-40 flex flex-col overflow-hidden overscroll-none bg-slate-950 text-white" style={{ touchAction: "none" }}>
+        <div className={"relative min-h-0 flex-1 overflow-hidden border-b-4 " + (callConnected ? "border-blue-500" : "border-red-600")}>
+          {waitingVideo ? <iframe ref={waitingFrame} key={waitingVideo.youtube_video_id} title={waitingVideo.title} className="h-full w-full bg-black" src={"https://www.youtube-nocookie.com/embed/" + waitingVideo.youtube_video_id + "?autoplay=1&mute=0&playsinline=1&controls=0&rel=0&loop=1&playlist=" + waitingVideo.youtube_video_id + "&enablejsapi=1"} allow="autoplay; encrypted-media; picture-in-picture" allowFullScreen /> : <div className="flex h-full items-center justify-center bg-slate-900 p-5 text-center text-lg font-semibold">Please wait. You will be attended to shortly.</div>}
+          <div className="pointer-events-none absolute left-0 right-0 top-0 bg-gradient-to-b from-black/70 to-transparent px-4 py-3">
+            <p className="text-sm font-semibold">{waiting ? "Calling Customer Care…" : callConnected ? "Customer Care · Connected" : "Connecting your call…"}</p>
+            <p className="mt-1 text-xs text-white/80">{waiting ? "Please wait. You will be attended to shortly." : time}</p>
+          </div>
+        </div>
+        <div className="shrink-0 bg-slate-950 px-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-5">
+          <div className="mb-5 flex items-center justify-center gap-2 text-sm font-semibold"><span className={"size-2.5 rounded-full " + (callConnected ? "bg-blue-500" : "bg-red-500")} />{waiting ? "Waiting for Customer Care" : callConnected ? "Connected" : "Network waiting"}{!waiting ? <span className="ml-2 tabular-nums text-white/70">{time}</span> : null}</div>
+          <div className="mx-auto flex w-full max-w-sm items-center justify-around gap-5">
+            <button type="button" disabled={!joined} onClick={() => { const next = !muted; setMuted(next); stream.current?.getAudioTracks().forEach((track) => { track.enabled = !next; }); }} className={"flex size-[4.25rem] flex-col items-center justify-center gap-1 rounded-full " + (muted ? "bg-white text-slate-950" : "bg-slate-700 text-white") + " disabled:opacity-40"} aria-label={muted ? "Unmute microphone" : "Mute microphone"}>{muted ? <MicOff className="size-6"/> : <Mic className="size-6"/>}<span className="text-[10px] font-semibold">{muted ? "Muted" : "Mute"}</span></button>
+            <button type="button" onClick={() => setSpeakerEnabled((value) => !value)} className={"flex size-[4.25rem] flex-col items-center justify-center gap-1 rounded-full " + (speakerEnabled ? "bg-slate-700 text-white" : "bg-white text-slate-950")} aria-label={speakerEnabled ? "Speaker on" : "Speaker off"}>{speakerEnabled ? <Volume2 className="size-6"/> : <VolumeX className="size-6"/>}<span className="text-[10px] font-semibold">Speaker</span></button>
+            <button type="button" onClick={() => { leave(); onEnd?.(); }} className="flex size-[4.5rem] items-center justify-center rounded-full bg-red-600 text-white shadow-lg active:scale-95" aria-label="End call"><PhoneOff className="size-7"/></button>
+          </div>
+          {error ? <p role="alert" className="mt-4 text-center text-xs text-red-300">{error}</p> : null}
+        </div>
+        {Object.entries(remoteStreams).map(([peerId, remote]) => <RemoteCallAudio key={peerId} stream={remote} speakerEnabled={speakerEnabled} />)}
+      </div>
+    );
+  }
   return (
     <div className={`rounded-2xl border-4 p-1 ${callConnected ? "border-blue-600" : "border-red-600"}`}>
     <Card>
@@ -842,11 +885,7 @@ export function CounselorScreen() {
         {activeCall?.status === "ringing" ? <Card><p className="font-semibold">Calling customer…</p><p className="mt-1 text-sm text-muted">Waiting for the customer to answer.</p><Btn className="mt-3" tone="miss" disabled={busy} onClick={() => void act("end", activeCall.id)}>Cancel call</Btn></Card> : null}
       </> : <>
         <div className="flex items-center justify-center"><Btn className="w-full" tone="clinic" disabled={busy || Boolean(activeCall)} onClick={() => void act("dial", undefined, "audio")}><Phone className="mr-2 inline size-5"/>{activeCall ? "Call active" : "Call Customer Care"}</Btn></div>
-        {activeCall ? <Card><div className="flex items-center justify-between gap-2"><p className="font-semibold">{activeCall.status === "answered" ? "Customer Care has answered" : "Please hold on"}</p><span className={activeCall.status === "answered" ? "text-xs font-bold text-blue-700" : "text-xs font-bold text-clinic"}>{activeCall.status === "answered" ? "CONNECTED" : "RINGING"}</span></div>
-          <p className="mt-1 text-sm text-muted">Hold on, Customer Care. We are attending to you shortly.</p>
-          {activeCall.status === "ringing" && callWaitingVideo ? <div className="mt-3 aspect-video overflow-hidden rounded-xl bg-black"><iframe key={callWaitingVideo.id} className="h-full w-full" src={"https://www.youtube-nocookie.com/embed/" + callWaitingVideo.youtube_video_id + "?autoplay=1&mute=1&playsinline=1&controls=1&rel=0"} title={callWaitingVideo.title} allow="autoplay; encrypted-media; picture-in-picture" allowFullScreen/></div> : activeCall.status === "ringing" ? <div className="mt-3 flex aspect-video items-center justify-center rounded-xl border border-dashed border-line bg-mist p-4 text-center text-sm text-muted">Your Mathematics Clinic waiting video is being prepared.</div> : null}
-          {activeCall.status === "ringing" ? <Btn className="mt-3" tone="miss" disabled={busy} onClick={() => void act("end", activeCall.id)}>Cancel call</Btn> : null}
-        </Card> : null}
+        {activeCall ? <CallScreen id="care" requestId={activeCall.id} autoJoin={activeCall.status === "answered"} initialMode="audio" startedAt={activeCall.answeredAt} waiting={activeCall.status === "ringing"} waitingVideo={callWaitingVideo} onEnd={() => void act("end", activeCall.id)} /> : null}
       </>}
       {activeCall?.status === "answered" ? <CallScreen id={careStaff ? "staff" : "care"} requestId={activeCall.id} autoJoin initialMode="audio" startedAt={activeCall.answeredAt} onEnd={() => void act("end", activeCall.id)} /> : null}
       {error ? <p role="alert" className="text-sm text-miss">{error}</p> : null}
