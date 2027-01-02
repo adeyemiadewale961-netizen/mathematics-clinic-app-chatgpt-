@@ -21,7 +21,7 @@ async function roleFor(admin: ReturnType<typeof createClient>, userId: string): 
   if (error) throw new Error("Could not verify Clinic account role");
   const global = (grants ?? []).find((g: {role:string;branch_id:string|null}) => g.branch_id == null && staffRoles.has(String(g.role).toLowerCase()));
   if (global) return String(global.role).toLowerCase();
-  const { data: identity, error: identityError } = await admin.from("mc_clinic_identity_links")
+  const { data: identity, error: identityError } = await admin.from("mc_clinic_auth_identities")
     .select("clinic_id").eq("user_id", userId).maybeSingle();
   if (identityError) throw new Error("Could not verify Clinic account role");
   if (identity?.clinic_id) {
