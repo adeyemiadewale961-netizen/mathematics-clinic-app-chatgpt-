@@ -9,7 +9,6 @@ import { CHOICES, LEVELS, type Choice, type Level } from "@/lib/clinic/types";
 import { DirectorLessonAdmin } from "@/components/clinic/lesson-admin";
 import { LessonQuestionBankLinks } from "@/components/clinic/lesson-question-bank-links";
 import { PhoneLiveStudio } from "@/components/clinic/phone-live-studio";
-import { PhoneLiveViewer } from "@/components/clinic/phone-live-studio";
 import { LessonVideoPostEditor } from "@/components/clinic/lesson-video-post-editor";
 import { LessonYoutubeLiveSession } from "@/components/clinic/lesson-youtube-live-session";
 
@@ -1245,7 +1244,7 @@ function LessonUnitsPanel({topicId,topicTitle,parentTopicTitle,selectedLevel,can
       {canEdit?<button onClick={reset} className="w-full border-b-2 border-black border-dashed px-3 py-3 text-left text-sm font-semibold">+ Add lesson</button>:null}
     </div></>:<div className="space-y-3">
       <Btn tone="ghost" onClick={()=>setSelected(null)}>← Back to lessons</Btn>
-      <h5 className="text-lg font-extrabold">{selected.title}</h5>
+      {me?.role!=="student"?<h5 className="text-lg font-extrabold">{selected.title}</h5>:null}
       {canEdit?<div className="rounded-xl border border-clinic/30 p-3"><div className="flex items-center justify-between gap-2"><div><p className="text-sm font-semibold">Go live from this lesson</p><p className="text-xs text-muted">Open the phone studio here without leaving the selected lesson.</p></div><Btn onClick={()=>setShowLiveStudio(v=>!v)}>{showLiveStudio?"Close live studio":"Open live studio"}</Btn></div>{showLiveStudio?<div className="mt-3"><PhoneLiveStudio isDirector={canEdit} lessonUnitId={selected?.id||""} recordingKey={topicId+":"+kind+":"+number} topicTitle={parentTopicTitle} subtopicTitle={topicTitle} initialCaption={caption} onRecordingReady={(file,thumbnail,autoTitle,autoCaption,localKey)=>{setVideoFile(file);setThumbnailFile(thumbnail);setRecordingDraftKey(localKey||"");setTitle(autoTitle||title);setCaption(autoCaption||caption);setContentKind("lesson");setMessage("Branded recording and automatic caption are ready. Review them, then upload.");}} /></div>:null}</div>:null}
       {selected&&!canEdit&&!selected.is_published?null:<div className="grid gap-3 lg:grid-cols-[minmax(0,1.6fr)_minmax(280px,1fr)]">
       <div className="space-y-3">
@@ -1318,7 +1317,7 @@ function LessonUnitsPanel({topicId,topicTitle,parentTopicTitle,selectedLevel,can
           }catch(e){setError(e instanceof Error?e.message:"The lesson sequence could not be prepared.");}})()}>Play lessons in order</Btn>:null}
           {selectedId&&me?<Btn tone="ghost" onClick={()=>void (async()=>{try{const {data:auth}=await supabase!.auth.getUser();if(!auth.user)throw new Error("Please sign in again.");const {error}=await supabase!.from("mc_lesson_video_favourites").upsert({user_id:auth.user.id,youtube_video_id:selectedId,title:selected.title,content_type:selected.content_kind||"lesson",source_url:"https://www.youtube.com/watch?v="+selectedId,topic_id:topicId,subtopic_title:topicTitle},{onConflict:"user_id,youtube_video_id"});if(error)throw error;setMessage("Added to your Favourites.");}catch(e){setError(e instanceof Error?e.message:"Could not save this favourite.");}})()}>♡ Add to Favourites</Btn>:null}
         </div>
-        {selected.caption?<div className="rounded-xl border border-line bg-card p-3"><p className="text-[10px] font-bold uppercase tracking-wide text-muted">{selected.content_kind==="classwork"?"Classwork caption":"Lesson caption"}</p><p className="mt-1 whitespace-pre-wrap text-sm">{selected.caption}</p></div>:null}
+        {me?.role!=="student"&&selected.caption?<div className="rounded-xl border border-line bg-card p-3"><p className="text-[10px] font-bold uppercase tracking-wide text-muted">{selected.content_kind==="classwork"?"Classwork caption":"Lesson caption"}</p><p className="mt-1 whitespace-pre-wrap text-sm">{selected.caption}</p></div>:null}
         {me?.role!=="student"&&audioPosition==="after"&&selected.audio_path&&audioUrl?<div className="rounded-xl border border-line bg-card p-3"><p className="mb-2 text-sm font-semibold">Audio attachment</p><audio controls preload="metadata" className="w-full" src={audioUrl}/></div>:null}
         {me?.role!=="student"&&selected.audio_path&&!audioUrl?<p className="text-xs text-muted">Loading secure audio attachment…</p>:null}
         {audio?<p className="rounded-lg bg-mist p-2 text-xs text-clinic">New voice note / audio attachment ready to save with this lesson.</p>:null}
