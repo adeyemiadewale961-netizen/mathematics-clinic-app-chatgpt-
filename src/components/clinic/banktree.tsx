@@ -863,6 +863,8 @@ function LessonUnitsPanel({topicId,topicTitle,parentTopicTitle,selectedLevel,can
   const [waveform,setWaveform]=useState<number[]>(Array(36).fill(3));
   const [audioPosition,setAudioPosition]=useState<"before"|"after">("after");
   const playerFrame=useRef<HTMLDivElement|null>(null);
+  const lessonPlayerMount=useRef<HTMLDivElement|null>(null);
+  const lessonYoutubePlayer=useRef<any>(null);
   const [kind,setKind]=useState<"introduction"|"lesson">("introduction");
   const [number,setNumber]=useState("1");
   const [title,setTitle]=useState("Introduction");
@@ -989,7 +991,13 @@ function LessonUnitsPanel({topicId,topicTitle,parentTopicTitle,selectedLevel,can
     const timer=window.setInterval(()=>void refresh(),10000);
     return()=>{active=false;window.clearInterval(timer);};
   },[uploadJobId,load]);
+  const enterStudentLandscape=()=>{
+    if(me?.role!=="student")return;
+    const orientation=(screen as any).orientation;
+    void (async()=>{try{if(!document.fullscreenElement)await document.documentElement.requestFullscreen?.();await orientation?.lock?.("landscape");}catch{/* Browser may not support automatic orientation locking. */}})();
+  };
   const edit=(unit:LessonUnit)=>{
+    if(me?.role==="student")enterStudentLandscape();
     setSelected(unit);setKind(unit.unit_type);setNumber(String(unit.lesson_number||1));setTitle(unit.title);
     setYoutube(unit.youtube_video_id||"");setVideo(unit.video_url||"");setClassworkTitle(unit.classwork_title||"Try This");setClasswork(unit.classwork_content||"");
     setAudio(null);
@@ -1205,8 +1213,15 @@ function LessonUnitsPanel({topicId,topicTitle,parentTopicTitle,selectedLevel,can
   const toggleFullscreen=async()=>{
     const node=playerFrame.current;
     if(!node)return;
-    try{if(document.fullscreenElement)await document.exitFullscreen();else await node.requestFullscreen();}catch{setError("Full-screen mode is not available in this browser.");}
+    try{if(document.fullscreenElement)await document.exitFullscreen();else{await node.requestFullscreen();if(me?.role==="student")await (screen as any).orientation?.lock?.("landscape");}}catch{setError("Full-screen mode is not available in this browser.");}
   };
+  useEffect(()=>{
+    if(me?.role!=="student"||!selectedId||selected?.video_url||!lessonPlayerMount.current)return;
+    let active=true;let player:any=null;
+    const create=()=>{const YT=(window as any).YT;if(!active||!YT?.Player||!lessonPlayerMount.current)return;player=new YT.Player(lessonPlayerMount.current,{videoId:selectedId,playerVars:{autoplay:1,controls:1,fs:1,rel:0,playsinline:0,enablejsapi:1,origin:window.location.origin},events:{onReady:(event:any)=>{if(active)event.target.playVideo();},onStateChange:(event:any)=>{if(event.data===YT.PlayerState.ENDED){void(async()=>{try{await(screen as any).orientation?.lock?.("portrait");}catch{/* Keep the device's natural orientation. */}if(!active)return;event.target.seekTo(0,true);event.target.playVideo();})();}}}});lessonYoutubePlayer.current=player;};
+    const YT=(window as any).YT;if(YT?.Player)create();else{const prior=(window as any).onYouTubeIframeAPIReady;(window as any).onYouTubeIframeAPIReady=()=>{prior?.();create();};if(!document.querySelector('script[src="https://www.youtube.com/iframe_api"]')){const script=document.createElement("script");script.src="https://www.youtube.com/iframe_api";script.async=true;document.head.appendChild(script);}}
+    return()=>{active=false;lessonYoutubePlayer.current=null;try{player?.destroy?.();}catch{/* Player may not have finished initialising. */}};
+  },[me?.role,selectedId,selected?.video_url]);
   const selectedId=selected?.youtube_video_id||embedId(youtube);
   return <section
     className="mt-4 space-y-3 rounded-xl border border-clinic border-t-4 border-t-black p-3"
@@ -1235,11 +1250,15 @@ function LessonUnitsPanel({topicId,topicTitle,parentTopicTitle,selectedLevel,can
       {selected&&!canEdit&&!selected.is_published?null:<div className="grid gap-3 lg:grid-cols-[minmax(0,1.6fr)_minmax(280px,1fr)]">
       <div className="space-y-3">
         {canEdit&&selected.source_video_path&&sourceVideoUrl?<LessonVideoPostEditor sourceUrl={sourceVideoUrl} onRenderedFile={file=>{setVideoFile(file);setMessage("Edited video copy is ready. Schedule it to replace the current YouTube lesson when the upload completes.");}}/>:null}
-        {audioPosition==="before"&&selected.audio_path&&audioUrl?<div className="rounded-xl border border-line bg-card p-3"><p className="mb-2 text-sm font-semibold">Audio attachment</p><audio controls preload="auto" autoPlay={me?.role==="student"&&(audioPosition==="before"||(!selectedId&&!selected.video_url))} className="w-full" src={audioUrl}/></div>:null}
-        {(selected.classwork_content||selected.classwork_title)?<div className="rounded-xl border border-clinic/30 bg-card p-4"><p className="text-[10px] font-bold uppercase tracking-wide text-muted">Lesson content · read before watching</p><h5 className="mt-1 font-bold">{selected.classwork_title||"Lesson content"}</h5><p className="mt-2 whitespace-pre-wrap text-sm">{selected.classwork_content}</p></div>:null}
-        <div ref={playerFrame} className="overflow-hidden rounded-xl border-2 border-clinic bg-black">
-          {selectedId?<iframe className="aspect-video max-h-[46vh] w-full" title={selected.title} src={"https://www.youtube-nocookie.com/embed/"+selectedId+"?rel=0&playsinline=1&modestbranding=1"+(me?.role==="student"&&audioPosition!=="before"?"&autoplay=1&mute=0":"")} sandbox="allow-scripts allow-same-origin allow-presentation" allow="autoplay; accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowFullScreen/>:selected.video_url?<video className="aspect-video max-h-[46vh] w-full bg-black" controls playsInline autoPlay={me?.role==="student"&&audioPosition!=="before"} src={selected.video_url}/>:<div className="flex aspect-video max-h-[46vh] items-center justify-center text-sm text-white">Video will appear here when added.</div>}
-        </div>
+        {me?.role==="student"?<div ref={playerFrame} className="lesson-player-frame overflow-hidden rounded-xl border-2 border-clinic bg-black">
+          {selectedId?<div ref={lessonPlayerMount} className="aspect-video w-full bg-black"/>:selected.video_url?<video className="aspect-video w-full bg-black" controls autoPlay playsInline src={selected.video_url} onEnded={async event=>{try{await(screen as any).orientation?.lock?.("portrait");}catch{/* Keep natural orientation. */}event.currentTarget.currentTime=0;void event.currentTarget.play();}}/>:<div className="flex aspect-video items-center justify-center text-sm text-white">Video will appear here when added.</div>}
+        </div>:<>
+          {audioPosition==="before"&&selected.audio_path&&audioUrl?<div className="rounded-xl border border-line bg-card p-3"><p className="mb-2 text-sm font-semibold">Audio attachment</p><audio controls preload="auto" className="w-full" src={audioUrl}/></div>:null}
+          {(selected.classwork_content||selected.classwork_title)?<div className="rounded-xl border border-clinic/30 bg-card p-4"><p className="text-[10px] font-bold uppercase tracking-wide text-muted">Lesson content · read before watching</p><h5 className="mt-1 font-bold">{selected.classwork_title||"Lesson content"}</h5><p className="mt-2 whitespace-pre-wrap text-sm">{selected.classwork_content}</p></div>:null}
+          <div ref={playerFrame} className="overflow-hidden rounded-xl border-2 border-clinic bg-black">
+            {selectedId?<iframe className="aspect-video max-h-[46vh] w-full" title={selected.title} src={"https://www.youtube-nocookie.com/embed/"+selectedId+"?rel=0&playsinline=1&modestbranding=1"} sandbox="allow-scripts allow-same-origin allow-presentation" allow="autoplay; accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowFullScreen/>:selected.video_url?<video className="aspect-video max-h-[46vh] w-full bg-black" controls playsInline src={selected.video_url}/>:<div className="flex aspect-video max-h-[46vh] items-center justify-center text-sm text-white">Video will appear here when added.</div>}
+          </div>
+        </>}
         {canEdit?<div className="rounded-xl border border-line bg-card p-3 space-y-2">
           <p className="text-sm font-bold">Audio attachment for this lesson</p>
           <label className="block text-xs text-muted">Position<select className="mt-1 w-full rounded-lg border border-line bg-card p-2 text-sm" value={audioPosition} onChange={e=>setAudioPosition(e.target.value as "before"|"after")}><option value="before">Play before the video</option><option value="after">Play after the video</option></select></label>
@@ -1251,7 +1270,6 @@ function LessonUnitsPanel({topicId,topicTitle,parentTopicTitle,selectedLevel,can
           </div>:<div className="flex flex-wrap gap-2"><Btn tone="paper" onClick={()=>void startVoiceNote()}>Record audio explanation</Btn>{audio?<Btn tone="miss" onClick={()=>setAudio(null)}>Cancel audio</Btn>:null}</div>}
           {audio?<p className="text-xs text-clinic">{audio.name} · ready to save with this lesson</p>:selected.audio_path?<p className="text-xs text-muted">An audio attachment is already saved to this lesson.</p>:<p className="text-xs text-muted">Attach an audio file or record an explanation. Mark keeps the recording; Cancel discards it.</p>}
         </div>:null}
-        {!canEdit?<PhoneLiveViewer/>:null}
         {canEdit?<div className="rounded-xl border-2 border-clinic bg-card p-3">
           <button type="button" onClick={()=>setShowAddMediaChoices(v=>!v)} className="flex min-h-16 w-full items-center justify-center gap-3 rounded-xl bg-clinic px-4 py-3 text-lg font-extrabold text-white shadow-lg">
             <span className="text-4xl leading-none">＋</span><span>{showAddMediaChoices?"Close video options":"Add video / lesson content"}</span>
@@ -1265,7 +1283,13 @@ function LessonUnitsPanel({topicId,topicTitle,parentTopicTitle,selectedLevel,can
           </div>:null}
           {showObsLive?<div className="mt-3"><LessonYoutubeLiveSession lessonUnitId={selected.id.startsWith("virtual:")?"":selected.id} targetKind="lesson" initialMode="obs" title={selected.title+" · "+topicTitle} caption={caption||("Mathematics Clinic · "+parentTopicTitle+" · "+topicTitle+" · "+selected.title)}/>{selected.id.startsWith("virtual:")?<p className="mt-2 text-xs text-miss">Save this lesson first to create its permanent lesson record. Then reopen OBS so the broadcast is locked to this exact unit.</p>:null}</div>:null}
         </div>:null}
-        <div className="flex flex-wrap gap-2">
+        {me?.role==="student"?<>
+          {audioPosition==="before"&&selected.audio_path&&audioUrl?<div className="rounded-xl border border-line bg-card p-3"><p className="mb-2 text-sm font-semibold">Audio attachment</p><audio controls preload="metadata" className="w-full" src={audioUrl}/></div>:null}
+          {audioPosition==="after"&&selected.audio_path&&audioUrl?<div className="rounded-xl border border-line bg-card p-3"><p className="mb-2 text-sm font-semibold">Audio attachment</p><audio controls preload="metadata" className="w-full" src={audioUrl}/></div>:null}
+          {selected.audio_path&&!audioUrl?<p className="text-xs text-muted">Loading audio attachment…</p>:null}
+          {(selected.classwork_content||selected.classwork_title)?<div className="rounded-xl border border-clinic/30 bg-card p-4"><h5 className="font-bold">{selected.classwork_title||"Classwork"}</h5><p className="mt-2 whitespace-pre-wrap text-sm">{selected.classwork_content}</p></div>:null}
+          <button type="button" className="w-full min-h-14 rounded-xl bg-clinic px-4 py-3 text-lg font-black uppercase tracking-wide text-white shadow-lg" onClick={()=>void toggleFullscreen()}>⛶ FULL SCREEN</button>
+        </>:<div className="flex flex-wrap gap-2">
           <Btn tone="ghost" onClick={()=>void toggleFullscreen()}>Full screen</Btn>
           <Btn tone="ghost" onClick={()=>void shareLesson()}>Share lesson</Btn>
           {selectedId?<Btn onClick={()=>void (async()=>{try{
@@ -1298,12 +1322,13 @@ function LessonUnitsPanel({topicId,topicTitle,parentTopicTitle,selectedLevel,can
         {audioPosition==="after"&&selected.audio_path&&audioUrl?<div className="rounded-xl border border-line bg-card p-3"><p className="mb-2 text-sm font-semibold">Audio attachment</p><audio controls preload="metadata" className="w-full" src={audioUrl}/></div>:null}
         {selected.audio_path&&!audioUrl?<p className="text-xs text-muted">Loading secure audio attachment…</p>:null}
         {audio?<p className="rounded-lg bg-mist p-2 text-xs text-clinic">New voice note / audio attachment ready to save with this lesson.</p>:null}
+      </>}
       </div>
-      <div className="flex flex-col items-end gap-3">
+      {canEdit?<div className="flex flex-col items-end gap-3">
         <div className="w-full rounded-xl border border-line p-3">
           <LessonQuestionBankLinks lessonUnitId={selected.id.startsWith("virtual:")?"":selected.id} topicTitle={topicTitle} canEdit={canEdit} canUnlockSolutions={canUnlockSolutions}/>
         </div>
-      </div>
+      </div>:null}
     </div>}</div>}
     {canEdit?<details className="rounded-lg border border-line p-3" open={showLessonEditor||!selected||!selected.id||selected.id.startsWith("virtual:")} onToggle={event=>{if(!(event.currentTarget as HTMLDetailsElement).open)setShowLessonEditor(false);}}>
       <summary className="cursor-pointer text-sm font-semibold">{selected?.id?"Edit selected lesson":"Create / edit lesson content"}</summary>
