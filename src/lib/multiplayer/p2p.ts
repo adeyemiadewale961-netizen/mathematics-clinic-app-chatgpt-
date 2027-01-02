@@ -85,17 +85,42 @@ const MAX_RECOVERY_ATTEMPTS = 3;
 const SIGNAL_RETRY_DELAYS_MS = [250, 750];
 
 export function defaultIceServers(): RTCIceServer[] {
-  const urls = (import.meta.env.VITE_STUN_URLS as string | undefined)
-    ?.split(",")
-    .map((u) => u.trim())
-    .filter(Boolean);
-  // Two independent providers: ICE queries all of them in parallel during
-  // gathering, so either one being unreachable costs nothing.
-  return [
-    {
-      urls: urls?.length ? urls : ["stun:stun.l.google.com:19302", "stun:stun.cloudflare.com:3478"],
-    },
-  ];
+  const env = import.meta.env as Record<string, string | undefined>;
+  const stunUrls = env.VITE_STUN_URLS
+    ?.split(",").map((url) => url.trim()).filter(Boolean);
+  const turnUrls = env.VITE_TURN_URLS
+    ?.split(",").map((url) => url.trim()).filter(Boolean);
+
+  // STUN discovers direct network paths; TURN relays media when carrier NAT,
+  // symmetric NAT, or firewall rules prevent a direct peer-to-peer path.
+  const servers: RTCIceServer[] = [{
+    urls: stunUrls?.length
+      ? stunUrls
+      : ["stun:stun.l.google.com:19302", "stun:stun.cloudflare.com:3478"],
+  }];
+
+  if (turnUrls?.length && env.VITE_TURN_USERNAME && env.VITE_TURN_CREDENTIAL) {
+    servers.push({
+      urls: turnUrls,
+      username: env.VITE_TURN_USERNAME,
+      credential: env.VITE_TURN_CREDENTIAL,
+    });
+  } else {
+    // Temporary public relay for end-to-end connectivity testing. Replace
+    // with a Clinic-owned TURN service and private build-time credentials
+    // before relying on this for production traffic.
+    servers.push({
+      urls: [
+        "turn:openrelay.metered.ca:80",
+        "turn:openrelay.metered.ca:443",
+        "turn:openrelay.metered.ca:443?transport=tcp",
+      ],
+      username: "openrelayproject",
+      credential: "openrelayproject",
+    });
+  }
+
+  return servers;
 }
 
 export class P2PRoom {
