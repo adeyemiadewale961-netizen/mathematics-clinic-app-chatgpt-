@@ -43,7 +43,6 @@ function VoiceBackupControls({ voicePath }: { voicePath: string | null | undefin
   const [email, setEmail] = useState("");
   const [verified, setVerified] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [clearingHistory, setClearingHistory] = useState(false);
   const [message, setMessage] = useState("");
   const refresh = useCallback(async () => {
     if (!voicePath || !supabase) return;
@@ -624,6 +623,7 @@ export function CounselorScreen() {
   const [showCallDirectory, setShowCallDirectory] = useState(false);
   const [callWaitingVideo, setCallWaitingVideo] = useState<{id:string;title:string;youtube_video_id:string} | null>(null);
   const [busy, setBusy] = useState(false);
+  const [clearingHistory, setClearingHistory] = useState(false);
   const [silenced, setSilenced] = useState(false);
   const ringAudio = useRef<HTMLAudioElement | null>(null);
   const [error, setError] = useState("");
