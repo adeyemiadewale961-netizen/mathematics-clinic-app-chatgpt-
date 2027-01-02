@@ -839,6 +839,9 @@ type LessonUnit = {
   title: string; youtube_video_id: string | null; video_url: string | null; audio_path: string | null;
   classwork_title: string; classwork_content: string; sort_order: number; is_published: boolean; audio_position?: "before"|"after";
   caption?: string | null; audience_roles?: string[] | null; academic_levels?: number[] | null; content_kind?: "lesson" | "classwork"; thumbnail_path?: string | null; source_video_path?: string | null;
+  youtube_start_seconds?: number | null; youtube_end_seconds?: number | null;
+  intro_youtube_video_id?: string | null; intro_duration_seconds?: number | null;
+  outro_youtube_video_id?: string | null; outro_duration_seconds?: number | null;
 };
 function LessonUnitsPanel({topicId,topicTitle,parentTopicTitle,selectedLevel,canEdit,canUnlockSolutions}:{topicId:string;topicTitle:string;parentTopicTitle:string;selectedLevel:number;canEdit:boolean;canUnlockSolutions:boolean}) {
   const push=useClinic(s=>s.push);
@@ -875,6 +878,15 @@ function LessonUnitsPanel({topicId,topicTitle,parentTopicTitle,selectedLevel,can
   const playerFrame=useRef<HTMLDivElement|null>(null);
   const lessonPlayerMount=useRef<HTMLDivElement|null>(null);
   const lessonYoutubePlayer=useRef<any>(null);
+  const [playerCurrentSeconds,setPlayerCurrentSeconds]=useState(0);
+  const [playerDuration,setPlayerDuration]=useState(0);
+  const [startSeconds,setStartSeconds]=useState(0);
+  const [endSeconds,setEndSeconds]=useState(0);
+  const [introYoutubeId,setIntroYoutubeId]=useState("");
+  const [introDurationSeconds,setIntroDurationSeconds]=useState(5);
+  const [outroYoutubeId,setOutroYoutubeId]=useState("");
+  const [outroDurationSeconds,setOutroDurationSeconds]=useState(5);
+  const [lessonFinished,setLessonFinished]=useState(false);
   const [kind,setKind]=useState<"introduction"|"lesson">("introduction");
   const [number,setNumber]=useState("1");
   const [title,setTitle]=useState("Introduction");
@@ -1010,6 +1022,10 @@ function LessonUnitsPanel({topicId,topicTitle,parentTopicTitle,selectedLevel,can
     if(me?.role==="student")enterStudentLandscape();
     setSelected(unit);setKind(unit.unit_type);setNumber(String(unit.lesson_number||1));setTitle(unit.title);
     setYoutube(unit.youtube_video_id||"");setVideo(unit.video_url||"");setClassworkTitle(unit.classwork_title||"Try This");setClasswork(unit.classwork_content||"");
+    setStartSeconds(Math.max(0,Number(unit.youtube_start_seconds)||0));setEndSeconds(Math.max(0,Number(unit.youtube_end_seconds)||0));
+    setIntroYoutubeId(unit.intro_youtube_video_id||"");setIntroDurationSeconds(Math.max(1,Number(unit.intro_duration_seconds)||5));
+    setOutroYoutubeId(unit.outro_youtube_video_id||"");setOutroDurationSeconds(Math.max(1,Number(unit.outro_duration_seconds)||5));
+    setLessonFinished(false);setPlayerCurrentSeconds(0);setPlayerDuration(0);
     setAudio(null);
     setVideoFile(null);
     setThumbnailFile(null);
@@ -1034,6 +1050,7 @@ function LessonUnitsPanel({topicId,topicTitle,parentTopicTitle,selectedLevel,can
   const reset=()=>{
     setSelected(null);setKind("lesson");setNumber(String(Math.max(0,...units.map(x=>x.lesson_number||0))+1));
     setTitle("Lesson "+(Math.max(0,...units.map(x=>x.lesson_number||0))+1));setYoutube("");setVideo("");
+    setStartSeconds(0);setEndSeconds(0);setIntroYoutubeId("");setIntroDurationSeconds(5);setOutroYoutubeId("");setOutroDurationSeconds(5);setLessonFinished(false);
     setClassworkTitle("Try This");setClasswork("");setAudio(null);setVideoFile(null);setThumbnailFile(null);setCaption("");setAudienceRoles(["student","parent","teacher"]);setAcademicLevels([1,2,3]);setContentKind("lesson");setAudioPosition("after");
   };
   const save=async()=>{
@@ -1067,7 +1084,10 @@ function LessonUnitsPanel({topicId,topicTitle,parentTopicTitle,selectedLevel,can
           if(thumbError)throw thumbError;if(thumbResult?.error)throw new Error(String(thumbResult.error));
         }
       }
-      const payload={topic_id:topicId,unit_type:unitType,lesson_number:lessonNo,title:title.trim()||(unitType==="introduction"?"Introduction":"Lesson "+lessonNo),youtube_video_id:youtubeId||null,video_url:video.trim()||null,audio_path:audioPath,thumbnail_path:thumbnailPath,audio_position:audioPosition,classwork_title:classworkTitle.trim()||"Try This",classwork_content:classwork,caption:caption.trim(),audience_roles:audienceRoles,academic_levels:academicLevels,content_kind:contentKind,sort_order:unitType==="introduction"?0:(lessonNo||1)*100,created_by:auth.user.id};
+      const payload={topic_id:topicId,unit_type:unitType,lesson_number:lessonNo,title:title.trim()||(unitType==="introduction"?"Introduction":"Lesson "+lessonNo),youtube_video_id:youtubeId||null,video_url:video.trim()||null,audio_path:audioPath,thumbnail_path:thumbnailPath,audio_position:audioPosition,classwork_title:classworkTitle.trim()||"Try This",classwork_content:classwork,caption:caption.trim(),audience_roles:audienceRoles,academic_levels:academicLevels,content_kind:contentKind,sort_order:unitType==="introduction"?0:(lessonNo||1)*100,created_by:auth.user.id,
+        youtube_start_seconds:Math.max(0,Math.floor(Number(startSeconds)||0)),youtube_end_seconds:Number(endSeconds)>0?Math.floor(Number(endSeconds)):null,
+        intro_youtube_video_id:embedId(introYoutubeId)||null,intro_duration_seconds:Math.max(1,Math.floor(Number(introDurationSeconds)||5)),
+        outro_youtube_video_id:embedId(outroYoutubeId)||null,outro_duration_seconds:Math.max(1,Math.floor(Number(outroDurationSeconds)||5))};
       const existingId=selected?.id&&!selected.id.startsWith("virtual:")?selected.id:null;
       const result=existingId
         ? await supabase.from("mc_lesson_units").update(payload).eq("id",existingId).select("*").single()
@@ -1225,14 +1245,70 @@ function LessonUnitsPanel({topicId,topicTitle,parentTopicTitle,selectedLevel,can
     if(!node)return;
     try{if(document.fullscreenElement)await document.exitFullscreen();else{await node.requestFullscreen();if(me?.role==="student")await (screen as any).orientation?.lock?.("landscape");}}catch{setError("Full-screen mode is not available in this browser.");}
   };
-  useEffect(()=>{
-    if(me?.role!=="student"||!selectedId||selected?.video_url||!lessonPlayerMount.current)return;
-    let active=true;let player:any=null;
-    const create=()=>{const YT=(window as any).YT;if(!active||!YT?.Player||!lessonPlayerMount.current)return;player=new YT.Player(lessonPlayerMount.current,{videoId:selectedId,playerVars:{autoplay:1,controls:1,fs:1,rel:0,playsinline:0,enablejsapi:1,origin:window.location.origin},events:{onReady:(event:any)=>{if(active)event.target.playVideo();},onStateChange:(event:any)=>{if(event.data===YT.PlayerState.ENDED){void(async()=>{try{await(screen as any).orientation?.lock?.("portrait");}catch{/* Keep the device's natural orientation. */}if(!active)return;event.target.seekTo(0,true);event.target.playVideo();})();}}}});lessonYoutubePlayer.current=player;};
-    const YT=(window as any).YT;if(YT?.Player)create();else{const prior=(window as any).onYouTubeIframeAPIReady;(window as any).onYouTubeIframeAPIReady=()=>{prior?.();create();};if(!document.querySelector('script[src="https://www.youtube.com/iframe_api"]')){const script=document.createElement("script");script.src="https://www.youtube.com/iframe_api";script.async=true;document.head.appendChild(script);}}
-    return()=>{active=false;lessonYoutubePlayer.current=null;try{player?.destroy?.();}catch{/* Player may not have finished initialising. */}};
-  },[me?.role,selected?.youtube_video_id,youtube,selected?.video_url]);
   const selectedId=selected?.youtube_video_id||embedId(youtube);
+  useEffect(()=>{
+    if(!selectedId||selected?.video_url||!lessonPlayerMount.current)return;
+    let active=true;let player:any=null;let clock:number|null=null;
+    const isStudent=me?.role==="student";
+    const introId=isStudent?embedId(selected?.intro_youtube_video_id||""):"";
+    const outroId=isStudent?embedId(selected?.outro_youtube_video_id||""):"";
+    const start=Math.max(0,Math.floor(Number(selected?.youtube_start_seconds)||0));
+    const end=Math.max(0,Math.floor(Number(selected?.youtube_end_seconds)||0));
+    const introEnd=Math.max(1,Math.floor(Number(selected?.intro_duration_seconds)||5));
+    const outroEnd=Math.max(1,Math.floor(Number(selected?.outro_duration_seconds)||5));
+    let phase:"intro"|"main"|"outro"=introId?"intro":"main";
+    setLessonFinished(false);setPlayerCurrentSeconds(start);setPlayerDuration(0);
+    const playSegment=(videoId:string,startSeconds:number,endSeconds:number)=>{
+      if(!player)return;
+      player.loadVideoById({videoId,startSeconds,endSeconds:endSeconds>startSeconds?endSeconds:undefined});
+    };
+    const finish=async()=>{
+      setLessonFinished(true);
+      try{await(screen as any).orientation?.lock?.("portrait");}catch{/* Keep the device's natural orientation. */}
+    };
+    const create=()=>{
+      const YT=(window as any).YT;
+      if(!active||!YT?.Player||!lessonPlayerMount.current)return;
+      const initialId=introId||selectedId;
+      const initialStart=introId?0:start;
+      const initialEnd=introId?introEnd:end;
+      player=new YT.Player(lessonPlayerMount.current,{
+        videoId:initialId,
+        playerVars:{autoplay:isStudent?1:0, ...(initialStart>0?{start:initialStart}:{}), ...(initialEnd>initialStart?{end:initialEnd}:{}), controls:1,fs:1,rel:0,playsinline:isStudent?0:1,enablejsapi:1,origin:window.location.origin},
+        events:{
+          onReady:(event:any)=>{
+            if(!active)return;
+            if(!isStudent&&start>0)event.target.seekTo(start,true);
+            if(isStudent)event.target.playVideo();
+          },
+          onStateChange:(event:any)=>{
+            if(event.data===YT.PlayerState.PLAYING){
+              if(clock!==null)window.clearInterval(clock);
+              clock=window.setInterval(()=>{if(!active||!player)return;setPlayerCurrentSeconds(Math.floor(player.getCurrentTime()||0));setPlayerDuration(Math.floor(player.getDuration()||0));},500);
+            }else if(clock!==null){window.clearInterval(clock);clock=null;}
+            if(event.data!==YT.PlayerState.ENDED||!isStudent||!active)return;
+            if(phase==="intro"){
+              phase="main";playSegment(selectedId,start,end);
+            }else if(phase==="main"&&outroId){
+              phase="outro";playSegment(outroId,0,outroEnd);
+            }else{
+              void finish();
+            }
+          }
+        }
+      });
+      lessonYoutubePlayer.current=player;
+    };
+    const YT=(window as any).YT;
+    if(YT?.Player)create();
+    else{
+      const prior=(window as any).onYouTubeIframeAPIReady;
+      (window as any).onYouTubeIframeAPIReady=()=>{prior?.();create();};
+      if(!document.querySelector('script[src="https://www.youtube.com/iframe_api"]')){const script=document.createElement("script");script.src="https://www.youtube.com/iframe_api";script.async=true;document.head.appendChild(script);}
+    }
+    return()=>{active=false;if(clock!==null)window.clearInterval(clock);lessonYoutubePlayer.current=null;try{player?.destroy?.();}catch{/* Player may not have finished initialising. */}};
+  },[me?.role,selected?.youtube_video_id,youtube,selected?.video_url,selected?.youtube_start_seconds,selected?.youtube_end_seconds,selected?.intro_youtube_video_id,selected?.outro_youtube_video_id,selected?.intro_duration_seconds,selected?.outro_duration_seconds]);
+
   return <section
     className="mt-4 space-y-3 rounded-xl border border-clinic border-t-4 border-t-black p-3"
     style={{touchAction:"pan-y"}}
@@ -1266,9 +1342,30 @@ function LessonUnitsPanel({topicId,topicTitle,parentTopicTitle,selectedLevel,can
           {audioPosition==="before"&&selected.audio_path&&audioUrl?<div className="rounded-xl border border-line bg-card p-3"><p className="mb-2 text-sm font-semibold">Audio attachment</p><audio controls preload="auto" className="w-full" src={audioUrl}/></div>:null}
           {(selected.classwork_content||selected.classwork_title)?<div className="rounded-xl border border-clinic/30 bg-card p-4"><p className="text-[10px] font-bold uppercase tracking-wide text-muted">Lesson content · read before watching</p><h5 className="mt-1 font-bold">{selected.classwork_title||"Lesson content"}</h5><p className="mt-2 whitespace-pre-wrap text-sm">{selected.classwork_content}</p></div>:null}
           <div ref={playerFrame} className="overflow-hidden rounded-xl border-2 border-clinic bg-black">
-            {selectedId?<iframe className="aspect-video max-h-[46vh] w-full" title={selected.title} src={"https://www.youtube-nocookie.com/embed/"+selectedId+"?rel=0&playsinline=1&modestbranding=1"} sandbox="allow-scripts allow-same-origin allow-presentation" allow="autoplay; accelerometer; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowFullScreen/>:selected.video_url?<video className="aspect-video max-h-[46vh] w-full bg-black" controls playsInline src={selected.video_url}/>:<div className="flex aspect-video max-h-[46vh] items-center justify-center text-sm text-white">Video will appear here when added.</div>}
+            {selectedId?<div ref={lessonPlayerMount} className="aspect-video max-h-[46vh] w-full bg-black"/>:selected.video_url?<video className="aspect-video max-h-[46vh] w-full bg-black" controls playsInline src={selected.video_url}/>:<div className="flex aspect-video max-h-[46vh] items-center justify-center text-sm text-white">Video will appear here when added.</div>}
           </div>
         </>}
+        {canEdit&&selectedId?<section className="rounded-xl border border-clinic/40 bg-card p-3 space-y-3">
+          <div><p className="text-sm font-bold">YouTube master video · segment settings</p><p className="mt-1 text-xs text-muted">Reuse the same long YouTube video in different lessons. Each lesson starts and ends at its own timestamp.</p><p className="mt-1 break-all text-xs text-clinic">Master video ID: {selectedId}</p></div>
+          <div className="grid grid-cols-2 gap-2">
+            <label className="text-xs font-semibold">Start time (seconds)<input className="mt-1 min-h-11 w-full rounded-lg border border-line bg-card px-2" type="number" min="0" step="1" value={startSeconds} onChange={e=>setStartSeconds(Math.max(0,Number(e.target.value)||0))}/></label>
+            <label className="text-xs font-semibold">End time (seconds, optional)<input className="mt-1 min-h-11 w-full rounded-lg border border-line bg-card px-2" type="number" min="0" step="1" value={endSeconds||""} onChange={e=>setEndSeconds(Math.max(0,Number(e.target.value)||0))} placeholder="End of video"/></label>
+          </div>
+          <div className="rounded-lg bg-mist p-2">
+            <p className="text-xs font-semibold">Drag to find the exact point in the preview</p>
+            <input className="mt-2 w-full accent-clinic" type="range" min="0" max={Math.max(1,playerDuration)} step="1" value={Math.min(playerCurrentSeconds,Math.max(1,playerDuration))} onChange={e=>{const seconds=Number(e.target.value);setPlayerCurrentSeconds(seconds);lessonYoutubePlayer.current?.seekTo?.(seconds,true);}} aria-label="Seek through master YouTube video"/>
+            <p className="text-xs tabular-nums text-muted">Preview: {playerCurrentSeconds}s / {playerDuration||"—"}s</p>
+            <div className="mt-2 flex flex-wrap gap-2"><Btn tone="ghost" onClick={()=>{setStartSeconds(playerCurrentSeconds);lessonYoutubePlayer.current?.seekTo?.(playerCurrentSeconds,true);}}>Use current position as start</Btn><Btn tone="ghost" onClick={()=>setEndSeconds(playerCurrentSeconds)}>Use current position as end</Btn><Btn onClick={()=>{lessonYoutubePlayer.current?.seekTo?.(startSeconds,true);lessonYoutubePlayer.current?.playVideo?.();}}>Preview from selected start</Btn></div>
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <label className="text-xs font-semibold">Intro YouTube Short URL / ID<input className="mt-1 min-h-11 w-full rounded-lg border border-line bg-card px-2" value={introYoutubeId} onChange={e=>setIntroYoutubeId(e.target.value)} placeholder="Add when your intro Short is ready"/></label>
+            <label className="text-xs font-semibold">Intro length (seconds)<input className="mt-1 min-h-11 w-full rounded-lg border border-line bg-card px-2" type="number" min="1" max="30" value={introDurationSeconds} onChange={e=>setIntroDurationSeconds(Math.min(30,Math.max(1,Number(e.target.value)||5)))}/></label>
+            <label className="text-xs font-semibold">Outro YouTube Short URL / ID<input className="mt-1 min-h-11 w-full rounded-lg border border-line bg-card px-2" value={outroYoutubeId} onChange={e=>setOutroYoutubeId(e.target.value)} placeholder="Add when your outro Short is ready"/></label>
+            <label className="text-xs font-semibold">Outro length (seconds)<input className="mt-1 min-h-11 w-full rounded-lg border border-line bg-card px-2" type="number" min="1" max="30" value={outroDurationSeconds} onChange={e=>setOutroDurationSeconds(Math.min(30,Math.max(1,Number(e.target.value)||5)))}/></label>
+          </div>
+          <p className="text-xs text-muted">The intro and outro are optional until you publish them. Save lesson changes to store these settings.</p>
+        </section>:null}
+        {me?.role==="student"&&lessonFinished?<Btn className="w-full" onClick={()=>{setLessonFinished(false);const intro=embedId(selected?.intro_youtube_video_id||"");const main=selectedId;const start=Math.max(0,Number(selected?.youtube_start_seconds)||0);const end=Math.max(0,Number(selected?.youtube_end_seconds)||0);if(intro){lessonYoutubePlayer.current?.loadVideoById?.({videoId:intro,startSeconds:0,endSeconds:Math.max(1,Number(selected?.intro_duration_seconds)||5)});}else{lessonYoutubePlayer.current?.loadVideoById?.({videoId:main,startSeconds:start,endSeconds:end>start?end:undefined});}}}>↻ Replay lesson</Btn>:null}
         {canEdit?<div className="rounded-xl border border-line bg-card p-3 space-y-2">
           <p className="text-sm font-bold">Audio attachment for this lesson</p>
           <label className="block text-xs text-muted">Position<select className="mt-1 w-full rounded-lg border border-line bg-card p-2 text-sm" value={audioPosition} onChange={e=>setAudioPosition(e.target.value as "before"|"after")}><option value="before">Play before the video</option><option value="after">Play after the video</option></select></label>
