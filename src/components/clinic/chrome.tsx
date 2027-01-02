@@ -641,7 +641,10 @@ export function Shell({ children }: { children: ReactNode }) {
                 </button>
                 <span className="whitespace-nowrap text-base font-extrabold tracking-tight">Mathematics Clinic</span>
               </div>
-              <div className="shrink-0">
+              <div className="flex shrink-0 items-center gap-2">
+                <button type="button" className="size-9 shrink-0 overflow-hidden rounded-full border border-white/40 bg-white/10" aria-label="Switch account" title="Switch account" onClick={() => setSwitcher(true)}>
+                  <img src={me?.photo || logo} alt="" className="size-9 object-cover" />
+                </button>
                 <ThemeSwitch />
               </div>
             </div>
@@ -661,9 +664,7 @@ export function Shell({ children }: { children: ReactNode }) {
                 <Bell className="size-5" />
                 {unreadNotificationCount > 0 ? <span className="absolute -right-1 -top-1 min-w-4 rounded-full bg-white px-1 text-center text-[9px] font-black leading-4 text-red-700">{unreadNotificationCount > 99 ? "99+" : unreadNotificationCount}</span> : null}
               </button>
-              <button type="button" className="size-9 shrink-0 overflow-hidden rounded-full border border-white/40 bg-white/10" aria-label="Switch account" title="Switch account" onClick={() => setSwitcher(true)}>
-                <img src={me?.photo || logo} alt="" className="size-9 object-cover" />
-              </button>
+
             </div>
             <div className="order-4 mt-2 flex items-center gap-1 overflow-x-auto whitespace-nowrap [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
               {backNeeded || tabFocused || (focusNavigation && activeTab !== "home" && atRoot) ? (
