@@ -140,7 +140,7 @@ export function DirectorLessonUnitStudio({topics}:{topics:Topic[]}){
   try{
    const saved=await uploadClinicChatVoice(pendingVoiceBlob);
    const asset=await registerLessonVoiceAsset(unit.id,saved.drive_file_id);
-   const block:Block={id:makeId(),kind:"voice",title:"Teacher voice note",position:voicePosition,drive_file_id:saved.drive_file_id,asset_id:asset.id,file_name:saved.file_name,duration_seconds:Math.max(1,Math.round(pendingVoiceBlob.size/16000))};
+   const block:Block={id:makeId(),kind:"voice",title:"Teacher voice note",position:voicePosition,drive_file_id:saved.drive_file_id,asset_id:asset.id,file_name:saved.file_name,duration_seconds:Math.max(1,Math.round((Date.now()-voiceStartedAtRef.current)/1000))};
    setUnit(current=>current?({...current,content_blocks:[...(current.content_blocks??[]),block]}):current);
    setUndoVoiceBlob(null);setPendingVoiceBlob(null);setNotice("Voice note attached. Save the lesson to keep it.");
   }catch(e){setError(e instanceof Error?e.message:"Voice note upload failed. Your recording is still available to retry.");}
