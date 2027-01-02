@@ -394,10 +394,10 @@ export function CallScreen({ id = "class", requestId, autoJoin = false, initialM
   useEffect(() => {
     // Count only time with a live peer connection. The server's answered_at
     // timestamp can precede ICE/media connectivity by many seconds.
-    if (!callConnected) return;
+    if (!online || !joined || !peers.some((peer) => peer.connectionState === "connected")) return;
     const timer = window.setInterval(() => setElapsed((value) => value + 1), 1000);
     return () => window.clearInterval(timer);
-  }, [callConnected]);
+  }, [online, joined, peers]);
 
   const leave = () => {
     stopRecording();
