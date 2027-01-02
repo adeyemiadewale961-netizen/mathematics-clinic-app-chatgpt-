@@ -18,7 +18,22 @@ type Grant={id:number;user_id:string;role:string;branch_id:string|null};
 type Staff={user_id:string;account:{full_name:string;email:string|null;phone:string|null;account_status:string;state:string|null}|null;grants:Grant[]};
 type Audit={id:number;action:string;target_type:string;target_id:string|null;details:Record<string,unknown>;created_at:string};
 type Competition={id:string;title:string;competition_tier:string;state_code:string|null;status:string;current_stage:number;scheduled_start:string|null;timezone:string};
-type Tab="overview"|"people"|"branches"|"staff"|"permissions"|"settings"|"finance"|"pro"|"payroll"|"competitions"|"lessons"|"questionBank"|"featureAccess"|"audit"|"ai"|"story"|"security"|"multiplication"|"holiday"|"tutorialSafety"|"videoSafety"|"teacherBroadcast";
+type CustomerDeskStats={
+ generatedAt:string;
+ storage:{totalFiles:number;totalBytes:number;buckets:Array<{bucketId:string;files:number;bytes:number}>};
+ callLogs:{records:number;estimatedBytes:number;sampledRecords:number;signalingRecords:number;roomMembers:number};
+ ringtone:{bucketId:string;files:number;bytes:number};
+ competition:{competitions:number;events:number;entries:number;scores:number;localAttempts:number;preparationResponses:number};
+ content:{lessonUnits:number;lessonVideos:number;questionBank:number;voiceAssets:number;notifications:number;videoClips:number};
+ accounts:{students:number;parents:number;teachers:number};
+};
+const formatResourceBytes=(bytes:number)=>{
+ if(!Number.isFinite(bytes)||bytes<=0)return "0 B";
+ const units=["B","KB","MB","GB","TB"];let value=bytes,index=0;
+ while(value>=1024&&index<units.length-1){value/=1024;index++;}
+ return `${value.toFixed(index===0?0:2)} ${units[index]}`;
+};
+type Tab="overview"|"customerDesk"|"people"|"branches"|"staff"|"permissions"|"settings"|"finance"|"pro"|"payroll"|"competitions"|"lessons"|"questionBank"|"featureAccess"|"audit"|"ai"|"story"|"security"|"multiplication"|"holiday"|"tutorialSafety"|"videoSafety"|"teacherBroadcast";
 type DirectoryAccount={clinic_id:string;role:"student"|"teacher"|"parent";full_name:string;photo_url:string|null;has_profile_photo:boolean;state:string|null;country:string|null};
 type AdminPermission={permission_key:string;department_key:string;display_name:string;description:string;sensitive:boolean;active:boolean};
 type AdminPermissionGrant={id:number;user_id:string;permission_key:string;granted_at:string;grant_note:string|null};
@@ -291,6 +306,7 @@ export function DirectorControlPanel(){
  const [financeDraft,setFinanceDraft]=useState<Record<string,string|boolean>>({}),[coinChargingEnabled,setCoinChargingEnabled]=useState(false),[lessonRewardsEnabled,setLessonRewardsEnabled]=useState(true),[lessonRewardRate,setLessonRewardRate]=useState("0");
  const [code,setCode]=useState(""),[name,setName]=useState(""),[target,setTarget]=useState(""),[role,setRole]=useState("admin"),[branchId,setBranchId]=useState(""),[names,setNames]=useState<Record<string,string>>({});
  const [permissionCatalog,setPermissionCatalog]=useState<AdminPermission[]>([]),[permissionGrants,setPermissionGrants]=useState<AdminPermissionGrant[]>([]),[permissionTarget,setPermissionTarget]=useState(""),[permissionKey,setPermissionKey]=useState(""),[permissionNote,setPermissionNote]=useState("");
+ const [customerDeskStats,setCustomerDeskStats]=useState<CustomerDeskStats|null>(null),[customerDeskLoading,setCustomerDeskLoading]=useState(false),[customerDeskError,setCustomerDeskError]=useState(""),[customerHistoryClearing,setCustomerHistoryClearing]=useState(false);
  const tabRef=useRef<Tab>(tab);
  useEffect(()=>{tabRef.current=tab;},[tab]);
  useEffect(()=>{
@@ -302,6 +318,32 @@ export function DirectorControlPanel(){
  },[]);
  const openTab=(next:Tab)=>{setTab(next);setVisitedTabs(previous=>new Set(previous).add(next));};
  const invoke=useCallback(async(action:string,extra:Record<string,unknown>={})=>{if(!supabase)throw new Error("Secure Director service unavailable.");const {data,error}=await supabase.functions.invoke("director-control",{body:{action,...extra}});if(error)throw new Error(error.message);if(data?.error)throw new Error(data.error);return data;},[]);
+ const loadCustomerDeskStats=useCallback(async()=>{
+  if(!supabase)throw new Error("Secure Director service unavailable.");
+  setCustomerDeskLoading(true);setCustomerDeskError("");
+  try{
+   const {data,error}=await supabase.functions.invoke("care-live",{body:{op:"resource_stats"}});
+   if(error)throw new Error(error.message);
+   if(data?.error)throw new Error(data.error);
+   setCustomerDeskStats(data as CustomerDeskStats);
+  }catch(cause){
+   const message=cause instanceof Error?cause.message:"Customer Desk statistics could not be loaded.";
+   setCustomerDeskError(message);throw cause;
+  }finally{setCustomerDeskLoading(false);}
+ },[]);
+ const clearAllCustomerCallLogs=async()=>{
+  if(customerHistoryClearing||!supabase)return;
+  if(!window.confirm("Clear call history from every student, parent and teacher account? This will not delete active calls or the underlying audit records."))return;
+  setCustomerHistoryClearing(true);setError("");setNotice("");
+  try{
+   const {data,error}=await supabase.functions.invoke("care-live",{body:{op:"clear_all_customer_history"}});
+   if(error)throw new Error(error.message);
+   if(data?.error)throw new Error(data.error);
+   setNotice(`Cleared ${Number(data?.clearedCalls??0)} call records from ${Number(data?.customersAffected??0)} customer histories.`);
+   await loadCustomerDeskStats();
+  }catch(cause){setError(cause instanceof Error?cause.message:"Customer call histories could not be cleared.");}
+  finally{setCustomerHistoryClearing(false);}
+ };
  const refresh=useCallback(async()=>{setLoading(true);setError("");try{const d=await invoke("overview");setBranches(d.branches||[]);setStaff(d.staff||[]);setSettings(d.settings||{});setAudit(d.audit||[]);const coin=d.finance?.coin_settings||{},practice=d.finance?.practice_settings||{},coinControls=d.finance?.coin_controls||{};setCoinChargingEnabled(Boolean(coinControls.charges_enabled));setLessonRewardsEnabled(Boolean(coinControls.lesson_watch_rewards_enabled));setLessonRewardRate(String(coinControls.lesson_watch_coins_per_hour??0));setCompetitions(d.competitions||[]);setFinanceDraft({points_required_per_conversion:String(coin.points_required_per_conversion??1000),coins_per_conversion:String(coin.coins_per_conversion??50),practice_enabled:Boolean(practice.enabled),practice_coin_cost:String(practice.coin_cost??4),practice_question_count:String(practice.question_count??10),practice_daily_limit:practice.daily_limit==null?"":String(practice.daily_limit)});}catch(e){setError(e instanceof Error?e.message:"Unable to load Director records.");}finally{setLoading(false);}},[invoke]);
  useEffect(()=>{void refresh();},[refresh]);
  useEffect(()=>{
@@ -313,12 +355,36 @@ export function DirectorControlPanel(){
   return()=>{active=false;};
  },[tab,invoke]);
  useEffect(()=>{if(tab!=="permissions"||loading)return;let cancelled=false;void invoke("admin_permissions").then(d=>{if(!cancelled){setPermissionCatalog(d.permissions||[]);setPermissionGrants(d.grants||[]);}}).catch(e=>{if(!cancelled)setError(e instanceof Error?e.message:"Unable to load department permissions.");});return()=>{cancelled=true;};},[tab,loading,invoke]);
+ useEffect(()=>{if(tab!=="customerDesk")return;let active=true;void loadCustomerDeskStats().catch(()=>undefined);return()=>{active=false;};},[tab,loadCustomerDeskStats]);
  const run=async(work:()=>Promise<unknown>,message:string)=>{setSaving(true);setError("");setNotice("");try{await work();setNotice(message);await refresh();}catch(e){setError(e instanceof Error?e.message:"Operation failed.");}finally{setSaving(false);}};
- const tabs: [Tab,string][] = ([["people","Students, parents & teachers"],["branches","Branches"],["staff","Staff & roles"],["permissions","Department permissions"],["settings","App controls"],["finance","Finance"],["pro","Free / Pro plan"],["payroll","Payroll"],["competitions","Competitions"],["lessons","Lessons"],["questionBank","Question Bank"],["featureAccess","Relationships & feature access"],["audit","Audit history"],["security","Security & recovery"],["ai","Director AI"],["story","Story Studio"],["multiplication","Multiplication table"],["holiday","Holiday"],["tutorialSafety","Tutorial safety reports"],["videoSafety","All video safety reports"],["teacherBroadcast","Teacher broadcast access"]] as [Tab,string][]).sort((a,b)=>a[1].localeCompare(b[1]));
+ const tabs: [Tab,string][] = ([["customerDesk","Customer Desk & Resources"],["people","Students, parents & teachers"],["branches","Branches"],["staff","Staff & roles"],["permissions","Department permissions"],["settings","App controls"],["finance","Finance"],["pro","Free / Pro plan"],["payroll","Payroll"],["competitions","Competitions"],["lessons","Lessons"],["questionBank","Question Bank"],["featureAccess","Relationships & feature access"],["audit","Audit history"],["security","Security & recovery"],["ai","Director AI"],["story","Story Studio"],["multiplication","Multiplication table"],["holiday","Holiday"],["tutorialSafety","Tutorial safety reports"],["videoSafety","All video safety reports"],["teacherBroadcast","Teacher broadcast access"]] as [Tab,string][]).sort((a,b)=>a[1].localeCompare(b[1]));
  return <div className="space-y-3">
-  <div className="flex items-start justify-between gap-2"><div>{tab==="overview"?<><h2 className="font-display text-2xl text-navy">Director Mathematics Clinic</h2><p className="text-xs text-muted">DMC · choose a department</p></>:<><Btn tone="ghost" onClick={()=>openTab("overview")}>← Director home</Btn><h2 className="mt-2 font-display text-2xl text-navy">{tabs.find(([id])=>id===tab)?.[1]||"Director room"}</h2></>}</div><Btn tone="ghost" onClick={()=>void refresh()} disabled={loading||saving}>Refresh</Btn></div>
+  <div className="flex items-start justify-between gap-2"><div>{tab==="overview"?<><h2 className="font-display text-2xl text-navy">Director Mathematics Clinic</h2><p className="text-xs text-muted">DMC · choose a department</p></>:<><Btn tone="ghost" onClick={()=>openTab("overview")}>← Director home</Btn><h2 className="mt-2 font-display text-2xl text-navy">{tabs.find(([id])=>id===tab)?.[1]||"Director room"}</h2></>}</div><Btn tone="ghost" onClick={()=>{if(tab==="customerDesk")void loadCustomerDeskStats().catch(()=>undefined);else void refresh();}} disabled={loading||saving||customerDeskLoading}>Refresh</Btn></div>
   {tab==="overview"?<div className="flex flex-col gap-2">{tabs.map(([id,label])=><button key={id} onClick={()=>openTab(id)} className="min-h-24 rounded-xl border border-line bg-card p-4 text-left text-sm font-semibold shadow-sm"><span className="block">{label}</span><span className="mt-2 block text-xs font-normal text-muted">Open {label.toLowerCase()} room →</span></button>)}</div>:null}
   {error?<p role="alert" className="rounded-xl bg-miss/10 p-3 text-sm text-miss">{error}</p>:null}{notice?<p role="status" className="rounded-xl border border-line p-3 text-sm">{notice}</p>:null}{loading?<p className="text-sm text-muted">Loading Director records…</p>:null}
+  {tab==="customerDesk"?<div className="space-y-3">
+   <Card>
+    <div className="flex items-center justify-between gap-2"><div><h3 className="font-semibold">Customer call-history management</h3><p className="mt-1 text-xs text-muted">Clear call histories from all student, parent and teacher accounts. Active calls and the underlying audit records are preserved.</p></div></div>
+    <Btn className="mt-3 w-full" tone="miss" disabled={customerHistoryClearing||customerDeskLoading} onClick={()=>void clearAllCustomerCallLogs()}>{customerHistoryClearing?"Clearing customer histories…":"Clear all customer call logs"}</Btn>
+   </Card>
+   {customerDeskError?<p role="alert" className="rounded-xl bg-miss/10 p-3 text-sm text-miss">{customerDeskError}</p>:null}
+   {customerDeskLoading&&!customerDeskStats?<p className="text-sm text-muted">Loading live resource statistics…</p>:null}
+   {customerDeskStats?<>
+    <div className="grid grid-cols-2 gap-2">
+     <Card><p className="text-xs text-muted">Storage used</p><p className="mt-1 text-xl font-bold tabular-nums">{formatResourceBytes(customerDeskStats.storage.totalBytes)}</p><p className="text-xs text-muted">{customerDeskStats.storage.totalFiles.toLocaleString()} files</p></Card>
+     <Card><p className="text-xs text-muted">Call logs</p><p className="mt-1 text-xl font-bold tabular-nums">{customerDeskStats.callLogs.records.toLocaleString()}</p><p className="text-xs text-muted">Estimated {formatResourceBytes(customerDeskStats.callLogs.estimatedBytes)}</p></Card>
+     <Card><p className="text-xs text-muted">Ringtone audio</p><p className="mt-1 text-xl font-bold tabular-nums">{formatResourceBytes(customerDeskStats.ringtone.bytes)}</p><p className="text-xs text-muted">{customerDeskStats.ringtone.files} audio files</p></Card>
+     <Card><p className="text-xs text-muted">Competition records</p><p className="mt-1 text-xl font-bold tabular-nums">{(customerDeskStats.competition.events+customerDeskStats.competition.entries+customerDeskStats.competition.scores+customerDeskStats.competition.localAttempts+customerDeskStats.competition.preparationResponses).toLocaleString()}</p><p className="text-xs text-muted">{customerDeskStats.competition.competitions} competitions</p></Card>
+    </div>
+    <Card><h3 className="font-semibold">Storage by backend bucket</h3><p className="mt-1 text-xs text-muted">File sizes are measured from the actual objects in Supabase Storage.</p>
+     <div className="mt-3 space-y-2">{customerDeskStats.storage.buckets.map(bucket=><div key={bucket.bucketId} className="rounded-lg border border-line p-3"><div className="flex items-center justify-between gap-2"><span className="break-all text-sm font-semibold">{bucket.bucketId}</span><span className="shrink-0 text-sm font-bold tabular-nums">{formatResourceBytes(bucket.bytes)}</span></div><p className="mt-1 text-xs text-muted">{bucket.files.toLocaleString()} files</p></div>)}</div>
+    </Card>
+    <Card><h3 className="font-semibold">Ringtone usage</h3><p className="mt-1 text-sm text-muted">{customerDeskStats.ringtone.files} ringtone files currently use {formatResourceBytes(customerDeskStats.ringtone.bytes)} in the backend.</p></Card>
+    <Card><h3 className="font-semibold">Competition statistics</h3><div className="mt-2 grid grid-cols-2 gap-3 text-sm">{[["Competitions",customerDeskStats.competition.competitions],["Events",customerDeskStats.competition.events],["Entries",customerDeskStats.competition.entries],["Scores",customerDeskStats.competition.scores],["Local attempts",customerDeskStats.competition.localAttempts],["Preparation responses",customerDeskStats.competition.preparationResponses]].map(([label,value])=><div key={label}><p className="text-xs text-muted">{label}</p><p className="font-semibold tabular-nums">{Number(value).toLocaleString()}</p></div>)}</div></Card>
+    <Card><h3 className="font-semibold">Other application records</h3><div className="mt-2 grid grid-cols-2 gap-3 text-sm">{[["Lesson units",customerDeskStats.content.lessonUnits],["Lesson videos",customerDeskStats.content.lessonVideos],["Question bank",customerDeskStats.content.questionBank],["Voice assets",customerDeskStats.content.voiceAssets],["Notifications",customerDeskStats.content.notifications],["Video clips",customerDeskStats.content.videoClips],["Students",customerDeskStats.accounts.students],["Parents",customerDeskStats.accounts.parents],["Teachers",customerDeskStats.accounts.teachers],["RTC signals",customerDeskStats.callLogs.signalingRecords],["RTC room members",customerDeskStats.callLogs.roomMembers]].map(([label,value])=><div key={label}><p className="text-xs text-muted">{label}</p><p className="font-semibold tabular-nums">{Number(value).toLocaleString()}</p></div>)}</div></Card>
+    <p className="text-[11px] text-muted">Call-log size is an estimate based on the stored call records; other storage sizes are read from file metadata. Last updated {new Date(customerDeskStats.generatedAt).toLocaleString()}.</p>
+   </>:null}
+  </div>:null}
   {!loading&&tab==="people"?<div className="space-y-3">
    <Card><h3 className="font-semibold">People directory</h3><p className="mt-1 text-xs text-muted">Registered students, parents and teachers. Pictures come from the saved Clinic profile-photo storage.</p>
     <div className="mt-3 grid grid-cols-3 gap-2">{(["student","parent","teacher"] as const).map(r=><Btn key={r} tone={directoryRole===r?"clinic":"paper"} onClick={()=>setDirectoryRole(r)}>{r==="student"?"Students":r==="parent"?"Parents":"Teachers"}</Btn>)}</div>
@@ -358,6 +424,7 @@ export function DirectorControlPanel(){
   {visitedTabs.has("holiday")?<div hidden={tab!=="holiday"}><HolidayManagement/></div>:null}
   {visitedTabs.has("story")?<div hidden={tab!=="story"}><StoryStudio/></div>:null}
   {!loading&&tab==="audit"?<Card><h3 className="font-semibold">Director audit history</h3>{audit.length?audit.map(a=><div key={a.id} className="mt-3 rounded-xl border border-line p-3"><b className="text-sm">{a.action.replaceAll("_"," ")}</b><p className="text-xs text-muted">{a.target_type} · {a.target_id||"Global"} · {new Date(a.created_at).toLocaleString()}</p><pre className="mt-1 whitespace-pre-wrap break-words text-[11px] text-muted">{JSON.stringify(a.details,null,2)}</pre></div>):<p className="mt-2 text-sm text-muted">No Director actions recorded yet.</p>}</Card>:null}
+  {visitedTabs.has("customerDesk")&&tab!=="customerDesk"?<div hidden><span/></div>:null}
   {saving?<p className="text-xs text-muted">Saving Director change…</p>:null}
  </div>;
 }
