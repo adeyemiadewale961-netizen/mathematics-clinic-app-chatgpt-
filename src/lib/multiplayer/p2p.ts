@@ -55,6 +55,8 @@ export interface P2PRoomOptions {
   /** Fires once, on the first successful signaling poll (registration). */
   onConnected?: () => void;
   onRemoteStream?: (peerId: string, stream: MediaStream) => void;
+  /** Surface signalling failures to the active call UI. */
+  onError?: (error: Error) => void;
 }
 
 interface PeerSlot {
@@ -135,6 +137,7 @@ export class P2PRoom {
   private closed = false;
   private everPolled = false;
   private lastPeersFingerprint = "";
+  private lastReportedError = "";
 
   constructor(opts: P2PRoomOptions) {
     this.opts = opts;
@@ -146,11 +149,7 @@ export class P2PRoom {
    * room: the loop and timers start regardless and the next poll retries.
    */
   async join(): Promise<void> {
-    try {
-      await this.pollOnce();
-    } catch {
-      // First poll can fail transiently; the scheduled loop below retries.
-    }
+    await this.pollOnce();
     if (this.closed) return;
     this.schedulePoll(this.anyPairConnecting() ? FAST_POLL_MS : IDLE_POLL_MS);
     this.pingTimer = setInterval(() => {
@@ -211,6 +210,13 @@ export class P2PRoom {
 
   // ── signaling loop ─────────────────────────────────────────────────────────
 
+  private reportError(cause: unknown): void {
+    const error = cause instanceof Error ? cause : new Error(String(cause));
+    if (error.message === this.lastReportedError) return;
+    this.lastReportedError = error.message;
+    this.opts.onError?.(error);
+  }
+
   private schedulePoll(delay: number): void {
     if (this.closed) return;
     if (this.pollTimer) clearTimeout(this.pollTimer);
@@ -258,8 +264,9 @@ export class P2PRoom {
     if (this.closed) return;
     try {
       await this.pollOnce();
-    } catch {
-      // Transient poll failures are expected (tab sleep, deploy roll); retry.
+      this.lastReportedError = "";
+    } catch (cause) {
+      this.reportError(cause);
     }
     this.schedulePoll(this.anyPairConnecting() ? FAST_POLL_MS : IDLE_POLL_MS);
   }
@@ -516,6 +523,7 @@ export class P2PRoom {
           // Delivery gave up; the pair converges on the next offer cycle (or
           // the watchdog rebuilds it). Logged once so failures are visible.
           console.warn(`[p2p] signal ${kind} to ${to} failed after retries`, err);
+          this.reportError(err);
           return;
         }
         await new Promise((r) => setTimeout(r, SIGNAL_RETRY_DELAYS_MS[attempt]));
