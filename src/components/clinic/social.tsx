@@ -630,8 +630,7 @@ export function CounselorScreen() {
   const [callWaitingVideo, setCallWaitingVideo] = useState<{id:string;title:string;youtube_video_id:string} | null>(null);
   const [busy, setBusy] = useState(false);
   const [silenced, setSilenced] = useState(false);
-  const [ringEnabled, setRingEnabled] = useState(false);
-  const ringAudio = useRef<AudioContext | null>(null);
+  const ringAudio = useRef<HTMLAudioElement | null>(null);
   const [error, setError] = useState("");
   const [requestMessage, setRequestMessage] = useState("");
   const [requestVoiceClip, setRequestVoiceClip] = useState<{data:string;seconds:number}|null>(null);
@@ -886,27 +885,39 @@ export function CounselorScreen() {
   const ringingCalls = incoming.filter((call) => call.status === "ringing");
   const answeredCalls = incoming.filter((call) => call.status === "answered");
   useEffect(() => {
-    if (!careStaff || !ringEnabled || silenced || ringingCalls.length === 0 || !ringAudio.current) return;
-    const context = ringAudio.current;
-    const ring = () => {
-      if (context.state !== "running") return;
-      const oscillator = context.createOscillator(); const gain = context.createGain();
-      oscillator.type = "sine"; oscillator.frequency.value = 740; gain.gain.value = 0.045;
-      oscillator.connect(gain); gain.connect(context.destination); oscillator.start(); oscillator.stop(context.currentTime + 0.32);
-      oscillator.onended = () => { oscillator.disconnect(); gain.disconnect(); };
+    const ringtone = new Audio("/audio/ttt/multiplication-a.mp3");
+    ringtone.preload = "auto";
+    ringtone.loop = true;
+    ringAudio.current = ringtone;
+    return () => {
+      ringtone.pause();
+      ringtone.currentTime = 0;
+      if (ringAudio.current === ringtone) ringAudio.current = null;
     };
-    ring(); const timer = window.setInterval(ring, 1100);
-    return () => window.clearInterval(timer);
-  }, [careStaff, ringEnabled, silenced, ringingCalls.length]);
+  }, []);
+  useEffect(() => {
+    const ringtone = ringAudio.current;
+    if (!ringtone) return;
+    if (activeCall?.status === "ringing" && !silenced) {
+      ringtone.loop = true;
+      void ringtone.play().catch(() => {
+        // Mobile browsers may block sound until the user has interacted with the app.
+      });
+    } else {
+      ringtone.pause();
+      ringtone.currentTime = 0;
+    }
+    return () => {
+      ringtone.pause();
+      ringtone.currentTime = 0;
+    };
+  }, [activeCall?.id, activeCall?.status, silenced]);
   return (
     <div className="space-y-4">
       {careStaff ? <>
         <div className="flex items-center justify-between gap-3"><h2 className="font-display text-3xl text-navy">Customer Care</h2><Btn tone="clinic" onClick={() => setShowCallDirectory((value) => !value)}><Phone className="mr-1 inline size-4"/>Call customer</Btn></div>
         <Card>
-          <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-semibold">Incoming calls</h3><div className="flex gap-2">
-            <Btn tone="ghost" onClick={() => { setRingEnabled(true); setSilenced(false); const AudioCtor = window.AudioContext; if (AudioCtor) { ringAudio.current ??= new AudioCtor(); void ringAudio.current.resume(); } }}>{ringEnabled ? "Ringing enabled" : "Enable ringtone"}</Btn>
-            <Btn tone="ghost" onClick={() => setSilenced((value) => !value)}>{silenced ? "Unmute alerts" : "Silence ringing"}</Btn>
-          </div></div>
+          <div className="flex flex-wrap items-center justify-between gap-2"><div><h3 className="font-semibold">Incoming calls</h3><p className="mt-1 text-xs text-muted">The same Mathematics Clinic ringtone plays automatically for incoming calls and caller ringback.</p></div><Btn tone="ghost" onClick={() => setSilenced((value) => !value)}>{silenced ? "Unmute ringtone" : "Silence ringtone"}</Btn></div>
           {ringingCalls.length === 0 ? <p className="mt-3 rounded-xl bg-mist p-3 text-sm text-muted">No incoming calls right now.</p> : ringingCalls.slice(0, 1).map((call) => <div key={call.id} className="mt-3 rounded-2xl border border-line p-4"><p className="font-semibold">Incoming call · {callContacts.find((contact) => contact.user_id === call.callerUserId)?.full_name || "Caller"}</p><p className="mt-1 text-xs text-muted">Ringing since {new Date(call.createdAt).toLocaleTimeString()}</p><div className="mt-3 flex items-center justify-around gap-4"><SwipeCallButton tone="reject" label="Reject call" disabled={busy} action={() => void act("decline", call.id)}/><SwipeCallButton tone="answer" label="Answer call" disabled={busy} action={() => void act("answer", call.id, "audio")}/></div></div>)}
           {answeredCalls.slice(0, 1).map((call) => <div key={call.id} className="mt-3 rounded-xl bg-mist p-3"><p className="text-sm font-semibold">Connected call · {callContacts.find((contact) => contact.user_id === call.callerUserId)?.full_name || "Caller"}</p><Btn className="mt-2" onClick={() => setActiveCall({ id: call.id, status: "answered", mediaMode: "audio" })}>Open call</Btn></div>)}
           <div className="mt-4 border-t border-line pt-3"><h3 className="font-semibold">Call history</h3>{callHistory.length===0 ? <p className="mt-2 text-sm text-muted">No previous calls yet.</p> : <div className="mt-2 max-h-[38vh] space-y-2 overflow-y-auto overscroll-contain pr-1">{callHistory.map((call)=>{const missed=!call.answeredAt&&call.status!=="ringing";const callerName=callContacts.find((contact)=>contact.user_id===call.callerUserId)?.full_name||"Caller";return <div key={call.id} className="rounded-xl border border-line p-3"><div className="flex items-center justify-between gap-2"><p className="text-sm font-semibold">{callerName}</p><span className={"text-xs font-semibold "+(missed?"text-miss":"text-emerald-600")}>{missed?"Missed":call.status==="ringing"?"Ringing":call.status==="ended"?"Completed":call.status}</span></div><p className="mt-1 text-xs text-muted">{new Date(call.createdAt).toLocaleDateString()} · Placed {new Date(call.createdAt).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit",hour12:true})}</p><p className="mt-1 text-xs text-muted">Duration: {call.answeredAt&&call.endedAt?(()=>{const seconds=Math.max(0,Math.floor((new Date(call.endedAt).getTime()-new Date(call.answeredAt).getTime())/1000));return seconds>=3600?Math.floor(seconds/3600)+"h "+Math.floor(seconds%3600/60)+"m":seconds>=60?Math.floor(seconds/60)+"m "+seconds%60+"s":seconds+"s";})():call.status==="answered"?"In progress":"Not connected"}</p>{missed ? <button type="button" disabled={busy} onClick={() => void act("dial", undefined, "audio", call.callerUserId)} aria-label={"Call back " + callerName} title="Call back" className="mt-2 inline-flex size-10 items-center justify-center rounded-full bg-emerald-600 text-white disabled:opacity-50"><Phone className="size-5"/></button> : null}</div>})}</div>}</div>
