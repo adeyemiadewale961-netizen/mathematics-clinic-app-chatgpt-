@@ -102,7 +102,7 @@ test("OneSignal push is optional, authenticated identities register, and generic
   assert.match(appShell, /registerOneSignalIdentity\(userId\)/);
   assert.match(socialScreens, /listClinicNotifications/);
   assert.doesNotMatch(socialScreens, /Enable phone notifications/);
-  assert.doesNotMatch(socialScreens, /SpeechSynthesisUtterance|speechSynthesis\.speak/);
+  assert.match(socialScreens, /new SpeechSynthesisUtterance\("Please wait\. You will be attended to shortly\."\)/);
 });
 
 test("TTT reminders are task-specific, silent during school hours and use two-minute local alarms", () => {

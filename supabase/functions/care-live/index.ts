@@ -84,7 +84,6 @@ Deno.serve(async (request: Request) => {
       const { data, error } = await admin.from("care_live_calls")
         .select("id,caller_user_id,callee_user_id,answered_by_user_id,status,created_at,media_mode")
         .in("status", ["ringing", "answered"])
-        .gt("created_at", new Date(Date.now() - 30 * 60 * 1000).toISOString())
         .or(`callee_user_id.eq.${userId},callee_user_id.is.null`)
         .order("created_at", { ascending: false }).limit(30);
       if (error) return json({ error: "Calling is unavailable" }, 500);
