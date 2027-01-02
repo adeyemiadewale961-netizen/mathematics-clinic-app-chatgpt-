@@ -355,7 +355,7 @@ export function DirectorControlPanel(){
   return()=>{active=false;};
  },[tab,invoke]);
  useEffect(()=>{if(tab!=="permissions"||loading)return;let cancelled=false;void invoke("admin_permissions").then(d=>{if(!cancelled){setPermissionCatalog(d.permissions||[]);setPermissionGrants(d.grants||[]);}}).catch(e=>{if(!cancelled)setError(e instanceof Error?e.message:"Unable to load department permissions.");});return()=>{cancelled=true;};},[tab,loading,invoke]);
- useEffect(()=>{if(tab!=="customerDesk")return;let active=true;void loadCustomerDeskStats().catch(()=>undefined);return()=>{active=false;};},[tab,loadCustomerDeskStats]);
+ useEffect(()=>{if(tab!=="customerDesk")return;void loadCustomerDeskStats().catch(()=>undefined);},[tab,loadCustomerDeskStats]);
  const run=async(work:()=>Promise<unknown>,message:string)=>{setSaving(true);setError("");setNotice("");try{await work();setNotice(message);await refresh();}catch(e){setError(e instanceof Error?e.message:"Operation failed.");}finally{setSaving(false);}};
  const tabs: [Tab,string][] = ([["customerDesk","Customer Desk & Resources"],["people","Students, parents & teachers"],["branches","Branches"],["staff","Staff & roles"],["permissions","Department permissions"],["settings","App controls"],["finance","Finance"],["pro","Free / Pro plan"],["payroll","Payroll"],["competitions","Competitions"],["lessons","Lessons"],["questionBank","Question Bank"],["featureAccess","Relationships & feature access"],["audit","Audit history"],["security","Security & recovery"],["ai","Director AI"],["story","Story Studio"],["multiplication","Multiplication table"],["holiday","Holiday"],["tutorialSafety","Tutorial safety reports"],["videoSafety","All video safety reports"],["teacherBroadcast","Teacher broadcast access"]] as [Tab,string][]).sort((a,b)=>a[1].localeCompare(b[1]));
  return <div className="space-y-3">
@@ -424,7 +424,6 @@ export function DirectorControlPanel(){
   {visitedTabs.has("holiday")?<div hidden={tab!=="holiday"}><HolidayManagement/></div>:null}
   {visitedTabs.has("story")?<div hidden={tab!=="story"}><StoryStudio/></div>:null}
   {!loading&&tab==="audit"?<Card><h3 className="font-semibold">Director audit history</h3>{audit.length?audit.map(a=><div key={a.id} className="mt-3 rounded-xl border border-line p-3"><b className="text-sm">{a.action.replaceAll("_"," ")}</b><p className="text-xs text-muted">{a.target_type} · {a.target_id||"Global"} · {new Date(a.created_at).toLocaleString()}</p><pre className="mt-1 whitespace-pre-wrap break-words text-[11px] text-muted">{JSON.stringify(a.details,null,2)}</pre></div>):<p className="mt-2 text-sm text-muted">No Director actions recorded yet.</p>}</Card>:null}
-  {visitedTabs.has("customerDesk")&&tab!=="customerDesk"?<div hidden><span/></div>:null}
   {saving?<p className="text-xs text-muted">Saving Director change…</p>:null}
  </div>;
 }
