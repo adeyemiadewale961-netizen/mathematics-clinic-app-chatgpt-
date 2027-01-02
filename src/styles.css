@@ -169,3 +169,26 @@ html, body, #root, #app {
 html[data-theme="soft"] .mc-knowledge-banner { background: #000 !important; }
 html[data-theme="soft"] .mc-knowledge-banner .mc-knowledge-copy,
 html[data-theme="soft"] .mc-knowledge-banner .mc-knowledge-detail { color: #fff !important; }
+
+
+/* Student lesson player expands to the full landscape board while fullscreen is active. */
+.lesson-player-frame:fullscreen,
+html:fullscreen .lesson-player-frame {
+  width: 100vw;
+  height: 100dvh;
+  max-height: 100dvh;
+  border: 0;
+  border-radius: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.lesson-player-frame:fullscreen > div,
+html:fullscreen .lesson-player-frame > div,
+.lesson-player-frame:fullscreen iframe,
+html:fullscreen .lesson-player-frame iframe {
+  width: 100%;
+  height: 100%;
+  max-height: 100%;
+  aspect-ratio: auto;
+}
