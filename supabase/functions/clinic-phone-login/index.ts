@@ -131,7 +131,7 @@ Deno.serve(async (request: Request) => {
     guardianAccounts = data ?? [];
   }
   const accounts = [...new Map([...(phoneAccounts ?? []), ...guardianAccounts].map((account) => [account.clinic_id, account])).values()];
-  if (!accounts.length) return json({ error: "Phone number, Clinic ID or PIN is incorrect." }, 401);
+  if (!accounts.length) return json({ error: "Phone number or Clinic ID is incorrect. Check your account details and try again." }, 401);
 
   const matches: typeof accounts = [];
   for (const account of accounts) {
@@ -174,7 +174,7 @@ Deno.serve(async (request: Request) => {
         clinic_id: account.clinic_id, action: "pin_verification_failed",
       });
     }
-    return json({ error: "Phone number, Clinic ID or PIN is incorrect." }, 401);
+    return json({ error: "Wrong password. Please check your four-digit PIN and try again." }, 401);
   }
 
   const account = matches[0];
