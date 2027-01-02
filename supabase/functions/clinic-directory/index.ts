@@ -42,7 +42,7 @@ Deno.serve(async (request: Request) => {
   const isCustomerCare = (grants ?? []).some((grant: { role: string; branch_id?: string | null }) =>
     String(grant.role).toLowerCase() === "customer_care" && grant.branch_id == null) ||
     (Deno.env.get("CARE_STAFF_USER_IDS") ?? "").split(",").map(value => value.trim()).includes(auth.user.id);
-  const { data: myIdentity, error: myIdentityError } = await admin.from("mc_clinic_identity_links")
+  const { data: myIdentity, error: myIdentityError } = await admin.from("mc_clinic_auth_identities")
     .select("clinic_id").eq("user_id", auth.user.id).maybeSingle();
   if (myIdentityError) return json({ error: "Your Clinic identity could not be checked." }, 503);
   let myRole = "unknown";
@@ -84,7 +84,7 @@ Deno.serve(async (request: Request) => {
 
   const clinicIds = (data ?? []).map((account) => account.clinic_id);
   const { data: identityRows, error: identityError } = clinicIds.length
-    ? await admin.from("mc_clinic_identity_links").select("clinic_id,user_id").in("clinic_id", clinicIds)
+    ? await admin.from("mc_clinic_auth_identities").select("clinic_id,user_id").in("clinic_id", clinicIds)
     : { data: [], error: null };
   if (identityError) return json({ error: "Clinic call identities could not be loaded." }, 503);
   const userIdByClinicId = new Map((identityRows ?? []).map((row: {clinic_id:string;user_id:string}) => [row.clinic_id, row.user_id]));
