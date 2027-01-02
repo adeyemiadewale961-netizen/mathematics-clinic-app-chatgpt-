@@ -898,11 +898,11 @@ export function Shell({ children }: { children: ReactNode }) {
                 <button
                   key={tab.id}
                   data-tab-id={tab.id}
-                  className={`mc-taskbar-item flex min-h-11 min-w-[72px] shrink-0 flex-col items-center justify-center rounded-2xl px-2 text-xs font-bold ${tab.id === "progress" && progressReminder ? "mc-progress-blink" : on ? (theme === "soft" ? "bg-clinic text-[#07111f] ring-2 ring-white/70 shadow-md" : "bg-navy text-paper shadow-md") : tab.id === "notifications" && unreadNotificationCount > 0 || tab.id === "chat" && unreadChatCount > 0 ? "bg-red-50 text-red-700" : (theme === "soft" ? "bg-transparent text-ink/70" : "bg-transparent text-ink")}`}
+                  className={`mc-taskbar-item flex min-h-11 min-w-[72px] shrink-0 flex-col items-center justify-center rounded-2xl px-2 text-xs font-bold ${on ? (theme === "soft" ? "bg-clinic text-[#07111f] ring-2 ring-white/70 shadow-md" : "bg-navy text-paper shadow-md") : (theme === "soft" ? "bg-transparent text-ink/70" : "bg-transparent text-ink")}`}
                   onClick={() => { setTab(tab.id); setTabFocused(false); setTabsPickerOpen(false); }}
                   aria-label={tab.label}
                 >
-                  <span className="relative inline-flex"><Icon className="mc-taskbar-icon size-6" strokeWidth={2.4} />{tab.id === "notifications" && unreadNotificationCount > 0 ? <span className="absolute -right-2 -top-1 min-w-4 rounded-full bg-red-600 px-1 text-center text-[9px] font-black leading-4 text-white">{unreadNotificationCount > 99 ? "99+" : unreadNotificationCount}</span> : tab.id === "chat" && unreadChatCount > 0 ? <span className="absolute -right-2 -top-1 min-w-3 rounded-full bg-red-600 px-1 text-center text-[9px] font-black leading-4 text-white">{unreadChatCount > 99 ? "99+" : unreadChatCount}</span> : null}</span>
+                  <span className="relative inline-flex"><Icon className="mc-taskbar-icon size-6" strokeWidth={2.4} /></span>
                   <span className="max-w-full whitespace-normal break-words text-center leading-tight">{tab.label}</span>{tab.id === "lessons" && me?.role !== "student" ? <span className="text-[10px] font-semibold leading-none">Lesson</span> : null}{tab.id === "difficult" ? <><span className="text-[10px] font-semibold leading-none">Difficult</span><span className="text-[10px] font-semibold leading-none">Question</span></> : null}
                 </button>
               );
