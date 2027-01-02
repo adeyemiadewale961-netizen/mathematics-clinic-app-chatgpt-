@@ -43,7 +43,8 @@ async function callPermissionAllows(admin: ReturnType<typeof createClient>, call
   const targetCare = targetRole === "customer_care" || careAllowlist.has(targetId);
   const customerCareEnabled = Boolean(settings.call_customer_care_enabled && settings.counselor_calls_enabled);
   if (calleeId == null && customerRoles.has(callerRole) && (targetCare || managementRoles.has(targetRole))) return customerCareEnabled;
-  if ((callerCare && customerRoles.has(targetRole)) || (targetCare && customerRoles.has(callerRole))) return customerCareEnabled;
+  if ((callerCare || managementRoles.has(callerRole)) && customerRoles.has(targetRole)) return customerCareEnabled;
+  if (targetCare && customerRoles.has(callerRole)) return customerCareEnabled;
   if (managementRoles.has(callerRole) && managementRoles.has(targetRole)) {
     return targetRole === "director" ? Boolean(settings.call_admin_to_global_director_enabled) : Boolean(settings.call_admin_to_admin_enabled);
   }
