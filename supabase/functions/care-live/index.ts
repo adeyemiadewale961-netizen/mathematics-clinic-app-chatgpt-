@@ -75,6 +75,11 @@ Deno.serve(async (request: Request) => {
   const customerCareEnabled = permissions.customerCare && Boolean(settings.counselor_calls_enabled);
 
   if (request.method === "GET") {
+    const staleBefore = new Date(Date.now() - 90_000).toISOString();
+    const { error: staleCallError } = await admin.from("care_live_calls")
+      .update({ status: "missed", ended_at: new Date().toISOString() })
+      .eq("status", "ringing").lt("created_at", staleBefore);
+    if (staleCallError) return json({ error: "Call status could not be refreshed" }, 500);
     if (staff) {
       const { data: historyRows, error: historyError } = await admin.from("care_live_calls")
         .select("id,caller_user_id,status,created_at,answered_at,ended_at,answered_by_user_id")
@@ -217,12 +222,26 @@ Deno.serve(async (request: Request) => {
   }
 
   if (body.op === "end") {
-    const { data, error } = await admin.from("care_live_calls").update({ status: "ended", ended_at: new Date().toISOString() })
+    const { data: call, error: lookupError } = await admin.from("care_live_calls")
+      .select("caller_user_id,callee_user_id,answered_by_user_id,status")
+      .eq("id", body.id).maybeSingle();
+    if (lookupError) return json({ error: "Could not check the call status" }, 500);
+    if (!call) return json({ error: "This call could not be found" }, 404);
+    const isParticipant = call.caller_user_id === userId || call.callee_user_id === userId || call.answered_by_user_id === userId;
+    if (!isParticipant) return json({ error: "You cannot end this call" }, 403);
+    if (!["ringing", "answered"].includes(call.status)) return json({ ok: true, alreadyEnded: true });
+    const { data, error } = await admin.from("care_live_calls")
+      .update({ status: "ended", ended_at: new Date().toISOString() })
       .eq("id", body.id).in("status", ["ringing", "answered"])
-      .or(`caller_user_id.eq.${userId},callee_user_id.eq.${userId},answered_by_user_id.eq.${userId}`)
       .select("id").maybeSingle();
     if (error) return json({ error: "Could not end the call" }, 500);
-    return data ? json({ ok: true }) : json({ error: "You cannot end this call" }, 403);
+    if (data) return json({ ok: true });
+    const { data: latest, error: latestError } = await admin.from("care_live_calls")
+      .select("status").eq("id", body.id).maybeSingle();
+    if (latestError) return json({ error: "Could not confirm the call status" }, 500);
+    if (latest && !["ringing", "answered"].includes(latest.status)) return json({ ok: true, alreadyEnded: true });
+    return json({ error: "The call changed before it could be ended. Please try again." }, 409);
   }
+
   return json({ error: "Unknown call action" }, 400);
 });

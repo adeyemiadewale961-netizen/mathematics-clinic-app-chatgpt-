@@ -615,6 +615,12 @@ export function CounselorScreen() {
   const [incoming, setIncoming] = useState<Array<{ id: string; callerUserId: string; status: string; createdAt: string; mediaMode: "audio" | "video" }>>([]);
   const [callHistory, setCallHistory] = useState<Array<{id:string;callerUserId:string;status:string;createdAt:string;answeredAt?:string|null;endedAt?:string|null;answeredByUserId?:string|null}>>([]);
   const [activeCall, setActiveCall] = useState<{ id: string; status: string; mediaMode: "audio" | "video"; answeredAt?: string } | null>(null);
+  const activeCallRef = useRef(activeCall);
+  activeCallRef.current = activeCall;
+  const syncActiveCall = (next: NonNullable<typeof activeCall> | null) => setActiveCall((current) => {
+    if (!next) return current === null ? current : null;
+    return current && current.id === next.id && current.status === next.status && current.mediaMode === next.mediaMode && current.answeredAt === next.answeredAt ? current : next;
+  });
   const [callMinimized, setCallMinimized] = useState(false);
   const minimizeCall = useCallback(() => setCallMinimized(true), []);
   const restoreCall = useCallback(() => setCallMinimized(false), []);
@@ -815,52 +821,51 @@ export function CounselorScreen() {
 
   useEffect(() => {
     let stopped = false;
+    let timer: number | null = null;
+    let inFlight = false;
     const poll = async () => {
+      if (stopped || inFlight || !supabase) return;
+      inFlight = true;
       try {
-        if (!supabase) return;
         const { data: responseData, error: invokeError } = await supabase.functions.invoke("care-live", { method: "GET" });
-        if (invokeError || !responseData) return;
+        if (stopped || invokeError || !responseData) return;
         const data = responseData as { staff?: boolean; callsEnabled?: boolean; calls?: Array<{ id: string; callerUserId: string; status: string; createdAt: string; mediaMode: "audio" | "video"; answeredAt?: string }>; history?: Array<{id:string;callerUserId:string;status:string;createdAt:string;answeredAt?:string|null;endedAt?:string|null;answeredByUserId?:string|null}>; call?: { id: string; status: string; mediaMode?: "audio" | "video"; answeredAt?: string } | null };
-        if (stopped) return;
         setCareStaff(Boolean(data.staff));
         setCallsEnabled(Boolean(data.callsEnabled));
         setCallHistory(data.history ?? []);
+        const calls = data.calls ?? [];
+        setIncoming(calls);
         if (data.staff) {
-          const calls = data.calls ?? []; setIncoming(calls);
-          const ringing = calls.find((c) => c.status === "ringing");
+          const ringing = calls.find((call) => call.status === "ringing");
           if (ringing && lastRing.current !== ringing.id) {
             lastRing.current = ringing.id;
             if (!silenced && "Notification" in window && Notification.permission === "granted") new Notification("Incoming Mathematics Clinic call", { body: `Account ${ringing.callerUserId} is calling.` });
             if (!silenced && navigator.vibrate) navigator.vibrate([500, 250, 500, 250, 800]);
           }
-          const answered = calls.find((c) => c.status === "answered");
-          if (answered && !activeCall) setActiveCall({ id: answered.id, status: "answered", mediaMode: answered.mediaMode ?? "audio", answeredAt: answered.answeredAt });
-          const ownCall = data.call ?? null;
-          setActiveCall((current) => {
-            if (!ownCall) {
-              const stillActive = current && calls.find((item) => item.id === current.id && (item.status === "ringing" || item.status === "answered"));
-              const incomingCall = calls.find((item) => item.status === "ringing") ?? calls.find((item) => item.status === "answered");
-              const selected = stillActive || incomingCall;
-              return selected ? { id: selected.id, status: selected.status, mediaMode: selected.mediaMode ?? current?.mediaMode ?? "audio", answeredAt: selected.answeredAt ?? current?.answeredAt } : null;
-            }
-            return { id: ownCall.id, status: ownCall.status, mediaMode: ownCall.mediaMode ?? current?.mediaMode ?? "audio", answeredAt: ownCall.answeredAt ?? current?.answeredAt };
-          });
+          const current = activeCallRef.current;
+          const stillActive = current && calls.find((call) => call.id === current.id && (call.status === "ringing" || call.status === "answered"));
+          const selected = data.call ?? stillActive ?? calls.find((call) => call.status === "ringing") ?? calls.find((call) => call.status === "answered") ?? null;
+          syncActiveCall(selected ? { id: selected.id, status: selected.status, mediaMode: selected.mediaMode ?? current?.mediaMode ?? "audio", answeredAt: selected.answeredAt ?? current?.answeredAt } : null);
         } else {
-          const calls = data.calls ?? [];
-          setIncoming(calls);
-          const answered = calls.find((item) => item.status === "answered");
-          if (answered && !activeCall) setActiveCall({ id: answered.id, status: "answered", mediaMode: answered.mediaMode ?? "audio" });
+          const current = activeCallRef.current;
           const call = data.call ?? null;
-          setActiveCall((current) => {
-            if (!call) return current && calls.some((item) => item.id === current.id) ? current : null;
-            return current?.id === call.id ? { id: call.id, status: call.status, mediaMode: call.mediaMode ?? current.mediaMode, answeredAt: call.answeredAt ?? current.answeredAt } : { id: call.id, status: call.status, mediaMode: call.mediaMode ?? "audio", answeredAt: call.answeredAt };
-          });
+          syncActiveCall(!call
+            ? (current && calls.some((item) => item.id === current.id) ? current : null)
+            : { id: call.id, status: call.status, mediaMode: call.mediaMode ?? current?.mediaMode ?? "audio", answeredAt: call.answeredAt ?? current?.answeredAt });
         }
-      } catch { /* retry on next poll */ }
+      } catch {
+        // A transient poll failure is retried without spawning overlapping requests.
+      } finally {
+        inFlight = false;
+        if (!stopped) timer = window.setTimeout(() => void poll(), 2000);
+      }
     };
-    void poll(); const timer = window.setInterval(() => void poll(), 2000);
-    return () => { stopped = true; window.clearInterval(timer); };
-  }, [silenced, activeCall]);
+    void poll();
+    return () => {
+      stopped = true;
+      if (timer !== null) window.clearTimeout(timer);
+    };
+  }, [silenced, me?.id]);
 
   useEffect(() => {
     let active = true;
