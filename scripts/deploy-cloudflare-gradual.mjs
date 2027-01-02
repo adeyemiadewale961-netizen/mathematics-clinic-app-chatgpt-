@@ -75,18 +75,38 @@ try {
     completed = true;
   } else {
     if (previousVersion === newVersion) throw new Error("New and active version IDs unexpectedly match.");
-    const smokeUrl = process.env.MC_PRODUCTION_URL?.trim();
-    const smokeCheck = async (stage) => {
-      if (!smokeUrl) {
-        console.log(`No MC_PRODUCTION_URL configured; holding ${stage}% canary for 45 seconds without HTTP smoke check.`);
-        await new Promise(resolve => setTimeout(resolve, 45_000));
-        return;
+    const discoverWorkersDevUrl = async () => {
+      const accountId = process.env.CLOUDFLARE_ACCOUNT_ID?.trim();
+      const token = process.env.CLOUDFLARE_API_TOKEN?.trim();
+      if (!accountId || !token) throw new Error("Cloudflare account credentials are unavailable; cannot verify the production URL.");
+      const response = await fetch(`https://api.cloudflare.com/client/v4/accounts/${accountId}/workers/subdomain`, {
+        headers: { Authorization: `Bearer ${token}`, "content-type": "application/json" },
+        signal: AbortSignal.timeout(20_000),
+      });
+      const payload = await response.json().catch(() => ({}));
+      const subdomain = payload?.result?.subdomain;
+      if (!response.ok || payload?.success !== true || typeof subdomain !== "string" || !subdomain) {
+        throw new Error("Could not retrieve the Cloudflare workers.dev subdomain; refusing an unverified production rollout.");
       }
-      const response = await fetch(smokeUrl, { redirect: "follow", signal: AbortSignal.timeout(20_000), headers: { "cache-control": "no-cache" } });
-      if (!response.ok) throw new Error(`Production smoke check failed at ${stage}%: HTTP ${response.status} from ${smokeUrl}`);
-      const body = await response.text();
-      if (!body || body.length < 100) throw new Error(`Production smoke check returned an unexpectedly small response at ${stage}%.`);
-      console.log(`Production smoke check passed at ${stage}% (HTTP ${response.status}).`);
+      return `https://${workerName}.${subdomain}.workers.dev`;
+    };
+    const smokeUrl = process.env.MC_PRODUCTION_URL?.trim() || await discoverWorkersDevUrl();
+    console.log(`Mathematics Clinic production URL: ${smokeUrl}`);
+    const smokeCheck = async (stage) => {
+      const requestOptions = { redirect: "follow", signal: AbortSignal.timeout(20_000), headers: { "cache-control": "no-cache" } };
+      const [appResponse, manifestResponse, workerResponse] = await Promise.all([
+        fetch(smokeUrl, requestOptions),
+        fetch(new URL("manifest.webmanifest", smokeUrl.endsWith("/") ? smokeUrl : smokeUrl + "/"), requestOptions),
+        fetch(new URL("sw.js", smokeUrl.endsWith("/") ? smokeUrl : smokeUrl + "/"), requestOptions),
+      ]);
+      if (!appResponse.ok) throw new Error(`Production app smoke check failed at ${stage}%: HTTP ${appResponse.status} from ${smokeUrl}`);
+      const html = await appResponse.text();
+      if (!html.includes("<html") || html.length < 500) throw new Error(`Production app returned an invalid HTML shell at ${stage}%.`);
+      if (!manifestResponse.ok) throw new Error(`PWA manifest check failed at ${stage}%: HTTP ${manifestResponse.status}.`);
+      const manifest = await manifestResponse.json();
+      if (manifest.display !== "standalone" || !manifest.start_url) throw new Error(`PWA manifest is invalid at ${stage}%.`);
+      if (!workerResponse.ok || !(await workerResponse.text()).includes("CACHE_PREFIX")) throw new Error(`PWA service worker check failed at ${stage}%.`);
+      console.log(`Production app and PWA smoke checks passed at ${stage}% (HTTP ${appResponse.status}): ${smokeUrl}`);
       await new Promise(resolve => setTimeout(resolve, 30_000));
     };
 

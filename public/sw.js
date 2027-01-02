@@ -46,17 +46,19 @@ self.addEventListener("fetch", (event) => {
 
   if (request.mode === "navigate") {
     const shellUrl = new URL("./", APP_BASE).href;
-    const refresh = caches.open(SHELL_CACHE).then((cache) => fetch(request).then(async (response) => {
+    const networkFirst = caches.open(SHELL_CACHE).then(async (cache) => {
+      const response = await fetch(request);
       if (response.ok && response.type === "basic") await cache.put(shellUrl, response.clone());
       return response;
-    })).catch(() => null);
-    event.waitUntil(refresh.then(() => undefined));
+    }).catch(() => null);
+    event.waitUntil(networkFirst.then(() => undefined));
     event.respondWith((async () => {
+      // Prefer the newest HTML on every online launch. Use the saved shell only
+      // when offline, preventing an installed PWA from reopening an obsolete app bundle.
+      const fresh = await networkFirst;
+      if (fresh) return fresh;
       const cache = await caches.open(SHELL_CACHE);
-      const cached = await cache.match(request) || await cache.match(shellUrl);
-      // Open the previously saved app shell immediately when available (WhatsApp-like
-      // offline launch); refresh it quietly so the next launch receives the latest build.
-      return cached || (await refresh) || Response.error();
+      return (await cache.match(request)) || (await cache.match(shellUrl)) || Response.error();
     })());
     return;
   }

@@ -105,9 +105,24 @@ export function ClinicRoot() {
       ]);
       if (live) setSessionReady(true);
     }).catch(() => {
-      if (live) setBooted(true);
+      // Storage can be unavailable or contain damaged JSON on a PWA install.
+      // Always release the launch screen and show the sign-in gate in that case.
+      if (live) {
+        setBooted(true);
+        setSessionReady(true);
+      }
     });
-    return () => { live = false; };
+    const hydrationFallback = window.setTimeout(() => {
+      // A stalled IndexedDB/localStorage hydration must never leave a black screen.
+      if (live) {
+        setBooted(true);
+        setSessionReady(true);
+      }
+    }, 6000);
+    return () => {
+      live = false;
+      window.clearTimeout(hydrationFallback);
+    };
   }, []);
 
   useEffect(() => {
