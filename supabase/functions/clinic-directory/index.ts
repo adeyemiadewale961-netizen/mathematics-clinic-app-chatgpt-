@@ -104,7 +104,7 @@ Deno.serve(async (request: Request) => {
       can_call: canCallAllMembers ? managementTarget || (isCustomerCare && customerCareEnabled && customerTarget) : isCustomerCare ? customerCareEnabled && customerTarget : allowedPeerRoles.has(accountRole),
       clinic_id: account.clinic_id,
       full_name: account.full_name,
-      phone: canCallAllMembers || staffTarget ? account.phone : "",
+      phone: canCallAllMembers ? account.phone : "",
       role: account.account_role,
       state: account.state,
       email: canCallAllMembers ? account.email : null,
