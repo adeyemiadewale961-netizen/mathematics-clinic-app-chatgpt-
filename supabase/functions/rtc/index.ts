@@ -20,7 +20,7 @@ async function roleFor(admin: ReturnType<typeof createClient>, userId: string): 
   const global = (grants ?? []).find((g: {role:string;branch_id:string|null}) => g.branch_id == null && managementRoles.has(String(g.role).toLowerCase()));
   if (global) return String(global.role).toLowerCase();
   if ((grants ?? []).some((g: {role:string;branch_id:string|null}) => g.branch_id == null && String(g.role).toLowerCase() === "customer_care")) return "customer_care";
-  const { data: identity, error: identityError } = await admin.from("mc_clinic_identity_links").select("clinic_id").eq("user_id", userId).maybeSingle();
+  const { data: identity, error: identityError } = await admin.from("mc_clinic_auth_identities").select("clinic_id").eq("user_id", userId).maybeSingle();
   if (identityError) throw new Error("Call role lookup failed");
   if (identity?.clinic_id) {
     const { data: account, error: accountError } = await admin.from("mc_clinic_accounts").select("account_role").eq("clinic_id", identity.clinic_id).maybeSingle();
