@@ -21,7 +21,7 @@ async function readLayout(): Promise<Layout> {
   const hidden = hiddenRow ? uniqueTabs(hiddenRow.item_order ?? [], allowed) : DEFAULT_HIDDEN_TABS;
   const safeHidden: TabId[] = hidden.filter((id) => id !== "home" && id !== "lessons");
   const safeMain = [...new Set([...(main.length ? main : DEFAULT_MAIN_TABS), ...more].filter((id) => !safeHidden.includes(id)))];
-  const orderedMain: TabId[] = ["home", "lessons", ...safeMain.filter((id) => id !== "home" && id !== "lessons")];
+  const orderedMain: TabId[] = ["home", "lessons", ...safeMain.filter((id) => id !== "home" && id !== "lessons" && id !== "counselor"), ...(safeMain.includes("counselor") ? ["counselor" as TabId] : [])];
   return { main: orderedMain, more: [], hidden: safeHidden };
 }
 export function MoreScreen() {
