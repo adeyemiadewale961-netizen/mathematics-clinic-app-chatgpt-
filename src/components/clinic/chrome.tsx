@@ -391,7 +391,8 @@ export function Shell({ children }: { children: ReactNode }) {
     .filter((id, index, all) => all.indexOf(id) === index)
     .map((id) => TABS.find((tab) => tab.id === id))
     .filter((tab): tab is (typeof TABS)[number] => Boolean(tab && tab.id !== "more" && tab.id !== "parents" && tab.id !== "mentees" && tab.id !== "formula" && (tab.id !== "assignments" || me?.role === "lead") && (!menuHidden.includes(tab.id) || forcedRelationshipTabs.includes(tab.id)) && shown(tab.feature) && (tab.id !== "sponsor" || me?.role !== "student")))
-    .map((tab) => tab.id === "parents" ? { ...tab, label: me?.role === "parent" ? "Children" : "Parents" } : tab.id === "mentees" ? { ...tab, label: me?.role === "teacher" ? "Mentees" : "Teachers" } : tab.id === "lessons" ? { ...tab, label: me?.role === "student" ? "Lessons" : "Academic" } : tab.id === "difficult" ? { ...tab, label: "Submit" } : tab);
+    .map((tab) => tab.id === "parents" ? { ...tab, label: me?.role === "parent" ? "Children" : "Parents" } : tab.id === "mentees" ? { ...tab, label: me?.role === "teacher" ? "Mentees" : "Teachers" } : tab.id === "lessons" ? { ...tab, label: me?.role === "student" ? "Lessons" : "Academic" } : tab.id === "difficult" ? { ...tab, label: "Submit" } : tab)
+    .sort((a, b) => Number(a.id === "counselor") - Number(b.id === "counselor"));
   const [progressReminderDay, setProgressReminderDay] = useState(() => new Intl.DateTimeFormat("en-NG", { timeZone: "Africa/Lagos", weekday: "short" }).format(new Date()));
   useEffect(() => {
     const refreshDay = () => setProgressReminderDay(new Intl.DateTimeFormat("en-NG", { timeZone: "Africa/Lagos", weekday: "short" }).format(new Date()));
