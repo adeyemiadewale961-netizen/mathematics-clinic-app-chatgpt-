@@ -598,6 +598,7 @@ export function CounselorScreen() {
   const [callsEnabled, setCallsEnabled] = useState(false);
 
   const [incoming, setIncoming] = useState<Array<{ id: string; callerUserId: string; status: string; createdAt: string; mediaMode: "audio" | "video" }>>([]);
+  const [callHistory, setCallHistory] = useState<Array<{id:string;callerUserId:string;status:string;createdAt:string;answeredAt?:string|null;endedAt?:string|null;answeredByUserId?:string|null}>>([]);
   const [activeCall, setActiveCall] = useState<{ id: string; status: string; mediaMode: "audio" | "video"; answeredAt?: string } | null>(null);
   const [callContacts, setCallContacts] = useState<ClinicDirectoryContact[]>([]);
   const [callContactSearch, setCallContactSearch] = useState("");
@@ -786,10 +787,11 @@ export function CounselorScreen() {
         if (!supabase) return;
         const { data: responseData, error: invokeError } = await supabase.functions.invoke("care-live", { method: "GET" });
         if (invokeError || !responseData) return;
-        const data = responseData as { staff?: boolean; callsEnabled?: boolean; calls?: Array<{ id: string; callerUserId: string; status: string; createdAt: string; mediaMode: "audio" | "video"; answeredAt?: string }>; call?: { id: string; status: string; mediaMode?: "audio" | "video"; answeredAt?: string } | null };
+        const data = responseData as { staff?: boolean; callsEnabled?: boolean; calls?: Array<{ id: string; callerUserId: string; status: string; createdAt: string; mediaMode: "audio" | "video"; answeredAt?: string }>; history?: Array<{id:string;callerUserId:string;status:string;createdAt:string;answeredAt?:string|null;endedAt?:string|null;answeredByUserId?:string|null}>; call?: { id: string; status: string; mediaMode?: "audio" | "video"; answeredAt?: string } | null };
         if (stopped) return;
         setCareStaff(Boolean(data.staff));
         setCallsEnabled(Boolean(data.callsEnabled));
+        setCallHistory(data.history ?? []);
         if (data.staff) {
           const calls = data.calls ?? []; setIncoming(calls);
           const ringing = calls.find((c) => c.status === "ringing");
@@ -876,6 +878,7 @@ export function CounselorScreen() {
           </div></div>
           {ringingCalls.length === 0 ? <p className="mt-3 rounded-xl bg-mist p-3 text-sm text-muted">No incoming calls right now.</p> : ringingCalls.map((call) => <div key={call.id} className="mt-3 rounded-2xl border border-line p-4"><p className="font-semibold">Incoming call · {call.callerUserId}</p><p className="mt-1 text-xs text-muted">Ringing since {new Date(call.createdAt).toLocaleTimeString()}</p><div className="mt-3 flex items-center justify-around gap-4"><SwipeCallButton tone="reject" label="Reject call" disabled={busy} action={() => void act("decline", call.id)}/><SwipeCallButton tone="answer" label="Answer call" disabled={busy} action={() => void act("answer", call.id, "audio")}/></div></div>)}
           {answeredCalls.map((call) => <div key={call.id} className="mt-3 rounded-xl bg-mist p-3"><p className="text-sm font-semibold">Connected call · {call.callerUserId}</p><Btn className="mt-2" onClick={() => setActiveCall({ id: call.id, status: "answered", mediaMode: "audio" })}>Open call</Btn></div>)}
+          <div className="mt-4 border-t border-line pt-3"><h3 className="font-semibold">Call history</h3>{callHistory.length===0 ? <p className="mt-2 text-sm text-muted">No previous calls yet.</p> : <div className="mt-2 space-y-2">{callHistory.map((call)=><div key={call.id} className="rounded-xl border border-line p-3"><div className="flex items-center justify-between gap-2"><p className="text-sm font-semibold">{call.callerUserId}</p><span className="text-xs font-semibold capitalize">{call.status==="ended" ? "Completed" : call.status==="declined" ? "Declined" : call.status==="missed" ? "Missed" : call.status}</span></div><p className="mt-1 text-xs text-muted">{new Date(call.createdAt).toLocaleDateString()} · Placed {new Date(call.createdAt).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"})}</p><p className="mt-1 text-xs text-muted">Duration: {call.answeredAt && call.endedAt ? (()=>{const seconds=Math.max(0,Math.floor((new Date(call.endedAt).getTime()-new Date(call.answeredAt).getTime())/1000));return seconds>=3600?Math.floor(seconds/3600)+"h "+Math.floor(seconds%3600/60)+"m":seconds>=60?Math.floor(seconds/60)+"m "+seconds%60+"s":seconds+"s";})() : "Not connected"}</p></div>)}</div>}</div>
         </Card>
         {showCallDirectory ? <Card><div className="flex items-center justify-between gap-2"><h3 className="font-semibold">Call a customer</h3><Btn tone="ghost" onClick={() => setShowCallDirectory(false)}>Close</Btn></div>
           <Field value={callContactSearch} onChange={(event) => setCallContactSearch(event.target.value)} placeholder="Search customer name or Clinic ID" aria-label="Search customers to call"/>
@@ -885,6 +888,7 @@ export function CounselorScreen() {
         {activeCall?.status === "ringing" ? <Card><p className="font-semibold">Calling customer…</p><p className="mt-1 text-sm text-muted">Waiting for the customer to answer.</p><Btn className="mt-3" tone="miss" disabled={busy} onClick={() => void act("end", activeCall.id)}>Cancel call</Btn></Card> : null}
       </> : <>
         <div className="flex items-center justify-center"><Btn className="w-full" tone="clinic" disabled={busy || Boolean(activeCall)} onClick={() => void act("dial", undefined, "audio")}><Phone className="mr-2 inline size-5"/>{activeCall ? "Call active" : "Call Customer Care"}</Btn></div>
+        <Card><h3 className="font-semibold">Call history</h3>{callHistory.length===0 ? <p className="mt-2 text-sm text-muted">Your previous Customer Care calls will appear here.</p> : <div className="mt-2 space-y-2">{callHistory.map((call)=><div key={call.id} className="rounded-xl border border-line p-3"><div className="flex items-center justify-between gap-2"><p className="text-sm font-semibold">Customer Care</p><span className="text-xs font-semibold capitalize">{call.status==="ended" ? "Completed" : call.status==="declined" ? "Declined" : call.status==="missed" ? "Missed" : call.status}</span></div><p className="mt-1 text-xs text-muted">{new Date(call.createdAt).toLocaleDateString()} · {new Date(call.createdAt).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"})}</p><p className="mt-1 text-xs text-muted">Duration: {call.answeredAt && call.endedAt ? (()=>{const seconds=Math.max(0,Math.floor((new Date(call.endedAt).getTime()-new Date(call.answeredAt).getTime())/1000));return seconds>=3600?Math.floor(seconds/3600)+"h "+Math.floor(seconds%3600/60)+"m":seconds>=60?Math.floor(seconds/60)+"m "+seconds%60+"s":seconds+"s";})() : "Not connected"}</p></div>)}</div>}</Card>
         {activeCall ? <CallScreen id="care" requestId={activeCall.id} autoJoin={activeCall.status === "answered"} initialMode="audio" startedAt={activeCall.answeredAt} waiting={activeCall.status === "ringing"} waitingVideo={callWaitingVideo} onEnd={() => void act("end", activeCall.id)} /> : null}
       </>}
       {activeCall?.status === "answered" ? <CallScreen id={careStaff ? "staff" : "care"} requestId={activeCall.id} autoJoin initialMode="audio" startedAt={activeCall.answeredAt} onEnd={() => void act("end", activeCall.id)} /> : null}

@@ -76,6 +76,11 @@ Deno.serve(async (request: Request) => {
 
   if (request.method === "GET") {
     if (staff) {
+      const { data: historyRows, error: historyError } = await admin.from("care_live_calls")
+        .select("id,caller_user_id,status,created_at,answered_at,ended_at,answered_by_user_id")
+        .is("callee_user_id", null).order("created_at", { ascending: false }).limit(50);
+      if (historyError) return json({ error: "Call history is unavailable" }, 500);
+      const history = (historyRows ?? []).map(call => ({ id: call.id, callerUserId: call.caller_user_id, status: call.status, createdAt: call.created_at, answeredAt: call.answered_at, endedAt: call.ended_at, answeredByUserId: call.answered_by_user_id }));
       const { data, error } = await admin.from("care_live_calls")
         .select("id,caller_user_id,callee_user_id,answered_by_user_id,status,created_at,media_mode")
         .in("status", ["ringing", "answered"])
@@ -93,10 +98,10 @@ Deno.serve(async (request: Request) => {
         .order("created_at", { ascending: false }).limit(1).maybeSingle();
       if (outgoingError) return json({ error: "Calling is unavailable" }, 500);
       return json({ staff: true, role, globalDirector, callsEnabled: customerCareEnabled || permissions.adminToAdmin || permissions.adminToGlobalDirector,
-        permissions, calls: calls.map(call => ({ id: call.id, callerUserId: call.caller_user_id, calleeUserId: call.callee_user_id, status: call.status, createdAt: call.created_at, mediaMode: call.media_mode ?? "audio" })),
+        permissions, history, calls: calls.map(call => ({ id: call.id, callerUserId: call.caller_user_id, calleeUserId: call.callee_user_id, status: call.status, createdAt: call.created_at, mediaMode: call.media_mode ?? "audio" })),
         call: outgoing ? { id: outgoing.id, status: outgoing.status, createdAt: outgoing.created_at, mediaMode: outgoing.media_mode ?? "audio" } : null });
     }
-    const [{ data, error }, { data: incoming, error: incomingError }] = await Promise.all([
+    const [{ data, error }, { data: incoming, error: incomingError }, { data: historyRows, error: historyError }] = await Promise.all([
       admin.from("care_live_calls").select("id,status,created_at,answered_at,media_mode,callee_user_id")
         .eq("caller_user_id", userId).in("status", ["ringing", "answered"])
         .order("created_at", { ascending: false }).limit(1).maybeSingle(),
@@ -104,9 +109,12 @@ Deno.serve(async (request: Request) => {
         .eq("callee_user_id", userId).in("status", ["ringing", "answered"])
         .gt("created_at", new Date(Date.now() - 30 * 60 * 1000).toISOString())
         .order("created_at", { ascending: false }).limit(10),
+      admin.from("care_live_calls").select("id,caller_user_id,status,created_at,answered_at,ended_at")
+        .eq("caller_user_id", userId).order("created_at", { ascending: false }).limit(50),
     ]);
-    if (error || incomingError) return json({ error: "Calling is unavailable" }, 500);
-    return json({ staff: false, role, callsEnabled: customerCareEnabled || permissions.parentToParent || permissions.teacherToTeacher || permissions.studentToStudent || permissions.parentToStudent || permissions.parentToTeacher || permissions.teacherToStudent, permissions,
+    if (error || incomingError || historyError) return json({ error: "Calling is unavailable" }, 500);
+    const history = (historyRows ?? []).map(call => ({ id: call.id, callerUserId: call.caller_user_id, status: call.status, createdAt: call.created_at, answeredAt: call.answered_at, endedAt: call.ended_at }));
+    return json({ staff: false, role, history, callsEnabled: customerCareEnabled || permissions.parentToParent || permissions.teacherToTeacher || permissions.studentToStudent || permissions.parentToStudent || permissions.parentToTeacher || permissions.teacherToStudent, permissions,
       call: data && (data.callee_user_id != null || customerCareEnabled) ? { id: data.id, status: data.status, createdAt: data.created_at, answeredAt: data.answered_at, mediaMode: data.media_mode ?? "audio" } : null,
       calls: (incoming ?? []).map(call => ({ id: call.id, callerUserId: call.caller_user_id, calleeUserId: call.callee_user_id, status: call.status, createdAt: call.created_at, mediaMode: call.media_mode ?? "audio" })) });
   }
