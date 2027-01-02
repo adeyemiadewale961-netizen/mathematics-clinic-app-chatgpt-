@@ -798,9 +798,9 @@ export function CounselorScreen() {
   }, [careStaff, ringEnabled, silenced, ringingCalls.length]);
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="font-display text-3xl text-navy">Customer Care</h2>
-        {careStaff ? <Btn tone="clinic" onClick={() => setShowCallDirectory((value) => !value)}><Phone className="mr-1 inline size-4"/>Call customer</Btn> : <Btn tone="clinic" disabled={busy || Boolean(activeCall)} onClick={() => void act("dial", undefined, requestedMediaMode)}><Phone className="mr-1 inline size-4"/>{activeCall ? "Call active" : "Call"}</Btn>}
+        {careStaff ? <Btn tone="clinic" onClick={() => setShowCallDirectory((value) => !value)}><Phone className="mr-1 inline size-4"/>Call customer</Btn> : <div className="flex flex-wrap items-center justify-end gap-1"><Btn size="sm" tone={requestedMediaMode === "audio" ? "clinic" : "ghost"} disabled={Boolean(activeCall)} onClick={() => setRequestedMediaMode("audio")}><Mic className="mr-1 inline size-4"/>Audio</Btn><Btn size="sm" tone={requestedMediaMode === "video" ? "clinic" : "ghost"} disabled={Boolean(activeCall)} onClick={() => setRequestedMediaMode("video")}><Video className="mr-1 inline size-4"/>Video</Btn><Btn tone="clinic" disabled={busy || Boolean(activeCall)} onClick={() => void act("dial", undefined, requestedMediaMode)}><Phone className="mr-1 inline size-4"/>{activeCall ? "Call active" : "Call"}</Btn></div>}
       </div>
       {showCallDirectory && careStaff ? <Card>
         <div className="flex items-center justify-between gap-2"><h3 className="font-semibold">Call a customer</h3><Btn tone="ghost" onClick={() => setShowCallDirectory(false)}>Close</Btn></div>
@@ -812,11 +812,10 @@ export function CounselorScreen() {
           {callContacts.length === 0 ? <p className="text-sm text-muted">No callable customer accounts are available right now.</p> : null}
         </div>
       </Card> : null}
-      {callWaitingVideo && activeCall ? <Card>
+      {activeCall && !careStaff ? <Card>
         <div className="flex items-center justify-between gap-2"><p className="font-semibold">{activeCall.status === "answered" ? "Customer Care is connected" : "Calling Customer Care…"}</p><span className="text-xs font-semibold text-clinic">{activeCall.status === "answered" ? "CONNECTED" : "RINGING"}</span></div>
-        <p className="mt-1 text-sm text-muted">{activeCall.status === "answered" ? "Your counselling video remains visible with its sound muted while you speak." : "Please wait a moment. Connecting you to Customer Care."}</p>
-        <div className="mt-3 aspect-video overflow-hidden rounded-xl bg-black"><iframe key={callWaitingVideo.id} className="h-full w-full" src={"https://www.youtube-nocookie.com/embed/" + callWaitingVideo.youtube_video_id + "?autoplay=1&mute=1&playsinline=1&controls=1&rel=0"} title={callWaitingVideo.title} allow="autoplay; encrypted-media; picture-in-picture" allowFullScreen/></div>
-        <p className="mt-1 text-xs text-muted">{callWaitingVideo.title} · Video starts muted so it will not overpower the call.</p>
+        <p className="mt-1 text-sm text-muted">{activeCall.status === "answered" ? "Your counselling video stays visible with its sound muted while you speak." : "Please wait a moment. Connecting you to Customer Care."}</p>
+        {callWaitingVideo ? <><div className="mt-3 aspect-video overflow-hidden rounded-xl bg-black"><iframe key={callWaitingVideo.id} className="h-full w-full" src={"https://www.youtube-nocookie.com/embed/" + callWaitingVideo.youtube_video_id + "?autoplay=1&mute=1&playsinline=1&controls=1&rel=0"} title={callWaitingVideo.title} allow="autoplay; encrypted-media; picture-in-picture" allowFullScreen/></div><p className="mt-1 text-xs text-muted">{callWaitingVideo.title} · Video starts muted so it will not overpower the call.</p></> : <div className="mt-3 rounded-xl border border-dashed border-line bg-mist p-4 text-sm text-muted">No counselling YouTube video is linked to this account yet. Customer Care can still answer your call.</div>}
         {activeCall.status === "ringing" ? <Btn className="mt-3" tone="miss" disabled={busy} onClick={() => void act("end", activeCall.id)}>Cancel call</Btn> : null}
       </Card> : null}
       {activeCall?.status === "answered" ? <CallScreen id="care" requestId={activeCall.id} autoJoin initialMode={activeCall.mediaMode} onEnd={() => void act("end", activeCall.id)} /> : null}
