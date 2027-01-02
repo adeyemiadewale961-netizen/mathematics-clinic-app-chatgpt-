@@ -254,6 +254,8 @@ export function Shell({ children }: { children: ReactNode }) {
   const noticeHold = useRef<number | null>(null);
   const [staffHint, setStaffHint] = useState(false);
   const [exitHint, setExitHint] = useState(false);
+  const [exitConfirm, setExitConfirm] = useState(false);
+  const allowExitOnce = useRef(false);
   const lastRootBackAt = useRef(0);
   const tabHistory = useRef<TabId[]>([]);
   const previousTab = useRef<TabId>(activeTab);
@@ -530,14 +532,17 @@ export function Shell({ children }: { children: ReactNode }) {
     const pushState = () => history.pushState({ matsHub: true }, "");
     pushState();
     const onPop = () => {
+      if (allowExitOnce.current) { allowExitOnce.current = false; return; }
       if (sessionStorage.getItem("mc-local-competition-active") === "1") { pushState(); return; }
       if (atRoot && activeTab === "home") {
         const now = Date.now();
         if (now - lastRootBackAt.current <= 2000) {
           lastRootBackAt.current = 0;
           setExitHint(false);
+          setExitConfirm(true);
           if (exitHintTimer.current !== null) window.clearTimeout(exitHintTimer.current);
           exitHintTimer.current = null;
+          pushState();
           return;
         }
         lastRootBackAt.current = now;
@@ -557,6 +562,7 @@ export function Shell({ children }: { children: ReactNode }) {
     const onNativeBack = (event: Event) => {
       event.preventDefault();
       if (sessionStorage.getItem("mc-local-competition-active") === "1") return;
+      if (exitConfirm) return;
       leaveOrBack();
       pushState();
     };
@@ -580,7 +586,7 @@ export function Shell({ children }: { children: ReactNode }) {
     };
     // The listener should stay with the latest stack.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [atRoot, activeTab, stack.length, focusNavigation, tabFocused]);
+  }, [atRoot, activeTab, stack.length, focusNavigation, tabFocused, exitConfirm]);
 
   const liveId = useClinic((s) => s.liveId);
   const sessions = useClinic((s) => s.sessions);
@@ -838,6 +844,18 @@ export function Shell({ children }: { children: ReactNode }) {
             {exitHint ? (
               <div role="status" className="mb-3 rounded-xl border border-line bg-card px-4 py-3 text-center text-sm font-semibold text-navy">
                 Press Back again within 2 seconds to exit Mathematics Clinic.
+              </div>
+            ) : null}
+            {exitConfirm ? (
+              <div className="fixed inset-0 z-[12000] flex items-center justify-center bg-black/65 p-5" role="dialog" aria-modal="true" aria-labelledby="mc-exit-title">
+                <section className="w-full max-w-sm rounded-2xl border border-line bg-card p-5 text-center shadow-2xl">
+                  <h2 id="mc-exit-title" className="text-lg font-extrabold text-ink">Do you want to exit Mathematics Clinic?</h2>
+                  <p className="mt-2 text-sm text-muted">Your saved lesson progress will remain available when you return.</p>
+                  <div className="mt-5 grid grid-cols-2 gap-3">
+                    <Btn tone="ghost" onClick={() => { setExitConfirm(false); lastRootBackAt.current = 0; }}>Stay</Btn>
+                    <Btn onClick={() => { setExitConfirm(false); allowExitOnce.current = true; window.history.back(); }}>Yes, exit</Btn>
+                  </div>
+                </section>
               </div>
             ) : null}
             {staffHint ? (
