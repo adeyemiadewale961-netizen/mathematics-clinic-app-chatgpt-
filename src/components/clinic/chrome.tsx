@@ -752,12 +752,13 @@ export function Shell({ children }: { children: ReactNode }) {
             className="screen-zoom flex-1 px-3 py-4"
             style={{ touchAction: "pan-y" }}
             onPointerDown={(event) => {
+              if (!atRoot) { start.current = null; return; }
               if (event.pointerType === "mouse" && event.button !== 0) return;
               start.current = { x: event.clientX, y: event.clientY, lock: null };
               try { event.currentTarget.setPointerCapture(event.pointerId); } catch { /* Pointer capture is optional in older WebViews. */ }
             }}
             onPointerMove={(event) => {
-              if (!start.current) return;
+              if (!atRoot || !start.current) return;
               const dx = event.clientX - start.current.x;
               const dy = event.clientY - start.current.y;
               if (!start.current.lock) {
@@ -767,7 +768,7 @@ export function Shell({ children }: { children: ReactNode }) {
               if (start.current.lock === "x" && mainRef.current) mainRef.current.style.transform = `translate3d(${Math.max(-80, Math.min(80, dx))}px, 0, 0)`;
             }}
             onPointerUp={(event) => {
-              if (start.current?.lock === "x") {
+              if (atRoot && start.current?.lock === "x") {
                 const dx = event.clientX - start.current.x;
                 if (dx > 56) goTab(-1);
                 else if (dx < -56) goTab(1);
@@ -781,10 +782,12 @@ export function Shell({ children }: { children: ReactNode }) {
               if (mainRef.current) mainRef.current.style.transform = "";
             }}
             onTouchStart={(event) => {
+              if (!atRoot) { touchStart.current = null; return; }
               const touch = event.changedTouches[0];
               if (touch) touchStart.current = { x: touch.clientX, y: touch.clientY };
             }}
             onTouchEnd={(event) => {
+              if (!atRoot) { touchStart.current = null; start.current = null; if (mainRef.current) mainRef.current.style.transform = ""; return; }
               const touch = event.changedTouches[0];
               const origin = touchStart.current;
               touchStart.current = null;
