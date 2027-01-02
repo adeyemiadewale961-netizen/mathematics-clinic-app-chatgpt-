@@ -60,6 +60,9 @@ export function DirectorRolePreview({ children }: { children: ReactNode }) {
   const memberSnapshot = useRef<ReturnType<typeof useClinic.getState> | null>(null);
   const memberMode = useRef(false);
   const memberTab = useClinic((state) => state.activeTab);
+  const memberStacks = useClinic((state) => state.stacks);
+  const homeStack = memberStacks?.home ?? [];
+  const showRoleTabs = memberTab === "home" && homeStack.length === 1 && homeStack[0]?.name === "home";
   const [directorTab, setDirectorTab] = useState<TabId>("home");
 
   useEffect(() => {
@@ -398,7 +401,7 @@ export function DirectorRolePreview({ children }: { children: ReactNode }) {
 
   return (
     <div className="space-y-3">
-      <section className="rounded-2xl border border-clinic/30 bg-card p-3 shadow-sm">
+      {showRoleTabs ? <section className="rounded-2xl border border-clinic/30 bg-card p-3 shadow-sm">
         <div className="mb-2 flex items-center justify-between gap-2">
           <div>
             <p className="text-sm font-bold text-navy">Account experience</p>
@@ -466,7 +469,7 @@ export function DirectorRolePreview({ children }: { children: ReactNode }) {
           </details>
         </div> : null}
 
-      </section>
+      </section> : null : null}
 
       {actingAs ? (
         <div role="tabpanel" aria-label={actingAs.role + " account"}>
