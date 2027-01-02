@@ -125,6 +125,7 @@ export function LessonsScreen() {
   },[topics]);
   useEffect(() => {
     const onLessonBack = (event: Event) => {
+      if (event.defaultPrevented) return;
       if (subId) { event.preventDefault(); setSubId(null); return; }
       if (topicId) { event.preventDefault(); setTopicId(null); return; }
       if (level) { event.preventDefault(); setLevel(null); }
@@ -398,7 +399,7 @@ function ManagedLessonsScreen({ isDirector = false, canManage = false }: { isDir
   }, [topics, topicLevels, me?.level]);
   useEffect(() => {
     const onLessonBack = (event: Event) => {
-      if (!selectedTopic) return;
+      if (event.defaultPrevented || !selectedTopic) return;
       event.preventDefault();
       const current = topics.find(item => item.id === selectedTopic);
       setSelectedTopic(current?.parent_topic_id ?? "");
@@ -848,6 +849,16 @@ function LessonUnitsPanel({topicId,topicTitle,parentTopicTitle,selectedLevel,can
   const unitAudienceHoldTimer=useRef<ReturnType<typeof setTimeout>|null>(null);
   const suppressUnitAudienceClick=useRef(false);
   const [selected,setSelected]=useState<LessonUnit|null>(null);
+  useEffect(()=>{
+    const onLessonUnitBack=(event:Event)=>{
+      if(event.defaultPrevented||!selected)return;
+      event.preventDefault();
+      setSelected(null);
+      setKind("lesson");
+    };
+    window.addEventListener("mc-lessons-back-request",onLessonUnitBack);
+    return()=>window.removeEventListener("mc-lessons-back-request",onLessonUnitBack);
+  },[selected]);
   const [watchCounts,setWatchCounts]=useState<Record<string,number>>({});
   const swipeStart=useRef<{x:number;y:number}|null>(null);
   const mediaRecorder=useRef<MediaRecorder|null>(null);
