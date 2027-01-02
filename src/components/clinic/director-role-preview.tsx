@@ -469,7 +469,7 @@ export function DirectorRolePreview({ children }: { children: ReactNode }) {
           </details>
         </div> : null}
 
-      </section> : null : null}
+      </section> : null}
 
       {actingAs ? (
         <div role="tabpanel" aria-label={actingAs.role + " account"}>
