@@ -151,7 +151,7 @@ Deno.serve(async (request: Request) => {
       if (managementRoles.has(role) && managementRoles.has(targetRole)) {
         const toDirector = targetRole === "director";
         permitted = toDirector ? permissions.adminToGlobalDirector : permissions.adminToAdmin;
-      } else if (careStaff && ["parent", "teacher", "student"].includes(targetRole)) {
+      } else if ((careStaff || managementRoles.has(role)) && ["parent", "teacher", "student"].includes(targetRole)) {
         permitted = permissions.customerCare;
       } else if (customerRolePair.has("parent") && customerRolePair.has("student")) {
         permitted = permissions.parentToStudent;
