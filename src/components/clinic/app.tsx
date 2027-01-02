@@ -332,6 +332,7 @@ function ClinicApp({ passwordRecovery, onPasswordRecoveryComplete }: { passwordR
   return (
     <Shell>
       <DirectorRolePreview><Screens /></DirectorRolePreview>
+      <LessonPlayerOverlay />
       <StudentTutorialAdPopup />
       {recallTarget && recallSeconds > 0 ? <div className="fixed inset-x-0 top-3 z-[90] flex justify-center px-3 pointer-events-none">
         <section className="pointer-events-auto w-full max-w-sm rounded-2xl border border-clinic bg-card p-4 text-center shadow-2xl" role="dialog" aria-modal="false" aria-label="Continue previous activity">
@@ -400,22 +401,24 @@ function ResearchVideoLockOverlay({ lock, onEnded }: { lock: ResearchVideoLock; 
 }
 
 function Screens() {
+  return <ScreenContent />;
+}
+
+function LessonPlayerOverlay() {
   const active = useClinic((s) => s.activeTab);
   const stacks = useClinic((s) => s.stacks);
   const lessonHold = useClinic((s) => s.lessonHold);
   const closeLessonPlayer = useClinic((s) => s.closeLessonPlayer);
   const screen = stacks[active][stacks[active].length - 1] ?? { name: "home" as const };
-  return <>
-    <ScreenContent />
-    {lessonHold ? <VideoScreen
-      youtubeId={lessonHold.screen.youtubeId}
-      title={lessonHold.screen.title}
-      audioOverrideEnabled={lessonHold.screen.audioOverrideEnabled}
-      queue={lessonHold.screen.queue}
-      minimized={screen.name !== "video"}
-      onClose={closeLessonPlayer}
-    /> : null}
-  </>;
+  if (!lessonHold) return null;
+  return <VideoScreen
+    youtubeId={lessonHold.screen.youtubeId}
+    title={lessonHold.screen.title}
+    audioOverrideEnabled={lessonHold.screen.audioOverrideEnabled}
+    queue={lessonHold.screen.queue}
+    minimized={screen.name !== "video"}
+    onClose={closeLessonPlayer}
+  />;
 }
 
 function ScreenContent() {

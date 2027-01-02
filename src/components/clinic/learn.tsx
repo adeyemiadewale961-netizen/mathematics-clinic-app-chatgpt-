@@ -850,6 +850,8 @@ export function VideoScreen({ youtubeId, title, audioOverrideEnabled = false, qu
   const [favouriteError,setFavouriteError]=useState("");
   const [autoPlayNext,setAutoPlayNext]=useState(()=>{try{return localStorage.getItem("mc-video-autoplay-next-v1")!=="0";}catch{return true;}});
   const autoPlayNextRef=useRef(autoPlayNext);
+  const queueRef=useRef(queue);
+  useEffect(()=>{queueRef.current=queue;},[queue]);
   const resumeLessonPlayer=useClinic((s)=>s.resumeLessonPlayer);
   const [trackingAvailable, setTrackingAvailable] = useState(false);
   const [watchStatus, setWatchStatus] = useState("");
@@ -897,12 +899,22 @@ export function VideoScreen({ youtubeId, title, audioOverrideEnabled = false, qu
     if(!active||active.pointerId!==event.pointerId)return;
     const dx=event.clientX-active.startX,dy=event.clientY-active.startY;
     if(active.mode==="resize"){
-      const width=Math.max(180,Math.min(420,window.innerWidth-24,active.width+dx));
+      // The corner grip responds to either horizontal or vertical movement while
+      // preserving the video aspect ratio.
+      const delta=Math.abs(dx)>=Math.abs(dy)?dx:dy;
+      const width=Math.max(180,Math.min(420,window.innerWidth-24,active.width+delta));
+      const estimatedHeight=width*9/16+92;
       setMiniWidth(width);
-      setMiniPosition(position=>({left:Math.max(12,Math.min(position.left,window.innerWidth-width-12)),top:position.top}));
+      setMiniPosition(position=>({
+        left:Math.max(12,Math.min(position.left,window.innerWidth-width-12)),
+        top:Math.max(12,Math.min(position.top,window.innerHeight-estimatedHeight-12)),
+      }));
     }else{
-      const width=miniWidth,estimatedHeight=width*9/16+92;
-      setMiniPosition({left:Math.max(12,Math.min(active.left+dx,window.innerWidth-width-12)),top:Math.max(12,Math.min(active.top+dy,window.innerHeight-estimatedHeight-12))});
+      const width=active.width,estimatedHeight=width*9/16+92;
+      setMiniPosition({
+        left:Math.max(12,Math.min(active.left+dx,window.innerWidth-width-12)),
+        top:Math.max(12,Math.min(active.top+dy,window.innerHeight-estimatedHeight-12)),
+      });
     }
   };
   const handleMiniPointerEnd=(event:ReactPointerEvent<HTMLDivElement>)=>{
@@ -980,8 +992,9 @@ export function VideoScreen({ youtubeId, title, audioOverrideEnabled = false, qu
             if (watchTimer !== null) { window.clearInterval(watchTimer); watchTimer = null; }
             if (event.data === api.PlayerState.ENDED) {
               sendProgress(true, false);
-              const currentIndex=queue?.findIndex(item=>item.youtubeId===activeVideoId)??-1;
-              const next=autoPlayNextRef.current&&currentIndex>=0?queue?.[currentIndex+1]:undefined;
+              const currentQueue=queueRef.current;
+              const currentIndex=currentQueue?.findIndex(item=>item.youtubeId===activeVideoId)??-1;
+              const next=autoPlayNextRef.current&&currentIndex>=0?currentQueue?.[currentIndex+1]:undefined;
               if(player){
                 window.setTimeout(()=>{
                   if(!active)return;
@@ -1013,7 +1026,7 @@ export function VideoScreen({ youtubeId, title, audioOverrideEnabled = false, qu
       }
     }).then(() => undefined, () => undefined);
     return () => { active = false; if (watchTimer !== null) window.clearInterval(watchTimer); player?.destroy(); };
-  }, [consent, online, youtubeId, title, audioOverrideEnabled, me?.id, markWatched, queue]);
+  }, [consent, online, youtubeId, title, audioOverrideEnabled, me?.id, markWatched]);
   useEffect(() => {
     if (!consent || !online) return;
     let active = true; setCheckingSubscription(true);
@@ -1032,15 +1045,15 @@ export function VideoScreen({ youtubeId, title, audioOverrideEnabled = false, qu
   return (
     <div
       className={minimized?"fixed z-[95] overflow-hidden rounded-2xl border border-line bg-card shadow-2xl":"space-y-3"}
-      style={minimized?{left:miniPosition.left,top:miniPosition.top,width:miniWidth,maxWidth:"calc(100vw - 24px)",touchAction:"none"}:undefined}
+      style={minimized?{left:miniPosition.left,top:miniPosition.top,width:miniWidth,maxWidth:"calc(100vw - 24px)"}:undefined}
       onPointerDown={minimized?handleMiniPointerDown:undefined}
       onPointerMove={minimized?handleMiniPointerMove:undefined}
       onPointerUp={minimized?handleMiniPointerEnd:undefined}
       onPointerCancel={minimized?handleMiniPointerEnd:undefined}
     >
-      {minimized ? <div className="flex min-h-10 items-center justify-between gap-2 bg-navy px-2 py-1.5 text-white">
-        <span data-mc-mini-drag className="min-w-0 flex-1 cursor-move select-none truncate px-1 text-xs font-bold" style={{touchAction:"none"}} title="Drag to move the video">Now playing · {playerTitle}</span>
-        <button data-mc-mini-close type="button" aria-label="Close video player" title="Close video player" className="flex size-9 shrink-0 items-center justify-center rounded-full border border-red-200/50 bg-red-600 text-xl font-black text-white shadow" onClick={onClose}><span aria-hidden="true">×</span></button>
+      {minimized ? <div data-mc-mini-drag className="flex min-h-11 w-full items-center justify-between gap-2 bg-navy px-2 py-1.5 text-white cursor-grab active:cursor-grabbing select-none" style={{touchAction:"none"}} title="Drag this bar to move the video anywhere on screen">
+        <span className="min-w-0 flex-1 truncate px-1 text-xs font-bold">⠿ Now playing · {playerTitle}</span>
+        <button data-mc-mini-close type="button" aria-label="Close video player" title="Close video player" className="flex size-9 shrink-0 items-center justify-center rounded-full border border-red-200/50 bg-red-600 text-xl font-black text-white shadow" style={{touchAction:"manipulation"}} onClick={onClose}><span aria-hidden="true">×</span></button>
       </div> : <h2 className="font-display text-2xl text-navy">{playerTitle}</h2>}
       <div className={minimized?"hidden":""}><Card>
         {checkingSubscription ? <p className="text-sm text-muted">Checking your YouTube subscription…</p> : null}
@@ -1060,7 +1073,7 @@ export function VideoScreen({ youtubeId, title, audioOverrideEnabled = false, qu
         <button type="button" className="min-w-0 flex-1 truncate text-left text-xs font-semibold text-ink" onClick={resumeLessonPlayer}>{playerTitle} · Tap to return</button>
         <button type="button" className="rounded-lg border border-line px-2 py-2 text-[10px] font-bold text-ink" onClick={()=>setAutoPlayNext(value=>!value)}>{autoPlayNext?"Next: ON":"Repeat: ON"}</button>
         <button type="button" className="rounded-lg bg-clinic px-3 py-2 text-xs font-bold text-white" onClick={resumeLessonPlayer}>Open</button>
-        <button type="button" data-mc-mini-resize aria-label="Resize floating video" title="Drag to resize" className="absolute bottom-0 right-0 flex size-6 cursor-ew-resize items-center justify-center rounded-tl-lg bg-navy/10 text-sm font-black text-navy" style={{touchAction:"none"}}>↘</button>
+        <button type="button" data-mc-mini-resize aria-label="Resize floating video" title="Drag this corner to resize" className="absolute -bottom-0.5 -right-0.5 z-10 flex size-9 cursor-nwse-resize items-center justify-center rounded-tl-xl border-l border-t border-line bg-card text-lg font-black text-navy shadow" style={{touchAction:"none"}}>⤡</button>
       </div> : <>
         <div className="flex flex-wrap items-center gap-2"><Btn tone="ghost" onClick={()=>void (async()=>{try{if(!supabase)throw new Error("Favourites are temporarily unavailable.");const {data:auth}=await supabase.auth.getUser();if(!auth.user)throw new Error("Please sign in to save favourites.");const {error}=await supabase.from("mc_lesson_video_favourites").upsert({user_id:auth.user.id,youtube_video_id:currentVideoId,title:playerTitle,content_type:"video",source_url:"https://www.youtube.com/watch?v="+currentVideoId},{onConflict:"user_id,youtube_video_id"});if(error)throw error;setFavouriteSaved(true);setFavouriteError("");}catch(e){setFavouriteError(e instanceof Error?e.message:"Could not save this favourite.");}})()}>{favouriteSaved?"♥ Saved to Favourites":"♡ Add to Favourites"}</Btn>{favouriteError?<span className="text-xs text-miss">{favouriteError}</span>:null}</div>
         <div className="flex flex-wrap items-center gap-2"><label className="flex min-h-10 items-center gap-2 text-xs font-semibold text-ink"><input type="checkbox" checked={autoPlayNext} onChange={(event)=>setAutoPlayNext(event.target.checked)}/> Autoplay next lesson</label><span className="text-xs text-muted">{autoPlayNext?"Next lesson plays automatically.":"Current lesson repeats automatically."}</span></div>
