@@ -561,19 +561,16 @@ export function Shell({ children }: { children: ReactNode }) {
     };
     const onNativeBack = (event: Event) => {
       event.preventDefault();
-      if (sessionStorage.getItem("mc-local-competition-active") === "1") return;
-      if (exitConfirm) return;
-      leaveOrBack();
-      pushState();
+      if (sessionStorage.getItem("mc-local-competition-active") === "1" || exitConfirm) return;
+      onPop();
     };
     const onBackKey = (event: KeyboardEvent) => {
       if (!(event.key==="Escape" || event.key==="BrowserBack" || event.keyCode===4)) return;
       const target=event.target as HTMLElement|null;
       if(target && (target.isContentEditable || ["INPUT","TEXTAREA","SELECT"].includes(target.tagName))) return;
       event.preventDefault();
-      if (sessionStorage.getItem("mc-local-competition-active") === "1") return;
-      leaveOrBack();
-      pushState();
+      if (sessionStorage.getItem("mc-local-competition-active") === "1" || exitConfirm) return;
+      onPop();
     };
     window.addEventListener("popstate", onPop);
     // AppMint / Android WebViews dispatch this event for the physical Back button.
