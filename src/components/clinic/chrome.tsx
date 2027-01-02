@@ -649,10 +649,11 @@ export function Shell({ children }: { children: ReactNode }) {
               <button className="size-9 shrink-0 overflow-hidden rounded-full border border-white/30 bg-white/10" aria-label="Profile and account options" title="Open profile" onClick={() => push({ name: "profile" })}>
                 <img src={me?.photo || logo} alt="" className="size-9 object-cover" />
               </button>
-              <button className="shrink-0 text-left leading-tight" onClick={() => push({ name: "profile" })}>
-                <span className="block whitespace-nowrap text-sm font-bold">{me?.fullName}</span>
-                <span className="mt-0.5 block whitespace-nowrap text-[11px] text-paper/80">{me?.id ? compactId(me.id) : ""}</span>
+              <button className="min-w-0 shrink-0 text-left leading-tight" onClick={() => push({ name: "profile" })}>
+                <span className="block whitespace-nowrap text-sm font-bold">{me?.fullName} {me?.id ? `(${compactId(me.id)})` : ""}</span>
               </button>
+            </div>
+            <div className="mt-2 flex min-w-0 items-center gap-3 overflow-x-auto whitespace-nowrap [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
               {shown("header.points") ? <span className="shrink-0 text-xs font-semibold tabular-nums">{me?.points ?? 0} pts</span> : null}
               {shown("header.coins") ? <button className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-clinic tabular-nums" onClick={() => push({ name: "coins" })}><Coins className="size-4" />{me?.coins ?? 0}</button> : null}
               <button type="button" className="inline-flex size-9 shrink-0 items-center justify-center rounded-full border border-white/30 bg-white/10 text-white" aria-label="Search Mathematics Clinic" title="Search" onClick={() => setGlobalSearchOpen(true)}><Search className="size-5" /></button>
