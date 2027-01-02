@@ -478,12 +478,7 @@ export function DirectorRolePreview({ children }: { children: ReactNode }) {
             <button type="submit" disabled={switching || !clinicId.trim()} className="min-h-12 w-full rounded-xl bg-clinic px-4 py-3 text-sm font-bold text-white disabled:opacity-50 sm:w-auto">{switching ? "Opening…" : "Open " + active}</button>
           </form>
 
-          {showSignup ? <DirectorAccountSignup
-            key={active}
-            role={active}
-            onCancel={() => setShowSignup(false)}
-            onOpenCreated={(newClinicId) => { setShowSignup(false); setClinicId(newClinicId); void switchAccount(newClinicId, active); }}
-          /> : null}
+
           {switchError ? <p role="alert" className="rounded-lg bg-red-500/10 p-2 text-xs text-red-700">{switchError}</p> : null}
 
         </div> : null}
